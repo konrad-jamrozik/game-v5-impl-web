@@ -180,11 +180,7 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
           Turns
         </Button>
       </label>
-      {engaged ?? (
-        <span className="muted small">
-          The Autopilot AI plays for you through the same Player actions you have.
-        </span>
-      )}
+      {engaged}
     </section>
   );
 }
