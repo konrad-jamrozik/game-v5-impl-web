@@ -86,6 +86,17 @@ describe('LIFE: examples', () => {
     expect(status(h)).toEqual(before);
   });
 
+  it('Listing reports whether the Game build rejects each Campaign save', async () => {
+    const h = await startHarness();
+    expectOk(await h.core.createCampaign(CONTROLLER));
+    const { saveId } = expectOk(await h.core.save(CONTROLLER));
+    expect((await list(h)).map((save) => save.rejectedByGameBuild)).toEqual([false, false]);
+    h.storage.overwriteHeader(saveId, { ...h.storage.saves.get(saveId)!.header, gameBuild: 'other-build' });
+    const saves = await list(h);
+    expect(saves.find((save) => save.saveId === saveId)?.rejectedByGameBuild).toBe(true);
+    expect(saves.filter((save) => save.rejectedByGameBuild)).toHaveLength(1);
+  });
+
   it('create, load, and close disable Dev mode; a failed create changes nothing', async () => {
     const h = await startHarness();
     expectOk(await h.core.createCampaign(CONTROLLER));
@@ -316,6 +327,7 @@ describe('SAVES: examples', () => {
       'campaignId',
       'campaignName',
       'isAutosave',
+      'rejectedByGameBuild',
       'saveId',
       'turn',
       'writtenAt',

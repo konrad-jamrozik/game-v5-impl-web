@@ -186,6 +186,11 @@ export interface SaveListEntry {
   readonly actions: number;
   /** When the Campaign save was last written, as an ISO 8601 UTC time; see SAVES, Listing Campaign saves. */
   readonly writtenAt: string;
+  /**
+   * SAVES, Listing Campaign saves: whether the Game build rejects it as written by a different Game build, judged
+   * from the Game build its header names, without reading its body.
+   */
+  readonly rejectedByGameBuild: boolean;
 }
 
 export interface TimelineStatus {
@@ -955,6 +960,7 @@ export class EngineCore<S extends ShellState> {
         // A header written before the count was kept reports none; such a Campaign save is of an earlier Game build.
         actions: header.actions ?? 0,
         writtenAt: header.writtenAt,
+        rejectedByGameBuild: header.gameBuild !== this.rules.gameBuild,
       }));
       entries.sort((a, b) =>
         a.campaignId === b.campaignId

@@ -22,6 +22,9 @@ import { Button, CloseControl, NumberField, Section, Grid, typingIn } from '../u
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 
+/** MENU, Layout: the tooltip of Load and Delete on the row of a Campaign save that the Game build rejects. */
+const REJECTED_REASON = 'A different Game build wrote this Campaign save.';
+
 const KIND_NAMES: Record<string, string> = {
   current: 'Current Autosave',
   turnEnd: 'Turn-end Autosave',
@@ -218,8 +221,9 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
       <div className="menu-columns">
         <div className="menu-side">
           {/* MENU, Layout: above the New Campaign panel, a large primary button does what Resume does for the Campaign
-              of the most recent Campaign save, labelled with it and the Campaign save it loads; not shown without one. */}
-          {likely === null || likelySave === null ? null : (
+              of the most recent Campaign save, labelled with it and the Campaign save it loads; not shown without one
+              or when the Game build rejects that Campaign save. */}
+          {likely === null || likelySave === null || likelySave.rejectedByGameBuild ? null : (
             <Button
               kind="primary"
               main
@@ -418,15 +422,22 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                       <span className="label">Turn {groupDigits(group.turn)}</span>
                     </div>
                     <div className="actions">
-                      {/* MENU, Layout: Resume is a neutral button on every card. */}
-                      <Button
-                        testId={`resume-${group.campaignId}`}
-                        onClick={() => {
-                          resume(group);
-                        }}
-                      >
-                        Resume
-                      </Button>
+                      {/* MENU, Layout: Resume is a neutral button on every card, and "Incompatible build" in the
+                          Label style takes its place when the Game build rejects the Campaign save it would load. */}
+                      {resumeSave(group)?.rejectedByGameBuild === true ? (
+                        <span className="label" data-testid={`incompatible-${group.campaignId}`}>
+                          Incompatible build
+                        </span>
+                      ) : (
+                        <Button
+                          testId={`resume-${group.campaignId}`}
+                          onClick={() => {
+                            resume(group);
+                          }}
+                        >
+                          Resume
+                        </Button>
+                      )}
                       <Button
                         kind="danger"
                         testId={`delete-campaign-${group.campaignId}`}
@@ -471,6 +482,7 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                             <div className="actions">
                               <Button
                                 testId={`load-${save.autosaveKind ?? 'manual'}`}
+                                disabledReason={save.rejectedByGameBuild ? REJECTED_REASON : null}
                                 onClick={() => {
                                   void run(() => session.saves.load(save.saveId));
                                 }}
@@ -480,6 +492,7 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                               <Button
                                 kind="danger"
                                 testId={`delete-save-${save.saveId}`}
+                                disabledReason={save.rejectedByGameBuild ? REJECTED_REASON : null}
                                 onClick={() => {
                                   const kind =
                                     save.autosaveKind === null

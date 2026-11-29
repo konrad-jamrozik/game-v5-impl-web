@@ -321,7 +321,8 @@ export async function boot(storage: GameStorage): Promise<void> {
   if (resume !== null) {
     const saves = valueOf(await engine.session.saves.list()) ?? [];
     const current = saves.find((save) => save.campaignId === resume && save.autosaveKind === 'current');
-    if (current !== undefined) {
+    // MENU, Layout: a Campaign save the Game build rejects stays on the Main menu, which says why.
+    if (current !== undefined && !current.rejectedByGameBuild) {
       const loaded = await engine.session.saves.load(current.saveId);
       if (!loaded.ok) {
         notify('error', `The Campaign could not be continued: ${loaded.error.message}`);

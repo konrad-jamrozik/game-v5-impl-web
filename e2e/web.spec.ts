@@ -208,6 +208,50 @@ test('MENU, Layout: the large Resume button names the Campaign played last and i
   await expect(id(page, 'turn')).toHaveText('1');
 });
 
+test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, and only Delete Campaign is enabled', async ({
+  page,
+}) => {
+  await newCampaign(page, 'incompatible');
+  await id(page, 'to-menu').click();
+  await expect(id(page, 'resume-latest')).toBeVisible();
+  // Every Campaign save in Game storage now names another Game build as the one that wrote it.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('game-v5-impl-web', 1);
+        open.onerror = () => {
+          reject(open.error ?? new Error('IndexedDB cannot be opened'));
+        };
+        open.onsuccess = () => {
+          const transaction = open.result.transaction('headers', 'readwrite');
+          const headers = transaction.objectStore('headers');
+          const all = headers.getAll();
+          all.onsuccess = () => {
+            for (const header of all.result as { saveId: string }[]) {
+              headers.put({ ...header, gameBuild: 'another build' }, header.saveId);
+            }
+          };
+          transaction.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  const card = page.locator('[data-testid^="campaign-"]').filter({ hasText: 'Incompatible build' });
+  await expect(card).toHaveCount(1);
+  await expect(id(page, 'resume-latest')).toHaveCount(0);
+  await expect(card.locator('[data-testid^="resume-"]')).toHaveCount(0);
+  for (const button of await card.locator('tbody button').all()) {
+    await expect(button).toBeDisabled();
+  }
+  await expect(card.locator('[data-testid^="delete-campaign-"]')).toBeEnabled();
+  page.once('dialog', (dialog) => void dialog.accept());
+  await card.locator('[data-testid^="delete-campaign-"]').click();
+  await expect(card).toHaveCount(0);
+});
+
 test('a reload continues the Campaign from its Current Autosave, with its Undone actions', async ({
   page,
 }) => {
