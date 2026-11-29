@@ -32,6 +32,7 @@ import {
   type OrderAssignment,
   type Selectability,
 } from '../agent-selection.ts';
+import { agentNameWithNumber, agentNames } from '../agent-names.ts';
 import { assignmentText } from '../assignment.ts';
 import { AssignmentCell } from '../assignment-cell.tsx';
 import { capBar, type CapBarModel } from '../cap-bar.ts';
@@ -730,7 +731,9 @@ export function AgentsView(props: {
           testId="dismiss"
           disabledReason={dismissReason}
           onClick={() => {
-            if (confirmOrGoBack(`Dismiss ${selected.join(', ')}? A Dismissed Agent never returns.`)) {
+            const names = agentNames(state.agents);
+            const named = selected.map((id) => agentNameWithNumber(names, id)).join(', ');
+            if (confirmOrGoBack(`Dismiss ${named}? A Dismissed Agent never returns.`)) {
               const agents = [...selected];
               act(() => player.actions.dismissAgents(agents));
             }

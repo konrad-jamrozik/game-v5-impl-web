@@ -37,6 +37,16 @@ export function agentShortNames(
   return names;
 }
 
+/**
+ * AVIEW, Header: the Dismiss confirmation names an Agent by its Agent name followed by the number of its Instance ID
+ * in parentheses, e.g. "Roshan Singh (1)" for agent-1, so that two Agents sharing a name can be told apart.
+ */
+export function agentNameWithNumber(names: ReadonlyMap<string, string>, id: string): string {
+  const name = names.get(id);
+  const number = id.slice(id.lastIndexOf('-') + 1);
+  return name === undefined ? id : `${name} (${number})`;
+}
+
 /** The Agent name of the Agent `id`, or the Instance ID when no list holds it. */
 export function agentNameOf(names: ReadonlyMap<string, string>, id: string): string {
   return names.get(id) ?? id;
