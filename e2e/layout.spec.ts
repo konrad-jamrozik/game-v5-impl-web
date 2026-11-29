@@ -329,6 +329,8 @@ test('the Screen limit draws every screen at the size of the Reference window, c
   await id(page, 'setting-screenLimit').click();
   await expect(id(page, 'setting-screenLimit')).toBeChecked();
   expect(await boxOf(page, '#root'), 'the area of the Main menu').toEqual(area);
+  // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
+  await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText('Screen limit: on (default off)');
   await id(page, 'close-settings').click();
   await expectFits(page, 'the Main menu under the Screen limit');

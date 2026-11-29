@@ -893,6 +893,18 @@ input::placeholder {
   gap: 6px;
 }
 
+/* GUI, Changed settings: the toggle reads as the label of the row, with the count and the expand arrow after it. */
+.changed-settings-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .changed-settings {
   display: flex;
   flex-direction: column;

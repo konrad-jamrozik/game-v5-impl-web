@@ -256,6 +256,8 @@ test('Global configuration survives a reload of the browser', async ({ page }) =
   await id(page, 'autopilot-turns').press('Enter');
   // GUI, Changed settings: the row lists the value once Global configuration holds it.
   await id(page, 'open-settings').click();
+  // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
+  await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText(turns);
   await id(page, 'open-developer').click();
   await id(page, 'dev-reveal').check();
@@ -286,6 +288,8 @@ test('Undo and Redo name the Autopilot step that getAutosaveStatus reports, and 
   await id(page, 'open-settings').click();
   await id(page, 'setting-autopilotAutosaveLimit').fill('0');
   await id(page, 'setting-autopilotAutosaveLimit').press('Enter');
+  // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
+  await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText('Autopilot Autosave limit');
   await id(page, 'close-settings').click();
 
@@ -475,6 +479,8 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
   await id(page, 'open-settings').click();
   await id(page, 'setting-tutorialBubbleLifetime').fill('1');
   await id(page, 'setting-tutorialBubbleLifetime').press('Enter');
+  // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
+  await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText('Tutorial bubble lifetime: 1 Turn');
   await id(page, 'close-settings').click();
 
@@ -510,6 +516,8 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
 
   // Tutorial progress and the Player Turn count are left out of Changed settings.
   await id(page, 'open-settings').click();
+  // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
+  await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).not.toContainText('Tutorial progress');
   await expect(id(page, 'changed-settings')).not.toContainText('Player Turn count');
   await id(page, 'close-settings').click();

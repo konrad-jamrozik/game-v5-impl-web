@@ -1,7 +1,7 @@
 /**
  * GUI, Settings panel: the one place where the Player sets Global configuration, on both screens. Its rows, from top
  * to bottom, are the Music playback row, the Music volume row, the Sounds volume row, the Tutorials row, one row for each other
- * setting except the Autopilot settings, the Changed settings row, and, on the Campaign screen only, the Tools row. On
+ * setting except the Autopilot settings, the Tools row, and the Changed settings row. On
  * both screens it opens from a Settings button as a dialog over a Scrim with no buttons at its bottom, closed with its
  * close control or the Escape key.
  */
@@ -51,14 +51,30 @@ const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
   screenLimit: `Limit the screen to ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`,
 };
 
-/** GUI, Changed settings: one line per setting whose stored value overrides its Game build default, with Reset. */
+/**
+ * GUI, Changed settings: one line per setting whose stored value overrides its Game build default, with Reset. The row
+ * opens collapsed, its toggle giving how many settings are changed; expanding it shows the lines.
+ */
 function ChangedSettingsRow({ snapshot }: { snapshot: Snapshot }) {
   const { session } = theEngine();
   const changed = changedSettings(snapshot.configuration.settings);
+  const [expanded, setExpanded] = useState(false);
   return (
     <div className="settings-row settings-changed" data-testid="changed-settings">
-      <div>Changed settings</div>
-      {changed.length === 0 ? (
+      <button
+        type="button"
+        className="changed-settings-toggle"
+        aria-expanded={expanded}
+        data-testid="changed-settings-toggle"
+        // SOUNDS, Select click, Expand or collapse: as the toggle of the Autopilot controls.
+        data-sound="select"
+        onClick={() => {
+          setExpanded(!expanded);
+        }}
+      >
+        Changed settings ({groupDigits(changed.length)}) {expanded ? '▾' : '▸'}
+      </button>
+      {!expanded ? null : changed.length === 0 ? (
         <div className="muted">Every setting is at its default.</div>
       ) : (
         <ul className="changed-settings">
@@ -134,12 +150,16 @@ function SoundsRow({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-function SettingsRows(props: {
-  snapshot: Snapshot;
-  tools?: { readonly onShortcuts: () => void; readonly onDeveloper: () => void } | undefined;
-}) {
+/** GUI, Settings panel, Tools: what its buttons open; `onDeveloper` is null on the Main menu. */
+export interface SettingsTools {
+  readonly onShortcuts: () => void;
+  readonly onDeveloper: (() => void) | null;
+}
+
+function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
   const { snapshot, tools } = props;
   const { session } = theEngine();
+  const onCampaign = tools.onDeveloper !== null;
   return (
     <>
       {/* MUSIC, Music control in the Settings panel: the Music playback row, on both screens. */}
@@ -224,21 +244,33 @@ function SettingsRows(props: {
             )}
           </div>
         ))}
-      <ChangedSettingsRow snapshot={snapshot} />
-      {tools === undefined ? null : (
-        <div className="settings-row">
-          <div>Tools</div>
-          <div className="actions">
-            {/* VIS, Buttons: the ? and ` keys open the same views from the Campaign screen. */}
-            <Button testId="open-shortcuts" keyHint="?" onClick={tools.onShortcuts}>
-              Keyboard shortcuts
-            </Button>
-            <Button testId="open-developer" keyHint="`" onClick={tools.onDeveloper}>
-              Developer tools
-            </Button>
-          </div>
+      <div className="settings-row">
+        <div>Tools</div>
+        <div className="actions">
+          {/* VIS, Buttons: the ? and ` keys open the same views from the Campaign screen, so only there do the buttons
+              show them. */}
+          <Button
+            testId="open-shortcuts"
+            {...(onCampaign ? { keyHint: '?' } : {})}
+            onClick={tools.onShortcuts}
+          >
+            Keyboard shortcuts
+          </Button>
+          {/* GUI, Settings panel, Tools: on the Main menu the developer tools button is disabled, because the
+              developer tools act on the Current campaign. */}
+          <Button
+            testId="open-developer"
+            {...(onCampaign ? { keyHint: '`' } : {})}
+            disabledReason={tools.onDeveloper === null ? 'Start or load a Campaign first.' : null}
+            onClick={() => {
+              tools.onDeveloper?.();
+            }}
+          >
+            Developer tools
+          </Button>
         </div>
-      )}
+      </div>
+      <ChangedSettingsRow snapshot={snapshot} />
       {snapshot.configuration.problems.map((problem) => (
         <p key={problem} className="warning-text">
           {problem}
@@ -270,13 +302,9 @@ export function Cogwheel() {
 
 /**
  * GUI, Settings panel: the dialog opened from the Settings button of the Main menu's header or the Campaign screen's
- * status bar; the Tools row only on the Campaign screen.
+ * status bar, the same on both screens but for the developer tools button, disabled on the Main menu.
  */
-export function SettingsDialog(props: {
-  snapshot: Snapshot;
-  onClose: () => void;
-  tools?: { onShortcuts: () => void; onDeveloper: () => void };
-}) {
+export function SettingsDialog(props: { snapshot: Snapshot; onClose: () => void; tools: SettingsTools }) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     dialog.current?.querySelector<HTMLButtonElement>('.close-control')?.focus();
@@ -296,11 +324,7 @@ export function SettingsDialog(props: {
         </header>
         <CloseControl testId="close-settings" onClose={props.onClose} />
         <div className="dialog-body settings-body">
-          {props.tools === undefined ? (
-            <SettingsRows snapshot={props.snapshot} />
-          ) : (
-            <SettingsRows snapshot={props.snapshot} tools={props.tools} />
-          )}
+          <SettingsRows snapshot={props.snapshot} tools={props.tools} />
         </div>
       </div>
     </div>

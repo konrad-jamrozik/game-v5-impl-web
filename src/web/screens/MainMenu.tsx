@@ -19,6 +19,7 @@ import { SOUND } from '../sounds.ts';
 import { noteCampaignCreation } from '../special-events.ts';
 import { act, run, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, NumberField, Section, Grid, typingIn } from '../ui.tsx';
+import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 
 const KIND_NAMES: Record<string, string> = {
@@ -96,6 +97,7 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
   const [advanced, setAdvanced] = useState(false);
   // GUI, Settings panel: on the Main menu too it opens from the Settings button.
   const [settings, setSettings] = useState(false);
+  const [help, setHelp] = useState(false);
   // MENU, New Campaign: a value the engine rejects changes nothing, and its field shows the reason the engine reports.
   const [editErrors, setEditErrors] = useState<Readonly<Record<string, string>>>({});
 
@@ -127,16 +129,18 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
 
   // MENU, Layout: with a close control, the Escape key does what Resume does for the Campaign the Player left.
   const left = campaigns.find((group) => group.campaignId === snapshot.leftCampaign) ?? null;
-  // GUI, Settings panel: while it is open, the Escape key closes it instead.
+  // GUI, Settings panel: while it is open, the Escape key closes it instead; so too for the keyboard shortcuts.
   useEffect(() => {
-    if (left === null && !settings) {
+    if (left === null && !settings && !help) {
       return undefined;
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !typingIn(event.target)) {
         event.preventDefault();
         playSound(SOUND.back);
-        if (settings) {
+        if (help) {
+          setHelp(false);
+        } else if (settings) {
           setSettings(false);
         } else if (left !== null) {
           resume(left);
@@ -511,6 +515,21 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
           snapshot={snapshot}
           onClose={() => {
             setSettings(false);
+          }}
+          tools={{
+            onShortcuts: () => {
+              setSettings(false);
+              setHelp(true);
+            },
+            onDeveloper: null,
+          }}
+        />
+      ) : null}
+
+      {help ? (
+        <KeyboardShortcutsDialog
+          onClose={() => {
+            setHelp(false);
           }}
         />
       ) : null}
