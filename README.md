@@ -94,7 +94,7 @@ Google Fonts, in a dark theme only.
   copied unchanged from the Spec repo's `lib/globe/`. Its buttons at the bottom left stop and start its
   rotation, show its clouds in full, at half opacity, or not at all, and set the day and night speed to 1×, 2×, 4×, or
   stopped. It loads on first show, stops drawing while a Detail view covers it, and shows a message in its place
-  without WebGL 2. Imagery: NASA Blue Marble and Earth at Night, in the public domain.
+  without WebGL 2. Its imagery is credited under [Credits](#credits), not in the game.
 - **Side panel.** On the right, 272 px wide: the navigation, with a button for every Detail view under the name of
   its group; the compact Situation panel, which takes the height that is left, in which each item is one line, or two when its name
   is long, e.g. an Active Investigation with its Progress circle and Completion estimate, and opens its Detail view;
@@ -163,6 +163,11 @@ Measured with `node scripts/measure.ts` on the development machine:
 
 The Save size limit is 100 MiB. Under CTEST, Limits, the script plays at most 2 Campaigns of the Basic Autopilot AI,
 each of at most 200 Turns, and measures no balance.
+
+## Credits
+
+- **Globe imagery:** NASA Blue Marble and Earth at Night, from NASA's Earth Observatory, in the public domain. The
+  sources of each map are listed under Sources in the Spec repo's `lib/globe/README.md`.
 
 ## License
 
