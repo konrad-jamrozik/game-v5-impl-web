@@ -72,7 +72,7 @@ function ChangedSettingsRow({ snapshot }: { snapshot: Snapshot }) {
           setExpanded(!expanded);
         }}
       >
-        Changed settings ({groupDigits(changed.length)}) {expanded ? '▾' : '▸'}
+        {expanded ? '▾' : '▸'} Changed settings ({groupDigits(changed.length)})
       </button>
       {!expanded ? null : changed.length === 0 ? (
         <div className="muted">Every setting is at its default.</div>

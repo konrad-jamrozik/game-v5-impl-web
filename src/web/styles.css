@@ -893,16 +893,14 @@ input::placeholder {
   gap: 6px;
 }
 
-/* GUI, Changed settings: the toggle reads as the label of the row, with the count and the expand arrow after it. */
+/* GUI, Changed settings: the toggle is a foldable group row of a table, whose look it takes from the VIS, Tables rule
+   below, across the panel's whole width and set apart from the rows above it. */
 .changed-settings-toggle {
-  align-self: flex-start;
-  padding: 0;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
   border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .changed-settings {
@@ -4406,18 +4404,22 @@ label:has(> input[type='checkbox']:disabled) {
   font-weight: 600;
 }
 
-/* VIS, Tables: a group row folds its group when pressed anywhere. */
-.equipment-table .group-row.foldable {
+/* VIS, Tables: a group row folds its group when pressed anywhere. GUI, Changed settings: its toggle is drawn as one. */
+.equipment-table .group-row.foldable,
+.changed-settings-toggle {
   cursor: pointer;
   user-select: none;
 }
 
 .equipment-table .group-row.foldable:hover td,
-.equipment-table .group-row.foldable:focus-visible td {
+.equipment-table .group-row.foldable:focus-visible td,
+.changed-settings-toggle:hover,
+.changed-settings-toggle:focus-visible {
   color: var(--text);
 }
 
-.equipment-table .group-row td {
+.equipment-table .group-row td,
+.changed-settings-toggle {
   padding-top: 8px;
   background: var(--background);
   color: var(--text-secondary);
