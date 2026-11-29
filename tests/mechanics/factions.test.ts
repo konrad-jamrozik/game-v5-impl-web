@@ -122,6 +122,13 @@ function setExampleValues(raw: RawGdrs): void {
     raw.get(id)['operation_level'] = operationLevel;
     raw.get(id)['expires_in_turns'] = 1;
   }
+  // No ScheduledMissionSite, so that every Mission site of the examples comes from a Faction operation occurrence.
+  withoutScheduledMissionSites(raw);
+}
+
+/** MISSION, ScheduledMissionSite: removes every ScheduledMissionSite, e.g. with the Factions it names. */
+function withoutScheduledMissionSites(raw: RawGdrs): void {
+  raw.files.find((file) => file.path.endsWith('/scheduled_mission_sites.yaml'))!.gdrs.length = 0;
 }
 
 /** The test Game build with the Fixture values of the examples. */
@@ -609,6 +616,7 @@ describe('FACTION: examples', () => {
     // A Game build with no FactionArchetype is valid, apart from the Leads and the Subject articles about one.
     const none = catalogWith((raw) => {
       raw.files.find((file) => file.path.endsWith('/faction_archetypes.yaml'))!.gdrs.length = 0;
+      withoutScheduledMissionSites(raw);
       // Only the Leads discovered at the start and of no Faction stay, e.g. the one the Contracting article names.
       const leads = raw.files.find((file) => file.path.endsWith('/leads.yaml'))!;
       leads.gdrs = leads.gdrs.filter(

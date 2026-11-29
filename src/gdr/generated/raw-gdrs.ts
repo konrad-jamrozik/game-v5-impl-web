@@ -31690,6 +31690,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "missions/scheduled_mission_sites.yaml",
+    "gdrs": [
+      {
+        "id": "red_dawn_first_recruitment_push",
+        "type": "ScheduledMissionSite",
+        "turn": 3,
+        "faction": "red_dawn",
+        "mission_site_archetype": "foil_recruitment_push"
+      }
+    ]
+  },
+  {
     "path": "panic-and-endings/ending_parameters.yaml",
     "gdrs": [
       {

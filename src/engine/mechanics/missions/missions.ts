@@ -302,6 +302,19 @@ export function selectResponseArchetype(
   );
 }
 
+/**
+ * MISSION, Consequences: the FactionOperationLevel in a Response Mission site's origin, whether a Faction operation
+ * occurrence or a Scheduled origin; none for an Initiative Mission site.
+ */
+export function originOperationLevel(
+  origin: MissionSiteOrigin,
+  levels: readonly FactionOperationLevelGdr[],
+): FactionOperationLevelGdr | null {
+  return origin.kind === 'Investigation'
+    ? null
+    : (levels.find((level) => level.id === origin.operationLevel) ?? null);
+}
+
 /** The amounts one consequence applies; see MISSION, Consequences. */
 export interface ConsequenceAmounts {
   readonly money: number;

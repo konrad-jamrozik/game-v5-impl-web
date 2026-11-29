@@ -66,6 +66,7 @@ import {
 import {
   consequencesOf,
   lossSeverity,
+  originOperationLevel,
   scaleLossConsequences,
   createMissionSite,
   missionExhaustion,
@@ -577,14 +578,7 @@ export function applyAdvanceTurn(
     }
     mission.state.currentTeam = [];
 
-    const operationLevel =
-      site.constants.origin.kind === 'FactionOperation'
-        ? (gdrs.factionOperationLevels.find(
-            (level) =>
-              site.constants.origin.kind === 'FactionOperation' &&
-              level.id === site.constants.origin.operationLevel,
-          ) ?? null)
-        : null;
+    const operationLevel = originOperationLevel(site.constants.origin, gdrs.factionOperationLevels);
     const fullAmounts = consequencesOf(result, archetype, operationLevel);
     // MISSION, Loss scaling: a Lost Response Mission applies its on_ignored_or_lost scaled by its Loss severity, read
     // from each Enemy's values and final condition when the Combat ends.
@@ -727,11 +721,7 @@ export function applyAdvanceTurn(
       gdrs.missionSiteArchetypes.find((item) => item.id === site.archetype),
       `MissionSiteArchetype ${site.archetype}`,
     );
-    const origin = site.constants.origin;
-    const operationLevel =
-      origin.kind === 'FactionOperation'
-        ? (gdrs.factionOperationLevels.find((level) => level.id === origin.operationLevel) ?? null)
-        : null;
+    const operationLevel = originOperationLevel(site.constants.origin, gdrs.factionOperationLevels);
     const amounts = consequencesOf('Expired', archetype, operationLevel);
     world.agency.state.money += amounts.money;
     expiryFunding.push(amounts.fundingChange);
@@ -808,6 +798,52 @@ export function applyAdvanceTurn(
       createdMissionSites.push(site.id);
       factionActivity.push({ faction: faction.id, createdMissionSite: site.id, operationLevel: level.id });
     }
+  }
+  // MISSION, Scheduled Mission site creation: after every Response Mission site of the step's Faction operation
+  // occurrences, each ScheduledMissionSite whose `turn` is the next turn number creates its Scheduled Mission site, in
+  // authored order, unless its Faction is Eliminated when the step begins. It is not a Faction operation occurrence:
+  // it changes no Faction countdown, draws no random outcome, and the Factions section of the Turn report omits it.
+  for (const scheduled of gdrs.scheduledMissionSites) {
+    if (scheduled.turn !== turn + 1) {
+      continue;
+    }
+    const faction = must(
+      Object.values(world.factions).find((item) => item.archetype === scheduled.faction),
+      `Faction of FactionArchetype ${scheduled.faction}`,
+    );
+    if (faction.state.eliminated) {
+      continue;
+    }
+    const archetype = must(
+      gdrs.missionSiteArchetypes.find((item) => item.id === scheduled.missionSiteArchetype),
+      `MissionSiteArchetype ${scheduled.missionSiteArchetype}`,
+    );
+    const level = must(
+      gdrs.factionOperationLevels.find((item) => item.level === archetype.operationLevel),
+      `FactionOperationLevel ${String(archetype.operationLevel)}`,
+    );
+    const { site, enemies } = createMissionSite({
+      newId: (type) => newInstanceId(world, type),
+      archetype,
+      origin: {
+        kind: 'Scheduled',
+        scheduledMissionSite: scheduled.id,
+        initiatingFaction: faction.id,
+        operationLevel: level.id,
+      },
+      targetFaction: faction.id,
+      turn,
+      enemyArchetypes: gdrs.enemyArchetypes,
+      weapons: gdrs.weapons,
+      armors: gdrs.armors,
+      combat: gdrs.combatParameters,
+      agentParameters: gdrs.agentParameters,
+    });
+    world.missionSites[site.id] = site;
+    for (const enemy of enemies) {
+      world.enemies[enemy.id] = enemy;
+    }
+    createdMissionSites.push(site.id);
   }
 
   // Step 8: Agent recovery.

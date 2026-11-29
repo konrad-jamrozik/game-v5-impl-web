@@ -263,7 +263,9 @@ export function checkInvariants(state: CampaignState, gdrs: GdrCatalog): string[
         ? site.constants.kind === 'Initiative' && world.investigations[origin.investigation] !== undefined
         : site.constants.kind === 'Response' &&
           world.factions[origin.initiatingFaction] !== undefined &&
-          gdrs.factionOperationLevels.some((level) => level.id === origin.operationLevel);
+          gdrs.factionOperationLevels.some((level) => level.id === origin.operationLevel) &&
+          (origin.kind === 'FactionOperation' ||
+            gdrs.scheduledMissionSites.some((scheduled) => scheduled.id === origin.scheduledMissionSite));
     if (!originResolves) {
       fail(`${where}: its origin does not resolve or does not match its kind`);
     }

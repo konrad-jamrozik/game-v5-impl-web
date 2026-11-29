@@ -404,9 +404,9 @@ function missionSiteView(
   );
   const origin = site.constants.origin;
   const level =
-    origin.kind === 'FactionOperation'
-      ? (gdrs.factionOperationLevels.find((item) => item.id === origin.operationLevel) ?? null)
-      : null;
+    origin.kind === 'Investigation'
+      ? null
+      : (gdrs.factionOperationLevels.find((item) => item.id === origin.operationLevel) ?? null);
   const enemies = site.state.enemies.map((id) => must(world.enemies[id], `Enemy ${id}`));
   const lead = leadOfMissionSite(site, world.investigations);
   return {

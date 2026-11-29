@@ -164,6 +164,16 @@ export type MissionSiteOrigin =
       readonly initiatingFaction: string;
       /** A reference to the FactionOperationLevel GDR. */
       readonly operationLevel: string;
+    }
+  | {
+      /** MISSION, Scheduled origin: the origin of a Scheduled Mission site. */
+      readonly kind: 'Scheduled';
+      /** A reference to the ScheduledMissionSite GDR that created it. */
+      readonly scheduledMissionSite: string;
+      /** The initiating Faction, which is also the target Faction. */
+      readonly initiatingFaction: string;
+      /** A reference to the FactionOperationLevel GDR whose `level` is the MissionSiteArchetype's `operation_level`. */
+      readonly operationLevel: string;
     };
 
 export interface MissionSiteConstants {

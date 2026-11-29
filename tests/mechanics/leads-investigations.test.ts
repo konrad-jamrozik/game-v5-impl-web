@@ -893,14 +893,15 @@ describe('INVSTG: examples', () => {
     expect(state.world.history.historyEntries.at(-1)!.report.investigationsCompleted).toEqual([
       { investigation: i1.id, gain: 100 },
     ]);
-    expect(turnReportView(state)!.createdMissionSites).toEqual([sites(state)[0]!.id]);
+    // The Scheduled Mission site of Turn 3 came first, so the completion's Mission site is the latest.
+    expect(turnReportView(state)!.createdMissionSites).toEqual([sites(state).at(-1)!.id]);
     expect(state.world.current.investigations[i1.id]!.state).toEqual({
       lifecycle: 'Completed',
       progress: 400,
       assessed: true,
       currentTeam: [],
     });
-    expect(sites(state)[0]!.archetype).toBe('apprehend_member');
+    expect(sites(state).at(-1)!.archetype).toBe('apprehend_member');
     expect(leads(state)[MEMBER]!.requiredProgressRange).toEqual({ min: 3, max: 5 });
     // a1 gained 1 exhaustion in each of the four Advance turns in which it worked, including the completing one.
     expect(units(agent(state, a1).state)).toMatchObject({
@@ -919,7 +920,7 @@ describe('INVSTG: examples', () => {
     // The Mission site Expires; a later Investigation of the same Lead starts with Assessed no and its own Actual
     // required progress, but the range 3 to 4 is shown from the moment it is created.
     state = tweak(state, (world) => {
-      const site = world.missionSites[sites(state)[0]!.id]!;
+      const site = world.missionSites[sites(state).at(-1)!.id]!;
       site.state.lifecycle = 'Expired';
       site.state.turnsUntilExpiration = 0;
     });

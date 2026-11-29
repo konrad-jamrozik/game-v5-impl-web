@@ -22,6 +22,7 @@ import type {
   MissionSiteArchetypeGdr,
   NameListGdr,
   RankGdr,
+  ScheduledMissionSiteGdr,
   SpecialEventGdr,
   TutorialBubbleGdr,
 } from './types.ts';
@@ -720,6 +721,22 @@ const schemas = {
       };
     }),
   MissionArchetype: z.strictObject({ id, type: z.literal('MissionArchetype'), name }),
+  // MISSION, ScheduledMissionSite.
+  ScheduledMissionSite: z
+    .strictObject({
+      id,
+      type: z.literal('ScheduledMissionSite'),
+      turn: z.int().min(2),
+      faction: z.string().min(1),
+      mission_site_archetype: z.string().min(1),
+    })
+    .transform((g): ScheduledMissionSiteGdr => ({
+      type: g.type,
+      id: g.id,
+      turn: g.turn,
+      faction: g.faction,
+      missionSiteArchetype: g.mission_site_archetype,
+    })),
   EndingParameters: z
     .strictObject({ id, type: z.literal('EndingParameters'), defeat_at_panic_pct: z.int().min(1).max(100) })
     .transform((g) => ({ type: g.type, id: g.id, defeatAtPanicPct: g.defeat_at_panic_pct })),
@@ -1166,6 +1183,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const factionOperationLevels = all<GdrCatalog['factionOperationLevels'][number]>('FactionOperationLevel');
   const leads = all<LeadGdr>('Lead');
   const missionSiteArchetypes = all<MissionSiteArchetypeGdr>('MissionSiteArchetype');
+  const scheduledMissionSites = all<ScheduledMissionSiteGdr>('ScheduledMissionSite');
   const articles = all<CompendiumArticleGdr>('CompendiumArticle');
   const backgroundArtworks = all<BackgroundArtworkGdr>('BackgroundArtwork');
   const specialEvents = all<SpecialEventGdr>('SpecialEvent');
@@ -1384,6 +1402,34 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     }
   }
 
+  // MISSION, ScheduledMissionSite: it names a FactionArchetype and a MissionSiteArchetype of the `response` kind, and
+  // no two share both a `turn` and a `faction`.
+  scheduledMissionSites.forEach((scheduled, index) => {
+    if (!factionArchetypes.some((faction) => faction.id === scheduled.faction)) {
+      problems.push(
+        `ScheduledMissionSite ${scheduled.id}: faction ${scheduled.faction} is not a FactionArchetype`,
+      );
+    }
+    if (
+      !missionSiteArchetypes.some(
+        (site) => site.id === scheduled.missionSiteArchetype && site.kind === 'response',
+      )
+    ) {
+      problems.push(
+        `ScheduledMissionSite ${scheduled.id}: mission_site_archetype ${scheduled.missionSiteArchetype} is not a MissionSiteArchetype of the response kind`,
+      );
+    }
+    if (
+      scheduledMissionSites
+        .slice(0, index)
+        .some((other) => other.turn === scheduled.turn && other.faction === scheduled.faction)
+    ) {
+      problems.push(
+        `ScheduledMissionSite ${scheduled.id}: another ScheduledMissionSite has the same turn and faction`,
+      );
+    }
+  });
+
   // MISSION, Mission won and Mission won with Enemy Condition kinds, and LEAD, Lead completed Condition kind: the
   // value of each names a MissionSiteArchetype, of either kind, an EnemyArchetype, or a Lead that the Game build
   // supplies.
@@ -1488,6 +1534,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     factionOperationLevels,
     leads,
     missionSiteArchetypes,
+    scheduledMissionSites,
     compendiumArticles,
     backgroundArtworks,
     specialEvents,

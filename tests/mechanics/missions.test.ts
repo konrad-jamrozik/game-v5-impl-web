@@ -1162,3 +1162,104 @@ describe('RECOVER: examples', () => {
     expect(agent(state, e1).state.assignment).toEqual({ kind: 'Standby' });
   });
 });
+
+describe('MISSION: Scheduled Mission sites', () => {
+  const scheduled = catalogWith(() => {});
+  const unscheduled = catalogWith((raw) => {
+    raw.files.find((file) => file.path.endsWith('/scheduled_mission_sites.yaml'))!.gdrs.length = 0;
+  });
+
+  it("Red Dawn's Foil recruitment push is Active in Turn 3, created at the end of Faction activity", () => {
+    let state = newCampaign({ catalog: scheduled, quietFactions: false });
+    const redDawn = Object.values(state.world.current.factions).find(
+      (item) => item.archetype === 'red_dawn',
+    )!;
+    state = advance(state, {}, scheduled);
+    expect(Object.keys(state.world.current.missionSites)).toEqual([]);
+    state = advance(state, {}, scheduled);
+    expect(state.world.current.turn).toBe(3);
+    const sites = Object.values(state.world.current.missionSites);
+    expect(sites).toHaveLength(1);
+    const created = sites[0]!;
+    expect(created.archetype).toBe('foil_recruitment_push');
+    expect(created.constants).toMatchObject({
+      kind: 'Response',
+      origin: {
+        kind: 'Scheduled',
+        scheduledMissionSite: 'red_dawn_first_recruitment_push',
+        initiatingFaction: redDawn.id,
+        operationLevel: 'operation_level_1',
+      },
+      targetFaction: redDawn.id,
+      turnCreated: 2,
+    });
+    const expiresIn = scheduled.missionSiteArchetypes.find(
+      (item) => item.id === 'foil_recruitment_push',
+    )!.expiresInTurns;
+    expect(created.state).toMatchObject({ lifecycle: 'Active', turnsUntilExpiration: expiresIn });
+    // FACTION, Turn report: it is not a Faction operation occurrence, so only the Mission sites created list it.
+    expect(state.world.history.turnReport!.createdMissionSites).toEqual([created.id]);
+    expect(state.world.history.turnReport!.factionActivity).toEqual([]);
+
+    // MISSION, Consequences: ignored, it applies the on_ignored_or_lost of operation level 1 when it is Expired.
+    for (let turn = 0; turn < expiresIn; turn += 1) {
+      state = advance(state, {}, scheduled);
+    }
+    expect(state.world.current.missionSites[created.id]!.state.lifecycle).toBe('Expired');
+    const level1 = scheduled.factionOperationLevels.find((level) => level.level === 1)!;
+    expect(state.world.history.turnReport!.expiredMissionSites[0]!.consequence).toMatchObject({
+      panicIncreaseHundredths: level1.onIgnoredOrLost.panicIncreaseHundredths,
+    });
+  });
+
+  it('leaves Faction activity as it would be without it', () => {
+    // Enough money that no Campaign ending comes before Red Dawn's first Faction operation occurrences.
+    let withSite = newCampaign({ catalog: scheduled, quietFactions: false, money: 1_000_000 });
+    let without = newCampaign({ catalog: unscheduled, quietFactions: false, money: 1_000_000 });
+    const occurrences = (state: CampaignState) =>
+      Object.values(state.world.current.missionSites)
+        .filter((item) => item.constants.origin.kind === 'FactionOperation')
+        .map((item) => [item.archetype, item.constants.origin, item.constants.turnCreated]);
+    for (let turn = 1; turn <= 25; turn += 1) {
+      withSite = advance(withSite, {}, scheduled);
+      without = advance(without, {}, unscheduled);
+      expect(withSite.world.current.factions).toEqual(without.world.current.factions);
+    }
+    // The same Faction operation occurrences, with the same MissionSiteArchetypes, Faction operation levels and
+    // turn numbers; e.g. a level-1 occurrence of Red Dawn can still select Foil recruitment push first.
+    expect(occurrences(withSite).length).toBeGreaterThan(0);
+    expect(occurrences(withSite)).toEqual(occurrences(without));
+    expect(
+      previousOperation(
+        Object.keys(withSite.world.current.factions)[0]!,
+        withSite.world.current.missionSites,
+      ),
+    ).toBe(
+      previousOperation(Object.keys(without.world.current.factions)[0]!, without.world.current.missionSites),
+    );
+  });
+
+  it('creates nothing when its Faction is Eliminated', () => {
+    let state = newCampaign({ catalog: scheduled });
+    state = tweak(state, (world) => {
+      const redDawn = Object.values(world.factions).find((item) => item.archetype === 'red_dawn')!;
+      redDawn.state.eliminated = true;
+      redDawn.state.eliminatedTurn = 1;
+    });
+    state = advance(state, {}, scheduled);
+    state = advance(state, {}, scheduled);
+    expect(Object.keys(state.world.current.missionSites)).toEqual([]);
+  });
+
+  it('GDR validation', () => {
+    const scheduledGdr = (raw: Parameters<Parameters<typeof catalogWith>[0]>[0]) =>
+      raw.files.find((file) => file.path.endsWith('/scheduled_mission_sites.yaml'))!.gdrs[0]!;
+    expectDefective((raw) => (scheduledGdr(raw)['faction'] = 'no_such_faction'));
+    expectDefective((raw) => (scheduledGdr(raw)['mission_site_archetype'] = 'apprehend_member'));
+    expectDefective((raw) => (scheduledGdr(raw)['turn'] = 1));
+    expectDefective((raw) => {
+      const file = raw.files.find((item) => item.path.endsWith('/scheduled_mission_sites.yaml'))!;
+      file.gdrs.push({ ...file.gdrs[0]!, id: 'second_push' });
+    });
+  });
+});

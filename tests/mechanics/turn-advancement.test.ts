@@ -469,6 +469,8 @@ describe('TURN: examples', () => {
     const catalog = catalogWith((raw) => {
       raw.get('agent_parameters')['initial_roster_size'] = 0;
       raw.files.find((file) => file.path.endsWith('/faction_archetypes.yaml'))!.gdrs.length = 0;
+      // A ScheduledMissionSite names a Faction, so none is left either.
+      raw.files.find((file) => file.path.endsWith('/scheduled_mission_sites.yaml'))!.gdrs.length = 0;
       raw.files.find((file) => file.path.endsWith('/leads.yaml'))!.gdrs.length = 0;
       raw.pruneArticles();
     });

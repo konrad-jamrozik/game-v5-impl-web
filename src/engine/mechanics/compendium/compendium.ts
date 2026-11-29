@@ -135,6 +135,13 @@ export function articleVisible(
     // LEAD, Player-visible information: once the Lead is discovered.
     case 'Lead':
       return discovered(subject);
+    // MISSION, Player-visible information: a ScheduledMissionSite once its Scheduled Mission site exists.
+    case 'ScheduledMissionSite':
+      return Object.values(world.missionSites).some(
+        (site) =>
+          site.constants.origin.kind === 'Scheduled' &&
+          site.constants.origin.scheduledMissionSite === subject,
+      );
     // MISSION, Player-visible information: while a Mission site whose Archetype it is exists, in any lifecycle
     // state, or a discovered Lead creates a Mission site from it.
     case 'MissionSiteArchetype':

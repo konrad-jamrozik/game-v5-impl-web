@@ -101,8 +101,9 @@ describe('GUI: Situation panel', () => {
       currentLiveWorldStateView(state, gdrs),
       currentRetiredWorldStateView(state, gdrs).leads,
     );
-    expect(groups.map((group) => group.id).slice(0, 2)).toEqual(['agents', 'investigations']);
-    const active = groups[1]!;
+    // MISSION, Scheduled Mission site creation: Red Dawn's Foil recruitment push is Active in Turn 3, ahead of them.
+    expect(groups.map((group) => group.id).slice(0, 3)).toEqual(['agents', 'missionSites', 'investigations']);
+    const active = groups[2]!;
     expect(active.id).toBe('investigations');
     if (active.id !== 'investigations') {
       return;

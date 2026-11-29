@@ -350,6 +350,18 @@ export interface MissionArchetypeGdr {
   readonly name: string;
 }
 
+/** MISSION, ScheduledMissionSite: one Scheduled Mission site that every Campaign meets at the same turn number. */
+export interface ScheduledMissionSiteGdr {
+  readonly type: 'ScheduledMissionSite';
+  readonly id: string;
+  /** The turn number of the first Turn in which the Scheduled Mission site is Active, at least 2. */
+  readonly turn: number;
+  /** The identifier of the FactionArchetype whose Faction is the initiating and the target Faction. */
+  readonly faction: string;
+  /** The identifier of a MissionSiteArchetype of the `response` kind. */
+  readonly missionSiteArchetype: string;
+}
+
 export interface EndingParametersGdr {
   readonly type: 'EndingParameters';
   readonly id: string;
@@ -520,6 +532,7 @@ export type AnyGdr =
   | InvestigationParametersGdr
   | MissionSiteArchetypeGdr
   | MissionArchetypeGdr
+  | ScheduledMissionSiteGdr
   | EndingParametersGdr
   | CompendiumArticleGdr
   | BackgroundArtworkGdr
@@ -583,6 +596,8 @@ export interface GdrCatalog {
   readonly factionOperationLevels: readonly FactionOperationLevelGdr[];
   readonly leads: readonly LeadGdr[];
   readonly missionSiteArchetypes: readonly MissionSiteArchetypeGdr[];
+  /** MISSION, Scheduled Mission site creation: every ScheduledMissionSite, in Game build order. */
+  readonly scheduledMissionSites: readonly ScheduledMissionSiteGdr[];
   /** COMP: every Compendium article, in Game build order, i.e. in the ascending order of their identifiers. */
   readonly compendiumArticles: readonly CatalogCompendiumArticle[];
   /** VIS, Background artwork: every BackgroundArtwork, in Game build order. */
