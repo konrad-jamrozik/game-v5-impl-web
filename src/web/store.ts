@@ -59,6 +59,11 @@ export interface Snapshot {
    * `articles` then hold the revealed values, read through `developer.queries`.
    */
   readonly revealHiddenContent: boolean;
+  /**
+   * GUI, Developer settings: whether the "Dev mode" checkbox is checked, i.e. Dev mode on, also on the Main menu, where
+   * Dev mode itself is never enabled.
+   */
+  readonly devModeOn: boolean;
   readonly revealed: boolean;
   /**
    * COMP, Revealed Compendium: the Article term lookup over every article, by Article term in lower case, while
@@ -176,8 +181,8 @@ export async function setRevealHiddenContent(on: boolean): Promise<void> {
 }
 
 /**
- * GUI, Developer tools, Gated by Dev mode: the "Dev mode" checkbox enables or disables Dev mode at once and stores Dev
- * mode on in Global configuration; should the store fail, Dev mode follows the stored setting again.
+ * GUI, Developer settings: the "Dev mode" checkbox enables or disables Dev mode at once, when a Campaign is current, and
+ * stores Dev mode on in Global configuration; should the store fail, Dev mode follows the stored setting again.
  */
 export async function setDevMode(on: boolean): Promise<void> {
   devModeChoice = on;
@@ -377,6 +382,7 @@ export function snapshot(): Snapshot {
           : null,
     tutorialBubbles: has ? valueOf(game.player.queries.getTutorialBubbles()) : null,
     revealHiddenContent,
+    devModeOn: devModeChoice ?? settingOn(configuration, 'devModeOn'),
     revealed,
     revealedTerms: compendium?.terms ?? null,
     timeline: has ? valueOf(game.session.timeline.getStatus()) : null,

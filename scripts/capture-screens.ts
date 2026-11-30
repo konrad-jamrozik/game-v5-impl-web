@@ -266,12 +266,6 @@ async function selectAgents(page: Page, agents: readonly string[]): Promise<void
   }
 }
 
-async function openDeveloperTools(page: Page): Promise<void> {
-  await id(page, 'open-settings').click();
-  await id(page, 'open-developer').click();
-  await expect(id(page, 'developer-drawer')).toBeVisible();
-}
-
 /** The Active Mission sites the Missions View lists, by Instance ID. */
 async function activeSites(page: Page): Promise<string[]> {
   await open(page, 'missions');
@@ -345,14 +339,14 @@ async function capture(page: Page): Promise<void> {
   // A Detail view stays open over the globe until its picture is taken: the globe, drawn in software, would slow every
   // step.
   await open(page, 'upgrades');
-  // The Autopilot controls, which a Global configuration setting of the Developer tools shows. The setting is stored
+  // The Autopilot controls, which a Developer setting of the Settings panel shows. The setting is stored
   // asynchronously, so the checkbox is checked once Game storage holds it.
-  await openDeveloperTools(page);
-  // GUI, Developer tools, Gated by Dev mode: every other control waits for the "Dev mode" checkbox.
+  await id(page, 'open-settings').click();
+  // GUI, Developer settings, Gated by Dev mode on: every other checkbox waits for the "Dev mode" checkbox.
   await id(page, 'dev-mode').check();
   await id(page, 'dev-show-autopilot').click();
   await expect(id(page, 'dev-show-autopilot')).toBeChecked();
-  await id(page, 'close-developer').click();
+  await id(page, 'close-settings').click();
   await id(page, 'autopilot-toggle').click();
   await shootElement(page, 'autopilot-footer', page.locator('.side-footer'));
 

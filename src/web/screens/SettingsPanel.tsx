@@ -1,7 +1,7 @@
 /**
  * GUI, Settings panel: the one place where the Player sets Global configuration, on both screens. Its rows, from top
  * to bottom, are the Music playback row, the Music volume row, the Sounds volume row, the Tutorials row, one row for each other
- * setting except the Autopilot settings, the Tools row, and the Changed settings row. On
+ * setting except the Autopilot settings, the Developer settings row, the Tools row, and the Changed settings row. On
  * both screens it opens from a Settings button as a dialog over a Scrim with no buttons at its bottom, closed with its
  * close control or the Escape key.
  */
@@ -11,7 +11,7 @@ import { groupDigits } from '../format.ts';
 import { REFERENCE_WINDOW } from '../screen-limit.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND, soundSettings } from '../sounds.ts';
-import { act, resetSetting, theEngine, type Snapshot } from '../store.ts';
+import { act, resetSetting, setDevMode, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, NumberField, VolumeSlider } from '../ui.tsx';
 import { MusicControl, MusicVolumeSlider, Speaker } from './MusicControl.tsx';
 import { TutorialsCheckbox } from './TutorialsCheckbox.tsx';
@@ -24,7 +24,8 @@ const OWN_ROWS = new Set(['musicOn', 'musicVolume', 'soundsOn', 'soundsVolume', 
 
 /**
  * GUI, Settings panel, Other settings: a setting that a control elsewhere sets where the Player uses it has no row,
- * e.g. the Autopilot settings, the settings of the developer tools, or whether the Side panel is hidden.
+ * e.g. the Autopilot settings, the settings of the developer tools, or whether the Side panel is hidden; the Developer
+ * settings have a row of their own.
  */
 const SET_ELSEWHERE = new Set([
   'autopilotControlsShown',
@@ -150,6 +151,70 @@ function SoundsRow({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
+/**
+ * GUI, Developer settings: the checkboxes of the settings for the Game designer that change nothing in any Campaign,
+ * on both screens, the "Dev mode" checkbox first. Dev mode on gates the others, which keep their values while it is
+ * off; the "Dev mode" and "Show Autopilot controls" checkboxes are disabled while an Autopilot engagement is active.
+ */
+function DeveloperSettingsRow({ snapshot }: { snapshot: Snapshot }) {
+  const { session } = theEngine();
+  const engaged = snapshot.status.autopilot === null ? null : 'Unavailable while Autopilot is engaged.';
+  const gate = snapshot.devModeOn ? null : 'Enable Dev mode first.';
+  const on = (setting: string) =>
+    snapshot.configuration.settings.find((item) => item.setting === setting)?.effectiveValue === true;
+  const checkbox = (props: { testId: string; setting: string; label: string; off: string | null }) => (
+    <label className="check-label" title={props.off ?? undefined}>
+      <input
+        type="checkbox"
+        data-testid={props.testId}
+        checked={on(props.setting)}
+        disabled={props.off !== null}
+        onChange={(event) => {
+          act(() => session.globalConfiguration.set(props.setting, event.target.checked));
+        }}
+      />
+      {props.label}
+    </label>
+  );
+  return (
+    <div className="settings-row settings-developer">
+      <div>Developer settings</div>
+      <div className="settings-checks">
+        <label className="check-label" title={engaged ?? undefined}>
+          <input
+            type="checkbox"
+            data-testid="dev-mode"
+            checked={snapshot.devModeOn}
+            disabled={engaged !== null}
+            onChange={() => {
+              void setDevMode(!snapshot.devModeOn);
+            }}
+          />
+          Dev mode
+        </label>
+        {checkbox({
+          testId: 'dev-show-autopilot',
+          setting: 'autopilotControlsShown',
+          label: 'Show Autopilot controls',
+          off: gate ?? engaged,
+        })}
+        {checkbox({
+          testId: 'dev-show-simulator',
+          setting: 'combatSimulatorShown',
+          label: 'Show Combat simulator on the Main menu',
+          off: gate,
+        })}
+        {checkbox({
+          testId: 'dev-show-devastation',
+          setting: 'globeDevastationControlsShown',
+          label: 'Show Globe devastation controls',
+          off: gate,
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** GUI, Settings panel, Tools: what its buttons open; `onDeveloper` is null on the Main menu. */
 export interface SettingsTools {
   readonly onShortcuts: () => void;
@@ -244,6 +309,7 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
             )}
           </div>
         ))}
+      <DeveloperSettingsRow snapshot={snapshot} />
       <div className="settings-row">
         <div>Tools</div>
         <div className="actions">
