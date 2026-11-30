@@ -8,7 +8,7 @@ export function detailViewName(view: string): string {
   return view === 'report' ? 'turn_report' : view;
 }
 
-/** The file name of an image path, as Artwork tuning shows it, e.g. `chatgpt-agents-i2.png`. */
+/** The file name of an image path, as Artwork tuning shows it, e.g. `agents_background.png`. */
 export function fileName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }

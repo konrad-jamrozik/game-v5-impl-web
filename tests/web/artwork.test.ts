@@ -14,7 +14,7 @@ const artwork = (detailView: string, opacity = 12) => ({
   id: `${detailView}_artwork`,
   type: 'BackgroundArtwork',
   detail_view: detailView,
-  image: 'assets/images/chatgpt-agents-i2.png',
+  image: 'assets/images/agents_background.png',
   opacity_pct: opacity,
 });
 
@@ -26,7 +26,7 @@ describe('VIS: Background artwork', () => {
       {
         id: 'leads_artwork',
         detailView: 'leads',
-        image: 'assets/images/chatgpt-agents-i2.png',
+        image: 'assets/images/agents_background.png',
         opacityPct: 25,
       },
       { id: 'missions_artwork', detailView: 'missions', image: 'assets/images/x.jpg', opacityPct: 40 },
@@ -59,6 +59,6 @@ describe('VIS: Background artwork', () => {
   it('names Detail views and images as the GDRs and Artwork tuning do', () => {
     expect(detailViewName('report')).toBe('turn_report');
     expect(detailViewName('missions')).toBe('missions');
-    expect(fileName('assets/images/v03ai-nano21-command-center.jpg')).toBe('v03ai-nano21-command-center.jpg');
+    expect(fileName('assets/images/missions_background.jpg')).toBe('missions_background.jpg');
   });
 });

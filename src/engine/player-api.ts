@@ -634,7 +634,7 @@ export interface GameDataView {
     readonly id: string;
     /** The Detail view, by its name in lowercase words joined by underscores, e.g. `missions`. */
     readonly detailView: string;
-    /** The image path relative to the Spec repo root, e.g. `assets/images/chatgpt-agents-i2.png`. */
+    /** The image path relative to the Spec repo root, e.g. `assets/images/agents_background.png`. */
     readonly image: string;
     readonly opacityPct: number;
   }[];

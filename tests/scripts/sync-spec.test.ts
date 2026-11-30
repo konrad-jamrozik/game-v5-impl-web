@@ -7,7 +7,7 @@ describe('PLACE: the path mapping of the copies', () => {
     expect(copyPathOf('content/agents/agent_parameters.yaml')).toBe('content/agents/agent_parameters.yaml');
     expect(copyPathOf('assets/music/tracks/S6 SCNP A.mp3')).toBe('assets/music/tracks/S6 SCNP A.mp3');
     expect(copyPathOf('assets/sounds/main-click.wav')).toBe('assets/sounds/main-click.wav');
-    expect(copyPathOf('assets/images/chatgpt-agents-i2.png')).toBe('assets/images/chatgpt-agents-i2.png');
+    expect(copyPathOf('assets/images/agents_background.png')).toBe('assets/images/agents_background.png');
     expect(copyPathOf('LICENSE')).toBe('LICENSE');
   });
 
