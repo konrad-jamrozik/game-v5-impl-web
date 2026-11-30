@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { useConfirmation } from './confirm.ts';
+import { ConfirmHost } from './confirm-dialog.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
@@ -42,13 +44,15 @@ export function App() {
   const windowCheck = useWindowCheck();
   const blocked = windowCheck.state !== 'ok';
   useBlockedKeys(blocked);
+  // VIS, Dialogs: while a confirmation is open, nothing beneath it takes focus or a click.
+  const confirming = useConfirmation() !== null;
 
   return (
     <>
       <fieldset
         className="window-check-gate"
         disabled={blocked}
-        inert={blocked}
+        inert={blocked || confirming}
         data-testid="window-check-gate"
       >
         {snapshot.status.hasCurrentCampaign && snapshot.state !== null ? (
@@ -68,6 +72,7 @@ export function App() {
           />
         )}
       </fieldset>
+      <ConfirmHost />
       <div className="notices" aria-live="polite">
         {snapshot.notices.map((notice) => (
           <NoticeToast key={notice.id} notice={notice} />

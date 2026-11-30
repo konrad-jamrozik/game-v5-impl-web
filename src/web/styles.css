@@ -1394,6 +1394,21 @@ input::placeholder {
   padding: 0 18px;
 }
 
+/* VIS, Dialogs: a confirmation stands over every other view, the Tutorial bubble included, and under the Window
+   check only; its body keeps the line breaks of its text, e.g. one line per tired Agent. */
+.confirm-scrim {
+  z-index: 30;
+}
+
+.confirm-dialog .dialog-head h2 {
+  margin: 0;
+}
+
+.confirm-body {
+  padding-bottom: 14px;
+  white-space: pre-line;
+}
+
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;

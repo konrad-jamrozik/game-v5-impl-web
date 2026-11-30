@@ -424,8 +424,11 @@ test('no table cuts the widest values short, and every table fits its view', asy
   }
   await expectWhole(page, 'the Missions View with a team picked');
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
-  page.on('dialog', (dialog) => void dialog.accept());
+  // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  if (await id(page, 'confirm').isVisible()) {
+    await id(page, 'confirm-ok').click();
+  }
   await id(page, 'advance-turn').click();
   await expect(id(page, 'turn-summary')).toBeVisible({ timeout: 60_000 });
   await expectWhole(page, 'the Turn summary');

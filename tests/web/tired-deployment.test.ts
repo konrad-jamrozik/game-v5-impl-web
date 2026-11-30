@@ -35,6 +35,7 @@ describe('GUI: Warning on deploying tired Agents', () => {
     expect(message).toContain(`- ${name(a2)}: exhaustion 20, effective skill ${effectiveSkill(a2, 20)}`);
     expect(message).toContain(`- ${name(a3)}: exhaustion 47, effective skill ${effectiveSkill(a3, 47)}`);
     expect(message).not.toContain(`- ${name(a1)}:`);
-    expect(message).toContain('Deploy anyway?');
+    // VIS, Dialogs: the question is the confirmation's title, not part of its body.
+    expect(message).not.toContain('Deploy anyway?');
   });
 });

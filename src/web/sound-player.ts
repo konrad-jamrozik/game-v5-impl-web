@@ -9,7 +9,6 @@ import {
   REPLAY_SOUND_LIMIT,
   REPLAY_SOUNDS,
   replaySoundRate,
-  SOUND,
   soundGain,
   soundName,
   type SoundName,
@@ -102,13 +101,4 @@ export function installButtonSounds(target: Document): () => void {
   return () => {
     target.removeEventListener('click', onClick, true);
   };
-}
-
-/** A confirmation dialog: declining it is a Go back, under SOUNDS, Go back. */
-export function confirmOrGoBack(message: string): boolean {
-  const confirmed = window.confirm(message);
-  if (!confirmed) {
-    playSound(SOUND.back);
-  }
-  return confirmed;
 }

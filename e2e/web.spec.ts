@@ -247,8 +247,10 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
     await expect(button).toBeDisabled();
   }
   await expect(card.locator('[data-testid^="delete-campaign-"]')).toBeEnabled();
-  page.once('dialog', (dialog) => void dialog.accept());
   await card.locator('[data-testid^="delete-campaign-"]').click();
+  // VIS, Dialogs: a deletion is confirmed in the game's own dialog, by its destructive button labelled with the action.
+  await expect(id(page, 'confirm-ok')).toHaveText('Delete Campaign');
+  await id(page, 'confirm-ok').click();
   await expect(card).toHaveCount(0);
 });
 
@@ -426,6 +428,30 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   await page.keyboard.press('Escape');
   await expect(whole).toHaveCount(0);
   await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('VIS, Dialogs: Dismiss asks in the game’s own dialog, naming each Agent with its number, and Escape cancels', async ({
+  page,
+}) => {
+  await newCampaign(page, 'dismiss-confirmation');
+  await openAgents(page);
+  await selectOnly(page, ['agent-1']);
+  const row = id(page, 'agent-agent-1');
+  const name = (await row.locator('td').nth(1).innerText()).trim();
+  await id(page, 'dismiss').click();
+  await expect(id(page, 'confirm')).toContainText('Dismiss an Agent?');
+  // AVIEW, Header: the confirmation names each Agent by its Agent name and the number of its Instance ID.
+  await expect(id(page, 'confirm')).toContainText(`${name} (1)`);
+  await expect(id(page, 'confirm-cancel')).toBeFocused();
+  // Escape declines the confirmation only, leaving the Agents View open and the Agent Serving.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'confirm')).toHaveCount(0);
+  await expect(id(page, 'agents-grid')).toBeVisible();
+  await expect(row).toHaveCount(1);
+  await id(page, 'dismiss').click();
+  await id(page, 'confirm-ok').click();
+  await expect(id(page, 'confirm')).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });
 
 test('LVIEW, Team: an Agent name opens the Agent details, and Escape returns to the Leads View', async ({

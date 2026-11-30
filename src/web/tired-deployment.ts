@@ -5,7 +5,7 @@
  */
 import type { CurrentLiveWorldStateView } from '../engine/index.ts';
 import { groupDigits } from './format.ts';
-import { confirmOrGoBack } from './sound-player.ts';
+import { askToConfirm } from './confirm.ts';
 
 /** The exhaustion from which the GUI warns; a constant of the GUI, not a GDR value, because no game rule reads it. */
 export const TIRED_DEPLOYMENT_EXHAUSTION = 20;
@@ -29,15 +29,27 @@ export function tiredDeploymentMessage(
       (agent) =>
         `- ${agent.name}: exhaustion ${groupDigits(agent.exhaustion)}, effective skill ${groupDigits(agent.effectiveSkill)}`,
     ),
-    'Deploy anyway?',
   ].join('\n');
 }
 
-/** Warns the Player before deploying tired Agents; true when the Player confirms or nothing needs a warning. */
-export function confirmTiredDeployment(
+/**
+ * Warns the Player before deploying tired Agents; resolves to true when the Player confirms or nothing needs a warning.
+ * VIS, Dialogs: Deploy is primary, because Undo Action takes the deployment back.
+ */
+export async function confirmTiredDeployment(
   state: CurrentLiveWorldStateView,
   agentIds: readonly string[],
-): boolean {
+): Promise<boolean> {
   const message = tiredDeploymentMessage(state, agentIds);
-  return message === null || confirmOrGoBack(message);
+  if (message === null) {
+    return true;
+  }
+  // One line introduces the warning, and each further line names one tired Agent.
+  const tired = message.split('\n').length - 1;
+  return askToConfirm({
+    title: tired === 1 ? 'Deploy a tired Agent?' : 'Deploy tired Agents?',
+    body: message,
+    confirm: 'Deploy',
+    irreversible: false,
+  });
 }

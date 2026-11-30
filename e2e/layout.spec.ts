@@ -201,8 +201,12 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
     await id(page, `deploy-pick-${agent}`).check();
   }
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
-  page.on('dialog', (dialog) => void dialog.accept());
+  // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  if (await id(page, 'confirm').isVisible()) {
+    await expectFits(page, 'the confirmation of deploying tired Agents');
+    await id(page, 'confirm-ok').click();
+  }
   await expect(id(page, `deploy-pick-${team[0] ?? ''}`)).toHaveCount(0);
   const turn = Number((await id(page, 'turn').innerText()).replaceAll(',', ''));
   await id(page, 'advance-turn').click();

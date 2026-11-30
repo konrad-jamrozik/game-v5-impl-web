@@ -40,7 +40,8 @@ import { memorialDeath, type MemorialDeath } from '../memorial.ts';
 import { fillColour } from '../progress-bar.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { useRowSelection } from '../row-selection.ts';
-import { confirmOrGoBack, playSound } from '../sound-player.ts';
+import { askToConfirm } from '../confirm.ts';
+import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, theEngine, type Snapshot } from '../store.ts';
 import {
@@ -733,10 +734,17 @@ export function AgentsView(props: {
           onClick={() => {
             const names = agentNames(state.agents);
             const named = selected.map((id) => agentNameWithNumber(names, id)).join(', ');
-            if (confirmOrGoBack(`Dismiss ${named}? A Dismissed Agent never returns.`)) {
-              const agents = [...selected];
-              act(() => player.actions.dismissAgents(agents));
-            }
+            const agents = [...selected];
+            void askToConfirm({
+              title: `Dismiss ${agents.length === 1 ? 'an Agent' : `${groupDigits(agents.length)} Agents`}?`,
+              body: `${named}. A Dismissed Agent never returns.`,
+              confirm: 'Dismiss',
+              irreversible: true,
+            }).then((confirmed) => {
+              if (confirmed) {
+                act(() => player.actions.dismissAgents(agents));
+              }
+            });
           }}
         >
           Dismiss

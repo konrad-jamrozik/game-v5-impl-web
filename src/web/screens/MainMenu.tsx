@@ -14,7 +14,8 @@ import { orderSaveRows } from '../save-rows.ts';
 
 /** The page of the commit the build was made from; null when the build knew no commit. */
 const buildUrl = buildCommitUrl(BUILD_INFO);
-import { confirmOrGoBack, playSound } from '../sound-player.ts';
+import { askToConfirm } from '../confirm.ts';
+import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { noteCampaignCreation } from '../special-events.ts';
 import { act, run, theEngine, type Snapshot } from '../store.ts';
@@ -443,13 +444,18 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                         testId={`delete-campaign-${group.campaignId}`}
                         onClick={() => {
                           // MENU, Campaign saves: deleting cannot be undone, so the Player confirms it first.
-                          if (
-                            confirmOrGoBack(
-                              `Delete ${group.campaignName === '' ? `Campaign ${group.label}` : group.label} with all its ${groupDigits(group.saves.length)} Campaign saves? This cannot be undone.`,
-                            )
-                          ) {
-                            void run(() => session.saves.deleteCampaign(group.campaignId));
-                          }
+                          const campaign =
+                            group.campaignName === '' ? `Campaign ${group.label}` : group.label;
+                          void askToConfirm({
+                            title: `Delete ${campaign}?`,
+                            body: `This deletes ${campaign} with all its ${groupDigits(group.saves.length)} Campaign saves, and cannot be undone.`,
+                            confirm: 'Delete Campaign',
+                            irreversible: true,
+                          }).then((confirmed) => {
+                            if (confirmed) {
+                              void run(() => session.saves.deleteCampaign(group.campaignId));
+                            }
+                          });
                         }}
                       >
                         Delete Campaign
@@ -499,13 +505,18 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                                       ? 'manual save'
                                       : (KIND_NAMES[save.autosaveKind] ?? save.autosaveKind);
                                   // MENU, Campaign saves: deleting cannot be undone, so the Player confirms it first.
-                                  if (
-                                    confirmOrGoBack(
-                                      `Delete the ${kind} of Turn ${groupDigits(save.turn)} of ${group.campaignName === '' ? `Campaign ${group.label}` : group.label}? This removes 1 Campaign save and cannot be undone.`,
-                                    )
-                                  ) {
-                                    void run(() => session.saves.delete(save.saveId));
-                                  }
+                                  const campaign =
+                                    group.campaignName === '' ? `Campaign ${group.label}` : group.label;
+                                  void askToConfirm({
+                                    title: `Delete the ${kind} of Turn ${groupDigits(save.turn)}?`,
+                                    body: `This removes 1 Campaign save of ${campaign}, and cannot be undone.`,
+                                    confirm: 'Delete',
+                                    irreversible: true,
+                                  }).then((confirmed) => {
+                                    if (confirmed) {
+                                      void run(() => session.saves.delete(save.saveId));
+                                    }
+                                  });
                                 }}
                               >
                                 Delete

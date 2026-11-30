@@ -250,10 +250,12 @@ export function MissionsView(props: {
             onCheck={setChecked}
             onShow={props.onShow}
             onDeploy={(team) => {
-              if (confirmTiredDeployment(state, team)) {
-                act(() => player.actions.deployAgents(selected.id, team));
-                setChecked([]);
-              }
+              void confirmTiredDeployment(state, team).then((confirmed) => {
+                if (confirmed) {
+                  act(() => player.actions.deployAgents(selected.id, team));
+                  setChecked([]);
+                }
+              });
             }}
           />
         ) : null}
