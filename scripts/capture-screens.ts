@@ -24,7 +24,7 @@ import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium, expect, type Dialog, type Locator, type Page } from '@playwright/test';
+import { chromium, expect, type Locator, type Page } from '@playwright/test';
 import config from '../playwright.config.ts';
 
 /**
@@ -323,12 +323,13 @@ async function deployAndAdvance(page: Page): Promise<void> {
   for (const agent of picks) {
     await id(page, `deploy-pick-${agent}`).check();
   }
-  // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
-  const confirm = (dialog: Dialog) => void dialog.accept();
-  page.on('dialog', confirm);
+  // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
+  // renders the confirmation within the click, so it is shown, or not, once the click returns.
   await id(page, `deploy-${site}`).click();
+  if (await id(page, 'confirm').isVisible()) {
+    await id(page, 'confirm-ok').click();
+  }
   await expect(id(page, `deploy-pick-${picks[0]}`).or(page.locator('.notice-error'))).toHaveCount(0);
-  page.off('dialog', confirm);
   if (!(await advance(page))) {
     throw new Error('The Advance turn after the deployment showed no Turn summary');
   }
@@ -391,7 +392,8 @@ async function capture(page: Page): Promise<void> {
   await id(page, 'history-actions-1').click();
   await shootElement(page, 'history-view', view(page, 'history'));
   await open(page, 'compendium');
-  await id(page, 'compendium-category-Mechanics').click();
+  // COMPV: the Exhaustion article is listed under the Agents category, with the Agent mechanics.
+  await id(page, 'compendium-category-Agents').click();
   await id(page, 'compendium-articles').getByRole('button', { name: 'Exhaustion', exact: true }).click();
   await shootElement(page, 'compendium-view', view(page, 'compendium'));
   await id(page, 'compendium-category-Enemies').click();
