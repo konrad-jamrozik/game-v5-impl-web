@@ -31,10 +31,11 @@ import { setSidePanelHidden, useSidePanelHidden } from '../side-panel.ts';
 import { useCtrlHeld } from '../ctrl-held.ts';
 import { STEP_LABELS, stepButtonKind, undoRedoStep, type UndoRedoForm } from '../undo-redo.ts';
 import { activeInvestigationRows, leadsToInvestigate, lostMissionSites } from '../situation.ts';
-import { act, leaveCampaign, run, setSetting, theEngine, type Snapshot } from '../store.ts';
+import { act, leaveCampaign, resetSetting, run, setSetting, theEngine, type Snapshot } from '../store.ts';
 import {
   campaignStartEvent,
   clearCampaignStart,
+  closingEmptiesTutorialProgress,
   eventAfter,
   pendingCampaignStart,
   type SpecialEventView,
@@ -161,20 +162,33 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   // TSUM, Special events: the Special event of campaign_start, shown once as the GUI first shows a Campaign just
   // created, until the Player closes it.
   const [specialEvent, setSpecialEvent] = useState<SpecialEventView | null>(null);
+  // TUTOR, Tutorials settings: whether the Special event shown is the welcome as first shown for a new Campaign.
+  const firstShowing = useRef(false);
   const { gameData } = snapshot;
   useEffect(() => {
     const pending = pendingCampaignStart(gameData);
     if (pending !== null) {
       clearCampaignStart();
+      firstShowing.current = true;
       setSpecialEvent(pending);
     }
   }, [gameData]);
-  /** TUTOR, Tutorial intro: closing the welcome shows the Tutorial intro in the same dialog, while Tutorials on. */
+  /**
+   * TUTOR, Tutorial intro: closing the welcome shows the Tutorial intro in the same dialog, while Tutorials on; and
+   * TUTOR, Tutorials settings: closing it as first shown for a new Campaign, while Tutorials on, first empties Tutorial
+   * progress, so that every Tutorial bubble is new again.
+   */
   const dismissSpecialEvent = () => {
+    const tutorialsOn = tutorialSettings(snapshot.configuration).on;
+    if (
+      specialEvent !== null &&
+      closingEmptiesTutorialProgress(specialEvent, firstShowing.current, tutorialsOn)
+    ) {
+      void resetSetting('tutorialProgress');
+    }
+    firstShowing.current = false;
     setSpecialEvent((current) =>
-      current === null
-        ? null
-        : eventAfter(current, snapshot.gameData, tutorialSettings(snapshot.configuration).on),
+      current === null ? null : eventAfter(current, snapshot.gameData, tutorialsOn),
     );
   };
 

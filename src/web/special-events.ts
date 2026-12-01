@@ -77,6 +77,19 @@ export function eventAfter(
   return gameData?.specialEvents.find((item) => item.trigger === 'tutorial_intro') ?? null;
 }
 
+/**
+ * TUTOR, Tutorials settings: whether closing `event` empties Tutorial progress, so that every Tutorial bubble is new
+ * again: only the Special event of `campaign_start` as first shown for a new Campaign, while Tutorials on is true. A
+ * replay by the Turn summary button empties nothing.
+ */
+export function closingEmptiesTutorialProgress(
+  event: SpecialEventView,
+  firstShowing: boolean,
+  tutorialsOn: boolean,
+): boolean {
+  return event.trigger === 'campaign_start' && firstShowing && tutorialsOn;
+}
+
 /** The Campaign screen calls this once it has taken the Special event of `campaign_start`, so it is not shown again. */
 export function clearCampaignStart(): void {
   campaignStartPending = false;

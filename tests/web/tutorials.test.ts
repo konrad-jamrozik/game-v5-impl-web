@@ -12,7 +12,11 @@ import { compendiumArticlesView, gameDataView, tutorialBubblesView } from '../..
 import { formatPlaceholderValue } from '../../src/gdr/compendium-articles.ts';
 import { changedSettingLine, changedSettings } from '../../src/web/changed-settings.ts';
 import { categoryOf, compendiumCategories, sectioning, sectionsOf } from '../../src/web/compendium.ts';
-import { campaignStartEvent, eventAfter } from '../../src/web/special-events.ts';
+import {
+  campaignStartEvent,
+  closingEmptiesTutorialProgress,
+  eventAfter,
+} from '../../src/web/special-events.ts';
 import {
   bubbleGone,
   bubbleLook,
@@ -90,6 +94,16 @@ describe('TUTOR: Tutorials settings', () => {
     configuration.set('tutorialProgress', '{"a":4}');
     configuration.reset('tutorialProgress');
     expect(tutorialSettings(configuration.report())).toMatchObject({ playerTurnCount: 12, progress: {} });
+  });
+
+  it('a new Campaign started with Tutorials on empties Tutorial progress when its welcome closes, but not a replay', () => {
+    const welcome = campaignStartEvent(gameDataView(gdrs))!;
+    expect(closingEmptiesTutorialProgress(welcome, true, true)).toBe(true);
+    expect(closingEmptiesTutorialProgress(welcome, true, false)).toBe(false);
+    // The Turn summary button replays the welcome.
+    expect(closingEmptiesTutorialProgress(welcome, false, true)).toBe(false);
+    const intro = gameDataView(gdrs).specialEvents.find((event) => event.trigger === 'tutorial_intro')!;
+    expect(closingEmptiesTutorialProgress(intro, true, true)).toBe(false);
   });
 
   it('leaves Tutorial progress and the Player Turn count out of Changed settings, but not the bubble lifetime', () => {
