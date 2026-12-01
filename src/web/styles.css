@@ -924,18 +924,6 @@ input::placeholder {
   max-width: 380px;
 }
 
-/* GUI, Developer settings: its checkboxes stand one under another, the "Dev mode" checkbox first. */
-.settings-developer {
-  align-items: flex-start;
-}
-
-.settings-checks {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
 /* GUI, Settings panel: the input of a row, e.g. the Sounds toggle and the Sounds volume slider, in one row. */
 .settings-input {
   display: flex;

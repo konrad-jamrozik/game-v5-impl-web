@@ -1,12 +1,13 @@
 /**
- * The Developer drawer: what acts on the Current campaign, i.e. Reveal hidden content, cheat operations, random outcome
- * overrides, Artwork tuning, and full Campaign state inspection; the Developer settings are in the Settings panel.
+ * The Developer drawer: what acts on the Current campaign or what the Campaign screen shows of it, i.e. Reveal hidden
+ * content, the Globe devastation controls checkbox, cheat operations, random outcome overrides, Artwork tuning, and
+ * full Campaign state inspection; the "Dev mode" checkbox is in the Settings panel.
  */
 import { useState, type CSSProperties } from 'react';
 import { detailViewName, fileName } from '../artwork-names.ts';
 import { IMAGE_PATHS, resetTuning, shownTuning, tune, useTunings } from '../artwork.ts';
 import { sliderFill } from '../slider.ts';
-import { act, setRevealHiddenContent, theEngine, type Snapshot } from '../store.ts';
+import { act, setRevealHiddenContent, settingValue, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, Section } from '../ui.tsx';
 import { DETAIL_VIEWS } from './DetailView.tsx';
 
@@ -115,7 +116,7 @@ function ArtworkTuning({ snapshot, gate }: { snapshot: Snapshot; gate: string | 
 }
 
 export function DeveloperDrawer({ snapshot, onClose }: { snapshot: Snapshot; onClose: () => void }) {
-  const { developer } = theEngine();
+  const { session, developer } = theEngine();
   const devMode = snapshot.status.devMode;
   const [money, setMoney] = useState(1000);
   const [agents, setAgents] = useState(4);
@@ -124,7 +125,7 @@ export function DeveloperDrawer({ snapshot, onClose }: { snapshot: Snapshot; onC
   const [inspecting, setInspecting] = useState(false);
   const engaged = snapshot.status.autopilot === null ? null : 'Unavailable while Autopilot is engaged.';
   // GUI, Developer tools, Gated by Dev mode: every control is disabled while Dev mode is disabled, and a checkbox among
-  // them keeps its value; the "Dev mode" checkbox is one of the Developer settings of the Settings panel.
+  // them keeps its value; the "Dev mode" checkbox is in the Dev mode row of the Settings panel.
   const gate = devMode ? null : 'Enable Dev mode in the Settings panel first.';
   const off = gate ?? engaged;
   const inspection = devMode && inspecting ? developer.queries.getCampaignState() : null;
@@ -136,9 +137,8 @@ export function DeveloperDrawer({ snapshot, onClose }: { snapshot: Snapshot; onC
       </header>
       <CloseControl testId="close-developer" onClose={onClose} />
       <p className="muted small">
-        Dev mode, set in the Developer settings of the Settings panel, gives access to cheats, to hidden
-        values, and to every tool below. Campaign seed:{' '}
-        {devMode ? (snapshot.status.campaignSeed ?? '-') : 'hidden'}.
+        Dev mode, set in the Settings panel, gives access to cheats, to hidden values, and to every tool
+        below. Campaign seed: {devMode ? (snapshot.status.campaignSeed ?? '-') : 'hidden'}.
       </p>
       {/* GUI, Reveal hidden content: disabled while Dev mode is disabled or Autopilot is engaged. */}
       <label className="inline" title={off ?? undefined}>
@@ -152,6 +152,19 @@ export function DeveloperDrawer({ snapshot, onClose }: { snapshot: Snapshot; onC
           }}
         />
         Reveal hidden content
+      </label>
+      {/* CSCR, Globe devastation controls: Dev mode gates it. */}
+      <label className="inline" title={gate ?? undefined}>
+        <input
+          type="checkbox"
+          data-testid="dev-show-devastation"
+          disabled={gate !== null}
+          checked={settingValue(snapshot.configuration, 'globeDevastationControlsShown') === true}
+          onChange={(event) => {
+            act(() => session.globalConfiguration.set('globeDevastationControlsShown', event.target.checked));
+          }}
+        />
+        Show Globe devastation controls
       </label>
 
       <Section title="Cheats">

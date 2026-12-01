@@ -60,7 +60,7 @@ export interface Snapshot {
    */
   readonly revealHiddenContent: boolean;
   /**
-   * GUI, Developer settings: whether the "Dev mode" checkbox is checked, i.e. Dev mode on, also on the Main menu, where
+   * GUI, Settings panel, Dev mode: whether the "Dev mode" checkbox is checked, i.e. Dev mode on, also on the Main menu, where
    * Dev mode itself is never enabled.
    */
   readonly devModeOn: boolean;
@@ -181,7 +181,7 @@ export async function setRevealHiddenContent(on: boolean): Promise<void> {
 }
 
 /**
- * GUI, Developer settings: the "Dev mode" checkbox enables or disables Dev mode at once, when a Campaign is current, and
+ * GUI, Settings panel, Dev mode: the "Dev mode" checkbox enables or disables Dev mode at once, when a Campaign is current, and
  * stores Dev mode on in Global configuration; should the store fail, Dev mode follows the stored setting again.
  */
 export async function setDevMode(on: boolean): Promise<void> {

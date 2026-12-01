@@ -1,7 +1,7 @@
 /**
  * GUI, Settings panel: the one place where the Player sets Global configuration, on both screens. Its rows, from top
  * to bottom, are the Music playback row, the Music volume row, the Sounds volume row, the Tutorials row, one row for each other
- * setting except the Autopilot settings, the Developer settings row, the Tools row, and the Changed settings row. On
+ * setting except those set elsewhere, the Dev mode row, the Tools row, and the Changed settings row. On
  * both screens it opens from a Settings button as a dialog over a Scrim with no buttons at its bottom, closed with its
  * close control or the Escape key.
  */
@@ -24,17 +24,15 @@ const OWN_ROWS = new Set(['musicOn', 'musicVolume', 'soundsOn', 'soundsVolume', 
 
 /**
  * GUI, Settings panel, Other settings: a setting that a control elsewhere sets where the Player uses it has no row,
- * e.g. the Autopilot settings, the settings of the developer tools, or whether the Side panel is hidden; the Developer
- * settings have a row of their own.
+ * e.g. Autopilot Turns, the settings of the developer tools, or whether the Side panel is hidden; Dev mode on has a row
+ * of its own.
  */
 const SET_ELSEWHERE = new Set([
-  'autopilotControlsShown',
   'autopilotTurns',
   'autopilotControlsExpanded',
   'autopilotAi',
   'devModeOn',
   'revealHiddenContentOn',
-  'combatSimulatorShown',
   'combatSimulatorSetup',
   'sidePanelHidden',
   'globeDevastationControlsShown',
@@ -50,6 +48,9 @@ const SET_ELSEWHERE = new Set([
 /** The label of the checkbox of a setting that is on or off; VIS, Screen limit names the Screen limit's. */
 const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
   screenLimit: `Limit the screen to ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`,
+  // CSCR, Autopilot settings, and CSIM, Opening the Combat simulator: the checkboxes their Set by columns name.
+  autopilotControlsShown: 'Show Autopilot controls',
+  combatSimulatorShown: 'Show Combat simulator on the Main menu',
 };
 
 /**
@@ -152,68 +153,32 @@ function SoundsRow({ snapshot }: { snapshot: Snapshot }) {
 }
 
 /**
- * GUI, Developer settings: the checkboxes of the settings for the Game designer that change nothing in any Campaign,
- * on both screens, the "Dev mode" checkbox first. Dev mode on gates the others, which keep their values while it is
- * off; the "Dev mode" and "Show Autopilot controls" checkboxes are disabled while an Autopilot engagement is active.
+ * GUI, Settings panel, Dev mode: the "Dev mode" checkbox, which sets Dev mode on on both screens, also before any
+ * Campaign is current; GUI, Developer tools, Fixed during an engagement: it is disabled while an Autopilot engagement
+ * is active.
  */
-function DeveloperSettingsRow({ snapshot }: { snapshot: Snapshot }) {
-  const { session } = theEngine();
-  const engaged = snapshot.status.autopilot === null ? null : 'Unavailable while Autopilot is engaged.';
-  const gate = snapshot.devModeOn ? null : 'Enable Dev mode first.';
-  const on = (setting: string) =>
-    snapshot.configuration.settings.find((item) => item.setting === setting)?.effectiveValue === true;
-  const checkbox = (props: { testId: string; setting: string; label: string; off: string | null }) => (
-    <label className="check-label" title={props.off ?? undefined}>
-      <input
-        type="checkbox"
-        data-testid={props.testId}
-        checked={on(props.setting)}
-        disabled={props.off !== null}
-        onChange={(event) => {
-          act(() => session.globalConfiguration.set(props.setting, event.target.checked));
-        }}
-      />
-      {props.label}
-    </label>
-  );
+function DevModeRow({ snapshot }: { snapshot: Snapshot }) {
+  const engaged = snapshot.status.autopilot === null ? null : ENGAGED;
   return (
-    <div className="settings-row settings-developer">
-      <div>Developer settings</div>
-      <div className="settings-checks">
-        <label className="check-label" title={engaged ?? undefined}>
-          <input
-            type="checkbox"
-            data-testid="dev-mode"
-            checked={snapshot.devModeOn}
-            disabled={engaged !== null}
-            onChange={() => {
-              void setDevMode(!snapshot.devModeOn);
-            }}
-          />
-          Dev mode
-        </label>
-        {checkbox({
-          testId: 'dev-show-autopilot',
-          setting: 'autopilotControlsShown',
-          label: 'Show Autopilot controls',
-          off: gate ?? engaged,
-        })}
-        {checkbox({
-          testId: 'dev-show-simulator',
-          setting: 'combatSimulatorShown',
-          label: 'Show Combat simulator on the Main menu',
-          off: gate,
-        })}
-        {checkbox({
-          testId: 'dev-show-devastation',
-          setting: 'globeDevastationControlsShown',
-          label: 'Show Globe devastation controls',
-          off: gate,
-        })}
-      </div>
+    <div className="settings-row">
+      <div>Dev mode</div>
+      <label className="check-label" title={engaged ?? undefined}>
+        <input
+          type="checkbox"
+          data-testid="dev-mode"
+          checked={snapshot.devModeOn}
+          disabled={engaged !== null}
+          onChange={() => {
+            void setDevMode(!snapshot.devModeOn);
+          }}
+        />
+        Dev mode
+      </label>
     </div>
   );
 }
+
+const ENGAGED = 'Unavailable while Autopilot is engaged.';
 
 /** GUI, Settings panel, Tools: what its buttons open; `onDeveloper` is null on the Main menu. */
 export interface SettingsTools {
@@ -225,6 +190,10 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
   const { snapshot, tools } = props;
   const { session } = theEngine();
   const onCampaign = tools.onDeveloper !== null;
+  // CSCR, Autopilot settings: the "Show Autopilot controls" checkbox is disabled while an Autopilot engagement is
+  // active, so that the Stop button never leaves the screen while it is needed.
+  const lockedBy = (name: string): string | null =>
+    name === 'autopilotControlsShown' && snapshot.status.autopilot !== null ? ENGAGED : null;
   return (
     <>
       {/* MUSIC, Music control in the Settings panel: the Music playback row, on both screens. */}
@@ -268,11 +237,12 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
             </div>
             {typeof setting.gameBuildDefault === 'boolean' ? (
               // A setting that is on or off is set with a checkbox; the Changed settings row resets it.
-              <label className="check-label">
+              <label className="check-label" title={lockedBy(setting.setting) ?? undefined}>
                 <input
                   type="checkbox"
                   data-testid={`setting-${setting.setting}`}
                   checked={setting.effectiveValue === true}
+                  disabled={lockedBy(setting.setting) !== null}
                   onChange={(event) => {
                     act(() => session.globalConfiguration.set(setting.setting, event.target.checked));
                   }}
@@ -309,7 +279,7 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
             )}
           </div>
         ))}
-      <DeveloperSettingsRow snapshot={snapshot} />
+      <DevModeRow snapshot={snapshot} />
       <div className="settings-row">
         <div>Tools</div>
         <div className="actions">

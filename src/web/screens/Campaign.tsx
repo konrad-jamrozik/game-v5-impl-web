@@ -888,9 +888,9 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
                 onShow={show}
               />
 
-              {/* CSCR, Side panel: the footer holds the Autopilot controls while Dev mode is enabled and Autopilot
-                controls shown is on; otherwise the Side panel has no footer. */}
-              {snapshot.status.devMode && autopilotSettings(snapshot.configuration.settings).shown ? (
+              {/* CSCR, Side panel: the footer holds the Autopilot controls while Autopilot controls shown is on;
+                otherwise the Side panel has no footer. */}
+              {autopilotSettings(snapshot.configuration.settings).shown ? (
                 <footer className="side-footer">
                   <AutopilotBar
                     snapshot={snapshot}

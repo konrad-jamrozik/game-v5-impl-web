@@ -126,10 +126,8 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
 
   // CSCR, Autopilot controls: expanded, One action and Turn actions share one row of the Side panel.
   await id(page, 'open-settings').click();
-  // GUI, Developer settings, Gated by Dev mode on: every other checkbox waits for the "Dev mode" checkbox.
-  await id(page, 'dev-mode').check();
-  await id(page, 'dev-show-autopilot').click();
-  await expect(id(page, 'dev-show-autopilot')).toBeChecked();
+  await id(page, 'setting-autopilotControlsShown').click();
+  await expect(id(page, 'setting-autopilotControlsShown')).toBeChecked();
   await id(page, 'close-settings').click();
   await id(page, 'autopilot-toggle').click();
   await expect(id(page, 'autopilot-turn')).toBeVisible();
