@@ -616,7 +616,7 @@ export const PACES: readonly Pace[] = [
     id: 'very-fast',
     name: 'Very fast',
     arrows: 4,
-    speedMs: 1500,
+    speedMs: 2000,
     overlap: false,
     delayMs: null,
     instant: true,
