@@ -532,7 +532,9 @@ function Sections(props: {
                   {combat === undefined ? '-' : groupDigits(combat.agents.length)} Agents
                 </span>
                 <span className={mission.killed.length > 0 ? 'tone-bad' : 'muted'}>
-                  {mission.killed.length === 0 ? 'none killed' : `Killed ${mission.killed.join(', ')}`}
+                  {mission.killed.length === 0
+                    ? 'none killed'
+                    : `${groupDigits(mission.killed.length)} Killed`}
                 </span>
                 <span className="figure">
                   Enemies dead {groupDigits(dead)} / {groupDigits(enemies.length)}

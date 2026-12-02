@@ -11,6 +11,7 @@ import { seededRandom, type Random } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { isServing, type CurrentWorldState } from '../../state/types.ts';
 import { agentUpgradeBonus } from '../economy/economy.ts';
+import { agentName } from '../agents/agents.ts';
 import type { MissionSiteArchetypeGdr } from '../../../gdr/index.ts';
 import { createEnemy, createMissionSite } from '../missions/missions.ts';
 import {
@@ -332,7 +333,7 @@ export function buildDetachedCombat(
           return reject('unknown_agent', `${where}: there is no Agent ${entry['id']}.`);
         }
         if (!isServing(agent.state)) {
-          return reject('agent_not_serving', `${where}: Agent ${agent.id} is not Serving.`);
+          return reject('agent_not_serving', `${where}: ${agentName(agent.constants)} is not Serving.`);
         }
         state = agentCombatantState(agent.state, bonus);
         ammoType = gdrs.weapons.get(agent.state.weapon)?.ammoType ?? null;
