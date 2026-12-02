@@ -845,8 +845,10 @@ input::placeholder {
   align-items: start;
 }
 
-/* MENU, New Campaign: Advanced options below Start a new Campaign, and the fields it unfolds below it. */
-.menu-advanced-toggle {
+/* MENU, New Campaign: Advanced options below Start a new Campaign, and the fields it unfolds below it. MENU, Layout:
+   Save stands below Resume in the Last Campaign panel the same way. */
+.menu-advanced-toggle,
+.menu-last-save {
   margin-top: 12px;
 }
 
@@ -1193,9 +1195,9 @@ input::placeholder {
   gap: 10px 28px;
 }
 
-/* VIS, Status bar: the values sit 18 px apart, and the Panic meter is 100 px wide, so that grouped values late in a
-   long Campaign, e.g. Money "145,817" with "+12,237" over "−10,040", Funding "1,250", and Agents "104/140", still fit
-   the Reference window beside the controls. */
+/* VIS, Status bar: the values sit 18 px apart, and the Panic meter is 100 px wide, so that the money's width of
+   "9,999,999" with "+999,999" over "−999,999", Funding "1,250", and Agents "104/140" still fit the Reference window
+   beside the controls. */
 .status-facts {
   flex-wrap: nowrap;
   column-gap: 18px;
@@ -1255,6 +1257,23 @@ input::placeholder {
 
 .fact-changes > .fact-change {
   line-height: 13px;
+}
+
+/* CSCR, Status bar values: a figure stands right-aligned in the width of the text its data-width holds, laid out
+   unseen in the same grid cell, so that it keeps that width in any font and widens only past it. */
+.fixed-width {
+  display: inline-grid;
+  justify-items: end;
+}
+
+.fixed-width::before {
+  content: attr(data-width);
+  visibility: hidden;
+  grid-area: 1 / 1;
+}
+
+.fixed-width > * {
+  grid-area: 1 / 1;
 }
 
 .fact-label {

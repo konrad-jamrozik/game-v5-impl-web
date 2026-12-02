@@ -38,12 +38,20 @@ export function undoRedoStep(
   target: AutosaveTarget | null,
   acrossTurns = false,
 ): UndoRedoStep | null {
+  const across = target === null ? null : autosaveStep(which, target);
   if (actionAvailable && !acrossTurns) {
-    return { form: 'action', tooltip: undefined };
+    // CSCR, Undo and redo: an Action step's tooltip says what Ctrl+click does, when it can do anything.
+    const tooltip =
+      across?.tooltip === undefined
+        ? undefined
+        : `Ctrl+click: ${across.tooltip.charAt(0).toLowerCase()}${across.tooltip.slice(1)}`;
+    return { form: 'action', tooltip };
   }
-  if (target === null) {
-    return null;
-  }
+  return across;
+}
+
+/** The Turn or Autopilot step to `target`, through Autosave navigation. */
+function autosaveStep(which: 'undo' | 'redo', target: AutosaveTarget): UndoRedoStep {
   const direction = which === 'undo' ? 'Back to' : 'Forward to';
   const turn = groupDigits(target.turn);
   const where: Record<AutosaveTarget['autosaveKind'], string> = {

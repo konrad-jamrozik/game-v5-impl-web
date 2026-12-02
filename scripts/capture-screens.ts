@@ -406,7 +406,8 @@ async function capture(page: Page): Promise<void> {
   await shootElement(page, 'keyboard-shortcuts', id(page, 'shortcuts'));
   await id(page, 'close-shortcuts').click();
 
-  await id(page, 'save').click();
+  // CSCR, Status bar controls: the F5 key saves the Campaign.
+  await page.keyboard.press('F5');
   await expect(page.locator('.notice')).toHaveCount(1);
   await page.locator('.notice-close').click();
 

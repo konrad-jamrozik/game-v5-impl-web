@@ -88,6 +88,8 @@ let nextNoticeId = 1;
 const noticeListeners = new Set<() => void>();
 let lastEngagementId: string | null = null;
 let leftCampaign: string | null = null;
+/** While true, `snapshot()` keeps returning the last snapshot, e.g. while the Main menu saves a Campaign it shows. */
+let holding = false;
 /**
  * GUI, Developer tools, Kept across Sessions: the Dev mode on setting as the GUI last acted on it, so that turning it
  * off, by its checkbox or by Reset in Changed settings, disables Dev mode; null before the first look.
@@ -246,6 +248,32 @@ export async function leaveCampaign(): Promise<void> {
   }
 }
 
+/**
+ * MENU, Layout: Save in the Last Campaign panel writes a Campaign save of the Campaign as play left it, by loading the
+ * Campaign save that Resume would load, saving, and closing the Campaign again. The snapshot is held meanwhile, so
+ * that the Main menu stays shown, with its close control when it had one.
+ */
+export async function saveFromMainMenu(saveId: string): Promise<void> {
+  const { session } = theEngine();
+  const left = leftCampaign;
+  holding = true;
+  try {
+    await run(async () => {
+      const loaded = await session.saves.load(saveId);
+      if (!loaded.ok) {
+        return loaded;
+      }
+      const saved = await session.saves.save();
+      const closed = await session.campaign.close();
+      return saved.ok && !closed.ok ? closed : saved;
+    }, 'Campaign saved.');
+  } finally {
+    holding = false;
+    leftCampaign = left;
+    changed();
+  }
+}
+
 function changed(): void {
   localRevision += 1;
   for (const listener of listeners) {
@@ -368,7 +396,7 @@ export async function boot(storage: GameStorage): Promise<void> {
 export function snapshot(): Snapshot {
   const game = theEngine();
   const key = `${game.getRevision()}.${localRevision}`;
-  if (cached?.key === key) {
+  if (cached !== null && (holding || cached.key === key)) {
     return cached;
   }
   const status = valueOf(game.session.getStatus());

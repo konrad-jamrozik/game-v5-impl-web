@@ -1,4 +1,4 @@
-/** The Main menu: the New Campaign panel, the Campaign saves, and the Settings button. */
+/** The Main menu: the Last Campaign panel, the New Campaign panel, the Campaign saves, and the Settings button. */
 import { useEffect, useState } from 'react';
 import {
   BUILD_INFO,
@@ -19,7 +19,7 @@ import { WarningTriangle } from '../condition.tsx';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { noteCampaignCreation } from '../special-events.ts';
-import { act, run, theEngine, type Snapshot } from '../store.ts';
+import { act, run, saveFromMainMenu, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, NumberField, Section, Grid, typingIn } from '../ui.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
@@ -222,20 +222,32 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
 
       <div className="menu-columns">
         <div className="menu-side">
-          {/* MENU, Layout: above the New Campaign panel, a large primary button does what Resume does for the Campaign
-              of the most recent Campaign save, labelled with it and the Campaign save it loads; not shown without one
-              or when the Game build rejects that Campaign save. */}
+          {/* MENU, Layout: above the New Campaign panel, the Last Campaign panel, drawn as it is, serves the Campaign
+              of the most recent Campaign save: a large primary button does what Resume does for it, labelled with it
+              and the Campaign save it loads, and Save writes a Campaign save of it as play left it. Not shown without
+              one or when the Game build rejects that Campaign save. */}
           {likely === null || likelySave === null || likelySave.rejectedByGameBuild ? null : (
-            <Button
-              kind="primary"
-              main
-              testId="resume-latest"
-              onClick={() => {
-                resume(likely);
-              }}
-            >
-              Resume {likely.label} T{groupDigits(likelySave.turn)} A{groupDigits(likelySave.actions)}
-            </Button>
+            <Section title="Last Campaign">
+              <Button
+                kind="primary"
+                main
+                testId="resume-latest"
+                onClick={() => {
+                  resume(likely);
+                }}
+              >
+                Resume {likely.label} T{groupDigits(likelySave.turn)} A{groupDigits(likelySave.actions)}
+              </Button>
+              <Button
+                testId="save-latest"
+                className="menu-last-save"
+                onClick={() => {
+                  void saveFromMainMenu(likelySave.saveId);
+                }}
+              >
+                Save
+              </Button>
+            </Section>
           )}
           <Section title="New Campaign">
             <Button

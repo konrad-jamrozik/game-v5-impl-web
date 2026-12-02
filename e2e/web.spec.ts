@@ -202,6 +202,51 @@ test('MENU, Layout: the large Resume button names the Campaign played last and i
   await expect(id(page, 'turn')).toHaveText('1');
 });
 
+test('MENU, Layout: Save in the Last Campaign panel writes a Campaign save and leaves the Main menu shown', async ({
+  page,
+}) => {
+  await newCampaign(page, 'menu-save');
+  // CSCR, Status bar controls: the status bar has no Save button.
+  await expect(id(page, 'save')).toHaveCount(0);
+  await id(page, 'to-menu').click();
+  // The new Campaign has one Campaign save, its Current Autosave, and Save adds one of its own.
+  const rows = page.locator('[data-testid^="campaign-"] tbody tr');
+  await expect(rows).toHaveCount(1);
+  await id(page, 'save-latest').click();
+  await expect(page.locator('.notice', { hasText: 'Campaign saved.' })).toHaveCount(1);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: 'Autosave' })).toHaveCount(1);
+  // The Main menu stays shown, with its close control.
+  await expect(id(page, 'resume-latest')).toBeVisible();
+  await expect(id(page, 'menu-close')).toBeVisible();
+  await expect(id(page, 'turn')).toHaveCount(0);
+});
+
+test('CSCR, Status bar controls: the F5 key saves the Campaign instead of reloading the page', async ({
+  page,
+}) => {
+  await newCampaign(page, 'f5-save');
+  await page.evaluate(() => {
+    (window as unknown as { notReloaded: boolean }).notReloaded = true;
+  });
+  await page.keyboard.press('F5');
+  await expect(page.locator('.notice', { hasText: 'Campaign saved.' })).toHaveCount(1);
+  expect(await page.evaluate(() => (window as unknown as { notReloaded?: boolean }).notReloaded)).toBe(true);
+});
+
+test('CSCR, Status bar values: no value after the money moves when the money changes', async ({ page }) => {
+  await newCampaign(page, 'money-width');
+  const funding = page.locator('.fact', { hasText: 'Funding' });
+  const before = (await funding.boundingBox())!;
+  // Hiring an Agent changes the money or its projected upkeep.
+  const moneyFact = page.locator('.fact', { hasText: 'Money' });
+  const money = await moneyFact.innerText();
+  await page.keyboard.press('h');
+  await expect(moneyFact).not.toHaveText(money);
+  const after = (await funding.boundingBox())!;
+  expect(after.x).toBe(before.x);
+});
+
 test('GUI, Settings panel: on the Main menu, the Combat simulator button is set without Dev mode', async ({
   page,
 }) => {

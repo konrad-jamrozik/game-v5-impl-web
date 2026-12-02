@@ -408,6 +408,15 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   }, []);
   useEffect(() => {
     onKeyRef.current = (event: KeyboardEvent) => {
+      // CSCR, Status bar controls: the F5 key writes a Campaign save of the Current campaign in place of reloading the
+      // page, and writes nothing while an Autopilot engagement is active. Ctrl+F5 still reloads.
+      if (event.key === 'F5' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat && !autopilotActive) {
+          act(() => session.saves.save(), 'Campaign saved.');
+        }
+        return;
+      }
       if (typingIn(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
@@ -602,15 +611,27 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
               <div className="fact">
                 <span className="fact-label">Money</span>
                 <span className="fact-value">
-                  <span data-testid="money">{groupDigits(state.agency.money)}</span>
+                  {/* CSCR, Status bar values: the money stands right-aligned in the width of "9,999,999", and its
+                  projected income and upkeep in that of "+999,999", so that no value after them moves. */}
+                  <span className="fixed-width" data-width="9,999,999">
+                    <span data-testid="money">{groupDigits(state.agency.money)}</span>
+                  </span>
                   {/* VIS, Status bar: the projected change of a value follows it in Positive or Danger; Money's gain
                   and loss stack in one column after it, the gain above the loss, so that they widen the bar once. */}
                   <span className="fact-changes">
-                    <span className="fact-change tone-good" title="Projected income">
-                      +{groupDigits(state.agency.projectedIncome)}
+                    <span
+                      className="fact-change tone-good fixed-width"
+                      data-width="+999,999"
+                      title="Projected income"
+                    >
+                      <span>+{groupDigits(state.agency.projectedIncome)}</span>
                     </span>
-                    <span className="fact-change tone-bad" title="Projected upkeep">
-                      −{groupDigits(state.agency.projectedUpkeep)}
+                    <span
+                      className="fact-change tone-bad fixed-width"
+                      data-width="+999,999"
+                      title="Projected upkeep"
+                    >
+                      <span>−{groupDigits(state.agency.projectedUpkeep)}</span>
                     </span>
                   </span>
                 </span>
@@ -694,15 +715,6 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
                   </Button>
                 );
               })}
-              <Button
-                testId="save"
-                disabledReason={locked}
-                onClick={() => {
-                  act(() => session.saves.save(), 'Campaign saved.');
-                }}
-              >
-                Save
-              </Button>
               <Button
                 testId="to-menu"
                 disabledReason={locked}

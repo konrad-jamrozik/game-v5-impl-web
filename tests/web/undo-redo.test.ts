@@ -5,8 +5,16 @@ import { undoRedoStep } from '../../src/web/undo-redo.ts';
 const target = { saveId: 's', autosaveKind: 'turnEnd', turn: 12, crossesAutopilotEngagement: false } as const;
 
 describe('CSCR: Undo and redo', () => {
-  it('takes an Action step while Action navigation is available', () => {
-    expect(undoRedoStep('undo', true, target)).toEqual({ form: 'action', tooltip: undefined });
+  it('takes an Action step while Action navigation is available, its tooltip saying what Ctrl+click does', () => {
+    expect(undoRedoStep('undo', true, target)).toEqual({
+      form: 'action',
+      tooltip: 'Ctrl+click: back to the end of Turn 12',
+    });
+    expect(
+      undoRedoStep('redo', true, { ...target, autosaveKind: 'furthestProgress', turn: 14 })?.tooltip,
+    ).toBe('Ctrl+click: forward to the furthest progress, in Turn 14');
+    // With no step across Turns, Ctrl+click does nothing more, and the tooltip says nothing of it.
+    expect(undoRedoStep('undo', true, null)).toEqual({ form: 'action', tooltip: undefined });
     // Even when Autosave navigation would cross an Autopilot engagement.
     expect(undoRedoStep('undo', true, { ...target, crossesAutopilotEngagement: true })?.form).toBe('action');
   });
