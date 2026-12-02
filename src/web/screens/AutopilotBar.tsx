@@ -110,22 +110,24 @@ export function AutopilotBar({ snapshot, onOneTurn }: { snapshot: Snapshot; onOn
     <section className="autopilot" aria-label="Autopilot" data-testid="autopilot-bar">
       {toggle}
       {/* CSCR, Autopilot controls: the selector is disabled, with the reason as its tooltip, exactly when the engaging
-          buttons are. */}
-      <select
-        aria-label="Autopilot AI"
-        value={aiId}
-        disabled={reason !== null}
-        title={reason ?? undefined}
-        onChange={(event) => {
-          act(() => session.globalConfiguration.set('autopilotAi', event.target.value));
-        }}
-      >
-        {ais.map((ai) => (
-          <option key={ai.autopilotAiId} value={ai.autopilotAiId}>
-            {ai.name}
-          </option>
-        ))}
-      </select>
+          buttons are, except that it is hidden while an Autopilot engagement is active. */}
+      {active !== null ? null : (
+        <select
+          aria-label="Autopilot AI"
+          value={aiId}
+          disabled={reason !== null}
+          title={reason ?? undefined}
+          onChange={(event) => {
+            act(() => session.globalConfiguration.set('autopilotAi', event.target.value));
+          }}
+        >
+          {ais.map((ai) => (
+            <option key={ai.autopilotAiId} value={ai.autopilotAiId}>
+              {ai.name}
+            </option>
+          ))}
+        </select>
+      )}
       {/* CSCR, Autopilot controls: One action and Turn actions side by side on one row. */}
       <div className="autopilot-pair">
         <Button

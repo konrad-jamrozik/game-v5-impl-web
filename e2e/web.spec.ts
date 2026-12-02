@@ -419,6 +419,23 @@ test('Global configuration survives a reload of the browser', async ({ page }) =
   await expect(id(page, 'dev-reveal')).toBeEnabled();
 });
 
+test('CSCR, Autopilot controls: the Autopilot AI selector is hidden while an Autopilot engagement is active', async ({
+  page,
+}) => {
+  await newCampaign(page, 'autopilot-selector');
+  await showAutopilotControls(page);
+  await id(page, 'autopilot-toggle').click();
+  const selector = page.getByLabel('Autopilot AI');
+  await expect(selector).toBeVisible();
+  await id(page, 'autopilot-turns').fill('500');
+  await id(page, 'autopilot-many').click();
+  await expect(id(page, 'autopilot-active')).toBeVisible();
+  await expect(selector).toHaveCount(0);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect(id(page, 'autopilot-active')).toHaveCount(0, { timeout: 60_000 });
+  await expect(selector).toBeVisible();
+});
+
 test('Undo and Redo name the Autopilot step that getAutosaveStatus reports, and take it', async ({
   page,
 }) => {
