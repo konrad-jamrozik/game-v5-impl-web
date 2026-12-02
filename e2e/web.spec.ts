@@ -273,15 +273,25 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
     await expect(button).toBeDisabled();
   }
   await expect(card.locator('[data-testid^="delete-campaign-"]')).toBeEnabled();
-  // MENU, Layout: a warning-triangle icon and the text in Danger, on one line beside Delete Campaign, even when the
-  // header is too narrow for the whole Campaign name, which is then cut short.
+  // MENU, Layout: a warning-triangle icon and the text in Danger, on one line beside Delete Campaign. When the header
+  // is too narrow for the Campaign name, the Turn, and the buttons, the buttons take a second line and the name, with
+  // no tooltip, is never cut short.
   const incompatible = card.locator('[data-testid^="incompatible-"]');
   await expect(incompatible.locator('svg')).toHaveCount(1);
   await card.locator('.campaign-card-head').evaluate((head) => {
     (head as HTMLElement).style.width = '420px';
   });
+  const name = card.locator('[data-testid="campaign-name"]');
+  await expect(name).not.toHaveAttribute('title');
+  expect(
+    await name.evaluate((element) => element.scrollWidth <= element.clientWidth),
+    'the Campaign name is not cut short',
+  ).toBe(true);
+  const nameBox = (await name.boundingBox())!;
   const text = (await incompatible.boundingBox())!;
   const remove = (await card.locator('[data-testid^="delete-campaign-"]').boundingBox())!;
+  expect(nameBox.height, 'the Campaign name on one line').toBeLessThan(40);
+  expect(text.y, 'the buttons on a second line').toBeGreaterThan(nameBox.y + nameBox.height);
   expect(text.height, 'Incompatible build on one line').toBeLessThan(30);
   expect(Math.abs(text.y + text.height / 2 - (remove.y + remove.height / 2))).toBeLessThan(4);
   await card.locator('[data-testid^="delete-campaign-"]').click();

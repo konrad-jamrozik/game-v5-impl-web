@@ -421,10 +421,10 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                   data-testid={`campaign-${group.campaignId}`}
                 >
                   <header className="campaign-card-head">
-                    {/* MENU, Layout: the header never wraps; when it is too narrow, the Campaign's name is cut short
-                        with an ellipsis. */}
+                    {/* MENU, Layout: the Campaign's name is never cut short and has no tooltip; when the header is
+                        too narrow for the name, the Turn, and the buttons, the buttons take a second line. */}
                     <div className="inline campaign-card-title">
-                      <span className="figure" title={group.campaignId} data-testid="campaign-name">
+                      <span className="figure" data-testid="campaign-name">
                         {group.label}
                       </span>
                       <span className="label">Turn {groupDigits(group.turn)}</span>

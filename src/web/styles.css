@@ -900,7 +900,7 @@ input::placeholder {
    "Incompatible build" text. */
 .campaign-card-head {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
@@ -912,6 +912,9 @@ input::placeholder {
   font-size: 22px;
 }
 
+/* MENU, Layout: the Campaign's name is never cut short; the title takes the width its name and Turn need, and the
+   buttons take a second line, at its right, when the header is too narrow for both. A name wider than the whole
+   header wraps. */
 .campaign-card-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -919,9 +922,7 @@ input::placeholder {
 
 .campaign-card-title .figure {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .campaign-card-title .label {
@@ -932,6 +933,7 @@ input::placeholder {
 .campaign-card-head .actions {
   flex: none;
   flex-wrap: nowrap;
+  margin-left: auto;
 }
 
 /* MENU, Layout: "Incompatible build" in Danger with a warning-triangle icon, on one line. */
