@@ -135,15 +135,10 @@ async function selectOnly(page: Page, agents: readonly string[]): Promise<void> 
 }
 
 /**
- * CSCR, Autopilot settings: the Autopilot controls stay hidden until the "Show Autopilot controls" checkbox of its row
- * of the Settings panel turns Autopilot controls shown on, whether or not Dev mode is enabled.
+ * CSCR, Autopilot settings: Autopilot controls shown is on by default, so the Autopilot controls show whether or not
+ * Dev mode is enabled.
  */
 async function showAutopilotControls(page: Page): Promise<void> {
-  await id(page, 'open-settings').click();
-  // The setting is stored asynchronously, so the checkbox is checked once Game storage holds it.
-  await id(page, 'setting-autopilotControlsShown').click();
-  await expect(id(page, 'setting-autopilotControlsShown')).toBeChecked();
-  await id(page, 'close-settings').click();
   await expect(id(page, 'autopilot-bar')).toBeVisible();
 }
 
@@ -209,18 +204,34 @@ test('GUI, Settings panel: on the Main menu, the Combat simulator button is set 
 }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
-  await expect(id(page, 'open-combat-simulator')).toHaveCount(0);
+  // CSIM, Opening the Combat simulator: an ordinary setting, on by default, which Dev mode does not gate.
+  await expect(id(page, 'open-combat-simulator')).toBeVisible();
   await id(page, 'open-settings').click();
-  // CSIM, Opening the Combat simulator: an ordinary setting, which Dev mode does not gate.
-  await id(page, 'setting-combatSimulatorShown').click();
   await expect(id(page, 'setting-combatSimulatorShown')).toBeChecked();
+  await id(page, 'setting-combatSimulatorShown').click();
+  await expect(id(page, 'setting-combatSimulatorShown')).not.toBeChecked();
   // VIS, Inputs: a row whose input is one checkbox names its setting only by the checkbox's label.
   const row = page.locator('.settings-row', { has: id(page, 'setting-combatSimulatorShown') });
   await expect(row).toHaveText('Show Combat simulator on the Main menu');
+  // GUI, Settings panel, Other settings: the rows of settings that are on or off come before those with a number.
+  const shapes = await page
+    .locator('.settings-row')
+    .evaluateAll((rows) =>
+      rows
+        .map((row) =>
+          row.querySelector('input[type="checkbox"][data-testid^="setting-"]') !== null
+            ? 'checkbox'
+            : row.querySelector('input[data-testid^="setting-"]') !== null
+              ? 'number'
+              : null,
+        )
+        .filter((shape) => shape !== null),
+    );
+  expect(shapes.indexOf('number')).toBeGreaterThan(shapes.lastIndexOf('checkbox'));
   // GUI, Settings panel, Tools: the developer tools wait for a Current campaign.
   await expect(id(page, 'open-developer')).toBeDisabled();
   await id(page, 'close-settings').click();
-  await expect(id(page, 'open-combat-simulator')).toBeVisible();
+  await expect(id(page, 'open-combat-simulator')).toHaveCount(0);
 });
 
 test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, and only Delete Campaign is enabled', async ({
@@ -262,6 +273,17 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
     await expect(button).toBeDisabled();
   }
   await expect(card.locator('[data-testid^="delete-campaign-"]')).toBeEnabled();
+  // MENU, Layout: a warning-triangle icon and the text in Danger, on one line beside Delete Campaign, even when the
+  // header is too narrow for the whole Campaign name, which is then cut short.
+  const incompatible = card.locator('[data-testid^="incompatible-"]');
+  await expect(incompatible.locator('svg')).toHaveCount(1);
+  await card.locator('.campaign-card-head').evaluate((head) => {
+    (head as HTMLElement).style.width = '420px';
+  });
+  const text = (await incompatible.boundingBox())!;
+  const remove = (await card.locator('[data-testid^="delete-campaign-"]').boundingBox())!;
+  expect(text.height, 'Incompatible build on one line').toBeLessThan(30);
+  expect(Math.abs(text.y + text.height / 2 - (remove.y + remove.height / 2))).toBeLessThan(4);
   await card.locator('[data-testid^="delete-campaign-"]').click();
   // VIS, Dialogs: a deletion is confirmed in the game's own dialog, by its destructive button labelled with the action.
   await expect(id(page, 'confirm-ok')).toHaveText('Delete Campaign');

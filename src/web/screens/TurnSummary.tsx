@@ -191,14 +191,6 @@ function Details(props: { event: SummaryEvent; links: Links }) {
             {mission.wounded === 0 ? null : (
               <div className="summary-line muted">{groupDigits(mission.wounded)} sent to Recovery</div>
             )}
-            <LinkButton
-              testId={`summary-replay-${mission.mission}`}
-              onClick={() => {
-                links.onOpenReplay(mission.mission);
-              }}
-            >
-              Watch Combat replay
-            </LinkButton>
           </Block>
           {mission.leads.length === 0 ? null : (
             <Block title="Leads discovered" testId="summary-mission-leads">
@@ -481,9 +473,29 @@ export function TurnSummary(
               <span>{kind.label}</span>
               {head.tag === null ? null : <span className="summary-tag">{head.tag}</span>}
             </div>
-            <h3 className="summary-title" data-testid="summary-title">
-              {head.title}
-            </h3>
+            <div className="summary-title-row">
+              <h3 className="summary-title" data-testid="summary-title">
+                {head.title}
+              </h3>
+              {/* TSUM, Summary events, Mission: its Watch Combat replay button stands at the right end of the title
+                  row over the Event art, 46 px tall and Accent-outlined, with a play triangle, so that it is not
+                  missed. */}
+              {event.kind === 'mission' ? (
+                <button
+                  type="button"
+                  className="btn summary-replay"
+                  data-testid={`summary-replay-${event.mission.mission}`}
+                  onClick={() => {
+                    props.onOpenReplay(event.mission.mission);
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M4 2.5v11l9.5-5.5z" fill="currentColor" />
+                  </svg>
+                  Watch Combat replay
+                </button>
+              ) : null}
+            </div>
             {head.meta === '' ? null : <div className="summary-meta">{head.meta}</div>}
           </div>
         </div>

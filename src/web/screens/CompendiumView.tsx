@@ -14,6 +14,7 @@ import type {
 } from '../../engine/index.ts';
 import {
   articlesOf,
+  categoryButtonTarget,
   categoryOf,
   compendiumCategories,
   currentArticle,
@@ -38,7 +39,7 @@ import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { theEngine, type Snapshot } from '../store.ts';
 import { tutorialArticles } from '../tutorials.ts';
-import { typingIn, withShortcut } from '../ui.tsx';
+import { Button, typingIn, withShortcut } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
 
 /**
@@ -368,6 +369,7 @@ export function CompendiumView(props: {
       ? selected
       : (tabs.find((category) => matched.has(category.name))?.name ?? null);
   const sections = shownCategory === null ? [] : sectionsOf(matching, shownCategory, sectionOf);
+  const categoryTarget = article === null ? null : categoryButtonTarget(article, tabs);
 
   /** COMPV, Following links, Show another article. */
   const show = (id: string) => {
@@ -544,6 +546,22 @@ export function CompendiumView(props: {
                 <p className="article-body" data-testid="article-body">
                   <Segments segments={article.body} onOpen={open} />
                 </p>
+                {categoryTarget === null ? null : (
+                  // COMPV, Article pane, Category button: selects the category the title names, as selecting it does.
+                  <div className="article-category-button">
+                    <Button
+                      testId="article-category-button"
+                      onClick={() => {
+                        const first = articlesOf(all, categoryTarget, sectionOf)[0];
+                        if (first !== undefined) {
+                          open(first.id);
+                        }
+                      }}
+                    >
+                      More in the {categoryTarget} tab
+                    </Button>
+                  </div>
+                )}
                 {article.formulas.length === 0 ? null : (
                   <>
                     <h4 className="pane-title pane-sub">Formulas</h4>

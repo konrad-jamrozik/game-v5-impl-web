@@ -52,4 +52,15 @@ test('the Articles pane keeps its width whichever article is shown', async ({ pa
     );
     expect(new Set(heights).size, `the row heights of the Articles pane of ${name}`).toBeLessThanOrEqual(1);
   }
+
+  // COMPV, Article pane, Category button: the Mechanics article Agents points to the Agents tab, which its button selects.
+  await id(page, 'compendium-category-Mechanics').click();
+  await id(page, 'compendium-articles').getByRole('button', { name: 'Agents', exact: true }).click();
+  await expect(id(page, 'article-category-button')).toHaveText('More in the Agents tab');
+  await id(page, 'article-category-button').click();
+  await expect(id(page, 'compendium-category-Agents')).toHaveAttribute('aria-selected', 'true');
+  // A Mechanics article whose title names no category has no button.
+  await id(page, 'compendium-category-Mechanics').click();
+  await id(page, 'compendium-articles').getByRole('button', { name: 'Panic', exact: true }).click();
+  await expect(id(page, 'article-category-button')).toHaveCount(0);
 });

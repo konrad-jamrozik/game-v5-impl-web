@@ -39,6 +39,8 @@ export interface ConfigurationValueDescriptor {
   readonly name: string;
   /** Whether the value is adjustable during play, or fixed after creation. */
   readonly adjustable: boolean;
+  /** CONFIG, Preset selection and edits, Edits: true when only the preset sets the value, so a Preset edit is rejected. */
+  readonly presetOnly?: boolean;
   /** The permitted values, described for an interface. */
   readonly permitted: string;
   isPermitted(value: unknown): value is number;

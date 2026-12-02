@@ -81,7 +81,7 @@ export function TurnReportView(props: {
   // place.
   const [combat, setCombat] = usePlaceState<string | null>('combat', null);
   const [logOpen, setLogOpen] = usePlaceState('logOpen', false);
-  // CRPLAY, Visualize button: the Combat replay is shown in place of the content, one step away like the Combat report.
+  // CRPLAY, Watch Combat replay button: the Combat replay is shown in place of the content, one step away like the Combat report.
   const [replayShown, setReplayShown] = usePlaceState('replay', false);
   const shownCombat = report?.combatReports.find((item) => item.mission === combat);
   usePlaceName(shownCombat === undefined ? null : replayShown ? 'Combat replay' : 'Combat report');
@@ -234,7 +234,7 @@ export function TurnReportView(props: {
       <DetailView
         id="report"
         title="Combat report"
-        // CRPLAY, Visualize button: in the title row of a Combat report; the Combat replay opens as a Follow.
+        // CRPLAY, Watch Combat replay button: in the title row of a Combat report; the Combat replay opens as a Follow.
         lead={
           <Button
             testId="visualize-combat"
@@ -243,7 +243,7 @@ export function TurnReportView(props: {
               setReplayShown(true);
             }}
           >
-            Visualize
+            Watch Combat replay
           </Button>
         }
         aside={aside}
@@ -297,7 +297,7 @@ export function TurnReportView(props: {
             setCombat(mission);
           }}
           onVisualize={(mission) => {
-            // CRPLAY, Visualize button: the Combat replay opens one step away as a Follow.
+            // CRPLAY, Watch Combat replay button: the Combat replay opens one step away as a Follow.
             place.follow();
             setLogOpen(false);
             setReplayShown(true);
@@ -512,7 +512,7 @@ function Sections(props: {
                     >
                       Combat report
                     </button>
-                    {/* CRPLAY, Visualize button: beside each Combat report button. */}
+                    {/* CRPLAY, Watch Combat replay button: beside each Combat report button. */}
                     <button
                       type="button"
                       className="btn btn-plain"
@@ -521,7 +521,7 @@ function Sections(props: {
                         props.onVisualize(mission.mission);
                       }}
                     >
-                      Visualize
+                      Watch Combat replay
                     </button>
                   </span>
                 )}

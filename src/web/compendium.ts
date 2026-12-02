@@ -231,6 +231,20 @@ export function compendiumCategories(
 }
 
 /**
+ * COMPV, Article pane, Category button: the category whose tab the button of `article` selects, i.e. the other
+ * category named by the displayed title of an article of the Mechanics category, e.g. Agents; otherwise null.
+ */
+export function categoryButtonTarget(
+  article: Article,
+  categories: readonly { readonly name: string }[],
+): string | null {
+  if (categoryOf(article) !== MECHANICS || article.title === MECHANICS) {
+    return null;
+  }
+  return categories.some((category) => category.name === article.title) ? article.title : null;
+}
+
+/**
  * COMPV, Panes: the article selected when the Compendium View opens: the first article of the Guide category, i.e. the
  * first of its Guides section.
  */

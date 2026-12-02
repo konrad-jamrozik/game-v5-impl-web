@@ -231,6 +231,8 @@ export interface PresetValueReport {
   readonly presetEdit: number | null;
   readonly permitted: string;
   readonly adjustableDuringPlay: boolean;
+  /** CONFIG, Preset selection and edits, Edits: whether a Preset edit can set the value, e.g. not the Prologue. */
+  readonly editable: boolean;
 }
 
 /** CONFIG, Campaign setup seed: what creating a Campaign from a Campaign setup seed reports. */
@@ -637,6 +639,7 @@ export class EngineCore<S extends ShellState> {
         presetEdit: edits?.get(descriptor.key) ?? null,
         permitted: descriptor.permitted,
         adjustableDuringPlay: descriptor.adjustable,
+        editable: descriptor.presetOnly !== true,
       })),
     );
   }
@@ -689,6 +692,9 @@ export class EngineCore<S extends ShellState> {
     const descriptor = this.rules.configurationValues.find((item) => item.key === edit.key);
     if (descriptor === undefined) {
       return fail('invalid_input', `There is no Campaign configuration value "${edit.key}".`);
+    }
+    if (descriptor.presetOnly === true) {
+      return fail('invalid_input', `${descriptor.name} is set only by the preset; no Preset edit sets it.`);
     }
     if (!descriptor.isPermitted(edit.value)) {
       return fail('invalid_input', `${descriptor.name} does not permit that value: ${descriptor.permitted}.`);
@@ -817,6 +823,9 @@ export class EngineCore<S extends ShellState> {
     const values: Record<string, number> = {};
     for (const descriptor of this.rules.configurationValues) {
       const edit = decoded.edits[descriptor.key];
+      if (edit !== undefined && descriptor.presetOnly === true) {
+        return `The Campaign setup seed edits ${descriptor.name}, which only the preset sets.`;
+      }
       if (edit !== undefined && !descriptor.isPermitted(edit)) {
         return `The Campaign setup seed edits ${descriptor.name} to a value it does not permit: ${descriptor.permitted}.`;
       }

@@ -15,6 +15,7 @@ import { orderSaveRows } from '../save-rows.ts';
 /** The page of the commit the build was made from; null when the build knew no commit. */
 const buildUrl = buildCommitUrl(BUILD_INFO);
 import { askToConfirm } from '../confirm.ts';
+import { WarningTriangle } from '../condition.tsx';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { noteCampaignCreation } from '../special-events.ts';
@@ -324,54 +325,58 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                   </div>
                 ) : selected !== undefined && values?.ok === true ? (
                   <div className="setup-values">
-                    {values.value.map((value) => (
-                      <div key={value.key} className="field">
-                        <span title={value.permitted}>{value.name}</span>
-                        <div className="field-edit">
-                          <NumberField
-                            label={`${value.name} edit`}
-                            testId={`preset-edit-${value.key}`}
-                            placeholder={`${groupDigits(value.presetValue)} (preset)`}
-                            stored={value.presetEdit === null ? '' : String(value.presetEdit)}
-                            onCommit={(text) => {
-                              const result =
-                                text === ''
-                                  ? session.newCampaignSetup.removePresetEdit(selected.preset, value.key)
-                                  : session.newCampaignSetup.setPresetEdit(selected.preset, {
-                                      key: value.key,
-                                      value: Number(text),
-                                    });
-                              setEditErrors(({ [value.key]: _previous, ...rest }) =>
-                                result.ok ? rest : { ...rest, [value.key]: result.error.message },
-                              );
-                              if (result.ok) {
-                                act(() => result);
-                              }
-                            }}
-                          />
-                          {value.presetEdit === null ? null : (
-                            <Button
-                              onClick={() => {
-                                setEditErrors(({ [value.key]: _cleared, ...rest }) => rest);
-                                act(() =>
-                                  session.newCampaignSetup.removePresetEdit(selected.preset, value.key),
+                    {/* MENU, New Campaign, Preset edits: one field for each value a Preset edit can set, so none for
+                        the Prologue, which only the preset sets. */}
+                    {values.value
+                      .filter((value) => value.editable)
+                      .map((value) => (
+                        <div key={value.key} className="field">
+                          <span title={value.permitted}>{value.name}</span>
+                          <div className="field-edit">
+                            <NumberField
+                              label={`${value.name} edit`}
+                              testId={`preset-edit-${value.key}`}
+                              placeholder={`${groupDigits(value.presetValue)} (preset)`}
+                              stored={value.presetEdit === null ? '' : String(value.presetEdit)}
+                              onCommit={(text) => {
+                                const result =
+                                  text === ''
+                                    ? session.newCampaignSetup.removePresetEdit(selected.preset, value.key)
+                                    : session.newCampaignSetup.setPresetEdit(selected.preset, {
+                                        key: value.key,
+                                        value: Number(text),
+                                      });
+                                setEditErrors(({ [value.key]: _previous, ...rest }) =>
+                                  result.ok ? rest : { ...rest, [value.key]: result.error.message },
                                 );
+                                if (result.ok) {
+                                  act(() => result);
+                                }
                               }}
+                            />
+                            {value.presetEdit === null ? null : (
+                              <Button
+                                onClick={() => {
+                                  setEditErrors(({ [value.key]: _cleared, ...rest }) => rest);
+                                  act(() =>
+                                    session.newCampaignSetup.removePresetEdit(selected.preset, value.key),
+                                  );
+                                }}
+                              >
+                                Remove edit
+                              </Button>
+                            )}
+                          </div>
+                          {editErrors[value.key] === undefined ? null : (
+                            <span
+                              className="field-error tone-bad"
+                              data-testid={`preset-edit-error-${value.key}`}
                             >
-                              Remove edit
-                            </Button>
+                              {editErrors[value.key]}
+                            </span>
                           )}
                         </div>
-                        {editErrors[value.key] === undefined ? null : (
-                          <span
-                            className="field-error tone-bad"
-                            data-testid={`preset-edit-error-${value.key}`}
-                          >
-                            {editErrors[value.key]}
-                          </span>
-                        )}
-                      </div>
-                    ))}
+                      ))}
                   </div>
                 ) : null}
                 <label className="field">
@@ -416,17 +421,24 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
                   data-testid={`campaign-${group.campaignId}`}
                 >
                   <header className="campaign-card-head">
-                    <div className="inline">
+                    {/* MENU, Layout: the header never wraps; when it is too narrow, the Campaign's name is cut short
+                        with an ellipsis. */}
+                    <div className="inline campaign-card-title">
                       <span className="figure" title={group.campaignId} data-testid="campaign-name">
                         {group.label}
                       </span>
                       <span className="label">Turn {groupDigits(group.turn)}</span>
                     </div>
                     <div className="actions">
-                      {/* MENU, Layout: Resume is a neutral button on every card, and "Incompatible build" in the
-                          Label style takes its place when the Game build rejects the Campaign save it would load. */}
+                      {/* MENU, Layout: Resume is a neutral button on every card, and a warning-triangle icon and
+                          "Incompatible build" in Danger, in the Label style, take its place when the Game build rejects
+                          the Campaign save it would load. */}
                       {resumeSave(group)?.rejectedByGameBuild === true ? (
-                        <span className="label" data-testid={`incompatible-${group.campaignId}`}>
+                        <span
+                          className="label incompatible-build"
+                          data-testid={`incompatible-${group.campaignId}`}
+                        >
+                          <WarningTriangle />
                           Incompatible build
                         </span>
                       ) : (

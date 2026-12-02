@@ -227,6 +227,12 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
       </div>
       {snapshot.configuration.settings
         .filter((setting) => !OWN_ROWS.has(setting.setting) && !SET_ELSEWHERE.has(setting.setting))
+        // GUI, Settings panel, Other settings: the settings that are on or off first, then those with a number; the
+        // sort is stable, so each keeps the order of the Global configuration table.
+        .toSorted(
+          (a, b) =>
+            Number(typeof b.gameBuildDefault === 'boolean') - Number(typeof a.gameBuildDefault === 'boolean'),
+        )
         .map((setting) => (
           <div key={setting.setting} className="settings-row">
             {typeof setting.gameBuildDefault === 'boolean' ? null : (

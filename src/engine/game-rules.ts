@@ -63,6 +63,8 @@ const CONFIGURATION_VALUES: readonly ConfigurationValueDescriptor[] = [
     key: 'prologue',
     name: 'Prologue',
     adjustable: false,
+    // TURN, Prologue: only the preset sets it, e.g. 1 in the Showcase preset.
+    presetOnly: true,
     permitted: '0 or 1',
     isPermitted: (value) => value === 0 || value === 1,
   },

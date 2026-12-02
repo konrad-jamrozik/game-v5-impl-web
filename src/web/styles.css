@@ -887,9 +887,11 @@ input::placeholder {
   border-top-color: var(--accent);
 }
 
+/* MENU, Layout: the header never wraps; the Campaign's name gives way with an ellipsis, never the buttons or the
+   "Incompatible build" text. */
 .campaign-card-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
@@ -899,6 +901,37 @@ input::placeholder {
 
 .campaign-card-head .figure {
   font-size: 22px;
+}
+
+.campaign-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.campaign-card-title .figure {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.campaign-card-title .label {
+  flex: none;
+  white-space: nowrap;
+}
+
+.campaign-card-head .actions {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* MENU, Layout: "Incompatible build" in Danger with a warning-triangle icon, on one line. */
+.incompatible-build {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  color: var(--danger);
 }
 
 .campaign-card .grid td:first-child {
@@ -1611,6 +1644,36 @@ input::placeholder {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* TSUM, Summary events, Mission: the title, and at its right end the Watch Combat replay button. */
+.summary-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.summary-title-row .summary-title {
+  min-width: 0;
+}
+
+.summary-replay {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 20px;
+  border: 2px solid var(--accent);
+  background: var(--raised);
+  color: var(--accent-text);
+  font-size: 16px;
+}
+
+.summary-replay:hover {
+  background: var(--accent-fill);
 }
 
 .summary-meta {
@@ -3997,6 +4060,11 @@ label:has(> input[type='checkbox']:disabled) {
 .article-body {
   margin: 0;
   color: var(--text-secondary);
+}
+
+/* COMPV, Article pane, Category button: right after the Body, before Formulas. */
+.article-category-button {
+  margin-top: 14px;
 }
 
 /* COMPV, Following links: an Article link is drawn as the text around it with an underline, and shows a pointer

@@ -141,6 +141,19 @@ describe('TURN: Prologue', () => {
     });
   }
 
+  it('is set only by the preset: a Preset edit of it is rejected, and the preset reports it as not editable', async () => {
+    const { engine } = await startEngine();
+    const setup = engine.session.newCampaignSetup;
+    const preset = prologuePreset();
+    expect(setup.setPresetEdit(preset.id, { key: 'prologue', value: 0 }).ok).toBe(false);
+    const values = ok(setup.getPreset(preset.id));
+    expect(values.find((value) => value.key === 'prologue')).toMatchObject({
+      editable: false,
+      presetEdit: null,
+    });
+    expect(values.find((value) => value.key === 'startingMoney')?.editable).toBe(true);
+  });
+
   it('gives equal Campaigns for equal Campaign seeds', () => {
     expect(create(SEEDS[0])).toEqual(create(SEEDS[0]));
   });
