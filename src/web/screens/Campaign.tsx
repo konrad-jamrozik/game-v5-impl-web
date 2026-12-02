@@ -636,7 +636,12 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
                   </span>
                 </span>
               </div>
-              <Fact label="Funding">{groupDigits(state.agency.funding)}</Fact>
+              {/* CSCR, Status bar values: the funding stands right-aligned in the width of "9,999". */}
+              <Fact label="Funding">
+                <span className="fixed-width" data-width="9,999">
+                  <span data-testid="funding">{groupDigits(state.agency.funding)}</span>
+                </span>
+              </Fact>
               <Fact label="Agents">
                 {groupDigits(state.agency.servingAgents)}/{groupDigits(state.agency.agentCap)}
               </Fact>
