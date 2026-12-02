@@ -2336,9 +2336,12 @@ summary {
   margin-bottom: 8px;
 }
 
-/* MVIEW, Deployment: the share of the Enemies' Combat rating follows the Combat rating on its line. */
-.deploy-figures .combat-share {
-  margin-left: -12px;
+/* MVIEW, Deployment: the share of the Enemies' Combat rating follows the Combat rating on its line, and the two
+   together are the box the Tutorial bubble of missions_view.deploy_combat_rating stands beside. */
+.deploy-combat-rating {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .combat-rating-row {

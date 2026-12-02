@@ -28,6 +28,7 @@ import {
 } from '../mission-outcome.ts';
 import { act, theEngine, type Snapshot } from '../store.ts';
 import { confirmTiredDeployment } from '../tired-deployment.ts';
+import { TutorialBubble } from './TutorialBubble.tsx';
 import { Exhaustion, exhaustionLevels } from '../condition.tsx';
 import { DEPLOY_NUMERIC, deployRows, type DeployKey } from '../deploy-table.ts';
 import { useRowSelection } from '../row-selection.ts';
@@ -586,16 +587,21 @@ function Deployment(props: {
         <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
           Transport {groupDigits(taken)} / {groupDigits(state.agency.transportCap)}
         </span>
-        <CombatRating
-          value={preview !== null && preview.ok ? preview.value.teamCombatRating : 0}
-          testId="team-combat-rating"
-        />
-        {/* MVIEW, Deployment: the share it is of the Enemies' Combat rating, coloured by its band. */}
-        {share === null ? null : (
-          <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
-            · {groupDigits(share.percent)}%
-          </span>
-        )}
+        {/* TUTOR, Tutorial anchors: missions_view.deploy_combat_rating stands beside the Combat rating of the checked
+            Agents together with its share. */}
+        <span className="deploy-combat-rating">
+          <CombatRating
+            value={preview !== null && preview.ok ? preview.value.teamCombatRating : 0}
+            testId="team-combat-rating"
+          />
+          {/* MVIEW, Deployment: the share it is of the Enemies' Combat rating, coloured by its band. */}
+          {share === null ? null : (
+            <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
+              · {groupDigits(share.percent)}%
+            </span>
+          )}
+          <TutorialBubble anchor="missions_view.deploy_combat_rating" />
+        </span>
       </div>
       {candidates.length === 0 ? (
         <p className="muted small">No Agent on Standby or in Training can be deployed now.</p>
