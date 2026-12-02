@@ -1724,10 +1724,14 @@ export class EngineCore<S extends ShellState> {
     }
     const state = this.present(this.requireCampaign());
     try {
+      const record: ActionRecord = { surface: 'player', name, args: detach(args) };
+      // A check without making the next state, when the Game rules offer one, gives the same rejection.
       const next =
         name === 'advanceTurn'
           ? this.rules.advanceTurn(state)
-          : this.rules.applyAction(state, { surface: 'player', name, args: detach(args) });
+          : this.rules.checkAction !== undefined
+            ? this.rules.checkAction(state, record)
+            : this.rules.applyAction(state, record);
       return ok(
         isRejection(next)
           ? { available: false, reason: next.reason, message: next.message }

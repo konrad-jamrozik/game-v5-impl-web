@@ -3,7 +3,7 @@
  * World state before it changes anything, so a rejected action changes nothing; each accepted action is one
  * Player action.
  */
-import { isDraft, original } from 'immer';
+import { isDraft, original, produce } from 'immer';
 import { must } from '../../kernel/index.ts';
 import type { GdrCatalog } from '../../gdr/index.ts';
 import {
@@ -861,6 +861,33 @@ export function applyGameAction(
   // LEAD, Lead discovery: `discovered_when` is evaluated in the World state that every Player action produces.
   if (rejection === null) {
     discoverLeads(world, gdrs.leads);
+  }
+  return rejection;
+}
+
+/** Thrown out of a check's draft so that Immer drops the draft without finishing it. */
+const DISCARD_DRAFT = new Error('The checked draft is discarded');
+
+/**
+ * The rejection that applying one action other than Advance turn to Current world state would give, or null when it
+ * would be accepted, changing nothing. The action runs on an Immer draft that is thrown away unfinished, so a check
+ * copies only what the action touches. Lead discovery is left out: it follows an accepted action and rejects nothing.
+ */
+export function checkGameAction(
+  world: CurrentWorldState,
+  record: ActionRecord,
+  gdrs: GdrCatalog,
+): Rejection | null {
+  let rejection: Rejection | null = null;
+  try {
+    produce(world, (draft) => {
+      rejection = dispatchAction(draft, record, gdrs, null);
+      throw DISCARD_DRAFT;
+    });
+  } catch (error) {
+    if (error !== DISCARD_DRAFT) {
+      throw error;
+    }
   }
   return rejection;
 }

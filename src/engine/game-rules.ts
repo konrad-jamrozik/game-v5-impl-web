@@ -9,6 +9,7 @@ import {
   detachedCombatBatch,
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
+import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
 import type { ConfigurationValueDescriptor, GameRules } from './rules.ts';
@@ -107,6 +108,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
     },
     setupOf: (state) => state.setup ?? null,
     applyAction: (state, record) => applyActionTo(state, record, gdrs),
+    checkAction: (state, record) => checkGameAction(state.world.current, record, gdrs),
     advanceTurn: (state) => advanceTurnOf(state, gdrs),
     checkInvariants: (state) => checkInvariants(state, gdrs),
     isEnded: (state) => state.world.current.ending !== null,

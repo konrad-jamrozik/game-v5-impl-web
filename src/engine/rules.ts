@@ -73,6 +73,11 @@ export interface GameRules<S extends ShellState> {
    * has no effect, or a rejection. It never changes its input.
    */
   applyAction(state: S, record: ActionRecord): S | Rejection;
+  /**
+   * The rejection `applyAction` would give, or null when it would accept the action, without making the next state;
+   * for PAPI, Action preview. Without it, a preview applies the action and keeps nothing.
+   */
+  checkAction?(state: S, record: ActionRecord): Rejection | null;
   /** Applies Advance turn atomically. */
   advanceTurn(state: S): S | Rejection;
   /** Every violated invariant of a World state; empty when the state is valid. */

@@ -6,7 +6,7 @@
 import { deepFreeze, detach, must } from '../../kernel/index.ts';
 import type { GdrCatalog } from '../../gdr/index.ts';
 import { GAME_BUILD } from '../game-build.ts';
-import { applyGameAction } from '../actions/actions.ts';
+import { checkGameAction } from '../actions/actions.ts';
 import {
   agentName,
   canTakeOrders,
@@ -909,14 +909,14 @@ function availability(rejection: Rejection | null): ActionAvailability {
     : { available: false, reason: rejection.reason, message: rejection.message };
 }
 
-/** Tries an action on a copy of Current world state and reports the rejection, changing nothing. */
+/** Checks an action against Current world state and reports the rejection, changing nothing. */
 function tryAction(
   world: CurrentWorldState,
   gdrs: GdrCatalog,
   name: string,
   args: Record<string, unknown>,
 ): Rejection | null {
-  return applyGameAction(detach(world), { surface: 'player', name, args }, gdrs);
+  return checkGameAction(world, { surface: 'player', name, args }, gdrs);
 }
 
 /** `player.queries.getAvailableActions()`. */
