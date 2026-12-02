@@ -594,18 +594,34 @@ input::placeholder {
   margin-bottom: 8px;
 }
 
-/* AVIEW, Agent table: in a Detail view wider than a table of Agents, the table stands centred. The rows of controls
-   under the Agent table's title row are exactly as wide as the table and centred above it; the table's frame keeps
-   the room of its scrollbar on both sides, so that the table's centre is the centre of the rows of controls. */
+/* AVIEW, Agent table: the Agent table stands in a column as wide as it, with the rows of controls under the title row
+   above it from its left edge; the column stands at the Detail view's left edge, and is centred only on a screen
+   wider than the Reference window (see below). */
 .agents-column {
   display: flex;
   flex: 1;
   flex-direction: column;
   width: fit-content;
   min-height: 0;
+}
+
+/* AVIEW, Agent table: only on a screen wider than the Reference window, i.e. a window wider than 1,408 px with the
+   Screen limit off, the tables of Agents stand centred. */
+@media (min-width: 1409px) {
   /* Centred, except that the toolbar, which runs past the table's right edge into the spare width, never leaves the
      Detail view: with Agents selected it is at most about 1,040 px wide. */
-  margin-left: max(0px, min((100% - 830px) / 2, 100% - 1040px));
+  html:not(.screen-limited) .agents-column {
+    margin-left: max(0px, min((100% - 830px) / 2, 100% - 1040px));
+  }
+
+  html:not(.screen-limited) .equip-grid,
+  html:not(.screen-limited) .memorial-grid {
+    margin-inline: auto;
+  }
+
+  html:not(.screen-limited) .memorial-grid {
+    max-width: 1368px;
+  }
 }
 
 /* The table's frame keeps the room of its scrollbar whether or not it scrolls, so that the column, and the table in
@@ -622,12 +638,6 @@ input::placeholder {
 
 .toolbar.agents-toolbar > * {
   flex-shrink: 0;
-}
-
-.agents-grid,
-.equip-grid,
-.memorial-grid {
-  margin-inline: auto;
 }
 
 .agents-second-row > .agents-filters,
@@ -743,12 +753,11 @@ input::placeholder {
 }
 
 /* AVIEW, Memorial; VIS, Tables: Mission site, the Memorial's one column without a fixed width, takes what the others
-   leave of the whole screen the Memorial covers, at least 114 px and at most 300 px, i.e. 1182 to 1368 px for the
-   table in all; in a wider screen the table stands centred. */
+   leave of the whole screen the Memorial covers, at least 114 px, i.e. 1182 px for the table in all, and, on a screen
+   wider than the Reference window, at most 300 px, i.e. 1368 px, so that the table stands centred. */
 .memorial-grid {
   width: 100%;
   min-width: 1182px;
-  max-width: 1368px;
 }
 
 .memorial-grid td {

@@ -385,7 +385,7 @@ function toolbarLines(): number {
   return tops.size;
 }
 
-test('the tables of Agents stand centred in a wide Detail view, with the rows of controls aligned', async ({
+test('the tables of Agents stand centred only on a screen wider than the Reference window', async ({
   page,
 }) => {
   await page.goto('/');
@@ -408,6 +408,12 @@ test('the tables of Agents stand centred in a wide Detail view, with the rows of
   await expect(id(page, 'selection-combat-rating')).toBeVisible();
   expect(await page.evaluate(toolbarLines), 'the toolbar in the Reference window').toBe(1);
   await expectFits(page, 'the Agents View with Agents selected');
+  // AVIEW, Agent table: on a screen no wider than the Reference window, the table stands at the Detail view's left.
+  expect(
+    ((await boxOf(page, '[data-testid="agents-grid"]'))?.x ?? 0) -
+      ((await boxOf(page, '.detail-body'))?.x ?? 0),
+    'the Agent table in the Reference window',
+  ).toBeLessThan(40);
 
   // AVIEW, Agent table: in a wide window with the Side panel hidden, the table stands centred, within the room of a
   // scrollbar; the rows of controls start at its left edge, and the Equip and Memorial buttons end at its right edge.
@@ -448,4 +454,23 @@ test('the tables of Agents stand centred in a wide Detail view, with the rows of
     Math.abs(centreOf(memorial) - centreOf(await boxOf(page, '.table-scroll'))),
     'the Memorial',
   ).toBeLessThan(12);
+
+  // AVIEW, Agent table: under the Screen limit the screen is as wide as the Reference window, so in the same wide
+  // window the tables stand at the left again, and the Memorial's Mission site takes all the width the others leave.
+  await page.keyboard.press('Escape');
+  await id(page, 'open-settings').click();
+  await id(page, 'setting-screenLimit').click();
+  await expect(id(page, 'setting-screenLimit')).toBeChecked();
+  await id(page, 'close-settings').click();
+  const area = await boxOf(page, '.campaign');
+  expect(
+    ((await boxOf(page, '[data-testid="agents-grid"]'))?.x ?? 0) - (area?.x ?? 0),
+    'the Agent table under the Screen limit',
+  ).toBeLessThan(40);
+  await id(page, 'open-memorial').click();
+  await expect(id(page, 'memorial-grid')).toBeVisible();
+  expect(
+    (await boxOf(page, '[data-testid="memorial-grid"]'))?.width,
+    'the Memorial under the Screen limit',
+  ).toBeGreaterThan(1368);
 });
