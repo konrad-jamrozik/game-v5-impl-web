@@ -482,6 +482,18 @@ export async function run<T>(
   }
 }
 
+/**
+ * `act` started only after the browser paints what the event handler rendered, e.g. a dropdown it closed, so that the
+ * operation's own work never delays that frame.
+ */
+export function actAfterPaint<T>(operation: () => Promise<Result<T>> | Result<T>, success?: string): void {
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      act(operation, success);
+    }, 0);
+  });
+}
+
 /** `run` for an event handler: starts the operation and returns nothing. */
 export function act<T>(operation: () => Promise<Result<T>> | Result<T>, success?: string): void {
   void run(operation, success);

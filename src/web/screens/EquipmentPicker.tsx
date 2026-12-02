@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, EquipmentItemView } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
 import { currentScreenSpan } from '../screen-limit.ts';
-import { act, theEngine } from '../store.ts';
+import { actAfterPaint, theEngine } from '../store.ts';
 import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 
 interface Option {
@@ -164,9 +164,10 @@ export function EquipmentPicker(props: {
                   data-testid={`equip-${props.agent.id}-${option.id}`}
                   onClick={(event) => {
                     event.stopPropagation();
+                    // The picker closes in a frame of its own; the Player action starts once that frame is painted.
                     setAnchor(null);
                     if (!option.worn) {
-                      act(() => player.actions.equipAgent(props.agent.id, option.id));
+                      actAfterPaint(() => player.actions.equipAgent(props.agent.id, option.id));
                     }
                   }}
                 >

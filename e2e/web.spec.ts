@@ -161,6 +161,9 @@ async function viaWeb(page: Page): Promise<unknown> {
   await openAgents(page);
   await selectOnly(page, ['agent-5']);
   await id(page, 'order-training').click();
+  // CSCR, Undo and redo: U takes the step the Undo button names when it is pressed, so the Player sees the order
+  // committed, which turns the Turn step into an action step, before pressing it.
+  await expect(id(page, 'undo').locator('.label-swap > span:not(.label-off)')).toHaveText('Undo Action');
   await page.keyboard.press('h');
   await page.keyboard.press('u');
   await expect(id(page, 'redo')).toBeEnabled();
