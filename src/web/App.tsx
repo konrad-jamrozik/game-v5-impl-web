@@ -10,7 +10,7 @@ import { music } from './music-player.ts';
 import { applyScreenLimit, screenLimitOn } from './screen-limit.ts';
 import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
-import { dismissNotice, type Notice, useSnapshot } from './store.ts';
+import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
 
 export function App() {
   const snapshot = useSnapshot();
@@ -73,11 +73,7 @@ export function App() {
         )}
       </fieldset>
       <ConfirmHost />
-      <div className="notices" aria-live="polite">
-        {snapshot.notices.map((notice) => (
-          <NoticeToast key={notice.id} notice={notice} />
-        ))}
-      </div>
+      <Notices />
       {windowCheck.state === 'ok' ? null : (
         <WindowCheckDialog
           state={windowCheck.state}
@@ -96,6 +92,18 @@ const NOTICE_MS = 3000;
  * One notice, of any kind: it fades out and is dismissed NOTICE_MS after it appears, each on its own timer, so a
  * newer notice never keeps an older one on the screen. Its close control dismisses it at once.
  */
+/** The notices, which render alone, so that showing or dismissing one renders nothing else. */
+function Notices() {
+  const notices = useNotices();
+  return (
+    <div className="notices" aria-live="polite">
+      {notices.map((notice) => (
+        <NoticeToast key={notice.id} notice={notice} />
+      ))}
+    </div>
+  );
+}
+
 function NoticeToast({ notice }: { notice: Notice }) {
   useEffect(() => {
     if (notice.dismissed) {

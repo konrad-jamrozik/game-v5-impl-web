@@ -2,6 +2,10 @@
  * The bridge between React and the engine. The engine is the only owner of game state; this module caches the
  * results of its queries for one revision so that every component renders the same World state, and it reports
  * the outcome of each operation as a notice. It implements no gameplay rule.
+ *
+ * A snapshot is made again only when the engine's revision or a setting the GUI holds changes, never for a notice,
+ * and each of its engine queries runs only when a component first reads it, so a query that no shown screen reads
+ * costs nothing; notices are a store of their own, read with `useNotices`.
  */
 import { useSyncExternalStore } from 'react';
 import { AUTOPILOT_AIS } from '../ai/index.ts';
@@ -67,9 +71,6 @@ export interface Snapshot {
   readonly revealedTerms: Readonly<Record<string, string>> | null;
   readonly timeline: TimelineStatus | null;
   readonly autopilot: AutopilotStatus | null;
-  readonly notices: readonly Notice[];
-  /** True while an operation of the Session controller is running. */
-  readonly busy: boolean;
   /**
    * MENU, Layout: the Campaign the Player left from the Campaign screen to reach the Main menu, which its close button
    * resumes; absent for a Main menu reached otherwise.
@@ -84,7 +85,7 @@ let localRevision = 0;
 let cached: Snapshot | null = null;
 let notices: Notice[] = [];
 let nextNoticeId = 1;
-let pending = 0;
+const noticeListeners = new Set<() => void>();
 let lastEngagementId: string | null = null;
 let leftCampaign: string | null = null;
 /**
@@ -291,7 +292,26 @@ export function notify(kind: Notice['kind'], text: string): void {
     free === -1
       ? [...notices.slice(-(MAX_NOTICES - 1)), notice]
       : notices.map((shown, index) => (index === free ? notice : shown));
-  changed();
+  noticesChanged();
+}
+
+function noticesChanged(): void {
+  for (const listener of noticeListeners) {
+    listener();
+  }
+}
+
+/** The notices, a store of their own so that showing or dismissing one makes no new snapshot. */
+export function useNotices(): readonly Notice[] {
+  return useSyncExternalStore(
+    (listener) => {
+      noticeListeners.add(listener);
+      return () => {
+        noticeListeners.delete(listener);
+      };
+    },
+    () => notices,
+  );
 }
 
 /**
@@ -301,7 +321,7 @@ export function notify(kind: Notice['kind'], text: string): void {
 export function dismissNotice(id: number): void {
   const marked = notices.map((notice) => (notice.id === id ? { ...notice, dismissed: true } : notice));
   notices = marked.every((notice) => notice.dismissed) ? [] : marked;
-  changed();
+  noticesChanged();
 }
 
 /** Starts the Session, and after a reload continues the Campaign that was being played from its Current Autosave. */
@@ -369,38 +389,54 @@ export function snapshot(): Snapshot {
   const revealHiddenContent = revealChoice ?? settingOn(configuration, 'revealHiddenContentOn');
   // DEV, Revealed presentation, Read through Developer API: every revealed value comes from `developer.queries`.
   const revealed = revealInEffect(revealHiddenContent, status);
-  const compendium = revealed ? valueOf(game.developer.queries.getRevealedCompendium()) : null;
-  const revealedLeads = revealed ? valueOf(game.developer.queries.getRevealedLeads()) : null;
-  const retired = has ? valueOf(game.player.queries.getCurrentRetiredWorldState()) : null;
-  cached = {
-    key,
-    status,
-    configuration,
-    state: has ? valueOf(game.player.queries.getCurrentLiveWorldState()) : null,
-    retired: retired === null || revealedLeads === null ? retired : { ...retired, leads: revealedLeads },
-    actions: has ? valueOf(game.player.queries.getAvailableActions()) : null,
-    report: has ? valueOf(game.player.queries.getTurnReport()) : null,
-    history: has ? valueOf(game.player.queries.getHistory()) : null,
-    gameData: has ? valueOf(game.player.queries.getGameData()) : null,
-    articles:
-      compendium !== null
-        ? compendium.articles
+  const engagementId = lastEngagementId;
+  const compendium = lazy(() => (revealed ? valueOf(game.developer.queries.getRevealedCompendium()) : null));
+  const queried = {
+    state: () => (has ? valueOf(game.player.queries.getCurrentLiveWorldState()) : null),
+    retired: () => {
+      const retired = has ? valueOf(game.player.queries.getCurrentRetiredWorldState()) : null;
+      const revealedLeads = revealed ? valueOf(game.developer.queries.getRevealedLeads()) : null;
+      return retired === null || revealedLeads === null ? retired : { ...retired, leads: revealedLeads };
+    },
+    actions: () => (has ? valueOf(game.player.queries.getAvailableActions()) : null),
+    report: () => (has ? valueOf(game.player.queries.getTurnReport()) : null),
+    history: () => (has ? valueOf(game.player.queries.getHistory()) : null),
+    gameData: () => (has ? valueOf(game.player.queries.getGameData()) : null),
+    articles: () => {
+      const revealedCompendium = compendium();
+      return revealedCompendium !== null
+        ? revealedCompendium.articles
         : has
           ? valueOf(game.player.queries.getCompendiumArticles())
-          : null,
-    tutorialBubbles: has ? valueOf(game.player.queries.getTutorialBubbles()) : null,
-    revealHiddenContent,
-    revealed,
-    revealedTerms: compendium?.terms ?? null,
-    timeline: has ? valueOf(game.session.timeline.getStatus()) : null,
-    autopilot:
-      has && lastEngagementId !== null ? valueOf(game.session.autopilot.getStatus(lastEngagementId)) : null,
-    notices,
-    busy: pending > 0,
-    leftCampaign,
+          : null;
+    },
+    tutorialBubbles: () => (has ? valueOf(game.player.queries.getTutorialBubbles()) : null),
+    revealedTerms: () => compendium()?.terms ?? null,
+    timeline: () => (has ? valueOf(game.session.timeline.getStatus()) : null),
+    autopilot: () =>
+      has && engagementId !== null ? valueOf(game.session.autopilot.getStatus(engagementId)) : null,
   };
+  const made = { key, status, configuration, revealHiddenContent, revealed, leftCampaign };
+  // Each engine query runs once, when a component first reads it from this snapshot.
+  for (const [name, query] of Object.entries(queried) as [string, () => unknown][]) {
+    Object.defineProperty(made, name, { enumerable: true, get: lazy(query) });
+  }
+  cached = made as unknown as Snapshot;
   remember(status.campaignId);
   return cached;
+}
+
+/** A function that runs `make` the first time it is called and returns that value ever after. */
+function lazy<T>(make: () => T): () => T {
+  let done = false;
+  let value: T;
+  return () => {
+    if (!done) {
+      value = make();
+      done = true;
+    }
+    return value;
+  };
 }
 
 export function useSnapshot(): Snapshot {
@@ -420,8 +456,9 @@ export async function run<T>(
   operation: () => Promise<Result<T>> | Result<T>,
   success?: string,
 ): Promise<T | null> {
-  pending += 1;
-  changed();
+  // A change the engine reports, e.g. a committed Player action, makes a new snapshot by itself. Only an operation that
+  // changed what the engine does not report, e.g. deleting a Campaign save, makes one when it ends.
+  const revision = theEngine().getRevision();
   try {
     const result = await operation();
     if (!result.ok) {
@@ -439,8 +476,9 @@ export async function run<T>(
     notify('error', error instanceof Error ? error.message : 'The operation failed.');
     return null;
   } finally {
-    pending -= 1;
-    changed();
+    if (theEngine().getRevision() === revision) {
+      changed();
+    }
   }
 }
 
