@@ -919,6 +919,13 @@ input::placeholder {
   gap: 12px;
 }
 
+/* GUI, Changed settings: "Reset all to defaults" ends the expanded row, below its lines. */
+.changed-settings-reset-all {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
 .settings-music .music-control {
   flex: 1;
   max-width: 380px;

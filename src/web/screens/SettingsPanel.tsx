@@ -7,11 +7,12 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { changedSettingLine, changedSettings } from '../changed-settings.ts';
+import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
 import { REFERENCE_WINDOW } from '../screen-limit.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND, soundSettings } from '../sounds.ts';
-import { act, resetSetting, theEngine, type Snapshot } from '../store.ts';
+import { act, resetAllSettings, resetSetting, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, NumberField, VolumeSlider } from '../ui.tsx';
 import { MusicControl, MusicVolumeSlider, Speaker } from './MusicControl.tsx';
 import { TutorialsCheckbox } from './TutorialsCheckbox.tsx';
@@ -59,6 +60,7 @@ const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
 function ChangedSettingsRow({ snapshot }: { snapshot: Snapshot }) {
   const { session } = theEngine();
   const changed = changedSettings(snapshot.configuration.settings);
+  const stored = snapshot.configuration.settings.filter((setting) => setting.stored);
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="settings-row settings-changed" data-testid="changed-settings">
@@ -93,6 +95,31 @@ function ChangedSettingsRow({ snapshot }: { snapshot: Snapshot }) {
             </li>
           ))}
         </ul>
+      )}
+      {/* GUI, Changed settings: the expanded row ends with "Reset all to defaults", which removes every stored value of
+          Global configuration, including those the GUI records, so that the game looks as on opening it first. */}
+      {!expanded ? null : (
+        <div className="changed-settings-reset-all">
+          <Button
+            kind="danger"
+            testId="reset-all-settings"
+            disabledReason={stored.length === 0 ? 'Every setting is at its default.' : null}
+            onClick={() => {
+              void askToConfirm({
+                title: 'Reset all settings?',
+                body: 'Every setting returns to its default and every Tutorial bubble comes back, as when you first opened the game. Campaign saves stay as they are.',
+                confirm: 'Reset all',
+                irreversible: true,
+              }).then((confirmed) => {
+                if (confirmed) {
+                  void resetAllSettings();
+                }
+              });
+            }}
+          >
+            Reset all to defaults
+          </Button>
+        </div>
       )}
     </div>
   );

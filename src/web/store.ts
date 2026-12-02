@@ -134,6 +134,19 @@ export async function resetSetting(setting: string): Promise<void> {
   changed();
 }
 
+/**
+ * GUI, Changed settings, "Reset all to defaults": removes every value stored in Global configuration, including those
+ * the GUI records, e.g. Tutorial progress and the Player Turn count, so that the game looks as on opening it first.
+ */
+export async function resetAllSettings(): Promise<void> {
+  const report = valueOf(theEngine().session.globalConfiguration.get());
+  for (const setting of report?.settings ?? []) {
+    if (setting.stored) {
+      await resetSetting(setting.setting);
+    }
+  }
+}
+
 /** The Global configuration report with the values being stored in place of those stored before. */
 function withPending(report: GlobalConfigurationReport): GlobalConfigurationReport {
   if (pendingSettings.size === 0) {

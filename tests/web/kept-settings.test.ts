@@ -7,7 +7,14 @@ import { MemoryStorage } from '../../src/engine/index.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import { tuningsFrom } from '../../src/web/artwork-tuning.ts';
 import { checkedCharts } from '../../src/web/chart-range.ts';
-import { boot, resetSetting, setSetting, settingValue, snapshot } from '../../src/web/store.ts';
+import {
+  boot,
+  resetAllSettings,
+  resetSetting,
+  setSetting,
+  settingValue,
+  snapshot,
+} from '../../src/web/store.ts';
 
 const permitted = (setting: string, value: unknown) =>
   SETTINGS.find((item) => item.setting === setting)!.isPermitted(value);
@@ -43,6 +50,21 @@ describe('interface choices kept across Sessions', () => {
     await setSetting('artworkTuning', JSON.stringify({ x: { opacityPct: 5, image: 'b.png' } }));
     await resetSetting('artworkTuning');
     expect(tuningsFrom(settingValue(snapshot().configuration, 'artworkTuning')).size).toBe(0);
+  });
+
+  it('all return to their Game build defaults on Reset all to defaults, including those the GUI records', async () => {
+    const storage = new MemoryStorage();
+    await boot(storage);
+    await setSetting('sidePanelHidden', true);
+    await setSetting('musicVolume', 30);
+    await setSetting('playerTurnCount', 7);
+    await setSetting('tutorialProgress', JSON.stringify({ agents_view_hire_bubble: 2 }));
+    expect(snapshot().configuration.settings.filter((setting) => setting.stored)).toHaveLength(4);
+    await resetAllSettings();
+    expect(snapshot().configuration.settings.filter((setting) => setting.stored)).toEqual([]);
+
+    await boot(storage);
+    expect(snapshot().configuration.settings.filter((setting) => setting.stored)).toEqual([]);
   });
 
   it('permit only well-formed chart lists and tuned values', () => {
