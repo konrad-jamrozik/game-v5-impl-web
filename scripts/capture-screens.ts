@@ -340,12 +340,7 @@ async function capture(page: Page): Promise<void> {
   // A Detail view stays open over the globe until its picture is taken: the globe, drawn in software, would slow every
   // step.
   await open(page, 'upgrades');
-  // The Autopilot controls, which the "Show Autopilot controls" checkbox of the Settings panel shows. The setting is
-  // stored asynchronously, so the checkbox is checked once Game storage holds it.
-  await id(page, 'open-settings').click();
-  await id(page, 'setting-autopilotControlsShown').click();
-  await expect(id(page, 'setting-autopilotControlsShown')).toBeChecked();
-  await id(page, 'close-settings').click();
+  // The Autopilot controls, which Autopilot controls shown shows by default, expanded.
   await id(page, 'autopilot-toggle').click();
   await shootElement(page, 'autopilot-footer', page.locator('.side-footer'));
 
