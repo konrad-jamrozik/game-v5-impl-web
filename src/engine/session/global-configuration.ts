@@ -101,7 +101,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
   {
     setting: 'autopilotControlsShown',
     name: 'Autopilot controls shown',
-    gameBuildDefault: false,
+    gameBuildDefault: true,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
@@ -147,7 +147,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
   {
     setting: 'combatSimulatorShown',
     name: 'Combat simulator shown',
-    gameBuildDefault: false,
+    gameBuildDefault: true,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },

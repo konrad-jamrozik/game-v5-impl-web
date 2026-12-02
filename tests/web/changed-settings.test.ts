@@ -19,8 +19,8 @@ function stored(setting: string, value: SettingValue) {
 describe('GUI: Changed settings', () => {
   it('reads each setting in plain words, with volumes as percentages', () => {
     expect(changedSettingLine(stored('autopilotTurns', 100))).toBe('Autopilot Turns: 100 (default 10)');
-    expect(changedSettingLine(stored('autopilotControlsShown', true))).toBe(
-      'Autopilot controls: shown (default hidden)',
+    expect(changedSettingLine(stored('autopilotControlsShown', false))).toBe(
+      'Autopilot controls: hidden (default shown)',
     );
     expect(changedSettingLine(stored('musicOn', false))).toBe('Music: off (default on)');
     expect(changedSettingLine(stored('soundsOn', false))).toBe('Sounds: off (default on)');

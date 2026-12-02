@@ -113,8 +113,8 @@ describe('CONFIG: examples', () => {
     const h = await startHarness();
     expect(setting(h, 'autopilotControlsShown')).toMatchObject({
       name: 'Autopilot controls shown',
-      effectiveValue: false,
-      gameBuildDefault: false,
+      effectiveValue: true,
+      gameBuildDefault: true,
       stored: false,
     });
     expect(setting(h, 'autopilotTurns')).toMatchObject({
@@ -130,10 +130,10 @@ describe('CONFIG: examples', () => {
     const notBoolean = await h.core.setGlobalSetting(CONTROLLER, 'autopilotControlsShown', 1);
     expect(!notBoolean.ok && notBoolean.error.code).toBe('invalid_input');
     expect(await h.storage.readGlobalConfiguration()).toBeNull();
-    expectOk(await h.core.setGlobalSetting(CONTROLLER, 'autopilotControlsShown', true));
+    expectOk(await h.core.setGlobalSetting(CONTROLLER, 'autopilotControlsShown', false));
     expectOk(await h.core.setGlobalSetting(CONTROLLER, 'autopilotTurns', 100));
     await h.restart();
-    expect(setting(h, 'autopilotControlsShown')).toMatchObject({ effectiveValue: true, stored: true });
+    expect(setting(h, 'autopilotControlsShown')).toMatchObject({ effectiveValue: false, stored: true });
     expect(setting(h, 'autopilotTurns')).toMatchObject({ effectiveValue: 100, stored: true });
     expectOk(await h.core.resetGlobalSetting(CONTROLLER, 'autopilotTurns'));
     expect(setting(h, 'autopilotTurns')).toMatchObject({ effectiveValue: 10, stored: false });
