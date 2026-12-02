@@ -1195,8 +1195,8 @@ input::placeholder {
   gap: 10px 28px;
 }
 
-/* VIS, Status bar: the values sit 18 px apart, and the Panic meter is 100 px wide, so that the money's width of
-   "9,999,999" with "+999,999" over "−999,999", the funding's width of "9,999", and Agents "104/140" still fit the Reference window
+/* VIS, Status bar: the values sit 18 px apart, and the Panic meter is 100 px wide, so that the widths of Turn "999", Money
+   "9,999,999" with "+999,999" over "−999,999", Funding "9,999", and Agents "999/999" still fit the Reference window
    beside the controls. */
 .status-facts {
   flex-wrap: nowrap;

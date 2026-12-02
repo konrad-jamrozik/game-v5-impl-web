@@ -605,8 +605,11 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
         {wholeScreenOpen ? null : (
           <header className="statusbar">
             <div className="status-facts">
-              <Fact label="Turn" testId="turn">
-                {groupDigits(state.turn)}
+              {/* CSCR, Status bar values: the Turn number stands right-aligned in the width of "999". */}
+              <Fact label="Turn">
+                <span className="fixed-width" data-width="999">
+                  <span data-testid="turn">{groupDigits(state.turn)}</span>
+                </span>
               </Fact>
               <div className="fact">
                 <span className="fact-label">Money</span>
@@ -642,8 +645,13 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
                   <span data-testid="funding">{groupDigits(state.agency.funding)}</span>
                 </span>
               </Fact>
+              {/* CSCR, Status bar values: the Agents value stands right-aligned in the width of "999/999". */}
               <Fact label="Agents">
-                {groupDigits(state.agency.servingAgents)}/{groupDigits(state.agency.agentCap)}
+                <span className="fixed-width" data-width="999/999">
+                  <span data-testid="status-agents">
+                    {groupDigits(state.agency.servingAgents)}/{groupDigits(state.agency.agentCap)}
+                  </span>
+                </span>
               </Fact>
               <div className="fact">
                 <span className="fact-label">Panic</span>
