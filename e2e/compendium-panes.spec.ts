@@ -26,8 +26,8 @@ test('the Articles pane keeps its width whichever article is shown', async ({ pa
   await expect(id(page, 'special-event')).toHaveAttribute('data-trigger', 'tutorial_intro');
   await id(page, 'special-event-continue').click();
   await id(page, 'open-settings').click();
-  await id(page, 'dev-mode').check();
   await id(page, 'open-developer').click();
+  await id(page, 'dev-mode').check();
   await id(page, 'dev-reveal').check();
   await id(page, 'close-developer').click();
   await id(page, 'nav-compendium').click();

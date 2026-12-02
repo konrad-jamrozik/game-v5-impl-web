@@ -174,8 +174,8 @@ async function viaWeb(page: Page): Promise<unknown> {
 
   // GUI, Settings panel: the developer tools open from the Tools row of the Settings panel.
   await id(page, 'open-settings').click();
-  await id(page, 'dev-mode').check();
   await id(page, 'open-developer').click();
+  await id(page, 'dev-mode').check();
   await id(page, 'dev-inspect').click();
   return JSON.parse(await id(page, 'dev-state').innerText());
 }
@@ -204,7 +204,7 @@ test('MENU, Layout: the large Resume button names the Campaign played last and i
   await expect(id(page, 'turn')).toHaveText('1');
 });
 
-test('GUI, Settings panel: on the Main menu, Dev mode and the Combat simulator button are set without a Campaign', async ({
+test('GUI, Settings panel: on the Main menu, the Combat simulator button is set without Dev mode', async ({
   page,
 }) => {
   await page.goto('/');
@@ -212,13 +212,12 @@ test('GUI, Settings panel: on the Main menu, Dev mode and the Combat simulator b
   await expect(id(page, 'open-combat-simulator')).toHaveCount(0);
   await id(page, 'open-settings').click();
   // CSIM, Opening the Combat simulator: an ordinary setting, which Dev mode does not gate.
-  await expect(id(page, 'dev-mode')).not.toBeChecked();
   await id(page, 'setting-combatSimulatorShown').click();
   await expect(id(page, 'setting-combatSimulatorShown')).toBeChecked();
-  // GUI, Settings panel, Dev mode: Dev mode on is set before any Campaign is current.
-  await id(page, 'dev-mode').check();
-  await expect(id(page, 'dev-mode')).toBeChecked();
-  // GUI, Settings panel, Tools: the developer tools still wait for a Current campaign.
+  // VIS, Inputs: a row whose input is one checkbox names its setting only by the checkbox's label.
+  const row = page.locator('.settings-row', { has: id(page, 'setting-combatSimulatorShown') });
+  await expect(row).toHaveText('Show Combat simulator on the Main menu');
+  // GUI, Settings panel, Tools: the developer tools wait for a Current campaign.
   await expect(id(page, 'open-developer')).toBeDisabled();
   await id(page, 'close-settings').click();
   await expect(id(page, 'open-combat-simulator')).toBeVisible();
@@ -321,8 +320,8 @@ test('Global configuration survives a reload of the browser', async ({ page }) =
   // GUI, Changed settings: the row opens collapsed, so it is expanded to read its lines.
   await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText(turns);
-  await id(page, 'dev-mode').check();
   await id(page, 'open-developer').click();
+  await id(page, 'dev-mode').check();
   await id(page, 'dev-reveal').check();
   await expect(id(page, 'dev-reveal')).toBeChecked();
   await id(page, 'close-developer').click();
@@ -334,8 +333,8 @@ test('Global configuration survives a reload of the browser', async ({ page }) =
   await expect(id(page, 'autopilot-bar')).toBeVisible({ timeout: 60_000 });
   await expect(id(page, 'autopilot-turns')).toHaveValue(turns);
   await id(page, 'open-settings').click();
-  await expect(id(page, 'dev-mode')).toBeChecked();
   await id(page, 'open-developer').click();
+  await expect(id(page, 'dev-mode')).toBeChecked();
   await expect(id(page, 'dev-reveal')).toBeChecked();
   await expect(id(page, 'dev-reveal')).toBeEnabled();
 });
@@ -522,8 +521,8 @@ test('CSCR, Globe devastation controls: the developer tools show them at the top
   await newCampaign(page, 'globe-devastation');
   await expect(id(page, 'globe-devastation')).toHaveCount(0);
   await id(page, 'open-settings').click();
-  await id(page, 'dev-mode').check();
   await id(page, 'open-developer').click();
+  await id(page, 'dev-mode').check();
   await id(page, 'dev-show-devastation').click();
   await expect(id(page, 'dev-show-devastation')).toBeChecked();
   await id(page, 'close-developer').click();

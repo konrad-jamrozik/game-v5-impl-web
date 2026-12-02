@@ -1,7 +1,7 @@
 /**
  * GUI, Settings panel: the one place where the Player sets Global configuration, on both screens. Its rows, from top
  * to bottom, are the Music playback row, the Music volume row, the Sounds volume row, the Tutorials row, one row for each other
- * setting except those set elsewhere, the Dev mode row, the Tools row, and the Changed settings row. On
+ * setting except those set elsewhere, the Tools row, and the Changed settings row. On
  * both screens it opens from a Settings button as a dialog over a Scrim with no buttons at its bottom, closed with its
  * close control or the Escape key.
  */
@@ -11,7 +11,7 @@ import { groupDigits } from '../format.ts';
 import { REFERENCE_WINDOW } from '../screen-limit.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND, soundSettings } from '../sounds.ts';
-import { act, resetSetting, setDevMode, theEngine, type Snapshot } from '../store.ts';
+import { act, resetSetting, theEngine, type Snapshot } from '../store.ts';
 import { Button, CloseControl, NumberField, VolumeSlider } from '../ui.tsx';
 import { MusicControl, MusicVolumeSlider, Speaker } from './MusicControl.tsx';
 import { TutorialsCheckbox } from './TutorialsCheckbox.tsx';
@@ -24,8 +24,7 @@ const OWN_ROWS = new Set(['musicOn', 'musicVolume', 'soundsOn', 'soundsVolume', 
 
 /**
  * GUI, Settings panel, Other settings: a setting that a control elsewhere sets where the Player uses it has no row,
- * e.g. Autopilot Turns, the settings of the developer tools, or whether the Side panel is hidden; Dev mode on has a row
- * of its own.
+ * e.g. Autopilot Turns, the settings of the developer tools, or whether the Side panel is hidden.
  */
 const SET_ELSEWHERE = new Set([
   'autopilotTurns',
@@ -152,32 +151,6 @@ function SoundsRow({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-/**
- * GUI, Settings panel, Dev mode: the "Dev mode" checkbox, which sets Dev mode on on both screens, also before any
- * Campaign is current; GUI, Developer tools, Fixed during an engagement: it is disabled while an Autopilot engagement
- * is active.
- */
-function DevModeRow({ snapshot }: { snapshot: Snapshot }) {
-  const engaged = snapshot.status.autopilot === null ? null : ENGAGED;
-  return (
-    <div className="settings-row">
-      <div>Dev mode</div>
-      <label className="check-label" title={engaged ?? undefined}>
-        <input
-          type="checkbox"
-          data-testid="dev-mode"
-          checked={snapshot.devModeOn}
-          disabled={engaged !== null}
-          onChange={() => {
-            void setDevMode(!snapshot.devModeOn);
-          }}
-        />
-        Dev mode
-      </label>
-    </div>
-  );
-}
-
 const ENGAGED = 'Unavailable while Autopilot is engaged.';
 
 /** GUI, Settings panel, Tools: what its buttons open; `onDeveloper` is null on the Main menu. */
@@ -229,14 +202,15 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
         .filter((setting) => !OWN_ROWS.has(setting.setting) && !SET_ELSEWHERE.has(setting.setting))
         .map((setting) => (
           <div key={setting.setting} className="settings-row">
-            <div>
-              {setting.name}
-              <span className="hint">
-                {typeof setting.gameBuildDefault === 'boolean' ? 'On or off' : setting.permitted}
-              </span>
-            </div>
+            {typeof setting.gameBuildDefault === 'boolean' ? null : (
+              <div>
+                {setting.name}
+                <span className="hint">{setting.permitted}</span>
+              </div>
+            )}
             {typeof setting.gameBuildDefault === 'boolean' ? (
-              // A setting that is on or off is set with a checkbox; the Changed settings row resets it.
+              // A setting that is on or off is set with a checkbox; the Changed settings row resets it. VIS, Inputs: the
+              // row holds the checkbox alone, at its left, so that its label is the only name of the setting.
               <label className="check-label" title={lockedBy(setting.setting) ?? undefined}>
                 <input
                   type="checkbox"
@@ -279,7 +253,6 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
             )}
           </div>
         ))}
-      <DevModeRow snapshot={snapshot} />
       <div className="settings-row">
         <div>Tools</div>
         <div className="actions">
