@@ -594,6 +594,42 @@ input::placeholder {
   margin-bottom: 8px;
 }
 
+/* AVIEW, Agent table: in a Detail view wider than a table of Agents, the table stands centred. The rows of controls
+   under the Agent table's title row are exactly as wide as the table and centred above it; the table's frame keeps
+   the room of its scrollbar on both sides, so that the table's centre is the centre of the rows of controls. */
+.agents-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: fit-content;
+  min-height: 0;
+  /* Centred, except that the toolbar, which runs past the table's right edge into the spare width, never leaves the
+     Detail view: with Agents selected it is at most about 1,040 px wide. */
+  margin-left: max(0px, min((100% - 830px) / 2, 100% - 1040px));
+}
+
+/* The table's frame keeps the room of its scrollbar whether or not it scrolls, so that the column, and the table in
+   it, never moves when a filter makes the table scroll. */
+.agents-scroll {
+  scrollbar-gutter: stable;
+}
+
+/* The toolbar never wraps, so that selecting Agents never moves the table down. */
+.toolbar.agents-toolbar {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.toolbar.agents-toolbar > * {
+  flex-shrink: 0;
+}
+
+.agents-grid,
+.equip-grid,
+.memorial-grid {
+  margin-inline: auto;
+}
+
 .agents-second-row > .agents-filters,
 .detail-lead > .agents-filters {
   margin-bottom: 0;
@@ -706,11 +742,13 @@ input::placeholder {
   cursor: pointer;
 }
 
-/* AVIEW, Memorial; VIS, Tables: the Memorial fills the width of the whole screen it covers, and Mission site, its one
-   column without a fixed width, takes what the others leave, at least 114 px, i.e. 1182 px for the table in all. */
+/* AVIEW, Memorial; VIS, Tables: Mission site, the Memorial's one column without a fixed width, takes what the others
+   leave of the whole screen the Memorial covers, at least 114 px and at most 300 px, i.e. 1182 to 1368 px for the
+   table in all; in a wider screen the table stands centred. */
 .memorial-grid {
   width: 100%;
   min-width: 1182px;
+  max-width: 1368px;
 }
 
 .memorial-grid td {

@@ -124,11 +124,8 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expect(id(page, 'special-event')).toHaveCount(0);
   await expectFits(page, 'the Campaign screen');
 
-  // CSCR, Autopilot controls: expanded, One action and Turn actions share one row of the Side panel.
-  await id(page, 'open-settings').click();
-  await id(page, 'setting-autopilotControlsShown').click();
-  await expect(id(page, 'setting-autopilotControlsShown')).toBeChecked();
-  await id(page, 'close-settings').click();
+  // CSCR, Autopilot controls: shown by default; expanded, One action and Turn actions share one row of the Side
+  // panel.
   await id(page, 'autopilot-toggle').click();
   await expect(id(page, 'autopilot-turn')).toBeVisible();
   await expectFits(page, 'the expanded Autopilot controls');
@@ -372,4 +369,83 @@ test('the Screen limit draws every screen at the size of the Reference window, c
     width: 1920,
     height: 1080,
   });
+});
+
+/** The horizontal centre of a box, in px. */
+const centreOf = (box: { x: number; width: number } | null): number =>
+  box === null ? NaN : box.x + box.width / 2;
+
+/** Runs in the page: how many lines the Agents View's toolbar takes, by the distinct tops of its controls. */
+function toolbarLines(): number {
+  const toolbar = document.querySelector('.agents-toolbar');
+  const tops = new Set<number>();
+  for (const child of Array.from(toolbar?.children ?? [])) {
+    tops.add(Math.round(child.getBoundingClientRect().top));
+  }
+  return tops.size;
+}
+
+test('the tables of Agents stand centred in a wide Detail view, with the rows of controls aligned', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill('layout');
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'special-event-continue').click();
+  await expect(id(page, 'special-event')).toHaveAttribute('data-trigger', 'tutorial_intro');
+  await id(page, 'special-event-continue').click();
+  await open(page, 'agents');
+
+  // AVIEW, Agent table: in the Reference window, with the Side panel shown, the toolbar keeps one line while Agents
+  // are selected, and nothing scrolls sideways.
+  const boxes = page.locator('[data-testid^="select-"]');
+  for (let index = 0; index < 3; index += 1) {
+    await boxes.nth(index).check();
+  }
+  await expect(id(page, 'selection-combat-rating')).toBeVisible();
+  expect(await page.evaluate(toolbarLines), 'the toolbar in the Reference window').toBe(1);
+  await expectFits(page, 'the Agents View with Agents selected');
+
+  // AVIEW, Agent table: in a wide window with the Side panel hidden, the table stands centred, within the room of a
+  // scrollbar; the rows of controls start at its left edge, and the Equip and Memorial buttons end at its right edge.
+  await page.setViewportSize({ width: 2400, height: 1000 });
+  await id(page, 'hide-side-panel').click();
+  const grid = await boxOf(page, '[data-testid="agents-grid"]');
+  const controls = await boxOf(page, '.agents-controls');
+  const memorialButton = await boxOf(page, '[data-testid="open-memorial"]');
+  expect(
+    Math.abs(centreOf(grid) - centreOf(await boxOf(page, '.detail-body'))),
+    'the Agent table',
+  ).toBeLessThan(12);
+  expect(controls?.x, 'the left edge of the rows of controls').toBe(grid?.x);
+  expect(controls?.width, 'the width of the rows of controls').toBe(grid?.width);
+  expect(
+    Math.abs((memorialButton?.x ?? 0) + (memorialButton?.width ?? 0) - ((grid?.x ?? 0) + (grid?.width ?? 0))),
+    'the right edge of the Memorial button',
+  ).toBeLessThan(16);
+  expect(await page.evaluate(toolbarLines), 'the toolbar in a wide window').toBe(1);
+
+  // AVIEW, Equip table, and Memorial: each stands centred in the whole screen it covers, within the room of a
+  // scrollbar.
+  await id(page, 'open-equip').click();
+  await expect(id(page, 'equip-grid')).toBeVisible();
+  expect(
+    Math.abs(
+      centreOf(await boxOf(page, '[data-testid="equip-grid"]')) -
+        centreOf(await boxOf(page, '.equip-scroll')),
+    ),
+    'the Equip table',
+  ).toBeLessThan(12);
+  await page.keyboard.press('Escape');
+  await id(page, 'open-memorial').click();
+  await expect(id(page, 'memorial-grid')).toBeVisible();
+  const memorial = await boxOf(page, '[data-testid="memorial-grid"]');
+  expect(memorial?.width, 'the Memorial at its widest').toBe(1368);
+  expect(
+    Math.abs(centreOf(memorial) - centreOf(await boxOf(page, '.table-scroll'))),
+    'the Memorial',
+  ).toBeLessThan(12);
 });

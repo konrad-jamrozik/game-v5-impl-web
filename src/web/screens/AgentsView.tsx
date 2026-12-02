@@ -102,6 +102,8 @@ const SERVING_WIDTHS = [
   '72px',
   ASSIGNMENT_COLUMN_WIDTH,
 ];
+/** AVIEW, Agent table: the width of the table of Serving Agents, which the rows of controls above it share. */
+const SERVING_TABLE_WIDTH = SERVING_WIDTHS.reduce((sum, width) => sum + Number.parseInt(width, 10), 0);
 /**
  * VIS, Tables: the fixed widths of the Memorial table, 1182 px in all. AVIEW, Memorial: Rank follows the Agent name as
  * in the Agent table, and Cause holds "Killed by" and
@@ -638,214 +640,220 @@ export function AgentsView(props: {
       lead={rosterFilters}
       onClose={props.onClose}
     >
-      {/* VIS, Detail views and navigation, Rows of controls: the row under the title's row holds the two Hide
+      {/* AVIEW, Agent table: in a Detail view wider than the table, the table stands centred in a column as wide as
+          it, and the two rows of controls under the title row stand in that column above it. */}
+      <div className="agents-column">
+        <div className="agents-controls" style={{ width: SERVING_TABLE_WIDTH }}>
+          {/* VIS, Detail views and navigation, Rows of controls: the row under the title's row holds the two Hide
           checkboxes at its left, on a Control backdrop (VIS, Colours), and the Equip and Memorial buttons at its
           right; the buttons take the next row. */}
-      <div className="agents-second-row">
-        {hideChecksGroup}
-        <div className="chips agents-row-filters control-backdrop">
-          {/* AVIEW, Equip table, and Memorial: each button shows its screen one step away, as a Follow. */}
-          <button
-            type="button"
-            className="chip"
-            data-testid="open-equip"
-            title="Show the Equip table"
-            onClick={() => {
-              place.follow();
-              setEquipOpen(true);
-            }}
-          >
-            Equip
-            <TutorialBubble anchor="agents_view.equip" />
-          </button>
-          <button
-            type="button"
-            className="chip"
-            data-testid="open-memorial"
-            title="Show the Memorial of former Agents"
-            onClick={() => {
-              place.follow();
-              setMemorialOpen(true);
-            }}
-          >
-            Memorial {groupDigits(terminated.length)}
-          </button>
-        </div>
-      </div>
-      <div className="toolbar agents-toolbar">
-        <Button
-          shortcut="H"
-          testId="hire"
-          disabledReason={locked ?? hirePreview}
-          onClick={() => {
-            act(() => player.actions.hireAgents(1));
-          }}
-        >
-          Hire · {groupDigits(state.agency.hireCost)}
-          <TutorialBubble anchor="agents_view.hire" />
-        </Button>
-        <div className="control-group control-row" role="group" aria-labelledby="assign-to-label">
-          <TutorialBubble anchor="agents_view.assign_to" />
-          <span className="label" id="assign-to-label">
-            Assign to
-          </span>
-          <div className="actions">
-            {shownAssignments.map((assignment) => {
-              const on = assignmentFilter === assignment;
-              return (
-                <span key={assignment} className="button-pair">
-                  <Button
-                    shortcut={assignment.charAt(0)}
-                    testId={`order-${assignment.toLowerCase()}`}
-                    disabledReason={orderReason(assignment)}
-                    onClick={() => {
-                      // AVIEW, Header: at once and without a confirmation, because Undo Action takes it back.
-                      const agents = [...selected];
-                      act(() => player.actions.assignAgents(agents, assignment));
-                    }}
-                  >
-                    {assignment}
-                  </Button>
-                  <button
-                    type="button"
-                    className={on ? 'btn filter-toggle chip-on' : 'btn filter-toggle'}
-                    aria-pressed={on}
-                    aria-label={`Allow selecting only the Agents that can be assigned to ${assignment}`}
-                    title={`Allow selecting only the Agents that can be assigned to ${assignment}`}
-                    data-testid={`filter-to-${assignment.toLowerCase()}`}
-                    data-sound="select"
-                    onClick={() => {
-                      // AVIEW, Agent table: turning one on locks the selectable-first tier above the Player's
-                      // tiers; turning it off drops that tier and keeps the tiers the Player chose.
-                      setAssignmentFilter(on ? null : assignment);
-                    }}
-                  >
-                    <FunnelIcon />
-                  </button>
+          <div className="agents-second-row">
+            {hideChecksGroup}
+            <div className="chips agents-row-filters control-backdrop">
+              {/* AVIEW, Equip table, and Memorial: each button shows its screen one step away, as a Follow. */}
+              <button
+                type="button"
+                className="chip"
+                data-testid="open-equip"
+                title="Show the Equip table"
+                onClick={() => {
+                  place.follow();
+                  setEquipOpen(true);
+                }}
+              >
+                Equip
+                <TutorialBubble anchor="agents_view.equip" />
+              </button>
+              <button
+                type="button"
+                className="chip"
+                data-testid="open-memorial"
+                title="Show the Memorial of former Agents"
+                onClick={() => {
+                  place.follow();
+                  setMemorialOpen(true);
+                }}
+              >
+                Memorial {groupDigits(terminated.length)}
+              </button>
+            </div>
+          </div>
+          <div className="toolbar agents-toolbar">
+            <Button
+              shortcut="H"
+              testId="hire"
+              disabledReason={locked ?? hirePreview}
+              onClick={() => {
+                act(() => player.actions.hireAgents(1));
+              }}
+            >
+              Hire · {groupDigits(state.agency.hireCost)}
+              <TutorialBubble anchor="agents_view.hire" />
+            </Button>
+            <div className="control-group control-row" role="group" aria-labelledby="assign-to-label">
+              <TutorialBubble anchor="agents_view.assign_to" />
+              <span className="label" id="assign-to-label">
+                Assign to
+              </span>
+              <div className="actions">
+                {shownAssignments.map((assignment) => {
+                  const on = assignmentFilter === assignment;
+                  return (
+                    <span key={assignment} className="button-pair">
+                      <Button
+                        shortcut={assignment.charAt(0)}
+                        testId={`order-${assignment.toLowerCase()}`}
+                        disabledReason={orderReason(assignment)}
+                        onClick={() => {
+                          // AVIEW, Header: at once and without a confirmation, because Undo Action takes it back.
+                          const agents = [...selected];
+                          act(() => player.actions.assignAgents(agents, assignment));
+                        }}
+                      >
+                        {assignment}
+                      </Button>
+                      <button
+                        type="button"
+                        className={on ? 'btn filter-toggle chip-on' : 'btn filter-toggle'}
+                        aria-pressed={on}
+                        aria-label={`Allow selecting only the Agents that can be assigned to ${assignment}`}
+                        title={`Allow selecting only the Agents that can be assigned to ${assignment}`}
+                        data-testid={`filter-to-${assignment.toLowerCase()}`}
+                        data-sound="select"
+                        onClick={() => {
+                          // AVIEW, Agent table: turning one on locks the selectable-first tier above the Player's
+                          // tiers; turning it off drops that tier and keeps the tiers the Player chose.
+                          setAssignmentFilter(on ? null : assignment);
+                        }}
+                      >
+                        <FunnelIcon />
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            <Button
+              kind="danger"
+              testId="dismiss"
+              disabledReason={dismissReason}
+              onClick={() => {
+                const names = agentNames(state.agents);
+                const named = selected.map((id) => agentNameWithNumber(names, id)).join(', ');
+                const agents = [...selected];
+                void askToConfirm({
+                  title: `Dismiss ${agents.length === 1 ? 'an Agent' : `${groupDigits(agents.length)} Agents`}?`,
+                  body: `${named}. A Dismissed Agent never returns.`,
+                  confirm: 'Dismiss',
+                  irreversible: true,
+                }).then((confirmed) => {
+                  if (confirmed) {
+                    act(() => player.actions.dismissAgents(agents));
+                  }
+                });
+              }}
+            >
+              Dismiss
+            </Button>
+            <span className="selection-figures">
+              <span className="muted small" data-testid="agents-selected">
+                {groupDigits(count)} selected
+              </span>
+              {selectionCombatRating === null ? null : (
+                <span className="combat-rating" data-testid="selection-combat-rating">
+                  <span className="label">Combat rating</span>
+                  <span className="figure tone-accent">{groupDigits(selectionCombatRating)}</span>
                 </span>
-              );
-            })}
+              )}
+            </span>
           </div>
         </div>
-        <Button
-          kind="danger"
-          testId="dismiss"
-          disabledReason={dismissReason}
-          onClick={() => {
-            const names = agentNames(state.agents);
-            const named = selected.map((id) => agentNameWithNumber(names, id)).join(', ');
-            const agents = [...selected];
-            void askToConfirm({
-              title: `Dismiss ${agents.length === 1 ? 'an Agent' : `${groupDigits(agents.length)} Agents`}?`,
-              body: `${named}. A Dismissed Agent never returns.`,
-              confirm: 'Dismiss',
-              irreversible: true,
-            }).then((confirmed) => {
-              if (confirmed) {
-                act(() => player.actions.dismissAgents(agents));
-              }
-            });
-          }}
-        >
-          Dismiss
-        </Button>
-        <span className="selection-figures">
-          <span className="muted small" data-testid="agents-selected">
-            {groupDigits(count)} selected
-          </span>
-          {selectionCombatRating === null ? null : (
-            <span className="combat-rating" data-testid="selection-combat-rating">
-              <span className="label">Combat rating</span>
-              <span className="figure tone-accent">{groupDigits(selectionCombatRating)}</span>
-            </span>
-          )}
-        </span>
-      </div>
-      <div className="table-scroll">
-        <Grid widths={SERVING_WIDTHS} className="agents-grid" testId="agents-grid" scroll={false}>
-          <thead>
-            {table.getHeaderGroups().map((group) => (
-              <tr key={group.id}>
-                <th className="check">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all"
-                    title={withShortcut('Select all', 'A')}
-                    data-testid="select-all"
-                    checked={selectAll}
-                    disabled={selectableIds.length === 0 && !selectAll}
-                    onChange={() => {
-                      // SOUNDS, Select click: checking or unchecking Select all.
-                      playSound(SOUND.select);
-                      if (selectAll) {
-                        setSelectAll(false);
-                        onSelect([]);
-                      } else {
-                        setSelectAll(true);
-                        onSelect(selectableIds);
-                      }
-                    }}
-                  />
-                </th>
-                {group.headers.map((header) => (
-                  <th
-                    key={header.id}
-                    className={NUMERIC.has(header.column.id) ? 'sortable num' : 'sortable'}
-                    title={HEADER_TOOLTIPS[header.column.id]}
-                    aria-sort={ariaSort(sortTiers, header.column.id)}
-                    data-testid={`agents-sort-${header.column.id}`}
-                    onClick={() => {
-                      setTiers(
-                        pressHeaderUnderLock(
-                          tiers,
-                          header.column.id,
-                          DESCENDING_FIRST.has(header.column.id),
-                          locksSelectable ? SELECTABLE_FIRST : null,
-                        ),
-                      );
-                    }}
-                  >
-                    {flexRender(header.column.columnDef.header, header.getContext())}
-                    <SortMark tiers={tiers} column={header.column.id} />
-                    {header.column.id === 'exhaustion' ? (
-                      <TutorialBubble anchor="agents_view.exhaustion_column" />
-                    ) : null}
+        <div className="table-scroll agents-scroll">
+          <Grid widths={SERVING_WIDTHS} className="agents-grid" testId="agents-grid" scroll={false}>
+            <thead>
+              {table.getHeaderGroups().map((group) => (
+                <tr key={group.id}>
+                  <th className="check">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all"
+                      title={withShortcut('Select all', 'A')}
+                      data-testid="select-all"
+                      checked={selectAll}
+                      disabled={selectableIds.length === 0 && !selectAll}
+                      onChange={() => {
+                        // SOUNDS, Select click: checking or unchecking Select all.
+                        playSound(SOUND.select);
+                        if (selectAll) {
+                          setSelectAll(false);
+                          onSelect([]);
+                        } else {
+                          setSelectAll(true);
+                          onSelect(selectableIds);
+                        }
+                      }}
+                    />
                   </th>
-                ))}
-              </tr>
-            ))}
-          </thead>
-          <tbody>
-            {table.getRowModel().rows.map((row) => (
-              <tr
-                key={row.id}
-                className={`${selected.includes(row.id) ? 'row-selected' : ''} ${canSelect(row.id) ? '' : 'row-busy'}`}
-                data-testid={`agent-${row.id}`}
-                {...selection.row(row.id)}
-              >
-                {/* AVIEW, Agent table: the tooltip of a disabled checkbox says why its Agent cannot be selected. */}
-                <td
-                  className="check"
-                  title={row.original.blockedBy === '' ? undefined : row.original.blockedBy}
+                  {group.headers.map((header) => (
+                    <th
+                      key={header.id}
+                      className={NUMERIC.has(header.column.id) ? 'sortable num' : 'sortable'}
+                      title={HEADER_TOOLTIPS[header.column.id]}
+                      aria-sort={ariaSort(sortTiers, header.column.id)}
+                      data-testid={`agents-sort-${header.column.id}`}
+                      onClick={() => {
+                        setTiers(
+                          pressHeaderUnderLock(
+                            tiers,
+                            header.column.id,
+                            DESCENDING_FIRST.has(header.column.id),
+                            locksSelectable ? SELECTABLE_FIRST : null,
+                          ),
+                        );
+                      }}
+                    >
+                      {flexRender(header.column.columnDef.header, header.getContext())}
+                      <SortMark tiers={tiers} column={header.column.id} />
+                      {header.column.id === 'exhaustion' ? (
+                        <TutorialBubble anchor="agents_view.exhaustion_column" />
+                      ) : null}
+                    </th>
+                  ))}
+                </tr>
+              ))}
+            </thead>
+            <tbody>
+              {table.getRowModel().rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className={`${selected.includes(row.id) ? 'row-selected' : ''} ${canSelect(row.id) ? '' : 'row-busy'}`}
+                  data-testid={`agent-${row.id}`}
+                  {...selection.row(row.id)}
                 >
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${row.original.name}`}
-                    data-testid={`select-${row.id}`}
-                    data-blocked-by={row.original.blockedBy}
-                    {...selection.checkbox(row.id)}
-                  />
-                </td>
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className={NUMERIC.has(cell.column.id) ? 'num' : undefined}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  {/* AVIEW, Agent table: the tooltip of a disabled checkbox says why its Agent cannot be selected. */}
+                  <td
+                    className="check"
+                    title={row.original.blockedBy === '' ? undefined : row.original.blockedBy}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${row.original.name}`}
+                      data-testid={`select-${row.id}`}
+                      data-blocked-by={row.original.blockedBy}
+                      {...selection.checkbox(row.id)}
+                    />
                   </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </Grid>
-        {rows.length === 0 ? <p className="muted pad">No Agents to show.</p> : null}
+                  {row.getVisibleCells().map((cell) => (
+                    <td key={cell.id} className={NUMERIC.has(cell.column.id) ? 'num' : undefined}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </Grid>
+          {rows.length === 0 ? <p className="muted pad">No Agents to show.</p> : null}
+        </div>
       </div>
     </DetailView>
   );
