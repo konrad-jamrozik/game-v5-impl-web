@@ -1027,7 +1027,8 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   await id(page, 'map-legend-heading').click();
   await expect(id(page, 'map-legend-entries')).toHaveCount(0);
   await expect(id(page, 'map-legend-heading')).toHaveText('▸ Legend');
-  // View options: the screen opens as it was last left.
+  // View options: the screen opens as it was last left, once the Global configuration setting is stored.
+  await expect.poll(() => storedConfiguration(page)).toContain('combatSimulatorV2ViewOptions');
   await page.reload();
   await expect(id(page, 'map-legend-heading')).toHaveText('▸ Legend');
   await page.keyboard.press('l');

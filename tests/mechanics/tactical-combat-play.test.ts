@@ -7,6 +7,7 @@
  * Tactical AI of both sides off, so that each Combatant does only what an Order input has it do.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import type { CombatMap } from '../../src/engine/index.ts';
 import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
 import {
@@ -21,7 +22,7 @@ import {
   ADVANCE_MAX_TICKS,
   advanceTacticalCombat,
   startTacticalCombat,
-  startingLocations,
+  startingLocation,
   tacticalPath,
   tacticalStateAt,
   type TacticalPath,
@@ -124,51 +125,51 @@ describe('TCOMBAT: Combatants', () => {
     }
   });
 
-  it('Starting locations: a Starting area is made of its groups of Tiles joined Edge to Edge', () => {
-    // The Starting area of a field is one Starting location; a Tile that meets it only at a corner is another.
-    const map = withStartingArea(field(), at(2, 4), 'agents');
-    const locations = startingLocations(startingAreaTiles(map, 'agents'));
-    expect(locations.map((location) => location.length)).toEqual([8, 1]);
-    expect(locations[1]).toEqual([at(2, 4)]);
-    expect(startingLocations(startingAreaTiles(map, 'enemies'))).toHaveLength(1);
+  /** A Combat map of 12 by 20 Tiles whose Starting areas are its 3 westernmost and its 3 easternmost columns. */
+  const strips = (): CombatMap => {
+    let map = open(12, 20);
+    for (let y = 0; y < 20; y += 1) {
+      for (const x of [0, 1, 2]) {
+        map = withStartingArea(map, at(x, y), 'agents');
+        map = withStartingArea(map, at(9 + x, y), 'enemies');
+      }
+    }
+    return map;
+  };
+
+  it('Starting locations: the Tiles of a Starting area at most 3 columns and 3 rows from a Tile of it', () => {
+    const area = startingAreaTiles(strips(), 'agents');
+    expect(area).toHaveLength(60);
+    // Around a Tile in the middle of the strip: 3 columns of the 7 rows from 3 north of it to 3 south of it.
+    const middle = startingLocation(area, at(0, 10), 4);
+    expect(middle).toHaveLength(21);
+    expect(middle.every((tile) => tile.y >= 7 && tile.y <= 13)).toBe(true);
+    // Around a Tile at the end of the strip, the Combat map cuts it off.
+    expect(startingLocation(area, at(1, 0), 4)).toHaveLength(12);
+    // Where those are fewer Tiles than the side has Combatants, it reaches further by the least that gives room.
+    expect(startingLocation(area, at(0, 10), 25)).toHaveLength(27);
+    expect(startingLocation(area, at(0, 10), 60)).toEqual(area);
   });
 
-  it('start together in one Starting location of their side that the seed draws', () => {
-    // The Agents' side has a second Starting location of 2 by 2 Tiles in the south, and a third of one Tile.
-    let map = withStartingArea(field(), at(5, 7), 'agents');
-    for (const tile of [at(0, 6), at(1, 6), at(0, 7), at(1, 7)]) {
-      map = withStartingArea(map, tile, 'agents');
-    }
-    const locations = startingLocations(startingAreaTiles(map, 'agents'));
-    expect(locations.map((location) => location.length)).toEqual([8, 4, 1]);
-    const locationOf = (state: TacticalCombatState): number[] => [
-      ...new Set(
-        state.combatants
-          .filter((item) => item.side === 'agents')
-          .map((item) =>
-            locations.findIndex((location) =>
-              location.some((tile) => tile.x === item.tile.x && tile.y === item.tile.y),
-            ),
-          ),
-      ),
-    ];
+  it('start together in the Starting location around a Tile of their Starting area that the seed draws', () => {
+    const map = strips();
     const seeds = Array.from({ length: 30 }, (_, index) => `location-${index}`);
-    // Two Combatants fit the first two Starting locations, and never the third; the seed draws between the two.
-    const two = seeds.map((seed) => locationOf(startedAsDrawn(map, combatants(2), combatants(2), seed)));
-    expect(two.every((drawn) => drawn.length === 1)).toBe(true);
-    expect([...new Set(two.flat())].sort()).toEqual([0, 1]);
-    // Five Combatants fit only the first.
-    const five = seeds.map((seed) => locationOf(startedAsDrawn(map, combatants(5), combatants(2), seed)));
-    expect(five.every((drawn) => drawn.length === 1 && drawn[0] === 0)).toBe(true);
-    // Nine fit none, so they start on the whole Starting area.
-    const nine = locationOf(startedAsDrawn(map, combatants(9), combatants(2)));
-    expect(nine.length).toBeGreaterThan(1);
-    // Each faces from the middle of the Starting location of its side to that of the other side.
-    const south = seeds
-      .map((seed) => startedAsDrawn(map, combatants(2), combatants(2), seed))
-      .find((state) => locationOf(state)[0] === 1)!;
-    expect(combatant(south, A1).facing).toBe('northEast');
-    expect(combatant(south, E1).facing).toBe('southWest');
+    const norths: number[] = [];
+    for (const seed of seeds) {
+      const state = startedAsDrawn(map, combatants(4), combatants(4), seed);
+      for (const side of ['agents', 'enemies'] as const) {
+        const tiles = state.combatants.filter((item) => item.side === side).map((item) => item.tile);
+        expect(tiles.every((tile) => startingAreaAt(map, tile) === side)).toBe(true);
+        // A Starting location spans 7 rows, so no two Combatants of a side start more than 6 rows apart.
+        const rows = tiles.map((tile) => tile.y);
+        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(6);
+        norths.push(Math.min(...rows));
+      }
+    }
+    // The seed draws the Tile from the whole Starting area, so the sides start all along it.
+    expect(new Set(norths).size).toBeGreaterThan(8);
+    expect(Math.min(...norths)).toBeLessThan(4);
+    expect(Math.max(...norths)).toBeGreaterThan(12);
   });
 
   it('have the values of a Combatant of a Combat, by the rules of Combat', () => {
@@ -683,11 +684,13 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const simulator = engine.session.combatSimulator;
     const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
     for (const map of ok(simulator.getCombatMaps())) {
-      // Each side has more than one Starting location, each with room for a side of 4.
+      // The Starting area of each side is 3 Tiles deep along the whole west or east side of the Combat map.
+      const depth = (tile: { readonly x: number }, side: 'agents' | 'enemies'): number =>
+        side === 'agents' ? tile.x : map.width - 1 - tile.x;
       for (const side of ['agents', 'enemies'] as const) {
-        const locations = startingLocations(startingAreaTiles(map, side));
-        expect(locations.length, `${map.name}, ${side}`).toBeGreaterThan(1);
-        expect(Math.min(...locations.map((location) => location.length))).toBeGreaterThanOrEqual(4);
+        const area = startingAreaTiles(map, side);
+        expect(area.length, `${map.name}, ${side}`).toBe(3 * map.height);
+        expect(area.every((tile) => depth(tile, side) < 3)).toBe(true);
       }
       const setup = {
         map,
