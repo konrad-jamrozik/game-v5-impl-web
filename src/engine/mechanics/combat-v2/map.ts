@@ -5,7 +5,7 @@
  */
 import type { CombatMapGdr, GdrCatalog } from '../../../gdr/index.ts';
 import { EngineDefect, must } from '../../../kernel/index.ts';
-import { PIECE_KINDS, pieceKindOfLetter, type PieceKind } from './pieces.ts';
+import { PIECE_KINDS, pieceKind, pieceKindOfLetter, type PieceKind, type PieceKindId } from './pieces.ts';
 
 /** The version of the shape of a Combat map as a JSON value, so that a stored one can be told from a later shape. */
 export const COMBAT_MAP_FORMAT = 1;
@@ -57,11 +57,24 @@ export interface CombatMap {
   readonly tiles: readonly string[];
 }
 
+/**
+ * An Edge by where its character stands in a CombatMap. A `north` Edge is the north Edge of the Tile in column `x` of
+ * row `y`, where row `height` holds the south Edges of the last row. A `west` Edge is the west Edge of that Tile,
+ * where column `width` holds the east Edges of the last column.
+ */
+export interface EdgePosition {
+  readonly line: 'north' | 'west';
+  readonly x: number;
+  readonly y: number;
+}
+
 /** What is wrong with a Combat map, with the Tiles it is about, so that a map editor can mark them. */
 export interface CombatMapProblem {
   readonly kind: 'shape' | 'roomToStand' | 'oneGround';
   readonly message: string;
   readonly tiles: readonly TilePosition[];
+  /** Room to stand: the side whose Starting area is too small. */
+  readonly side?: Side;
 }
 
 /** The Combat map a CombatMap GDR draws. */
@@ -96,24 +109,45 @@ export function neighbourTile(map: CombatMap, tile: TilePosition, direction: Dir
 const letterAt = (texts: readonly string[], row: number, column: number): string =>
   texts[row]?.[column] ?? EMPTY_LETTER;
 
-function edgeLetter(map: CombatMap, tile: TilePosition, direction: Direction): string {
-  // TCOMBAT, Tiles and Edges: two neighbouring Tiles share the Edge between them, so the south Edge of
-  // a Tile is the north one of the Tile south of it, and its east Edge the west one of the Tile east of it.
+/**
+ * TCOMBAT, Tiles and Edges: the Edge of a Tile toward a direction. Two neighbouring Tiles share the Edge between them,
+ * so the south Edge of a Tile is the north one of the Tile south of it, and its east Edge the west one of the Tile
+ * east of it.
+ */
+export function edgeOf(tile: TilePosition, direction: Direction): EdgePosition {
   switch (direction) {
     case 'north':
-      return letterAt(map.northEdges, tile.y, tile.x);
+      return { line: 'north', x: tile.x, y: tile.y };
     case 'south':
-      return letterAt(map.northEdges, tile.y + 1, tile.x);
+      return { line: 'north', x: tile.x, y: tile.y + 1 };
     case 'west':
-      return letterAt(map.westEdges, tile.y, tile.x);
+      return { line: 'west', x: tile.x, y: tile.y };
     case 'east':
-      return letterAt(map.westEdges, tile.y, tile.x + 1);
+      return { line: 'west', x: tile.x + 1, y: tile.y };
   }
+}
+
+/** Whether a Combat map has this Edge. */
+export function hasEdge(map: CombatMap, edge: EdgePosition): boolean {
+  const columns = edge.line === 'north' ? map.width : map.width + 1;
+  const rows = edge.line === 'north' ? map.height + 1 : map.height;
+  return edge.x >= 0 && edge.y >= 0 && edge.x < columns && edge.y < rows;
+}
+
+/** Whether a Combat map has this Tile. */
+export function hasTile(map: CombatMap, tile: TilePosition): boolean {
+  return tile.x >= 0 && tile.y >= 0 && tile.x < map.width && tile.y < map.height;
+}
+
+/** The Edge piece on an Edge, or null when the Edge holds none. */
+export function edgePieceOn(map: CombatMap, edge: EdgePosition): PieceKind | null {
+  const texts = edge.line === 'north' ? map.northEdges : map.westEdges;
+  return pieceKindOfLetter(letterAt(texts, edge.y, edge.x), 'edge');
 }
 
 /** The Edge piece on one Edge of a Tile, or null when the Edge holds none. */
 export function edgePieceAt(map: CombatMap, tile: TilePosition, direction: Direction): PieceKind | null {
-  return pieceKindOfLetter(edgeLetter(map, tile, direction), 'edge');
+  return edgePieceOn(map, edgeOf(tile, direction));
 }
 
 /** The Tile object on a Tile, or null when the Tile holds none. */
@@ -251,6 +285,7 @@ export function combatMapProblems(map: CombatMap): CombatMapProblem[] {
     if (tiles.length < STARTING_AREA_MIN_TILES) {
       problems.push({
         kind: 'roomToStand',
+        side,
         message: `The Starting area of the ${SIDE_NAMES[side]} has ${tiles.length} Tiles; it needs at least ${STARTING_AREA_MIN_TILES}.`,
         tiles,
       });
@@ -293,6 +328,153 @@ export function builtInCombatMaps(gdrs: GdrCatalog): readonly CombatMap[] {
   );
   if (problems.length > 0) {
     throw new EngineDefect(`The GDRs of the Game build are defective: ${problems.join('; ')}`);
+  }
+  return maps;
+}
+
+const withLetter = (texts: readonly string[], row: number, column: number, letter: string): string[] =>
+  texts.map((text, index) =>
+    index === row ? `${text.slice(0, column)}${letter}${text.slice(column + 1)}` : text,
+  );
+
+/**
+ * The Combat map with `piece` on an Edge in place of what the Edge held, or with nothing there for null. An Edge the
+ * Combat map does not have changes nothing. TCOMBAT, Tiles and Edges: an Edge holds at most one Edge piece.
+ */
+export function withEdgePiece(map: CombatMap, edge: EdgePosition, piece: PieceKindId | null): CombatMap {
+  if (!hasEdge(map, edge)) {
+    return map;
+  }
+  const kind = piece === null ? null : pieceKind(piece);
+  if (kind !== null && kind.standsOn !== 'edge') {
+    throw new EngineDefect(`${kind.name} does not stand on an Edge`);
+  }
+  const letter = kind?.letter ?? EMPTY_LETTER;
+  return edge.line === 'north'
+    ? { ...map, northEdges: withLetter(map.northEdges, edge.y, edge.x, letter) }
+    : { ...map, westEdges: withLetter(map.westEdges, edge.y, edge.x, letter) };
+}
+
+function withTileLetter(map: CombatMap, tile: TilePosition, letter: string): CombatMap {
+  return hasTile(map, tile) ? { ...map, tiles: withLetter(map.tiles, tile.y, tile.x, letter) } : map;
+}
+
+/**
+ * The Combat map with a Tile object on a Tile in place of what the Tile held. TCOMBAT, Starting areas: a Tile that
+ * holds a Tile object belongs to neither Starting area.
+ */
+export function withTileObject(map: CombatMap, tile: TilePosition, piece: PieceKindId): CombatMap {
+  const kind = pieceKind(piece);
+  if (kind.standsOn !== 'tile') {
+    throw new EngineDefect(`${kind.name} does not stand on a Tile`);
+  }
+  return withTileLetter(map, tile, kind.letter);
+}
+
+/** The Combat map with a Tile in the Starting area of a side, in place of what the Tile held. */
+export function withStartingArea(map: CombatMap, tile: TilePosition, side: Side): CombatMap {
+  return withTileLetter(map, tile, STARTING_AREA_LETTERS[side]);
+}
+
+/** The Combat map with a Tile that holds nothing and belongs to neither Starting area. */
+export function withEmptyTile(map: CombatMap, tile: TilePosition): CombatMap {
+  return withTileLetter(map, tile, EMPTY_LETTER);
+}
+
+const emptyTexts = (count: number, length: number): string[] =>
+  Array.from({ length: count }, () => EMPTY_LETTER.repeat(length));
+
+/** A Combat map of a size that holds nothing: no Piece and no Starting area. */
+export function emptyCombatMap(id: string, name: string, width: number, height: number): CombatMap {
+  return {
+    format: COMBAT_MAP_FORMAT,
+    id,
+    name,
+    width,
+    height,
+    northEdges: emptyTexts(height + 1, width),
+    westEdges: emptyTexts(height, width + 1),
+    tiles: emptyTexts(height, width),
+  };
+}
+
+/**
+ * The Combat map at another size, its north-west corner where it was: Tiles and Edges that no longer lie on it are
+ * dropped with what they hold, and new ones hold nothing. A size outside TCOMBAT, CombatMap changes nothing.
+ */
+export function resizedCombatMap(map: CombatMap, width: number, height: number): CombatMap {
+  if (!isSize(width) || !isSize(height)) {
+    return map;
+  }
+  const fitted = (texts: readonly string[], count: number, length: number): string[] =>
+    Array.from({ length: count }, (_, row) =>
+      (texts[row] ?? '').slice(0, length).padEnd(length, EMPTY_LETTER),
+    );
+  return {
+    ...map,
+    width,
+    height,
+    // The south Edges of the old last row and the east Edges of its last column lay on the rim; they stay where
+    // they are, now between Tiles, or are dropped with the Tiles beside them.
+    northEdges: fitted(map.northEdges, height + 1, width),
+    westEdges: fitted(map.westEdges, height, width + 1),
+    tiles: fitted(map.tiles, height, width),
+  };
+}
+
+const isTexts = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/**
+ * The Combat map a value read from outside the Game build is, e.g. one parsed from stored JSON, or null when it is
+ * not one with the size and the texts of a CombatMap. Whether it is a valid Combat map is not asked.
+ */
+export function combatMapOfValue(value: unknown): CombatMap | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { format, id, name, width, height, northEdges, westEdges, tiles } = value as Record<string, unknown>;
+  if (
+    format !== COMBAT_MAP_FORMAT ||
+    typeof id !== 'string' ||
+    id === '' ||
+    typeof name !== 'string' ||
+    typeof width !== 'number' ||
+    typeof height !== 'number' ||
+    !isTexts(northEdges) ||
+    !isTexts(westEdges) ||
+    !isTexts(tiles)
+  ) {
+    return null;
+  }
+  const map: CombatMap = { format, id, name, width, height, northEdges, westEdges, tiles };
+  return combatMapShapeProblems(map).length === 0 ? map : null;
+}
+
+/**
+ * MAPED, Custom Combat maps: the list of Combat maps a stored text holds, or null when the text is not a JSON list of
+ * Combat maps, each with the size and the texts of a CombatMap, an identifier no other has, and a name no other has.
+ */
+export function combatMapsOfText(text: unknown): CombatMap[] | null {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) {
+    return null;
+  }
+  const maps: CombatMap[] = [];
+  for (const item of parsed) {
+    const map = combatMapOfValue(item);
+    if (map === null || maps.some((other) => other.id === map.id || other.name === map.name)) {
+      return null;
+    }
+    maps.push(map);
   }
   return maps;
 }

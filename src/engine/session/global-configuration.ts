@@ -2,6 +2,8 @@
  * Global configuration: the one persisted set of application-wide settings; see CONFIG, Global configuration. Only
  * values the player has set are stored, so an unset setting follows the Game build default.
  */
+import { combatMapsOfText } from '../mechanics/combat-v2/map.ts';
+
 export type SettingValue = number | string | boolean;
 
 export interface SettingDescriptor {
@@ -169,6 +171,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     gameBuildDefault: false,
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
+  // MAPED, Custom Combat maps: the Combat maps the Game designer made in the Map editor, as a JSON list.
+  {
+    setting: 'customCombatMaps',
+    name: 'Custom Combat maps',
+    gameBuildDefault: '[]',
+    permitted:
+      'A JSON list of Combat maps, each with the size and the texts of a CombatMap, and each with a name no other has',
+    isPermitted: (value): value is SettingValue => combatMapsOfText(value) !== null,
   },
   // VIS, Screen limit: whether every screen is drawn at the size of the Reference window, centred in the window.
   {

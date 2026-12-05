@@ -40,6 +40,14 @@ export function wallsButtonLabel(cutWalls: boolean): string {
 /** CSIM2, Layout, Walls: the key that presses the button. */
 export const WALLS_KEY = 'W';
 
+/** MAPED, Opening the Map editor: what its button reads, which is what pressing it does. */
+export function editMapButtonLabel(editing: boolean): string {
+  return editing ? 'Close editor' : 'Edit map';
+}
+
+/** MAPED, Opening the Map editor: the key that presses the button. */
+export const EDIT_MAP_KEY = 'M';
+
 /** CSIM2, Map view: what stands in its place where the browser offers no WebGL 2. */
 export const NO_WEBGL2_MESSAGE = 'The Map view needs WebGL 2, which this browser does not offer.';
 

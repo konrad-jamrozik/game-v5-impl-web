@@ -724,6 +724,152 @@ test('CSIM2, Opening the Combat simulator V2: the developer tools show its butto
   await expect(id(page, 'open-combat-simulator-v2')).toBeVisible();
 });
 
+test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps, which outlast the Session', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  const builtIn = await id(page, 'sim2-map').locator('option').allTextContents();
+  const first = builtIn[0]!;
+  // Opening the Map editor: the M key presses the button, which reads what pressing it does.
+  await expect(id(page, 'sim2-edit-map')).toContainText('Edit map');
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await page.keyboard.press('m');
+  await expect(id(page, 'sim2-edit-map')).toContainText('Close editor');
+  await expect(id(page, 'map-editor')).toBeVisible();
+  // A CombatMap of the Game build is not edited: the line says so, and what would change it is disabled.
+  await expect(id(page, 'maped-not-edited')).toHaveText(
+    'A Combat map of the Game build is not edited. Duplicate it to edit a copy.',
+  );
+  for (const control of ['maped-name', 'maped-width', 'maped-height', 'maped-resize', 'maped-delete']) {
+    await expect(id(page, control)).toBeDisabled();
+  }
+  await expect(id(page, 'maped-brush-wall')).toBeDisabled();
+  await expect(id(page, 'maped-undo')).toBeDisabled();
+  // Every CombatMap of the Game build is a valid Combat map, so each check holds.
+  await expect(id(page, 'maped-checks').locator('li')).toHaveText([
+    "Room to stand, Agents' side ✓",
+    "Room to stand, Enemies' side ✓",
+    'One ground ✓',
+  ]);
+
+  // Duplicate: a Custom Combat map named after the Combat map shown, listed under "Custom", and shown.
+  await id(page, 'maped-duplicate').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${first} copy`);
+  await expect(id(page, 'sim2-map').locator('optgroup')).toHaveAttribute('label', 'Custom');
+  await expect(id(page, 'maped-not-edited')).toHaveCount(0);
+  await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
+  // The Map editor opens with Wall, and one Brush is selected at a time.
+  await expect(id(page, 'maped-brush-wall')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'maped-brush-room').click();
+  await expect(id(page, 'maped-brush-room')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-brush-wall')).toHaveAttribute('aria-checked', 'false');
+
+  // Name: a name another Combat map has is not taken, and the field shows the earlier name again.
+  await id(page, 'maped-name').fill(first);
+  await id(page, 'maped-name').press('Enter');
+  await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
+  await id(page, 'maped-name').fill('Depot');
+  await id(page, 'maped-name').press('Enter');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Depot');
+  // Undo and redo: a new name is one step, which Ctrl+Z takes back and Ctrl+Y makes again.
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('Control+z');
+  await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
+  await expect(id(page, 'maped-undo')).toBeDisabled();
+  await page.keyboard.press('Control+y');
+  await expect(id(page, 'maped-name')).toHaveValue('Depot');
+
+  // Size: the north-west corner stays; a Combat map too small for its Starting areas fails Room to stand.
+  await id(page, 'maped-width').fill('1');
+  await id(page, 'maped-height').fill('1');
+  await id(page, 'maped-resize').click();
+  await expect(id(page, 'maped-check-roomToStand-agents')).toContainText('of 8 Tiles');
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveClass(/tone-bad/);
+  await id(page, 'maped-undo').click();
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText("Room to stand, Agents' side ✓");
+  await id(page, 'maped-width').fill('101');
+  await expect(id(page, 'maped-resize')).toBeDisabled();
+
+  // New: named "Custom map", 40 Tiles wide and 32 high, holding nothing, so neither side has room to stand.
+  await id(page, 'maped-new').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await expect(id(page, 'maped-width')).toHaveValue('40');
+  await expect(id(page, 'maped-height')).toHaveValue('32');
+  await expect(id(page, 'maped-checks').locator('li')).toHaveText([
+    "Room to stand, Agents' side: 0 of 8 Tiles",
+    "Room to stand, Enemies' side: 0 of 8 Tiles",
+    'One ground ✓',
+  ]);
+
+  // The Custom Combat maps are a Global configuration setting, so they outlast the Session.
+  await page.reload();
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot', 'Custom map']);
+
+  // Delete: after a confirmation, the Custom Combat map is gone and the select shows its first Combat map.
+  await id(page, 'sim2-map').selectOption({ label: 'Custom map' });
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-delete').click();
+  await expect(id(page, 'confirm')).toContainText('Delete Custom map?');
+  await id(page, 'confirm-cancel').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await id(page, 'maped-delete').click();
+  await id(page, 'confirm-ok').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(first);
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot']);
+  // Closing the Map editor loses nothing.
+  await page.keyboard.press('m');
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot']);
+});
+
+test('MAPED, Export and import: a Combat map leaves and enters as the text of a CombatMap GDR file', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  const builtIn = await id(page, 'sim2-map').locator('option').allTextContents();
+  const first = builtIn[0]!;
+  await id(page, 'sim2-edit-map').click();
+  // Export: the Combat map shown, of either kind, as read-only text.
+  await id(page, 'maped-export').click();
+  await expect(id(page, 'maped-export-dialog')).toContainText('Export Combat map');
+  const exported = await id(page, 'maped-export-text').inputValue();
+  expect(exported).toContain('type: CombatMap');
+  expect(exported).toContain(`name: ${first}`);
+  await expect(id(page, 'maped-export-text')).toHaveAttribute('readonly', '');
+  // The Escape key closes the dialog and leaves the screen open.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-export-dialog')).toHaveCount(0);
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+
+  // Import: a text that is not a CombatMap makes nothing, and the dialog says what is wrong with it.
+  await id(page, 'maped-import').click();
+  await expect(id(page, 'maped-import-dialog')).toContainText('Import Combat map');
+  await expect(id(page, 'maped-import-ok')).toBeDisabled();
+  await id(page, 'maped-import-text').fill(exported.replace('type: CombatMap', 'type: Weapon'));
+  await id(page, 'maped-import-ok').click();
+  await expect(id(page, 'maped-import-problem')).toHaveText('The text is a Weapon, not a CombatMap.');
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText(builtIn);
+  // The text of a CombatMap GDR file makes a Custom Combat map with the name the text gives, made new, and shows it.
+  await id(page, 'maped-import-text').fill(exported);
+  await expect(id(page, 'maped-import-problem')).toHaveCount(0);
+  await id(page, 'maped-import-ok').click();
+  await expect(id(page, 'maped-import-dialog')).toHaveCount(0);
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${first} 2`);
+  await expect(id(page, 'maped-name')).toBeEnabled();
+  // What was imported is what was exported, but for its name.
+  await id(page, 'maped-export').click();
+  const again = await id(page, 'maped-export-text').inputValue();
+  expect(again.split('\n').slice(3)).toEqual(exported.split('\n').slice(3));
+  await id(page, 'maped-export-close').click();
+  // GUI, Changed settings: the Custom Combat maps are a Global configuration setting.
+  await page.keyboard.press('Escape');
+  await id(page, 'open-settings').click();
+  await id(page, 'changed-settings-toggle').click();
+  await expect(id(page, 'changed-settings')).toContainText('Custom Combat maps: 1 Combat map (default none)');
+});
+
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({
   page,
 }) => {

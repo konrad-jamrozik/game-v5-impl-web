@@ -12,9 +12,21 @@ import {
   edgePieceAt,
   builtInCombatMaps,
   combatMapOf,
+  combatMapOfValue,
   combatMapProblems,
   combatMapShapeProblems,
+  combatMapsOfText,
+  edgeOf,
+  edgePieceOn,
+  emptyCombatMap,
+  hasEdge,
+  hasTile,
   neighbourTile,
+  resizedCombatMap,
+  withEdgePiece,
+  withEmptyTile,
+  withStartingArea,
+  withTileObject,
   startingAreaAt,
   startingAreaTiles,
   tileObjectAt,
@@ -307,5 +319,97 @@ describe('TCOMBAT: CombatMap', () => {
     expect(ids).toEqual([...ids].sort());
     // It needs no Current campaign.
     expect(ok(engine.session.getStatus()).hasCurrentCampaign).toBe(false);
+  });
+});
+
+describe('TCOMBAT: a Combat map changed as a value', () => {
+  const map = emptyCombatMap('test_map', 'Test map', 3, 2);
+
+  it('a Combat map that holds nothing has the size and the texts of a CombatMap, and no Piece', () => {
+    expect(combatMapShapeProblems(map)).toEqual([]);
+    expect(map.northEdges).toEqual(['...', '...', '...']);
+    expect(map.westEdges).toEqual(['....', '....']);
+    expect(map.tiles).toEqual(['...', '...']);
+  });
+
+  it('Tiles and Edges: two neighbouring Tiles share the Edge between them, as one place', () => {
+    expect(edgeOf({ x: 1, y: 0 }, 'south')).toEqual(edgeOf({ x: 1, y: 1 }, 'north'));
+    expect(edgeOf({ x: 0, y: 1 }, 'east')).toEqual(edgeOf({ x: 1, y: 1 }, 'west'));
+    // Each Tile of the Combat map has its four Edges, and the rim is the last of them.
+    expect(hasEdge(map, edgeOf({ x: 2, y: 1 }, 'east'))).toBe(true);
+    expect(hasEdge(map, edgeOf({ x: 2, y: 1 }, 'south'))).toBe(true);
+    expect(hasEdge(map, edgeOf({ x: 3, y: 1 }, 'east'))).toBe(false);
+    expect(hasEdge(map, edgeOf({ x: 0, y: 2 }, 'south'))).toBe(false);
+    expect(hasTile(map, { x: 2, y: 1 })).toBe(true);
+    expect(hasTile(map, { x: 3, y: 1 })).toBe(false);
+    expect(hasTile(map, { x: 0, y: -1 })).toBe(false);
+  });
+
+  it('an Edge holds at most one Edge piece: a new one takes the place of the one it held', () => {
+    const edge = edgeOf({ x: 1, y: 0 }, 'south');
+    const walled = withEdgePiece(map, edge, 'wall');
+    expect(edgePieceOn(walled, edge)?.id).toBe('wall');
+    // Both Tiles of the Edge read it.
+    expect(edgePieceAt(walled, { x: 1, y: 0 }, 'south')?.id).toBe('wall');
+    expect(edgePieceAt(walled, { x: 1, y: 1 }, 'north')?.id).toBe('wall');
+    const door = withEdgePiece(walled, edge, 'door');
+    expect(edgePieceOn(door, edge)?.id).toBe('door');
+    expect(withEdgePiece(door, edge, null)).toEqual(map);
+    // The Combat map it was made from is as it was.
+    expect(edgePieceOn(map, edge)).toBeNull();
+    // An Edge the Combat map does not have changes nothing, and a Tile object does not stand on an Edge.
+    expect(withEdgePiece(map, { line: 'north', x: 3, y: 0 }, 'wall')).toBe(map);
+    expect(() => withEdgePiece(map, edge, 'sandbags')).toThrow(EngineDefect);
+  });
+
+  it('a Tile holds a Tile object or belongs to a Starting area, never both', () => {
+    const at = { x: 2, y: 1 };
+    const sandbags = withTileObject(map, at, 'sandbags');
+    expect(tileObjectAt(sandbags, at)?.id).toBe('sandbags');
+    const area = withStartingArea(sandbags, at, 'enemies');
+    expect(tileObjectAt(area, at)).toBeNull();
+    expect(startingAreaAt(area, at)).toBe('enemies');
+    expect(startingAreaAt(withTileObject(area, at, 'sandbags'), at)).toBeNull();
+    expect(withEmptyTile(area, at)).toEqual(map);
+    expect(withTileObject(map, { x: 3, y: 0 }, 'sandbags')).toBe(map);
+    expect(() => withTileObject(map, at, 'wall')).toThrow(EngineDefect);
+  });
+
+  it('at another size it still has the size and the texts of a CombatMap', () => {
+    for (const [width, height] of [
+      [1, 1],
+      [3, 5],
+      [7, 2],
+      [COMBAT_MAP_MAX_SIZE, COMBAT_MAP_MAX_SIZE],
+    ] as const) {
+      const resized = resizedCombatMap(map, width, height);
+      expect([resized.width, resized.height]).toEqual([width, height]);
+      expect(combatMapShapeProblems(resized)).toEqual([]);
+    }
+    expect(resizedCombatMap(map, COMBAT_MAP_MAX_SIZE + 1, 2)).toBe(map);
+  });
+
+  it('reads a Combat map from a stored value only when it has the size and the texts of a CombatMap', () => {
+    expect(combatMapOfValue(JSON.parse(JSON.stringify(map)))).toEqual(map);
+    expect(combatMapOfValue({ ...map, format: COMBAT_MAP_FORMAT + 1 })).toBeNull();
+    expect(combatMapOfValue({ ...map, tiles: ['...'] })).toBeNull();
+    expect(combatMapOfValue({ ...map, width: '3' })).toBeNull();
+    expect(combatMapOfValue({ ...map, id: '' })).toBeNull();
+    expect(combatMapOfValue(null)).toBeNull();
+    expect(combatMapOfValue('a text')).toBeNull();
+    // A list of them holds each identifier and each name once.
+    const other = { ...map, id: 'other_map', name: 'Other map' };
+    expect(combatMapsOfText(JSON.stringify([map, other]))).toEqual([map, other]);
+    expect(combatMapsOfText(JSON.stringify([map, { ...other, id: map.id }]))).toBeNull();
+    expect(combatMapsOfText(JSON.stringify([map, { ...other, name: map.name }]))).toBeNull();
+    expect(combatMapsOfText(JSON.stringify(map))).toBeNull();
+    expect(combatMapsOfText('[')).toBeNull();
+  });
+
+  it('Room to stand names the side whose Starting area is too small', () => {
+    const sides = combatMapProblems(map)
+      .filter((problem) => problem.kind === 'roomToStand')
+      .map((problem) => problem.side);
+    expect(sides).toEqual(['agents', 'enemies']);
   });
 });

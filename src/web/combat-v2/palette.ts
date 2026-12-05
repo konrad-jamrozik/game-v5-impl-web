@@ -14,6 +14,10 @@ export interface MapPalette {
   readonly pieces: Readonly<Record<PieceKindId, string>>;
   /** The tint on the floor of each Starting area. */
   readonly areas: Readonly<Record<Side, string>>;
+  /** MAPED, Strokes: the highlight of what a Stroke covers: Text. */
+  readonly highlight: string;
+  /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
+  readonly mark: string;
 }
 
 export const MAP_PALETTE: MapPalette = {
@@ -32,4 +36,6 @@ export const MAP_PALETTE: MapPalette = {
     agents: '#b7c77a',
     enemies: '#ff7f78',
   },
+  highlight: '#e8e4d8',
+  mark: '#e3c14b',
 };

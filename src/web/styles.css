@@ -5032,9 +5032,18 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* MAPED, Opening the Map editor: the panel of the Map editor stands at the right side of the Map view. */
+.simulator-v2-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 16px;
+}
+
 .map-view {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -5087,6 +5096,130 @@ label:has(> input[type='checkbox']:disabled) {
   width: 12px;
   height: 12px;
   flex: none;
+}
+
+/* MAPED: the panel of the Map editor: its parts from top to bottom, each under a divider. */
+.map-editor {
+  flex: none;
+  width: 300px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.map-editor-note {
+  margin: 0;
+  padding: 12px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-secondary);
+}
+
+.map-editor-part {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.map-editor-part + .map-editor-part {
+  border-top: 1px solid var(--divider);
+}
+
+.map-editor-part .label,
+.map-editor-part .field {
+  margin: 0;
+}
+
+.map-editor-part input[type='text'] {
+  width: 100%;
+}
+
+.map-editor-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.map-editor-size {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.map-editor-size input[type='number'] {
+  width: 76px;
+}
+
+.map-editor-brushes {
+  display: grid;
+  gap: 1px;
+}
+
+.map-editor-brush {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-editor-brush:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.map-editor-brush.selected {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+.map-editor-brush:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* A Brush that erases has no colour of the Map view: an empty square with an outline. */
+.map-editor-erase {
+  border: 1px solid var(--text-muted);
+}
+
+.map-editor-checks {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-editor-dialog .dialog-head h2 {
+  margin: 0;
+}
+
+.map-editor-text {
+  display: block;
+  width: 100%;
+  height: 360px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--text);
+  /* One width for every character, letters as well as figures, so that the rows of a Combat map line up. */
+  font:
+    12px/1.3 Consolas,
+    ui-monospace,
+    monospace;
+  white-space: pre;
+  resize: none;
+}
+
+.map-editor-problem {
+  margin: 8px 0 0;
 }
 
 /* CSIM, Layout: the Teams pane alone; the Combat replay covers it once a Combat has been fought. */

@@ -4,11 +4,12 @@
  * is drawn comes from `map-model.ts` and where the camera stands from `camera.ts`.
  */
 import type * as Three from 'three';
-import type { CombatMap, PieceKindId, Side } from '../../engine/index.ts';
+import type { CombatMap, PieceKindId, Side, TilePosition } from '../../engine/index.ts';
 import {
   KEY_TURN,
   TURN_PER_PIXEL,
   cameraPosition,
+  floorPointAt,
   moved,
   openingView,
   turned,
@@ -16,12 +17,34 @@ import {
   zoomed,
   type CameraState,
 } from './camera.ts';
+import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import type { MapPalette } from './palette.ts';
+
+/**
+ * MAPED, Strokes: what the pointer does on the Map view while the Map editor is open, with the point of the floor
+ * under it, in metres east and south of the north-west corner of the Combat map. `press` and `release` are those of
+ * the primary mouse button; `cancel` ends a press that the browser took away; `leave` has no point.
+ */
+export interface MapPointerEvent {
+  readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave';
+  readonly point: { readonly x: number; readonly z: number } | null;
+}
 
 export interface MapSceneHandle {
   /** Shows another Combat map, in the opening view. */
   setMap(map: CombatMap): void;
+  /** MAPED: shows the Combat map shown as a change left it, with the camera where it stands. */
+  updateMap(map: CombatMap): void;
+  /**
+   * MAPED, Opening the Map editor: while on, the primary mouse button on the Map view makes Strokes, which the
+   * pointer events report, and the middle one alone turns the camera.
+   */
+  setEditing(on: boolean): void;
+  /** MAPED, Strokes: highlights the Edges and Tiles a Stroke covers, or nothing for null. */
+  setHighlight(cover: Cover | null): void;
+  /** MAPED, Checks: marks Tiles with a cross. */
+  setMarks(tiles: readonly TilePosition[]): void;
   /** CSIM2, Walls cut down: turns cutting walls down on or off. */
   setCutWalls(on: boolean): void;
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
@@ -46,6 +69,15 @@ export function webgl2Offered(): boolean {
 const TINT_LIFT = 0.004;
 const GRID_LIFT = 0.008;
 
+/** MAPED, Strokes: the highlight of an Edge is a strip along it, this wide and this high, in metres. */
+const HIGHLIGHT_WIDTH = 0.26;
+const HIGHLIGHT_HEIGHT = 0.08;
+
+/** MAPED, Checks: the cross on a marked Tile: two bars of this length, width, and height, in metres. */
+const MARK_LENGTH = 0.8;
+const MARK_WIDTH = 0.1;
+const MARK_HEIGHT = 0.03;
+
 function gridPositions(map: CombatMap): Float32Array {
   const positions: number[] = [];
   for (let x = 0; x <= map.width; x += 1) {
@@ -63,7 +95,13 @@ function gridPositions(map: CombatMap): Float32Array {
  */
 export async function mountMapScene(
   host: HTMLElement,
-  options: { map: CombatMap; cutWalls: boolean; palette: MapPalette },
+  options: {
+    map: CombatMap;
+    cutWalls: boolean;
+    palette: MapPalette;
+    /** MAPED, Strokes: hears what the pointer does while the Map editor is open. */
+    onPointer?: (event: MapPointerEvent) => void;
+  },
 ): Promise<MapSceneHandle> {
   const THREE = await import('three');
   const { palette } = options;
@@ -98,7 +136,12 @@ export async function mountMapScene(
   const ground = new THREE.Group();
   /** The Pieces, built again whenever one may have changed between standing and cut down. */
   const pieces = new THREE.Group();
-  scene.add(ground, pieces);
+  /** MAPED, Checks: the crosses on the Tiles a failed check is about. */
+  const marks = new THREE.Group();
+  /** MAPED, Strokes: the highlight of what a Stroke covers, drawn over everything, so that no wall hides it. */
+  const highlight = new THREE.Group();
+  highlight.renderOrder = 10;
+  scene.add(ground, pieces, marks, highlight);
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitTile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -127,6 +170,24 @@ export async function mountMapScene(
       depthWrite: false,
     }),
   };
+
+  const highlightMaterials = {
+    edges: new THREE.MeshBasicMaterial({
+      color: palette.highlight,
+      transparent: true,
+      opacity: 0.9,
+      depthTest: false,
+      depthWrite: false,
+    }),
+    tiles: new THREE.MeshBasicMaterial({
+      color: palette.highlight,
+      transparent: true,
+      opacity: 0.35,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  };
+  const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
 
   let view: CameraState = openingView(map, 1);
   let quarter = '';
@@ -228,6 +289,66 @@ export async function mountMapScene(
     sun.target.updateMatrixWorld();
   };
 
+  const buildHighlight = (cover: Cover | null): void => {
+    emptyGroup(highlight, false);
+    if (cover === null) {
+      return;
+    }
+    const matrix = new THREE.Matrix4();
+    if (cover.tiles.length > 0) {
+      const mesh = new THREE.InstancedMesh(unitTile, highlightMaterials.tiles, cover.tiles.length);
+      cover.tiles.forEach((tile, index) => {
+        matrix.makeTranslation(tile.x + 0.5, GRID_LIFT * 2, tile.y + 0.5);
+        mesh.setMatrixAt(index, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.renderOrder = 10;
+      highlight.add(mesh);
+    }
+    if (cover.edges.length > 0) {
+      const mesh = new THREE.InstancedMesh(unitBox, highlightMaterials.edges, cover.edges.length);
+      cover.edges.forEach((edge, index) => {
+        // A north Edge runs from west to east along the north side of its Tile, and a west Edge from north to south.
+        if (edge.line === 'north') {
+          matrix
+            .makeScale(1, HIGHLIGHT_HEIGHT, HIGHLIGHT_WIDTH)
+            .setPosition(edge.x + 0.5, HIGHLIGHT_HEIGHT / 2, edge.y);
+        } else {
+          matrix
+            .makeScale(HIGHLIGHT_WIDTH, HIGHLIGHT_HEIGHT, 1)
+            .setPosition(edge.x, HIGHLIGHT_HEIGHT / 2, edge.y + 0.5);
+        }
+        mesh.setMatrixAt(index, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.renderOrder = 11;
+      highlight.add(mesh);
+    }
+  };
+
+  const buildMarks = (tiles: readonly TilePosition[]): void => {
+    emptyGroup(marks, false);
+    if (tiles.length === 0) {
+      return;
+    }
+    const mesh = new THREE.InstancedMesh(unitBox, markMaterial, tiles.length * 2);
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3(MARK_LENGTH, MARK_HEIGHT, MARK_WIDTH);
+    const up = new THREE.Vector3(0, 1, 0);
+    const turns = [Math.PI / 4, -Math.PI / 4].map((angle) =>
+      new THREE.Quaternion().setFromAxisAngle(up, angle),
+    );
+    tiles.forEach((tile, index) => {
+      position.set(tile.x + 0.5, MARK_HEIGHT / 2 + GRID_LIFT, tile.y + 0.5);
+      turns.forEach((turn, bar) => {
+        mesh.setMatrixAt(index * 2 + bar, matrix.compose(position, turn, scale));
+      });
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    marks.add(mesh);
+  };
+
   const placeCamera = (): void => {
     const ratio = aspect();
     const half = view.viewHeight / 2;
@@ -262,17 +383,51 @@ export async function mountMapScene(
     setView(zoomed(view, 0, map, aspect()));
   };
 
-  // CSIM2, Camera: the primary mouse button turns the camera, and the secondary one moves it.
-  let drag: { readonly kind: 'turn' | 'move'; x: number; y: number } | null = null;
-  const onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 && event.button !== 2) {
+  // MAPED, Strokes: the pointer is read on the floor.
+  let editing = false;
+  let stroking = false;
+  const report = (
+    kind: MapPointerEvent['kind'],
+    event: { clientX: number; clientY: number } | null,
+  ): void => {
+    if (event === null) {
+      options.onPointer?.({ kind, point: null });
       return;
     }
-    drag = { kind: event.button === 0 ? 'turn' : 'move', x: event.clientX, y: event.clientY };
+    const box = canvas.getBoundingClientRect();
+    const point = floorPointAt(
+      view,
+      event.clientX - box.left - box.width / 2,
+      event.clientY - box.top - box.height / 2,
+      Math.max(1, box.height),
+    );
+    options.onPointer?.({ kind, point });
+  };
+
+  // CSIM2, Camera: the primary mouse button, or the middle one, turns the camera, and the secondary one moves it.
+  // MAPED, Opening the Map editor: while the Map editor is open, the primary one makes Strokes instead.
+  let drag: { readonly kind: 'turn' | 'move'; x: number; y: number } | null = null;
+  const onPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 && event.button !== 1 && event.button !== 2) {
+      return;
+    }
     canvas.setPointerCapture(event.pointerId);
+    if (editing && event.button === 0) {
+      stroking = true;
+      report('press', event);
+      return;
+    }
+    drag = { kind: event.button === 2 ? 'move' : 'turn', x: event.clientX, y: event.clientY };
+    if (editing && !stroking) {
+      // The floor moves under the pointer while the camera does, so nothing is highlighted until it rests.
+      report('leave', null);
+    }
   };
   const onPointerMove = (event: PointerEvent): void => {
     if (drag === null) {
+      if (editing) {
+        report('move', event);
+      }
       return;
     }
     const dx = event.clientX - drag.x;
@@ -286,9 +441,26 @@ export async function mountMapScene(
     );
   };
   const onPointerUp = (event: PointerEvent): void => {
+    if (stroking && drag === null) {
+      stroking = false;
+      report(event.type === 'pointercancel' ? 'cancel' : 'release', event);
+    } else if (editing && drag !== null) {
+      report('move', event);
+    }
     drag = null;
     if (canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
+    }
+  };
+  const onPointerLeave = (): void => {
+    if (editing && !stroking) {
+      report('leave', null);
+    }
+  };
+  /** The middle mouse button turns the camera, so it must not start the scrolling a browser gives it. */
+  const onMouseDown = (event: MouseEvent): void => {
+    if (event.button === 1) {
+      event.preventDefault();
     }
   };
   const onContextMenu = (event: MouseEvent): void => {
@@ -298,12 +470,17 @@ export async function mountMapScene(
     event.preventDefault();
     if (event.deltaY !== 0) {
       setView(zoomed(view, event.deltaY < 0 ? 1 : -1, map, aspect()));
+      if (editing) {
+        report('move', event);
+      }
     }
   };
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointerup', onPointerUp);
   canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointerleave', onPointerLeave);
+  canvas.addEventListener('mousedown', onMouseDown);
   canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('wheel', onWheel, { passive: false });
 
@@ -322,6 +499,27 @@ export async function mountMapScene(
     setMap(next) {
       map = next;
       showMap();
+    },
+    updateMap(next) {
+      const resized = next.width !== map.width || next.height !== map.height;
+      map = next;
+      buildGround();
+      quarter = '';
+      // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.
+      setView(resized ? { ...openingView(map, aspect()), azimuth: view.azimuth } : view);
+    },
+    setEditing(on) {
+      editing = on;
+      stroking = false;
+      canvas.style.cursor = on ? 'crosshair' : '';
+    },
+    setHighlight(cover) {
+      buildHighlight(cover);
+      requestDraw();
+    },
+    setMarks(tiles) {
+      buildMarks(tiles);
+      requestDraw();
     },
     setCutWalls(on) {
       cutWalls = on;
@@ -344,15 +542,24 @@ export async function mountMapScene(
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
+      canvas.removeEventListener('mousedown', onMouseDown);
       canvas.removeEventListener('contextmenu', onContextMenu);
       canvas.removeEventListener('wheel', onWheel);
       emptyGroup(pieces, false);
+      emptyGroup(marks, false);
+      emptyGroup(highlight, false);
       emptyGroup(ground, true);
       unitBox.dispose();
       unitTile.dispose();
       floorMaterial.dispose();
       gridMaterial.dispose();
-      for (const material of [...pieceMaterials.values(), ...Object.values(tintMaterials)]) {
+      for (const material of [
+        ...pieceMaterials.values(),
+        ...Object.values(tintMaterials),
+        ...Object.values(highlightMaterials),
+        markMaterial,
+      ]) {
         material.dispose();
       }
       renderer.dispose();

@@ -3,7 +3,7 @@
  * Game build default, as `session.globalConfiguration.get()` reports them, in the order of the Global configuration
  * table in CONFIG, each in plain words with its value and its Game build default.
  */
-import type { SettingReport } from '../engine/index.ts';
+import { combatMapsOfText, type SettingReport } from '../engine/index.ts';
 import { checkedCharts } from './chart-range.ts';
 import { groupDigits } from './format.ts';
 
@@ -15,6 +15,12 @@ const percent: Words = (value) => `${String(value)}%`;
 const chartList: Words = (value) => {
   const charts = checkedCharts(value);
   return charts.length === 0 ? 'none' : charts.join(', ');
+};
+
+/** How many Custom Combat maps the setting holds, e.g. "none" or "2 Combat maps". */
+const customMapCount: Words = (value) => {
+  const count = combatMapsOfText(value)?.length ?? 0;
+  return count === 0 ? 'none' : count === 1 ? '1 Combat map' : `${count} Combat maps`;
 };
 
 /** How each setting reads in its line: its name and the words for one of its values. */
@@ -51,6 +57,7 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Combat simulator V2',
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
+  customCombatMaps: { name: 'Custom Combat maps', words: (value) => customMapCount(value) },
   screenLimit: { name: 'Screen limit', words: onOff },
   sidePanelHidden: { name: 'Side panel', words: (value) => (value === true ? 'hidden' : 'shown') },
   globeDevastationControlsShown: {

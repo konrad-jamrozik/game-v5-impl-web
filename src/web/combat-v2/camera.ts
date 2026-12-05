@@ -100,6 +100,27 @@ export function cameraPosition(camera: CameraState, distance: number): { x: numb
 }
 
 /**
+ * MAPED, Strokes: the pointer is read on the floor. The point of the floor under a pointer `right` pixels to the right
+ * of the centre of a Map view `viewPixels` high and `down` pixels below it, whatever stands in front of that point.
+ */
+export function floorPointAt(
+  camera: CameraState,
+  right: number,
+  down: number,
+  viewPixels: number,
+): { x: number; z: number } {
+  const metresPerPixel = camera.viewHeight / viewPixels;
+  const view = viewDirection(camera);
+  const across = right * metresPerPixel;
+  // The floor is seen at a slant, so a pixel down covers more of it, toward the camera.
+  const toward = (down * metresPerPixel) / Math.sin(ELEVATION);
+  return {
+    x: camera.targetX + Math.sin(camera.azimuth) * across - view.x * toward,
+    z: camera.targetZ - Math.cos(camera.azimuth) * across - view.z * toward,
+  };
+}
+
+/**
  * CSIM2, Camera, Move: a drag of `dx` pixels to the right and `dy` pixels down in a Map view `viewPixels` high moves
  * the point the camera looks at, so that the floor follows the pointer, and never past the rim of the Combat map.
  */
