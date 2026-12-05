@@ -18,8 +18,9 @@ export interface CombatLogRow {
    */
   readonly outcome: string;
   /**
-   * TRVIEW, Combat report: the Hit column, whether the attack hit or missed and its margin, e.g. "Hit (margin 9.0%)"
-   * or "Miss (margin 5.2%)"; without a margin for a Combat report written before the Combat log held the hit roll.
+   * TRVIEW, Combat report: the Hit column, whether the attack hit or missed and its margin after "by", e.g.
+   * "Hit (by 9.0%)" or "Miss (by 5.2%)"; without a margin for a Combat report written before the Combat log held the
+   * hit roll.
    */
   readonly hit: string;
   /**
@@ -64,7 +65,7 @@ export function combatLogRow(attack: Attack, sideOf: (id: string) => 'agent' | '
   const tint = sideOf(attack.attacker);
   const roll = attack.hitRoll;
   if (!attack.hit) {
-    const hit = roll === undefined ? 'Miss' : `Miss (margin ${hitChanceText(roll - attack.hitChance)})`;
+    const hit = roll === undefined ? 'Miss' : `Miss (by ${hitChanceText(roll - attack.hitChance)})`;
     return { tint, tone: 'muted', outcome: 'miss', hit, result: '', decisive: null };
   }
   // The short outcome names the armor removed as absorbed, with the defender's current armor after it, between the
@@ -85,7 +86,7 @@ export function combatLogRow(attack: Attack, sideOf: (id: string) => 'agent' | '
     tint,
     tone: tint === 'agent' ? 'good' : 'bad',
     outcome: `hit for ${groupDigits(attack.damage ?? 0)}${armor}, health ${wholeText(after.currentHealthHundredths)}`,
-    hit: roll === undefined ? 'Hit' : `Hit (margin ${hitChanceText(attack.hitChance - roll)})`,
+    hit: roll === undefined ? 'Hit' : `Hit (by ${hitChanceText(attack.hitChance - roll)})`,
     result: `Damage ${groupDigits(attack.damage ?? 0)}${resultArmor}, Health ${wholeText(healthBefore)} → ${wholeText(after.currentHealthHundredths)}`,
     decisive: attack.defenderDead ? 'dead' : attack.defenderIncapacitated ? 'incapacitated' : null,
   };

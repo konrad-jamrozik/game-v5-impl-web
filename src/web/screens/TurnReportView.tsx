@@ -680,7 +680,7 @@ function Sections(props: {
  * VIS, Tables: the fixed widths of the participants table, the Combat log, and the Combat ratings table, each column
  * wide enough for the widest value of its quantity, its Digit grouping commas included, e.g. "1,234 → 1,234" in
  * Skill, "123 → 123/123" in Health, "123 → 123" in Armor, "123 → 123" and the warning triangle in Exh., "+1,234" in
- * Exp, and "99.9% (1,234 vs 1,234)" in Hit chance; a participant, an attacker, and a defender hold an Agent name of 30
+ * Exp, "99.9% (1,234 vs 1,234)" in Hit chance, and "Miss (by 100.0%)" in Hit; a participant, an attacker, and a defender hold an Agent name of 30
  * characters. The participants table is at most 1068 px in all, the width of the Detail view, so that it fits its pane
  * in the Reference window; to fit, it leaves each participant's weapon damage to the tooltip of its name and its base
  * skill to the tooltip of its Skill. The Result of the Combat log, its column of free text, takes the width left.
@@ -696,7 +696,7 @@ const PARTICIPANT_WIDTHS = [
   '76px',
   '112px',
 ];
-const LOG_WIDTHS = ['64px', PARTICIPANT_COLUMN_WIDTH, PARTICIPANT_COLUMN_WIDTH, '192px', '152px', '152px'];
+const LOG_WIDTHS = ['64px', PARTICIPANT_COLUMN_WIDTH, PARTICIPANT_COLUMN_WIDTH, '192px', '120px', '184px'];
 
 /**
  * TRVIEW, Combat report: the Exp of one participant. A survivor shows its Mission experience as one total in Positive,

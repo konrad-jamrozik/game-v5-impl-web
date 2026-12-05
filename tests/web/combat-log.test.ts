@@ -85,7 +85,7 @@ describe('TRVIEW: Combat log colours', () => {
 
   it('TRVIEW, Combat report: splits Hit, with its margin, from Result, with the values before and after a hit', () => {
     expect(combatLogRow(attack('agent-1', false, { hitChance: 116, hitRoll: 168 }), sideOf)).toMatchObject({
-      hit: 'Miss (margin 5.2%)',
+      hit: 'Miss (by 5.2%)',
       result: '',
     });
     const hit = attack('agent-1', true, {
@@ -96,7 +96,7 @@ describe('TRVIEW: Combat log colours', () => {
       defenderAfter: { currentHealthHundredths: 1200, exhaustion: 0, currentArmor: 0 },
     });
     expect(combatLogRow(hit, sideOf)).toMatchObject({
-      hit: 'Hit (margin 9.0%)',
+      hit: 'Hit (by 9.0%)',
       result: 'Damage 8, Health 20 → 12',
     });
     const through = attack('enemy-1', true, {
@@ -108,7 +108,7 @@ describe('TRVIEW: Combat log colours', () => {
       defenderAfter: { currentHealthHundredths: 2300, exhaustion: 1, currentArmor: 0 },
     });
     expect(combatLogRow(through, sideOf)).toMatchObject({
-      hit: 'Hit (margin 0.1%)',
+      hit: 'Hit (by 0.1%)',
       result: 'Damage 15, Absorbed 8, Armor 8 → 0, Health 30 → 23',
     });
   });

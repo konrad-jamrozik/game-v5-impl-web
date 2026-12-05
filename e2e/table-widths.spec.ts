@@ -303,7 +303,7 @@ const RULES: Record<string, TableRules> = {
       Attacker: 'W'.repeat(30),
       Defender: 'W'.repeat(30),
       'Hit chance': `99.9% (${FOUR} vs ${FOUR})`,
-      Hit: 'Miss (margin 100.0%)',
+      Hit: 'Miss (by 100.0%)',
     },
   },
   'campaign-*': { widest: { '#0': 'Furthest progress Autosave', '#1': `T${FOUR} A123` } },
