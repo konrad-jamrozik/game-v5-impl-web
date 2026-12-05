@@ -120,8 +120,35 @@ export function floorPointAt(
   };
 }
 
+/** A mouse button the Map view answers. */
+export type MouseButton = 'primary' | 'middle' | 'secondary';
+
+/** The mouse button of a pointer event's `button`, or none for one the Map view does not answer. */
+export function mouseButtonOf(button: number): MouseButton | null {
+  return button === 0 ? 'primary' : button === 1 ? 'middle' : button === 2 ? 'secondary' : null;
+}
+
 /**
- * CSIM2, Camera, Move: a drag of `dx` pixels to the right and `dy` pixels down in a Map view `viewPixels` high moves
+ * CSIM2, Camera: what a drag with a mouse button does. The primary one and the middle one pan, and the secondary one
+ * turns the camera.
+ */
+export function cameraDragOf(button: MouseButton): 'pan' | 'turn' {
+  return button === 'secondary' ? 'turn' : 'pan';
+}
+
+/** CSIM2, Camera: how far from where it was pressed the pointer of a click may be, in pixels. */
+export const CLICK_TRAVEL_PIXELS = 4;
+
+/**
+ * CSIM2, Camera: whether a press is still a click while the pointer is `dx` pixels to the right of where the button
+ * was pressed and `dy` pixels below it. A press that was once farther is a drag, and never a click again.
+ */
+export function staysClick(dx: number, dy: number): boolean {
+  return dx * dx + dy * dy <= CLICK_TRAVEL_PIXELS * CLICK_TRAVEL_PIXELS;
+}
+
+/**
+ * CSIM2, Camera, Pan: a drag of `dx` pixels to the right and `dy` pixels down in a Map view `viewPixels` high moves
  * the point the camera looks at, so that the floor follows the pointer, and never past the rim of the Combat map.
  */
 export function moved(

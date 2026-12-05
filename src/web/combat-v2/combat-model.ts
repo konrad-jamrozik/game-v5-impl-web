@@ -14,6 +14,7 @@ import {
   SIDE_NAMES,
   TACTICAL_HEALTH_MAX,
   TACTICAL_SPEED_MAX,
+  facingNearest,
   facingStep,
   rotatedFacing,
   tacticalCondition,
@@ -24,6 +25,7 @@ import {
   type Facing,
   type ShotType,
   type Side,
+  type TacticalAction,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
@@ -492,6 +494,83 @@ export function moveTo(
 ): TacticalMoveOption | null {
   return tile === null ? null : (options?.moves.find((move) => sameTile(move.tile, tile)) ?? null);
 }
+
+/** What a click of the primary mouse button on the Map view does during the Tactical rounds. */
+export type PrimaryClick =
+  | { readonly kind: 'select'; readonly combatant: string }
+  | { readonly kind: 'pick'; readonly target: string }
+  | { readonly kind: 'act'; readonly action: TacticalAction };
+
+/**
+ * CSIM2, Tactical rounds: a click of the primary mouse button on a Tile selects the Combatant on it when it is of the
+ * side whose Tactical phase it is, picks it when a shot of the selected Combatant names it (Shot rows), and makes the
+ * Move of the selected Combatant that ends on the Tile (Path). `actor` is the selected Combatant and `options` what it
+ * can do. Null where the click does nothing, as it does during Placement, where a press drags.
+ */
+export function primaryClick(
+  state: TacticalCombatState,
+  actor: TacticalCombatant | null,
+  options: TacticalOptions | null,
+  tile: TilePosition | null,
+): PrimaryClick | null {
+  if (state.stage !== 'rounds') {
+    return null;
+  }
+  const on = combatantOn(state, tile);
+  if (on !== null) {
+    if (on.side === state.phase) {
+      return { kind: 'select', combatant: on.id };
+    }
+    return actor !== null && options?.shots.some((shot) => shot.target === on.id) === true
+      ? { kind: 'pick', target: on.id }
+      : null;
+  }
+  const move = actor === null ? null : moveTo(options, tile);
+  return actor === null || move === null
+    ? null
+    : { kind: 'act', action: { kind: 'move', combatant: actor.id, path: move.path } };
+}
+
+/**
+ * CSIM2, Placement, Face, and Aiming by click: the Tactical action a click of the secondary mouse button on a Tile
+ * makes for the selected Combatant, `actor`. On the Tile of a Combatant of the other side that is Able to fight it is
+ * the Standard shot at that Combatant, or the Aimed shot while the Shift key is held; on any other Tile but its own it
+ * turns the Combatant to the Facing nearest to the direction from its Tile to that Tile, by a Rotation, or during
+ * Placement by the Place action where it stands. Null where the click does nothing: without a selected Combatant, off
+ * the Combat map, on its own Tile, and toward the Facing it has. Whether the rules allow the Tactical action is for
+ * the engine to say.
+ */
+export function secondaryClick(
+  state: TacticalCombatState,
+  actor: TacticalCombatant | null,
+  tile: TilePosition | null,
+  shift: boolean,
+): TacticalAction | null {
+  if (actor === null || tile === null || sameTile(actor.tile, tile) || state.stage === 'ended') {
+    return null;
+  }
+  if (state.stage === 'rounds') {
+    const on = combatantOn(state, tile);
+    if (on !== null && on.side !== actor.side) {
+      return { kind: 'shoot', combatant: actor.id, target: on.id, shotType: shift ? 'aimed' : 'standard' };
+    }
+  }
+  const facing = facingNearest(tile.x - actor.tile.x, tile.y - actor.tile.y);
+  if (facing === actor.facing) {
+    return null;
+  }
+  return state.stage === 'placement'
+    ? { kind: 'place', combatant: actor.id, tile: actor.tile, facing }
+    : { kind: 'rotate', combatant: actor.id, facing };
+}
+
+/** CSIM2, Placement: the help line of the part. */
+export const PLACEMENT_HELP_LINE =
+  'Drag a Combatant to a Tile of the Starting area of its side. Right-click a Tile to face it.';
+
+/** CSIM2, Aiming by click: the help line of the readouts. */
+export const AIMING_HELP_LINE =
+  'Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
 
 // ---------------------------------------------------------------------------------------------------------------
 // What the Map view draws

@@ -11,6 +11,7 @@ import {
   TACTICAL_HEALTH_MAX,
   TACTICAL_SPEED_MAX,
   facingStep,
+  rotatedFacing,
   type CombatMap,
   type TacticalAction,
   type TacticalCombatState,
@@ -63,6 +64,7 @@ import {
   pathSegments,
   phaseLine,
   pickedTarget,
+  primaryClick,
   reachTints,
   replayMoved,
   replayPositionLine,
@@ -71,6 +73,7 @@ import {
   rowChanged,
   rowName,
   rowRemoved,
+  secondaryClick,
   setupOf,
   shotLabel,
   shotRows,
@@ -878,5 +881,153 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
     const copy = JSON.parse(JSON.stringify(fighting)) as TacticalCombatState;
     const input = { selected: null, options: null, hover: null, outlookTile: null, outlook: null };
     expect(combatOverlay({ state: copy, ...input })).toEqual(combatOverlay({ state: fighting, ...input }));
+  });
+});
+
+describe('CSIM2: Combat panel, clicks on the Map view', () => {
+  /** An Agent on (3, 4) facing north, an Agent east of it, and an Enemy further east, in the Agents' phase. */
+  const actor = combatantWith({});
+  const friend = combatantWith({ id: 'agents-2', name: 'Agent 2', tile: at(5, 4) });
+  const enemy = combatantWith({ id: 'enemies-1', side: 'enemies', name: 'Enemy 1', tile: at(8, 4) });
+  const options = (values: Partial<TacticalOptions>): TacticalOptions => ({
+    moves: [],
+    rotations: [],
+    shots: [],
+    retreat: false,
+    ...values,
+  });
+
+  it('Tactical rounds: a click of the primary mouse button selects, picks a target, and makes the Move', async () => {
+    const { fighting } = await tacticalCombat();
+    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
+    // A Combatant of the side whose Tactical phase it is is selected, with or without one selected.
+    expect(primaryClick(state, actor, options({}), friend.tile)).toEqual({
+      kind: 'select',
+      combatant: 'agents-2',
+    });
+    expect(primaryClick(state, null, null, actor.tile)).toEqual({ kind: 'select', combatant: 'agents-1' });
+    // Shot rows: a Combatant of the other side is picked only while a shot of the selected Combatant names it.
+    const shots = [shotOption({ target: 'enemies-1' })];
+    expect(primaryClick(state, actor, options({ shots }), enemy.tile)).toEqual({
+      kind: 'pick',
+      target: 'enemies-1',
+    });
+    expect(primaryClick(state, actor, options({}), enemy.tile)).toBeNull();
+    expect(primaryClick(state, null, null, enemy.tile)).toBeNull();
+    // Path: on a Tile a Move can end on, the Move with its Path.
+    const move = { tile: at(3, 2), path: [at(3, 3), at(3, 2)], cost: 800, timeUnitsLeft: 4700 };
+    expect(primaryClick(state, actor, options({ moves: [move] }), at(3, 2))).toEqual({
+      kind: 'act',
+      action: { kind: 'move', combatant: 'agents-1', path: move.path },
+    });
+    // Any other Tile, and off the Combat map: nothing.
+    expect(primaryClick(state, actor, options({ moves: [move] }), at(3, 1))).toBeNull();
+    expect(primaryClick(state, actor, options({ moves: [move] }), null)).toBeNull();
+    expect(primaryClick(state, null, null, at(3, 2))).toBeNull();
+  });
+
+  it('Placement and the end: a click of the primary mouse button does nothing', async () => {
+    const { placing, fighting } = await tacticalCombat();
+    const first = placing.combatants[0]!;
+    // Placement, Drag: a press drags, so a click is left nothing to do.
+    expect(primaryClick(placing, null, null, first.tile)).toBeNull();
+    const ended = stateWith(fighting, { stage: 'ended' });
+    expect(primaryClick(ended, null, null, ended.combatants[0]!.tile)).toBeNull();
+  });
+
+  it('Aiming by click, Shot: on a Combatant of the other side, the Standard shot, or the Aimed shot with Shift', async () => {
+    const { fighting } = await tacticalCombat();
+    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
+    expect(secondaryClick(state, actor, enemy.tile, false)).toEqual({
+      kind: 'shoot',
+      combatant: 'agents-1',
+      target: 'enemies-1',
+      shotType: 'standard',
+    });
+    expect(secondaryClick(state, actor, enemy.tile, true)).toEqual({
+      kind: 'shoot',
+      combatant: 'agents-1',
+      target: 'enemies-1',
+      shotType: 'aimed',
+    });
+    // A Combatant that is not Able to fight holds its Tile no longer, so the click there is a Rotation toward it.
+    const fallen = stateWith(state, { combatants: [actor, friend, { ...enemy, health: 0 }] });
+    expect(secondaryClick(fallen, actor, enemy.tile, false)).toEqual({
+      kind: 'rotate',
+      combatant: 'agents-1',
+      facing: 'east',
+    });
+  });
+
+  it('Aiming by click, Rotation: on any other Tile, to the Facing nearest to the direction to that Tile', async () => {
+    const { fighting } = await tacticalCombat();
+    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
+    const rotation = (tile: TilePosition) => secondaryClick(state, actor, tile, false);
+    // The actor stands on (3, 4) and faces north. Straight east, straight south, and straight west.
+    expect(rotation(at(9, 4))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
+    expect(rotation(at(3, 9))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'south' });
+    expect(rotation(at(0, 4))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'west' });
+    // 2 east and 2 south is a diagonal; 5 east and 1 south lies nearer to east than to the diagonal.
+    expect(rotation(at(5, 6))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'southEast' });
+    expect(rotation(at(8, 5))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
+    // A Combatant of its own side is no target: the click there turns toward it. Shift changes no Rotation.
+    expect(rotation(friend.tile)).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
+    expect(secondaryClick(state, actor, at(9, 4), true)).toEqual(rotation(at(9, 4)));
+    // Nothing: toward the Facing it has, on its own Tile, off the Combat map, and with no Combatant selected.
+    expect(rotation(at(3, 0))).toBeNull();
+    expect(rotation(actor.tile)).toBeNull();
+    expect(secondaryClick(state, actor, null, false)).toBeNull();
+    expect(secondaryClick(state, null, at(9, 4), false)).toBeNull();
+    // Once the Tactical combat has ended, nothing on the Map view acts.
+    expect(secondaryClick(stateWith(state, { stage: 'ended' }), actor, at(9, 4), false)).toBeNull();
+  });
+
+  it('Aiming by click: the rules make the Rotation the click names, at its cost for each 45°', async () => {
+    const { tools, fighting } = await tacticalCombat();
+    const who = fighting.combatants.find((item) => item.side === 'agents')!;
+    // A Tile 3 Steps along the Facing a quarter turn to the right of the one it has.
+    const facing = rotatedFacing(who.facing, 2);
+    const step = facingStep(facing);
+    const action = secondaryClick(
+      fighting,
+      who,
+      at(who.tile.x + 3 * step.x, who.tile.y + 3 * step.y),
+      false,
+    )!;
+    expect(action).toEqual({ kind: 'rotate', combatant: who.id, facing });
+    const after = ok(tools.applyTacticalAction(fighting, action)).combatants.find(
+      (item) => item.id === who.id,
+    )!;
+    expect(after.facing).toBe(facing);
+    expect(after.tile).toEqual(who.tile);
+    // TCOMBAT, Rotation: the cost for each 45°, and a quarter turn is two of them.
+    expect(after.timeUnits).toBe(who.timeUnits - 2 * fighting.rules.rotationCost);
+  });
+
+  it('Placement, Face: the Place action where the Combatant stands, with the Facing nearest to the Tile', async () => {
+    const { tools, placing } = await tacticalCombat();
+    const who = placing.combatants.find((item) => item.side === 'agents')!;
+    const facing = rotatedFacing(who.facing, 4);
+    const step = facingStep(facing);
+    // Any Tile will do, also one outside the Starting area and one that holds a Combatant of the other side.
+    const tile = at(who.tile.x + 2 * step.x, who.tile.y + 2 * step.y);
+    const action = secondaryClick(placing, who, tile, false)!;
+    expect(action).toEqual({ kind: 'place', combatant: who.id, tile: who.tile, facing });
+    // No shot is made during Placement: on the Tile of a Combatant of the other side, with Shift or without, the
+    // click faces it. The actor stands on (3, 4) facing north, and the Enemy straight east of it.
+    const facingIt = { kind: 'place', combatant: 'agents-1', tile: actor.tile, facing: 'east' };
+    const crafted = stateWith(placing, { combatants: [actor, friend, enemy] });
+    expect(secondaryClick(crafted, actor, enemy.tile, true)).toEqual(facingIt);
+    expect(secondaryClick(crafted, actor, enemy.tile, false)).toEqual(facingIt);
+    const after = ok(tools.applyTacticalAction(placing, action)).combatants.find(
+      (item) => item.id === who.id,
+    )!;
+    expect(after.facing).toBe(facing);
+    expect(after.tile).toEqual(who.tile);
+    // Placement costs nothing.
+    expect(after.timeUnits).toBe(who.timeUnits);
+    // Toward the Facing it has: nothing.
+    const ahead = facingStep(who.facing);
+    expect(secondaryClick(placing, who, at(who.tile.x + ahead.x, who.tile.y + ahead.y), false)).toBeNull();
   });
 });

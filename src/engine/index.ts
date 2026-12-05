@@ -100,6 +100,7 @@ export {
 export {
   FACINGS,
   FACING_NAMES,
+  facingNearest,
   facingStep,
   rotatedFacing,
   type Facing,

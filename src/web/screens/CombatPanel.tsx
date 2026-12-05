@@ -18,8 +18,10 @@ import {
   type TacticalWeapon,
 } from '../../engine/index.ts';
 import {
+  AIMING_HELP_LINE,
   END_PHASE_KEY,
   INVALID_MAP_LINE,
+  PLACEMENT_HELP_LINE,
   REPLAY_STEPS,
   SETUP_FIELDS,
   SHOT_KEYS,
@@ -415,6 +417,8 @@ export function CombatPanel(props: {
   retreatAllowed: boolean;
   mapValid: boolean;
   message: string | null;
+  /** CSIM2, Aiming by click: the message of the rejection of a Tactical action, which stands among the readouts. */
+  rejection: string | null;
   /** CSIM2, Tactical rounds, Readouts: the line of the Path, and the lines of the outlook. */
   moveReadout: string | null;
   outlookReadout: readonly string[] | null;
@@ -462,9 +466,7 @@ export function CombatPanel(props: {
             <p className="combat-panel-phase" data-testid="combat-phase">
               {phaseLine(state)}
             </p>
-            <p className="combat-panel-line secondary">
-              Drag a Combatant to a Tile of the Starting area of its side.
-            </p>
+            <p className="combat-panel-line secondary">{PLACEMENT_HELP_LINE}</p>
           </section>
           <Combatants
             state={state}
@@ -541,6 +543,13 @@ export function CombatPanel(props: {
                     props.outlookReadout.map((line, index) => <li key={`${index} ${line}`}>{line}</li>)
                   )}
                 </ul>
+                {props.rejection === null ? (
+                  <p className="combat-panel-line muted">{AIMING_HELP_LINE}</p>
+                ) : (
+                  <p className="combat-panel-line tone-warning" data-testid="combat-rejection">
+                    {props.rejection}
+                  </p>
+                )}
               </>
             )}
           </section>

@@ -8,14 +8,18 @@ import type { CombatMap, PieceKindId, Side, TilePosition } from '../../engine/in
 import {
   KEY_TURN,
   TURN_PER_PIXEL,
+  cameraDragOf,
   cameraPosition,
   floorPointAt,
+  mouseButtonOf,
   moved,
   openingView,
+  staysClick,
   turned,
   viewDirection,
   zoomed,
   type CameraState,
+  type MouseButton,
 } from './camera.ts';
 import { REACH_LEVELS, type CombatOverlay, type FigurePart } from './combat-model.ts';
 import type { Cover } from './map-editor.ts';
@@ -24,13 +28,24 @@ import type { MapPalette } from './palette.ts';
 
 /**
  * MAPED, Strokes, and CSIM2, Combatants on the Map view: what the pointer does on the Map view while the Map editor is
- * open or a Tactical combat is acted on, with the point of the floor
- * under it, in metres east and south of the north-west corner of the Combat map. `press` and `release` are those of
- * the primary mouse button; `cancel` ends a press that the browser took away; `leave` has no point.
+ * open or a Tactical combat is acted on, with the point of the floor under it, in metres east and south of the
+ * north-west corner of the Combat map.
+ *
+ * - `move`: the pointer moved, or rests after the camera did.
+ * - `press`: the primary mouse button went down. The listener answers whether it takes the press, as a Stroke or the
+ *   drag of a Combatant does; a press it leaves moves the camera or becomes a click.
+ * - `release`, `cancel`: the end of a press that was taken; `cancel` when the browser took it away.
+ * - `click`: the primary or the secondary mouse button was pressed and released as a click (CSIM2, Camera), with the
+ *   button and whether the Shift key was held.
+ * - `leave`: the pointer left, or the camera started to move; it has no point.
  */
 export interface MapPointerEvent {
-  readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave';
+  readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave' | 'click';
   readonly point: { readonly x: number; readonly z: number } | null;
+  /** Of a click: the mouse button. Null for every other kind. */
+  readonly button: 'primary' | 'secondary' | null;
+  /** Of a click: whether the Shift key was held. */
+  readonly shift: boolean;
 }
 
 export interface MapSceneHandle {
@@ -39,13 +54,13 @@ export interface MapSceneHandle {
   /** MAPED: shows the Combat map shown as a change left it, with the camera where it stands. */
   updateMap(map: CombatMap): void;
   /**
-   * MAPED, Opening the Map editor: while on, the primary mouse button on the Map view makes Strokes, which the
-   * pointer events report, and the middle one alone turns the camera.
+   * MAPED, Opening the Map editor: while on, the pointer events are reported and the cursor is that of drawing. The
+   * listener takes each press of the primary mouse button as a Stroke, so the middle one alone pans the camera.
    */
   setEditing(on: boolean): void;
   /**
-   * CSIM2, Combatants on the Map view: while on, the primary mouse button on the Map view selects and acts, which the
-   * pointer events report, and the middle one alone turns the camera.
+   * CSIM2, Combatants on the Map view: while on, the pointer events are reported, so that a click on the Map view
+   * acts and a drag still moves the camera.
    */
   setActing(on: boolean): void;
   /** CSIM2, Combatants on the Map view and Tactical rounds: draws a Tactical combat over the Combat map, or none. */
@@ -126,8 +141,11 @@ export async function mountMapScene(
     map: CombatMap;
     cutWalls: boolean;
     palette: MapPalette;
-    /** MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is acted on. */
-    onPointer?: (event: MapPointerEvent) => void;
+    /**
+     * MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is
+     * acted on. Its answer to a `press` is whether it takes the press; its answer to every other kind is not read.
+     */
+    onPointer?: (event: MapPointerEvent) => boolean;
   },
 ): Promise<MapSceneHandle> {
   const THREE = await import('three');
@@ -617,16 +635,18 @@ export async function mountMapScene(
   // MAPED, Strokes, and CSIM2, Combatants on the Map view: the pointer is read on the floor.
   let editing = false;
   let acting = false;
-  /** Whether the primary mouse button is reported instead of turning the camera. */
+  /** Whether what the pointer does is reported. */
   const reporting = (): boolean => editing || acting;
-  let stroking = false;
+  /** Reports what the pointer does, and gives the listener's answer. */
   const report = (
     kind: MapPointerEvent['kind'],
     event: { clientX: number; clientY: number } | null,
-  ): void => {
+    click: { button: 'primary' | 'secondary'; shift: boolean } | null = null,
+  ): boolean => {
+    const button = click?.button ?? null;
+    const shift = click?.shift ?? false;
     if (event === null) {
-      options.onPointer?.({ kind, point: null });
-      return;
+      return options.onPointer?.({ kind, point: null, button, shift }) ?? false;
     }
     const box = canvas.getBoundingClientRect();
     const point = floorPointAt(
@@ -635,69 +655,111 @@ export async function mountMapScene(
       event.clientY - box.top - box.height / 2,
       Math.max(1, box.height),
     );
-    options.onPointer?.({ kind, point });
+    return options.onPointer?.({ kind, point, button, shift }) ?? false;
   };
 
-  // CSIM2, Camera: the primary mouse button, or the middle one, turns the camera, and the secondary one moves it.
-  // MAPED, Opening the Map editor: while the Map editor is open, the primary one makes Strokes instead.
-  // CSIM2, Combatants on the Map view: while a Tactical combat is acted on, it selects and acts instead.
-  let drag: { readonly kind: 'turn' | 'move'; x: number; y: number } | null = null;
+  // CSIM2, Camera: a drag with the primary mouse button, or with the middle one, pans, and a drag with the secondary
+  // one turns the camera. A press released before the pointer was more than a few pixels away is a click instead,
+  // which is reported while the Map editor is open or a Tactical combat is acted on.
+  // MAPED, Strokes, and CSIM2, Placement, Drag: a press of the primary mouse button that the listener takes is
+  // reported to its end, and does nothing to the camera.
+  type Press =
+    | { readonly kind: 'taken' }
+    | {
+        readonly kind: 'camera';
+        readonly button: MouseButton;
+        readonly startX: number;
+        readonly startY: number;
+        x: number;
+        y: number;
+        /** Whether the pointer was ever far enough for a drag, after which the press is no click. */
+        dragging: boolean;
+      };
+  let press: Press | null = null;
   const onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 && event.button !== 1 && event.button !== 2) {
+    const button = mouseButtonOf(event.button);
+    // One press at a time: a second button that goes down during a press changes nothing.
+    if (button === null || press !== null) {
       return;
     }
     canvas.setPointerCapture(event.pointerId);
-    if (reporting() && event.button === 0) {
-      stroking = true;
-      report('press', event);
+    if (reporting() && button === 'primary' && report('press', event)) {
+      press = { kind: 'taken' };
       return;
     }
-    drag = { kind: event.button === 2 ? 'move' : 'turn', x: event.clientX, y: event.clientY };
-    if (reporting() && !stroking) {
-      // The floor moves under the pointer while the camera does, so nothing is highlighted until it rests.
-      report('leave', null);
-    }
+    press = {
+      kind: 'camera',
+      button,
+      startX: event.clientX,
+      startY: event.clientY,
+      x: event.clientX,
+      y: event.clientY,
+      dragging: false,
+    };
   };
   const onPointerMove = (event: PointerEvent): void => {
-    if (drag === null) {
+    if (press === null || press.kind === 'taken') {
       if (reporting()) {
         report('move', event);
       }
       return;
     }
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    drag.x = event.clientX;
-    drag.y = event.clientY;
+    if (!press.dragging) {
+      if (staysClick(event.clientX - press.startX, event.clientY - press.startY)) {
+        return;
+      }
+      // The drag starts here, so that the camera does not jump by what the pointer travelled as a click.
+      press.dragging = true;
+      press.x = event.clientX;
+      press.y = event.clientY;
+      if (reporting()) {
+        // The floor moves under the pointer while the camera does, so nothing is highlighted until it rests.
+        report('leave', null);
+      }
+      return;
+    }
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    press.x = event.clientX;
+    press.y = event.clientY;
     setView(
-      drag.kind === 'turn'
+      cameraDragOf(press.button) === 'turn'
         ? turned(view, dx * TURN_PER_PIXEL)
         : moved(view, dx, dy, Math.max(1, host.clientHeight), map),
     );
   };
   const onPointerUp = (event: PointerEvent): void => {
-    if (stroking && drag === null) {
-      stroking = false;
-      report(event.type === 'pointercancel' ? 'cancel' : 'release', event);
-    } else if (reporting() && drag !== null) {
-      report('move', event);
-    }
-    drag = null;
+    const ended = press;
+    press = null;
     if (canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }
+    if (ended === null) {
+      return;
+    }
+    const cancelled = event.type === 'pointercancel';
+    if (ended.kind === 'taken') {
+      report(cancelled ? 'cancel' : 'release', event);
+    } else if (!reporting()) {
+      return;
+    } else if (ended.dragging || cancelled || ended.button === 'middle') {
+      report('move', event);
+    } else {
+      report('click', event, { button: ended.button, shift: event.shiftKey });
+    }
   };
   const onPointerLeave = (): void => {
-    if (reporting() && !stroking) {
+    if (reporting() && press === null) {
       report('leave', null);
     }
   };
-  /** The middle mouse button turns the camera, so it must not start the scrolling a browser gives it. */
+  /** The middle mouse button pans the camera, so it must not start the scrolling a browser gives it. */
   const onMouseDown = (event: MouseEvent): void => {
     if (event.button === 1) {
       event.preventDefault();
     }
   };
+  /** CSIM2, Camera: the Map view never opens the context menu of the browser. */
   const onContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
   };
@@ -745,12 +807,12 @@ export async function mountMapScene(
     },
     setEditing(on) {
       editing = on;
-      stroking = false;
+      press = press?.kind === 'taken' ? null : press;
       canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
     },
     setActing(on) {
       acting = on;
-      stroking = false;
+      press = press?.kind === 'taken' ? null : press;
       canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
     },
     setOverlay(overlay) {

@@ -26,14 +26,18 @@ import {
   wallsButtonLabel,
 } from '../../src/web/combat-simulator-v2.ts';
 import {
+  CLICK_TRAVEL_PIXELS,
   CLOSEST_VIEW_TILES,
   ELEVATION,
   KEY_TURN,
   OPENING_AZIMUTH,
   ZOOM_STEP,
+  cameraDragOf,
   cameraPosition,
+  mouseButtonOf,
   moved,
   openingView,
+  staysClick,
   turned,
   viewDirection,
   wholeMapViewHeight,
@@ -484,6 +488,31 @@ describe('CSIM2: Walls cut down', () => {
 describe('CSIM2: Camera', () => {
   const size = { width: 40, height: 32 };
   const aspect = 16 / 9;
+
+  it('pans with the primary and the middle mouse button, and turns with the secondary one', () => {
+    expect(mouseButtonOf(0)).toBe('primary');
+    expect(mouseButtonOf(1)).toBe('middle');
+    expect(mouseButtonOf(2)).toBe('secondary');
+    // A fourth button of a mouse does nothing on the Map view.
+    expect(mouseButtonOf(3)).toBeNull();
+    expect(cameraDragOf('primary')).toBe('pan');
+    expect(cameraDragOf('middle')).toBe('pan');
+    expect(cameraDragOf('secondary')).toBe('turn');
+  });
+
+  it('tells a click from a drag: a click stays within 4 pixels of where the button was pressed', () => {
+    expect(CLICK_TRAVEL_PIXELS).toBe(4);
+    expect(staysClick(0, 0)).toBe(true);
+    // Exactly 4 pixels away is not more than 4 pixels.
+    expect(staysClick(4, 0)).toBe(true);
+    expect(staysClick(0, -4)).toBe(true);
+    expect(staysClick(5, 0)).toBe(false);
+    expect(staysClick(0, 5)).toBe(false);
+    // The distance counts, not each direction alone: 3 right and 3 down is √18 pixels, more than 4.
+    expect(staysClick(3, 3)).toBe(false);
+    // And 2 left and 3 up is √13 pixels, less than 4.
+    expect(staysClick(-2, -3)).toBe(true);
+  });
 
   it('opens at the centre of the Combat map, from the south-east, at the isometric angle', () => {
     const view = openingView(size, aspect);

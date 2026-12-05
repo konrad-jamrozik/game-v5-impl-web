@@ -45,8 +45,10 @@ import {
   openingSetup,
   outlookLines,
   pickedTarget,
+  primaryClick,
   replayMoved,
   sameTile,
+  secondaryClick,
   setupOf,
   shotRows,
   tileUnder,
@@ -109,7 +111,7 @@ interface Shown {
   readonly editing: boolean;
   /** MAPED, Checks: whether the Map view marks the Tiles a failed check is about. */
   readonly marking: boolean;
-  /** CSIM2, Combatants on the Map view: whether the primary mouse button selects and acts. */
+  /** CSIM2, Combatants on the Map view: whether a click on the Map view acts. */
   readonly acting: boolean;
   /** CSIM2, Combatants on the Map view and Tactical rounds: the Tactical combat the Map view draws, or none. */
   readonly overlay: CombatOverlay | null;
@@ -123,7 +125,7 @@ function MapView({
 }: {
   shown: Shown;
   scene: { current: MapSceneHandle | null };
-  onPointer: { current: (event: MapPointerEvent) => void };
+  onPointer: { current: (event: MapPointerEvent) => boolean };
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [offered] = useState(webgl2Offered);
@@ -144,9 +146,7 @@ function MapView({
       map: latest.current.map,
       cutWalls: latest.current.cutWalls,
       palette: MAP_PALETTE,
-      onPointer: (event) => {
-        onPointer.current(event);
-      },
+      onPointer: (event) => onPointer.current(event),
     }).then((handle) => {
       if (!live) {
         handle.dispose();
@@ -251,12 +251,21 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     readonly ground: CombatMap;
   } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  /** The Tile under the pointer, while the primary mouse button selects and acts. */
+  /** The Tile under the pointer, while a click on the Map view acts. */
   const [hover, setHover] = useState<TilePosition | null>(null);
   /** CSIM2, Placement, Drag: the Combatant being dragged. */
   const [dragged, setDragged] = useState<string | null>(null);
   /** CSIM2, Shot rows: the target picked by hand, for the Combatant that was selected when it was picked. */
   const [picked, setPicked] = useState<{ readonly shooter: string; readonly target: string } | null>(null);
+  /**
+   * CSIM2, Aiming by click: the message of the rejection of a Tactical action, which stands until the next Tactical
+   * action or another selection, i.e. while the Tactical combat and the selection are those it was made for.
+   */
+  const [rejection, setRejection] = useState<{
+    readonly state: TacticalCombatState;
+    readonly selected: string | null;
+    readonly message: string;
+  } | null>(null);
   /** CSIM2, End and replay: how many Tactical actions the state the replay shows has; null for the last. */
   const [replayAt, setReplayAt] = useState<number | null>(null);
 
@@ -422,23 +431,34 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       setReplayAt(null);
     }
   };
-  /** Makes a Tactical action; one the rules do not allow changes nothing. */
-  const act = (action: TacticalAction): boolean => {
+  /**
+   * Makes a Tactical action; one the rules do not allow changes nothing. With `telling`, the message of the
+   * rejection then stands among the readouts.
+   */
+  const act = (action: TacticalAction, telling = false): boolean => {
     if (tactical === null) {
       return false;
     }
     const result = session.combatSimulator.applyTacticalAction(tactical, action);
     if (result.ok) {
       take(result.value);
+    } else if (telling) {
+      setRejection({ state: tactical, selected, message: result.error.message });
     }
     return result.ok;
   };
+  // It is forgotten, not only hidden, so that selecting the same Combatant again does not bring it back.
+  if (rejection !== null && (rejection.state !== tactical || rejection.selected !== selected)) {
+    setRejection(null);
+  }
+  const rejectionLine = rejection?.message ?? null;
   const drop = () => {
     setCombat(null);
     setSelected(null);
     setHover(null);
     setDragged(null);
     setPicked(null);
+    setRejection(null);
     setReplayAt(null);
   };
   /** CSIM2, Layout, Combat: opens and closes the Combat panel. Opening it closes the Map editor (MAPED). */
@@ -538,60 +558,71 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     });
   };
 
-  /** CSIM2, Combatants on the Map view: what the primary mouse button does on the Map view selects and acts. */
-  const onCombatPointer = (state: TacticalCombatState, event: MapPointerEvent) => {
+  /**
+   * CSIM2, Combatants on the Map view: a click on the Map view acts, and a drag moves the camera. The answer is whether
+   * a press is taken, which only the press that drags a Combatant during Placement is.
+   */
+  const onCombatPointer = (state: TacticalCombatState, event: MapPointerEvent): boolean => {
     if (event.kind === 'cancel') {
       setDragged(null);
       setHover(null);
-      return;
+      return false;
     }
     const tile = tileUnder(state.map, event.point);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
     if (event.kind === 'press') {
-      const on = combatantOn(state, tile);
-      if (state.stage === 'placement') {
-        // Placement, Drag: pressing the primary mouse button on a Combatant selects it and starts dragging it.
-        if (on !== null) {
-          playSound(SOUND.select);
-          setSelected(on.id);
-          setDragged(on.id);
-        }
-      } else if (on !== null) {
-        if (on.side === state.phase) {
-          playSound(SOUND.select);
-          setSelected(on.id);
-        } else if (actor !== null && options?.shots.some((shot) => shot.target === on.id) === true) {
-          // Shot rows: pressing the primary mouse button on the figure of a target picks it.
-          playSound(SOUND.select);
-          setPicked({ shooter: actor.id, target: on.id });
-        }
-      } else {
-        // Tactical rounds, Path: pressing the primary mouse button on a Tile a Move can end on makes the Move.
-        const move = actor === null ? null : moveTo(options, tile);
-        if (actor !== null && move !== null && act({ kind: 'move', combatant: actor.id, path: move.path })) {
-          playSound(SOUND.main);
-        }
+      // Placement, Drag: pressing the primary mouse button on a Combatant selects it and starts dragging it. A drag
+      // that starts anywhere else pans the camera.
+      const on = state.stage === 'placement' ? combatantOn(state, tile) : null;
+      if (on === null) {
+        return false;
       }
-    } else if (event.kind === 'release' && dragged !== null) {
+      playSound(SOUND.select);
+      setSelected(on.id);
+      setDragged(on.id);
+      return true;
+    }
+    if (event.kind === 'release' && dragged !== null) {
       // Released on a free Tile of the Starting area of its side, it is placed there; anywhere else, it stays.
       const who = state.combatants.find((item) => item.id === dragged);
       if (who !== undefined && tile !== null && !sameTile(who.tile, tile)) {
         act({ kind: 'place', combatant: who.id, tile, facing: who.facing });
       }
       setDragged(null);
+    } else if (event.kind === 'click' && event.button === 'primary') {
+      // Tactical rounds: a click of the primary mouse button selects, picks a target, and makes the Move.
+      const click = primaryClick(state, actor, options, tile);
+      if (click?.kind === 'select') {
+        playSound(SOUND.select);
+        setSelected(click.combatant);
+      } else if (click?.kind === 'pick' && actor !== null) {
+        playSound(SOUND.select);
+        setPicked({ shooter: actor.id, target: click.target });
+      } else if (click?.kind === 'act' && act(click.action)) {
+        playSound(SOUND.main);
+      }
+    } else if (event.kind === 'click' && event.button === 'secondary') {
+      // Placement, Face, and Aiming by click: a click of the secondary mouse button aims the selected Combatant, and
+      // a Tactical action the rules reject shows its message.
+      const action = secondaryClick(state, actor, tile, event.shift);
+      if (action !== null && act(action, true)) {
+        playSound(action.kind === 'shoot' ? SOUND.main : SOUND.select);
+      }
     }
+    return false;
   };
 
   // MAPED, Strokes: what the pointer does on the Map view, read on the floor, becomes a Stroke of the selected Brush.
-  const onPointer = useRef<(event: MapPointerEvent) => void>(() => undefined);
+  // Its answer is whether a press is taken: every press is while Strokes are made, so that the primary mouse button
+  // draws and never pans.
+  const onPointer = useRef<(event: MapPointerEvent) => boolean>(() => false);
   onPointer.current = (event) => {
     const handle = scene.current;
     if (acting) {
-      onCombatPointer(tactical, event);
-      return;
+      return onCombatPointer(tactical, event);
     }
-    if (handle === null || map === null || !drawing) {
-      return;
+    if (handle === null || map === null || !drawing || event.kind === 'click') {
+      return false;
     }
     const brush = brushOf(brushId);
     const { point } = event;
@@ -600,7 +631,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         stroke.current = null;
         handle.setHighlight(null);
       }
-      return;
+      return false;
     }
     const onMap = point.x >= 0 && point.z >= 0 && point.x <= map.width && point.z <= map.height;
     const pick = pickAt(map, point.x, point.z);
@@ -619,6 +650,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     handle.setHighlight(
       stroke.current !== null ? strokeCover(stroke.current) : onMap ? hoverCover(brush, pick) : null,
     );
+    return true;
   };
 
   // CSIM2, Opening the Combat simulator V2: the Escape key shows the Main menu again. Camera, Turn: the Q key and the
@@ -898,6 +930,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             retreatAllowed={retreatAllowed}
             mapValid={mapValid}
             message={setupMessage}
+            rejection={rejectionLine}
             moveReadout={hoverMove === null ? null : moveLine(hoverMove)}
             outlookReadout={
               tactical === null || outlook === null ? null : outlookLines(tactical, outlook, outlookShots)

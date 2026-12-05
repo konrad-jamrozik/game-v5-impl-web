@@ -25,6 +25,7 @@ import {
   type TacticalCombatState,
   type TacticalLogEntry,
 } from '../src/engine/index.ts';
+import { AIMING_HELP_LINE, PLACEMENT_HELP_LINE } from '../src/web/combat-v2/combat-model.ts';
 
 const SEED = 'equivalence';
 
@@ -1281,6 +1282,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, and played by ha
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  await expect(id(page, 'combat-placement')).toContainText(PLACEMENT_HELP_LINE);
   await expect(id(page, 'sim2-map')).toBeDisabled();
   await expect(id(page, 'combat-side-agents').locator('.combat-row-name')).toHaveText([
     'Sable',
@@ -1340,6 +1342,9 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, and played by ha
   await expect(id(page, 'combat-rotate-right')).toBeDisabled();
   await id(page, 'combat-row-agents-1').click();
   await expect(id(page, 'combat-selected-name')).toHaveText('Sable');
+  // Aiming by click: the readouts say what a click of the secondary mouse button does, and no rejection stands.
+  await expect(id(page, 'combat-readouts')).toContainText(AIMING_HELP_LINE);
+  await expect(id(page, 'combat-rejection')).toHaveCount(0);
   // The Rotate buttons read the cost of their Rotation, which the Combatant then pays.
   await expect(id(page, 'combat-rotate-left')).toHaveText(`Rotate left (${timeUnitsText(rotationCost)} TU)`);
   await id(page, 'combat-rotate-left').click();
