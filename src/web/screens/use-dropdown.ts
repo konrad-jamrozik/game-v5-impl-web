@@ -39,23 +39,21 @@ export function useDropdown() {
   // VIS, Screen limit: the room is that of the area the screen is drawn in.
   const span = currentScreenSpan();
   const below = anchor === null || span.bottom - anchor.bottom >= Math.min(anchor.top - span.top, 260);
+  // A list that hangs from the right half of the window ends at the right edge of what it hangs from and grows
+  // leftwards, so that it keeps its width instead of being squeezed against the window's edge.
+  const leftwards = anchor !== null && anchor.left > window.innerWidth / 2;
+  const horizontal: CSSProperties =
+    anchor === null
+      ? {}
+      : leftwards
+        ? { left: 'auto', right: window.innerWidth - anchor.right, maxWidth: anchor.right - 8 }
+        : { left: anchor.left, maxWidth: window.innerWidth - anchor.left - 8 };
   const placement: CSSProperties =
     anchor === null
       ? {}
       : below
-        ? {
-            position: 'fixed',
-            top: anchor.bottom + 4,
-            left: anchor.left,
-            maxWidth: window.innerWidth - anchor.left - 8,
-          }
-        : {
-            position: 'fixed',
-            bottom: window.innerHeight - anchor.top + 4,
-            left: anchor.left,
-            top: 'auto',
-            maxWidth: window.innerWidth - anchor.left - 8,
-          };
+        ? { position: 'fixed', top: anchor.bottom + 4, ...horizontal }
+        : { position: 'fixed', bottom: window.innerHeight - anchor.top + 4, top: 'auto', ...horizontal };
   const toggle = (element: Element) => {
     setAnchor(open ? null : element.getBoundingClientRect());
   };

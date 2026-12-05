@@ -383,6 +383,9 @@ export function TurnSummary(
     onIndexChange: (index: number) => void;
     onDismiss: () => void;
     onOpenReport: () => void;
+    /** TSUM, Showing and dismissing: Continue after the last Summary event not yet shown dismisses the Turn summary and
+     * opens the Turn report. */
+    onFinish: () => void;
   },
 ) {
   const { model } = props;
@@ -402,13 +405,14 @@ export function TurnSummary(
     }
   };
   // TSUM, Showing and dismissing: Continue shows the first Summary event after the one shown that was not yet shown, or
-  // else the first before it, and dismisses the Turn summary only once every Summary event was shown.
+  // else the first before it, and only once every Summary event was shown dismisses the Turn summary and opens the
+  // Turn report.
   const proceed = () => {
     const order = [...events.keys()].map((step) => (index + 1 + step) % events.length);
     const unseen = order.find((at) => !seen.current.has(at));
     if (unseen === undefined) {
       playSound(SOUND.back);
-      props.onDismiss();
+      props.onFinish();
     } else {
       go(unseen);
     }

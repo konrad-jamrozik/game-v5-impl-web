@@ -146,6 +146,13 @@ function GroupRows(props: { group: SituationGroup; onShow: (target: SituationTar
       ));
     case 'agents': {
       const parts: ReactNode[] = [];
+      if (group.fullyRested > 0) {
+        parts.push(
+          <span key="rested">
+            <span className="figure strong">{groupDigits(group.fullyRested)}</span> fully rested
+          </span>,
+        );
+      }
       if (group.fitToStartWork > 0) {
         parts.push(
           <span key="fit">

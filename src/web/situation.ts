@@ -60,6 +60,8 @@ export type SituationGroup =
       readonly count: number;
       /** The number of Serving Agents At assignment on Standby and Fit to start work. */
       readonly fitToStartWork: number;
+      /** How many of those are also Fully rested. */
+      readonly fullyRested: number;
       readonly trainingFree: number;
     };
 
@@ -109,13 +111,22 @@ export function situationGroups(
   const groups: SituationGroup[] = [];
 
   // SITP, Groups: the Agents At assignment on Standby and Fit to start work; one In transit to Standby is not counted.
-  const fitToStartWork = state.agents.filter(
+  const ready = state.agents.filter(
     (agent) =>
       agent.agentStatus === 'AtAssignment' && agent.assignment?.kind === 'Standby' && agent.fitForWork,
-  ).length;
+  );
+  const fitToStartWork = ready.length;
+  // SITP, Groups: before them, how many of them are also Fully rested.
+  const fullyRested = ready.filter((agent) => agent.exhaustion === 0).length;
   const trainingFree = Math.max(0, state.agency.trainingCap - state.agency.trainingAgents);
   if (fitToStartWork > 0 || trainingFree > 0) {
-    groups.push({ id: 'agents', count: state.agency.servingAgents, fitToStartWork, trainingFree });
+    groups.push({
+      id: 'agents',
+      count: state.agency.servingAgents,
+      fitToStartWork,
+      fullyRested,
+      trainingFree,
+    });
   }
 
   // SITP, Groups: the Active Mission sites soonest to expire first, then those lost in the most recent Advance turn.

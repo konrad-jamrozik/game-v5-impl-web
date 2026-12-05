@@ -2,10 +2,11 @@
  * MVIEW: the Missions View. Three panes read left to right as the Player decides: which Mission site, what is there,
  * and who goes.
  */
-import { AGENT_COLUMN_WIDTH, AGENT_WITH_RANK_COLUMN_WIDTH, CR_COLUMN_WIDTH } from '../table-widths.ts';
-import { rankOf, type RankThreshold } from '../rank.ts';
-import { RankInsigniaIcon } from '../rank-insignia.tsx';
-import { useEffect, useState, type ReactNode } from 'react';
+import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
+import { type ReactNode } from 'react';
+import type { AgentView } from '../../engine/index.ts';
+import { hiddenByChecks, type HideChecks } from '../agent-selection.ts';
+import { compareValues } from '../table-sort.ts';
 import type {
   ConsequenceView,
   CurrentLiveWorldStateView,
@@ -29,13 +30,10 @@ import {
 import { act, theEngine, type Snapshot } from '../store.ts';
 import { confirmTiredDeployment } from '../tired-deployment.ts';
 import { TutorialBubble } from './TutorialBubble.tsx';
-import { Exhaustion, exhaustionLevels } from '../condition.tsx';
-import { DEPLOY_NUMERIC, deployRows, type DeployKey } from '../deploy-table.ts';
-import { useRowSelection } from '../row-selection.ts';
+import { exhaustionLevels } from '../condition.tsx';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { pressHeader, type SortTier } from '../table-sort.ts';
-import { Button, Grid, SortMark, ariaSort, withShortcut } from '../ui.tsx';
+import { Button, Grid } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
 import { instanceNumber } from '../memorial.ts';
 import type { ReportTarget } from './TurnReportView.tsx';
@@ -110,14 +108,10 @@ export function MissionsView(props: {
       (snapshot.retired?.missionSites.some((site) => site.id === props.initial) ?? false),
   );
   const [picked, setPicked] = usePlaceState<string | null>('picked', props.initial);
-  const [checked, setChecked] = useState<readonly string[]>([]);
-  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table as a Follow; the team is part of the
-  // place, so that going back to it shows it again.
+  // MVIEW, Deploy table: the Deploy button opens it as a Follow; the Mission site it deploys to is part of the place,
+  // so that going back to it shows it again.
   const place = usePlace();
-  const [prepare, setPrepare] = usePlaceState<{
-    readonly site: string;
-    readonly team: readonly string[];
-  } | null>('prepare', null);
+  const [prepare, setPrepare] = usePlaceState<{ readonly site: string } | null>('prepare', null);
 
   const factionName = (id: string) => state.factions.find((faction) => faction.id === id)?.name ?? id;
   const retired = snapshot.retired;
@@ -163,9 +157,8 @@ export function MissionsView(props: {
   usePlaceName(preparedSite === undefined ? null : 'Deploy');
   if (prepare !== null && preparedSite !== undefined) {
     return (
-      <TeamEquip
+      <DeployTable
         site={preparedSite}
-        team={prepare.team.filter((id) => state.agents.some((agent) => agent.id === id))}
         snapshot={snapshot}
         state={state}
         locked={locked}
@@ -173,7 +166,6 @@ export function MissionsView(props: {
         onShow={props.onShow}
         onClose={props.onClose}
         onDeployed={() => {
-          setChecked([]);
           if (place.back === null) {
             setPrepare(null);
           } else {
@@ -202,7 +194,6 @@ export function MissionsView(props: {
             data-testid={`site-${item.site.id}`}
             onClick={() => {
               setPicked(item.site.id);
-              setChecked([]);
             }}
           >
             {/* MVIEW, Mission site list: the Instance ID after the name, in Text muted; in a narrow pane it moves
@@ -284,13 +275,11 @@ export function MissionsView(props: {
             snapshot={snapshot}
             state={state}
             locked={locked}
-            checked={checked}
-            onCheck={setChecked}
             onShow={props.onShow}
-            onDeploy={(team) => {
-              // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, from which it is deployed.
+            onDeploy={() => {
+              // MVIEW, Deployment: the Deploy button opens the Deploy table as a Follow.
               place.follow();
-              setPrepare({ site: selected.id, team });
+              setPrepare({ site: selected.id });
             }}
           />
         ) : null}
@@ -299,14 +288,17 @@ export function MissionsView(props: {
   );
 }
 
+/** MVIEW, Deploy table: both Hide checkboxes unchecked whenever the Deploy button opens it. */
+const NO_HIDING: HideChecks = { hideRecovering: false, hideExhausted: false };
+
 /**
- * MVIEW, Equipping the team: the Equip table of the team alone, over the whole screen, titled "Deploy" with the Mission
- * site title; its title row holds the team's Combat rating with its share, Buy missing Ammo, and the primary Deploy
- * button, which deploys the team after the warning on deploying tired Agents and returns to the Missions View.
+ * MVIEW, Deploy table: the Equip table of every Agent In base, with selection checkboxes that pick the team, over the
+ * whole screen, titled "Deploy" with the Mission site title on two lines; its title row holds the Hide checkboxes, the
+ * Transport places and the team's Combat rating with its share, Buy missing Ammo, and the primary Deploy button, which
+ * deploys the team after the warning on deploying tired Agents and returns to the Missions View.
  */
-function TeamEquip(props: {
+function DeployTable(props: {
   site: MissionSiteView;
-  team: readonly string[];
   snapshot: Snapshot;
   state: CurrentLiveWorldStateView;
   locked: string | null;
@@ -316,39 +308,81 @@ function TeamEquip(props: {
   onDeployed: () => void;
 }) {
   const { player } = theEngine();
-  const { site, team, snapshot, state, locked } = props;
-  const agents = state.agents.filter((agent) => team.includes(agent.id));
+  const { site, snapshot, state, locked } = props;
+  const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
+  const [checks, setChecks] = usePlaceState<HideChecks>('deployHideChecks', NO_HIDING);
+  const [picked, setPicked] = usePlaceState<readonly string[]>('deployPicked', []);
+  const agents = state.agents.filter((agent) => agent.inBase && !hiddenByChecks(agent, checks, workStartMax));
+  // The team is the checked Agents still shown that can be deployed, in the order they were checked.
+  const team = picked.filter((id) => agents.some((agent) => agent.id === id && deployable(agent)));
   const preview = team.length === 0 ? null : player.queries.previewDeployment(site.id, team);
   const rating = preview !== null && preview.ok ? preview.value.teamCombatRating : 0;
   const share = combatShare(rating, site.enemiesCombatRating);
+  const taken = state.agency.deployedAgents + team.length;
+  const over = taken > state.agency.transportCap;
   const reason =
     locked ??
-    (preview === null
-      ? 'No Agent of the team can be deployed.'
-      : !preview.ok
-        ? preview.error.message
-        : preview.value.accepted
+    (team.length === 0
+      ? 'Check the Agents to deploy first.'
+      : over
+        ? 'The checked Agents would exceed the Transport cap.'
+        : preview === null
           ? null
-          : (preview.value.message ?? 'The deployment would be refused.'));
-  const title = missionSiteTitleText(
-    missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName),
+          : !preview.ok
+            ? preview.error.message
+            : preview.value.accepted
+              ? null
+              : (preview.value.message ?? 'The deployment would be refused.'));
+  const title = missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName);
+  const hideCheck = (key: keyof HideChecks, label: string) => (
+    <label className="inline hide-check">
+      <input
+        type="checkbox"
+        data-testid={`deploy-hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}
+        checked={checks[key]}
+        onChange={() => {
+          playSound(SOUND.select);
+          setChecks({ ...checks, [key]: !checks[key] });
+        }}
+      />
+      {label}
+    </label>
   );
   return (
     <WholeScreen active>
       <DetailView
         id="missions"
         title="Deploy"
-        aside={title}
+        // MVIEW, Deploy table: the Mission site title on two lines, so that the title row keeps room for its controls.
+        aside={
+          <span className="deploy-title" data-testid="deploy-title">
+            <span>{title.name}</span>
+            <span className="secondary">{title.details}</span>
+          </span>
+        }
+        asideText={missionSiteTitleText(title)}
         lead={
           <>
-            <span className="deploy-combat-rating control-backdrop">
-              <CombatRating value={rating} testId="team-combat-rating" />
-              {share === null ? null : (
-                <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
-                  · {groupDigits(share.percent)}%
-                </span>
-              )}
-            </span>
+            <div className="control-backdrop hide-checks stacked-checks">
+              {hideCheck('hideExhausted', 'Hide exhausted')}
+              {hideCheck('hideRecovering', 'Hide recovering')}
+            </div>
+            <div className="control-backdrop deploy-team-figures">
+              <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
+                Transport {groupDigits(taken)} / {groupDigits(state.agency.transportCap)}
+              </span>
+              {/* TUTOR, Tutorial anchors: missions_view.deploy_combat_rating stands beside the Combat rating of the
+                  checked Agents together with its share. */}
+              <span className="deploy-combat-rating">
+                <CombatRating value={rating} testId="team-combat-rating" />
+                {share === null ? null : (
+                  <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
+                    · {groupDigits(share.percent)}%
+                  </span>
+                )}
+                <TutorialBubble anchor="missions_view.deploy_combat_rating" />
+              </span>
+            </div>
             <BuyMissingAmmo state={state} locked={locked} />
           </>
         }
@@ -381,6 +415,15 @@ function TeamEquip(props: {
             levels={exhaustionLevels(snapshot.gameData)}
             locked={locked}
             team={team}
+            pick={{
+              selected: team,
+              blockedBy: (agent) =>
+                deployable(agent)
+                  ? null
+                  : 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.',
+              onChange: setPicked,
+            }}
+            initialTiers={[{ key: 'combatRating', desc: true }]}
             onOpenDetails={(id) => {
               props.onShow({ kind: 'agent', agent: id });
             }}
@@ -629,207 +672,117 @@ function EnemyLines(props: { site: MissionSiteView; archetypeOrder: readonly str
   );
 }
 
+/**
+ * MISSION, Deploying Agents: a Deployable Agent can take orders, is At assignment on Standby or Training, and would not
+ * be Incapacitated in a Combat.
+ */
+function deployable(agent: AgentView): boolean {
+  return (
+    agent.canTakeOrders &&
+    agent.agentStatus === 'AtAssignment' &&
+    (agent.assignment?.kind === 'Standby' || agent.assignment?.kind === 'Training') &&
+    agent.ableToFight
+  );
+}
+
+/**
+ * MVIEW, Deployment: the best team that the free places of the Transport cap hold, chosen among `agents`: those of the
+ * highest Combat rating, and of equal Combat rating by Instance ID.
+ */
+function bestTeam(agents: readonly AgentView[], places: number): AgentView[] {
+  return [...agents]
+    .sort((a, b) => (b.combatRating ?? 0) - (a.combatRating ?? 0) || compareValues(a.id, b.id))
+    .slice(0, Math.max(0, places));
+}
+
 function Deployment(props: {
   site: MissionSiteView;
   snapshot: Snapshot;
   state: CurrentLiveWorldStateView;
   locked: string | null;
-  checked: readonly string[];
-  onCheck: (ids: readonly string[]) => void;
-  /** CSCR, View trail, Follow: opens an Agent's details, or the Agents View. */
+  /** CSCR, View trail, Follow: opens the Agents View. */
   onShow: (target: ReportTarget) => void;
-  onDeploy: (team: readonly string[]) => void;
+  onDeploy: () => void;
 }) {
   const { player } = theEngine();
-  const { site, snapshot, state, checked, onCheck } = props;
-  // GUI, Ranks: the Rank GDRs, whose insignia stand beside the Instance IDs.
-  const ranks = snapshot.gameData?.ranks ?? [];
-  // MVIEW, Deployment: the Agents that can take orders, are At assignment on Standby or Training, and do not meet the
-  // incapacitation condition.
-  const candidates = state.agents.filter(
-    (agent) =>
-      agent.canTakeOrders &&
-      agent.agentStatus === 'AtAssignment' &&
-      (agent.assignment?.kind === 'Standby' || agent.assignment?.kind === 'Training') &&
-      // MISSION, Deploying Agents, precondition 9: an Agent that would be Incapacitated cannot be deployed.
-      agent.ableToFight,
-  );
-  // MVIEW, Deployment: sorting reorders the rows only; `checked` keeps the order in which the Agents were checked.
-  const team = checked.filter((id) => candidates.some((agent) => agent.id === id));
-  // VIS, Tables: up to four sort tiers over the default order, by Instance ID.
-  const [tiers, setTiers] = useState<SortTier<DeployKey>[]>([]);
-  const rows = deployRows(candidates, tiers);
-  const candidateIds = rows.map((agent) => agent.id);
-  // VIS, Tables: Select all checks every row, follows the shown rows while on, and is cleared by any row change.
-  const [selectAll, setSelectAll] = useState(false);
-  const candidateKey = [...candidateIds].sort().join(',');
-  useEffect(() => {
-    if (selectAll && (team.length !== candidateIds.length || candidateIds.some((id) => !team.includes(id)))) {
-      onCheck([...team, ...candidateIds.filter((id) => !team.includes(id))]);
-    }
-    // The candidate set is named by its key.
-  }, [candidateKey, selectAll]);
-  const selection = useRowSelection({
-    order: candidateIds,
-    selected: team,
-    selectable: () => true,
-    onChange: (ids) => {
-      setSelectAll(false);
-      onCheck(ids);
+  const { site, snapshot, state } = props;
+  const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
+  const candidates = state.agents.filter(deployable);
+  const free = state.agency.transportCap - state.agency.deployedAgents;
+  // MVIEW, Deployment: the three best teams, Fully rested, within the exhaustion that work may start at, and any.
+  const lines = [
+    { key: 'rested', label: 'Fully rested', from: candidates.filter((agent) => agent.exhaustion === 0) },
+    {
+      key: 'work',
+      label: `Exhaustion ≤ ${groupDigits(workStartMax)}`,
+      from: candidates.filter((agent) => agent.exhaustion <= workStartMax),
     },
+    { key: 'any', label: 'Any exhaustion', from: candidates },
+  ].map((line) => {
+    const team = bestTeam(line.from, free);
+    return {
+      ...line,
+      team,
+      rating: teamCombatRating(
+        player,
+        team.map((agent) => agent.id),
+      ),
+    };
   });
-  const header = (key: DeployKey, label: string, title?: string) => {
-    const numeric = DEPLOY_NUMERIC.has(key);
-    return (
-      <th
-        className={numeric ? 'sortable num' : 'sortable'}
-        title={title}
-        aria-sort={ariaSort(tiers, key)}
-        data-testid={`deploy-sort-${key}`}
-        onClick={() => {
-          setTiers(pressHeader(tiers, key, numeric));
-        }}
-      >
-        {label}
-        <SortMark tiers={tiers} column={key} />
-      </th>
-    );
-  };
-  const taken = state.agency.deployedAgents + team.length;
-  const over = taken > state.agency.transportCap;
-  const preview = team.length === 0 ? null : player.queries.previewDeployment(site.id, team);
-  const refused = preview !== null && preview.ok && !preview.value.accepted ? preview.value.message : null;
-  const share = combatShare(
-    preview !== null && preview.ok ? preview.value.teamCombatRating : 0,
-    site.enemiesCombatRating,
-  );
   return (
     <div className="pane" data-testid="deployment">
       <div className="sit-group-head">
         <span className="label">Deploy</span>
       </div>
-      {/* MVIEW, Deployment: the Transport cap places taken and, after it on the same line, the Combat rating of the
-          checked Agents taken as one side, 0 while none is checked. */}
+      {/* MVIEW, Deployment: the Transport cap places the Deployed Agents take. */}
       <div className="deploy-figures">
-        <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
-          Transport {groupDigits(taken)} / {groupDigits(state.agency.transportCap)}
-        </span>
-        {/* TUTOR, Tutorial anchors: missions_view.deploy_combat_rating stands beside the Combat rating of the checked
-            Agents together with its share. */}
-        <span className="deploy-combat-rating">
-          <CombatRating
-            value={preview !== null && preview.ok ? preview.value.teamCombatRating : 0}
-            testId="team-combat-rating"
-          />
-          {/* MVIEW, Deployment: the share it is of the Enemies' Combat rating, coloured by its band. */}
-          {share === null ? null : (
-            <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
-              · {groupDigits(share.percent)}%
-            </span>
-          )}
-          <TutorialBubble anchor="missions_view.deploy_combat_rating" />
+        <span className="figure secondary" data-testid="transport">
+          Transport {groupDigits(state.agency.deployedAgents)} / {groupDigits(state.agency.transportCap)}
         </span>
       </div>
-      {candidates.length === 0 ? (
-        <p className="muted small">No Agent on Standby or in Training can be deployed now.</p>
-      ) : (
-        <>
-          {/* MVIEW, Deployment: the note above the table says which Agents it lists. */}
-          <p className="muted small table-note" data-testid="deploy-note">
-            Showing deployable agents
-          </p>
-          <Grid
-            widths={['36px', AGENT_WITH_RANK_COLUMN_WIDTH, CR_COLUMN_WIDTH, '76px']}
-            className="compact pick-grid"
-            testId="deploy-grid"
-          >
-            <thead>
-              <tr>
-                <th className="check">
-                  <input
-                    type="checkbox"
-                    aria-label="Select all"
-                    title={withShortcut('Select all', 'A')}
-                    data-testid="deploy-select-all"
-                    checked={selectAll}
-                    onChange={() => {
-                      // SOUNDS, Select click: checking or unchecking Select all.
-                      playSound(SOUND.select);
-                      if (selectAll) {
-                        setSelectAll(false);
-                        onCheck([]);
-                      } else {
-                        setSelectAll(true);
-                        onCheck([...team, ...candidateIds.filter((id) => !team.includes(id))]);
-                      }
-                    }}
-                  />
-                </th>
-                {header('id', 'Agent')}
-                {/* MVIEW, Deployment: no Assignment and no skill, the Rank insignia standing beside the Instance ID. */}
-                {header('combatRating', 'CR', 'Combat rating')}
-                {header('exhaustion', 'Exh.', 'Exhaustion')}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((agent) => {
-                const on = team.includes(agent.id);
-                return (
-                  <tr key={agent.id} className={on ? 'row-selected' : ''} {...selection.row(agent.id)}>
-                    <td className="check">
-                      <input
-                        type="checkbox"
-                        aria-label={`Deploy ${agent.name}`}
-                        data-testid={`deploy-pick-${agent.id}`}
-                        {...selection.checkbox(agent.id)}
-                      />
-                    </td>
-                    <td className="figure">
-                      {/* MVIEW, Deployment: an Agent's name opens its details as a Follow, without checking or
-                        unchecking its row, since the row ignores clicks on a button. */}
-                      <button
-                        type="button"
-                        className="history-link figure"
-                        data-testid={`deploy-agent-${agent.id}`}
-                        data-sound="main"
-                        onClick={() => {
-                          props.onShow({ kind: 'agent', agent: agent.id });
-                        }}
-                      >
-                        {agent.name}
-                      </button>
-                      <DeployRankInsignia baseSkillHundredths={agent.skillHundredths} ranks={ranks} />
-                    </td>
-                    <td className="num">{groupDigits(agent.combatRating ?? 0)}</td>
-                    <td className="num">
-                      {/* MVIEW, Deployment: every Agent's exhaustion, coloured under VIS, Agent condition. */}
-                      <Exhaustion value={agent.exhaustion} levels={exhaustionLevels(snapshot.gameData)} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Grid>
-        </>
-      )}
+      <div className="best-teams">
+        {lines.map((line) => {
+          const share = combatShare(line.rating, site.enemiesCombatRating);
+          return (
+            <div key={line.key} className="best-team" data-testid={`best-team-${line.key}`}>
+              <span className="best-team-head">
+                <span className="best-team-label">{line.label}</span>
+                <span className="figure secondary" data-testid={`best-team-${line.key}-count`}>
+                  {groupDigits(line.team.length)} / {groupDigits(line.from.length)} Agents
+                </span>
+              </span>
+              {line.team.length === 0 ? (
+                <span className="muted">no Agents</span>
+              ) : (
+                <span className="deploy-combat-rating">
+                  <CombatRating value={line.rating} testId={`best-team-${line.key}-rating`} />
+                  {share === null ? null : (
+                    <span className={`figure combat-share ${share.tone}`}>
+                      · {groupDigits(share.percent)}%
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
       <div className="pane-actions">
-        {/* MVIEW, Deployment: the Deploy button stands at the left of its line. */}
+        {/* MVIEW, Deployment: the Deploy button opens the Deploy table, at the left of its line. */}
         <Button
           kind="primary"
           testId={`deploy-${site.id}`}
           disabledReason={
             props.locked ??
-            (team.length === 0
-              ? 'Check the Agents to deploy first.'
-              : over
-                ? 'The checked Agents would exceed the Transport cap.'
-                : refused)
+            (candidates.length === 0
+              ? 'No Agent on Standby or in Training can be deployed now.'
+              : free <= 0
+                ? 'The Deployed Agents take every place of the Transport cap.'
+                : null)
           }
-          onClick={() => {
-            props.onDeploy(team);
-          }}
+          onClick={props.onDeploy}
         >
-          Deploy {groupDigits(team.length)}
+          Deploy
         </Button>
         {/* MVIEW, Deployment: at the right, an Agents button opens the Agents View as a Follow. */}
         <Button
@@ -843,18 +796,5 @@ function Deployment(props: {
         </Button>
       </div>
     </div>
-  );
-}
-
-/** MVIEW, Deployment: the Rank insignia of an Agent's Rank after its Instance ID, with the Rank's `name` as tooltip. */
-function DeployRankInsignia(props: { baseSkillHundredths: number; ranks: readonly RankThreshold[] }) {
-  const rank = rankOf(props.baseSkillHundredths, props.ranks);
-  if (rank === null || rank.insignia === null) {
-    return null;
-  }
-  return (
-    <span className="deploy-rank" title={rank.name}>
-      <RankInsigniaIcon insignia={rank.insignia} />
-    </span>
   );
 }

@@ -158,6 +158,8 @@ async function afterAdvance(page: Page, turn: string): Promise<void> {
       await expect(id(page, 'summary-count')).toHaveText(`${shown} / ${total}`);
     }
     await id(page, 'turn-summary-continue').click();
+    // TSUM, Showing and dismissing: Continue after the last Summary event opens the Turn report.
+    await expect(id(page, 'view-report')).toBeVisible();
   }
   await expect(id(page, 'turn-summary')).toHaveCount(0);
 }
@@ -697,7 +699,7 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
 });
 
-test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an Item worn outside the team is available", async ({
+test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn outside the team is available to it', async ({
   page,
 }) => {
   // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents wearing Weapons of several kinds.
@@ -711,14 +713,18 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
     await id(page, 'special-event-continue').click();
   }
   await id(page, 'nav-missions').click();
+  // MVIEW, Deployment: the Deploy button opens the Deploy table, whose enabled checkboxes are the Deployable Agents.
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
   const deployable: string[] = [];
   for (const box of await page.locator('[data-testid^="deploy-pick-"]').all()) {
     if (await box.isEnabled()) {
       deployable.push(((await box.getAttribute('data-testid')) ?? '').slice('deploy-pick-'.length));
     }
   }
-  // The team member takes the Fallback Weapon, the last row of its picker, in place of a Weapon that another Agent
-  // wears too; Storage then sells every one of that Weapon, so that only Agents outside the team wear it.
+  await id(page, 'view-back').click();
+  // The team member takes the Fallback Weapon, the row of its picker without a Storage count, in place of a Weapon that
+  // another Agent wears too; Storage then sells every one of that Weapon, so that only Agents outside the team wear it.
+  // An Agent that already wears the Fallback Weapon has no such row.
   await openAgents(page);
   await id(page, 'open-equip').click();
   const whole = page.locator('.whole-screen');
@@ -728,10 +734,10 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
     await whole.getByTestId(`weapon-${candidate}`).click();
     const options = page.locator('.equipment-options > button');
     const worn = (await page.locator('.equipment-options > button.worn > span').first().innerText()).trim();
-    const fallback = (await options.last().locator('span').first().innerText()).trim();
+    const fallback = options.filter({ hasNotText: /in store|worn/ });
     const wearers = await whole.locator('[data-testid^="weapon-agent-"]').filter({ hasText: worn }).count();
-    if (worn !== fallback && wearers >= 2) {
-      await options.last().click();
+    if ((await fallback.count()) === 1 && wearers >= 2) {
+      await fallback.click();
       agent = candidate;
       name = worn;
       break;
@@ -746,13 +752,24 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
   await id(page, 'trade').click();
   await page.keyboard.press('Escape');
   await id(page, 'nav-missions').click();
-  await id(page, `deploy-pick-${agent}`).check();
+  // MVIEW, Deployment: no table of Agents, but the best team of each of three kinds that the free places hold.
+  await expect(id(page, 'deploy-grid')).toHaveCount(0);
+  for (const kind of ['rested', 'work', 'any']) {
+    await expect(id(page, `best-team-${kind}-count`)).toHaveText(/^\d+ \/ \d+ Agents$/);
+  }
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
-  // The team's Equip table holds the team alone, with its Combat rating and the Deploy button.
+  // The Deploy table lists every Agent In base; checking one picks it for the team.
   const team = id(page, 'team-equip');
-  await expect(team.locator('[data-testid^="weapon-agent-"]')).toHaveCount(1);
+  await expect(team.locator('[data-testid^="weapon-agent-"]').nth(1)).toBeVisible();
+  await expect(id(page, 'team-deploy')).toBeDisabled();
+  await id(page, `deploy-pick-${agent}`).check();
   await expect(id(page, 'team-combat-rating')).toBeVisible();
+  await expect(id(page, 'transport')).toHaveText(/^Transport \d+ \/ \d+$/);
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+  // MVIEW, Deploy table: Hide exhausted hides only Agents above the exhaustion that work may start at.
+  await id(page, 'deploy-hide-exhausted').check();
+  await expect(id(page, 'deploy-hide-exhausted')).toBeChecked();
+  await id(page, 'deploy-hide-exhausted').uncheck();
   // The Deploy button stands level with the Back control, whatever the height of the controls before it.
   const deployTop = (await id(page, 'team-deploy').boundingBox())?.y ?? -1;
   const backTop = (await id(page, 'view-back').boundingBox())?.y ?? -2;
@@ -770,6 +787,59 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
   }
   await expect(id(page, 'team-equip')).toHaveCount(0);
   await expect(id(page, `deploy-pick-${agent}`)).toHaveCount(0);
+});
+
+test('VIS, Tables: a table keeps its header row in view while its rows scroll, on its own or with its view', async ({
+  page,
+}) => {
+  // The showcase preset plays the Prologue, which leaves a History and Agents enough for long tables.
+  await page.setViewportSize({ width: 1408, height: 784 });
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill('sticky-headers');
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  while ((await id(page, 'special-event').count()) > 0) {
+    await id(page, 'special-event-continue').click();
+  }
+  const checked: string[] = [];
+  for (const viewId of ['history', 'agents', 'storage']) {
+    await id(page, `nav-${viewId}`).click();
+    await expect(id(page, `view-${viewId}`)).toBeVisible();
+    // Scrolls the area the first long table's rows scroll in until the table's top has passed out of view, and
+    // reports how far its header row then stands from the top of that area; null when no table is long enough.
+    const gap = await id(page, `view-${viewId}`).evaluate((root) => {
+      for (const table of root.querySelectorAll('table.grid')) {
+        let box: HTMLElement | null = table.parentElement;
+        while (
+          box !== null &&
+          !(
+            ['auto', 'scroll'].includes(getComputedStyle(box).overflowY) &&
+            box.scrollHeight > box.clientHeight
+          )
+        ) {
+          box = box.parentElement;
+        }
+        const header = table.querySelector('thead th');
+        if (box === null || header === null) {
+          continue;
+        }
+        box.scrollTop += table.getBoundingClientRect().top - box.getBoundingClientRect().top + 40;
+        if (table.getBoundingClientRect().top >= box.getBoundingClientRect().top) {
+          continue;
+        }
+        return Math.round(header.getBoundingClientRect().top - box.getBoundingClientRect().top);
+      }
+      return null;
+    });
+    if (gap !== null) {
+      expect(gap, `the header row of the ${viewId} table`).toBe(0);
+      checked.push(viewId);
+    }
+    await page.keyboard.press('Escape');
+  }
+  expect(checked.length, 'views with a table long enough to scroll').toBeGreaterThan(0);
 });
 
 test('VIS, Tooltips: a cell of the Agent table under the pointer stays the same element, so its tooltip stays', async ({

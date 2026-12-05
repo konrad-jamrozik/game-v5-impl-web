@@ -262,11 +262,6 @@ const RULES: Record<string, TableRules> = {
   },
   'current-team': { widest: { Skill: FOUR } },
   'agents-to-add': { widest: { Skill: FOUR, 'Exh.': '123' } },
-  // VIS, Tables: an Agent name of 30 characters followed by the widest Rank insignia, three stars of 33 px.
-  'deploy-grid': {
-    widest: { Agent: 'W'.repeat(30), CR: FOUR, 'Exh.': '123' },
-    widestInsignia: { Agent: 33 },
-  },
   'concluded-agents': { widest: { Skill: `${FOUR} → ${FOUR}`, Health: '123 → 123' } },
   'concluded-enemies': {
     widest: { Enemy: 'high-commander-12', Skill: `${FOUR} → ${FOUR}`, Health: '123 → 123' },
@@ -404,7 +399,6 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await sortByEach(page, 'team-sort-', 'the Leads View');
   await open(page, 'missions');
   await expectWhole(page, 'the Missions View');
-  await sortByEach(page, 'deploy-sort-', 'the Missions View');
   await id(page, 'missions-concluded').click();
   await expectWhole(page, 'the Missions View with a Concluded Mission site');
   await id(page, 'missions-concluded').click();
@@ -413,6 +407,8 @@ test('no table cuts the widest values short, and every table fits its view', asy
 
   // One Turn played with Agents of four-digit skills, for a Combat report of them.
   await open(page, 'missions');
+  // MVIEW, Deployment: the Deploy button opens the Deploy table, where the team is picked and deployed.
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
   const team: string[] = [];
   for (const box of await page.locator('[data-testid^="deploy-pick-"]').all()) {
     if (await box.isEnabled()) {
@@ -423,12 +419,9 @@ test('no table cuts the widest values short, and every table fits its view', asy
   for (const agent of team.slice(0, 4)) {
     await id(page, `deploy-pick-${agent}`).check();
   }
-  await expectWhole(page, 'the Missions View with a team picked');
+  await expectWhole(page, 'the Deploy table with a team picked');
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
-  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
-  await page.locator('[data-testid^="deploy-mission-site-"]').click();
-  await expectWhole(page, "the team's Equip table");
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await id(page, 'confirm-ok').click();

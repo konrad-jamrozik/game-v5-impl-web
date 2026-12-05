@@ -974,6 +974,13 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
             onOpenReport={() => {
               openFromSummary(NOTHING_RESTORED);
             }}
+            onFinish={() => {
+              // TSUM, Showing and dismissing: the Turn summary is done with, so the Turn report opens on an empty View
+              // trail.
+              setTrail([]);
+              openPlace('report', null, NOTHING_RESTORED);
+              dismissSummary();
+            }}
             onOpenReplay={(mission) => {
               // TSUM, Links: the Turn Report View opens with that Mission's Combat replay one step away.
               openFromSummary({ combat: mission, logOpen: false, replay: true });

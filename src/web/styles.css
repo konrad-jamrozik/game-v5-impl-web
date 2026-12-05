@@ -462,9 +462,17 @@ input::placeholder {
   table-layout: fixed;
 }
 
+/* VIS, Tables: a table keeps its header row in view, sticky at the top of the area its rows scroll in. A box that
+   scrolls sideways would hold that sticky header, though it never scrolls down, so only in a window narrower than the
+   Reference window, where a table may scroll sideways, does the box scroll. */
 .grid-scroll {
   max-width: 100%;
-  overflow-x: auto;
+}
+
+@media (max-width: 1407px) {
+  .grid-scroll {
+    overflow-x: auto;
+  }
 }
 
 .grid th,
@@ -786,6 +794,57 @@ input::placeholder {
 }
 
 /* AVIEW, Buy missing Ammo: each number on a line of its own, so that the title row stays narrow. */
+/* MVIEW, Deploy table: the Mission site title on two lines, centred on the title's line. */
+.detail-head h2 > .detail-aside:has(.deploy-title) {
+  align-self: center;
+  top: 0;
+}
+
+.deploy-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.deploy-title > .secondary {
+  font-size: 12px;
+}
+
+/* MVIEW, Deploy table: the Hide checkboxes one above the other, and the Transport places above the Combat rating. */
+.stacked-checks,
+.deploy-team-figures {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.deploy-team-figures {
+  font-size: 13px;
+}
+
+/* MVIEW, Deployment: the three best teams, each a label with its count over its Combat rating. */
+.best-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.best-team {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.best-team-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .buy-missing-ammo-summary {
   display: flex;
   flex-direction: column;
@@ -865,6 +924,14 @@ input::placeholder {
   overflow: auto;
   min-height: 0;
   flex: 1;
+}
+
+/* VIS, Tables: a table that scrolls on its own takes the height its Detail view leaves under the title row, so that it
+   is the box its rows scroll in, and its sticky header row stays at that box's top. */
+.detail-body:has(> .table-scroll) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
 }
 
 .table-scroll.short {
@@ -4677,6 +4744,11 @@ label:has(> input[type='checkbox']:disabled) {
 .assignment-options {
   min-width: 0;
   grid-template-columns: max-content minmax(0, 320px);
+}
+
+/* AVIEW, Assignment picker: the reason takes room enough to read in a few lines. */
+.assignment-options > button > span:last-child:not(:empty) {
+  min-width: 260px;
 }
 
 .assignment-options > button > span:last-child {

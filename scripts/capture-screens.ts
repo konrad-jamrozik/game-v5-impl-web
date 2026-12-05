@@ -275,7 +275,7 @@ async function activeSites(page: Page): Promise<string[]> {
   return ids.filter((item) => item !== '');
 }
 
-/** The Agents the deployment table of the selected Active Mission site offers, by Instance ID. */
+/** The Agents the open Deploy table lets the Player check, in its order. */
 async function deployable(page: Page): Promise<string[]> {
   const boxes = page.locator('[data-testid^="deploy-pick-"]');
   const result: string[] = [];
@@ -316,6 +316,8 @@ async function deployAndAdvance(page: Page): Promise<void> {
     throw new Error('No Active Mission site is left to deploy to');
   }
   await id(page, `site-${site}`).click();
+  // MVIEW, Deployment: the Deploy button opens the Deploy table, where the team is picked and deployed.
+  await id(page, `deploy-${site}`).click();
   const picks = (await deployable(page)).slice(0, TEAM);
   if (picks.length === 0) {
     throw new Error(`No Agent can be deployed to ${site}`);
@@ -325,8 +327,6 @@ async function deployAndAdvance(page: Page): Promise<void> {
   }
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
   // renders the confirmation within the click, so it is shown, or not, once the click returns.
-  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
-  await id(page, `deploy-${site}`).click();
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await id(page, 'confirm-ok').click();
@@ -366,10 +366,6 @@ async function capture(page: Page): Promise<void> {
   await shootElement(page, 'agent-details', view(page, 'agents'));
 
   await open(page, 'missions');
-  const picks = await deployable(page);
-  for (const agent of picks.slice(0, TEAM)) {
-    await id(page, `deploy-pick-${agent}`).check();
-  }
   await shootElement(page, 'missions-view', view(page, 'missions'));
   await id(page, 'missions-concluded').click();
   await shootElement(page, 'missions-view-concluded', view(page, 'missions'));

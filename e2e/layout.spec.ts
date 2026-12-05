@@ -95,7 +95,7 @@ async function open(page: Page, viewId: string): Promise<void> {
   await expect(view(page, viewId)).toBeVisible();
 }
 
-/** The Agents the deployment table of the selected Active Mission site offers, by Instance ID. */
+/** The Agents the open Deploy table lets the Player check, in its order. */
 async function deployable(page: Page): Promise<string[]> {
   const result: string[] = [];
   for (const box of await page.locator('[data-testid^="deploy-pick-"]').all()) {
@@ -156,10 +156,6 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expect(id(page, 'view-agents')).toBeVisible();
 
   await open(page, 'missions');
-  const picks = (await deployable(page)).slice(0, 3);
-  for (const agent of picks) {
-    await id(page, `deploy-pick-${agent}`).check();
-  }
   await expectFits(page, 'the Missions View');
   await id(page, 'missions-concluded').click();
   await expectFits(page, 'the Missions View with a Concluded Mission site');
@@ -189,17 +185,17 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
 
   // One Turn played by hand, for the Turn summary and the Combat of the Turn report.
   await open(page, 'missions');
+  // MVIEW, Deployment: the Deploy button opens the Deploy table, where the team is picked and deployed.
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await expect(id(page, 'team-equip')).toBeVisible();
   const team = (await deployable(page)).slice(0, 3);
   expect(team.length, 'Agents that can be deployed to the Active Mission site').toBeGreaterThan(0);
   for (const agent of team) {
     await id(page, `deploy-pick-${agent}`).check();
   }
+  await expectFits(page, 'the Deploy table');
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
-  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
-  await page.locator('[data-testid^="deploy-mission-site-"]').click();
-  await expect(id(page, 'team-equip')).toBeVisible();
-  await expectFits(page, "the team's Equip table");
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await expectFits(page, 'the confirmation of deploying tired Agents');
