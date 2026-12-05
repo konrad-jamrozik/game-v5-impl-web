@@ -37,15 +37,19 @@ export function missingAmmo(equipment: EquipmentView): MissingAmmo {
 }
 
 /**
- * AVIEW, Buy missing Ammo: the text to the right of the button, naming the rounds of Missing Ammo, the cost, and the
- * money left after the purchase; null while there is no Missing Ammo.
+ * AVIEW, Buy missing Ammo: the lines of the text to the right of the button, one above the other, naming the rounds of
+ * Missing Ammo, the cost, and the money left after the purchase; null while there is no Missing Ammo.
  */
-export function missingAmmoSummary(missing: MissingAmmo, money: number): string | null {
+export function missingAmmoSummary(missing: MissingAmmo, money: number): readonly string[] | null {
   if (missing.entries.length === 0) {
     return null;
   }
   const rounds = missing.entries.reduce((sum, entry) => sum + entry.count, 0);
-  return `Count: ${groupDigits(rounds)} · Price: ${groupDigits(missing.cost)} · Money left: ${groupDigits(money - missing.cost)}`;
+  return [
+    `Count: ${groupDigits(rounds)}`,
+    `Price: ${groupDigits(missing.cost)}`,
+    `Money left: ${groupDigits(money - missing.cost)}`,
+  ];
 }
 
 /**

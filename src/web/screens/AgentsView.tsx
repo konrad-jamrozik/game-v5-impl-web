@@ -232,7 +232,7 @@ export function AgentsView(props: {
   // AVIEW, Equip table, and Memorial: each shown one step away, as a Follow.
   const [equipOpen, setEquipOpen] = usePlaceState('equip', false);
   const [memorialOpen, setMemorialOpen] = usePlaceState('memorial', false);
-  // AVIEW, Row filters: Hide too exhausted to start work reads `exhaustion_work_start_max` of AgentParameters.
+  // AVIEW, Row filters: Hide exhausted reads `exhaustion_work_start_max` of AgentParameters.
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
   // AVIEW, Assignment filters: none is on whenever the Agents View opens.
   const [assignmentFilter, setAssignmentFilter] = usePlaceState<OrderAssignment | null>(
@@ -557,7 +557,7 @@ export function AgentsView(props: {
   );
   const hideChecksGroup = (
     <div className="control-row control-backdrop agents-filters hide-checks">
-      {hideCheck('hideExhausted', 'Hide too exhausted to start work')}
+      {hideCheck('hideExhausted', 'Hide exhausted')}
       {hideCheck('hideRecovering', 'Hide recovering')}
     </div>
   );

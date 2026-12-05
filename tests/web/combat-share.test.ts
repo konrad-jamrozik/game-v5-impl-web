@@ -18,7 +18,7 @@ describe('AVIEW, Row filters: the Hide checkboxes', () => {
     expect(hiddenByChecks(tired, checks, 30)).toBe(false);
   });
 
-  it('Hide too exhausted to start work hides only an exhaustion above exhaustion_work_start_max', () => {
+  it('Hide exhausted hides only an exhaustion above exhaustion_work_start_max', () => {
     const checks = { hideRecovering: false, hideExhausted: true };
     expect(hiddenByChecks(resting, checks, 30)).toBe(false);
     expect(hiddenByChecks(tired, checks, 30)).toBe(true);

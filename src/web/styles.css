@@ -785,7 +785,12 @@ input::placeholder {
   margin-left: 6px;
 }
 
+/* AVIEW, Buy missing Ammo: each number on a line of its own, so that the title row stays narrow. */
 .buy-missing-ammo-summary {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  line-height: 14px;
   white-space: nowrap;
 }
 

@@ -41,7 +41,9 @@ export function BuyMissingAmmo(props: { state: CurrentLiveWorldStateView; locked
       </Button>
       {summary === null ? null : (
         <span className="buy-missing-ammo-summary" data-testid="buy-missing-ammo-summary">
-          {summary}
+          {summary.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
         </span>
       )}
     </div>

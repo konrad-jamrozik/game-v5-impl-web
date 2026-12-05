@@ -52,7 +52,11 @@ describe('AVIEW: Buy missing Ammo', () => {
   });
 
   it('names the rounds, the cost, and the money left beside the button', () => {
-    expect(missingAmmoSummary(missingAmmo(view), 4000)).toBe('Count: 45 · Price: 95 · Money left: 3,905');
+    expect(missingAmmoSummary(missingAmmo(view), 4000)).toEqual([
+      'Count: 45',
+      'Price: 95',
+      'Money left: 3,905',
+    ]);
     expect(missingAmmoSummary(missingAmmo(equipment([])), 4000)).toBeNull();
   });
 

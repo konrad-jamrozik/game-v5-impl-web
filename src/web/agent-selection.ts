@@ -75,7 +75,7 @@ export interface HideChecks {
 
 /**
  * AVIEW, Row filters: whether the checkboxes hide an Agent: Hide recovering every Agent whose Assignment is Recovery,
- * Recovering or In transit, and Hide too exhausted to start work every Agent whose exhaustion is above
+ * Recovering or In transit, and Hide exhausted every Agent whose exhaustion is above
  * `exhaustion_work_start_max` of AgentParameters.
  */
 export function hiddenByChecks(
