@@ -630,7 +630,7 @@ export interface TacticalCombatParametersGdr {
 
 /**
  * TAI, TacticalAiParameters: every number the Tactical AI decides with. Every value but `holdRadius`,
- * `boundingDistance`, and `focusBonus` is in hundredths: a time in Time Units, a whole number of Ticks, or a weight
+ * `advanceDistance`, and `focusBonus` is in hundredths: a time in Time Units, a whole number of Ticks, or a weight
  * or factor.
  */
 export interface TacticalAiParametersGdr {
@@ -647,18 +647,18 @@ export interface TacticalAiParametersGdr {
   /** A whole number of Tiles. */
   readonly holdRadius: number;
   /** The distance from an opponent at or within which a side starts to bound: a whole number of Tiles. */
-  readonly boundingDistance: number;
-  /** The greatest way to a Candidate Tile of a Combatant that has its Bound to make, from where the Bound started. */
-  readonly boundTime: number;
-  /** The least time from the start of one Bound of a side to the start of its next. */
-  readonly boundPause: number;
+  readonly advanceDistance: number;
+  /** The greatest way to a Candidate Tile of a Combatant that has yet to go, from where it stood when its Fire team started to go. */
+  readonly advanceTime: number;
+  /** The least time from when one Fire team of a side starts to go to when the next does. */
+  readonly advancePause: number;
   /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
   readonly commitmentMargin: number;
   /** At or below this share of its effective max health a Combatant whose Stance is left to the AI has Fall back. */
   readonly fallBackHealthFraction: number;
   readonly caution: number;
   readonly woundedCaution: number;
-  readonly pushForwardCaution: number;
+  readonly advanceCaution: number;
   readonly holdPositionCaution: number;
   readonly fallBackCaution: number;
   readonly travelWeight: number;

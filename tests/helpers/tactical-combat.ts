@@ -64,14 +64,14 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   rethinkTime: 2000,
   reachTime: 6000,
   holdRadius: 3,
-  boundingDistance: 25,
-  boundTime: 3200,
-  boundPause: 1000,
+  advanceDistance: 25,
+  advanceTime: 3200,
+  advancePause: 1000,
   commitmentMargin: 20,
   fallBackHealthFraction: 35,
   caution: 100,
   woundedCaution: 150,
-  pushForwardCaution: 70,
+  advanceCaution: 70,
   holdPositionCaution: 100,
   fallBackCaution: 250,
   travelWeight: 1,
@@ -214,7 +214,7 @@ export function startedWith(
     combatants: state.combatants.map((item) => {
       const tile = startingAreaTiles(map, item.side)[places[item.side]]!;
       places[item.side] += 1;
-      return { ...item, tile, stanceTile: tile };
+      return { ...item, tile, taskTile: tile };
     }),
   };
 }
@@ -307,7 +307,7 @@ export const standing = (
   id: string,
   tile: TilePosition,
   values: Partial<TacticalCombatant> = {},
-): TacticalCombatState => withValues(state, id, { tile, stanceTile: tile, ...values });
+): TacticalCombatState => withValues(state, id, { tile, taskTile: tile, ...values });
 
 /** Where a scene has a Combatant stand, with what else the scene says of it, e.g. a raised weapon. */
 export interface Placed {
@@ -334,7 +334,7 @@ export function scene(
     ...state,
     combatants: state.combatants.map((item, place) => {
       const placed = all[place]!;
-      return { ...item, tile: placed.tile, stanceTile: placed.tile, ...placed.values };
+      return { ...item, tile: placed.tile, taskTile: placed.tile, ...placed.values };
     }),
   };
 }

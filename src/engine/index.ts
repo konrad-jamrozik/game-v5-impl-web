@@ -121,10 +121,12 @@ export {
 export {
   STANCES,
   STANCE_NAMES,
+  TASK_NAMES,
   TACTICAL_ACTION_NAMES,
   timeUnitsText,
   type FireTeam,
   type Stance,
+  type Task,
   type TacticalAction,
   type TacticalActionKind,
   type TacticalAiRules,
@@ -152,7 +154,7 @@ export {
   type WatchedTile,
   type WatchedTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
-export type { BoundState, TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
+export type { GoState, TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 export {
   LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
@@ -326,7 +328,7 @@ export interface Engine {
        */
       advanceTacticalCombat(state: TacticalCombatState, ticks: number): Result<TacticalCombatState>;
       /**
-       * TAI, Tile score: the Caution of a Combatant Able to fight, whether it has its Bound to make, keeps its Tile,
+       * TAI, Tile score: the Caution of a Combatant Able to fight, whether it has yet to go, keeps its Tile,
        * or neither, each of its Candidate Tiles with its Tile score and each term of it, in hundredths, and the Tile
        * that a decision made on the state would have it keep or take, worked out by what the Tactical AI decides with.
        */

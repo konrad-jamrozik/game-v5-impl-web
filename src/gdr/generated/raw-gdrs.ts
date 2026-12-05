@@ -31722,9 +31722,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "rethink_time": 20,
         "reach_time": 60,
         "hold_radius": 3,
-        "bounding_distance": 25,
-        "bound_time": 32,
-        "bound_pause": 10,
+        "advance_distance": 25,
+        "advance_time": 32,
+        "advance_pause": 10,
         "commitment_margin": {
           "$decimal": "0.2"
         },
@@ -31735,7 +31735,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "wounded_caution": {
           "$decimal": "1.5"
         },
-        "push_forward_caution": {
+        "advance_caution": {
           "$decimal": "0.7"
         },
         "hold_position_caution": 1,

@@ -1244,11 +1244,11 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(
     page.locator('[data-testid^="combat-tactician-agents-"]', { hasText: 'Pathfinder' }),
   ).toHaveCount(1);
-  // Tile scores, Bound: a line says why the selected Combatant weighs the Tiles it does, with their number.
+  // Tile scores, Advancing: a line says why the selected Combatant weighs the Tiles it does, with their number.
   const scoresShown = await id(page, 'combat-tile-scores').isChecked();
   await id(page, 'combat-tile-scores').check();
-  await expect(id(page, 'combat-score-bound')).toHaveText(
-    /^(Keeps its Tile|(Bound to make: )?\d+ Candidate Tiles?)$/,
+  await expect(id(page, 'combat-score-advancing')).toHaveText(
+    /^(Keeps its Tile|(Advancing: )?\d+ Candidate Tiles?)$/,
   );
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Run controls: Play lets the Tactical combat run, and reads Pause meanwhile; Pause stops it.

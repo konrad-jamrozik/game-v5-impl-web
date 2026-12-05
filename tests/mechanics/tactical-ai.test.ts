@@ -33,7 +33,11 @@ import {
   type TacticalPath,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
-import type { Stance, TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+import type {
+  Stance,
+  TacticalCombatState,
+  Task,
+} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { q, ratio } from '../../src/kernel/index.ts';
 import { gdrs } from '../helpers/game.ts';
@@ -89,8 +93,8 @@ const FIRST_FIRE = TEST_RIFLE.raise + STANDARD.aim + TICK;
 
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
-/** Fixture values with which no side bounds, so that each Combatant decides by its Tile scores alone. */
-const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingDistance: 0 } };
+/** Fixture values with which no side goes by Fire teams, so that each Combatant decides by its Tile scores alone. */
+const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, advanceDistance: 0 } };
 
 const squaresOf = (a: number, d: number): { attacker: number; both: number } => ({
   attacker: a * a,
@@ -117,8 +121,10 @@ describe('TAI: Stance', () => {
   const state = begunByHand(started(field(), 2, 2));
   const stances = (of: TacticalCombatState, ids: readonly string[]): Stance[] =>
     ids.map((id) => combatant(of, id).stance);
+  const tasks = (of: TacticalCombatState, ids: readonly string[]): Task[] =>
+    ids.map((id) => combatant(of, id).task);
 
-  it('is Push forward, and Fall back at a current health of at most fall_back_health_fraction of the max', () => {
+  it('is Advance when left to the Tactical AI, and the Task is Falling back at a current health of at most fall_back_health_fraction of the max', () => {
     const max = 20;
     const most = (AI.fallBackHealthFraction * max) / 100;
     expect(Number.isInteger(most)).toBe(true);
@@ -132,17 +138,27 @@ describe('TAI: Stance', () => {
         combatants(1),
       ),
     );
-    expect(stances(fight, [A1, A2, E1])).toEqual(['fallBack', 'pushForward', 'pushForward']);
+    expect(stances(fight, [A1, A2, E1])).toEqual(['advance', 'advance', 'advance']);
+    // The two sides begin near each other, so each goes by Fire teams, and the second Agent, of the second Fire team,
+    // is Covering.
+    expect(tasks(fight, [A1, A2, E1])).toEqual(['fallingBack', 'covering', 'advancing']);
+    // A Stance that was set keeps a wounded Combatant in the fight.
+    expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'advance' }), [A1])).toEqual([
+      'advancing',
+    ]);
+    expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'holdPosition' }), [A1])).toEqual(
+      ['holding'],
+    );
   });
 
   it('Set Stance: gives one Combatant or each Combatant of a side a Stance, or leaves it to the Tactical AI', () => {
     const one = withStance(state, 'holdPosition');
-    expect(stances(one, [A1, A2])).toEqual(['holdPosition', 'pushForward']);
+    expect(stances(one, [A1, A2])).toEqual(['holdPosition', 'advance']);
     const side = applied(one, { kind: 'setStance', side: 'enemies', stance: 'fallBack' });
     expect(stances(side, [E1, E2])).toEqual(['fallBack', 'fallBack']);
     expect(stances(applied(side, { kind: 'setStance', side: 'enemies', stance: null }), [E1, E2])).toEqual([
-      'pushForward',
-      'pushForward',
+      'advance',
+      'advance',
     ]);
     expect(rejected(state, { kind: 'setStance', combatant: A1, stance: 'charge' })).toBe('malformed_input');
     expect(rejected(state, { kind: 'setStance', combatant: 'agents-9', stance: 'fallBack' })).toBe(
@@ -156,7 +172,7 @@ describe('TAI: Stance', () => {
     const held = withStance(decided, 'holdPosition');
     expect(combatant(held, A1)).toMatchObject({
       stance: 'holdPosition',
-      stanceTile: combatant(decided, A1).tile,
+      taskTile: combatant(decided, A1).tile,
       ai: { decideAt: TICK + AI.reactionDelay },
     });
   });
@@ -164,31 +180,30 @@ describe('TAI: Stance', () => {
   it('an Agent has Fall back while the Agents retreat, whatever a Set Stance input gave it', () => {
     const held = applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' });
     const retreating = applied(held, { kind: 'startRetreat' });
-    expect(stances(retreating, [A1, A2, E1, E2])).toEqual([
-      'fallBack',
-      'fallBack',
-      'pushForward',
-      'pushForward',
+    expect(stances(retreating, [A1, A2, E1, E2])).toEqual(['fallBack', 'fallBack', 'advance', 'advance']);
+    expect(tasks(retreating, [A1, A2])).toEqual(['fallingBack', 'fallingBack']);
+    // A change of Task to or from Falling back that no Set Stance input made is entered in the Tactical log.
+    expect(retreating.log.filter((entry) => entry.kind === 'task')).toEqual([
+      { time: 0, kind: 'task', combatant: A1, task: 'fallingBack' },
+      { time: 0, kind: 'task', combatant: A2, task: 'fallingBack' },
     ]);
-    // A change of Stance that no Set Stance input made is entered in the Tactical log.
-    expect(retreating.log.filter((entry) => entry.kind === 'stance')).toEqual([
-      { time: 0, kind: 'stance', combatant: A1, stance: 'fallBack' },
-      { time: 0, kind: 'stance', combatant: A2, stance: 'fallBack' },
-    ]);
-    expect(stances(applied(retreating, { kind: 'cancelRetreat' }), [A1, A2])).toEqual([
-      'holdPosition',
-      'holdPosition',
-    ]);
+    const fightingOn = applied(retreating, { kind: 'cancelRetreat' });
+    expect(stances(fightingOn, [A1, A2])).toEqual(['holdPosition', 'holdPosition']);
+    expect(tasks(fightingOn, [A1, A2])).toEqual(['holding', 'holding']);
   });
 
-  it('a Combatant that a hit leaves at or below the fraction comes to have Fall back', () => {
+  it('a Combatant that a hit leaves at or below the fraction keeps its Stance and is Falling back', () => {
     // With a fraction of 0.99, any hit on a Combatant at its effective max health does.
     const content = { ...CONTENT, ai: { ...AI, fallBackHealthFraction: 99 } };
     const fight = begunByHand(startedWith(field(), combatants(1), combatants(1), SEED, content));
-    expect(combatant(fight, A1).stance).toBe('pushForward');
+    expect(combatant(fight, A1)).toMatchObject({ stance: 'advance', task: 'advancing' });
     const hit = after(ordered(fight, E1, shootAt(A1)), FIRST_FIRE, HITS);
-    expect(combatant(hit, A1)).toMatchObject({ stance: 'fallBack', condition: 'ableToFight' });
-    expect(hit.log.at(-1)).toEqual({ time: FIRST_FIRE, kind: 'stance', combatant: A1, stance: 'fallBack' });
+    expect(combatant(hit, A1)).toMatchObject({
+      stance: 'advance',
+      task: 'fallingBack',
+      condition: 'ableToFight',
+    });
+    expect(hit.log.at(-1)).toEqual({ time: FIRST_FIRE, kind: 'task', combatant: A1, task: 'fallingBack' });
   });
 });
 
@@ -205,16 +220,16 @@ describe('TAI: Caution', () => {
     begunByHand(startedWith(field(), combatants(1, { currentHealth: health }), combatants(1)));
 
   it('the worked example: 0.91', () => {
-    // A caution of 1, a wounded_caution of 1.5, the Stance factor 0.7 of Push forward, and a current health of 24
+    // A caution of 1, a wounded_caution of 1.5, the Task factor 0.7 of Advancing, and a current health of 24
     // of 30.
     expect(scoresOf(fight(24), A1).caution).toBe(91);
-    expect(expected(24, 30, AI.pushForwardCaution)).toBe(91);
+    expect(expected(24, 30, AI.advanceCaution)).toBe(91);
   });
 
   it('a damaged Combatant has a higher Caution, and each Stance has its factor', () => {
     for (const health of [30, 27, 24]) {
       for (const [stance, factor] of [
-        ['pushForward', AI.pushForwardCaution],
+        ['advance', AI.advanceCaution],
         ['holdPosition', AI.holdPositionCaution],
         ['fallBack', AI.fallBackCaution],
       ] as const) {
@@ -285,7 +300,7 @@ describe('TAI: Tile score', () => {
       for (const { id } of state.combatants) {
         const scores = scoresOf(state, id);
         // A Combatant that keeps its Tile weighs only the Tile it stands on.
-        expect(scores.tiles.length).toBeGreaterThan(scores.bound === 'keepsTile' ? 0 : 1);
+        expect(scores.tiles.length).toBeGreaterThan(scores.go === 'keepsTile' ? 0 : 1);
         for (const tile of scores.tiles) {
           const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {
@@ -372,14 +387,14 @@ describe('TAI: Tile score', () => {
     expect(isCandidate(going, at(5, 5))).toBe(false);
   });
 
-  it('Pull: Push forward draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {
+  it('Pull: Advance draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {
     // The Enemy stands at (10,0), and the range of the Standard shot of the Test carbine is 3 Tiles, so the nearest
-    // such Tile of the row is (7,0). No side bounds, so the Agent weighs every Tile it reaches.
+    // such Tile of the row is (7,0). No side goes by Fire teams, so the Agent weighs every Tile it reaches.
     const state = begun(
       startedWith(field(), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1), SEED, UNBOUND),
     );
     const scores = scoresOf(state, A1);
-    expect(scores.bound).toBeNull();
+    expect(scores.go).toBeNull();
     const wayLeft = (x: number): number =>
       Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {
@@ -750,7 +765,7 @@ describe('TAI: Retreat of the Agents side', () => {
     expect(retreating.retreating).toBe(true);
     expect(retreating.log.slice(-2)).toEqual([
       { time: TICK, kind: 'retreat' },
-      { time: TICK, kind: 'stance', combatant: A1, stance: 'fallBack' },
+      { time: TICK, kind: 'task', combatant: A1, task: 'fallingBack' },
     ]);
     // The Agent that is left goes back to the Starting area of its side, and the Combat outcome is Retreated.
     const ended = next(retreating, 100 * RULES.stepTime);

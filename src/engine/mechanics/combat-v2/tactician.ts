@@ -1,9 +1,9 @@
 /**
  * TAI, Tactician of a side: what makes the Combatants of one side fight together. The Tactician of a side gives no
- * Tactical order. It settles who goes with whom, by which way, and whose turn it is to go: it divides the side into two
- * Fire teams, draws its Pathfinder, and, once the side is near an opponent, has the Fire teams make Bounds in turn.
- * What it settles only changes which Candidate Tiles a Combatant has and where Push forward draws it, which
- * `tactical-ai.ts` reads.
+ * Tactical order. It settles who goes with whom, by which way, and which Fire team goes: it divides the side into two
+ * Fire teams, draws its Pathfinder, and, once the side is near an opponent, has the Fire teams go in turn, the
+ * Combatants of one Advancing while those of the other are Covering. What it settles only changes whether a Combatant
+ * is Advancing or Covering, which Candidate Tiles it has, and where it is drawn, which `tactical-ai.ts` reads.
  */
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
@@ -19,24 +19,42 @@ import type { FireTeam } from './tactical-state.ts';
  */
 const decidedByAi = (unit: Unit): boolean => unit.c.order === null || unit.c.order.by !== 'input';
 
+/** Whether a Combatant takes part when its side goes by Fire teams, i.e. it is Advancing or Covering. */
+const takesPart = (unit: Unit): boolean => unit.c.task === 'advancing' || unit.c.task === 'covering';
+
 /**
- * TAI, Bounds, Start of a Bound: each Combatant of the Fire team that starts it has its Bound to make, from the Tile on
- * which it then stands, and a decision falls due for it at once. At the first Bound of a side a decision falls due at
- * once for every Combatant of the side, so that those of the other Fire team stop where they are. A Combatant with the
- * Stance Fall back takes no part in a Bound.
+ * TAI, Stance and Task: of the Combatants of a side that take part, each of the Fire team that goes is Advancing and
+ * each of the other is Covering, and all are Advancing while the side does not go by Fire teams. A Combatant has yet
+ * to go only while it is Advancing.
  */
-function startBound(sim: Sim, side: Side, own: readonly Unit[], team: FireTeam, first: boolean): void {
-  const tactician = sim.tacticians[side];
-  tactician.bounding = team;
-  tactician.boundSince = sim.time;
+function giveTasks(own: readonly Unit[], going: FireTeam | null): void {
   for (const unit of own) {
-    if (unit.c.stance === 'fallBack') {
+    if (!takesPart(unit)) {
       continue;
     }
-    if (unit.c.fireTeam === team) {
-      unit.c.boundFrom = unit.c.tile;
+    unit.c.task = going === null || unit.c.fireTeam === going ? 'advancing' : 'covering';
+    if (unit.c.task === 'covering') {
+      unit.c.advanceFrom = null;
+    }
+  }
+}
+
+/**
+ * TAI, Advancing and Covering, Starting to go: when a Fire team starts to go, each Advancing Combatant of it has yet
+ * to go, from the Tile on which it then stands, and a decision falls due for it at once. When a side starts to go by
+ * Fire teams, a decision falls due at once for each Covering Combatant of it too, so that it stops where it is. A
+ * Combatant that is Holding or Falling back takes no part.
+ */
+function startToGo(sim: Sim, side: Side, own: readonly Unit[], team: FireTeam, first: boolean): void {
+  const tactician = sim.tacticians[side];
+  tactician.going = team;
+  tactician.goingSince = sim.time;
+  giveTasks(own, team);
+  for (const unit of own) {
+    if (unit.c.task === 'advancing') {
+      unit.c.advanceFrom = unit.c.tile;
       decideBy(unit, sim.time);
-    } else if (first) {
+    } else if (first && unit.c.task === 'covering') {
       decideBy(unit, sim.time);
     }
   }
@@ -57,12 +75,13 @@ function commandSide(sim: Sim, side: Side): void {
     own.forEach((unit, place) => {
       unit.c.fireTeam = place % 2 === 0 ? 0 : 1;
     });
+    giveTasks(own, tactician.going);
   }
 
   // Pathfinder: a random outcome whose possible values are the Combatants of the side that are Able to fight and have
-  // the Stance Push forward, each with the same Probability. It is drawn whenever the side has no Pathfinder or its
-  // Pathfinder is no longer one of those Combatants, and a side with no such Combatant has none.
-  const eligible = own.filter((unit) => unit.c.stance === 'pushForward');
+  // the Task Advancing or Covering, each with the same Probability. It is drawn whenever the side has no Pathfinder or
+  // its Pathfinder is no longer one of those Combatants, and a side with no such Combatant has none.
+  const eligible = own.filter(takesPart);
   if (!eligible.some((unit) => unit.c.id === tactician.pathfinder)) {
     const roll = seededRandom(seedRng(`${sim.from.seed}#pathfinder#${side}#${sim.time}`), []);
     tactician.pathfinder =
@@ -71,35 +90,32 @@ function commandSide(sim: Sim, side: Side): void {
         : (eligible[roll.uniform('tai.pathfinder', 0, eligible.length - 1)]?.c.id ?? null);
   }
 
-  if (tactician.bounding === null) {
-    // Bounds: a side starts to bound once one of its Combatants Able to fight stands at a distance of at most
-    // bounding_distance from an opponent, whether or not it sees it. The first Bound is that of the first Fire team,
-    // or of the second while no Combatant of the first is Able to fight.
+  if (tactician.going === null) {
+    // Advancing and Covering: a side starts to go by Fire teams once one of its Combatants Able to fight stands at a
+    // distance of at most advance_distance from an opponent, whether or not it sees it. The first Fire team goes
+    // first, or the second while no Combatant of the first is Able to fight.
     const foes = sim.units.filter((unit) => unit.able && unit.c.side !== side);
     const near = own.some((unit) =>
-      foes.some((foe) => tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.boundingDistance),
+      foes.some((foe) => tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.advanceDistance),
     );
     if (near) {
-      startBound(sim, side, own, inTeam(0) ? 0 : 1, true);
+      startToGo(sim, side, own, inTeam(0) ? 0 : 1, true);
     }
     return;
   }
 
-  // Bounds, End of a Bound: the other Fire team starts its Bound once bound_pause has passed since the Bound started
-  // and, of the Bounding Combatants for which the Tactical AI decides and whose Stance is not Fall back, none has its
-  // Bound to make and each has its weapon raised. While no Combatant of the other Fire team is Able to fight, the
-  // Bounding Fire team starts its next Bound instead.
-  const bounding = tactician.bounding;
-  const made = own.every(
+  // Advancing and Covering, Changing over: the other Fire team starts to go once advance_pause has passed since the
+  // Fire team that goes started to and, of the Advancing Combatants for which the Tactical AI decides, none has yet
+  // to go and each has its weapon raised. While no Combatant of the other Fire team is Able to fight, the same Fire
+  // team starts to go again instead.
+  const going = tactician.going;
+  const there = own.every(
     (unit) =>
-      unit.c.fireTeam !== bounding ||
-      unit.c.stance === 'fallBack' ||
-      !decidedByAi(unit) ||
-      (unit.c.boundFrom === null && unit.c.raised),
+      unit.c.task !== 'advancing' || !decidedByAi(unit) || (unit.c.advanceFrom === null && unit.c.raised),
   );
-  if (made && sim.time >= tactician.boundSince + sim.ai.boundPause) {
-    const other: FireTeam = bounding === 0 ? 1 : 0;
-    startBound(sim, side, own, inTeam(other) ? other : bounding, false);
+  if (there && sim.time >= tactician.goingSince + sim.ai.advancePause) {
+    const other: FireTeam = going === 0 ? 1 : 0;
+    startToGo(sim, side, own, inTeam(other) ? other : going, false);
   }
 }
 

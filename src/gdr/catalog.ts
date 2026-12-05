@@ -888,7 +888,7 @@ const schemas = {
       movingTargetFactor: g.moving_target_factor,
       timeLimit: g.time_limit,
     })),
-  // TAI, TacticalAiParameters: each value but `hold_radius`, `bounding_distance`, and `focus_bonus` is read into its
+  // TAI, TacticalAiParameters: each value but `hold_radius`, `advance_distance`, and `focus_bonus` is read into its
   // whole number of hundredths. Each time is at least 1 Tick.
   TacticalAiParameters: z
     .strictObject({
@@ -899,14 +899,14 @@ const schemas = {
       rethink_time: hundredths(10),
       reach_time: hundredths(10),
       hold_radius: whole(0),
-      bounding_distance: whole(0),
-      bound_time: hundredths(10),
-      bound_pause: hundredths(10),
+      advance_distance: whole(0),
+      advance_time: hundredths(10),
+      advance_pause: hundredths(10),
       commitment_margin: hundredths(0),
       fall_back_health_fraction: hundredths(0),
       caution: hundredths(0),
       wounded_caution: hundredths(0),
-      push_forward_caution: hundredths(0),
+      advance_caution: hundredths(0),
       hold_position_caution: hundredths(0),
       fall_back_caution: hundredths(0),
       travel_weight: hundredths(0),
@@ -923,14 +923,14 @@ const schemas = {
       rethinkTime: g.rethink_time,
       reachTime: g.reach_time,
       holdRadius: g.hold_radius,
-      boundingDistance: g.bounding_distance,
-      boundTime: g.bound_time,
-      boundPause: g.bound_pause,
+      advanceDistance: g.advance_distance,
+      advanceTime: g.advance_time,
+      advancePause: g.advance_pause,
       commitmentMargin: g.commitment_margin,
       fallBackHealthFraction: g.fall_back_health_fraction,
       caution: g.caution,
       woundedCaution: g.wounded_caution,
-      pushForwardCaution: g.push_forward_caution,
+      advanceCaution: g.advance_caution,
       holdPositionCaution: g.hold_position_caution,
       fallBackCaution: g.fall_back_caution,
       travelWeight: g.travel_weight,
@@ -1143,8 +1143,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
     ['reach_time', parameters.reachTime],
-    ['bound_time', parameters.boundTime],
-    ['bound_pause', parameters.boundPause],
+    ['advance_time', parameters.advanceTime],
+    ['advance_pause', parameters.advancePause],
   ];
   const problems = tickProblems(owner, times);
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1162,7 +1162,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['commitment_margin', parameters.commitmentMargin],
     ['caution', parameters.caution],
     ['wounded_caution', parameters.woundedCaution],
-    ['push_forward_caution', parameters.pushForwardCaution],
+    ['advance_caution', parameters.advanceCaution],
     ['hold_position_caution', parameters.holdPositionCaution],
     ['fall_back_caution', parameters.fallBackCaution],
     ['travel_weight', parameters.travelWeight],
@@ -1174,9 +1174,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
       problems.push(`${owner}: ${property} must be at most 100`);
     }
   }
-  if (parameters.holdRadius > 1000 || parameters.boundingDistance > 1000 || parameters.focusBonus > 10_000) {
+  if (parameters.holdRadius > 1000 || parameters.advanceDistance > 1000 || parameters.focusBonus > 10_000) {
     problems.push(
-      `${owner}: hold_radius and bounding_distance must be at most 1000 and focus_bonus at most 10000`,
+      `${owner}: hold_radius and advance_distance must be at most 1000 and focus_bonus at most 10000`,
     );
   }
   return problems;

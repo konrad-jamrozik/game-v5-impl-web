@@ -66,7 +66,7 @@ export interface TacticalRules extends StepTimes, ShotRules {
 
 /**
  * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each is in hundredths, a
- * time in Time Units or a weight or factor, but for `holdRadius` and `boundingDistance`, each a whole number of
+ * time in Time Units or a weight or factor, but for `holdRadius` and `advanceDistance`, each a whole number of
  * Tiles, and `focusBonus`, a whole number of percent.
  */
 export interface TacticalAiRules {
@@ -75,14 +75,14 @@ export interface TacticalAiRules {
   readonly rethinkTime: number;
   readonly reachTime: number;
   readonly holdRadius: number;
-  readonly boundingDistance: number;
-  readonly boundTime: number;
-  readonly boundPause: number;
+  readonly advanceDistance: number;
+  readonly advanceTime: number;
+  readonly advancePause: number;
   readonly commitmentMargin: number;
   readonly fallBackHealthFraction: number;
   readonly caution: number;
   readonly woundedCaution: number;
-  readonly pushForwardCaution: number;
+  readonly advanceCaution: number;
   readonly holdPositionCaution: number;
   readonly fallBackCaution: number;
   readonly travelWeight: number;
@@ -93,15 +93,28 @@ export interface TacticalAiRules {
 }
 
 /** TAI, Glossary: the Stances. */
-export type Stance = 'pushForward' | 'holdPosition' | 'fallBack';
+export type Stance = 'advance' | 'holdPosition' | 'fallBack';
 
-export const STANCES: readonly Stance[] = ['pushForward', 'holdPosition', 'fallBack'];
+export const STANCES: readonly Stance[] = ['advance', 'holdPosition', 'fallBack'];
 
 /** The Stances as the Glossary names them. */
 export const STANCE_NAMES: Readonly<Record<Stance, string>> = {
-  pushForward: 'Push forward',
+  advance: 'Advance',
   holdPosition: 'Hold position',
   fallBack: 'Fall back',
+};
+
+/** TAI, Glossary: the Tasks. */
+export type Task = 'advancing' | 'covering' | 'holding' | 'fallingBack';
+
+export const TASKS: readonly Task[] = ['advancing', 'covering', 'holding', 'fallingBack'];
+
+/** The Tasks as the Glossary names them. */
+export const TASK_NAMES: Readonly<Record<Task, string>> = {
+  advancing: 'Advancing',
+  covering: 'Covering',
+  holding: 'Holding',
+  fallingBack: 'Falling back',
 };
 
 /** TAI, Glossary: a Fire team of a side, by its place: 0 for the first and 1 for the second. */
@@ -111,14 +124,14 @@ export type FireTeam = 0 | 1;
 export interface TacticalTactician {
   /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
   readonly pathfinder: string | null;
-  /** TAI, Bounds: the Fire team that is Bounding; null until the side bounds. */
-  readonly bounding: FireTeam | null;
-  /** When the Bound of that Fire team started; 0 until the side bounds. */
-  readonly boundSince: number;
+  /** TAI, Advancing and Covering: the Fire team that goes; null until the side goes by Fire teams. */
+  readonly going: FireTeam | null;
+  /** When that Fire team started to go; 0 until the side goes by Fire teams. */
+  readonly goingSince: number;
 }
 
 /** The Tactician of a side before the fight. */
-export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, bounding: null, boundSince: 0 };
+export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, going: null, goingSince: 0 };
 
 /** Whether a Combatant is Able to fight, and what it is when it is not. */
 export type TacticalCondition = 'ableToFight' | 'incapacitated' | 'dead';
@@ -221,7 +234,7 @@ export interface TacticalCombatant {
   readonly movingUntil: number;
   /**
    * The Tile its last Step left and the time at which that Step took effect, to which the Tactical AI does not send
-   * it straight back; null before its first Step and once its Stance changed.
+   * it straight back; null before its first Step and once its Task changed.
    */
   readonly left: { readonly tile: TilePosition; readonly at: number } | null;
   /** The target of its last completed Aim, while its weapon has stayed raised since; null otherwise. */
@@ -231,15 +244,20 @@ export interface TacticalCombatant {
   readonly stance: Stance;
   /** The Stance a Set Stance input gave it; null while its Stance is left to the Tactical AI. */
   readonly stanceChoice: Stance | null;
-  /** The Tile it stood on when it last came to have its Stance, near which Hold position keeps it. */
-  readonly stanceTile: TilePosition;
+  /** TAI, Glossary: the Task it has. */
+  readonly task: Task;
+  /**
+   * The Tile it stood on when it last came to have its Task, near which Holding keeps it. A change between Advancing
+   * and Covering leaves it.
+   */
+  readonly taskTile: TilePosition;
   /** TAI, Fire teams: the Fire team it belongs to. */
   readonly fireTeam: FireTeam;
   /**
-   * TAI, Bounds: the Tile on which it stood when the Bound it has to make started; null while it has no Bound to
-   * make.
+   * TAI, Advancing and Covering: the Tile on which it stood when its Fire team started to go, while it has yet to go;
+   * null otherwise.
    */
-  readonly boundFrom: TilePosition | null;
+  readonly advanceFrom: TilePosition | null;
   /**
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
@@ -302,8 +320,8 @@ export type TacticalLogEntry =
   | ({ readonly time: number; readonly kind: 'fire' } & TacticalShotRecord)
   /** A Tactical input from Begin on. */
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
-  /** A change of the Stance of a Combatant that no Set Stance input made. */
-  | { readonly time: number; readonly kind: 'stance'; readonly combatant: string; readonly stance: Stance }
+  /** A change of the Task of a Combatant to or from Falling back that no Set Stance input made. */
+  | { readonly time: number; readonly kind: 'task'; readonly combatant: string; readonly task: Task }
   /** The retreat that the Tactical AI started. */
   | { readonly time: number; readonly kind: 'retreat' }
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
@@ -393,14 +411,14 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     rethinkTime: parameters.rethinkTime,
     reachTime: parameters.reachTime,
     holdRadius: parameters.holdRadius,
-    boundingDistance: parameters.boundingDistance,
-    boundTime: parameters.boundTime,
-    boundPause: parameters.boundPause,
+    advanceDistance: parameters.advanceDistance,
+    advanceTime: parameters.advanceTime,
+    advancePause: parameters.advancePause,
     commitmentMargin: parameters.commitmentMargin,
     fallBackHealthFraction: parameters.fallBackHealthFraction,
     caution: parameters.caution,
     woundedCaution: parameters.woundedCaution,
-    pushForwardCaution: parameters.pushForwardCaution,
+    advanceCaution: parameters.advanceCaution,
     holdPositionCaution: parameters.holdPositionCaution,
     fallBackCaution: parameters.fallBackCaution,
     travelWeight: parameters.travelWeight,
@@ -462,6 +480,8 @@ export const isSide = (value: unknown): value is Side => SIDES.includes(value as
 export const isShotType = (value: unknown): value is ShotType => SHOT_TYPES.includes(value as ShotType);
 
 export const isStance = (value: unknown): value is Stance => STANCES.includes(value as Stance);
+
+export const isTask = (value: unknown): value is Task => TASKS.includes(value as Task);
 
 const OUTCOMES: readonly CombatOutcome[] = ['Won', 'Wiped', 'Retreated'];
 
@@ -541,7 +561,7 @@ const AI_WEIGHTS = [
   'commitmentMargin',
   'caution',
   'woundedCaution',
-  'pushForwardCaution',
+  'advanceCaution',
   'holdPositionCaution',
   'fallBackCaution',
   'travelWeight',
@@ -555,7 +575,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     return null;
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
-  const { fallBackHealthFraction, focusBonus, boundingDistance, boundTime, boundPause } = value;
+  const { fallBackHealthFraction, focusBonus, advanceDistance, advanceTime, advancePause } = value;
   if (
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 1_000_000) ||
@@ -563,10 +583,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(rethinkTime, TICK, 1_000_000) ||
     !isTime(reachTime, TICK, 1_000_000) ||
     !isWhole(holdRadius, 0, 1000) ||
-    !isWhole(boundingDistance, 0, 1000) ||
-    !isTime(boundTime, TICK, 1_000_000) ||
-    // A Bound that lasted no time would have a side start one in every Tick.
-    !isTime(boundPause, TICK, 1_000_000) ||
+    !isWhole(advanceDistance, 0, 1000) ||
+    !isTime(advanceTime, TICK, 1_000_000) ||
+    // With no pause a side would have a Fire team start to go in every Tick.
+    !isTime(advancePause, TICK, 1_000_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
     !isWhole(focusBonus, 0, 10_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
@@ -579,9 +599,9 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     rethinkTime,
     reachTime,
     holdRadius,
-    boundingDistance,
-    boundTime,
-    boundPause,
+    advanceDistance,
+    advanceTime,
+    advancePause,
     fallBackHealthFraction,
     focusBonus,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
@@ -707,7 +727,7 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     return null;
   }
   const tile = tileOf(entry['tile'], map);
-  const stanceTile = tileOf(entry['stanceTile'], map);
+  const taskTile = tileOf(entry['taskTile'], map);
   const handling = handlingOfValue(entry['handling']);
   const action = entry['action'] === null ? null : actionOfValue(entry['action'], map);
   const order = entry['order'] === null ? null : orderOfValue(entry['order'], map);
@@ -717,15 +737,16 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     isRecord(leftValue) && leftTile !== null && isTime(leftValue['at'], 0)
       ? { tile: leftTile, at: leftValue['at'] }
       : null;
-  const { id, side, name, weapon, facing, raised, movingUntil, aimedAt, stance, stanceChoice, ai } = entry;
+  const { id, side, name, weapon, facing, raised, movingUntil, aimedAt, stance, stanceChoice, task, ai } =
+    entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
   const { currentArmor, fireTeam } = entry;
-  const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
+  const advanceFrom = entry['advanceFrom'] === null ? null : tileOf(entry['advanceFrom'], map);
   if (
     tile === null ||
-    stanceTile === null ||
+    taskTile === null ||
     (fireTeam !== 0 && fireTeam !== 1) ||
-    (entry['boundFrom'] !== null && boundFrom === null) ||
+    (entry['advanceFrom'] !== null && advanceFrom === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -739,6 +760,7 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     !isTime(movingUntil, 0) ||
     (aimedAt !== null && typeof aimedAt !== 'string') ||
     !isStance(stance) ||
+    !isTask(task) ||
     (stanceChoice !== null && !isStance(stanceChoice)) ||
     !isRecord(ai) ||
     !isTime(ai['decided'], 0) ||
@@ -773,9 +795,10 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     order,
     stance,
     stanceChoice,
-    stanceTile,
+    task,
+    taskTile,
     fireTeam,
-    boundFrom,
+    advanceFrom,
     ai: { decided: ai['decided'], decideAt: ai['decideAt'] },
   };
 }
@@ -785,15 +808,15 @@ function tacticianOfValue(value: unknown): TacticalTactician | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { pathfinder, bounding, boundSince } = value;
+  const { pathfinder, going, goingSince } = value;
   if (
     (pathfinder !== null && typeof pathfinder !== 'string') ||
-    (bounding !== null && bounding !== 0 && bounding !== 1) ||
-    !isTime(boundSince, 0)
+    (going !== null && going !== 0 && going !== 1) ||
+    !isTime(goingSince, 0)
   ) {
     return null;
   }
-  return { pathfinder, bounding, boundSince };
+  return { pathfinder, going, goingSince };
 }
 
 function combatantsOfValue(value: unknown, map: CombatMap, build: TacticalBuild): TacticalCombatant[] | null {
@@ -943,9 +966,9 @@ export function weighedExactly(
   ai: TacticalAiRules,
   combatants: readonly Pick<TacticalCombatant, 'side' | 'handling' | 'weaponDamage'>[],
 ): boolean {
-  const stanceFactor = Math.max(ai.pushForwardCaution, ai.holdPositionCaution, ai.fallBackCaution);
-  // Caution is at most caution × (1 + wounded_caution) × Stance factor, here in hundredths and rounded up.
-  const caution = floorDiv(ai.caution * stanceFactor * (100 + ai.woundedCaution), 10_000) + 1;
+  const taskFactor = Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution);
+  // Caution is at most caution × (1 + wounded_caution) × Task factor, here in hundredths and rounded up.
+  const caution = floorDiv(ai.caution * taskFactor * (100 + ai.woundedCaution), 10_000) + 1;
   return SIDES.every((side) => {
     // The Damage rates of a side together, each at the greatest Hit chance, in hundredths and rounded up.
     let rates = 0;

@@ -28,7 +28,7 @@ import {
   type Sim,
   type Unit,
 } from './tactical-sim.ts';
-import { combatValuesOf, type Stance } from './tactical-state.ts';
+import { combatValuesOf, type Stance, type Task } from './tactical-state.ts';
 
 /** The source of the random outcomes of the shot that is made after `shotsBefore` others. */
 export type ShotRandom = (seed: string, shotsBefore: number) => Random;
@@ -90,48 +90,74 @@ function shotsOf(sim: Sim): Shot[] {
 }
 
 /**
- * TAI, Stance: the Stance a Combatant has, by the first of these that holds: an Agent has Fall back while the Agents'
- * side is retreating; a Combatant to which a Set Stance input gave a Stance has that Stance; every other Combatant has
- * Fall back while its current health is at most fall_back_health_fraction × its effective max health, and Push forward
- * while it is more.
+ * TAI, Stance and Task: the Stance a Combatant has, by the first of these that holds: an Agent has Fall back while the
+ * Agents' side is retreating; a Combatant to which a Set Stance input gave a Stance has that Stance; every other
+ * Combatant has Advance.
  */
 export function stanceOf(sim: Sim, unit: Unit): Stance {
   const c = unit.c;
   if (c.side === 'agents' && sim.retreating) {
     return 'fallBack';
   }
-  if (c.stanceChoice !== null) {
-    return c.stanceChoice;
-  }
-  // The fraction is in hundredths, and so is the current health: health ≤ fraction × max, in whole numbers.
-  return c.healthHundredths <= sim.ai.fallBackHealthFraction * c.maxHealth ? 'fallBack' : 'pushForward';
+  return c.stanceChoice ?? 'advance';
 }
 
 /**
- * TAI, Stance: gives every Combatant Able to fight the Stance it has by `stanceOf`. One whose Stance changes comes to
- * have it on the Tile it stands on, and a decision falls due for it after its reaction delay. A change that no Set
- * Stance input made is entered in the Tactical log.
+ * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
+ * Fall back, or when no Set Stance input gave it its Stance and its current health is at most
+ * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Covering when its
+ * side goes by Fire teams and its Fire team is not the one that goes; Advancing otherwise.
  */
-export function updateStances(sim: Sim, bySetStance = false): void {
+export function taskOf(sim: Sim, unit: Unit): Task {
+  const c = unit.c;
+  const stance = stanceOf(sim, unit);
+  // The fraction is in hundredths, and so is the current health: health ≤ fraction × max, in whole numbers.
+  const wounded =
+    c.stanceChoice === null && c.healthHundredths <= sim.ai.fallBackHealthFraction * c.maxHealth;
+  if (stance === 'fallBack' || wounded) {
+    return 'fallingBack';
+  }
+  if (stance === 'holdPosition') {
+    return 'holding';
+  }
+  const going = sim.tacticians[c.side].going;
+  return going !== null && c.fireTeam !== going ? 'covering' : 'advancing';
+}
+
+/** Whether a Task is one of the two that the Combatants of a side that goes by Fire teams swap. */
+export const goesForward = (task: Task): boolean => task === 'advancing' || task === 'covering';
+
+/**
+ * TAI, Stance and Task: gives every Combatant Able to fight the Stance it has by `stanceOf` and the Task it has by
+ * `taskOf`. One whose Task changes, other than between Advancing and Covering, comes to have it on the Tile it stands
+ * on, and a decision falls due for it after its reaction delay. Such a change that no Set Stance input made is to or
+ * from Falling back, and is entered in the Tactical log.
+ */
+export function updateTasks(sim: Sim, bySetStance = false): void {
   for (const unit of sim.units) {
     if (!unit.able) {
       continue;
     }
-    const stance = stanceOf(sim, unit);
-    if (stance === unit.c.stance) {
+    unit.c.stance = stanceOf(sim, unit);
+    const task = taskOf(sim, unit);
+    const before = unit.c.task;
+    if (task === before) {
       continue;
     }
-    unit.c.stance = stance;
-    unit.c.stanceTile = unit.c.tile;
-    if (stance === 'fallBack') {
-      // TAI, Bounds: a Combatant with the Stance Fall back takes no part in a Bound, so it has none to make.
-      unit.c.boundFrom = null;
+    unit.c.task = task;
+    if (task !== 'advancing') {
+      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until its Task is no longer Advancing.
+      unit.c.advanceFrom = null;
     }
-    // With another Stance it may go straight back to the Tile it last left.
+    if (goesForward(task) && goesForward(before)) {
+      continue;
+    }
+    unit.c.taskTile = unit.c.tile;
+    // With another Task it may go straight back to the Tile it last left.
     unit.c.left = null;
     decideBy(unit, sim.time + sim.ai.reactionDelay);
     if (!bySetStance) {
-      sim.log.push({ time: sim.time, kind: 'stance', combatant: unit.c.id, stance });
+      sim.log.push({ time: sim.time, kind: 'task', combatant: unit.c.id, task });
     }
   }
 }
@@ -212,9 +238,9 @@ function decideAll(sim: Sim): void {
   for (const [unit, { order: request, keepsTile }] of decisions) {
     unit.c.ai = { decided: sim.time, decideAt: null };
     if (keepsTile) {
-      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until a decision has it keep the Tile it
+      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until a decision has it keep the Tile it
       // stands on.
-      unit.c.boundFrom = null;
+      unit.c.advanceFrom = null;
     }
     if (request !== null) {
       giveOrder(sim, unit, request, 'ai');
@@ -244,8 +270,8 @@ function startActions(sim: Sim): void {
       starts.push({ unit, next });
     } else if (next.kind !== 'wait') {
       if (next.kind === 'done' && unit.c.order.kind === 'goTo') {
-        // TAI, Bounds, Bound to make: its Go to ends on the Tile it names.
-        unit.c.boundFrom = null;
+        // TAI, Advancing and Covering, Yet to go: its Go to ends on the Tile it names.
+        unit.c.advanceFrom = null;
       }
       loseOrder(unit, sim.time);
     }
@@ -308,8 +334,8 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
         : order.fired && recovered;
   if (done) {
     if (order.kind === 'goTo') {
-      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until its Go to ends on the Tile it names.
-      unit.c.boundFrom = null;
+      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until its Go to ends on the Tile it names.
+      unit.c.advanceFrom = null;
     }
     loseOrder(unit, sim.time + TICK);
   }
@@ -558,7 +584,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     fell = true;
     unit.c.action = null;
     unit.c.order = null;
-    unit.c.boundFrom = null;
+    unit.c.advanceFrom = null;
     unit.c.ai = { decided: unit.c.ai.decided, decideAt: null };
     // TAI, Decisions: one of the others of its side ceases to be Able to fight.
     for (const other of sim.units) {
@@ -592,7 +618,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
       sim.log.push({ time: sim.time, kind: 'retreat' });
     }
   }
-  updateStances(sim);
+  updateTasks(sim);
   if (done.moved || done.doorOpened || fell) {
     noticeSightChanges(sim, before, groundBefore);
   }

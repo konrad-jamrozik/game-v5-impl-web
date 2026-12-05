@@ -14,6 +14,7 @@ import {
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
+  TASK_NAMES,
   TICK,
   facingNearest,
   rotatedFacing,
@@ -327,26 +328,19 @@ export function stanceLine(combatant: TacticalCombatant): string {
   return `${STANCE_NAMES[combatant.stance]}${combatant.stanceChoice === null ? '' : ' set'}`;
 }
 
-/** CSIM2, Fight, Combatants: the word that follows the Stance of a Combatant once its side bounds. */
-export interface BoundTag {
-  readonly text: 'Bounding' | 'Covering';
-  /** Whether the Combatant has its Bound to make, for which the word stands in Accent. */
-  readonly toMake: boolean;
+/** CSIM2, Fight, Combatants: the Task of a Combatant, which follows its Stance. */
+export interface TaskTag {
+  readonly text: string;
+  /** Whether the Combatant has yet to go, for which the Task stands in Accent. */
+  readonly yetToGo: boolean;
 }
 
-/**
- * CSIM2, Fight, Combatants: "Bounding" or "Covering" for a Combatant Able to fight whose side bounds, by what its Fire
- * team is, unless its Stance is Fall back; null for any other Combatant.
- */
-export function boundTag(state: TacticalCombatState, combatant: TacticalCombatant): BoundTag | null {
-  const bounding = state.tacticians[combatant.side].bounding;
-  if (bounding === null || combatant.stance === 'fallBack' || !ableToFight(combatant)) {
+/** CSIM2, Fight, Combatants: the Task of a Combatant Able to fight, e.g. "Covering"; null for any other Combatant. */
+export function taskTag(combatant: TacticalCombatant): TaskTag | null {
+  if (!ableToFight(combatant)) {
     return null;
   }
-  return {
-    text: combatant.fireTeam === bounding ? 'Bounding' : 'Covering',
-    toMake: combatant.boundFrom !== null,
-  };
+  return { text: TASK_NAMES[combatant.task], yetToGo: combatant.advanceFrom !== null };
 }
 
 /** CSIM2, Fight, Combatants: whether "Pathfinder" marks a Combatant, i.e. it is the Pathfinder of its side. */
@@ -384,7 +378,7 @@ export function weaponStateLine(combatant: TacticalCombatant): string {
 /** CSIM2, Fight, Sides and Selected Combatant: the four buttons of a Stance, AI leaving it to the Tactical AI. */
 export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly label: string }[] = [
   { stance: null, label: 'AI' },
-  { stance: 'pushForward', label: STANCE_NAMES.pushForward },
+  { stance: 'advance', label: STANCE_NAMES.advance },
   { stance: 'holdPosition', label: STANCE_NAMES.holdPosition },
   { stance: 'fallBack', label: STANCE_NAMES.fallBack },
 ];
@@ -486,8 +480,8 @@ export function logText(state: TacticalCombatState, entry: TacticalLogEntry): st
   switch (entry.kind) {
     case 'input':
       return inputText(state, entry.input);
-    case 'stance':
-      return `${nameOf(state, entry.combatant)} takes the Stance ${STANCE_NAMES[entry.stance]}`;
+    case 'task':
+      return `${nameOf(state, entry.combatant)} takes the Task ${TASK_NAMES[entry.task]}`;
     case 'retreat':
       return 'The Agents retreat';
     case 'end':
@@ -1048,17 +1042,17 @@ export function tileScoreLine(score: TileScore, caution: number): string {
 }
 
 /**
- * CSIM2, Tile scores, Bound: why the Combatant weighs the Tiles it does, with their number: "Bound to make: 4 Candidate
- * Tiles" for one that has its Bound to make, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
+ * CSIM2, Tile scores, Advancing: why the Combatant weighs the Tiles it does, with their number: "Advancing: 4 Candidate
+ * Tiles" for one that has yet to go, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
  * Tiles" for any other.
  */
-export function boundLine(scores: TileScores): string {
-  if (scores.bound === 'keepsTile') {
+export function advancingLine(scores: TileScores): string {
+  if (scores.go === 'keepsTile') {
     return 'Keeps its Tile';
   }
   const count = scores.tiles.length;
   const tiles = `${count} Candidate ${count === 1 ? 'Tile' : 'Tiles'}`;
-  return scores.bound === 'toMake' ? `Bound to make: ${tiles}` : tiles;
+  return scores.go === 'yetToGo' ? `Advancing: ${tiles}` : tiles;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

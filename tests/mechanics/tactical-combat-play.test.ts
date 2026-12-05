@@ -88,7 +88,7 @@ describe('TCOMBAT: Combatants', () => {
         expect(startingAreaAt(map, item.tile)).toBe(item.side);
         // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
         expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
-        expect(item).toMatchObject({ raised: false, order: null, action: null, stanceTile: item.tile });
+        expect(item).toMatchObject({ raised: false, order: null, action: null, taskTile: item.tile });
         // A Tile leaves it room: no Combatant stands on it or on any of the eight Tiles around it.
         for (const other of state.combatants) {
           if (other !== item) {
@@ -160,7 +160,7 @@ describe('TCOMBAT: Combatants', () => {
 describe('TCOMBAT: Placement', () => {
   it('Place: puts a Combatant on any free Tile of the Starting area of its side, with a Facing', () => {
     const state = applied(started(), { kind: 'place', combatant: A1, tile: at(1, 3), facing: 'south' });
-    expect(combatant(state, A1)).toMatchObject({ tile: at(1, 3), facing: 'south', stanceTile: at(1, 3) });
+    expect(combatant(state, A1)).toMatchObject({ tile: at(1, 3), facing: 'south', taskTile: at(1, 3) });
     const place = (id: string, x: number, y: number, facing = 'south'): string =>
       rejected(state, { kind: 'place', combatant: id, tile: at(x, y), facing });
     expect(place(A1, 2, 0)).toBe('outside_starting_area');

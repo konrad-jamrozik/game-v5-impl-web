@@ -5603,8 +5603,8 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Fight, Combatants: "Bounding" stands in Accent for a Combatant that has its Bound to make. */
-.combat-bound-to-make {
+/* CSIM2, Fight, Combatants: the Task stands in Accent for a Combatant that has yet to go. */
+.combat-yet-to-go {
   color: var(--accent-text);
 }
 

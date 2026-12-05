@@ -50,7 +50,7 @@ import {
   TILE_SCORES_KEY,
   WATCHED_TILES_KEY,
   ableToFight,
-  boundLine,
+  advancingLine,
   combatButtonLabel,
   combatViewAt,
   combatantOn,
@@ -1225,7 +1225,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             sight={{
               tileScoresOn,
               scoreTerm,
-              boundReadout: scores === null ? null : boundLine(scores),
+              advancingReadout: scores === null ? null : advancingLine(scores),
               scoreReadout,
               watched,
               sightLinesOn,

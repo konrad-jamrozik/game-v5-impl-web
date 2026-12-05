@@ -69,7 +69,8 @@ import {
   ratingOf,
   seededShotRandom,
   stanceOf,
-  updateStances,
+  taskOf,
+  updateTasks,
   type ShotRandom,
 } from './tactical-ticks.ts';
 import { command } from './tactician.ts';
@@ -288,11 +289,12 @@ function combatantsAtStart(
         left: null,
         aimedAt: null,
         order: null,
-        stance: 'pushForward',
+        stance: 'advance',
         stanceChoice: null,
-        stanceTile: tile,
+        task: 'advancing',
+        taskTile: tile,
         fireTeam: index % 2 === 0 ? 0 : 1,
-        boundFrom: null,
+        advanceFrom: null,
         ai: { decided: 0, decideAt: null },
       });
     });
@@ -389,14 +391,14 @@ function place(state: TacticalCombatState, input: Record<string, unknown>): Tact
   return {
     ...state,
     combatants: state.combatants.map((other) =>
-      other.id === combatant.id ? { ...other, tile, facing, stanceTile: tile } : other,
+      other.id === combatant.id ? { ...other, tile, facing, taskTile: tile } : other,
     ),
   };
 }
 
 /**
  * Placement, Begin: ends Placement and starts the fight at the time 0. Every Combatant then has its weapon lowered,
- * no Tactical order, and the Stance that is its own at Begin, a decision falls due for each at once, and the Agents'
+ * no Tactical order, and the Stance and the Task that are its own at Begin, a decision falls due for each at once, and the Agents'
  * side has the Combat rating it starts with. A Tactical combat in which a side has no Combatant Able to fight ends at
  * once, as a Combat does at its start.
  */
@@ -405,6 +407,7 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   sim.startRating = ratingOf(sim, 'agents');
   for (const unit of sim.units) {
     unit.c.stance = stanceOf(sim, unit);
+    unit.c.task = taskOf(sim, unit);
     unit.c.ai = { decided: 0, decideAt: 0 };
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
@@ -476,15 +479,15 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         }
       }
       giveOrder(sim, unit, order, 'input');
-      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until an Order input gives it a Tactical order.
-      unit.c.boundFrom = null;
+      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until an Order input gives it a Tactical order.
+      unit.c.advanceFrom = null;
       return { kind: 'order', combatant: unit.c.id, order };
     }
     case 'setStance': {
       const stance = input['stance'];
       if (stance !== null && !isStance(stance)) {
         return malformed(
-          'A Stance is Push forward, Hold position, or Fall back, or null to leave it to the Tactical AI.',
+          'A Stance is Advance, Hold position, or Fall back, or null to leave it to the Tactical AI.',
         );
       }
       let units: readonly Unit[];
@@ -504,7 +507,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       for (const unit of units) {
         unit.c.stanceChoice = stance;
       }
-      updateStances(sim, true);
+      updateTasks(sim, true);
       return { kind: 'setStance', ...named, stance };
     }
     case 'setTacticalAi': {
@@ -539,7 +542,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         return reject('already_retreating', `The ${SIDE_NAMES.agents} is retreating already.`);
       }
       sim.retreating = true;
-      updateStances(sim);
+      updateTasks(sim);
       return { kind: 'startRetreat' };
     case 'cancelRetreat':
       if (!sim.retreating) {
@@ -548,7 +551,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       sim.retreating = false;
       // Retreat of the Agents' side: after a Cancel retreat input the Tactical AI starts no retreat.
       sim.aiMayRetreat = false;
-      updateStances(sim);
+      updateTasks(sim);
       return { kind: 'cancelRetreat' };
     case 'place':
     case 'begin':

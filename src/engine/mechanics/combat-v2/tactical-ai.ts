@@ -33,7 +33,7 @@ import {
   type WeaponHandling,
 } from './shots.ts';
 import { orderOf, orderedTo, skillOf, tileBehind, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
-import type { Stance, TacticalAiRules, TacticalOrderRequest } from './tactical-state.ts';
+import type { Stance, TacticalAiRules, TacticalOrderRequest, Task } from './tactical-state.ts';
 
 /** TAI, Tile score: one Candidate Tile with its Tile score and each term of it, each in hundredths. */
 export interface TileScore {
@@ -51,18 +51,22 @@ export interface TileScore {
 export interface TileScores {
   readonly combatant: string;
   readonly stance: Stance;
+  readonly task: Task;
   /** The Caution of the Combatant, in hundredths. */
   readonly caution: number;
-  /** TAI, Bounds: whether it has its Bound to make, keeps its Tile, or neither, its side not yet bounding. */
-  readonly bound: BoundState;
+  /** TAI, Advancing and Covering: whether it has yet to go, keeps its Tile, or neither. */
+  readonly go: GoState;
   /** Its Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly tiles: readonly TileScore[];
   /** The Tile that a decision made on the state would have the Combatant keep or take. */
   readonly chosen: TilePosition;
 }
 
-/** TAI, Bounds: what a Combatant is to its Bound: it has it to make, it keeps its Tile, or its side does not bound. */
-export type BoundState = 'toMake' | 'keepsTile' | null;
+/**
+ * TAI, Advancing and Covering: whether a Combatant has yet to go or keeps its Tile; null for one that is Holding or
+ * Falling back, and for every Combatant of a side that does not go by Fire teams.
+ */
+export type GoState = 'yetToGo' | 'keepsTile' | null;
 
 /**
  * TAI, Damage rate, in hundredths: the greatest that a Shot type of the Weapon handling of the shooter gives,
@@ -105,22 +109,22 @@ export function damageRate(
  * TAI, Caution, in hundredths:
  *
  *     Round down to hundredths(caution × (1 + wounded_caution × (1 − current health / effective max health))
- *                              × Stance factor)
+ *                              × Task factor)
  */
 export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
   const c = unit.c;
-  const stanceFactor =
-    c.stance === 'pushForward'
-      ? ai.pushForwardCaution
-      : c.stance === 'holdPosition'
-        ? ai.holdPositionCaution
-        : ai.fallBackCaution;
+  const taskFactor =
+    c.task === 'holding'
+      ? ai.holdPositionCaution
+      : c.task === 'fallingBack'
+        ? ai.fallBackCaution
+        : ai.advanceCaution;
   // With the health in hundredths h and the effective max health m, 1 − h / (100 × m) is (100 × m − h) / (100 × m),
-  // so the Caution in hundredths is caution × Stance factor × (10⁴ × m + wounded_caution × (100 × m − h)) / (10⁶ × m).
+  // so the Caution in hundredths is caution × Task factor × (10⁴ × m + wounded_caution × (100 × m − h)) / (10⁶ × m).
   const max = BigInt(c.maxHealth);
   const lost = 100n * max - BigInt(c.healthHundredths);
   return Number(
-    (BigInt(ai.caution) * BigInt(stanceFactor) * (10_000n * max + BigInt(ai.woundedCaution) * lost)) /
+    (BigInt(ai.caution) * BigInt(taskFactor) * (10_000n * max + BigInt(ai.woundedCaution) * lost)) /
       (1_000_000n * max),
   );
 }
@@ -188,7 +192,7 @@ interface Opponent {
 /** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
 interface Scoring {
   readonly caution: number;
-  readonly bound: BoundState;
+  readonly go: GoState;
   /** The Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly candidates: readonly number[];
   readonly score: Float64Array;
@@ -342,14 +346,15 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     return best;
   };
 
-  // Pull: the way left from each Tile, which follows from the Stance. A way ignores every Combatant, so it is read
+  // Pull: the way left from each Tile, which follows from the Task. A way ignores every Combatant, so it is read
   // from the least times over the ground alone.
   const tactician = sim.tacticians[c.side];
+  const forward = c.task === 'advancing' || c.task === 'covering';
   let ways: Int32Array | null = null;
-  /** Push forward: 1 for each Tile from which the Combatant would see an opponent in range. */
+  /** Advancing and Covering: 1 for each Tile from which the Combatant would see an opponent in range. */
   let inRange: Uint8Array | null = null;
-  if (c.stance === 'pushForward' && foes.length > 0) {
-    // Push forward: 0 from a Tile from which the Combatant would see an opponent in range, i.e. one that has Line of
+  if (forward && foes.length > 0) {
+    // Advancing and Covering: 0 from a Tile from which the Combatant would see an opponent in range, i.e. one that has Line of
     // sight to the Tile of an opponent at a distance of at most the range of its Standard shot. From every other Tile
     // it is the way to one such Tile: the one at the least way from the Tile on which the Pathfinder of its side
     // stands, and of several at that way the northernmost, and of those the westernmost, i.e. the one of the least
@@ -379,8 +384,8 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
         inRange[tile] = 1;
       }
     }
-  } else if (c.stance === 'fallBack') {
-    // Fall back: the least way to a Tile of the Starting area of its side.
+  } else if (c.task === 'fallingBack') {
+    // Falling back: the least way to a Tile of the Starting area of its side.
     ways = distanceField(ground, areaTiles(ground, c.side));
   }
   const wayLeft = (tile: number): number => {
@@ -391,21 +396,22 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     return way === UNREACHED ? -1 : way;
   };
   const wayLeftHere = wayLeft(unit.at);
-  // Fall back: a Combatant that is not yet on a Tile of the Starting area of its side weighs only Tiles from which
+  // Falling back: a Combatant that is not yet on a Tile of the Starting area of its side weighs only Tiles from which
   // the way left is less than from its own, and one that is there only Tiles of that Starting area, so that it goes
   // back whatever lies on the way, by the best of the Tiles that take it there.
-  const goingBack = c.stance === 'fallBack' && wayLeftHere >= 0;
+  const goingBack = c.task === 'fallingBack' && wayLeftHere >= 0;
 
-  // Bounds: in a side that bounds, a Combatant has its Bound to make, from the Tile on which it stood when the Bound
-  // started, or it keeps its Tile. One with the Stance Fall back takes no part in a Bound.
-  const boundFrom = c.boundFrom === null ? -1 : tileIndex(ground, c.boundFrom);
-  const bound: BoundState =
-    tactician.bounding === null || c.stance === 'fallBack' ? null : boundFrom >= 0 ? 'toMake' : 'keepsTile';
-  // Candidate Tiles, with its Bound to make: the way to the Tile from the Tile on which it stood when the Bound
-  // started is at most bound_time, and, when its Stance is Push forward and the way left from the Tile it stands on
-  // is more than 0, the way left from the Tile is less than that.
-  const boundWays = bound === 'toMake' ? distanceField(ground, [boundFrom]) : null;
-  const goingForward = bound === 'toMake' && c.stance === 'pushForward' && wayLeftHere > 0;
+  // Advancing and Covering: in a side that goes by Fire teams, an Advancing Combatant has yet to go, from the Tile on
+  // which it stood when its Fire team started to go, or it keeps its Tile, as a Covering one does. One that is
+  // Holding or Falling back takes no part.
+  const advanceFrom = c.advanceFrom === null ? -1 : tileIndex(ground, c.advanceFrom);
+  const go: GoState =
+    tactician.going === null || !forward ? null : advanceFrom >= 0 ? 'yetToGo' : 'keepsTile';
+  // Candidate Tiles, yet to go: the way to the Tile from the Tile on which it stood when its Fire team started to go
+  // is at most advance_time, and, when the way left from the Tile it stands on is more than 0, the way left from the
+  // Tile is less than that.
+  const goWays = go === 'yetToGo' ? distanceField(ground, [advanceFrom]) : null;
+  const goingForward = go === 'yetToGo' && wayLeftHere > 0;
 
   /**
    * TAI, Sheltered Tiles: whether a Tile is a Sheltered Tile for the Combatant: it has Half cover or Full cover
@@ -463,8 +469,8 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   }
 
   // Candidate Tiles: the Tile it stands on, and every other Tile to which a Path of at most reach_time leads, that no
-  // Go to of one of the others of its side names, and that, for Hold position, lies within hold_radius of the Tile on
-  // which it last came to have the Stance. A Combatant that keeps its Tile has no Candidate Tile but the one it stands
+  // Go to of one of the others of its side names, and that, for Holding, lies within hold_radius of the Tile on
+  // which it last came to have that Task. A Combatant that keeps its Tile has no Candidate Tile but the one it stands
   // on, so no Path is looked for.
   const { closed } = tilesInUse(sim, unit);
   const named = new Uint8Array(size);
@@ -474,14 +480,14 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
       named[to] = 1;
     }
   }
-  const anchor = c.stance === 'holdPosition' ? c.stanceTile : null;
+  const anchor = c.task === 'holding' ? c.taskTile : null;
   // It does not go straight back: no Path it weighs enters the Tile its last Step left until rethink_time after it
   // left it, so that Tile is no Candidate Tile either.
   const behind = tileBehind(sim, unit);
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const field = pathField(ground, unit.at, closed, bound === 'keepsTile' ? 0 : ai.reachTime);
+  const field = pathField(ground, unit.at, closed, go === 'keepsTile' ? 0 : ai.reachTime);
 
   const score = new Float64Array(size);
   const offence = new Float64Array(size);
@@ -518,7 +524,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
           continue;
         }
       }
-      if (boundWays !== null && (boundWays[tile] as number) > ai.boundTime) {
+      if (goWays !== null && (goWays[tile] as number) > ai.advanceTime) {
         continue;
       }
       if (goingForward) {
@@ -551,10 +557,10 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     );
   }
 
-  // Candidate Tiles: a Combatant that has its Bound to make goes from cover to cover: when at least one of the Tiles
+  // Candidate Tiles: a Combatant that has yet to go goes from cover to cover: when at least one of the Tiles
   // other than the one it stands on is a Sheltered Tile for it, only the Sheltered Tiles among them are Candidate
   // Tiles.
-  if (bound === 'toMake') {
+  if (go === 'yetToGo') {
     const kept = candidates.filter((tile) => tile === unit.at || isSheltered(tile));
     if (kept.length > 1) {
       for (const tile of candidates) {
@@ -571,7 +577,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   // Tile it stands on, unless that is no Candidate Tile or the greatest Tile score exceeds its Tile score by at least
   // commitment_margin. Then it takes a Candidate Tile with the greatest Tile score, the first of them in their order.
   if (((goingBack && wayLeftHere > 0) || goingForward) && candidates.length > 1) {
-    // Fall back, and a Bound to make with Push forward: the Tile it stands on is none of them while another Tile
+    // Falling back, and yet to go: the Tile it stands on is none of them while another Tile
     // takes it nearer, so that it goes whatever lies on the way.
     candidates.shift();
     isCandidate[unit.at] = 0;
@@ -587,7 +593,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     isCandidate[present] === 1 && (score[best] as number) - (score[present] as number) < ai.commitmentMargin;
   return {
     caution,
-    bound,
+    go,
     candidates,
     score,
     offence,
@@ -606,8 +612,9 @@ export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
   return {
     combatant: unit.c.id,
     stance: unit.c.stance,
+    task: unit.c.task,
     caution: scoring.caution,
-    bound: scoring.bound,
+    go: scoring.go,
     tiles: scoring.candidates.map((tile) => ({
       tile: tileAt(sim.ground, tile),
       score: scoring.score[tile] as number,
@@ -682,7 +689,7 @@ function stayingOrder(sim: Sim, unit: Unit, opponents: readonly Opponent[]): Tac
 export interface Decision {
   /** The Tactical order it gives; null when it gives none. */
   readonly order: TacticalOrderRequest | null;
-  /** Whether it has the Combatant keep the Tile it stands on, by which a Bound is made (TAI, Bounds). */
+  /** Whether it has the Combatant keep the Tile it stands on, after which it no longer has yet to go (TAI, Advancing and Covering). */
   readonly keepsTile: boolean;
 }
 
