@@ -25,6 +25,8 @@ import {
   TIME_UNITS_A_SECOND,
   WATCHED_STEPS,
   armorLine,
+  boundLine,
+  boundTag,
   combatantNames,
   combatantOn,
   conditionLine,
@@ -35,6 +37,7 @@ import {
   goToLine,
   healthLine,
   heardShotsFrom,
+  isPathfinder,
   keptTints,
   logLine,
   logLines,
@@ -51,6 +54,7 @@ import {
   replayTimeLine,
   replayedState,
   secondaryClick,
+  seedAfter,
   shotEffectsAt,
   sideShotsLine,
   sightMapLines,
@@ -230,6 +234,46 @@ describe('CSIM2: Fight', () => {
     const set = applied(state, { kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' });
     expect(stanceLine(combatant(set, 'agents-1'))).toBe('Hold position set');
   });
+
+  it('tells of a Combatant whose side bounds what its Fire team is, and which Combatant is the Pathfinder', () => {
+    const state = fight();
+    const still: TacticalCombatState = {
+      ...state,
+      tacticians: {
+        agents: { pathfinder: null, bounding: null, boundSince: 0 },
+        enemies: { pathfinder: null, bounding: null, boundSince: 0 },
+      },
+    };
+    const tagOf = (of: TacticalCombatState, id: string) => boundTag(of, combatant(of, id));
+    expect(tagOf(still, 'agents-1')).toBeNull();
+    expect(isPathfinder(still, combatant(still, 'agents-1'))).toBe(false);
+    // The Agents' side bounds: its first Fire team, of Agent 1 and Agent 3, is Bounding, and of the two only Agent 1
+    // still has its Bound to make. Agent 2 is its Pathfinder.
+    const bounding = withValues(
+      withValues(
+        {
+          ...still,
+          tacticians: { ...still.tacticians, agents: { pathfinder: 'agents-2', bounding: 0, boundSince: 0 } },
+        },
+        'agents-1',
+        { boundFrom: at(2, 2) },
+      ),
+      'agents-3',
+      { boundFrom: null },
+    );
+    expect(bounding.combatants.slice(0, 3).map((item) => item.fireTeam)).toEqual([0, 1, 0]);
+    expect(tagOf(bounding, 'agents-1')).toEqual({ text: 'Bounding', toMake: true });
+    expect(tagOf(bounding, 'agents-2')).toEqual({ text: 'Covering', toMake: false });
+    expect(tagOf(bounding, 'agents-3')).toEqual({ text: 'Bounding', toMake: false });
+    expect(tagOf(bounding, 'enemies-1')).toBeNull();
+    // A Combatant with the Stance Fall back takes no part in the Bounds, and one that is not Able to fight has none.
+    expect(tagOf(withValues(bounding, 'agents-1', { stance: 'fallBack' }), 'agents-1')).toBeNull();
+    const fallen = withValues(bounding, 'agents-2', { condition: 'dead' });
+    expect(tagOf(fallen, 'agents-2')).toBeNull();
+    expect(isPathfinder(bounding, combatant(bounding, 'agents-2'))).toBe(true);
+    expect(isPathfinder(bounding, combatant(bounding, 'agents-1'))).toBe(false);
+    expect(isPathfinder(fallen, combatant(fallen, 'agents-2'))).toBe(false);
+  });
 });
 
 describe('CSIM2: Setup', () => {
@@ -255,6 +299,17 @@ describe('CSIM2: Setup', () => {
     // A Combat map with no Starting area has room for none, and the first of all is taken.
     expect(openingTeams(fixture, open(4, 4)).site).toBe('crowded');
     expect(openingTeams(fixture, null).site).toBe('crowded');
+  });
+
+  it('Seed: a Seed field that holds a whole number holds the next one once a Tactical combat is dropped', () => {
+    expect(seedAfter(OPENING_SEED)).toBe('2');
+    expect(seedAfter('99')).toBe('100');
+    // A whole number greater than any a number holds exactly.
+    expect(seedAfter('12345678901234567890')).toBe('12345678901234567891');
+    // Any other seed stays.
+    expect(seedAfter('alpha')).toBe('alpha');
+    expect(seedAfter('1.5')).toBe('1.5');
+    expect(seedAfter('')).toBe('');
   });
 
   it('names an Agent after its place in its side and an Enemy after its place among those of its EnemyArchetype', async () => {
@@ -692,6 +747,7 @@ describe('CSIM2: Tile scores', () => {
     combatant: 'agents-1',
     stance: 'pushForward',
     caution: 120,
+    bound: null,
     chosen: at(1, 0),
     tiles: [
       tile(0, { score: 80, exposure: 40 }),
@@ -727,6 +783,15 @@ describe('CSIM2: Tile scores', () => {
     expect(tileScoreOn(scores, at(9, 9))).toBeNull();
     expect(tileScoreOn(scores, null)).toBeNull();
     expect(tileScoreOn(null, at(1, 0))).toBeNull();
+  });
+
+  it('Bound: the line says why the Combatant weighs the Tiles it does, with their number', () => {
+    expect(boundLine(scores)).toBe('4 Candidate Tiles');
+    expect(boundLine({ ...scores, bound: 'toMake' })).toBe('Bound to make: 4 Candidate Tiles');
+    const one = scores.tiles.slice(0, 1);
+    expect(boundLine({ ...scores, bound: 'toMake', tiles: one })).toBe('Bound to make: 1 Candidate Tile');
+    expect(boundLine({ ...scores, tiles: one })).toBe('1 Candidate Tile');
+    expect(boundLine({ ...scores, bound: 'keepsTile', tiles: one })).toBe('Keeps its Tile');
   });
 });
 
@@ -772,6 +837,7 @@ describe('CSIM2: Sight', () => {
       combatant: 'agents-1',
       stance: 'pushForward',
       caution: 100,
+      bound: null,
       chosen: at(0, 0),
       tiles: [{ tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0 }],
     };

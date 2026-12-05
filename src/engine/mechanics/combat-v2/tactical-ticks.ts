@@ -15,7 +15,8 @@ import { facingNearest, inCone } from './geometry.ts';
 import { areaOf, coverBetween, hasSight, tileIndex, type Ground } from './ground.ts';
 import type { EdgePosition, Side, TilePosition } from './map.ts';
 import { TICK, shotHandling, shotHitChance, tileDistance, type ShotType } from './shots.ts';
-import { decide } from './tactical-ai.ts';
+import { decide, type Decision } from './tactical-ai.ts';
+import { command } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, type Next } from './tactical-orders.ts';
 import {
   isMoving,
@@ -27,7 +28,7 @@ import {
   type Sim,
   type Unit,
 } from './tactical-sim.ts';
-import { combatValuesOf, type Stance, type TacticalOrderRequest } from './tactical-state.ts';
+import { combatValuesOf, type Stance } from './tactical-state.ts';
 
 /** The source of the random outcomes of the shot that is made after `shotsBefore` others. */
 export type ShotRandom = (seed: string, shotsBefore: number) => Random;
@@ -122,6 +123,10 @@ export function updateStances(sim: Sim, bySetStance = false): void {
     }
     unit.c.stance = stance;
     unit.c.stanceTile = unit.c.tile;
+    if (stance === 'fallBack') {
+      // TAI, Bounds: a Combatant with the Stance Fall back takes no part in a Bound, so it has none to make.
+      unit.c.boundFrom = null;
+    }
     // With another Stance it may go straight back to the Tile it last left.
     unit.c.left = null;
     decideBy(unit, sim.time + sim.ai.reactionDelay);
@@ -175,14 +180,17 @@ export function checkEnd(sim: Sim): void {
 
 /**
  * TAI, Decisions: each decision that has fallen due is made, all by the state the Tick found, and then each Combatant
- * is given the Tactical order of its decision. The Tactical AI decides for a Combatant that is Able to fight, whose
- * side has its Tactical AI on, and that has no Tactical order an Order input gave it. A decision falls due at the time
- * kept for the Combatant, and in any case rethink_time after its last decision; one that falls due while the Combatant
- * makes a Step, a Rotation, a Fire, or a Recover waits until that has taken effect. Once a decision is made, every
- * delay that was running ends.
+ * is given the Tactical order of its decision. The decisions are made one after another, in the order of the
+ * Combatants, and each counts every Tactical order that an earlier decision of the Tick gave one of the others of its
+ * side as the Tactical order which that Combatant has, so that two Combatants do not set off for the same Tile. The
+ * Tactical AI decides for a Combatant that is Able to fight, whose side has its Tactical AI on, and that has no
+ * Tactical order an Order input gave it. A decision falls due at the time kept for the Combatant, and in any case
+ * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Fire, or a
+ * Recover waits until that has taken effect. Once a decision is made, every delay that was running ends.
  */
 function decideAll(sim: Sim): void {
-  const decisions: (readonly [Unit, TacticalOrderRequest | null])[] = [];
+  const decisions: (readonly [Unit, Decision])[] = [];
+  sim.decided.clear();
   for (const unit of sim.units) {
     const { order, action, ai } = unit.c;
     if (
@@ -195,11 +203,19 @@ function decideAll(sim: Sim): void {
     }
     const due = ai.decideAt !== null && sim.time >= ai.decideAt;
     if (due || sim.time >= ai.decided + sim.ai.rethinkTime) {
-      decisions.push([unit, decide(sim, unit)]);
+      const decision = decide(sim, unit);
+      sim.decided.set(unit, decision.order);
+      decisions.push([unit, decision]);
     }
   }
-  for (const [unit, request] of decisions) {
+  sim.decided.clear();
+  for (const [unit, { order: request, keepsTile }] of decisions) {
     unit.c.ai = { decided: sim.time, decideAt: null };
+    if (keepsTile) {
+      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until a decision has it keep the Tile it
+      // stands on.
+      unit.c.boundFrom = null;
+    }
     if (request !== null) {
       giveOrder(sim, unit, request, 'ai');
     } else {
@@ -227,6 +243,10 @@ function startActions(sim: Sim): void {
     if (next.kind === 'start') {
       starts.push({ unit, next });
     } else if (next.kind !== 'wait') {
+      if (next.kind === 'done' && unit.c.order.kind === 'goTo') {
+        // TAI, Bounds, Bound to make: its Go to ends on the Tile it names.
+        unit.c.boundFrom = null;
+      }
       loseOrder(unit, sim.time);
     }
   }
@@ -287,6 +307,10 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
         ? unit.c.facing === order.facing && unit.c.raised
         : order.fired && recovered;
   if (done) {
+    if (order.kind === 'goTo') {
+      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until its Go to ends on the Tile it names.
+      unit.c.boundFrom = null;
+    }
     loseOrder(unit, sim.time + TICK);
   }
 }
@@ -534,6 +558,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     fell = true;
     unit.c.action = null;
     unit.c.order = null;
+    unit.c.boundFrom = null;
     unit.c.ai = { decided: unit.c.ai.decided, decideAt: null };
     // TAI, Decisions: one of the others of its side ceases to be Able to fight.
     for (const other of sim.units) {
@@ -572,6 +597,8 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     noticeSightChanges(sim, before, groundBefore);
   }
   checkEnd(sim);
+  // TAI, Tactician of a side: it acts after every Tick, by the state as it then stands.
+  command(sim);
 }
 
 /**

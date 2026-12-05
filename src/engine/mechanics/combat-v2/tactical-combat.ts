@@ -5,7 +5,8 @@
  * Time Units value is in hundredths, as a Decimal quantity is held.
  */
 import type { GdrCatalog } from '../../../gdr/index.ts';
-import { isPermittedSeed, must } from '../../../kernel/index.ts';
+import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
+import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
 import { coverOfSides, facingNearest, inCone, type Facing } from './geometry.ts';
@@ -39,6 +40,7 @@ import { tileScoresOf, type TileScores } from './tactical-ai.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical-orders.ts';
 import { isMoving, simOf, skillOf, stateOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import {
+  NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
   combatValuesOf,
   derivedValues,
@@ -70,6 +72,7 @@ import {
   updateStances,
   type ShotRandom,
 } from './tactical-ticks.ts';
+import { command } from './tactician.ts';
 
 /** What a Tactical combat reads of a Game build. */
 export interface TacticalContent extends TacticalBuild {
@@ -228,17 +231,30 @@ const sumOf = (tiles: readonly TilePosition[]): TilePosition =>
   tiles.reduce((sum, tile) => ({ x: sum.x + tile.x, y: sum.y + tile.y }), { x: 0, y: 0 });
 
 /**
- * Placement, Start: the Combatants of each side stand on the Tiles of the Starting area of their side, taken row by
- * row from the north and each row from the west, each with the Facing nearest to the direction from the middle of
- * the Starting area of its side to the middle of the other, its weapon lowered.
+ * Placement, Start: each Combatant stands on a Tile of the Starting area of its side that the seed draws. The
+ * Combatants are put down one after another, the Agents' side first and each side in its order. The Tile of each is a
+ * random outcome whose possible values are the Tiles of the Starting area of its side that leave it room, i.e. those
+ * on which no Combatant stands and around which none stands on any of the eight Tiles, each with the same Probability;
+ * when no Tile leaves it room, they are the Tiles on which no Combatant stands. Each has the Facing nearest to the
+ * direction from the middle of the Starting area of its side to the middle of the other, its weapon lowered.
+ *
+ * TAI, Fire teams: the Combatants of a side belong to its two Fire teams alternately, in the order of the side, the
+ * first of them to the first Fire team.
  */
 function combatantsAtStart(
   map: CombatMap,
   supplied: Readonly<Record<Side, readonly Supplied[]>>,
   build: TacticalBuild,
+  seed: string,
 ): TacticalCombatant[] {
   const areas = { agents: startingAreaTiles(map, 'agents'), enemies: startingAreaTiles(map, 'enemies') };
   const combatants: TacticalCombatant[] = [];
+  // The Tiles are drawn from one source, in the order in which the Combatants are put down.
+  const roll = seededRandom(seedRng(`${seed}#placement`), []);
+  const taken: TilePosition[] = [];
+  const free = (tile: TilePosition): boolean => !taken.some((other) => sameTile(other, tile));
+  const hasRoom = (tile: TilePosition): boolean =>
+    !taken.some((other) => Math.abs(other.x - tile.x) <= 1 && Math.abs(other.y - tile.y) <= 1);
   for (const side of SIDES) {
     const own = areas[side];
     const other = areas[side === 'agents' ? 'enemies' : 'agents'];
@@ -250,7 +266,13 @@ function combatantsAtStart(
       otherSum.y * own.length - ownSum.y * other.length,
     );
     supplied[side].forEach((entry, index) => {
-      const tile = must(own[index], 'a Tile of the Starting area');
+      const withRoom = own.filter(hasRoom);
+      const possible = withRoom.length > 0 ? withRoom : own.filter(free);
+      const tile = must(
+        possible[roll.uniform('tcombat.placement', 0, possible.length - 1)],
+        'a Tile of the Starting area',
+      );
+      taken.push(tile);
       combatants.push({
         id: combatantId(side, index),
         side,
@@ -269,6 +291,8 @@ function combatantsAtStart(
         stance: 'pushForward',
         stanceChoice: null,
         stanceTile: tile,
+        fireTeam: index % 2 === 0 ? 0 : 1,
+        boundFrom: null,
         ai: { decided: 0, decideAt: null },
       });
     });
@@ -312,7 +336,7 @@ export function startTacticalCombat(
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
-  const combatants = combatantsAtStart(map, { agents, enemies }, content);
+  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed);
   if (!weighedExactly(content.ai, combatants)) {
     return reject(
       'value_out_of_range',
@@ -331,6 +355,7 @@ export function startTacticalCombat(
     combatants,
     begun: null,
     aiOn: { agents: true, enemies: true },
+    tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
     retreating: false,
     aiMayRetreat: true,
     startRating: 0,
@@ -384,6 +409,8 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
   checkEnd(sim);
+  // TAI, Tactician of a side: it acts at Begin.
+  command(sim);
   return stateOf(sim);
 }
 
@@ -449,6 +476,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         }
       }
       giveOrder(sim, unit, order, 'input');
+      // TAI, Bounds, Bound to make: a Combatant has its Bound to make until an Order input gives it a Tactical order.
+      unit.c.boundFrom = null;
       return { kind: 'order', combatant: unit.c.id, order };
     }
     case 'setStance': {
@@ -566,6 +595,8 @@ function applied(
   // Tactical log: every Tactical input is kept with its time, so that the Tactical combat is played again.
   sim.inputs.push({ time: sim.time, input: read });
   sim.log.push({ time: sim.time, kind: 'input', input: read });
+  // TAI, Tactician of a side: it acts after every Tactical input made in the fight.
+  command(sim);
   return stateOf(sim);
 }
 
@@ -646,6 +677,7 @@ export function tacticalStateAt(
       combatants: state.begun,
       begun: null,
       aiOn: { agents: true, enemies: true },
+      tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
       retreating: false,
       aiMayRetreat: true,
       startRating: 0,

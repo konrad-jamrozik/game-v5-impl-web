@@ -89,6 +89,9 @@ const FIRST_FIRE = TEST_RIFLE.raise + STANDARD.aim + TICK;
 
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
+/** Fixture values with which no side bounds, so that each Combatant decides by its Tile scores alone. */
+const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingDistance: 0 } };
+
 const squaresOf = (a: number, d: number): { attacker: number; both: number } => ({
   attacker: a * a,
   both: a * a + d * d,
@@ -281,7 +284,8 @@ describe('TAI: Tile score', () => {
     for (const state of [inTheOpen(), after(begun(started(field(), 3, 3)), 40 * TICK)]) {
       for (const { id } of state.combatants) {
         const scores = scoresOf(state, id);
-        expect(scores.tiles.length).toBeGreaterThan(1);
+        // A Combatant that keeps its Tile weighs only the Tile it stands on.
+        expect(scores.tiles.length).toBeGreaterThan(scores.bound === 'keepsTile' ? 0 : 1);
         for (const tile of scores.tiles) {
           const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {
@@ -370,9 +374,12 @@ describe('TAI: Tile score', () => {
 
   it('Pull: Push forward draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {
     // The Enemy stands at (10,0), and the range of the Standard shot of the Test carbine is 3 Tiles, so the nearest
-    // such Tile of the row is (7,0).
-    const state = begun(startedWith(field(), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1)));
+    // such Tile of the row is (7,0). No side bounds, so the Agent weighs every Tile it reaches.
+    const state = begun(
+      startedWith(field(), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1), SEED, UNBOUND),
+    );
     const scores = scoresOf(state, A1);
+    expect(scores.bound).toBeNull();
     const wayLeft = (x: number): number =>
       Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {
@@ -449,12 +456,18 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('what getTileScores shows is what the Tactical AI decides with', () => {
-    // Every Combatant makes its first decision in the first Tick, on the state as Begin left it.
     const state = begun(startedWith(builtInCombatMaps(gdrs)[0]!, combatants(3), combatants(3)));
-    const decided = after(state, TICK);
     for (const { id, tile } of state.combatants) {
-      const { chosen } = scoresOf(state, id);
-      const order = combatant(decided, id).order;
+      // Only this Combatant makes a decision in the first Tick, so it decides on the state as Begin left it, and
+      // counts no Tactical order that a decision made before its own gave.
+      const alone = {
+        ...state,
+        combatants: state.combatants.map((item) =>
+          item.id === id ? item : { ...item, ai: { decided: 0, decideAt: null } },
+        ),
+      };
+      const { chosen } = scoresOf(alone, id);
+      const order = combatant(after(alone, TICK), id).order;
       if (sameTile(chosen, tile)) {
         // It keeps its Tile, and shoots or turns from where it stands.
         expect(order?.kind).not.toBe('goTo');

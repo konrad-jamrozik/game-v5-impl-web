@@ -5371,7 +5371,7 @@ label:has(> input[type='checkbox']:disabled) {
    divider. */
 .combat-panel {
   flex: none;
-  width: 524px;
+  width: 600px;
   overflow: auto;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -5569,9 +5569,10 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--raised);
 }
 
-/* A row of the fight also reads what its Combatant does and its Stance, each in a column of its own. */
+/* A row of the fight also reads what its Combatant does, its Stance, and what the Tactician of its side has settled
+   for it, each in a column of its own. */
 .combat-row:has(.combat-row-doing) {
-  grid-template-columns: minmax(0, 1fr) max-content 136px 112px;
+  grid-template-columns: minmax(0, 1fr) max-content 136px 104px 132px;
 }
 
 .combat-row.fallen {
@@ -5593,12 +5594,18 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .combat-row-doing,
-.combat-row-stance {
+.combat-row-stance,
+.combat-row-tactician {
   overflow: hidden;
   color: var(--text-secondary);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* CSIM2, Fight, Combatants: "Bounding" stands in Accent for a Combatant that has its Bound to make. */
+.combat-bound-to-make {
+  color: var(--accent-text);
 }
 
 /* CSIM2, Fight: the part with End combat stays in view while the panel scrolls. */

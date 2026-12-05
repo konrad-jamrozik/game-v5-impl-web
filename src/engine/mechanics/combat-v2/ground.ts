@@ -64,7 +64,7 @@ export interface Ground {
 
 const grounds = new Map<string, Ground>();
 const GROUNDS_KEPT = 8;
-const FIELDS_KEPT = 24;
+const FIELDS_KEPT = 64;
 
 /** Keeps the newest entries of a map that is filled in the order of use. */
 function remember<T>(kept: Map<string, T>, key: string, value: T, limit: number): T {
@@ -363,6 +363,14 @@ export function distanceFieldOf(ground: Ground, key: string, sources: () => read
     ground.fields.get(key) ?? search(ground, sources(), null, UNREACHED - 1, -1).time,
     FIELDS_KEPT,
   );
+}
+
+/**
+ * A list of Tiles that is costly to make, kept as a field of `distanceFieldOf` is: `key` names it, and `tiles` lists
+ * them only when the list for that key is not kept. No list shares a key with another list or with a field.
+ */
+export function tilesOf(ground: Ground, key: string, tiles: () => readonly number[]): Int32Array {
+  return remember(ground.fields, key, ground.fields.get(key) ?? Int32Array.from(tiles()), FIELDS_KEPT);
 }
 
 /** The Tiles of the Starting area of a side, in the order of their indices. */

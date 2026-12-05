@@ -50,6 +50,7 @@ import {
   TILE_SCORES_KEY,
   WATCHED_TILES_KEY,
   ableToFight,
+  boundLine,
   combatButtonLabel,
   combatViewAt,
   combatantOn,
@@ -69,6 +70,7 @@ import {
   replayedState,
   sameTile,
   secondaryClick,
+  seedAfter,
   shownMapOf,
   tacticalSetupOf,
   ticksOver,
@@ -554,6 +556,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   }
 
   const drop = () => {
+    if (fightNow.current !== null) {
+      // CSIM2, Setup: when a Tactical combat is dropped, a Seed field that holds a whole number holds the next one.
+      setSeed(seedAfter);
+    }
     showFight(null);
     keyframes.current = [];
     setRunning(false);
@@ -610,7 +616,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       return;
     }
     const setup = teams ?? openingTeams(content, map);
-    const result = tools.startTacticalCombat(tacticalSetupOf(content, map, setup, seed));
+    // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
+    const used = fightNow.current === null ? seed : seedAfter(seed);
+    const result = tools.startTacticalCombat(tacticalSetupOf(content, map, setup, used));
     if (!result.ok) {
       setSetupMessage(result.error.message);
       return;
@@ -1217,6 +1225,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             sight={{
               tileScoresOn,
               scoreTerm,
+              boundReadout: scores === null ? null : boundLine(scores),
               scoreReadout,
               watched,
               sightLinesOn,

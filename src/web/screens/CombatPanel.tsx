@@ -33,10 +33,12 @@ import {
   WATCHED_TILES_KEY,
   ableToFight,
   armorLine,
+  boundTag,
   combatantsBySide,
   conditionLine,
   doingLine,
   healthLine,
+  isPathfinder,
   markedLine,
   orderLine,
   outcomeLine,
@@ -159,6 +161,8 @@ function Combatants(props: {
             const chosen = props.selected === combatant.id;
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
+            const bound = boundTag(state, combatant);
+            const pathfinder = isPathfinder(state, combatant);
             return (
               <button
                 key={combatant.id}
@@ -187,6 +191,17 @@ function Combatants(props: {
                     </span>
                     <span className="combat-row-stance" data-testid={`combat-stance-${combatant.id}`}>
                       {stanceLine(combatant)}
+                    </span>
+                    {/* Once its side bounds, "Bounding" or "Covering" follows, in Accent for a Combatant that has
+                        its Bound to make, and "Pathfinder" marks the Pathfinder of its side. */}
+                    <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
+                      {bound === null ? null : (
+                        <span className={bound.toMake ? 'combat-bound-to-make' : undefined}>
+                          {bound.text}
+                        </span>
+                      )}
+                      {bound !== null && pathfinder ? ' · ' : null}
+                      {pathfinder ? 'Pathfinder' : null}
                     </span>
                   </>
                 ) : null}
@@ -315,6 +330,8 @@ const TacticalLog = memo(function TacticalLog(props: {
 export interface SightControls {
   readonly tileScoresOn: boolean;
   readonly scoreTerm: ScoreTerm;
+  /** CSIM2, Tile scores, Bound: why the selected Combatant weighs the Tiles it does; null while none are shown. */
+  readonly boundReadout: string | null;
   /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
   readonly scoreReadout: string | null;
   readonly watched: WatchedChoice;
@@ -364,6 +381,11 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             ))}
           </select>
         </div>
+        {!sight.tileScoresOn || sight.boundReadout === null ? null : (
+          <p className="combat-panel-line secondary" data-testid="combat-score-bound">
+            {sight.boundReadout}
+          </p>
+        )}
         {!sight.tileScoresOn ? null : (
           <p className="combat-panel-line secondary" data-testid="combat-score-readout">
             {combatant === null

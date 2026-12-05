@@ -17,7 +17,9 @@ import {
   type TacticalCombatant,
   type TacticalInputRecord,
   type TacticalLogEntry,
+  type TacticalOrderRequest,
   type TacticalRules,
+  type TacticalTactician,
 } from './tactical-state.ts';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -48,6 +50,8 @@ export interface Sim {
   readonly units: readonly Unit[];
   readonly byId: ReadonlyMap<string, Unit>;
   readonly aiOn: Record<Side, boolean>;
+  /** TAI, Tactician of a side: what the Tactician of each side has settled. */
+  readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
   retreating: boolean;
   aiMayRetreat: boolean;
   startRating: number;
@@ -57,6 +61,12 @@ export interface Sim {
   readonly log: TacticalLogEntry[];
   /** What `skillOf` worked out so far, by the two effective skills. */
   readonly skills: Map<number, SkillSquares>;
+  /**
+   * TAI, Decisions: the Tactical order each decision of the Tick under way gave, or null for none, by the Combatant
+   * it was made for. A later decision of that Tick counts it as the Tactical order which that Combatant has. It is
+   * empty between two Ticks, so the state holds none of it.
+   */
+  readonly decided: Map<Unit, TacticalOrderRequest | null>;
 }
 
 /** Opens a state that `tacticalCombatStateOf` passed. */
@@ -80,6 +90,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     units,
     byId: new Map(units.map((unit) => [unit.c.id, unit])),
     aiOn: { ...state.aiOn },
+    tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
     startRating: state.startRating,
@@ -88,6 +99,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     outcome: state.outcome,
     log: [...state.log],
     skills: new Map(),
+    decided: new Map(),
   };
 }
 
@@ -105,6 +117,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     combatants: sim.units.map((unit) => unit.c),
     begun: sim.from.begun,
     aiOn: sim.aiOn,
+    tacticians: sim.tacticians,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
@@ -135,9 +148,18 @@ export function steppingTo(sim: Sim, unit: Unit): number {
   return action !== null && action.kind === 'step' ? tileIndex(sim.ground, action.to) : -1;
 }
 
-/** The index of the Tile that the Go to of a Combatant names; -1 when it has none. */
+/**
+ * TAI, Decisions: the Tactical order a decision counts a Combatant as having: the one that an earlier decision of the
+ * Tick under way gave it, and otherwise the one it has.
+ */
+export function orderOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
+  const given = sim.decided.get(unit);
+  return given === undefined ? unit.c.order : given;
+}
+
+/** The index of the Tile that the Go to of a Combatant names, by `orderOf`; -1 when it has none. */
 export function orderedTo(sim: Sim, unit: Unit): number {
-  const order = unit.c.order;
+  const order = orderOf(sim, unit);
   return order !== null && order.kind === 'goTo' ? tileIndex(sim.ground, order.tile) : -1;
 }
 

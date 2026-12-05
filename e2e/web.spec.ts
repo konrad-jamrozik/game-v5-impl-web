@@ -1222,6 +1222,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
   await expect(id(page, 'sim-enemy-1-archetype')).toBeVisible();
+  await expect(id(page, 'combat-seed')).toHaveValue('1');
   await id(page, 'combat-place').click();
   // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
@@ -1239,6 +1240,17 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-log')).toContainText('0.0 · The fight begins');
   await id(page, 'combat-step').click();
   await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
+  await expect(
+    page.locator('[data-testid^="combat-tactician-agents-"]', { hasText: 'Pathfinder' }),
+  ).toHaveCount(1);
+  // Tile scores, Bound: a line says why the selected Combatant weighs the Tiles it does, with their number.
+  const scoresShown = await id(page, 'combat-tile-scores').isChecked();
+  await id(page, 'combat-tile-scores').check();
+  await expect(id(page, 'combat-score-bound')).toHaveText(
+    /^(Keeps its Tile|(Bound to make: )?\d+ Candidate Tiles?)$/,
+  );
+  await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Run controls: Play lets the Tactical combat run, and reads Pause meanwhile; Pause stops it.
   await id(page, 'combat-speed').selectOption('4');
   await id(page, 'combat-play').click();
@@ -1291,10 +1303,11 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-replay-time')).not.toHaveText(/^Time 1\.0 of /);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
-  // New combat shows the setup with its rows as they were.
+  // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number.
   await id(page, 'combat-new').click();
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
+  await expect(id(page, 'combat-seed')).toHaveValue('2');
 });
 
 test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {

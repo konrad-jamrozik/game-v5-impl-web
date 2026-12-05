@@ -13,11 +13,11 @@ import {
   areaTiles,
   coverPlace,
   distanceField,
-  distanceFieldOf,
   hasSight,
   pathField,
   tileAt,
   tileIndex,
+  tilesOf,
   type Ground,
 } from './ground.ts';
 import type { TilePosition } from './map.ts';
@@ -32,7 +32,7 @@ import {
   type SkillSquares,
   type WeaponHandling,
 } from './shots.ts';
-import { orderedTo, skillOf, tileBehind, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
+import { orderOf, orderedTo, skillOf, tileBehind, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import type { Stance, TacticalAiRules, TacticalOrderRequest } from './tactical-state.ts';
 
 /** TAI, Tile score: one Candidate Tile with its Tile score and each term of it, each in hundredths. */
@@ -53,11 +53,16 @@ export interface TileScores {
   readonly stance: Stance;
   /** The Caution of the Combatant, in hundredths. */
   readonly caution: number;
+  /** TAI, Bounds: whether it has its Bound to make, keeps its Tile, or neither, its side not yet bounding. */
+  readonly bound: BoundState;
   /** Its Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly tiles: readonly TileScore[];
   /** The Tile that a decision made on the state would have the Combatant keep or take. */
   readonly chosen: TilePosition;
 }
+
+/** TAI, Bounds: what a Combatant is to its Bound: it has it to make, it keeps its Tile, or its side does not bound. */
+export type BoundState = 'toMake' | 'keepsTile' | null;
 
 /**
  * TAI, Damage rate, in hundredths: the greatest that a Shot type of the Weapon handling of the shooter gives,
@@ -122,7 +127,7 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
 
 /**
  * TAI, Pull: the Tiles a Combatant can stand on that have Line of sight to one of the Tiles `foes` at a distance of at
- * most `range`, toward which Push forward draws a Combatant.
+ * most `range`, i.e. those from which a Combatant with that range would see an opponent in range.
  */
 function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
   const { width, height, open } = ground;
@@ -183,6 +188,7 @@ interface Opponent {
 /** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
 interface Scoring {
   readonly caution: number;
+  readonly bound: BoundState;
   /** The Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly candidates: readonly number[];
   readonly score: Float64Array;
@@ -338,20 +344,49 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
 
   // Pull: the way left from each Tile, which follows from the Stance. A way ignores every Combatant, so it is read
   // from the least times over the ground alone.
+  const tactician = sim.tacticians[c.side];
   let ways: Int32Array | null = null;
+  /** Push forward: 1 for each Tile from which the Combatant would see an opponent in range. */
+  let inRange: Uint8Array | null = null;
   if (c.stance === 'pushForward' && foes.length > 0) {
-    // Push forward: the least way to a Tile from which an opponent is within reach of its Standard shot, i.e. one
-    // that has Line of sight to the Tile of an opponent at a distance of at most the range of that shot.
+    // Push forward: 0 from a Tile from which the Combatant would see an opponent in range, i.e. one that has Line of
+    // sight to the Tile of an opponent at a distance of at most the range of its Standard shot. From every other Tile
+    // it is the way to one such Tile: the one at the least way from the Tile on which the Pathfinder of its side
+    // stands, and of several at that way the northernmost, and of those the westernmost, i.e. the one of the least
+    // index. A Combatant whose side has no Pathfinder takes the Tile it stands on in place of that of the Pathfinder.
     const range = c.handling.standardShot.range;
     const foeTiles = foes.map((foe) => foe.at).sort((a, b) => a - b);
-    ways = distanceFieldOf(ground, `within ${range} of ${foeTiles.join(',')}`, () =>
+    const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
       tilesWithinReach(ground, foeTiles, range),
     );
+    const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
+    const from = distanceField(ground, [
+      pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
+    ]);
+    let drawnTo = -1;
+    let least = UNREACHED;
+    for (const tile of seeing) {
+      const way = from[tile] as number;
+      if (way < least || (way === least && way !== UNREACHED && tile < drawnTo)) {
+        least = way;
+        drawnTo = tile;
+      }
+    }
+    if (drawnTo >= 0) {
+      ways = distanceField(ground, [drawnTo]);
+      inRange = new Uint8Array(size);
+      for (const tile of seeing) {
+        inRange[tile] = 1;
+      }
+    }
   } else if (c.stance === 'fallBack') {
     // Fall back: the least way to a Tile of the Starting area of its side.
     ways = distanceField(ground, areaTiles(ground, c.side));
   }
   const wayLeft = (tile: number): number => {
+    if (inRange !== null && inRange[tile] === 1) {
+      return 0;
+    }
     const way = ways === null ? UNREACHED : (ways[tile] as number);
     return way === UNREACHED ? -1 : way;
   };
@@ -360,6 +395,40 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   // the way left is less than from its own, and one that is there only Tiles of that Starting area, so that it goes
   // back whatever lies on the way, by the best of the Tiles that take it there.
   const goingBack = c.stance === 'fallBack' && wayLeftHere >= 0;
+
+  // Bounds: in a side that bounds, a Combatant has its Bound to make, from the Tile on which it stood when the Bound
+  // started, or it keeps its Tile. One with the Stance Fall back takes no part in a Bound.
+  const boundFrom = c.boundFrom === null ? -1 : tileIndex(ground, c.boundFrom);
+  const bound: BoundState =
+    tactician.bounding === null || c.stance === 'fallBack' ? null : boundFrom >= 0 ? 'toMake' : 'keepsTile';
+  // Candidate Tiles, with its Bound to make: the way to the Tile from the Tile on which it stood when the Bound
+  // started is at most bound_time, and, when its Stance is Push forward and the way left from the Tile it stands on
+  // is more than 0, the way left from the Tile is less than that.
+  const boundWays = bound === 'toMake' ? distanceField(ground, [boundFrom]) : null;
+  const goingForward = bound === 'toMake' && c.stance === 'pushForward' && wayLeftHere > 0;
+
+  /**
+   * TAI, Sheltered Tiles: whether a Tile is a Sheltered Tile for the Combatant: it has Half cover or Full cover
+   * against the Tile of each opponent whose Tile has Line of sight to it, and of each opponent at the least distance
+   * from it.
+   */
+  const isSheltered = (tile: number): boolean => {
+    const x = tile % width;
+    const y = (tile - x) / width;
+    let least = Infinity;
+    for (const opponent of opponents) {
+      least = Math.min(least, distanceOf(x - opponent.x, y - opponent.y));
+    }
+    for (const opponent of opponents) {
+      if (
+        coverPlace(ground, tile, opponent.at) === 0 &&
+        (distanceOf(x - opponent.x, y - opponent.y) === least || hasSight(ground, opponent.at, tile))
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   // Spacing: for each Tile, how many of the others of its side stand on one of the eight Tiles around it, or have a
   // Go to that names one of them. Each is counted once for a Tile.
@@ -395,7 +464,8 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
 
   // Candidate Tiles: the Tile it stands on, and every other Tile to which a Path of at most reach_time leads, that no
   // Go to of one of the others of its side names, and that, for Hold position, lies within hold_radius of the Tile on
-  // which it last came to have the Stance.
+  // which it last came to have the Stance. A Combatant that keeps its Tile has no Candidate Tile but the one it stands
+  // on, so no Path is looked for.
   const { closed } = tilesInUse(sim, unit);
   const named = new Uint8Array(size);
   for (const other of others) {
@@ -411,7 +481,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const field = pathField(ground, unit.at, closed, ai.reachTime);
+  const field = pathField(ground, unit.at, closed, bound === 'keepsTile' ? 0 : ai.reachTime);
 
   const score = new Float64Array(size);
   const offence = new Float64Array(size);
@@ -422,7 +492,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   /** For each reached Tile: the sum, over each Step of the Path to it, of Exposure × the time of the Step. */
   const underFire = new Float64Array(size);
   const isCandidate = new Uint8Array(size);
-  const candidates: number[] = [];
+  let candidates: number[] = [];
   const handlingTime = c.handling.raise + (c.raised ? c.handling.lower : 0);
   for (const tile of field.reached) {
     const time = field.time[tile] as number;
@@ -445,6 +515,15 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
       if (goingBack) {
         const left = wayLeft(tile);
         if (left < 0 || (wayLeftHere === 0 ? left !== 0 : left >= wayLeftHere)) {
+          continue;
+        }
+      }
+      if (boundWays !== null && (boundWays[tile] as number) > ai.boundTime) {
+        continue;
+      }
+      if (goingForward) {
+        const left = wayLeft(tile);
+        if (left < 0 || left >= wayLeftHere) {
           continue;
         }
       }
@@ -472,11 +551,28 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     );
   }
 
+  // Candidate Tiles: a Combatant that has its Bound to make goes from cover to cover: when at least one of the Tiles
+  // other than the one it stands on is a Sheltered Tile for it, only the Sheltered Tiles among them are Candidate
+  // Tiles.
+  if (bound === 'toMake') {
+    const kept = candidates.filter((tile) => tile === unit.at || isSheltered(tile));
+    if (kept.length > 1) {
+      for (const tile of candidates) {
+        isCandidate[tile] = 0;
+      }
+      for (const tile of kept) {
+        isCandidate[tile] = 1;
+      }
+      candidates = kept;
+    }
+  }
+
   // Tactical order of a decision: the Combatant keeps its present Tile, i.e. the Tile that its Go to names, or the
   // Tile it stands on, unless that is no Candidate Tile or the greatest Tile score exceeds its Tile score by at least
   // commitment_margin. Then it takes a Candidate Tile with the greatest Tile score, the first of them in their order.
-  if (goingBack && wayLeftHere > 0 && candidates.length > 1) {
-    // Fall back: the Tile it stands on is none of them while another Tile takes it nearer.
+  if (((goingBack && wayLeftHere > 0) || goingForward) && candidates.length > 1) {
+    // Fall back, and a Bound to make with Push forward: the Tile it stands on is none of them while another Tile
+    // takes it nearer, so that it goes whatever lies on the way.
     candidates.shift();
     isCandidate[unit.at] = 0;
   }
@@ -491,6 +587,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     isCandidate[present] === 1 && (score[best] as number) - (score[present] as number) < ai.commitmentMargin;
   return {
     caution,
+    bound,
     candidates,
     score,
     offence,
@@ -510,6 +607,7 @@ export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
     combatant: unit.c.id,
     stance: unit.c.stance,
     caution: scoring.caution,
+    bound: scoring.bound,
     tiles: scoring.candidates.map((tile) => ({
       tile: tileAt(sim.ground, tile),
       score: scoring.score[tile] as number,
@@ -554,15 +652,13 @@ function stayingOrder(sim: Sim, unit: Unit, opponents: readonly Opponent[]): Tac
     watched ||= inCone(foe.tile, foe.facing, c.tile);
     const cover = coverFactors[coverPlace(ground, opponent.at, unit.at)] as number;
     const rate = damageRate(rules, c.handling, c.weaponDamage, opponent.against, distance, cover);
-    const focused = sim.units.some(
-      (other) =>
-        other !== unit &&
-        other.able &&
-        other.c.side === c.side &&
-        other.c.order !== null &&
-        other.c.order.kind === 'shoot' &&
-        other.c.order.target === foe.id,
-    );
+    const focused = sim.units.some((other) => {
+      if (other === unit || !other.able || other.c.side !== c.side) {
+        return false;
+      }
+      const order = orderOf(sim, other);
+      return order !== null && order.kind === 'shoot' && order.target === foe.id;
+    });
     const counted = rate * (focused ? 100 + ai.focusBonus : 100);
     if (counted > most) {
       most = counted;
@@ -582,14 +678,22 @@ function stayingOrder(sim: Sim, unit: Unit, opponents: readonly Opponent[]): Tac
   return c.facing === facing && c.raised ? null : { kind: 'face', facing };
 }
 
+/** TAI, Tactical order of a decision: what a decision comes to. */
+export interface Decision {
+  /** The Tactical order it gives; null when it gives none. */
+  readonly order: TacticalOrderRequest | null;
+  /** Whether it has the Combatant keep the Tile it stands on, by which a Bound is made (TAI, Bounds). */
+  readonly keepsTile: boolean;
+}
+
 /**
  * TAI, Tactical order of a decision: the Tactical order a decision gives a Combatant that is Able to fight: a Go to
- * the Tile it takes, or, when it keeps the Tile it stands on, a Shoot or a Face. Null when it gives none.
+ * the Tile it takes, or, when it keeps the Tile it stands on, a Shoot or a Face, or none.
  */
-export function decide(sim: Sim, unit: Unit): TacticalOrderRequest | null {
+export function decide(sim: Sim, unit: Unit): Decision {
   const scoring = scoreTiles(sim, unit);
   if (scoring.chosen !== unit.at) {
-    return { kind: 'goTo', tile: tileAt(sim.ground, scoring.chosen) };
+    return { order: { kind: 'goTo', tile: tileAt(sim.ground, scoring.chosen) }, keepsTile: false };
   }
-  return stayingOrder(sim, unit, scoring.opponents);
+  return { order: stayingOrder(sim, unit, scoring.opponents), keepsTile: true };
 }

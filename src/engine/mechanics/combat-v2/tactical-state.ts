@@ -43,7 +43,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 4;
+export const TACTICAL_COMBAT_FORMAT = 5;
 
 /** The values of Combat of the Game build that a Tactical combat reads. */
 export interface TacticalBuild {
@@ -66,8 +66,8 @@ export interface TacticalRules extends StepTimes, ShotRules {
 
 /**
  * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each is in hundredths, a
- * time in Time Units or a weight or factor, but for `holdRadius`, a whole number of Tiles, and `focusBonus`, a whole
- * number of percent.
+ * time in Time Units or a weight or factor, but for `holdRadius` and `boundingDistance`, each a whole number of
+ * Tiles, and `focusBonus`, a whole number of percent.
  */
 export interface TacticalAiRules {
   readonly reactionDelay: number;
@@ -75,6 +75,9 @@ export interface TacticalAiRules {
   readonly rethinkTime: number;
   readonly reachTime: number;
   readonly holdRadius: number;
+  readonly boundingDistance: number;
+  readonly boundTime: number;
+  readonly boundPause: number;
   readonly commitmentMargin: number;
   readonly fallBackHealthFraction: number;
   readonly caution: number;
@@ -100,6 +103,22 @@ export const STANCE_NAMES: Readonly<Record<Stance, string>> = {
   holdPosition: 'Hold position',
   fallBack: 'Fall back',
 };
+
+/** TAI, Glossary: a Fire team of a side, by its place: 0 for the first and 1 for the second. */
+export type FireTeam = 0 | 1;
+
+/** TAI, Tactician of a side: what the Tactician of a side has settled. */
+export interface TacticalTactician {
+  /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
+  readonly pathfinder: string | null;
+  /** TAI, Bounds: the Fire team that is Bounding; null until the side bounds. */
+  readonly bounding: FireTeam | null;
+  /** When the Bound of that Fire team started; 0 until the side bounds. */
+  readonly boundSince: number;
+}
+
+/** The Tactician of a side before the fight. */
+export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, bounding: null, boundSince: 0 };
 
 /** Whether a Combatant is Able to fight, and what it is when it is not. */
 export type TacticalCondition = 'ableToFight' | 'incapacitated' | 'dead';
@@ -214,6 +233,13 @@ export interface TacticalCombatant {
   readonly stanceChoice: Stance | null;
   /** The Tile it stood on when it last came to have its Stance, near which Hold position keeps it. */
   readonly stanceTile: TilePosition;
+  /** TAI, Fire teams: the Fire team it belongs to. */
+  readonly fireTeam: FireTeam;
+  /**
+   * TAI, Bounds: the Tile on which it stood when the Bound it has to make started; null while it has no Bound to
+   * make.
+   */
+  readonly boundFrom: TilePosition | null;
   /**
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
@@ -302,6 +328,8 @@ export interface TacticalCombatState {
   readonly begun: readonly TacticalCombatant[] | null;
   /** Whether the Tactical AI of each side is on. */
   readonly aiOn: Readonly<Record<Side, boolean>>;
+  /** TAI, Tactician of a side: what the Tactician of each side has settled. */
+  readonly tacticians: Readonly<Record<Side, TacticalTactician>>;
   /** TCOMBAT, End of a Tactical combat: whether the Agents' side is retreating. */
   readonly retreating: boolean;
   /** TAI, Retreat of the Agents' side: whether the Tactical AI may still start a retreat. */
@@ -365,6 +393,9 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     rethinkTime: parameters.rethinkTime,
     reachTime: parameters.reachTime,
     holdRadius: parameters.holdRadius,
+    boundingDistance: parameters.boundingDistance,
+    boundTime: parameters.boundTime,
+    boundPause: parameters.boundPause,
     commitmentMargin: parameters.commitmentMargin,
     fallBackHealthFraction: parameters.fallBackHealthFraction,
     caution: parameters.caution,
@@ -524,7 +555,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     return null;
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
-  const { fallBackHealthFraction, focusBonus } = value;
+  const { fallBackHealthFraction, focusBonus, boundingDistance, boundTime, boundPause } = value;
   if (
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 1_000_000) ||
@@ -532,6 +563,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(rethinkTime, TICK, 1_000_000) ||
     !isTime(reachTime, TICK, 1_000_000) ||
     !isWhole(holdRadius, 0, 1000) ||
+    !isWhole(boundingDistance, 0, 1000) ||
+    !isTime(boundTime, TICK, 1_000_000) ||
+    // A Bound that lasted no time would have a side start one in every Tick.
+    !isTime(boundPause, TICK, 1_000_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
     !isWhole(focusBonus, 0, 10_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
@@ -544,6 +579,9 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     rethinkTime,
     reachTime,
     holdRadius,
+    boundingDistance,
+    boundTime,
+    boundPause,
     fallBackHealthFraction,
     focusBonus,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
@@ -681,10 +719,13 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
       : null;
   const { id, side, name, weapon, facing, raised, movingUntil, aimedAt, stance, stanceChoice, ai } = entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
-  const { currentArmor } = entry;
+  const { currentArmor, fireTeam } = entry;
+  const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
   if (
     tile === null ||
     stanceTile === null ||
+    (fireTeam !== 0 && fireTeam !== 1) ||
+    (entry['boundFrom'] !== null && boundFrom === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -733,8 +774,26 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     stance,
     stanceChoice,
     stanceTile,
+    fireTeam,
+    boundFrom,
     ai: { decided: ai['decided'], decideAt: ai['decideAt'] },
   };
+}
+
+/** What the Tactician of a side has settled, as a value holds it, or null. */
+function tacticianOfValue(value: unknown): TacticalTactician | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { pathfinder, bounding, boundSince } = value;
+  if (
+    (pathfinder !== null && typeof pathfinder !== 'string') ||
+    (bounding !== null && bounding !== 0 && bounding !== 1) ||
+    !isTime(boundSince, 0)
+  ) {
+    return null;
+  }
+  return { pathfinder, bounding, boundSince };
 }
 
 function combatantsOfValue(value: unknown, map: CombatMap, build: TacticalBuild): TacticalCombatant[] | null {
@@ -797,12 +856,17 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
+  const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
+  const agentsTactician = tacticianOfValue(tacticians['agents']);
+  const enemiesTactician = tacticianOfValue(tacticians['enemies']);
   if (
     map === null ||
     rules === null ||
     ai === null ||
     log === null ||
     inputs === null ||
+    agentsTactician === null ||
+    enemiesTactician === null ||
     !isPermittedSeed(seed) ||
     !Array.isArray(openDoors) ||
     !isTime(time, 0) ||
@@ -857,6 +921,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     combatants,
     begun,
     aiOn: { agents: aiOn['agents'], enemies: aiOn['enemies'] },
+    tacticians: { agents: agentsTactician, enemies: enemiesTactician },
     retreating,
     aiMayRetreat,
     startRating,

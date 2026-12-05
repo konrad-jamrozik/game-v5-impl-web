@@ -31722,6 +31722,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "rethink_time": 20,
         "reach_time": 60,
         "hold_radius": 3,
+        "bounding_distance": 25,
+        "bound_time": 32,
+        "bound_pause": 10,
         "commitment_margin": {
           "$decimal": "0.2"
         },
@@ -31749,7 +31752,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.02"
         },
         "spacing_penalty": {
-          "$decimal": "0.15"
+          "$decimal": "0.5"
         },
         "focus_bonus": 15
       }

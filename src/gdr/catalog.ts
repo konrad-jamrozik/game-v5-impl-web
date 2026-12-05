@@ -888,8 +888,8 @@ const schemas = {
       movingTargetFactor: g.moving_target_factor,
       timeLimit: g.time_limit,
     })),
-  // TAI, TacticalAiParameters: each value but `hold_radius` and `focus_bonus` is read into its whole number of
-  // hundredths. Each time is at least 1 Tick.
+  // TAI, TacticalAiParameters: each value but `hold_radius`, `bounding_distance`, and `focus_bonus` is read into its
+  // whole number of hundredths. Each time is at least 1 Tick.
   TacticalAiParameters: z
     .strictObject({
       id,
@@ -899,6 +899,9 @@ const schemas = {
       rethink_time: hundredths(10),
       reach_time: hundredths(10),
       hold_radius: whole(0),
+      bounding_distance: whole(0),
+      bound_time: hundredths(10),
+      bound_pause: hundredths(10),
       commitment_margin: hundredths(0),
       fall_back_health_fraction: hundredths(0),
       caution: hundredths(0),
@@ -920,6 +923,9 @@ const schemas = {
       rethinkTime: g.rethink_time,
       reachTime: g.reach_time,
       holdRadius: g.hold_radius,
+      boundingDistance: g.bounding_distance,
+      boundTime: g.bound_time,
+      boundPause: g.bound_pause,
       commitmentMargin: g.commitment_margin,
       fallBackHealthFraction: g.fall_back_health_fraction,
       caution: g.caution,
@@ -1137,6 +1143,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
     ['reach_time', parameters.reachTime],
+    ['bound_time', parameters.boundTime],
+    ['bound_pause', parameters.boundPause],
   ];
   const problems = tickProblems(owner, times);
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1166,8 +1174,10 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
       problems.push(`${owner}: ${property} must be at most 100`);
     }
   }
-  if (parameters.holdRadius > 1000 || parameters.focusBonus > 10_000) {
-    problems.push(`${owner}: hold_radius must be at most 1000 and focus_bonus at most 10000`);
+  if (parameters.holdRadius > 1000 || parameters.boundingDistance > 1000 || parameters.focusBonus > 10_000) {
+    problems.push(
+      `${owner}: hold_radius and bounding_distance must be at most 1000 and focus_bonus at most 10000`,
+    );
   }
   return problems;
 }

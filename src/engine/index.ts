@@ -123,6 +123,7 @@ export {
   STANCE_NAMES,
   TACTICAL_ACTION_NAMES,
   timeUnitsText,
+  type FireTeam,
   type Stance,
   type TacticalAction,
   type TacticalActionKind,
@@ -139,6 +140,7 @@ export {
   type TacticalOrderRequest,
   type TacticalRules,
   type TacticalSource,
+  type TacticalTactician,
 } from './mechanics/combat-v2/tactical-state.ts';
 export {
   ADVANCE_MAX_TICKS,
@@ -150,7 +152,7 @@ export {
   type WatchedTile,
   type WatchedTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
-export type { TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
+export type { BoundState, TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 export {
   LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
@@ -314,18 +316,19 @@ export interface Engine {
       /**
        * The state that a Tactical input leaves, or a rejection that says why the rules do not allow it: Place and
        * Begin during Placement, and in the fight Order, Start retreat, Cancel retreat, Set Stance, and Set Tactical
-       * AI. It draws no random outcome, and what it changes acts from the next Tick.
+       * AI. What it changes acts from the next Tick, and the one random outcome it may draw, the Pathfinder of a side,
+       * derives from the seed of the state alone.
        */
       applyTacticalInput(state: TacticalCombatState, input: TacticalInput): Result<TacticalCombatState>;
       /**
-       * The state after a number of Ticks, or at the end of the Tactical combat when that comes first. It alone draws
-       * a random outcome, and only for a shot.
+       * The state after a number of Ticks, or at the end of the Tactical combat when that comes first. Every random
+       * outcome it draws, e.g. that of a shot, derives from the seed of the state alone.
        */
       advanceTacticalCombat(state: TacticalCombatState, ticks: number): Result<TacticalCombatState>;
       /**
-       * TAI, Tile score: the Caution of a Combatant Able to fight, each of its Candidate Tiles with its Tile score
-       * and each term of it, in hundredths, and the Tile that a decision made on the state would have it keep or
-       * take, worked out by what the Tactical AI decides with.
+       * TAI, Tile score: the Caution of a Combatant Able to fight, whether it has its Bound to make, keeps its Tile,
+       * or neither, each of its Candidate Tiles with its Tile score and each term of it, in hundredths, and the Tile
+       * that a decision made on the state would have it keep or take, worked out by what the Tactical AI decides with.
        */
       getTileScores(state: TacticalCombatState, combatant: string): Result<TileScores>;
       /** Each shot a Combatant would have from a Tile, with its Hit chance and what forms it. */

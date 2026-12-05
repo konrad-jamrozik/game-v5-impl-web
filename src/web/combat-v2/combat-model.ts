@@ -138,6 +138,15 @@ export interface TeamsSetup {
 /** CSIM2, Setup: the Seed field opens holding "1". */
 export const OPENING_SEED = '1';
 
+/**
+ * CSIM2, Setup: what the Seed field holds once a Tactical combat is dropped: a Seed field that holds a whole number
+ * holds the next one, e.g. "2" after "1", so that the next Tactical combat starts from other Tiles and goes otherwise.
+ * Any other seed stays.
+ */
+export function seedAfter(seed: string): string {
+  return /^\d+$/.test(seed) ? String(BigInt(seed) + 1n) : seed;
+}
+
 /** CSIM2, Setup, Weapons: a Weapon select offers only the Weapons that a WeaponHandling names. */
 export function offeredWeapons(
   content: CombatSimulatorContent,
@@ -317,6 +326,32 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
 export function stanceLine(combatant: TacticalCombatant): string {
   return `${STANCE_NAMES[combatant.stance]}${combatant.stanceChoice === null ? '' : ' set'}`;
 }
+
+/** CSIM2, Fight, Combatants: the word that follows the Stance of a Combatant once its side bounds. */
+export interface BoundTag {
+  readonly text: 'Bounding' | 'Covering';
+  /** Whether the Combatant has its Bound to make, for which the word stands in Accent. */
+  readonly toMake: boolean;
+}
+
+/**
+ * CSIM2, Fight, Combatants: "Bounding" or "Covering" for a Combatant Able to fight whose side bounds, by what its Fire
+ * team is, unless its Stance is Fall back; null for any other Combatant.
+ */
+export function boundTag(state: TacticalCombatState, combatant: TacticalCombatant): BoundTag | null {
+  const bounding = state.tacticians[combatant.side].bounding;
+  if (bounding === null || combatant.stance === 'fallBack' || !ableToFight(combatant)) {
+    return null;
+  }
+  return {
+    text: combatant.fireTeam === bounding ? 'Bounding' : 'Covering',
+    toMake: combatant.boundFrom !== null,
+  };
+}
+
+/** CSIM2, Fight, Combatants: whether "Pathfinder" marks a Combatant, i.e. it is the Pathfinder of its side. */
+export const isPathfinder = (state: TacticalCombatState, combatant: TacticalCombatant): boolean =>
+  ableToFight(combatant) && state.tacticians[combatant.side].pathfinder === combatant.id;
 
 /** A Tactical order as a line names it, e.g. "Go to (12, 7)", "Shoot at Soldier 2, Aimed shot", or "Face north". */
 export function orderText(state: TacticalCombatState, order: TacticalOrderRequest): string {
@@ -987,6 +1022,20 @@ export function tileScoreOn(scores: TileScores | null, tile: TilePosition | null
 export function tileScoreLine(score: TileScore, caution: number): string {
   const text = hundredthsText;
   return `Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)}`;
+}
+
+/**
+ * CSIM2, Tile scores, Bound: why the Combatant weighs the Tiles it does, with their number: "Bound to make: 4 Candidate
+ * Tiles" for one that has its Bound to make, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
+ * Tiles" for any other.
+ */
+export function boundLine(scores: TileScores): string {
+  if (scores.bound === 'keepsTile') {
+    return 'Keeps its Tile';
+  }
+  const count = scores.tiles.length;
+  const tiles = `${count} Candidate ${count === 1 ? 'Tile' : 'Tiles'}`;
+  return scores.bound === 'toMake' ? `Bound to make: ${tiles}` : tiles;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

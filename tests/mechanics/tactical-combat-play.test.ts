@@ -9,8 +9,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
-import { edgeOf, withTileObject } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { edgeOf, startingAreaAt, withTileObject } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   ADVANCE_MAX_TICKS,
   advanceTacticalCombat,
@@ -24,6 +24,7 @@ import {
   tacticalAiRulesOf,
   tacticalRulesOf,
   timeUnitsText,
+  type TacticalCombatState,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
@@ -51,6 +52,7 @@ import {
   shootAt,
   standing,
   started,
+  startedAsDrawn,
   startedWith,
   withPiece,
   withValues,
@@ -74,21 +76,44 @@ const HITS = fixedShots(true, BOUNDS.lo);
 const FIRST_FIRE = TEST_RIFLE.raise + TEST_RIFLE.standardShot.aim + TICK;
 
 describe('TCOMBAT: Combatants', () => {
-  it('start on the Starting area of their side, row by row from the north and each row from the west', () => {
-    const state = started(field(), 3, 2);
-    expect(state.stage).toBe('placement');
-    expect(state.time).toBe(0);
-    expect(state.combatants.map((item) => [item.id, item.tile])).toEqual([
-      [A1, at(0, 0)],
-      [A2, at(1, 0)],
-      ['agents-3', at(0, 1)],
-      [E1, at(10, 0)],
-      [E2, at(11, 0)],
-    ]);
-    for (const item of state.combatants) {
-      // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
-      expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
-      expect(item).toMatchObject({ raised: false, order: null, action: null, stanceTile: item.tile });
+  it('start on Tiles of the Starting area of their side that the seed draws, each with room around it', () => {
+    const map = field();
+    const seeds = Array.from({ length: 20 }, (_, index) => `placement-${index}`);
+    const starts = seeds.map((seed) => startedAsDrawn(map, combatants(2), combatants(2), seed));
+    for (const state of starts) {
+      expect(state.stage).toBe('placement');
+      expect(state.time).toBe(0);
+      expect(state.combatants.map((item) => item.id)).toEqual([A1, A2, E1, E2]);
+      for (const item of state.combatants) {
+        expect(startingAreaAt(map, item.tile)).toBe(item.side);
+        // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
+        expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
+        expect(item).toMatchObject({ raised: false, order: null, action: null, stanceTile: item.tile });
+        // A Tile leaves it room: no Combatant stands on it or on any of the eight Tiles around it.
+        for (const other of state.combatants) {
+          if (other !== item) {
+            expect(tileDistance(item.tile, other.tile)).toBeGreaterThan(1);
+          }
+        }
+      }
+    }
+    // One seed gives one start, and other seeds give other Tiles.
+    expect(startedAsDrawn(map, combatants(2), combatants(2), seeds[0])).toEqual(starts[0]);
+    const tilesOf = (state: TacticalCombatState): string =>
+      state.combatants.map((item) => `${item.tile.x},${item.tile.y}`).join(' ');
+    expect(new Set(starts.map(tilesOf)).size).toBeGreaterThan(10);
+  });
+
+  it('start on any Tile on which no Combatant stands once no Tile leaves them room', () => {
+    // A Starting area of 2 columns and 4 rows leaves a third Combatant no room, and 8 Combatants fill it.
+    const map = field();
+    for (const count of [3, 8]) {
+      const state = startedAsDrawn(map, combatants(count), combatants(1));
+      const tiles = state.combatants.filter((item) => item.side === 'agents').map((item) => item.tile);
+      expect(tiles.every((tile) => startingAreaAt(map, tile) === 'agents')).toBe(true);
+      expect(new Set(tiles.map((tile) => `${tile.x},${tile.y}`)).size).toBe(count);
+      // The first two were put down with room.
+      expect(tileDistance(tiles[0]!, tiles[1]!)).toBeGreaterThan(1);
     }
   });
 

@@ -6,6 +6,7 @@
 import {
   edgeOf,
   emptyCombatMap,
+  startingAreaTiles,
   withEdgePiece,
   withStartingArea,
   type CombatMap,
@@ -63,6 +64,9 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   rethinkTime: 2000,
   reachTime: 6000,
   holdRadius: 3,
+  boundingDistance: 25,
+  boundTime: 3200,
+  boundPause: 1000,
   commitmentMargin: 20,
   fallBackHealthFraction: 35,
   caution: 100,
@@ -173,7 +177,11 @@ export const combatants = (
 /** The seed of the Tactical combats the tests start. */
 export const SEED = 'tactical-test';
 
-export function startedWith(
+/**
+ * A Tactical combat in Placement as the seed has it start: each Combatant on the Tile of the Starting area of its side
+ * that the seed drew.
+ */
+export function startedAsDrawn(
   map: CombatMap,
   agents: readonly TacticalCombatantSetup[],
   enemies: readonly TacticalCombatantSetup[],
@@ -185,6 +193,30 @@ export function startedWith(
     throw new Error(state.message);
   }
   return state;
+}
+
+/**
+ * A Tactical combat in Placement whose Combatants stand where the scenes of the tests count on them: the Combatants
+ * of each side on the Tiles of the Starting area of their side, taken row by row from the north and each row from the
+ * west, whatever Tiles the seed drew.
+ */
+export function startedWith(
+  map: CombatMap,
+  agents: readonly TacticalCombatantSetup[],
+  enemies: readonly TacticalCombatantSetup[],
+  seed = SEED,
+  content: TacticalContent = CONTENT,
+): TacticalCombatState {
+  const state = startedAsDrawn(map, agents, enemies, seed, content);
+  const places = { agents: 0, enemies: 0 };
+  return {
+    ...state,
+    combatants: state.combatants.map((item) => {
+      const tile = startingAreaTiles(map, item.side)[places[item.side]]!;
+      places[item.side] += 1;
+      return { ...item, tile, stanceTile: tile };
+    }),
+  };
 }
 
 export const started = (map: CombatMap = field(), agents = 2, enemies = 2): TacticalCombatState =>
