@@ -888,7 +888,9 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   await expect(toggle).toContainText('▾');
   expect(await rightEdges(), 'the right edges of the counts').toEqual(before);
   // Whether or not the list scrolls, its pane keeps the room of the scrollbar.
-  const gutter = await page.locator('.pane-list').evaluate((pane) => pane.offsetWidth - pane.clientWidth);
+  const gutter = await page
+    .locator('.pane-list')
+    .evaluate((pane: HTMLElement) => pane.offsetWidth - pane.clientWidth);
   expect(gutter, 'the room of the scrollbar of the Lead list').toBeGreaterThan(0);
 });
 
