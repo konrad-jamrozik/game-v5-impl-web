@@ -746,6 +746,16 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
   for (const kind of ['rested', 'work', 'any']) {
     await expect(id(page, `best-team-${kind}-count`)).toHaveText(/^\d+ \/ \d+ Agents$/);
   }
+  // MVIEW: the deployment part stands in the selected Mission site's pane, under its Enemies.
+  const sitePane = page.locator('[data-testid^="site-details-"]');
+  await expect(sitePane.getByTestId('deployment')).toBeVisible();
+  const enemiesBottom = await sitePane
+    .getByTestId('enemies-combat-rating')
+    .evaluate((e) => e.getBoundingClientRect().bottom);
+  const deploymentTop = await sitePane
+    .getByTestId('deployment')
+    .evaluate((e) => e.getBoundingClientRect().top);
+  expect(deploymentTop, 'the deployment part under the Enemies').toBeGreaterThan(enemiesBottom);
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   // The Deploy table lists every Agent In base; checking one picks it for the team.
   const team = id(page, 'team-equip');
@@ -888,6 +898,27 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
     .locator('.pane-list')
     .evaluate((pane: HTMLElement) => pane.offsetWidth - pane.clientWidth);
   expect(gutter, 'the room of the scrollbar of the Lead list').toBeGreaterThan(0);
+});
+
+test('VIS, Tables: a right-click on a table opens no browser menu', async ({ page }) => {
+  await newCampaign(page, 'no-context-menu');
+  await openAgents(page);
+  // A right-click on a cell that gives it no meaning, e.g. an Agent's exhaustion, is cancelled.
+  const prevented = await page
+    .locator('[data-testid="agents-grid"] tbody tr td')
+    .last()
+    .evaluate(
+      (cell) => !cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    );
+  expect(prevented, 'the browser menu of a table cell').toBe(true);
+  // Outside a table the browser keeps its menu.
+  const outside = await id(page, 'view-agents')
+    .locator('.detail-title')
+    .first()
+    .evaluate(
+      (title) => !title.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })),
+    );
+  expect(outside, 'the browser menu outside a table').toBe(false);
 });
 
 test('VIS, Tooltips: a cell of the Agent table under the pointer stays the same element, so its tooltip stays', async ({

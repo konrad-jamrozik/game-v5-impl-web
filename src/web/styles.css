@@ -843,6 +843,15 @@ input::placeholder {
   visibility: hidden;
 }
 
+/* MVIEW, Deployment: the deployment part stands under the Enemies of the selected Mission site, set apart by a line,
+   and no wider than its lines need, so that each count stays near its label. */
+.deployment-part {
+  max-width: 420px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+
 /* MVIEW, Deployment: the three best teams, each a label with its count over its Combat rating. */
 .best-teams {
   display: flex;

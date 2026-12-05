@@ -1,6 +1,6 @@
 /**
- * MVIEW: the Missions View. Three panes read left to right as the Player decides: which Mission site, what is there,
- * and who goes.
+ * MVIEW: the Missions View. Two panes read as the Player decides: which Mission site, and then what is there and,
+ * under it, who goes.
  */
 import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
 import { type ReactNode } from 'react';
@@ -238,7 +238,8 @@ export function MissionsView(props: {
       }
       onClose={props.onClose}
     >
-      <div className={selected?.lifecycle === 'Active' ? 'panes' : 'panes panes-two'}>
+      {/* MVIEW: two panes, the selected Mission site taking the width, with its deployment part under its Enemies. */}
+      <div className="panes panes-two">
         <div className="pane pane-list">
           {showConcluded ? (
             concluded.length === 0 ? (
@@ -274,23 +275,24 @@ export function MissionsView(props: {
             entries={entries}
             factionName={factionName}
             onShow={props.onShow}
-          />
+          >
+            {selected.lifecycle === 'Active' ? (
+              <Deployment
+                key={selected.id}
+                site={selected}
+                snapshot={snapshot}
+                state={state}
+                locked={locked}
+                onShow={props.onShow}
+                onDeploy={() => {
+                  // MVIEW, Deployment: the Deploy button opens the Deploy table as a Follow.
+                  place.follow();
+                  setPrepare({ site: selected.id });
+                }}
+              />
+            ) : null}
+          </SiteDetails>
         )}
-        {selected?.lifecycle === 'Active' ? (
-          <Deployment
-            key={selected.id}
-            site={selected}
-            snapshot={snapshot}
-            state={state}
-            locked={locked}
-            onShow={props.onShow}
-            onDeploy={() => {
-              // MVIEW, Deployment: the Deploy button opens the Deploy table as a Follow.
-              place.follow();
-              setPrepare({ site: selected.id });
-            }}
-          />
-        ) : null}
       </div>
     </DetailView>
   );
@@ -461,6 +463,8 @@ function SiteDetails(props: {
   entries: readonly HistoryEntry[];
   factionName: (id: string) => string;
   onShow: (target: ReportTarget) => void;
+  /** MVIEW, Deployment: the deployment part, under the Enemies. */
+  children?: ReactNode;
 }) {
   const { player } = theEngine();
   const { site, snapshot, state, entries, factionName } = props;
@@ -575,6 +579,7 @@ function SiteDetails(props: {
           </div>
         </>
       ) : null}
+      {props.children}
     </div>
   );
 }
@@ -783,7 +788,7 @@ function Deployment(props: {
     };
   });
   return (
-    <div className="pane" data-testid="deployment">
+    <div className="deployment-part" data-testid="deployment">
       <div className="sit-group-head">
         <span className="label">Deploy</span>
       </div>

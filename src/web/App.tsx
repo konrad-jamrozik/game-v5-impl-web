@@ -12,6 +12,7 @@ import { music } from './music-player.ts';
 import { applyScreenLimit, screenLimitOn } from './screen-limit.ts';
 import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
+import { installTableContextMenu } from './table-context-menu.ts';
 import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
 
 export function App() {
@@ -40,6 +41,8 @@ export function App() {
     configureSounds(soundsOn, soundsVolume);
   }, [soundsOn, soundsVolume]);
   useEffect(() => installButtonSounds(document), []);
+  // VIS, Tables: a right-click on a table never opens the browser's menu.
+  useEffect(() => installTableContextMenu(document), []);
 
   // VIS, Screen limit: one area for every screen, set before the screen is painted.
   const limited = screenLimitOn(snapshot.configuration.settings);
