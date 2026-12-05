@@ -11,6 +11,7 @@ import type {
   LeadView,
 } from '../../engine/index.ts';
 import { agentsToAddOrder, isInBase } from '../agents-to-add.ts';
+import { latestCompletedFirst } from '../archived-leads.ts';
 import { Exhaustion, exhaustionLevels } from '../condition.tsx';
 import { groupDigits, progressGain, progressPoints } from '../format.ts';
 import { leadFactionName, onCompletionLines } from '../lead-completion.ts';
@@ -104,9 +105,12 @@ export function LeadsView(props: {
       id: 'archived',
       title: 'Archived',
       collapsed: !archivedOpen,
-      items: leads
-        .filter((lead) => lead.status === 'Archived' && !investigated.has(lead.id))
-        .map((lead) => ({ lead, detail: '', tone: 'muted' })),
+      // LVIEW, Lead list: the latest completed Lead first.
+      items: latestCompletedFirst(
+        leads.filter((lead) => lead.status === 'Archived' && !investigated.has(lead.id)),
+        snapshot.retired?.investigations ?? [],
+        snapshot.history?.entries ?? [],
+      ).map((lead) => ({ lead, detail: '', tone: 'muted' })),
     },
   ];
   const everyItem = groups.flatMap((group) => group.items);
