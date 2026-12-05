@@ -3860,8 +3860,10 @@ label:has(> input[type='checkbox']:disabled) {
   height: 36px;
 }
 
-/* AVIEW, Equip table, and STVIEW, Equip button: the link to the other place stands level with the Back control. */
-.detail-actions:has(> .title-row-link) {
+/* AVIEW, Equip table, and STVIEW, Equip button: the link to the other place stands level with the Back control. MVIEW,
+   Equipping the team: so does the Deploy button, whatever the height of the controls before it. */
+.detail-actions:has(> .title-row-link),
+.detail-actions:has(> .team-deploy) {
   align-self: flex-start;
 }
 

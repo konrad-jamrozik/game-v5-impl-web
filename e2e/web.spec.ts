@@ -734,6 +734,10 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
   await expect(team.locator('[data-testid^="weapon-agent-"]')).toHaveCount(1);
   await expect(id(page, 'team-combat-rating')).toBeVisible();
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+  // The Deploy button stands level with the Back control, whatever the height of the controls before it.
+  const deployTop = (await id(page, 'team-deploy').boundingBox())?.y ?? -1;
+  const backTop = (await id(page, 'view-back').boundingBox())?.y ?? -2;
+  expect(Math.round(deployTop), 'the top of the Deploy button').toBe(Math.round(backTop));
   // Storage holds none of the Weapon, yet the picker offers it, taken off an Agent outside the team.
   await team.getByTestId(`weapon-${agent}`).click();
   const offered = page.locator('.equipment-options > button').filter({ hasText: name });

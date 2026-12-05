@@ -355,6 +355,7 @@ function TeamEquip(props: {
         actions={
           <Button
             kind="primary"
+            className="team-deploy"
             testId="team-deploy"
             disabledReason={reason}
             onClick={() => {
