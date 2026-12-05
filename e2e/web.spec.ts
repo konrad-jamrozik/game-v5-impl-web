@@ -93,6 +93,13 @@ const id = (page: Page, testId: string) => page.getByTestId(testId);
 async function afterAdvance(page: Page, turn: string): Promise<void> {
   await expect(id(page, 'turn')).toHaveText(turn);
   if ((await id(page, 'turn-summary').count()) > 0) {
+    // TSUM, Showing and dismissing: Continue shows each Summary event not yet shown, in turn, and dismisses the Turn
+    // summary only once every one was shown.
+    const total = Number((await id(page, 'summary-count').innerText()).split('/')[1]?.trim());
+    for (let shown = 2; shown <= total; shown += 1) {
+      await id(page, 'turn-summary-continue').click();
+      await expect(id(page, 'summary-count')).toHaveText(`${shown} / ${total}`);
+    }
     await id(page, 'turn-summary-continue').click();
   }
   await expect(id(page, 'turn-summary')).toHaveCount(0);

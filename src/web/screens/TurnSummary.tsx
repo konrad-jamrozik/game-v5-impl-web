@@ -401,6 +401,18 @@ export function TurnSummary(
       props.onIndexChange(next);
     }
   };
+  // TSUM, Showing and dismissing: Continue shows the first Summary event after the one shown that was not yet shown, or
+  // else the first before it, and dismisses the Turn summary only once every Summary event was shown.
+  const proceed = () => {
+    const order = [...events.keys()].map((step) => (index + 1 + step) % events.length);
+    const unseen = order.find((at) => !seen.current.has(at));
+    if (unseen === undefined) {
+      playSound(SOUND.back);
+      props.onDismiss();
+    } else {
+      go(unseen);
+    }
+  };
   if (event === undefined) {
     return null;
   }
@@ -438,14 +450,9 @@ export function TurnSummary(
             keyEvent.preventDefault();
             go(index - 1);
           } else if (keyEvent.key === 'Enter' && keyEvent.target === dialog.current) {
-            // TSUM, Stepping through events: Enter shows the next Summary event, and on the last does what Continue does.
+            // TSUM, Stepping through events: Enter does what Continue does.
             keyEvent.preventDefault();
-            if (index === last) {
-              playSound(SOUND.back);
-              props.onDismiss();
-            } else {
-              go(index + 1);
-            }
+            proceed();
           }
           // The Campaign screen's shortcuts do not reach the screen behind the dialog.
           keyEvent.stopPropagation();
@@ -574,10 +581,9 @@ export function TurnSummary(
               type="button"
               className="btn btn-primary"
               data-testid="turn-summary-continue"
-              // VIS, Buttons: the Escape key dismisses the Turn summary as Continue does.
-              title={withShortcut(undefined, 'Esc')}
-              data-sound="back"
-              onClick={props.onDismiss}
+              // TSUM, Stepping through events: the Enter key does what Continue does.
+              title={withShortcut(undefined, 'Enter')}
+              onClick={proceed}
             >
               Continue
             </button>
