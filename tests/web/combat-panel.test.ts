@@ -29,9 +29,7 @@ import {
   CONE_ARC_STEPS,
   CONE_HALF_ANGLE,
   CONE_LENGTH,
-  COVER_BAR_HEIGHTS,
   END_PHASE_KEY,
-  FIGURE,
   INVALID_MAP_LINE,
   OPENING_COMBATANTS,
   OPENING_NUMBERS,
@@ -42,16 +40,14 @@ import {
   SHOT_KEYS,
   armorLine,
   combatButtonLabel,
-  combatOverlay,
+  combatView,
   combatantOn,
   combatantsBySide,
   conditionLine,
   coneWedge,
-  coverBars,
   facingLine,
   facingToThe,
-  facingTurn,
-  figureParts,
+  figurePose,
   healthLine,
   lastShot,
   logLine,
@@ -61,10 +57,10 @@ import {
   openingSetup,
   outcomeLine,
   outlookLines,
-  pathSegments,
   phaseLine,
   pickedTarget,
   primaryClick,
+  reachTileTint,
   reachTints,
   replayMoved,
   replayPositionLine,
@@ -83,6 +79,7 @@ import {
   tileUnder,
   timeUnitsLine,
 } from '../../src/web/combat-v2/combat-model.ts';
+import { facingTurn, figureSolids } from '../../src/web/combat-v2/combat-view.ts';
 import { EDIT_MAP_KEY, LEGEND_KEY, WALLS_KEY } from '../../src/web/combat-simulator-v2.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
@@ -621,62 +618,30 @@ describe('CSIM2: Combat panel, Combatants on the Map view', () => {
     expect(moveTo(null, move.tile)).toBeNull();
   });
 
-  it('a figure is a body on its Tile, a head above it, and a bar that points along its Facing', () => {
+  it('the figure of a Combatant stands on its Tile, turned to its Facing, with its weapon raised', () => {
     for (const facing of FACINGS) {
       const combatant = combatantWith({ tile: at(3, 4), facing, side: 'enemies' });
-      const [body, head, bar] = figureParts(combatant);
-      expect(body).toMatchObject({ part: 'body', side: 'enemies', x: 3.5, z: 4.5 });
-      // The body stands on the floor, and the head on the body.
-      expect(body!.y - body!.sizeY / 2).toBeCloseTo(0);
-      expect(head).toMatchObject({ part: 'head', x: 3.5, z: 4.5 });
-      expect(head!.y - head!.sizeY / 2).toBeCloseTo(FIGURE.body.height);
-      // The bar lies ahead of the middle of the Tile, toward the Facing, at the height of the shoulders.
-      const step = facingStep(facing);
-      const ahead = { x: bar!.x - 3.5, z: bar!.z - 4.5 };
-      const distance = Math.hypot(ahead.x, ahead.z);
-      expect(ahead.x / distance).toBeCloseTo(step.x / Math.hypot(step.x, step.y));
-      expect(ahead.z / distance).toBeCloseTo(step.y / Math.hypot(step.x, step.y));
-      expect(bar!.y).toBeLessThan(FIGURE.body.height);
-      expect(bar!.y).toBeGreaterThan(FIGURE.body.height / 2);
-      // It is longest along its Facing, starts outside the body, and ends inside its Tile when it points straight.
-      expect(bar!.sizeZ).toBeGreaterThan(bar!.sizeX);
-      expect(distance - bar!.sizeZ / 2).toBeCloseTo(FIGURE.body.depth / 2);
-      expect(distance + bar!.sizeZ / 2).toBeLessThan(0.5);
-      // Every part is turned with the Facing.
-      expect(new Set([body!.turn, head!.turn, bar!.turn])).toEqual(new Set([facingTurn(facing)]));
+      const pose = figurePose(combatant);
+      expect(pose).toMatchObject({ id: combatant.id, side: 'enemies', x: 3, y: 4, selected: false });
+      expect(pose.facing).toBeCloseTo(facingTurn(facing));
+      // Nothing in the Tactical rounds lowers a weapon, kicks it back, or aims it over time.
+      expect(pose).toMatchObject({ raised: 1, kick: 0, fallen: 0, aim: null });
+      // Its body stands on the middle of its Tile.
+      const body = figureSolids(pose).find((solid) => solid.part === 'body')!;
+      expect(body.x).toBeCloseTo(3.5);
+      expect(body.z).toBeCloseTo(4.5);
     }
+    expect(figurePose(combatantWith({}), true).selected).toBe(true);
   });
 
-  it('Aiming: the Combatant that made the last Tactical action, a shot, holds its bar out twice as long', () => {
-    const combatant = combatantWith({ tile: at(3, 4), facing: 'east' });
-    const [, , bar] = figureParts(combatant);
-    const [, , held] = figureParts(combatant, true);
-    expect(held!.sizeZ).toBeCloseTo(bar!.sizeZ * 2);
-    // It still starts at the front of the body.
-    expect(held!.x - 3.5 - held!.sizeZ / 2).toBeCloseTo(FIGURE.body.depth / 2);
-    expect(held!.y).toBe(bar!.y);
-  });
-
-  it('Fallen: a Combatant that is not Able to fight lies on the floor of its Tile, without a bar', () => {
+  it('Fallen: the figure of a Combatant that is not Able to fight lies on the floor', () => {
     for (const values of [{ health: 0 }, { health: 2, incapacitated: true }]) {
-      for (const facing of FACINGS) {
-        const parts = figureParts(combatantWith({ tile: at(3, 4), facing, ...values }), true);
-        expect(parts.map((part) => part.part)).toEqual(['body', 'head']);
-        expect(parts.every((part) => part.fallen)).toBe(true);
-        for (const part of parts) {
-          // It lies on the floor, lower than it is long, and no part of it leaves its Tile.
-          expect(part.y - part.sizeY / 2).toBeCloseTo(0);
-          expect(part.y + part.sizeY / 2).toBeLessThan(FIGURE.body.height / 2);
-          const reach = Math.hypot(part.x - 3.5, part.z - 4.5) + part.sizeZ / 2;
-          expect(reach).toBeLessThan(0.71);
-        }
-      }
+      expect(figurePose(combatantWith(values)).fallen).toBe(1);
     }
-    // The figure of a Combatant Able to fight is not drawn as fallen.
-    expect(figureParts(combatantWith({})).some((part) => part.fallen)).toBe(false);
+    expect(figurePose(combatantWith({})).fallen).toBe(0);
   });
 
-  it('Aiming: a line runs from the shooter to its target at the height of the shoulders', async () => {
+  it('Aiming: a line runs from the shooter to its target, in the look of a hit or of a miss', async () => {
     const { fighting } = await tacticalCombat();
     const shooter = fighting.combatants[0]!;
     const target = fighting.combatants[5]!;
@@ -691,29 +656,19 @@ describe('CSIM2: Combat panel, Combatants on the Map view', () => {
         ],
       });
     const input = { selected: null, options: null, hover: null, outlookTile: null, outlook: null };
-    const hit = combatOverlay({ state: made(true), ...input });
-    expect(hit.shot).toMatchObject({ hit: true, height: FIGURE.bar.height });
-    expect(hit.shot!.x).toBeCloseTo((shooter.tile.x + target.tile.x) / 2 + 0.5);
-    expect(hit.shot!.z).toBeCloseTo((shooter.tile.y + target.tile.y) / 2 + 0.5);
-    expect(hit.shot!.length).toBeCloseTo(
-      Math.hypot(shooter.tile.x - target.tile.x, shooter.tile.y - target.tile.y),
-    );
+    const hit = combatView({ state: made(true), ...input });
+    expect(hit.lines).toEqual([
+      {
+        from: { x: shooter.tile.x + 0.5, z: shooter.tile.y + 0.5 },
+        to: { x: target.tile.x + 0.5, z: target.tile.y + 0.5 },
+        look: 'hit',
+      },
+    ]);
     expect(lastShot(made(true))!.shooter).toBe(shooter.id);
-    // Only the shooter holds its bar out: one bar is twice as long as each other.
-    const bars = hit.figures.filter((part) => part.part === 'bar').map((part) => part.sizeZ);
-    expect(bars.filter((length) => length > FIGURE.bar.length * 1.5)).toHaveLength(1);
-    expect(combatOverlay({ state: made(false), ...input }).shot).toMatchObject({ hit: false });
+    expect(combatView({ state: made(false), ...input }).lines.map((line) => line.look)).toEqual(['miss']);
     // The last Tactical action of a Tactical combat that has just begun is no shot.
-    expect(combatOverlay({ state: fighting, ...input }).shot).toBeNull();
+    expect(combatView({ state: fighting, ...input }).lines).toEqual([]);
     expect(lastShot(fighting)).toBeNull();
-  });
-
-  it('turns a solid by its Facing: zero points south, and a quarter turn points east', () => {
-    expect(facingTurn('south')).toBeCloseTo(0);
-    expect(facingTurn('east')).toBeCloseTo(Math.PI / 2);
-    expect(Math.abs(facingTurn('north'))).toBeCloseTo(Math.PI);
-    expect(facingTurn('west')).toBeCloseTo(-Math.PI / 2);
-    expect(facingTurn('southEast')).toBeCloseTo(Math.PI / 4);
   });
 });
 
@@ -735,19 +690,15 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
     // A Move that costs nothing would leave all of them: still one of the strengths.
     expect(reachTints([move(4000, 1)], 4000)[0]!.level).toBe(REACH_LEVELS - 1);
     expect(reachTints([move(0, 1)], 0)[0]!.level).toBe(0);
-  });
-
-  it('Path: a line from the centre of each Tile to the centre of the next', () => {
-    // A Step east, a diagonal Step to the south-east, and a Step south.
-    const lines = pathSegments(at(1, 1), [at(2, 1), at(3, 2), at(3, 3)]);
-    expect(lines).toHaveLength(3);
-    expect(lines[0]).toMatchObject({ x: 2, z: 1.5, length: 1 });
-    expect(lines[0]!.turn).toBeCloseTo(Math.PI / 2);
-    expect(lines[1]!.length).toBeCloseTo(Math.SQRT2);
-    expect(lines[1]).toMatchObject({ x: 3, z: 2 });
-    expect(lines[1]!.turn).toBeCloseTo(Math.PI / 4);
-    expect(lines[2]).toMatchObject({ x: 3.5, z: 3, length: 1 });
-    expect(lines[2]!.turn).toBeCloseTo(0);
+    // On the Map view each is a tint in the colour of Reach: the faintest is seen, and the strongest is whole.
+    const drawn = tints.map(reachTileTint);
+    expect(drawn.map((tint) => tint.tile)).toEqual(tints.map((tint) => tint.tile));
+    expect(new Set(drawn.map((tint) => tint.colour))).toEqual(new Set(['reach']));
+    expect(drawn[0]!.strength).toBe(1);
+    expect(drawn.at(-1)!.strength).toBeGreaterThan(0);
+    expect(drawn.map((tint) => tint.strength)).toEqual(
+      [...drawn.map((tint) => tint.strength)].sort((a, b) => b - a),
+    );
   });
 
   it('Cone: a wedge 120° wide and 8 Tiles long from the centre of the Tile', () => {
@@ -773,28 +724,9 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
     }
   });
 
-  it('Outlook: each side of the Tile that has cover is marked by a bar, low for Half cover and high for Full cover', () => {
-    const bars = coverBars(at(2, 5), { north: 'half', east: 'full', south: 'none', west: 'none' });
-    expect(bars.map((bar) => bar.side)).toEqual(['north', 'east']);
-    const [north, east] = bars;
-    expect(north!.sizeY).toBe(COVER_BAR_HEIGHTS.half);
-    expect(east!.sizeY).toBe(COVER_BAR_HEIGHTS.full);
-    expect(COVER_BAR_HEIGHTS.half).toBeLessThan(COVER_BAR_HEIGHTS.full);
-    // Each lies along its Edge, inside its Tile: the north one runs from west to east near z = 5.
-    expect(north!.sizeX).toBeGreaterThan(north!.sizeZ);
-    expect(north!.x).toBeCloseTo(2.5);
-    expect(north!.z).toBeGreaterThan(5);
-    expect(north!.z).toBeLessThan(5.25);
-    expect(east!.sizeZ).toBeGreaterThan(east!.sizeX);
-    expect(east!.z).toBeCloseTo(5.5);
-    expect(east!.x).toBeLessThan(3);
-    expect(east!.x).toBeGreaterThan(2.75);
-    expect(coverBars(at(2, 5), { north: 'none', east: 'none', south: 'none', west: 'none' })).toEqual([]);
-  });
-
   it('draws the Combatants during Placement, with a ring under the selected one and nothing of the rounds', async () => {
     const { placing } = await tacticalCombat();
-    const none = combatOverlay({
+    const none = combatView({
       state: placing,
       selected: null,
       options: null,
@@ -802,18 +734,20 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
       outlookTile: null,
       outlook: null,
     });
-    expect(none.figures).toHaveLength(placing.combatants.length * 3);
+    expect(none.figures.map((figure) => figure.id)).toEqual(placing.combatants.map((item) => item.id));
+    expect(none.figures.some((figure) => figure.selected)).toBe(false);
     expect(none).toMatchObject({
-      ring: null,
-      reach: [],
+      shots: [],
+      tints: [],
+      chosenTile: null,
+      destinationTile: null,
+      lines: [],
       path: [],
-      sight: [],
-      cone: null,
       cover: [],
-      shot: null,
+      cone: null,
     });
     const second = placing.combatants[1]!;
-    const chosen = combatOverlay({
+    const chosen = combatView({
       state: placing,
       selected: second.id,
       options: null,
@@ -821,7 +755,10 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
       outlookTile: null,
       outlook: null,
     });
-    expect(chosen.ring).toEqual({ x: second.tile.x + 0.5, z: second.tile.y + 0.5 });
+    // The selected Combatant alone stands in a ring.
+    expect(chosen.figures.filter((figure) => figure.selected).map((figure) => figure.id)).toEqual([
+      second.id,
+    ]);
     // No Cone is drawn before the Tactical rounds.
     expect(chosen.cone).toBeNull();
   });
@@ -837,7 +774,7 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
       cover: { north: 'none', east: 'half', south: 'none', west: 'none' },
       sighted: [{ combatant: other.id, cover: 'half', inItsCone: true }],
     };
-    const overlay = combatOverlay({
+    const view = combatView({
       state: fighting,
       selected: actor.id,
       options,
@@ -846,22 +783,24 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
       outlook,
     });
     // Reach: every Tile a Move can end on. Path: the Path to the Tile under the pointer.
-    expect(overlay.reach.map((tint) => tint.tile)).toEqual(options.moves.map((item) => item.tile));
-    expect(overlay.path).toHaveLength(move.path.length);
+    expect(view.tints.map((tint) => tint.tile)).toEqual(options.moves.map((item) => item.tile));
+    expect(view.path).toHaveLength(move.path.length);
     // Outlook: one bar, on the Tile of the outlook, and a line from it to the Combatant in Line of sight.
-    expect(overlay.cover.map((bar) => bar.side)).toEqual(['east']);
-    expect(overlay.sight).toHaveLength(1);
-    const line = overlay.sight[0]!;
-    expect(line.x).toBeCloseTo((move.tile.x + other.tile.x) / 2 + 0.5);
-    expect(line.z).toBeCloseTo((move.tile.y + other.tile.y) / 2 + 0.5);
-    expect(line.length).toBeCloseTo(Math.hypot(move.tile.x - other.tile.x, move.tile.y - other.tile.y));
+    expect(view.cover.map((bar) => bar.side)).toEqual(['east']);
+    expect(view.lines).toEqual([
+      {
+        from: { x: move.tile.x + 0.5, z: move.tile.y + 0.5 },
+        to: { x: other.tile.x + 0.5, z: other.tile.y + 0.5 },
+        look: 'sighted',
+      },
+    ]);
     // Cone: that of the selected Combatant, from the centre of its Tile.
-    expect(overlay.cone![0]).toEqual({ x: actor.tile.x + 0.5, z: actor.tile.y + 0.5 });
-    expect(overlay.cone).toEqual(coneWedge(actor.tile, actor.facing));
+    expect(view.cone![0]).toEqual({ x: actor.tile.x + 0.5, z: actor.tile.y + 0.5 });
+    expect(view.cone).toEqual(coneWedge(actor.tile, actor.facing));
 
     // While the pointer is over the Tile of another Combatant, the Cone of that Combatant is drawn instead, and no
     // Path, since no Move ends there.
-    const over = combatOverlay({
+    const over = combatView({
       state: fighting,
       selected: actor.id,
       options,
@@ -872,7 +811,7 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
     expect(over.cone).toEqual(coneWedge(other.tile, other.facing));
     expect(over.path).toEqual([]);
     // With no Combatant selected, the Cone of the one under the pointer is still drawn, and nothing else.
-    const unselected = combatOverlay({
+    const unselected = combatView({
       state: fighting,
       selected: null,
       options: null,
@@ -881,14 +820,15 @@ describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
       outlook: null,
     });
     expect(unselected.cone).toEqual(coneWedge(other.tile, other.facing));
-    expect(unselected).toMatchObject({ ring: null, reach: [], path: [], sight: [], cover: [] });
+    expect(unselected).toMatchObject({ tints: [], path: [], lines: [], cover: [] });
+    expect(unselected.figures.some((figure) => figure.selected)).toBe(false);
   });
 
   it('draws a Tactical combat whose state came back from the operations as a JSON value', async () => {
     const { fighting } = await tacticalCombat();
     const copy = JSON.parse(JSON.stringify(fighting)) as TacticalCombatState;
     const input = { selected: null, options: null, hover: null, outlookTile: null, outlook: null };
-    expect(combatOverlay({ state: copy, ...input })).toEqual(combatOverlay({ state: fighting, ...input }));
+    expect(combatView({ state: copy, ...input })).toEqual(combatView({ state: fighting, ...input }));
   });
 });
 

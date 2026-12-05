@@ -1,10 +1,8 @@
 /**
  * CSIM2, Combat panel: what the Combat panel and the Map view decide of a Tactical combat without drawing: the rows of
- * the setup, what the lines and the buttons read, and what the Map view draws over the Combat map, in metres, so that
- * it is decided and tested without a browser. Nothing here holds a rule of a Tactical combat: what a Combatant can do
- * and what holds for a Tile come from the operations of `session.combatSimulator`.
- *
- * East is +x, south is +z, and up is +y, as in `map-model.ts`.
+ * the setup, what the lines and the buttons read, and what the Map view draws over the Combat map, as the values of
+ * `combat-view.ts`, so that it is decided and tested without a browser. Nothing here holds a rule of a Tactical
+ * combat: what a Combatant can do and what holds for a Tile come from the operations of `session.combatSimulator`.
  */
 import {
   FACING_NAMES,
@@ -15,13 +13,11 @@ import {
   TACTICAL_HEALTH_MAX,
   TACTICAL_SPEED_MAX,
   facingNearest,
-  facingStep,
   rotatedFacing,
   tacticalCondition,
   timeUnitsText,
   type CombatMap,
   type Cover,
-  type Direction,
   type Facing,
   type ShotType,
   type Side,
@@ -38,6 +34,19 @@ import {
   type TacticalWeapon,
   type TilePosition,
 } from '../../engine/index.ts';
+import {
+  centreOf,
+  combatViewOf,
+  coverBars,
+  facingTurn,
+  pathSegments,
+  weaponLength,
+  type CombatView,
+  type FigurePose,
+  type FloorPoint,
+  type MapLine,
+  type TileTint,
+} from './combat-view.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Layout
@@ -575,130 +584,25 @@ export const AIMING_HELP_LINE =
 // ---------------------------------------------------------------------------------------------------------------
 // What the Map view draws
 
-/** A point of the floor, in metres. */
-export interface FloorPoint {
-  readonly x: number;
-  readonly z: number;
-}
-
-const centreOf = (tile: TilePosition): FloorPoint => ({ x: tile.x + 0.5, z: tile.y + 0.5 });
-
 /**
- * The angle of a Facing around the upright axis: a solid whose length lies along +z, turned by it, points along the
- * Facing. Zero points south, and a quarter turn points east.
+ * CSIM2, Combatants on the Map view: the figure of a Combatant as the Tactical rounds show it: on its Tile, turned to
+ * its Facing, with its weapon raised, since nothing in them lowers it. A Combatant that is not Able to fight lies on
+ * the floor of its Tile.
  */
-export function facingTurn(facing: Facing): number {
-  const step = facingStep(facing);
-  return Math.atan2(step.x, step.y);
-}
-
-/** CSIM2, Combatants on the Map view: a figure is a body, a head, and a bar that points along its Facing. */
-export const FIGURE = {
-  body: { width: 0.46, height: 1.4, depth: 0.3 },
-  head: { size: 0.3 },
-  /** The bar starts at the front of the body, at the height of the shoulders, and ends inside its Tile. */
-  bar: { length: 0.3, thickness: 0.1, height: 1.25 },
-  /** Aiming: the Combatant holds its bar out this many times as long. */
-  aimingBarFactor: 2,
-  /** Fallen: the body lies along the Facing, this much shorter than it stood, so that it stays on its Tile. */
-  fallenLength: 0.62,
-} as const;
-
-/** One solid of a figure: a box by its centre and its size, turned around the upright axis. */
-export interface FigurePart {
-  readonly part: 'body' | 'head' | 'bar';
-  readonly side: Side;
-  /** Fallen: the figure of a Combatant that is not Able to fight, which is drawn darkened. */
-  readonly fallen: boolean;
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-  readonly sizeX: number;
-  readonly sizeY: number;
-  readonly sizeZ: number;
-  readonly turn: number;
-}
-
-/**
- * CSIM2, Combatants on the Map view: the solids of the figure of a Combatant. `aiming` is whether it made the last
- * Tactical action and that was a shot, so that it holds its bar out twice as long. A Combatant that is not Able to
- * fight lies on the floor of its Tile, without a bar.
- */
-export function figureParts(combatant: TacticalCombatant, aiming = false): FigurePart[] {
-  const centre = centreOf(combatant.tile);
-  const turn = facingTurn(combatant.facing);
-  const { body, head } = FIGURE;
-  const { side } = combatant;
-  if (!ableToFight(combatant)) {
-    // The body lies along the Facing with its middle on the centre of the Tile, and the head ahead of it.
-    const along = FIGURE.fallenLength / 2 + head.size / 2;
-    return [
-      {
-        part: 'body',
-        side,
-        fallen: true,
-        x: centre.x,
-        y: body.depth / 2,
-        z: centre.z,
-        sizeX: body.width,
-        sizeY: body.depth,
-        sizeZ: FIGURE.fallenLength,
-        turn,
-      },
-      {
-        part: 'head',
-        side,
-        fallen: true,
-        x: centre.x + Math.sin(turn) * along,
-        y: head.size / 2,
-        z: centre.z + Math.cos(turn) * along,
-        sizeX: head.size,
-        sizeY: head.size,
-        sizeZ: head.size,
-        turn,
-      },
-    ];
-  }
-  const bar = { ...FIGURE.bar, length: FIGURE.bar.length * (aiming ? FIGURE.aimingBarFactor : 1) };
-  const ahead = body.depth / 2 + bar.length / 2;
-  return [
-    {
-      part: 'body',
-      side,
-      fallen: false,
-      x: centre.x,
-      y: body.height / 2,
-      z: centre.z,
-      sizeX: body.width,
-      sizeY: body.height,
-      sizeZ: body.depth,
-      turn,
-    },
-    {
-      part: 'head',
-      side,
-      fallen: false,
-      x: centre.x,
-      y: body.height + head.size / 2,
-      z: centre.z,
-      sizeX: head.size,
-      sizeY: head.size,
-      sizeZ: head.size,
-      turn,
-    },
-    {
-      part: 'bar',
-      side,
-      fallen: false,
-      x: centre.x + Math.sin(turn) * ahead,
-      y: bar.height,
-      z: centre.z + Math.cos(turn) * ahead,
-      sizeX: bar.thickness,
-      sizeY: bar.thickness,
-      sizeZ: bar.length,
-      turn,
-    },
-  ];
+export function figurePose(combatant: TacticalCombatant, selected = false): FigurePose {
+  return {
+    id: combatant.id,
+    side: combatant.side,
+    x: combatant.tile.x,
+    y: combatant.tile.y,
+    facing: facingTurn(combatant.facing),
+    selected,
+    raised: 1,
+    kick: 0,
+    fallen: ableToFight(combatant) ? 0 : 1,
+    weaponLength: weaponLength(null),
+    aim: null,
+  };
 }
 
 /** CSIM2, Tactical rounds, Reach: the tint has this many strengths. */
@@ -724,29 +628,9 @@ export function reachTints(moves: readonly TacticalMoveOption[], timeUnits: numb
   }));
 }
 
-/** A straight stretch of a line on the Map view: its middle, its length, and its angle around the upright axis. */
-export interface Segment {
-  readonly x: number;
-  readonly z: number;
-  readonly length: number;
-  readonly turn: number;
-}
-
-export function segmentBetween(from: FloorPoint, to: FloorPoint): Segment {
-  const dx = to.x - from.x;
-  const dz = to.z - from.z;
-  return {
-    x: (from.x + to.x) / 2,
-    z: (from.z + to.z) / 2,
-    length: Math.hypot(dx, dz),
-    turn: Math.atan2(dx, dz),
-  };
-}
-
-/** CSIM2, Tactical rounds, Path: the Path as a line from the centre of each Tile to the centre of the next. */
-export function pathSegments(from: TilePosition, path: readonly TilePosition[]): Segment[] {
-  const points = [from, ...path].map(centreOf);
-  return points.slice(1).map((point, index) => segmentBetween(points[index] ?? point, point));
+/** CSIM2, Tactical rounds, Reach: the tint of a Tile as the Map view draws it, each strength one step stronger. */
+export function reachTileTint(tint: ReachTint): TileTint {
+  return { tile: tint.tile, colour: 'reach', strength: (tint.level + 1) / REACH_LEVELS };
 }
 
 /** CSIM2, Tactical rounds, Cone: the wedge is 120° wide and 8 Tiles long. */
@@ -769,69 +653,14 @@ export function coneWedge(tile: TilePosition, facing: Facing): FloorPoint[] {
   return [centre, ...arc];
 }
 
-/** CSIM2, Tactical rounds, Outlook: a bar is low for Half cover and high for Full cover; None has no bar. */
-export const COVER_BAR_HEIGHTS: Readonly<Record<Exclude<Cover, 'none'>, number>> = { half: 0.5, full: 1.4 };
-/** A bar lies along its Edge, this far inside its Tile, so that it stands clear of the Edge piece. */
-export const COVER_BAR_INSET = 0.12;
-export const COVER_BAR_LENGTH = 0.84;
-export const COVER_BAR_THICKNESS = 0.06;
-
-/** One bar of the outlook: a box that stands on the floor, by the middle of its foot and its size. */
-export interface CoverBar {
-  readonly side: Direction;
-  readonly cover: Exclude<Cover, 'none'>;
-  readonly x: number;
-  readonly z: number;
-  readonly sizeX: number;
-  readonly sizeY: number;
-  readonly sizeZ: number;
-}
-
-const BAR_PLACES: Readonly<Record<Direction, { dx: number; dz: number; alongX: boolean }>> = {
-  north: { dx: 0, dz: -1, alongX: true },
-  east: { dx: 1, dz: 0, alongX: false },
-  south: { dx: 0, dz: 1, alongX: true },
-  west: { dx: -1, dz: 0, alongX: false },
-};
-
-/** CSIM2, Tactical rounds, Outlook: each side of the Tile that has cover is marked by a bar along its Edge. */
-export function coverBars(tile: TilePosition, cover: Readonly<Record<Direction, Cover>>): CoverBar[] {
-  const centre = centreOf(tile);
-  const bars: CoverBar[] = [];
-  for (const side of ['north', 'east', 'south', 'west'] as const) {
-    const has = cover[side];
-    if (has === 'none') {
-      continue;
-    }
-    const place = BAR_PLACES[side];
-    const out = 0.5 - COVER_BAR_INSET;
-    bars.push({
-      side,
-      cover: has,
-      x: centre.x + place.dx * out,
-      z: centre.z + place.dz * out,
-      sizeX: place.alongX ? COVER_BAR_LENGTH : COVER_BAR_THICKNESS,
-      sizeY: COVER_BAR_HEIGHTS[has],
-      sizeZ: place.alongX ? COVER_BAR_THICKNESS : COVER_BAR_LENGTH,
-    });
-  }
-  return bars;
-}
-
-/** CSIM2, Combatants on the Map view, Aiming: the line of a shot, at the height of the shoulders. */
-export interface ShotLine extends Segment {
-  readonly height: number;
-  /** In Accent for a hit, and thin and pale for a miss. */
-  readonly hit: boolean;
-}
-
 /**
  * CSIM2, Combatants on the Map view, Aiming: the shot the last Tactical action of a state was, with the Combatant
- * that made it and its line to the target; null when the last Tactical action was no shot.
+ * that made it and its line to the target, in the look of a hit or of a miss; null when the last Tactical action was
+ * no shot.
  */
 export function lastShot(
   state: TacticalCombatState,
-): { readonly shooter: string; readonly line: ShotLine } | null {
+): { readonly shooter: string; readonly line: MapLine } | null {
   const entry = state.log.at(-1);
   if (entry === undefined || entry.action.kind !== 'shoot' || entry.shot === null) {
     return null;
@@ -844,27 +673,8 @@ export function lastShot(
   }
   return {
     shooter: from.id,
-    line: {
-      ...segmentBetween(centreOf(from.tile), centreOf(to.tile)),
-      height: FIGURE.bar.height,
-      hit: entry.shot.hit,
-    },
+    line: { from: centreOf(from.tile), to: centreOf(to.tile), look: entry.shot.hit ? 'hit' : 'miss' },
   };
-}
-
-/** What the Map view draws of a Tactical combat, over the Combat map. */
-export interface CombatOverlay {
-  readonly figures: readonly FigurePart[];
-  /** Aiming: the line of the shot the last Tactical action was, or null. */
-  readonly shot: ShotLine | null;
-  /** The centre of the Tile of the selected Combatant, which stands in a ring. */
-  readonly ring: FloorPoint | null;
-  readonly reach: readonly ReachTint[];
-  readonly path: readonly Segment[];
-  /** The lines from the Tile of the outlook to each Combatant of the other side in Line of sight. */
-  readonly sight: readonly Segment[];
-  readonly cone: readonly FloorPoint[] | null;
-  readonly cover: readonly CoverBar[];
 }
 
 /**
@@ -875,14 +685,14 @@ export interface CombatOverlay {
  * - `outlook` is the outlook of `outlookTile`: the Tile under the pointer while a Move of the selected Combatant can
  *   end there, and otherwise the Tile it stands on.
  */
-export function combatOverlay(input: {
+export function combatView(input: {
   readonly state: TacticalCombatState;
   readonly selected: string | null;
   readonly options: TacticalOptions | null;
   readonly hover: TilePosition | null;
   readonly outlookTile: TilePosition | null;
   readonly outlook: TacticalOutlook | null;
-}): CombatOverlay {
+}): CombatView {
   const { state, options, hover, outlookTile, outlook } = input;
   const selected = state.combatants.find((combatant) => combatant.id === input.selected) ?? null;
   const fighting = state.stage === 'rounds';
@@ -891,24 +701,28 @@ export function combatOverlay(input: {
   const hovered = combatantOn(state, hover);
   const looking = fighting ? (hovered !== null && hovered.id !== selected?.id ? hovered : selected) : null;
   const shot = lastShot(state);
+  // Outlook: a line from the Tile of the outlook to each Combatant of the other side in Line of sight.
+  const sighted: MapLine[] =
+    outlook === null || outlookTile === null
+      ? []
+      : outlook.sighted.flatMap((sighting): MapLine[] => {
+          const other = state.combatants.find((combatant) => combatant.id === sighting.combatant);
+          return other === undefined
+            ? []
+            : [{ from: centreOf(outlookTile), to: centreOf(other.tile), look: 'sighted' }];
+        });
   return {
-    // The figures of the fallen come first, so that a Combatant that stands on the Tile of one is drawn over it.
-    figures: [...state.combatants]
-      .sort((a, b) => Number(ableToFight(a)) - Number(ableToFight(b)))
-      .flatMap((combatant) => figureParts(combatant, combatant.id === shot?.shooter)),
-    shot: shot?.line ?? null,
-    ring: selected === null ? null : centreOf(selected.tile),
-    reach: selected === null || options === null ? [] : reachTints(options.moves, selected.timeUnits),
-    path: selected === null || move === null ? [] : pathSegments(selected.tile, move.path),
-    sight:
-      outlook === null || outlookTile === null
+    ...combatViewOf(
+      state.combatants.map((combatant) => figurePose(combatant, combatant.id === selected?.id)),
+    ),
+    tints:
+      selected === null || options === null
         ? []
-        : outlook.sighted.flatMap((sighting) => {
-            const other = state.combatants.find((combatant) => combatant.id === sighting.combatant);
-            return other === undefined ? [] : [segmentBetween(centreOf(outlookTile), centreOf(other.tile))];
-          }),
-    cone: looking === null ? null : coneWedge(looking.tile, looking.facing),
+        : reachTints(options.moves, selected.timeUnits).map(reachTileTint),
+    lines: shot === null ? sighted : [...sighted, shot.line],
+    path: selected === null || move === null ? [] : pathSegments(selected.tile, move.path),
     cover: outlook === null || outlookTile === null ? [] : coverBars(outlookTile, outlook.cover),
+    cone: looking === null ? null : coneWedge(looking.tile, looking.facing),
   };
 }
 

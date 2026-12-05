@@ -32,6 +32,7 @@ import {
   BRUSHES,
   COPY_SUFFIX,
   CUSTOM_MAPS_SETTING,
+  ERASE_EDGE_REACH,
   HISTORY_STEPS,
   NEW_MAP_HEIGHT,
   NEW_MAP_NAME,
@@ -41,6 +42,7 @@ import {
   canRedo,
   canUndo,
   checkLine,
+  clickErased,
   customMapFrom,
   customMapsOf,
   customMapsText,
@@ -418,6 +420,75 @@ describe('MAPED: Strokes', () => {
     const after = stroked(BLANK, 'wall', pickNear(BLANK, 4, 0, 'north'), pickAt(BLANK, 99, 0.5));
     expect(piecesOf(after)).toEqual(['north 4,0 wall', 'north 5,0 wall']);
     expect(combatMapProblems(after).filter((problem) => problem.kind === 'shape')).toEqual([]);
+  });
+});
+
+describe('MAPED: Erasing by click', () => {
+  // A Tile that holds Sandbags, with a Wall on its north Edge and a Door on its west Edge.
+  const walled = withEdgePiece(withEdgePiece(BLANK, north(2, 1), 'wall'), west(2, 1), 'door');
+  const full = withTileObject(walled, tile(2, 1), 'sandbags');
+  /** A click on the Tile (2, 1), by how far it is from its north Edge and from its west Edge. */
+  const click = (map: CombatMap, fromNorth: number, fromWest: number): CombatMap =>
+    clickErased(map, 2 + fromWest, 1 + fromNorth);
+  /** A distance from an Edge at which the Edge counts as nearby, and one at which it does not. */
+  const near = ERASE_EDGE_REACH / 2;
+  const far = (ERASE_EDGE_REACH + 0.5) / 2;
+
+  it('Edge nearby: erases the Edge piece of the Edge under the pointer while the pointer is near that Edge', () => {
+    // Near the north Edge, the Wall goes, and the Sandbags and the Door stay.
+    const after = click(full, near, 0.5);
+    expect(edgePieceOn(after, north(2, 1))).toBeNull();
+    expect(tileObjectAt(after, tile(2, 1))?.id).toBe('sandbags');
+    expect(edgePieceOn(after, west(2, 1))?.id).toBe('door');
+    // Exactly a quarter of a Tile from the Edge is still near it.
+    expect(ERASE_EDGE_REACH).toBe(0.25);
+    expect(click(full, ERASE_EDGE_REACH, 0.5)).toEqual(after);
+    // The Edge under the pointer is the nearest one: near the west Edge, the Door goes.
+    expect(piecesOf(click(full, 0.5, near))).toEqual(['north 2,1 wall']);
+  });
+
+  it('Tile: erases what the Tile under the pointer holds, as the Erase Tile Brush removes it', () => {
+    // Farther from the north Edge than a quarter of a Tile, the Sandbags go, and the Wall stays.
+    expect(click(full, far, 0.5)).toEqual(walled);
+    // Near an Edge that holds no Edge piece, the Tile is erased as well.
+    expect(clickErased(full, 2.5, 2 - near)).toEqual(walled);
+    // A Tile of a Starting area is taken out of it.
+    const area = withStartingArea(walled, tile(2, 1), 'enemies');
+    expect(startingAreaAt(area, tile(2, 1))).toBe('enemies');
+    expect(click(area, far, 0.5)).toEqual(walled);
+    expect(click(area, far, 0.5)).toEqual(stroked(area, 'eraseTile', pickAt(area, 2.5, 1.5)));
+  });
+
+  it('Edge: erases the Edge piece of the Edge under the pointer when the Tile holds nothing', () => {
+    // Farther than a quarter of a Tile from the north Edge, which is still the nearest, over a Tile that holds nothing.
+    expect(piecesOf(click(walled, far, 0.5))).toEqual(['west 2,1 door']);
+    // The Edge that the Tile to the north shares is erased from that Tile as well.
+    expect(piecesOf(clickErased(walled, 2.5, 1 - far))).toEqual(['west 2,1 door']);
+  });
+
+  it('changes nothing when nothing is under the pointer, and nothing off the Combat map', () => {
+    expect(clickErased(BLANK, 2.5, 1.5)).toBe(BLANK);
+    // The Edge under the pointer holds nothing, and neither does the Tile: the Wall of another Edge stays.
+    expect(clickErased(walled, 2.5, 2 - near)).toBe(walled);
+    // Off the Combat map, the Tile of the rim is not under the pointer.
+    const rim = withTileObject(withEdgePiece(BLANK, north(0, 0), 'wall'), tile(0, 0), 'sandbags');
+    expect(clickErased(rim, -0.1, 0.1)).toBe(rim);
+    expect(clickErased(rim, 0.5, -0.1)).toBe(rim);
+    expect(clickErased(rim, BLANK.width + 0.1, 0.5)).toBe(rim);
+    expect(clickErased(rim, 0.5, BLANK.height + 0.1)).toBe(rim);
+  });
+
+  it('is one step of undo, and a click that erases nothing is none', () => {
+    const history = stepped(historyOf(full), click(full, near, 0.5));
+    expect(canUndo(history)).toBe(true);
+    expect(undone(history).present).toEqual(full);
+    expect(redone(undone(history)).present).toEqual(click(full, near, 0.5));
+    // Two clicks are two steps, each taken back alone.
+    const twice = stepped(history, click(history.present, far, 0.5));
+    expect(twice.present).toEqual(withEdgePiece(BLANK, west(2, 1), 'door'));
+    expect(undone(twice).present).toEqual(history.present);
+    const blank = historyOf(BLANK);
+    expect(stepped(blank, clickErased(BLANK, 2.5, 1.5))).toBe(blank);
   });
 });
 

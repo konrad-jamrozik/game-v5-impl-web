@@ -4,6 +4,8 @@
  * colours the game already gives the two sides, Positive and Danger (VIS, Colours).
  */
 import type { PieceKindId, Side } from '../../engine/index.ts';
+import type { LineLook, TintColour } from './combat-view.ts';
+import type { EffectColour } from './shot-effects.ts';
 
 export interface MapPalette {
   /** Behind the Combat map: Background. */
@@ -18,28 +20,41 @@ export interface MapPalette {
   readonly highlight: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
   readonly mark: string;
-  /** CSIM2, Combatants on the Map view and Tactical rounds: what the Map view draws of a Tactical combat. */
+  /** CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat. */
   readonly combat: {
-    /** The head of a figure and the bar that points along its Facing: Text. Its body has the colour of its side. */
+    /** The head of a figure and its weapon: Text. Its body has the colour of the Starting area of its side. */
     readonly head: string;
-    readonly bar: string;
-    /** The ring of the selected Combatant, and the line of the Path: Accent. */
-    readonly ring: string;
-    readonly path: string;
-    /** The tint of each Tile on which a Move can end. */
-    readonly reach: string;
-    /** The line to each Combatant of the other side in Line of sight: Warning. */
-    readonly sight: string;
-    /** The wedge of a Cone: Text. */
-    readonly cone: string;
-    /** The bar along each side of a Tile that has cover. */
-    readonly cover: string;
+    readonly weapon: string;
     /** Fallen: the body of a Combatant that is not Able to fight, the colour of its side darkened, and its head. */
     readonly fallen: Readonly<Record<Side, string>>;
     readonly fallenHead: string;
-    /** Aiming: the line of a shot that hit: Accent; and of one that missed: Text, drawn thin and pale. */
-    readonly hit: string;
-    readonly miss: string;
+    /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
+    readonly ring: string;
+    readonly path: string;
+    readonly destination: string;
+    /** Tile scores, Choice: the outline of a Tile: Text. */
+    readonly outline: string;
+    /** Aim: the faint line from a weapon to its target: Warning. */
+    readonly aim: string;
+    /**
+     * The tints of Tiles: the colour of the Starting area of each side, e.g. for its Watched Tiles; Positive and
+     * Danger for what adds to a Tile score and what takes from it; and the colour of Reach.
+     */
+    readonly tints: Readonly<Record<TintColour, string>>;
+    /**
+     * The lines at the height of the shoulders. Sight: Text where each watches the other, Positive where the selected
+     * Combatant alone watches, and Danger where the other one alone does. Tactical rounds: Warning to a Combatant in
+     * Line of sight, Accent for a shot that hit, and Text muted for one that missed.
+     */
+    readonly lines: Readonly<Record<LineLook, string>>;
+    /** The wedge of a Cone: Text. */
+    readonly cone: string;
+    /** The bar along each side of a Tile that has cover: Positive bright. */
+    readonly cover: string;
+    /** Fire: the colours the shots of the Combat replay have: Muzzle, Tracer, Tracer red, Beam, and Beam fringe. */
+    readonly shots: Readonly<Record<EffectColour, string>>;
+    /** Fire: the smoke of a muzzle: Text muted. */
+    readonly smoke: string;
   };
 }
 
@@ -63,16 +78,44 @@ export const MAP_PALETTE: MapPalette = {
   mark: '#e3c14b',
   combat: {
     head: '#e8e4d8',
-    bar: '#e8e4d8',
-    ring: '#ff7a1a',
-    path: '#ff7a1a',
-    reach: '#8fb8d6',
-    sight: '#e3c14b',
-    cone: '#e8e4d8',
-    cover: '#5fe08a',
+    weapon: '#e8e4d8',
     fallen: { agents: '#525a37', enemies: '#733a37' },
     fallenHead: '#6b6960',
-    hit: '#ff7a1a',
-    miss: '#e8e4d8',
+    ring: '#ff7a1a',
+    path: '#ff7a1a',
+    destination: '#ff7a1a',
+    outline: '#e8e4d8',
+    aim: '#e3c14b',
+    tints: {
+      agents: '#b7c77a',
+      enemies: '#ff7f78',
+      positive: '#b7c77a',
+      danger: '#ff7f78',
+      reach: '#8fb8d6',
+    },
+    lines: {
+      each: '#e8e4d8',
+      watches: '#b7c77a',
+      watched: '#ff7f78',
+      sighted: '#e3c14b',
+      hit: '#ff7a1a',
+      miss: '#9c978a',
+    },
+    cone: '#e8e4d8',
+    cover: '#5fe08a',
+    shots: {
+      muzzle: '#fffaf0',
+      tracer: '#ffe9a8',
+      tracerRed: '#ff5236',
+      beam: '#7fd8f0',
+      beamFringe: '#b99cff',
+    },
+    smoke: '#9c978a',
   },
 };
+
+/** The red, the green, and the blue of a colour written as `#rrggbb`, each from 0 to 255. */
+export function rgbOf(colour: string): readonly [number, number, number] {
+  const value = Number.parseInt(colour.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}

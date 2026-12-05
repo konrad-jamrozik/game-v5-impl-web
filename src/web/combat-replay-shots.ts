@@ -4,7 +4,7 @@
  * attack has played, so that an attack always looks the same and nothing needs clean-up when the Player goes back.
  */
 import { shotFamily, type ShotKind } from './combat-replay.ts';
-import { KINETIC_MISS, replaySoundName } from './sounds.ts';
+import { HIT_SOUNDS, KINETIC_MISS, heardTogether, shotSoundName, type SoundMoment } from './sounds.ts';
 
 /** When, within one attack, its attacker is marked, its shot lands, and its defender is emptied, as fractions. */
 export const T_AIM = 0.18;
@@ -16,7 +16,7 @@ const TAU = Math.PI * 2;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 const ease = (x: number) => 1 - (1 - clamp(x, 0, 1)) ** 3;
 /** A value from 0 up to 1 that follows from two numbers alone, e.g. an attack's place and the number of a spark. */
-function hash(a: number, b: number): number {
+export function hash(a: number, b: number): number {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return s - Math.floor(s);
 }
@@ -251,6 +251,68 @@ const ENERGY: Readonly<Record<string, Energy>> = {
   },
 };
 
+/**
+ * CRPLAY, Kinetic shots and Energy shots: what tells one shot from another wherever it is drawn, e.g. on the Map view
+ * of the Combat simulator V2 (CSIM2, Combatants on the Map view), so that a stronger Weapon shows more there as it
+ * does on the Battlefield. Lengths are in cells.
+ */
+export type ShotLook =
+  | { readonly family: 'blade' }
+  | {
+      readonly family: 'kinetic';
+      /** How large the flash at the muzzle is, how long the streak of a round, and how wide the streak and its head. */
+      readonly flash: number;
+      readonly streak: number;
+      readonly width: number;
+      readonly head: number;
+      /** How many sparks a hit throws, and how many puffs of smoke the muzzle leaves. */
+      readonly sparks: number;
+      readonly smoke: number;
+      /** Whether a round leaves a faint line behind, and whether it is in Tracer red. */
+      readonly trail: boolean;
+      readonly red: boolean;
+    }
+  | {
+      readonly family: 'energy';
+      readonly width: number;
+      /** Whether the beam has a halo in Beam fringe. */
+      readonly fringe: boolean;
+      readonly embers: number;
+      /** How large the glow of the hit is. */
+      readonly bloom: number;
+    };
+
+/** The lengths of a kinetic shot and of an energy shot are held in 28ths of a cell. */
+const LOOK_UNITS = 28;
+
+export function shotLook(shot: ShotKind): ShotLook {
+  const kinetic = KINETIC[shot];
+  if (kinetic !== undefined) {
+    return {
+      family: 'kinetic',
+      flash: kinetic.flash / LOOK_UNITS,
+      streak: kinetic.streak / LOOK_UNITS,
+      width: kinetic.width / LOOK_UNITS,
+      head: kinetic.head / LOOK_UNITS,
+      sparks: kinetic.sparks,
+      smoke: kinetic.smoke,
+      trail: kinetic.trail,
+      red: kinetic.red,
+    };
+  }
+  const energy = ENERGY[shot];
+  if (energy !== undefined) {
+    return {
+      family: 'energy',
+      width: energy.width / LOOK_UNITS,
+      fringe: energy.fringe,
+      embers: energy.embers,
+      bloom: energy.bloom,
+    };
+  }
+  return { family: 'blade' };
+}
+
 /** When a blade's attacker reaches the defender, which is when it is heard. */
 const T_BLADE = T_HIT - 0.05;
 
@@ -268,7 +330,7 @@ export interface ShotMoment {
  * a kinetic shot passes the defender.
  */
 export function shotMoments(shot: ShotKind, hit: boolean): readonly ShotMoment[] {
-  const sound = `shot-${shot.replaceAll('_', '-')}`;
+  const sound = shotSoundName(shot);
   const family = shotFamily(shot);
   const kinetic = KINETIC[shot];
   if (family === 'kinetic' && kinetic !== undefined) {
@@ -276,18 +338,18 @@ export function shotMoments(shot: ShotKind, hit: boolean): readonly ShotMoment[]
       at: kinetic.fire + k * kinetic.lag,
       sound,
     }));
-    return [...fired, { at: kinetic.fire + kinetic.flight, sound: hit ? 'hit-kinetic' : KINETIC_MISS }];
+    return [...fired, { at: kinetic.fire + kinetic.flight, sound: hit ? HIT_SOUNDS.kinetic : KINETIC_MISS }];
   }
   if (family === 'energy') {
     return hit
       ? [
           { at: T_HIT, sound },
-          { at: T_HIT, sound: 'hit-energy' },
+          { at: T_HIT, sound: HIT_SOUNDS.energy },
         ]
       : [{ at: T_HIT, sound }];
   }
-  const swung = { at: T_BLADE, sound: 'shot-blade' };
-  return hit ? [swung, { at: T_HIT, sound: 'hit-blade' }] : [swung];
+  const swung = { at: T_BLADE, sound: shotSoundName('blade') };
+  return hit ? [swung, { at: T_HIT, sound: HIT_SOUNDS.blade }] : [swung];
 }
 
 /**
@@ -300,17 +362,17 @@ export function heardBetween(
   replay: { readonly attacks: readonly { readonly shot: ShotKind; readonly hit: boolean }[] },
   steps: readonly { readonly a: number; readonly b: number; readonly from: number; readonly to: number }[],
 ): readonly { readonly sound: string; readonly attack: number }[] {
-  const heard = new Map<string, number>();
+  const starting: SoundMoment[] = [];
   for (const step of steps) {
     replay.attacks.slice(step.a, step.b).forEach((attack, k) => {
       for (const moment of shotMoments(attack.shot, attack.hit)) {
-        if (moment.at > step.from && moment.at <= step.to && !heard.has(moment.sound)) {
-          heard.set(moment.sound, step.a + k);
+        if (moment.at > step.from && moment.at <= step.to) {
+          starting.push({ sound: moment.sound, attack: step.a + k });
         }
       }
     });
   }
-  return [...heard].map(([sound, attack]) => ({ sound: replaySoundName(sound, attack), attack }));
+  return heardTogether(starting);
 }
 
 /** How long before a shot first shows an attack with Attacker mark off starts, so that its first moment is not cut. */
@@ -401,7 +463,7 @@ function dot(ctx: Ctx, x: number, y: number, radius: number): void {
 }
 
 /** Within one shot, a streak is the longer and a beam the thicker the higher the effective weapon damage. */
-const gainOf = (strength: number) => 0.85 + clamp(strength, 0, 40) / 100;
+export const shotGain = (strength: number): number => 0.85 + clamp(strength, 0, 40) / 100;
 
 function muzzleFlash(
   ctx: Ctx,
@@ -479,7 +541,7 @@ function drawKinetic(ctx: Ctx, palette: ShotPalette, g: ShotGeometry, input: Sho
   const dy = g.aim[1] - from[1];
   const length = Math.hypot(dx, dy) || 1;
   const perp: Point = [-dy / length, dx / length];
-  const streak = p.streak * px * gainOf(input.strength);
+  const streak = p.streak * px * shotGain(input.strength);
 
   if (p.reticle) {
     reticle(ctx, palette, g, p.fire, t);
@@ -666,7 +728,7 @@ function drawEnergy(ctx: Ctx, palette: ShotPalette, g: ShotGeometry, input: Shot
   const end = hit ? reach - r : reach + g.far;
   const ex = from[0] + ux * end;
   const ey = from[1] + uy * end;
-  const width = p.width * px * gainOf(input.strength);
+  const width = p.width * px * shotGain(input.strength);
 
   // The light that gathers at the muzzle until the beam fires.
   const gathered = (t - p.gather) / (T_HIT - p.gather);

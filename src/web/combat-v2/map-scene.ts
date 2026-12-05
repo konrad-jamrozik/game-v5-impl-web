@@ -21,10 +21,29 @@ import {
   type CameraState,
   type MouseButton,
 } from './camera.ts';
-import { REACH_LEVELS, type CombatOverlay, type FigurePart } from './combat-model.ts';
+import {
+  FIGURE,
+  LINE_LOOKS,
+  aimLine,
+  destinationMark,
+  figureSolids,
+  lineStretches,
+  movedPose,
+  standingPoint,
+  tileOutline,
+  tintTexels,
+  type CombatView,
+  type FigureSolid,
+  type FloorBar,
+  type ScenePoint,
+  type Solid,
+  type TileTint,
+  type TintColour,
+} from './combat-view.ts';
 import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
-import type { MapPalette } from './palette.ts';
+import { rgbOf, type MapPalette } from './palette.ts';
+import { hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 
 /**
  * MAPED, Strokes, and CSIM2, Combatants on the Map view: what the pointer does on the Map view while the Map editor is
@@ -63,8 +82,11 @@ export interface MapSceneHandle {
    * acts and a drag still moves the camera.
    */
   setActing(on: boolean): void;
-  /** CSIM2, Combatants on the Map view and Tactical rounds: draws a Tactical combat over the Combat map, or none. */
-  setOverlay(overlay: CombatOverlay | null): void;
+  /**
+   * CSIM2, Combatants on the Map view: draws a Tactical combat over the Combat map as it is at one moment, or none.
+   * It is cheap enough to be told at every frame while a Tactical combat runs.
+   */
+  setCombatView(view: CombatView | null): void;
   /** MAPED, Strokes: highlights the Edges and Tiles a Stroke covers, or nothing for null. */
   setHighlight(cover: Cover | null): void;
   /** MAPED, Checks: marks Tiles with a cross. */
@@ -98,23 +120,31 @@ const GRID_LIFT = 0.008;
 const HIGHLIGHT_WIDTH = 0.26;
 const HIGHLIGHT_HEIGHT = 0.08;
 
-/** CSIM2, Tactical rounds: how high above the floor the tints, the wedge, the ring, and the lines lie, in metres. */
-const REACH_LIFT = 0.012;
+/**
+ * CSIM2, Combatants on the Map view: how high above the floor the tints of Tiles, the wedge, the ring, the marks of
+ * Tiles, and the line of the Path lie, in metres. The tints of Tiles lie over those of the Starting areas and under
+ * the grid, so that the lines of the grid part one tinted Tile from the next.
+ */
+const TILE_TINT_LIFT = 0.006;
 const CONE_LIFT = 0.02;
 const RING_LIFT = 0.03;
+const FLOOR_MARK_LIFT = 0.04;
 const PATH_LIFT = 0.05;
-/** The line of a Path is a strip this wide and this high; the line to a Combatant in Line of sight is thinner. */
+/** The line of a Path is a strip this wide and this high, and the marks of Tiles are as high. */
 const PATH_WIDTH = 0.12;
 const PATH_HEIGHT = 0.03;
-const SIGHT_WIDTH = 0.04;
-/** A line of sight runs at the height of the eyes of a figure. */
-const SIGHT_HEIGHT = 1.55;
-/** Aiming: the line of a shot that hit is this wide and high, and that of one that missed thinner. */
-const HIT_WIDTH = 0.08;
-const MISS_WIDTH = 0.03;
-/** The faintest tint of Reach, and how much stronger each next strength is. */
-const REACH_OPACITY = 0.14;
-const REACH_OPACITY_STEP = 0.12;
+/** Aim: the line from a weapon to its target is this wide. */
+const AIM_WIDTH = 0.03;
+/** What is read over everything is this opaque, and what is faint, e.g. the line of an Aim, this opaque. */
+const OVER_OPACITY = 0.92;
+const FAINT_OPACITY = 0.5;
+/** Fire: at most this many shots light what is around them at once, and at most this many puffs of smoke are drawn. */
+const SHOT_LIGHTS = 4;
+const SMOKE_PUFFS = 24;
+/** Fire: the light of the strongest flash, how far it reaches in metres, and how it falls off. */
+const SHOT_LIGHT_POWER = 5;
+const SHOT_LIGHT_REACH = 6;
+const SHOT_LIGHT_DECAY = 1.2;
 
 /** MAPED, Checks: the cross on a marked Tile: two bars of this length, width, and height, in metres. */
 const MARK_LENGTH = 0.8;
@@ -238,50 +268,173 @@ export async function mountMapScene(
   };
   const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
 
-  // CSIM2, Combatants on the Map view: a figure is lit as the Pieces are; what is read off the floor is not.
-  const overFloor = (color: string, opacity: number): Three.MeshBasicMaterial =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
-  const overAll = (color: string, opacity: number): Three.MeshBasicMaterial =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
-  const figureMaterials: Record<FigurePart['part'], Record<Side, Three.MeshLambertMaterial>> = {
-    body: {
-      agents: new THREE.MeshLambertMaterial({ color: palette.areas.agents }),
-      enemies: new THREE.MeshLambertMaterial({ color: palette.areas.enemies }),
-    },
-    head: {
-      agents: new THREE.MeshLambertMaterial({ color: palette.combat.head }),
-      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.head }),
-    },
-    bar: {
-      agents: new THREE.MeshLambertMaterial({ color: palette.combat.bar }),
-      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.bar }),
-    },
-  };
-  // Fallen: the figure of a Combatant that is not Able to fight is darkened.
-  const fallenMaterials: Record<'body' | 'head', Record<Side, Three.MeshLambertMaterial>> = {
-    body: {
-      agents: new THREE.MeshLambertMaterial({ color: palette.combat.fallen.agents }),
-      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.fallen.enemies }),
-    },
-    head: {
-      agents: new THREE.MeshLambertMaterial({ color: palette.combat.fallenHead }),
-      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.fallenHead }),
-    },
-  };
+  // CSIM2, Combatants on the Map view: a figure is lit as the Pieces are; what is read off the floor is not, and what
+  // is read over everything is hidden by no wall. Each material is white, and each solid drawn with it has its colour.
+  const overAll = (opacity: number): Three.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity,
+      depthTest: false,
+      depthWrite: false,
+    });
   const combatMaterials = {
-    hit: overAll(palette.combat.hit, 1),
-    miss: overAll(palette.combat.miss, 0.45),
-    ring: overAll(palette.combat.ring, 1),
-    path: overAll(palette.combat.path, 0.95),
-    sight: overAll(palette.combat.sight, 0.85),
-    cover: overAll(palette.combat.cover, 0.85),
-    cone: overFloor(palette.combat.cone, 0.1),
-    reach: Array.from({ length: REACH_LEVELS }, (_, level) =>
-      overFloor(palette.combat.reach, REACH_OPACITY + REACH_OPACITY_STEP * level),
-    ),
+    figure: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+    over: overAll(OVER_OPACITY),
+    faint: overAll(FAINT_OPACITY),
+    ring: overAll(1),
+    cone: new THREE.MeshBasicMaterial({
+      color: palette.combat.cone,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
+    glow: new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
   };
-  combatMaterials.cone.side = THREE.DoubleSide;
+  const colourOf = (colour: string): Three.Color => new THREE.Color(colour);
+  const combatColours = {
+    body: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
+    fallenBody: {
+      agents: colourOf(palette.combat.fallen.agents),
+      enemies: colourOf(palette.combat.fallen.enemies),
+    },
+    head: colourOf(palette.combat.head),
+    weapon: colourOf(palette.combat.weapon),
+    fallenHead: colourOf(palette.combat.fallenHead),
+    ring: colourOf(palette.combat.ring),
+    path: colourOf(palette.combat.path),
+    destination: colourOf(palette.combat.destination),
+    outline: colourOf(palette.combat.outline),
+    aim: colourOf(palette.combat.aim),
+    cover: colourOf(palette.combat.cover),
+    lines: {
+      each: colourOf(palette.combat.lines.each),
+      watches: colourOf(palette.combat.lines.watches),
+      watched: colourOf(palette.combat.lines.watched),
+      sighted: colourOf(palette.combat.lines.sighted),
+      hit: colourOf(palette.combat.lines.hit),
+      miss: colourOf(palette.combat.lines.miss),
+    },
+    shots: {
+      muzzle: colourOf(palette.combat.shots.muzzle),
+      tracer: colourOf(palette.combat.shots.tracer),
+      tracerRed: colourOf(palette.combat.shots.tracerRed),
+      beam: colourOf(palette.combat.shots.beam),
+      beamFringe: colourOf(palette.combat.shots.beamFringe),
+    } satisfies Record<EffectColour, Three.Color>,
+  };
+  const tintColours: Record<TintColour, readonly [number, number, number]> = {
+    agents: rgbOf(palette.combat.tints.agents),
+    enemies: rgbOf(palette.combat.tints.enemies),
+    positive: rgbOf(palette.combat.tints.positive),
+    danger: rgbOf(palette.combat.tints.danger),
+    reach: rgbOf(palette.combat.tints.reach),
+  };
   const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
+  const ballGeometry = new THREE.IcosahedronGeometry(1, 2);
+
+  /**
+   * CSIM2, Combatants on the Map view: solids of one geometry and one material, each with its own place and colour,
+   * drawn as one instanced mesh that is filled anew at every draw and grows when it is too small, so that a Tactical
+   * combat that runs is drawn at every frame without building anything.
+   */
+  interface Pool {
+    begin(): void;
+    put(matrix: Three.Matrix4, colour: Three.Color): void;
+    end(): void;
+    dispose(): void;
+  }
+  const poolOf = (
+    geometry: Three.BufferGeometry,
+    material: Three.Material,
+    look: { shadows?: boolean; order?: number } = {},
+  ): Pool => {
+    let capacity = 32;
+    let filled = 0;
+    const white = new THREE.Color(1, 1, 1);
+    const make = (): Three.InstancedMesh => {
+      const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      mesh.count = 0;
+      mesh.visible = false;
+      // Its solids move at every draw, so the bounds it had when it was first drawn say nothing.
+      mesh.frustumCulled = false;
+      mesh.castShadow = look.shadows === true;
+      mesh.receiveShadow = look.shadows === true;
+      mesh.renderOrder = look.order ?? 0;
+      mesh.setColorAt(0, white);
+      combat.add(mesh);
+      return mesh;
+    };
+    let mesh = make();
+    return {
+      begin() {
+        filled = 0;
+      },
+      put(matrix, colour) {
+        if (filled === capacity) {
+          const small = mesh;
+          capacity *= 2;
+          mesh = make();
+          mesh.instanceMatrix.array.set(small.instanceMatrix.array);
+          if (small.instanceColor !== null) {
+            mesh.instanceColor?.array.set(small.instanceColor.array);
+          }
+          combat.remove(small);
+          small.dispose();
+        }
+        mesh.setMatrixAt(filled, matrix);
+        mesh.setColorAt(filled, colour);
+        filled += 1;
+      },
+      end() {
+        mesh.count = filled;
+        mesh.visible = filled > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor !== null) {
+          mesh.instanceColor.needsUpdate = true;
+        }
+      },
+      dispose() {
+        combat.remove(mesh);
+        mesh.dispose();
+      },
+    };
+  };
+  const pools = {
+    figures: poolOf(unitBox, combatMaterials.figure, { shadows: true }),
+    // Over everything, so that no wall hides it: the bars of cover, the marks of Tiles, the Path, and the lines.
+    over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
+    faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
+    rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
+    // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
+    streaks: poolOf(unitBox, combatMaterials.glow, { order: 10 }),
+    balls: poolOf(ballGeometry, combatMaterials.glow, { order: 10 }),
+  };
+
+  // Fire: the lights of the shots are in the scene from the start, dark, so that lighting one compiles nothing anew.
+  const shotLights = Array.from({ length: SHOT_LIGHTS }, () => {
+    const light = new THREE.PointLight('#ffffff', 0, SHOT_LIGHT_REACH, SHOT_LIGHT_DECAY);
+    scene.add(light);
+    return light;
+  });
+  /** Fire: the puffs of smoke, each a ball with its own opacity, made when first needed and kept. */
+  const smokePuffs: Three.Mesh<Three.BufferGeometry, Three.MeshLambertMaterial>[] = [];
+
+  /** The tints of Tiles: one picture with a point for each Tile, laid over the floor of the Combat map shown. */
+  let tileTints: {
+    readonly mesh: Three.Mesh<Three.BufferGeometry, Three.MeshBasicMaterial>;
+    readonly texture: Three.DataTexture;
+    readonly width: number;
+    readonly height: number;
+  } | null = null;
+  let tinted: readonly TileTint[] = [];
 
   let view: CameraState = openingView(map, 1);
   let quarter = '';
@@ -443,159 +596,288 @@ export async function mountMapScene(
     marks.add(mesh);
   };
 
-  /** CSIM2, Combatants on the Map view and Tactical rounds: the Tactical combat, drawn again whenever it changes. */
-  const buildOverlay = (overlay: CombatOverlay | null): void => {
-    emptyGroup(combat, false);
-    emptyGroup(wedge, true);
-    if (overlay === null) {
+  /** The tints of Tiles are one picture as large as the Combat map shown, made anew when its size changes. */
+  const buildTileTints = (): void => {
+    if (tileTints !== null && tileTints.width === map.width && tileTints.height === map.height) {
       return;
     }
-    const matrix = new THREE.Matrix4();
-    const position = new THREE.Vector3();
-    const scale = new THREE.Vector3();
-    const quaternion = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const level = new THREE.Quaternion();
-    /** One instanced mesh of unit boxes, each placed by its centre, its size, and its angle around the upright axis. */
-    const boxes = (
-      material: Three.Material,
-      items: readonly {
-        x: number;
-        y: number;
-        z: number;
-        sizeX: number;
-        sizeY: number;
-        sizeZ: number;
-        turn: number;
-      }[],
-    ): Three.InstancedMesh | null => {
-      if (items.length === 0) {
-        return null;
-      }
-      const mesh = new THREE.InstancedMesh(unitBox, material, items.length);
-      items.forEach((item, index) => {
-        position.set(item.x, item.y, item.z);
-        scale.set(item.sizeX, item.sizeY, item.sizeZ);
-        mesh.setMatrixAt(index, matrix.compose(position, quaternion.setFromAxisAngle(up, item.turn), scale));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      combat.add(mesh);
-      return mesh;
-    };
-
-    // Reach: one instanced mesh for each strength of the tint.
-    combatMaterials.reach.forEach((material, strength) => {
-      const tiles = overlay.reach.filter((tint) => tint.level === strength);
-      if (tiles.length === 0) {
-        return;
-      }
-      const mesh = new THREE.InstancedMesh(unitTile, material, tiles.length);
-      tiles.forEach((tint, index) => {
-        position.set(tint.tile.x + 0.5, REACH_LIFT, tint.tile.y + 0.5);
-        mesh.setMatrixAt(index, matrix.compose(position, level, scale.set(1, 1, 1)));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      combat.add(mesh);
-    });
-
-    // Cone: a fan of triangles from the centre of the Tile to the points of the arc.
-    if (overlay.cone !== null && overlay.cone.length >= 3) {
-      const positions = new Float32Array(overlay.cone.flatMap((point) => [point.x, CONE_LIFT, point.z]));
-      const indices: number[] = [];
-      for (let index = 1; index < overlay.cone.length - 1; index += 1) {
-        indices.push(0, index, index + 1);
-      }
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      geometry.setIndex(indices);
-      wedge.add(new THREE.Mesh(geometry, combatMaterials.cone));
+    dropTileTints();
+    const texture = new THREE.DataTexture(
+      new Uint8Array(map.width * map.height * 4),
+      map.width,
+      map.height,
+      THREE.RGBAFormat,
+    );
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+    // The picture has its first row in the north, as `tintTexels` writes it.
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(
+        new Float32Array([0, 0, 0, map.width, 0, 0, 0, 0, map.height, map.width, 0, map.height]),
+        3,
+      ),
+    );
+    geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2));
+    geometry.setIndex([0, 2, 1, 2, 3, 1]);
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+    );
+    mesh.position.y = TILE_TINT_LIFT;
+    // Over the tints of the Starting areas, which lie in the same plane of the picture drawn.
+    mesh.renderOrder = 1;
+    mesh.visible = false;
+    scene.add(mesh);
+    tileTints = { mesh, texture, width: map.width, height: map.height };
+    tinted = [];
+  };
+  const dropTileTints = (): void => {
+    if (tileTints !== null) {
+      scene.remove(tileTints.mesh);
+      tileTints.mesh.geometry.dispose();
+      tileTints.mesh.material.dispose();
+      tileTints.texture.dispose();
+      tileTints = null;
     }
+  };
+  const drawTileTints = (tints: readonly TileTint[]): void => {
+    // The same tints, e.g. none at all, are not written again.
+    if (tileTints === null || tints === tinted || (tints.length === 0 && tinted.length === 0)) {
+      return;
+    }
+    tinted = tints;
+    tileTints.mesh.visible = tints.length > 0;
+    tileTints.texture.image.data.set(tintTexels(tileTints.width, tileTints.height, tints, tintColours));
+    tileTints.texture.needsUpdate = true;
+  };
 
-    // Combatants: each part of the figures of one side is one instanced mesh, and so are those of its fallen.
-    for (const part of ['body', 'head', 'bar'] as const) {
-      for (const side of ['agents', 'enemies'] as const) {
-        for (const fallen of [false, true]) {
-          const material = !fallen
-            ? figureMaterials[part][side]
-            : part === 'bar'
-              ? null
-              : fallenMaterials[part][side];
-          const mesh =
-            material === null
-              ? null
-              : boxes(
-                  material,
-                  overlay.figures.filter(
-                    (figure) => figure.part === part && figure.side === side && figure.fallen === fallen,
-                  ),
-                );
-          if (mesh !== null) {
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-          }
+  /** The last Tactical combat drawn, which is drawn again on the Combat map as a change left it. */
+  let combatView: CombatView | null = null;
+  const drawn = {
+    matrix: new THREE.Matrix4(),
+    position: new THREE.Vector3(),
+    scale: new THREE.Vector3(),
+    quaternion: new THREE.Quaternion(),
+    euler: new THREE.Euler(0, 0, 0, 'YXZ'),
+    along: new THREE.Vector3(),
+    ahead: new THREE.Vector3(0, 0, 1),
+    level: new THREE.Quaternion(),
+    colour: new THREE.Color(),
+  };
+  /** A solid, turned around the upright axis and then tipped around its own axis from side to side. */
+  const putSolid = (pool: Pool, solid: Solid, colour: Three.Color): void => {
+    drawn.position.set(solid.x, solid.y, solid.z);
+    drawn.scale.set(solid.sizeX, solid.sizeY, solid.sizeZ);
+    drawn.quaternion.setFromEuler(drawn.euler.set(solid.pitch, solid.turn, 0, 'YXZ'));
+    pool.put(drawn.matrix.compose(drawn.position, drawn.quaternion, drawn.scale), colour);
+  };
+  /** A bar of a square section from one point to another. */
+  const putBetween = (
+    pool: Pool,
+    from: ScenePoint,
+    to: ScenePoint,
+    width: number,
+    colour: Three.Color,
+  ): void => {
+    drawn.along.set(to.x - from.x, to.y - from.y, to.z - from.z);
+    const length = drawn.along.length();
+    if (length <= 0) {
+      return;
+    }
+    drawn.quaternion.setFromUnitVectors(drawn.ahead, drawn.along.divideScalar(length));
+    drawn.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+    drawn.scale.set(width, width, length);
+    pool.put(drawn.matrix.compose(drawn.position, drawn.quaternion, drawn.scale), colour);
+  };
+  /** A flat bar that lies on the floor. */
+  const putFloorBar = (bar: FloorBar, lift: number, colour: Three.Color): void => {
+    putSolid(
+      pools.over,
+      {
+        x: bar.x,
+        y: lift,
+        z: bar.z,
+        sizeX: bar.sizeX,
+        sizeY: PATH_HEIGHT,
+        sizeZ: bar.sizeZ,
+        turn: 0,
+        pitch: 0,
+      },
+      colour,
+    );
+  };
+  /** Fallen: a figure darkens from the colours it stands in to those it lies in. */
+  const figureColour = (solid: FigureSolid): Three.Color => {
+    const { colour } = drawn;
+    if (solid.part === 'body') {
+      return colour.lerpColors(
+        combatColours.body[solid.side],
+        combatColours.fallenBody[solid.side],
+        solid.shade,
+      );
+    }
+    return colour.lerpColors(
+      solid.part === 'head' ? combatColours.head : combatColours.weapon,
+      combatColours.fallenHead,
+      solid.shade,
+    );
+  };
+
+  /**
+   * CSIM2, Combatants on the Map view: the Tactical combat as it is at one moment, drawn anew whenever it is told:
+   * the tints of Tiles, the figures, what is read over them, and each shot as far as it has come at the time given.
+   */
+  const drawCombat = (view: CombatView | null): void => {
+    combatView = view;
+    for (const pool of Object.values(pools)) {
+      pool.begin();
+    }
+    emptyGroup(wedge, true);
+    drawTileTints(view?.tints ?? []);
+    const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
+
+    if (view !== null) {
+      // Cone: a fan of triangles from the centre of the Tile to the points of the arc.
+      if (view.cone !== null && view.cone.length >= 3) {
+        const positions = new Float32Array(view.cone.flatMap((point) => [point.x, CONE_LIFT, point.z]));
+        const indices: number[] = [];
+        for (let index = 1; index < view.cone.length - 1; index += 1) {
+          indices.push(0, index, index + 1);
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setIndex(indices);
+        wedge.add(new THREE.Mesh(geometry, combatMaterials.cone));
+      }
+
+      for (const figure of view.figures) {
+        // Fire: a hit shakes the figure of its target.
+        const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
+        for (const solid of figureSolids(pose)) {
+          putSolid(pools.figures, solid, figureColour(solid));
+        }
+        if (figure.selected) {
+          const ring = standingPoint(figure);
+          drawn.position.set(ring.x, RING_LIFT, ring.z);
+          pools.rings.put(
+            drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
+            combatColours.ring,
+          );
+        }
+        const aim = aimLine(pose);
+        if (aim !== null) {
+          putBetween(pools.faint, aim.from, aim.to, AIM_WIDTH, combatColours.aim);
+        }
+      }
+
+      for (const bar of view.cover) {
+        putSolid(pools.over, { ...bar, y: bar.sizeY / 2, turn: 0, pitch: 0 }, combatColours.cover);
+      }
+      if (view.chosenTile !== null) {
+        for (const bar of tileOutline(view.chosenTile)) {
+          putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.outline);
+        }
+      }
+      if (view.destinationTile !== null) {
+        for (const bar of destinationMark(view.destinationTile)) {
+          putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.destination);
+        }
+      }
+      for (const stretch of view.path) {
+        putSolid(
+          pools.over,
+          {
+            x: stretch.x,
+            y: PATH_LIFT,
+            z: stretch.z,
+            sizeX: PATH_WIDTH,
+            sizeY: PATH_HEIGHT,
+            sizeZ: stretch.length,
+            turn: stretch.turn,
+            pitch: 0,
+          },
+          combatColours.path,
+        );
+      }
+      // The lines between Combatants run at the height of the shoulders; the line of a shot that missed is faint.
+      for (const line of view.lines) {
+        const { width } = LINE_LOOKS[line.look];
+        for (const stretch of lineStretches(line)) {
+          putSolid(
+            line.look === 'miss' ? pools.faint : pools.over,
+            {
+              x: stretch.x,
+              y: FIGURE.weapon.shoulder,
+              z: stretch.z,
+              sizeX: width,
+              sizeY: width,
+              sizeZ: stretch.length,
+              turn: stretch.turn,
+              pitch: 0,
+            },
+            combatColours.lines[line.look],
+          );
         }
       }
     }
 
-    // What is read over everything, so that no wall hides it: the ring, the bars of cover, and the two kinds of line.
-    const over: (Three.Mesh | null)[] = [
-      boxes(
-        combatMaterials.cover,
-        overlay.cover.map((bar) => ({ ...bar, y: bar.sizeY / 2, turn: 0 })),
-      ),
-      boxes(
-        combatMaterials.path,
-        overlay.path.map((line) => ({
-          x: line.x,
-          y: PATH_LIFT,
-          z: line.z,
-          sizeX: PATH_WIDTH,
-          sizeY: PATH_HEIGHT,
-          sizeZ: line.length,
-          turn: line.turn,
-        })),
-      ),
-      boxes(
-        combatMaterials.sight,
-        overlay.sight.map((line) => ({
-          x: line.x,
-          y: SIGHT_HEIGHT,
-          z: line.z,
-          sizeX: SIGHT_WIDTH,
-          sizeY: SIGHT_WIDTH,
-          sizeZ: line.length,
-          turn: line.turn,
-        })),
-      ),
-    ];
-    // Aiming: the line of the last shot, at the height of the shoulders.
-    if (overlay.shot !== null) {
-      const { shot } = overlay;
-      const width = shot.hit ? HIT_WIDTH : MISS_WIDTH;
-      over.push(
-        boxes(shot.hit ? combatMaterials.hit : combatMaterials.miss, [
-          {
-            x: shot.x,
-            y: shot.height,
-            z: shot.z,
-            sizeX: width,
-            sizeY: width,
-            sizeZ: shot.length,
-            turn: shot.turn,
-          },
-        ]),
+    // Fire: what glows is the darker the less it glows, since its light is added to what lies behind it.
+    for (const streak of effects.streaks) {
+      putBetween(
+        pools.streaks,
+        streak.from,
+        streak.to,
+        streak.width,
+        drawn.colour.copy(combatColours.shots[streak.colour]).multiplyScalar(streak.glow),
       );
     }
-    if (overlay.ring !== null) {
-      const ring = new THREE.Mesh(ringGeometry, combatMaterials.ring);
-      ring.position.set(overlay.ring.x, RING_LIFT, overlay.ring.z);
-      combat.add(ring);
-      over.push(ring);
+    for (const ball of effects.balls) {
+      drawn.position.set(ball.at.x, ball.at.y, ball.at.z);
+      pools.balls.put(
+        drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.setScalar(ball.radius)),
+        drawn.colour.copy(combatColours.shots[ball.colour]).multiplyScalar(ball.glow),
+      );
     }
-    for (const mesh of over) {
-      if (mesh !== null) {
-        mesh.renderOrder = 9;
+    // The strongest lights are lit, as many as there are lights.
+    const lit = [...effects.lights].sort((a, b) => b.strength - a.strength);
+    shotLights.forEach((light, index) => {
+      const from = lit[index];
+      light.intensity = from === undefined ? 0 : from.strength * SHOT_LIGHT_POWER;
+      if (from !== undefined) {
+        light.position.set(from.at.x, from.at.y, from.at.z);
+        light.color.copy(combatColours.shots[from.colour]);
       }
+    });
+    effects.smoke.slice(0, SMOKE_PUFFS).forEach((puff, index) => {
+      let mesh = smokePuffs[index];
+      if (mesh === undefined) {
+        mesh = new THREE.Mesh(
+          ballGeometry,
+          new THREE.MeshLambertMaterial({
+            color: palette.combat.smoke,
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        mesh.renderOrder = 10;
+        smokePuffs.push(mesh);
+        scene.add(mesh);
+      }
+      mesh.visible = true;
+      mesh.position.set(puff.at.x, puff.at.y, puff.at.z);
+      mesh.scale.setScalar(puff.radius);
+      mesh.material.opacity = puff.opacity;
+    });
+    for (const mesh of smokePuffs.slice(effects.smoke.length)) {
+      mesh.visible = false;
+    }
+
+    for (const pool of Object.values(pools)) {
+      pool.end();
     }
   };
 
@@ -802,8 +1084,14 @@ export async function mountMapScene(
     turnFrame = requestAnimationFrame(turnOn);
   };
 
-  const showMap = (): void => {
+  /** The ground of the Combat map shown, with the tints of Tiles of the Tactical combat drawn laid over it again. */
+  const showGround = (): void => {
     buildGround();
+    buildTileTints();
+    drawTileTints(combatView?.tints ?? []);
+  };
+  const showMap = (): void => {
+    showGround();
     quarter = '';
     renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
     setView(openingView(map, aspect()));
@@ -818,7 +1106,7 @@ export async function mountMapScene(
     updateMap(next) {
       const resized = next.width !== map.width || next.height !== map.height;
       map = next;
-      buildGround();
+      showGround();
       quarter = '';
       // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.
       setView(resized ? { ...openingView(map, aspect()), azimuth: view.azimuth } : view);
@@ -833,8 +1121,8 @@ export async function mountMapScene(
       press = press?.kind === 'taken' ? null : press;
       canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
     },
-    setOverlay(overlay) {
-      buildOverlay(overlay);
+    setCombatView(next) {
+      drawCombat(next);
       requestDraw();
     },
     setHighlight(cover) {
@@ -893,10 +1181,22 @@ export async function mountMapScene(
       emptyGroup(pieces, false);
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
-      emptyGroup(combat, false);
+      for (const pool of Object.values(pools)) {
+        pool.dispose();
+      }
+      for (const light of shotLights) {
+        scene.remove(light);
+        light.dispose();
+      }
+      for (const puff of smokePuffs) {
+        scene.remove(puff);
+        puff.material.dispose();
+      }
+      dropTileTints();
       emptyGroup(wedge, true);
       emptyGroup(ground, true);
       ringGeometry.dispose();
+      ballGeometry.dispose();
       unitBox.dispose();
       unitTile.dispose();
       floorMaterial.dispose();
@@ -906,16 +1206,7 @@ export async function mountMapScene(
         ...Object.values(tintMaterials),
         ...Object.values(highlightMaterials),
         markMaterial,
-        ...Object.values(figureMaterials).flatMap((sides) => Object.values(sides)),
-        ...Object.values(fallenMaterials).flatMap((sides) => Object.values(sides)),
-        combatMaterials.hit,
-        combatMaterials.miss,
-        combatMaterials.ring,
-        combatMaterials.path,
-        combatMaterials.sight,
-        combatMaterials.cover,
-        combatMaterials.cone,
-        ...combatMaterials.reach,
+        ...Object.values(combatMaterials),
       ]) {
         material.dispose();
       }

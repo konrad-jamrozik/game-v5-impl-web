@@ -1,6 +1,6 @@
 /**
  * MAPED: what the Map editor decides without drawing: its Brushes, what the pointer is on, what a Stroke covers and
- * changes, the steps of undo and redo, the names and the list of the Custom Combat maps, and the checks it shows.
+ * changes, what a click erases, the steps of undo and redo, the names and the list of the Custom Combat maps, and the checks it shows.
  * Nothing here reads a browser. A Combat map is changed as a value, by the engine's own operations.
  */
 import {
@@ -13,10 +13,13 @@ import {
   combatMapProblems,
   combatMapsOfText,
   edgeOf,
+  edgePieceOn,
   emptyCombatMap,
   hasEdge,
   hasTile,
+  startingAreaAt,
   startingAreaTiles,
+  tileObjectAt,
   withEdgePiece,
   withEmptyTile,
   withStartingArea,
@@ -117,6 +120,12 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
  * south, and west. A pointer off the Combat map counts as on the Tile of the rim nearest to it.
  */
 export function pickAt(map: CombatMap, x: number, z: number): Pick {
+  const { tile, edge } = nearestEdgeAt(map, x, z);
+  return { tile, edge };
+}
+
+/** What the pointer is on, with how far it is from the Edge under it, in Tiles. */
+function nearestEdgeAt(map: CombatMap, x: number, z: number): Pick & { readonly edgeDistance: number } {
   const tile = {
     x: clamp(Math.floor(x), 0, map.width - 1),
     y: clamp(Math.floor(z), 0, map.height - 1),
@@ -135,7 +144,7 @@ export function pickAt(map: CombatMap, x: number, z: number): Pick {
       nearest = direction;
     }
   }
-  return { tile, edge: edgeOf(tile, nearest) };
+  return { tile, edge: edgeOf(tile, nearest), edgeDistance: distance[nearest] };
 }
 
 /** A Stroke under way: where it was pressed, where the pointer is, and the Tiles the pointer passed over. */
@@ -261,6 +270,37 @@ export function strokeApplied(map: CombatMap, stroke: Stroke): CombatMap {
     }
   }
   return next;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Erasing by click
+
+/**
+ * MAPED, Erasing by click, Edge nearby: the Edge piece of the Edge under the pointer is erased first while the pointer
+ * is at most this far from that Edge, in Tiles.
+ */
+export const ERASE_EDGE_REACH = 0.25;
+
+/**
+ * MAPED, Erasing by click: the Combat map after a click of the secondary mouse button at the point of the floor `x`
+ * metres east and `z` metres south of the north-west corner of the Combat map. It erases by the first of these that
+ * finds something to erase, and gives the Combat map itself when none does: the Edge piece of the Edge under the
+ * pointer while the pointer is at most `ERASE_EDGE_REACH` from that Edge; what the Tile under the pointer holds, as the
+ * Erase Tile Brush removes it; the Edge piece of the Edge under the pointer. A click off the Combat map is on nothing.
+ */
+export function clickErased(map: CombatMap, x: number, z: number): CombatMap {
+  if (x < 0 || z < 0 || x > map.width || z > map.height) {
+    return map;
+  }
+  const { tile, edge, edgeDistance } = nearestEdgeAt(map, x, z);
+  const holdsEdgePiece = hasEdge(map, edge) && edgePieceOn(map, edge) !== null;
+  if (holdsEdgePiece && edgeDistance <= ERASE_EDGE_REACH) {
+    return withEdgePiece(map, edge, null);
+  }
+  if (tileObjectAt(map, tile) !== null || startingAreaAt(map, tile) !== null) {
+    return withEmptyTile(map, tile);
+  }
+  return holdsEdgePiece ? withEdgePiece(map, edge, null) : map;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

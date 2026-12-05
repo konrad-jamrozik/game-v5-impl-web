@@ -38,6 +38,35 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
 /** SOUNDS, Combat replay Sounds: a kinetic miss, which is heard as one of its three Sounds. */
 export const KINETIC_MISS = 'miss-kinetic';
 
+/** SOUNDS, Sound set: the `shot-` Sound of a shot: `shot-` followed by the shot with a hyphen for each underscore. */
+export function shotSoundName(shot: string): string {
+  return `shot-${shot.replaceAll('_', '-')}`;
+}
+
+/** SOUNDS, Combat replay Sounds: the Sound of a shot that lands on its target, by the kind of the shot. */
+export const HIT_SOUNDS = { blade: 'hit-blade', kinetic: 'hit-kinetic', energy: 'hit-energy' } as const;
+
+/** One Sound that is about to start: its Sound name before a kinetic miss is chosen, and the attack it belongs to. */
+export interface SoundMoment {
+  readonly sound: string;
+  readonly attack: number;
+}
+
+/**
+ * SOUNDS, Combat replay Sounds: what is heard of the Sounds that would start at the same moment: of those of one
+ * Sound name only one, the first, so that a volley is not one loud Sound; the three Sounds of a kinetic miss count
+ * as one Sound name, and the attack that is heard chooses among them.
+ */
+export function heardTogether(moments: Iterable<SoundMoment>): SoundMoment[] {
+  const heard = new Map<string, number>();
+  for (const moment of moments) {
+    if (!heard.has(moment.sound)) {
+      heard.set(moment.sound, moment.attack);
+    }
+  }
+  return [...heard].map(([sound, attack]) => ({ sound: replaySoundName(sound, attack), attack }));
+}
+
 /**
  * SOUNDS, Combat replay Sounds: the Sound name an attack plays for one of its moments. A kinetic miss is one of
  * `miss-kinetic-1`, `miss-kinetic-2`, and `miss-kinetic-3`, each chosen about as often as the others, by the

@@ -40,7 +40,7 @@ import {
   SHOT_KEYS,
   ableToFight,
   combatButtonLabel,
-  combatOverlay,
+  combatView,
   combatantOn,
   facingToThe,
   moveLine,
@@ -55,10 +55,10 @@ import {
   setupOf,
   shotRows,
   tileUnder,
-  type CombatOverlay,
   type RotateSide,
   type SetupRows,
 } from '../combat-v2/combat-model.ts';
+import type { CombatView } from '../combat-v2/combat-view.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   CUSTOM_MAPS_SETTING,
@@ -66,6 +66,7 @@ import {
   brushOf,
   canRedo,
   canUndo,
+  clickErased,
   customMapFrom,
   customMapsOf,
   customMapsText,
@@ -117,7 +118,7 @@ interface Shown {
   /** CSIM2, Combatants on the Map view: whether a click on the Map view acts. */
   readonly acting: boolean;
   /** CSIM2, Combatants on the Map view and Tactical rounds: the Tactical combat the Map view draws, or none. */
-  readonly overlay: CombatOverlay | null;
+  readonly combat: CombatView | null;
 }
 
 /** The Map view of one Combat map, or its message. It mounts the scene once and hands every later change down to it. */
@@ -164,7 +165,7 @@ function MapView({
       handle.setEditing(now.editing);
       handle.setMarks(now.marking ? markedTiles(now.map) : []);
       handle.setActing(now.acting);
-      handle.setOverlay(now.overlay);
+      handle.setCombatView(now.combat);
     });
     return () => {
       live = false;
@@ -174,7 +175,7 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { map, cutWalls, editing, marking, acting, overlay } = shown;
+  const { map, cutWalls, editing, marking, acting, combat } = shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -205,8 +206,8 @@ function MapView({
     scene.current?.setActing(acting);
   }, [acting, scene]);
   useEffect(() => {
-    scene.current?.setOverlay(overlay);
-  }, [overlay, scene]);
+    scene.current?.setCombatView(combat);
+  }, [combat, scene]);
 
   return offered ? (
     <div ref={host} className="map-view-canvas" data-testid="map-view" />
@@ -300,7 +301,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     setSteps({ id: next.present.id, history: next });
     store(withCustomMap(customs, next.present));
   };
-  /** MAPED, Undo and redo: a change of the Custom Combat map shown by a Stroke, by Resize, or by a new name is one step. */
+  /**
+   * MAPED, Undo and redo: a change of the Custom Combat map shown by a Stroke, by a click that erases, by Resize, or
+   * by a new name is one step.
+   */
   const change = (next: CombatMap) => {
     if (history !== null && custom) {
       keep(stepped(history, next));
@@ -407,11 +411,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     });
     return result.ok ? result.value : null;
   }, [session, tactical, dragged, hover]);
-  const overlay = useMemo(
+  const drawnCombat = useMemo(
     () =>
       tactical === null || !combatOpen
         ? null
-        : combatOverlay({
+        : combatView({
             state: replayed ?? preview ?? tactical,
             selected,
             options,
@@ -626,7 +630,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (acting) {
       return onCombatPointer(tactical, event);
     }
-    if (handle === null || map === null || !drawing || event.kind === 'click') {
+    if (handle === null || map === null || !drawing) {
+      return false;
+    }
+    if (event.kind === 'click') {
+      // MAPED, Erasing by click: a click of the secondary mouse button erases what is under the pointer, whichever
+      // Brush is selected, as one step. A drag with that button turned the camera, and is no click.
+      if (event.button === 'secondary' && event.point !== null) {
+        change(clickErased(map, event.point.x, event.point.z));
+      }
       return false;
     }
     const brush = brushOf(brushId);
@@ -878,7 +890,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                 editing: drawing,
                 marking: editing,
                 acting,
-                overlay,
+                combat: drawnCombat,
               }}
               scene={scene}
               onPointer={onPointer}

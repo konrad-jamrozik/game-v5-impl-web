@@ -9,6 +9,8 @@ import {
   heardBetween,
   missShownAt,
   outlineGlow,
+  shotGain,
+  shotLook,
   shotMoments,
   type ShotGeometry,
 } from '../../src/web/combat-replay-shots.ts';
@@ -49,6 +51,15 @@ describe('CRPLAY: Shots', () => {
       'energy',
       'energy',
     ]);
+  });
+
+  it('holds the look of each shot for whoever else draws it, by its kind', () => {
+    expect(SHOTS.map((shot) => shotLook(shot).family)).toEqual(SHOTS.map(shotFamily));
+    // A shot is drawn the stronger the higher the effective weapon damage, between two limits.
+    expect(shotGain(20)).toBeGreaterThan(shotGain(0));
+    expect(shotGain(40)).toBeGreaterThan(shotGain(20));
+    expect(shotGain(400)).toBe(shotGain(40));
+    expect(shotGain(-5)).toBe(shotGain(0));
   });
 
   it('gives every Weapon of the Game build a shot the Combat replay draws', () => {
