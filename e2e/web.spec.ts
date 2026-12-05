@@ -543,20 +543,19 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('AVIEW, Buy missing Ammo: buys every Missing Ammo in one press and is then disabled', async ({
+test('AVIEW, Buy missing Ammo: the button stands in the Equip title row, disabled while no Ammo is missing', async ({
   page,
 }) => {
+  // A new Campaign starts with the rounds its Agents need, so there is no Missing Ammo and no text beside the button;
+  // tests/web/missing-ammo.test.ts covers the text and the purchase.
   await newCampaign(page, 'buy-missing-ammo');
   await openAgents(page);
   await id(page, 'open-equip').click();
-  const button = page.locator('.whole-screen').getByTestId('buy-missing-ammo');
-  await expect(button).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('equip-title-row.png') });
-  if ((await button.innerText()).includes('left')) {
-    await button.click();
-  }
+  const whole = page.locator('.whole-screen');
+  const button = whole.getByTestId('buy-missing-ammo');
   await expect(button).toHaveText('Buy missing Ammo');
   await expect(button).toBeDisabled();
+  await expect(whole.getByTestId('buy-missing-ammo-summary')).toHaveCount(0);
 });
 
 test('VIS, Dialogs: Dismiss asks in the game’s own dialog, naming each Agent with its number, and Escape cancels', async ({

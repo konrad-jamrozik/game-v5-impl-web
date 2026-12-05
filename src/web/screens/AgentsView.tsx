@@ -37,7 +37,7 @@ import { assignmentText } from '../assignment.ts';
 import { AssignmentCell } from '../assignment-cell.tsx';
 import { capBar, type CapBarModel } from '../cap-bar.ts';
 import { memorialDeath, type MemorialDeath } from '../memorial.ts';
-import { missingAmmo, missingAmmoDisabledReason, missingAmmoLabel } from '../missing-ammo.ts';
+import { missingAmmo, missingAmmoDisabledReason, missingAmmoSummary } from '../missing-ammo.ts';
 import { fillColour } from '../progress-bar.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { useRowSelection } from '../row-selection.ts';
@@ -576,6 +576,7 @@ export function AgentsView(props: {
     // AVIEW, Buy missing Ammo: buys all Missing Ammo in one buyItems, enabled as Action preview reports it.
     const missing = missingAmmo(state.agency.equipment);
     const money = state.agency.money;
+    const summary = missingAmmoSummary(missing, money);
     const buyReason =
       locked ??
       missingAmmoDisabledReason(
@@ -604,8 +605,13 @@ export function AgentsView(props: {
                     act(() => player.actions.buyItems(missing.entries));
                   }}
                 >
-                  {missingAmmoLabel(missing, money)}
+                  Buy missing Ammo
                 </Button>
+                {summary === null ? null : (
+                  <span className="buy-missing-ammo-summary" data-testid="buy-missing-ammo-summary">
+                    {summary}
+                  </span>
+                )}
               </div>
             </>
           }

@@ -205,6 +205,31 @@ describe('EQUIP: Ammo short and Combat ratings', () => {
     expect(after.equipmentCombatRating).toBeLessThan(0);
     expect(after.restedCombatRating).toBeGreaterThanOrEqual(after.combatRating!);
   });
+
+  it('counts at most the Transport cap of the Agents whose Weapons use an AmmoType', () => {
+    let state = newCampaign({ money: 1_000_000 });
+    const cap = view(state).agency.transportCap;
+    const pistolAmmo = () => view(state).agency.equipment.items.find((item) => item.id === 'pistol_ammo')!;
+    while (agentIds(state).length <= cap) {
+      state = act(state, 'hireAgents', { count: 1 });
+    }
+    // Every Agent wears the issued Weapon, whose AmmoType is pistol_ammo, so more of them use it than the Transport cap.
+    state = tweak(state, (world) => {
+      for (const each of Object.values(world.agents)) {
+        each.state.weapon = gdrs.agentArchetype.weapon;
+      }
+    });
+    const needed = gdrs.equipment.ammoShortRoundsPerAgent * cap;
+    expect(pistolAmmo()).toMatchObject({ ammoAgents: cap, ammoNeeded: needed });
+    state = tweak(state, (world) => {
+      world.agency.state.storage['pistol_ammo'] = needed;
+    });
+    expect(pistolAmmo().ammoShort).toBe(false);
+    state = tweak(state, (world) => {
+      world.agency.state.storage['pistol_ammo'] = needed - 1;
+    });
+    expect(pistolAmmo().ammoShort).toBe(true);
+  });
 });
 
 describe('MISSION and COMBAT: Ammo across the Missions of one Advance turn', () => {

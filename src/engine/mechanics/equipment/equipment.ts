@@ -15,6 +15,7 @@ import {
 } from '../../state/types.ts';
 import { leadCompletedHolds, type ConditionWorld } from '../conditions/conditions.ts';
 import { effectiveSkill, agentCombatantValues, type AgentUpgradeBonus } from '../agents/agents.ts';
+import { agencyCaps } from '../economy/economy.ts';
 
 /** EQUIP, Item: a Weapon or an Armor that has a price. */
 export function isItem(gdr: WeaponGdr | ArmorGdr): boolean {
@@ -86,7 +87,10 @@ export function unlockedEquipment(world: ConditionWorld, gdrs: GdrCatalog): Set<
   return unlocked;
 }
 
-/** EQUIP, Ammo short: for each AmmoType, its rounds, the Serving Agents whose Weapons use it, and whether it is short. */
+/**
+ * EQUIP, Ammo short: for each AmmoType, its rounds, the Agents it counts, i.e. the Serving Agents whose Weapons use
+ * it but at most the Transport cap, and whether it is short.
+ */
 export interface AmmoNeed {
   readonly ammoType: string;
   readonly rounds: number;
@@ -96,10 +100,12 @@ export interface AmmoNeed {
 }
 
 export function ammoNeeds(world: CurrentWorldState, gdrs: GdrCatalog): AmmoNeed[] {
+  const transportCap = agencyCaps(gdrs.economy, gdrs.upgrades, world.agency.state.acquisitions).transportCap;
   return [...gdrs.ammoTypes.values()].map((ammoType) => {
-    const agents = Object.values(world.agents).filter(
+    const using = Object.values(world.agents).filter(
       (agent) => isServing(agent.state) && gdrs.weapons.get(agent.state.weapon)?.ammoType === ammoType.id,
     ).length;
+    const agents = Math.min(using, transportCap);
     const rounds = storageCount(world, ammoType.id);
     const needed = gdrs.equipment.ammoShortRoundsPerAgent * agents;
     return { ammoType: ammoType.id, rounds, agents, needed, short: rounds < needed };

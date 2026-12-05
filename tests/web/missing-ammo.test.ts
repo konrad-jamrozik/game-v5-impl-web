@@ -1,7 +1,7 @@
-/** AVIEW, Buy missing Ammo: the Missing Ammo, its cost, the button's label, and why it is disabled. */
+/** AVIEW, Buy missing Ammo: the Missing Ammo, its cost, the text beside the button, and why it is disabled. */
 import { describe, expect, it } from 'vite-plus/test';
 import type { EquipmentItemView, EquipmentView } from '../../src/engine/index.ts';
-import { missingAmmo, missingAmmoDisabledReason, missingAmmoLabel } from '../../src/web/missing-ammo.ts';
+import { missingAmmo, missingAmmoDisabledReason, missingAmmoSummary } from '../../src/web/missing-ammo.ts';
 
 function ammo(id: string, fields: Partial<EquipmentItemView>): EquipmentItemView {
   return {
@@ -51,9 +51,9 @@ describe('AVIEW: Buy missing Ammo', () => {
     expect(missing.lines).toEqual(['9mm: 40 rounds', '12ga: 5 rounds', 'plasma: Ammo short, not Unlocked']);
   });
 
-  it('shows the cost and the money left in its label', () => {
-    expect(missingAmmoLabel(missingAmmo(view), 4000)).toBe('Buy missing Ammo · 95 · 3,905 left');
-    expect(missingAmmoLabel(missingAmmo(equipment([])), 4000)).toBe('Buy missing Ammo');
+  it('names the rounds, the cost, and the money left beside the button', () => {
+    expect(missingAmmoSummary(missingAmmo(view), 4000)).toBe('Count: 45 · Price: 95 · Money left: 3,905');
+    expect(missingAmmoSummary(missingAmmo(equipment([])), 4000)).toBeNull();
   });
 
   it('is disabled when no Ammo is missing or the money is short', () => {

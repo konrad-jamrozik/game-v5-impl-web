@@ -703,6 +703,18 @@ input::placeholder {
   background: var(--control-backdrop);
 }
 
+/* AVIEW, Buy missing Ammo: the button and, to its right, the text naming the rounds, the cost, and the money left. */
+.buy-missing-ammo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 6px;
+}
+
+.buy-missing-ammo-summary {
+  white-space: nowrap;
+}
+
 .hide-check {
   display: inline-flex;
   align-items: center;

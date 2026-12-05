@@ -454,7 +454,7 @@ export interface EquipmentItemView {
   readonly available: number;
   /** EQUIP, Unlocked Items. */
   readonly unlocked: boolean;
-  /** EQUIP, Ammo short, for an AmmoType: the Serving Agents whose Weapons use it, the rounds they need, and whether short. */
+  /** EQUIP, Ammo short, for an AmmoType: the Agents it counts (those whose Weapons use it, at most the Transport cap), the rounds they need, and whether short. */
   readonly ammoAgents: number;
   readonly ammoNeeded: number;
   readonly ammoShort: boolean;
