@@ -353,10 +353,10 @@ export function movedPose(pose: FigurePose, by: FloorPoint): FigurePose {
 // Tile tints
 
 /**
- * The colour of a tint: that of the Starting area of a side, e.g. for the Watched Tiles of a Combatant of it; Positive
- * and Danger, for what adds to a Tile score and what takes from it; and the colour of Reach.
+ * The colour of a tint: that of the Starting area of a side, e.g. for the Watched Tiles of a Combatant of it; and
+ * Positive and Danger, for what adds to a Tile score and what takes from it.
  */
-export type TintColour = Side | 'positive' | 'danger' | 'reach';
+export type TintColour = Side | 'positive' | 'danger';
 
 /** One tinted Tile. */
 export interface TileTint {
@@ -490,11 +490,8 @@ export function pathSegments(from: TilePosition, path: readonly TilePosition[]):
  * - `each`: each watches the other;
  * - `watches`: the Combatant alone watches the other one;
  * - `watched`: the other Combatant alone watches it.
- *
- * The other three are those of the Tactical rounds: `sighted` is the line of the outlook to a Combatant in Line of
- * sight, and `hit` and `miss` are the line of the last shot.
  */
-export type LineLook = 'each' | 'watches' | 'watched' | 'sighted' | 'hit' | 'miss';
+export type LineLook = 'each' | 'watches' | 'watched';
 
 /** A line between two points of the floor, drawn at the height of the shoulders. */
 export interface MapLine {
@@ -508,9 +505,6 @@ export const LINE_LOOKS: Readonly<Record<LineLook, { readonly width: number; rea
   each: { width: 0.09, dashed: false },
   watches: { width: 0.035, dashed: false },
   watched: { width: 0.035, dashed: true },
-  sighted: { width: 0.04, dashed: false },
-  hit: { width: 0.08, dashed: false },
-  miss: { width: 0.03, dashed: false },
 };
 
 /** A dashed line is drawn as stretches this long with gaps this long between them, in metres. */
@@ -619,8 +613,6 @@ export interface CombatView {
   readonly path: readonly Segment[];
   /** Orders by pointer, Outlook: the bars of cover of a Tile. */
   readonly cover: readonly CoverBar[];
-  /** Tactical rounds, Cone: the wedge of a Cone on the floor, as the centre of its Tile and the points of its arc. */
-  readonly cone: readonly FloorPoint[] | null;
 }
 
 /** A view that draws nothing but its figures. */
@@ -635,6 +627,5 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     lines: [],
     path: [],
     cover: [],
-    cone: null,
   };
 }

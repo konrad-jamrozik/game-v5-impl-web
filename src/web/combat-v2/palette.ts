@@ -37,18 +37,15 @@ export interface MapPalette {
     /** Aim: the faint line from a weapon to its target: Warning. */
     readonly aim: string;
     /**
-     * The tints of Tiles: the colour of the Starting area of each side, e.g. for its Watched Tiles; Positive and
-     * Danger for what adds to a Tile score and what takes from it; and the colour of Reach.
+     * The tints of Tiles: the colour of the Starting area of each side, e.g. for its Watched Tiles; and Positive and
+     * Danger for what adds to a Tile score and what takes from it.
      */
     readonly tints: Readonly<Record<TintColour, string>>;
     /**
-     * The lines at the height of the shoulders. Sight: Text where each watches the other, Positive where the selected
-     * Combatant alone watches, and Danger where the other one alone does. Tactical rounds: Warning to a Combatant in
-     * Line of sight, Accent for a shot that hit, and Text muted for one that missed.
+     * Sight: the Sight lines, at the height of the shoulders: Text where each watches the other, Positive where the
+     * selected Combatant alone watches, and Danger where the other one alone does.
      */
     readonly lines: Readonly<Record<LineLook, string>>;
-    /** The wedge of a Cone: Text. */
-    readonly cone: string;
     /** The bar along each side of a Tile that has cover: Positive bright. */
     readonly cover: string;
     /** Fire: the colours the shots of the Combat replay have: Muzzle, Tracer, Tracer red, Beam, and Beam fringe. */
@@ -91,17 +88,12 @@ export const MAP_PALETTE: MapPalette = {
       enemies: '#ff7f78',
       positive: '#b7c77a',
       danger: '#ff7f78',
-      reach: '#8fb8d6',
     },
     lines: {
       each: '#e8e4d8',
       watches: '#b7c77a',
       watched: '#ff7f78',
-      sighted: '#e3c14b',
-      hit: '#ff7a1a',
-      miss: '#9c978a',
     },
-    cone: '#e8e4d8',
     cover: '#5fe08a',
     shots: {
       muzzle: '#fffaf0',

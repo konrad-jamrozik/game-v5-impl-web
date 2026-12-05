@@ -1079,19 +1079,33 @@ function tickProblems(owner: string, values: readonly (readonly [string, number]
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks, a diagonal Step lasts at least as long as
- * a straight one, and no factor but that of the Unseen attacker raises a Hit chance.
+ * TCOMBAT, WeaponHandling and TacticalCombatParameters: a time other than `time_limit` is at most 1,000 Time Units;
+ * `values` are in hundredths.
+ */
+function longTimeProblems(owner: string, values: readonly (readonly [string, number])[]): string[] {
+  return values
+    .filter(([, value]) => value > 100_000)
+    .map(([property]) => `${owner}: ${property} must be at most 1000`);
+}
+
+/**
+ * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 1,000
+ * Time Units, a diagonal Step lasts at least as long as a straight one, and no factor but that of the Unseen attacker
+ * raises a Hit chance.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
   const owner = 'TacticalCombatParameters';
-  const problems = tickProblems(owner, [
+  const times: (readonly [string, number])[] = [
     ['step_time', parameters.stepTime],
     ['diagonal_step_time', parameters.diagonalStepTime],
     ['door_opening_time', parameters.doorOpeningTime],
     ['rotation_time', parameters.rotationTime],
     ['settle_time', parameters.settleTime],
-    ['time_limit', parameters.timeLimit],
-  ]);
+  ];
+  const problems = [
+    ...tickProblems(owner, [...times, ['time_limit', parameters.timeLimit]]),
+    ...longTimeProblems(owner, times),
+  ];
   if (parameters.diagonalStepTime < parameters.stepTime) {
     problems.push(`${owner}: diagonal_step_time must be at least step_time`);
   }
@@ -1159,8 +1173,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
 }
 
 /**
- * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks, and an
- * Aim at the same target again lasts at most as long as the first.
+ * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks and at most
+ * 1,000 Time Units, and an Aim at the same target again lasts at most as long as the first.
  */
 function weaponHandlingProblems(
   handlings: readonly WeaponHandlingGdr[],
@@ -1194,7 +1208,7 @@ function weaponHandlingProblems(
         problems.push(`${owner}: ${property}.aim_again must be at most ${property}.aim`);
       }
     }
-    problems.push(...tickProblems(owner, times));
+    problems.push(...tickProblems(owner, times), ...longTimeProblems(owner, times));
   }
   return problems;
 }

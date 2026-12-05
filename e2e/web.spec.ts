@@ -9,23 +9,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
-import {
-  FACING_NAMES,
-  MemoryStorage,
-  SHOT_TYPE_NAMES,
-  createEngine,
-  emptyCombatMap,
-  rotatedFacing,
-  timeUnitsText,
-  withStartingArea,
-  type Engine,
-  TACTICAL_HEALTH_MAX,
-  SHOOTING_ACCURACY_MAX,
-  type TacticalAction,
-  type TacticalCombatState,
-  type TacticalLogEntry,
-} from '../src/engine/index.ts';
-import { AIMING_HELP_LINE, PLACEMENT_HELP_LINE } from '../src/web/combat-v2/combat-model.ts';
+import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
 
 const SEED = 'equivalence';
 
@@ -42,18 +26,6 @@ async function startEngine(): Promise<Engine> {
     },
     { autopilotAis: [...AUTOPILOT_AIS] },
   );
-}
-
-/** The value of a result of the engine API; a rejection fails the test with its message. */
-function valueOf<T>(
-  result:
-    | { readonly ok: true; readonly value: T }
-    | { readonly ok: false; readonly error: { readonly message: string } },
-): T {
-  if (!result.ok) {
-    throw new Error(result.error.message);
-  }
-  return result.value;
 }
 
 function inspected(engine: Engine): unknown {
@@ -1224,233 +1196,105 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   await expect(id(page, 'changed-settings')).toContainText('Custom Combat maps: 1 Combat map (default none)');
 });
 
-test('CSIM2, Combat panel: a Tactical combat is set up, placed, and played by hand through its Tactical phases', async ({
+/** CSIM2, Fight, Time line: the time the Combat panel reads, in Time Units. */
+async function combatTime(page: Page): Promise<number> {
+  const line = (await id(page, 'combat-time').textContent()) ?? '';
+  return Number(/Time ([\d.]+) TU/.exec(line)?.[1] ?? 'NaN');
+}
+
+/** Moves a slider to a value as a drag of its thumb does: the value is set, and the page hears of it. */
+async function slide(page: Page, testId: string, value: number): Promise<void> {
+  await id(page, testId).evaluate((slider, to) => {
+    // The value is set as the browser sets it, past the setter by which the page tracks what it wrote itself.
+    Reflect.set(HTMLInputElement.prototype, 'value', String(to), slider);
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+}
+
+test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, and ended, and its replay shows it', async ({
   page,
 }) => {
-  // What the panel must read comes from the engine API, on the same Combat map and Combatants.
-  const tools = (await startEngine()).session.combatSimulator;
-  const maps = tools.getCombatMaps();
-  if (!maps.ok) {
-    throw new Error(maps.error.message);
-  }
-  const map = maps.value[0]!;
-  const stateOf = (result: ReturnType<typeof tools.applyTacticalAction>): TacticalCombatState => {
-    if (!result.ok) {
-      throw new Error(result.error.message);
-    }
-    return result.value;
-  };
-  const weapons = tools.getTacticalWeapons();
-  if (!weapons.ok) {
-    throw new Error(weapons.error.message);
-  }
-  const firstWeapon = weapons.value[0];
-  const otherWeapon = weapons.value.at(-1);
-  // Setup: what a Combatant of the setup starts with.
-  const opening = { speed: 60, maxHealth: 30, armor: 0, accuracy: 60, weapon: firstWeapon!.id };
-  const four = (noun: string) => [1, 2, 3, 4].map((place) => ({ ...opening, name: `${noun} ${place}` }));
-  const placing = stateOf(
-    tools.startTacticalCombat({
-      map,
-      agents: [{ ...opening, name: 'Sable', speed: 61 }, ...four('Agent').slice(1)],
-      enemies: four('Enemy').slice(0, 1),
-      seed: '1',
-    }),
-  );
-  const sable = placing.combatants[0]!;
-  const units = (left: number, max: number) => `${timeUnitsText(left)} / ${timeUnitsText(max)} TU`;
-  const { rotationCost } = placing.rules;
-
+  test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(map.name);
-  // Layout, Combat: the button reads what pressing it does, and the C key presses it.
-  await expect(id(page, 'sim2-combat')).toContainText('Set up combat');
-  await expect(id(page, 'combat-panel')).toHaveCount(0);
-  await page.keyboard.press('c');
-  await expect(id(page, 'sim2-combat')).toContainText('Close combat');
-  await expect(id(page, 'combat-setup')).toBeVisible();
-  // MAPED, Opening the Map editor: its button is disabled while the Combat panel is open.
-  await expect(id(page, 'sim2-edit-map')).toBeDisabled();
-  await page.keyboard.press('m');
-  await expect(id(page, 'map-editor')).toHaveCount(0);
-
-  // Setup: 4 Combatants on each side, each with the same values and the first Tactical weapon, and the seed "1".
-  for (const side of ['agents', 'enemies']) {
-    await expect(id(page, `combat-setup-row-${side}-4`)).toBeVisible();
-    await expect(id(page, `combat-setup-row-${side}-5`)).toHaveCount(0);
-    await expect(id(page, `combat-maxHealth-${side}-2`)).toHaveValue(String(opening.maxHealth));
-    await expect(id(page, `combat-armor-${side}-2`)).toHaveValue(String(opening.armor));
-    await expect(id(page, `combat-speed-${side}-2`)).toHaveValue(String(opening.speed));
-    await expect(id(page, `combat-accuracy-${side}-2`)).toHaveValue(String(opening.accuracy));
-    await expect(id(page, `combat-weapon-${side}-2`)).toHaveValue(opening.weapon);
-  }
-  await expect(id(page, 'combat-weapon-agents-1').locator('option')).toHaveText(
-    weapons.value.map((weapon) => weapon.name),
-  );
-  await expect(id(page, 'combat-seed')).toHaveValue('1');
-  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Agent 1');
-  await expect(id(page, 'combat-name-enemies-4')).toHaveValue('Enemy 4');
-  // Add appends a row named after its side and its place, with the values of the row above it.
-  await id(page, 'combat-speed-agents-4').fill('85');
-  await id(page, 'combat-weapon-agents-4').selectOption(otherWeapon!.id);
-  await id(page, 'combat-add-agents').click();
-  await expect(id(page, 'combat-name-agents-5')).toHaveValue('Agent 5');
-  await expect(id(page, 'combat-speed-agents-5')).toHaveValue('85');
-  await expect(id(page, 'combat-weapon-agents-5')).toHaveValue(otherWeapon!.id);
-  await id(page, 'combat-remove-agents-5').click();
-  await expect(id(page, 'combat-setup-row-agents-5')).toHaveCount(0);
-  await id(page, 'combat-speed-agents-4').fill('60');
-  await id(page, 'combat-weapon-agents-4').selectOption(opening.weapon);
-  // Remove is disabled on the only row of a side.
-  for (const place of [4, 3, 2]) {
-    await id(page, `combat-remove-enemies-${place}`).click();
-  }
-  await expect(id(page, 'combat-setup-row-enemies-2')).toHaveCount(0);
-  await expect(id(page, 'combat-remove-enemies-1')).toBeDisabled();
-  await id(page, 'combat-name-agents-1').fill('Sable');
-  // A field has its keys to itself: typing the key of a button presses none.
-  await expect(id(page, 'combat-panel')).toBeVisible();
-  // A setup the operation rejects: its message stands above Place, and the setup stays.
-  await id(page, 'combat-speed-agents-1').fill('');
-  await id(page, 'combat-place').click();
-  await expect(id(page, 'combat-setup-message')).toContainText(
-    "Combatant 1 of the Agents' side: the Tactical speed must be a whole number from 0 to 200.",
-  );
-  await expect(id(page, 'combat-setup')).toBeVisible();
-  await id(page, 'combat-speed-agents-1').fill(String(sable.speed));
-  await expect(id(page, 'combat-setup-message')).toHaveCount(0);
-
-  // Place starts the Tactical combat and shows Placement. The Combat map select is disabled while it is under way.
-  await id(page, 'combat-place').click();
-  await expect(id(page, 'combat-placement')).toBeVisible();
-  await expect(id(page, 'combat-phase')).toHaveText('Placement');
-  await expect(id(page, 'combat-placement')).toContainText(PLACEMENT_HELP_LINE);
-  await expect(id(page, 'sim2-map')).toBeDisabled();
-  await expect(id(page, 'combat-side-agents').locator('.combat-row-name')).toHaveText([
-    'Sable',
-    'Agent 2',
-    'Agent 3',
-    'Agent 4',
-  ]);
-  await expect(id(page, 'combat-side-enemies').locator('.combat-row-name')).toHaveText(['Enemy 1']);
-  // Maximum Time Units follow from the Tactical speed.
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
-  const second = placing.combatants[1]!;
-  await expect(id(page, 'combat-row-agents-2')).toContainText(
-    units(second.maxTimeUnits, second.maxTimeUnits),
-  );
-  // With no Combatant selected, neither Rotate button can be pressed.
-  await expect(id(page, 'combat-rotate-left')).toBeDisabled();
-  // Pressing a row selects its Combatant; in Placement, one of either side.
-  await id(page, 'combat-row-enemies-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Enemy 1');
-  await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'true');
-  await expect(id(page, 'combat-row-enemies-1')).toHaveAttribute('aria-pressed', 'false');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Sable');
-  const facing = (eighths: number) => `· Facing ${FACING_NAMES[rotatedFacing(sable.facing, eighths)]}`;
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(0));
-  await expect(id(page, 'combat-selected-weapon')).toHaveText(`· ${firstWeapon!.name}`);
-  // Combatants: current health over effective max health.
-  await expect(id(page, 'combat-health-agents-1')).toHaveText(`${opening.maxHealth} / ${opening.maxHealth}`);
-  // Rotate left and Rotate right: the Facing 45° to that side, which the arrow keys press; in Placement at no cost.
-  await expect(id(page, 'combat-rotate-right')).toHaveText('Rotate right');
-  await id(page, 'combat-rotate-right').click();
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(1));
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(-1));
-  await page.keyboard.press('ArrowRight');
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(0));
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
-  // The Escape key deselects while a Combatant is selected, and leaves the screen open.
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'false');
-  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
-
-  // Back to setup drops the Tactical combat and shows the setup with its rows as they were.
-  await id(page, 'combat-back-to-setup').click();
-  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Sable');
-  await expect(id(page, 'combat-setup-row-enemies-2')).toHaveCount(0);
-  await expect(id(page, 'sim2-map')).toBeEnabled();
-  await id(page, 'combat-place').click();
-
-  // Begin shows the Tactical rounds, which start with the Tactical phase of the Agents' side.
-  await id(page, 'combat-begin').click();
-  await expect(id(page, 'combat-rounds')).toBeVisible();
-  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Agents' side");
-  // Only the side whose Tactical phase it is can be selected.
-  await expect(id(page, 'combat-row-enemies-1')).toBeDisabled();
-  await expect(id(page, 'combat-rotate-right')).toBeDisabled();
-  await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Sable');
-  // Aiming by click: the readouts say what a click of the secondary mouse button does, and no rejection stands.
-  await expect(id(page, 'combat-readouts')).toContainText(AIMING_HELP_LINE);
-  await expect(id(page, 'combat-rejection')).toHaveCount(0);
-  // The Rotate buttons read the cost of their Rotation, which the Combatant then pays.
-  await expect(id(page, 'combat-rotate-left')).toHaveText(`Rotate left (${timeUnitsText(rotationCost)} TU)`);
-  await id(page, 'combat-rotate-left').click();
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(-1));
-  await expect(id(page, 'combat-row-agents-1')).toContainText(
-    units(sable.maxTimeUnits - rotationCost, sable.maxTimeUnits),
-  );
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
-  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(1));
-  const left = sable.maxTimeUnits - 3 * rotationCost;
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
-  // The readouts of a selected Combatant: no Enemy stands in Line of sight of a Starting area, so it has no shot.
-  await expect(id(page, 'combat-outlook-readout')).toHaveText(
-    "No Combatant of the Enemies' side in Line of sight.",
-  );
-  await expect(id(page, 'combat-no-target')).toHaveText('No Combatant of the other side in Line of sight.');
-  // Tactical log: the Begin action reads the Tactical phase it starts, and each Rotation its Facing and its cost.
-  await expect(id(page, 'combat-log').locator('li')).toHaveText([
-    "Tactical round 1 · Agents' side",
-    ...[-1, 0, 1].map(
-      (eighths) =>
-        `Sable faces ${FACING_NAMES[rotatedFacing(sable.facing, eighths)]} (${timeUnitsText(rotationCost)} TU)`,
-    ),
-  ]);
-  // Retreat: each Agent Able to fight stands in the Starting area of the Agents' side, in its Tactical phase.
-  await expect(id(page, 'combat-retreat')).toBeEnabled();
-
-  // End phase, which the N key presses, makes the End phase action and deselects.
-  await page.keyboard.press('n');
-  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Enemies' side");
-  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'false');
-  await expect(id(page, 'combat-row-agents-1')).toBeDisabled();
-  // Retreat is an action of the Agents' side in its own Tactical phase.
-  await expect(id(page, 'combat-retreat')).toBeDisabled();
-  // What a Combatant had left stands until the next Tactical phase of its side.
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
-  await id(page, 'combat-row-enemies-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Enemy 1');
-
-  // Closing the Combat panel loses nothing: the Tactical combat stands as it was when the panel opens again.
-  await page.keyboard.press('c');
-  await expect(id(page, 'combat-panel')).toHaveCount(0);
-  await expect(id(page, 'sim2-map')).toBeDisabled();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
   await id(page, 'sim2-combat').click();
-  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Enemies' side");
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
-
-  await id(page, 'combat-end-phase').click();
-  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 2 · Agents' side");
-  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
-
-  // End combat: after a confirmation, the Tactical combat is dropped and the setup shows.
-  await id(page, 'combat-end').click();
-  await id(page, 'confirm-cancel').click();
-  await expect(id(page, 'combat-rounds')).toBeVisible();
-  await id(page, 'combat-end').click();
-  await id(page, 'confirm-ok').click();
+  // CSIM2, Setup: the rows of the two teams, as the Teams pane of the Combat simulator holds them, and Place.
   await expect(id(page, 'combat-setup')).toBeVisible();
-  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Sable');
-  await expect(id(page, 'sim2-map')).toBeEnabled();
-  // With the setup showing, the Escape key shows the Main menu again.
-  await page.keyboard.press('Escape');
-  await expect(id(page, 'new-campaign')).toBeVisible();
+  await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
+  await expect(id(page, 'sim-enemy-1-archetype')).toBeVisible();
+  await id(page, 'combat-place').click();
+  // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
+  await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  await id(page, 'combat-row-agents-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  const facing = (await id(page, 'combat-selected-facing').textContent()) ?? '';
+  await id(page, 'combat-rotate-right').click();
+  await expect(id(page, 'combat-selected-facing')).not.toHaveText(facing);
+  await id(page, 'combat-rotate-left').click();
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing);
+  await id(page, 'combat-begin').click();
+  // CSIM2, Fight: the fight opens paused at the time 0, and "+1 TU" lets 1 Time Unit pass.
+  await expect(id(page, 'combat-time')).toHaveText('Time 0.0 TU');
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  await expect(id(page, 'combat-log')).toContainText('0.0 · The fight begins');
+  await id(page, 'combat-step').click();
+  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  // Run controls: Play lets the Tactical combat run, and reads Pause meanwhile; Pause stops it.
+  await id(page, 'combat-speed').selectOption('4');
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
+  await expect(id(page, 'combat-step')).toBeDisabled();
+  await expect.poll(() => combatTime(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(12);
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  const paused = await combatTime(page);
+  await id(page, 'combat-step').click();
+  await expect.poll(() => combatTime(page)).toBeCloseTo(paused + 1, 5);
+  // Selected Combatant: Cancel order makes the Order input that takes its Tactical order from the Combatant, which
+  // the Tactical AI gave it, and a Stance button makes the Set Stance input for it alone.
+  await expect(id(page, 'combat-selected-order')).not.toHaveText('No Tactical order');
+  await id(page, 'combat-cancel-order').click();
+  await expect(id(page, 'combat-selected-order')).toHaveText('No Tactical order');
+  await expect(id(page, 'combat-log')).toContainText('Agent 1 is ordered: no order');
+  await id(page, 'combat-stance-holdPosition').click();
+  await expect(id(page, 'combat-stance-agents-1')).toHaveText('Hold position set');
+  await expect(id(page, 'combat-log')).toContainText('Agent 1 is set to Hold position');
+  // Sides: a Stance button of a side makes the Set Stance input for every Combatant of it.
+  await id(page, 'combat-side-stance-enemies-holdPosition').click();
+  await expect(id(page, 'combat-stance-enemies-1')).toHaveText('Hold position set');
+  // Retreat makes the Start retreat input, and the Tactical combat runs to its end.
+  await id(page, 'combat-retreat').click();
+  await expect(id(page, 'combat-retreating')).toBeVisible();
+  await expect(id(page, 'combat-retreat')).toHaveText(/^Cancel retreat/);
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-ended')).toBeVisible({ timeout: 120_000 });
+  // CSIM2, End and replay: the Outcome line, and the replay at the time of its slider.
+  await expect(id(page, 'combat-outcome')).toHaveText(/^Retreated after \d+\.\d TU$/);
+  await expect(id(page, 'combat-shots-of-agents')).toHaveText(/^Agents' side: \d+ shots?, \d+ hits?$/);
+  const end = Number(await id(page, 'combat-replay-slider').getAttribute('max'));
+  await slide(page, 'combat-replay-slider', 0);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 0\.0 of /);
+  await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
+  // The time before the Set Stance input: Agent 1 has the Stance it had then, and the one it was set at the end.
+  await slide(page, 'combat-replay-slider', paused * 100);
+  await expect(id(page, 'combat-stance-agents-1')).not.toHaveText('Hold position set');
+  await slide(page, 'combat-replay-slider', end);
+  await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);
+  // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
+  await id(page, 'combat-log-line-0').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 0\.0 of /);
+  await page.keyboard.press('ArrowRight');
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 1\.0 of /);
+  // Play plays the Tactical combat again from the time of the slider.
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
+  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^Time 1\.0 of /);
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  // New combat shows the setup with its rows as they were.
+  await id(page, 'combat-new').click();
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
 });
 
 test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {
@@ -1474,321 +1318,6 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
   await expect(id(page, 'combat-setup-message')).toHaveCount(0);
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
-});
-
-test('CSIM2, Shot rows, Tactical log, End and replay: shots are made by hand, a Tactical combat ends, and its replay shows it', async ({
-  page,
-}) => {
-  // What the panel must read comes from the engine API, which makes each Tactical action the page makes.
-  const tools = (await startEngine()).session.combatSimulator;
-  const weapons = valueOf(tools.getTacticalWeapons());
-  // The Agents carry a Tactical weapon that makes both Shot types, and the Enemy the first one.
-  const carried = weapons.find((weapon) => weapon.aimedShot !== null);
-  if (carried === undefined) {
-    throw new Error('No Tactical weapon makes an Aimed shot.');
-  }
-  // A Combat map 8 Tiles wide and 4 high that holds nothing but its two Starting areas, so that each side stands in
-  // Line of sight of the other.
-  let range = emptyCombatMap('range', 'Range', 8, 4);
-  for (let y = 0; y < range.height; y += 1) {
-    for (const x of [0, 1]) {
-      range = withStartingArea(range, { x, y }, 'agents');
-      range = withStartingArea(range, { x: range.width - 1 - x, y }, 'enemies');
-    }
-  }
-  const quoted = (row: string) => `  - '${row}'`;
-  const rangeText = [
-    'id: range',
-    'type: CombatMap',
-    `name: ${range.name}`,
-    `width: ${range.width}`,
-    `height: ${range.height}`,
-    'north_edges:',
-    ...range.northEdges.map(quoted),
-    'west_edges:',
-    ...range.westEdges.map(quoted),
-    'tiles:',
-    ...range.tiles.map(quoted),
-  ].join('\n');
-  // Setup: what a Combatant of the setup starts with. Here each has so much health that no shot ends the Tactical
-  // combat, until the Enemy is given an effective max health of 1.
-  const opening = { speed: 60, maxHealth: TACTICAL_HEALTH_MAX, armor: 0, accuracy: 60, weapon: carried.id };
-  const setup = (agentAccuracy: number, enemyMaxHealth: number) => ({
-    map: range,
-    agents: [
-      { ...opening, name: 'Agent 1', accuracy: agentAccuracy },
-      { ...opening, name: 'Agent 2' },
-    ],
-    enemies: [{ ...opening, name: 'Enemy 1', maxHealth: enemyMaxHealth, weapon: weapons[0]!.id }],
-    seed: '7',
-  });
-  let state = valueOf(tools.startTacticalCombat(setup(opening.accuracy, opening.maxHealth)));
-  const act = (action: TacticalAction) => {
-    state = valueOf(tools.applyTacticalAction(state, action));
-  };
-  const shoot = (combatant: string, target: string, shotType: 'standard' | 'aimed') => {
-    act({ kind: 'shoot', combatant, target, shotType });
-  };
-  const who = (combatant: string, of: TacticalCombatState = state) =>
-    of.combatants.find((item) => item.id === combatant)!;
-  const units = (combatant: string, of?: TacticalCombatState) => {
-    const { timeUnits, maxTimeUnits } = who(combatant, of);
-    return `${timeUnitsText(timeUnits)} / ${timeUnitsText(maxTimeUnits)} TU`;
-  };
-  const health = (combatant: string, of?: TacticalCombatState) =>
-    `${who(combatant, of).health} / ${who(combatant, of).maxHealth}`;
-  const percent = (thousandths: number) => `${Math.trunc(thousandths / 10)}.${thousandths % 10}%`;
-  const shotsOf = (combatant: string) => valueOf(tools.getTacticalOptions(state, combatant)).shots;
-  const shotOf = (combatant: string, shotType: 'standard' | 'aimed') =>
-    shotsOf(combatant).find((shot) => shot.shotType === shotType)!;
-  // CSIM2, Shot rows: what a Shot button reads.
-  const label = (shot: { shotType: 'standard' | 'aimed'; hitChance: number; cost: number }) =>
-    `${shot.shotType === 'standard' ? 'Standard' : 'Aimed'} ${percent(shot.hitChance)} · ${timeUnitsText(shot.cost)} TU`;
-  // CSIM2, Log lines: the line of each Tactical action of the Tactical log.
-  const logLine = (entry: TacticalLogEntry) => {
-    const { action, shot } = entry;
-    if (action.kind === 'begin') {
-      return "Tactical round 1 · Agents' side";
-    }
-    if (action.kind === 'endPhase') {
-      return entry.phase === 'agents'
-        ? `Tactical round ${entry.round} · Enemies' side`
-        : `Tactical round ${entry.round + 1} · Agents' side`;
-    }
-    if (action.kind === 'retreat') {
-      return 'The Agents retreat.';
-    }
-    if (action.kind !== 'shoot' || shot === null) {
-      throw new Error(`The test makes no ${action.kind} action.`);
-    }
-    const target = who(action.target).name;
-    const head = `${who(action.combatant).name} → ${target}: ${SHOT_TYPE_NAMES[action.shotType]} (${timeUnitsText(entry.cost)} TU), ${percent(shot.hitChance)}`;
-    const margin = percent(Math.abs(shot.hitChance - shot.hitRoll));
-    if (!shot.hit) {
-      return `${head}, Miss (by ${margin})`;
-    }
-    const left =
-      shot.left === 'dead'
-        ? `, ${target} is dead`
-        : shot.left === 'incapacitated'
-          ? `, ${target} is Incapacitated`
-          : '';
-    return `${head}, Hit (by ${margin}): health −${shot.healthRemoved}${left}`;
-  };
-  const logged = () => state.log.map(logLine);
-  const lines = id(page, 'combat-log').locator('li');
-
-  await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Setup: 2 Agents against 1 Enemy, with the seed "7".
-  await id(page, 'sim2-combat').click();
-  for (const row of ['agents-4', 'agents-3', 'enemies-4', 'enemies-3', 'enemies-2']) {
-    await id(page, `combat-remove-${row}`).click();
-  }
-  for (const row of ['agents-1', 'agents-2', 'enemies-1']) {
-    await id(page, `combat-maxHealth-${row}`).fill(String(opening.maxHealth));
-  }
-  await id(page, 'combat-weapon-agents-1').selectOption(carried.id);
-  await id(page, 'combat-weapon-agents-2').selectOption(carried.id);
-  await id(page, 'combat-seed').fill('7');
-  await id(page, 'sim2-combat').click();
-  await expect(id(page, 'combat-panel')).toHaveCount(0);
-
-  // MAPED, Try it: disabled while a check of the Combat map shown fails, e.g. on a new Custom Combat map.
-  await id(page, 'sim2-edit-map').click();
-  await id(page, 'maped-new').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
-  await expect(id(page, 'maped-try-it')).toBeDisabled();
-  await id(page, 'maped-import').click();
-  await id(page, 'maped-import-text').fill(rangeText);
-  await id(page, 'maped-import-ok').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(range.name);
-  // Try it opens the Combat panel, which closes the Map editor, and starts a Tactical combat of the setup as it is on
-  // the Combat map shown, as Place does.
-  await expect(id(page, 'maped-try-it')).toHaveText('Try it');
-  await id(page, 'maped-try-it').click();
-  await expect(id(page, 'map-editor')).toHaveCount(0);
-  await expect(id(page, 'combat-placement')).toBeVisible();
-  await expect(id(page, 'combat-side-agents').locator('.combat-row-name')).toHaveText(['Agent 1', 'Agent 2']);
-  await expect(id(page, 'combat-side-enemies').locator('.combat-row-name')).toHaveText(['Enemy 1']);
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText(health('enemies-1'));
-  // Try it is disabled while a Tactical combat is under way.
-  await id(page, 'sim2-combat').click();
-  await id(page, 'sim2-edit-map').click();
-  await expect(id(page, 'maped-try-it')).toBeDisabled();
-  await id(page, 'sim2-combat').click();
-  await expect(id(page, 'combat-placement')).toBeVisible();
-
-  await id(page, 'combat-begin').click();
-  act({ kind: 'begin' });
-  await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-weapon')).toHaveText(`· ${carried.name}`);
-  // Shot rows: the only target is picked. Its Target line gives its name, the distance, and its cover, and each Shot
-  // button reads its Shot type, its Hit chance, and its cost.
-  const first = shotsOf('agents-1');
-  expect(first.map((shot) => [shot.target, shot.shotType, shot.cover, shot.unseenAttacker])).toEqual([
-    ['enemies-1', 'standard', 'none', false],
-    ['enemies-1', 'aimed', 'none', false],
-  ]);
-  await expect(id(page, 'combat-shot-row-enemies-1')).toHaveAttribute('data-picked', 'true');
-  await expect(id(page, 'combat-shot-target-enemies-1')).toHaveText(
-    `Enemy 1 · ${first[0]!.distance} Tiles · no cover`,
-  );
-  await expect(id(page, 'combat-shot-enemies-1-standard')).toHaveText(label(first[0]!));
-  await expect(id(page, 'combat-shot-enemies-1-aimed')).toHaveText(label(first[1]!));
-  // Outlook: the Hit chance of each shot from the Tile the selected Combatant stands on.
-  await expect(id(page, 'combat-outlook-readout')).toHaveText(
-    `Enemy 1: no cover · Standard ${percent(first[0]!.hitChance)} · Aimed ${percent(first[1]!.hitChance)}`,
-  );
-
-  // The S key makes the Standard shot at the picked target, and the A key the Aimed shot.
-  await page.keyboard.press('s');
-  shoot('agents-1', 'enemies-1', 'standard');
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, 'combat-units-agents-1')).toHaveText(units('agents-1'));
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText(health('enemies-1'));
-  await id(page, 'combat-row-agents-2').click();
-  await expect(id(page, 'combat-shot-row-enemies-1')).toHaveAttribute('data-picked', 'true');
-  await page.keyboard.press('a');
-  shoot('agents-2', 'enemies-1', 'aimed');
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, 'combat-units-agents-2')).toHaveText(units('agents-2'));
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText(health('enemies-1'));
-  // A Shot button whose cost the Combatant cannot pay is disabled, and its key makes no shot: Agent 1 makes its
-  // Standard shot until it has too few Time Units for another.
-  await id(page, 'combat-row-agents-1').click();
-  while (shotOf('agents-1', 'standard').affordable) {
-    await id(page, 'combat-shot-enemies-1-standard').click();
-    shoot('agents-1', 'enemies-1', 'standard');
-    await expect(lines).toHaveCount(state.log.length);
-  }
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, 'combat-units-agents-1')).toHaveText(units('agents-1'));
-  await expect(id(page, 'combat-shot-enemies-1-standard')).toBeDisabled();
-  await page.keyboard.press('s');
-  await expect(lines).toHaveCount(state.log.length);
-
-  // The Tactical phase of the Enemies' side: with two targets none is picked, so a key makes no shot; a Shot button
-  // makes its own.
-  await page.keyboard.press('n');
-  act({ kind: 'endPhase' });
-  await expect(id(page, 'combat-retreat')).toBeDisabled();
-  await id(page, 'combat-row-enemies-1').click();
-  await expect(id(page, 'combat-shot-row-agents-1')).toHaveAttribute('data-picked', 'false');
-  await expect(id(page, 'combat-shot-row-agents-2')).toHaveAttribute('data-picked', 'false');
-  await page.keyboard.press('s');
-  await expect(lines).toHaveCount(state.log.length);
-  await id(page, 'combat-shot-agents-2-standard').click();
-  shoot('enemies-1', 'agents-2', 'standard');
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, 'combat-health-agents-2')).toHaveText(health('agents-2'));
-  await expect(id(page, 'combat-units-enemies-1')).toHaveText(units('enemies-1'));
-  await id(page, 'combat-end-phase').click();
-  act({ kind: 'endPhase' });
-  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 2 · Agents' side");
-
-  // Retreat: after a confirmation, the Tactical combat ends with the Combat outcome Retreated.
-  await id(page, 'combat-retreat').click();
-  await id(page, 'confirm-cancel').click();
-  await expect(id(page, 'combat-rounds')).toBeVisible();
-  await id(page, 'combat-retreat').click();
-  await id(page, 'confirm-ok').click();
-  act({ kind: 'retreat' });
-  expect([state.stage, state.outcome]).toEqual(['ended', 'Retreated']);
-  await expect(id(page, 'combat-ended')).toBeVisible();
-  await expect(id(page, 'combat-outcome')).toHaveText('Retreated in Tactical round 2');
-  // Outcome line: the shots each side made and those that hit.
-  const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
-  const shotsLine = (side: 'agents' | 'enemies') => {
-    const made = state.log.flatMap((entry) =>
-      entry.phase === side && entry.shot !== null ? [entry.shot] : [],
-    );
-    return `${side === 'agents' ? "Agents' side" : "Enemies' side"}: ${counted(made.length, 'shot')}, ${counted(made.filter((shot) => shot.hit).length, 'hit')}`;
-  };
-  await expect(id(page, 'combat-shots-of-agents')).toHaveText(shotsLine('agents'));
-  await expect(id(page, 'combat-shots-of-enemies')).toHaveText(shotsLine('enemies'));
-  // Once it has ended, no Combatant is selected.
-  await expect(id(page, 'combat-row-agents-1')).toBeDisabled();
-
-  // Replay: it opens at the last Tactical action, whose line of the Tactical log is marked.
-  const replay = valueOf(tools.getTacticalReplay(state)).states;
-  const total = state.log.length;
-  expect(replay).toHaveLength(total + 1);
-  const position = id(page, 'combat-replay-position');
-  await expect(position).toHaveText(`Tactical action ${total} of ${total}`);
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, `combat-log-line-${total}`)).toHaveText('The Agents retreat.');
-  await expect(id(page, `combat-log-line-${total}`)).toHaveAttribute('aria-current', 'true');
-  await expect(id(page, 'combat-replay-forward')).toBeDisabled();
-  await expect(id(page, 'combat-replay-last')).toBeDisabled();
-  // The Left arrow key presses Back, and the Right arrow key Forward.
-  await page.keyboard.press('ArrowLeft');
-  await expect(position).toHaveText(`Tactical action ${total - 1} of ${total}`);
-  await expect(id(page, `combat-log-line-${total - 1}`)).toHaveAttribute('aria-current', 'true');
-  await expect(id(page, `combat-log-line-${total}`)).toHaveAttribute('aria-current', 'false');
-  // Pressing a line shows the Tactical combat as its Tactical action left it: the Begin action, and then the first
-  // shot.
-  await id(page, 'combat-log-line-1').click();
-  await expect(position).toHaveText(`Tactical action 1 of ${total}`);
-  await expect(id(page, 'combat-units-agents-1')).toHaveText(units('agents-1', replay[1]));
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText(health('enemies-1', replay[1]));
-  await page.keyboard.press('ArrowRight');
-  await expect(position).toHaveText(`Tactical action 2 of ${total}`);
-  await expect(id(page, 'combat-units-agents-1')).toHaveText(units('agents-1', replay[2]));
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText(health('enemies-1', replay[2]));
-  await id(page, 'combat-replay-forward').click();
-  await expect(position).toHaveText(`Tactical action 3 of ${total}`);
-  await expect(id(page, 'combat-units-agents-2')).toHaveText(units('agents-2', replay[3]));
-  // First shows the Tactical combat as it started, where no line is marked.
-  await id(page, 'combat-replay-first').click();
-  await expect(position).toHaveText('Start');
-  await expect(id(page, 'combat-units-agents-1')).toHaveText(units('agents-1', replay[0]));
-  await expect(id(page, 'combat-log-line-1')).toHaveAttribute('aria-current', 'false');
-  await expect(id(page, 'combat-replay-first')).toBeDisabled();
-  await expect(id(page, 'combat-replay-back')).toBeDisabled();
-  await id(page, 'combat-replay-last').click();
-  await expect(position).toHaveText(`Tactical action ${total} of ${total}`);
-  await expect(id(page, 'combat-health-agents-2')).toHaveText(health('agents-2'));
-
-  // New combat drops the Tactical combat and shows the setup with its rows and its seed as they were.
-  await id(page, 'combat-new').click();
-  await expect(id(page, 'combat-setup')).toBeVisible();
-  await expect(id(page, 'combat-maxHealth-enemies-1')).toHaveValue(String(opening.maxHealth));
-  await expect(id(page, 'combat-weapon-agents-1')).toHaveValue(carried.id);
-  await expect(id(page, 'combat-seed')).toHaveValue('7');
-
-  // A shot that leaves the last Combatant of the Enemies' side dead ends the Tactical combat with the Combat outcome
-  // Won: Agent 1, with the greatest Shooting accuracy, shoots at an Enemy with an effective max health of 1 until the
-  // engine API says the Tactical combat has ended.
-  await id(page, 'combat-maxHealth-enemies-1').fill('1');
-  await id(page, 'combat-accuracy-agents-1').fill(String(SHOOTING_ACCURACY_MAX));
-  await id(page, 'combat-place').click();
-  await id(page, 'combat-begin').click();
-  state = valueOf(tools.startTacticalCombat(setup(SHOOTING_ACCURACY_MAX, 1)));
-  act({ kind: 'begin' });
-  for (let step = 0; state.stage !== 'ended'; step += 1) {
-    if (step === 60) {
-      throw new Error('The Tactical combat did not end.');
-    }
-    await id(page, 'combat-row-agents-1').click();
-    if (shotOf('agents-1', 'standard').affordable) {
-      await id(page, 'combat-shot-enemies-1-standard').click();
-      shoot('agents-1', 'enemies-1', 'standard');
-    } else {
-      // The Enemy does nothing in its Tactical phase.
-      await id(page, 'combat-end-phase').click();
-      await id(page, 'combat-end-phase').click();
-      act({ kind: 'endPhase' });
-      act({ kind: 'endPhase' });
-    }
-  }
-  expect([state.outcome, state.log.at(-1)!.shot?.left]).toEqual(['Won', 'dead']);
-  await expect(id(page, 'combat-outcome')).toHaveText(`Won in Tactical round ${state.round}`);
-  await expect(id(page, 'combat-health-enemies-1')).toHaveText('0 / 1');
-  await expect(id(page, 'combat-units-enemies-1')).toHaveText('Dead');
-  await expect(lines).toHaveText(logged());
-  await expect(id(page, `combat-log-line-${state.log.length}`)).toHaveText(/Enemy 1 is dead$/);
-  await expect(id(page, 'combat-shots-of-agents')).toHaveText(shotsLine('agents'));
 });
 
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({

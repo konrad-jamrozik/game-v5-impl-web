@@ -413,3 +413,39 @@ describe('TCOMBAT: a Combat map changed as a value', () => {
     expect(sides).toEqual(['agents', 'enemies']);
   });
 });
+
+describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
+  /** Builds the Game build with some properties of its first GDR of a Type set to other values. */
+  const buildWith = (type: string, values: Record<string, unknown>) => () => {
+    const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Record<string, unknown>[] }[];
+    Object.assign(
+      files.flatMap((file) => file.gdrs).find((gdr) => gdr['type'] === type)!,
+      values,
+    );
+    return buildGdrCatalog(files);
+  };
+
+  it('a time of a Tactical action of 1,000 Time Units builds, and a longer one is a defect of the Game build', () => {
+    expect(
+      buildWith('TacticalCombatParameters', { step_time: 1000, diagonal_step_time: 1000 }),
+    ).not.toThrow();
+    expect(
+      buildWith('TacticalCombatParameters', { step_time: 1000, diagonal_step_time: { $decimal: '1000.1' } }),
+    ).toThrow(/TacticalCombatParameters: diagonal_step_time must be at most 1000/);
+    for (const property of ['step_time', 'door_opening_time', 'rotation_time', 'settle_time']) {
+      expect(buildWith('TacticalCombatParameters', { [property]: 1001, diagonal_step_time: 1001 })).toThrow(
+        new RegExp(`TacticalCombatParameters: ${property} must be at most 1000`),
+      );
+    }
+    expect(buildWith('WeaponHandling', { raise: 1000, lower: 1000, recover: 1000 })).not.toThrow();
+    for (const property of ['raise', 'lower', 'recover']) {
+      expect(buildWith('WeaponHandling', { [property]: 1001 })).toThrow(
+        new RegExp(`WeaponHandling \\w+: ${property} must be at most 1000`),
+      );
+    }
+  });
+
+  it('the time limit of a Tactical combat is no time of a Tactical action, and may be longer', () => {
+    expect(buildWith('TacticalCombatParameters', { time_limit: 1001 })).not.toThrow();
+  });
+});

@@ -2,7 +2,15 @@
  * CSIM2: what the Combat simulator V2 decides without drawing: when the Main menu shows its button, which address
  * opens the game at it, and what its legend names. Nothing here reads a browser.
  */
-import { PIECE_KINDS, SIDES, SIDE_NAMES, type GlobalConfigurationReport } from '../engine/index.ts';
+import {
+  PIECE_KINDS,
+  SIDES,
+  SIDE_NAMES,
+  type GlobalConfigurationReport,
+  type Side,
+} from '../engine/index.ts';
+import { WATCHED_STEPS } from './combat-v2/combat-model.ts';
+import { tintOpacity, type LineLook } from './combat-v2/combat-view.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
@@ -59,11 +67,16 @@ export const EDIT_MAP_KEY = 'M';
 /** CSIM2, Map view: what stands in its place where the browser offers no WebGL 2. */
 export const NO_WEBGL2_MESSAGE = 'The Map view needs WebGL 2, which this browser does not offer.';
 
-/** One line of the legend: what it names and the colour beside it. */
+/**
+ * One line of the legend: what it names and, beside it, its colour: a patch of it, as opaque as a tint of it is on the
+ * floor, or a line in the look of a Sight line.
+ */
 export interface LegendEntry {
   readonly key: string;
   readonly name: string;
   readonly colour: string;
+  readonly opacity: number;
+  readonly line: LineLook | null;
 }
 
 /** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
@@ -73,11 +86,52 @@ export function legendEntries(palette: MapPalette): LegendEntry[] {
       key: kind.id,
       name: kind.name,
       colour: palette.pieces[kind.id],
+      opacity: 1,
+      line: null,
     })),
     ...SIDES.map((side) => ({
       key: side,
       name: `Starting area of the ${SIDE_NAMES[side]}`,
       colour: palette.areas[side],
+      opacity: 1,
+      line: null,
     })),
   ];
+}
+
+/**
+ * CSIM2, Layout: while the Sight part tints the Watched Tiles of a side, the legend also shows the four steps of that
+ * tint: one for each Combatant of the side that watches a Tile up to 4, and the fourth for more.
+ */
+export function watchedLegendEntries(palette: MapPalette, side: Side): LegendEntry[] {
+  return Array.from({ length: WATCHED_STEPS }, (_, index) => {
+    const watchers = index + 1;
+    return {
+      key: `watched-${watchers}`,
+      name:
+        watchers === WATCHED_STEPS
+          ? `Watched by ${watchers} or more of the ${SIDE_NAMES[side]}`
+          : `Watched by ${watchers} of the ${SIDE_NAMES[side]}`,
+      colour: palette.combat.tints[side],
+      opacity: tintOpacity(watchers / WATCHED_STEPS),
+      line: null,
+    };
+  });
+}
+
+const SIGHT_LINE_NAMES: Readonly<Record<LineLook, string>> = {
+  each: 'Sight line: each watches the other',
+  watches: 'Sight line: the selected Combatant alone watches',
+  watched: 'Sight line: the other Combatant alone watches',
+};
+
+/** CSIM2, Layout: while the Sight part draws Sight lines, the legend also shows their three looks. */
+export function sightLineLegendEntries(palette: MapPalette): LegendEntry[] {
+  return (['each', 'watches', 'watched'] as const).map((look) => ({
+    key: `sight-line-${look}`,
+    name: SIGHT_LINE_NAMES[look],
+    colour: palette.combat.lines[look],
+    opacity: 1,
+    line: look,
+  }));
 }

@@ -5224,6 +5224,23 @@ label:has(> input[type='checkbox']:disabled) {
   width: 12px;
   height: 12px;
   flex: none;
+  background: currentColor;
+}
+
+/* CSIM2, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */
+.map-legend-line {
+  width: 24px;
+  height: 0;
+  border-top: 2px solid currentColor;
+  background: none;
+}
+
+.map-legend-line-each {
+  border-top-width: 4px;
+}
+
+.map-legend-line-watched {
+  border-top-style: dashed;
 }
 
 /* MAPED: the panel of the Map editor: its parts from top to bottom, each under a divider. */
@@ -5354,7 +5371,7 @@ label:has(> input[type='checkbox']:disabled) {
    divider. */
 .combat-panel {
   flex: none;
-  width: 420px;
+  width: 524px;
   overflow: auto;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -5363,7 +5380,18 @@ label:has(> input[type='checkbox']:disabled) {
 
 /* CSIM2, Setup: while it shows the setup, the Combat panel is wider, so that a row stays one line. */
 .combat-panel-setup {
-  width: 720px;
+  width: 760px;
+}
+
+/* CSIM2, Setup, Sides: the Agents' side stands above the Enemies' side, and the panel scrolls, not each side. */
+.combat-panel .simulator-sides {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  gap: 16px;
+}
+
+.combat-panel .simulator-rows {
+  overflow: visible;
 }
 
 .combat-panel-part {
@@ -5394,25 +5422,94 @@ label:has(> input[type='checkbox']:disabled) {
   font-weight: 600;
 }
 
-/* CSIM2, Setup: a row holds the Name field, the field of each number of a Combatant, the Tactical weapon select,
-   and the Remove button, under the heads of the side. */
-.combat-setup-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 64px 96px 116px 136px 76px;
+/* CSIM2, Fight, and End and replay: the parts fill the height of the panel, and the Tactical log takes what the
+   others leave, so that it is read without scrolling the panel wherever the panel is high enough. */
+.combat-fight,
+.combat-ended {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.combat-fight > .combat-panel-part,
+.combat-ended > .combat-panel-part {
+  flex: none;
+}
+
+.combat-fight > .combat-log-part,
+.combat-ended > .combat-log-part {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.combat-fight .combat-panel-buttons .btn,
+.combat-ended .combat-panel-buttons .btn {
+  height: 30px;
+}
+
+/* CSIM2, Fight: the Time line stands beside the Run controls, and keeps its width while its digits change. */
+.combat-run {
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
+  gap: 16px;
 }
 
-.combat-setup-row input,
-.combat-setup-row select,
-.combat-setup-row .btn {
+.combat-run .combat-panel-phase {
+  min-width: 132px;
+}
+
+/* CSIM2, Fight: a checkbox or a select beside its name, and several of them on one line. */
+.combat-panel-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+
+.combat-panel .inline {
+  margin: 0;
+}
+
+.combat-panel-fields select,
+.combat-panel-buttons select {
+  height: 28px;
+}
+
+/* CSIM2, Fight, Sides: the line of a side: its name and its checkbox over its buttons. */
+.combat-side-line {
+  display: grid;
+  gap: 6px;
+}
+
+.combat-side-line + .combat-side-line {
+  margin-top: 6px;
+}
+
+.combat-side-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.combat-side-head .label {
+  margin: 0;
+}
+
+.combat-panel-buttons .btn {
+  padding: 0 10px;
+}
+
+/* CSIM2, Fight, Selected Combatant: the Stance button of the Stance in force is outlined in Accent. */
+.btn.combat-marked {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* CSIM2, End and replay, Replay: the slider is as wide as the panel. */
+.combat-replay-slider {
+  display: flex;
   width: 100%;
-  min-width: 0;
-}
-
-.combat-setup-heads {
-  color: var(--text-muted);
-  font-size: 12px;
 }
 
 .combat-seed {
@@ -5426,8 +5523,8 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Tactical rounds, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its
-   side on the Map view. */
+/* CSIM2, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
+   the Map view. */
 .combat-side {
   display: grid;
   gap: 2px;
@@ -5438,9 +5535,9 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .combat-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   height: 26px;
   padding: 0 8px;
@@ -5472,9 +5569,13 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--raised);
 }
 
-.combat-row:disabled {
+/* A row of the fight also reads what its Combatant does and its Stance, each in a column of its own. */
+.combat-row:has(.combat-row-doing) {
+  grid-template-columns: minmax(0, 1fr) max-content 136px 112px;
+}
+
+.combat-row.fallen {
   color: var(--text-muted);
-  cursor: default;
 }
 
 .combat-row-name {
@@ -5484,60 +5585,40 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .combat-row-health {
-  flex: none;
-  margin-left: auto;
+  text-align: right;
 }
 
 .combat-row-armor {
   color: var(--text-muted);
 }
 
-.combat-row-units {
-  flex: none;
-  min-width: 108px;
-  text-align: right;
+.combat-row-doing,
+.combat-row-stance {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* CSIM2, Shot rows: the row of the picked target is outlined in Accent. */
-.combat-shot-row {
-  display: grid;
-  gap: 6px;
-  padding: 6px 8px;
-  border: 1px solid transparent;
-}
-
-.combat-shot-row.picked {
-  border-color: var(--accent);
-}
-
-/* The Shot buttons of a target stand side by side, each half the row wide. */
-.combat-shot-row .combat-panel-buttons {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.combat-shot-row .btn {
-  min-width: 0;
-  padding: 0 6px;
-  letter-spacing: 0.06em;
-}
-
-/* CSIM2, Tactical rounds: the part with End phase, Retreat, and End combat stays in view while the panel scrolls. */
+/* CSIM2, Fight: the part with End combat stays in view while the panel scrolls. */
 .combat-panel-end {
   position: sticky;
   bottom: 0;
+  padding: 6px 12px;
   border-top: 1px solid var(--divider);
   background: var(--surface);
 }
 
-/* CSIM2, Log lines: the Tactical log scrolls by itself, and at the end the line of the Tactical action shown is
-   marked in Accent. */
+/* CSIM2, Log lines: the Tactical log scrolls by itself, and at the end the last line at or before the time of the
+   slider is marked in Accent. */
 .combat-log {
   position: relative;
   display: grid;
+  flex: 1 1 40px;
+  align-content: start;
   gap: 2px;
-  max-height: 168px;
+  min-height: 40px;
   margin: 0;
   padding: 0;
   overflow: auto;
@@ -5548,11 +5629,6 @@ label:has(> input[type='checkbox']:disabled) {
 
 .combat-log li.marked {
   color: var(--accent);
-}
-
-/* CSIM2, End and replay: at the end the Tactical log is what is read, so it shows more lines. */
-.combat-ended .combat-log {
-  max-height: 320px;
 }
 
 .combat-log-line {

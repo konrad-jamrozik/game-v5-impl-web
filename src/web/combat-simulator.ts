@@ -126,14 +126,19 @@ export function withArmor(content: CombatSimulatorContent, row: AgentRow, armorI
 /** A field as the number a setup takes: what is not a number stays one the engine rejects by its range. */
 const numberOf = (text: string) => (text.trim() === '' ? Number.NaN : Number(text));
 
-const explicit = (values: RowValues, weapon?: string) => ({
-  kind: 'explicit' as const,
+/** CSIM, Teams: the values of a row as the numbers a setup takes, e.g. that of a Detached Combat or a Tactical combat. */
+export const numbersOf = (values: RowValues) => ({
   baseSkill: numberOf(values.baseSkill),
   currentHealth: numberOf(values.currentHealth),
   effectiveMaxHealth: numberOf(values.maxHealth),
   exhaustion: numberOf(values.exhaustion),
   effectiveWeaponDamage: numberOf(values.weaponDamage),
   effectiveArmor: numberOf(values.armor),
+});
+
+const explicit = (values: RowValues, weapon?: string) => ({
+  kind: 'explicit' as const,
+  ...numbersOf(values),
   // COMBAT, Combat setup seed: an Agent's row names its Weapon, whose Ammo its attacks spend where rounds are limited.
   ...(weapon === undefined ? {} : { weapon }),
 });

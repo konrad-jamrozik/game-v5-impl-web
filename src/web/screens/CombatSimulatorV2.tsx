@@ -7,20 +7,22 @@
  * maps of Global configuration and the steps of undo, turns what the pointer does on the Map view into Strokes, and
  * hands the panel in `CombatMapEditor.tsx` what it shows.
  *
- * CSIM2, Combat panel: a Tactical combat is set up, placed, played by hand, and read back here. This component holds
- * its state, which the operations of `session.combatSimulator` turn into the next one, turns what the pointer does on
- * the Map view into Tactical actions, and hands the panel in `CombatPanel.tsx` what it shows.
+ * CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, and watched again here. This component
+ * holds its state, which the operations of `session.combatSimulator` turn into the next one, lets its time pass while
+ * it runs, turns what the pointer does on the Map view into Tactical inputs, and hands the panel in `CombatPanel.tsx`
+ * what it shows. What the Map view draws of it is decided in `combat-v2/combat-model.ts`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  groundOf,
+  ADVANCE_MAX_TICKS,
+  TICK,
   resizedCombatMap,
   type CombatMap,
-  type ShotType,
-  type TacticalAction,
+  type CombatSimulatorContent,
   type TacticalCombatState,
-  type TacticalWeapon,
+  type TacticalInput,
   type TilePosition,
+  type WeaponHandling,
 } from '../../engine/index.ts';
 import {
   EDIT_MAP_KEY,
@@ -30,35 +32,60 @@ import {
   editMapButtonLabel,
   legendButtonLabel,
   legendEntries,
+  sightLineLegendEntries,
   wallsButtonLabel,
+  watchedLegendEntries,
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
   COMBAT_KEY,
-  END_PHASE_KEY,
+  NO_READINGS,
   OPENING_SEED,
-  SHOT_KEYS,
+  OPENING_SPEED,
+  OPENING_WATCHED_CHOICE,
+  PLAY_KEY,
+  SIGHT_LINES_KEY,
+  STEP_KEY,
+  STEP_TICKS,
+  TILE_SCORES_KEY,
+  WATCHED_TILES_KEY,
   ableToFight,
   combatButtonLabel,
-  combatView,
+  combatViewAt,
   combatantOn,
   facingToThe,
-  moveLine,
-  moveTo,
-  openingSetup,
+  floorTints,
+  goToLine,
+  heardShotsFrom,
+  keptTints,
+  logLines,
+  nextWatchedChoice,
+  offeredEnemyArchetypes,
+  offeredWeapons,
+  openingTeams,
   outlookLines,
-  pickedTarget,
   primaryClick,
   replayMoved,
+  replayedState,
   sameTile,
   secondaryClick,
-  setupOf,
-  shotRows,
+  shownMapOf,
+  tacticalSetupOf,
+  ticksOver,
+  tileScoreLine,
+  tileScoreOn,
   tileUnder,
+  watchedOf,
+  withKeyframe,
+  type LogLine,
   type RotateSide,
-  type SetupRows,
+  type ScoreTerm,
+  type ShotOf,
+  type TeamsSetup,
+  type ViewReadings,
+  type WatchedChoice,
 } from '../combat-v2/combat-model.ts';
-import type { CombatView } from '../combat-v2/combat-view.ts';
+import type { CombatView, TileTint } from '../combat-v2/combat-view.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   CUSTOM_MAPS_SETTING,
@@ -98,6 +125,7 @@ import {
 } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
@@ -107,6 +135,9 @@ import { CombatPanel } from './CombatPanel.tsx';
 
 const LEGEND = legendEntries(MAP_PALETTE);
 
+/** CSIM2, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
+const LONGEST_FRAME_MILLISECONDS = 100;
+
 /** What the Map view shows, which the scene is told once it is mounted and at every later change. */
 interface Shown {
   readonly map: CombatMap;
@@ -115,11 +146,27 @@ interface Shown {
   readonly editing: boolean;
   /** MAPED, Checks: whether the Map view marks the Tiles a failed check is about. */
   readonly marking: boolean;
-  /** CSIM2, Combatants on the Map view: whether a click on the Map view acts. */
+  /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
   readonly acting: boolean;
-  /** CSIM2, Combatants on the Map view and Tactical rounds: the Tactical combat the Map view draws, or none. */
+  /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
   readonly combat: CombatView | null;
 }
+
+/**
+ * CSIM2, Combat panel: a Tactical combat as the screen holds it: the state it has come to; once it has ended, the
+ * state the replay shows, or null for the one it ended in; and the time shown beyond that of the state shown, which
+ * is less than a Tick, so that what moves is drawn between two Ticks as well.
+ */
+interface Fight {
+  /** Which Tactical combat of the screen it is, counted from 1. */
+  readonly number: number;
+  readonly combat: TacticalCombatState;
+  readonly replay: TacticalCombatState | null;
+  readonly extra: number;
+}
+
+const shownOf = (fight: Fight): TacticalCombatState =>
+  fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
 
 /** The Map view of one Combat map, or its message. It mounts the scene once and hands every later change down to it. */
 function MapView({
@@ -220,10 +267,11 @@ function MapView({
 
 export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const { session } = theEngine();
+  const tools = session.combatSimulator;
   const builtIn = useMemo<readonly CombatMap[]>(() => {
-    const result = session.combatSimulator.getCombatMaps();
+    const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
-  }, [session]);
+  }, [tools]);
   // MAPED, Custom Combat maps: a Global configuration setting, which every change the Map editor makes sets.
   const customsValue = settingValue(useSnapshot().configuration, CUSTOM_MAPS_SETTING);
   const customs = useMemo(() => customMapsOf(customsValue), [customsValue]);
@@ -241,39 +289,67 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const scene = useRef<MapSceneHandle | null>(null);
   const stroke = useRef<Stroke | null>(null);
 
-  // CSIM2, Setup: every Tactical weapon, in the order the select of a row lists them.
-  const weapons = useMemo<readonly TacticalWeapon[]>(() => {
-    const result = session.combatSimulator.getTacticalWeapons();
+  // CSIM2, Setup: what the rows of the two teams are filled from, and the Weapons that have a Weapon handling.
+  const content = useMemo<CombatSimulatorContent | null>(() => {
+    const result = tools.getContent();
+    return result.ok ? result.value : null;
+  }, [tools]);
+  const handlings = useMemo<readonly WeaponHandling[]>(() => {
+    const result = tools.getWeaponHandlings();
     return result.ok ? result.value : [];
-  }, [session]);
+  }, [tools]);
+  const weapons = useMemo(
+    () => (content === null ? [] : offeredWeapons(content, handlings)),
+    [content, handlings],
+  );
+  const enemyArchetypes = useMemo(
+    () => (content === null ? [] : offeredEnemyArchetypes(content, handlings)),
+    [content, handlings],
+  );
+  /** CSIM2, Combatants on the Map view: the `shot` of each Weapon, by which its figure and its shots are drawn. */
+  const shotOf = useMemo<ShotOf>(() => {
+    const shots = new Map(content?.weapons.map((weapon) => [weapon.id, weapon.shot]));
+    return (weapon) => shots.get(weapon) ?? null;
+  }, [content]);
+  const weaponName = useCallback(
+    (weapon: string) => content?.weapons.find((item) => item.id === weapon)?.name ?? weapon,
+    [content],
+  );
+
   // CSIM2, Combat panel: the setup and the Tactical combat under way are kept while the panel is closed.
   const [combatOpen, setCombatOpen] = useState(false);
-  const [rows, setRows] = useState<SetupRows>(() => openingSetup(weapons));
+  /** CSIM2, Setup: the two teams, from the first time the Combat panel shows the setup on. */
+  const [teams, setTeams] = useState<TeamsSetup | null>(null);
   const [seed, setSeed] = useState(OPENING_SEED);
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
-  /** The Tactical combat under way, with its ground as it stands, on which an Open Door is a Doorway. */
-  const [combat, setCombat] = useState<{
-    readonly state: TacticalCombatState;
-    readonly ground: CombatMap;
-  } | null>(null);
+  const [fight, setFight] = useState<Fight | null>(null);
+  /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
+  const fightNow = useRef<Fight | null>(null);
+  const showFight = (next: Fight | null) => {
+    fightNow.current = next;
+    setFight(next);
+  };
+  /** CSIM2, End and replay: states the Tactical combat went through, from which the replay shows any of its times. */
+  const keyframes = useRef<readonly TacticalCombatState[]>([]);
+  const fights = useRef(0);
+  /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
+  const [running, setRunning] = useState(false);
+  const [speed, setSpeed] = useState(OPENING_SPEED);
   const [selected, setSelected] = useState<string | null>(null);
-  /** The Tile under the pointer, while a click on the Map view acts. */
+  /** The Tile under the pointer, while the pointer is read on the floor. */
   const [hover, setHover] = useState<TilePosition | null>(null);
   /** CSIM2, Placement, Drag: the Combatant being dragged. */
   const [dragged, setDragged] = useState<string | null>(null);
-  /** CSIM2, Shot rows: the target picked by hand, for the Combatant that was selected when it was picked. */
-  const [picked, setPicked] = useState<{ readonly shooter: string; readonly target: string } | null>(null);
   /**
-   * CSIM2, Aiming by click: the message of the rejection of a Tactical action, which stands until the next Tactical
-   * action or another selection, i.e. while the Tactical combat and the selection are those it was made for.
+   * CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands until the next Tactical
+   * input or another selection.
    */
-  const [rejection, setRejection] = useState<{
-    readonly state: TacticalCombatState;
-    readonly selected: string | null;
-    readonly message: string;
-  } | null>(null);
-  /** CSIM2, End and replay: how many Tactical actions the state the replay shows has; null for the last. */
-  const [replayAt, setReplayAt] = useState<number | null>(null);
+  const [rejection, setRejection] = useState<string | null>(null);
+  // CSIM2, Tile scores, and Sight: the checkbox opens off, the select at Selected Combatant, and Sight lines on.
+  const [tileScoresOn, setTileScoresOn] = useState(false);
+  const [scoreTerm, setScoreTerm] = useState<ScoreTerm>('score');
+  const [watched, setWatched] = useState<WatchedChoice>(OPENING_WATCHED_CHOICE);
+  const [sightLinesOn, setSightLinesOn] = useState(true);
 
   const map = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null;
   const custom = map !== null && customs.some((item) => item.id === map.id);
@@ -326,235 +402,348 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     show(added.id);
   };
 
-  const tactical = combat?.state ?? null;
+  const tactical = fight?.combat ?? null;
+  /** The state shown: the Tactical combat as it stands, or once it has ended as it stood at the time of the slider. */
+  const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
-  const showing = combatOpen && tactical !== null;
+  const showing = combatOpen && shownState !== null;
   const ended = tactical !== null && tactical.stage === 'ended';
-  /** CSIM2, End and replay: once the Tactical combat has ended, nothing on the Map view acts. */
-  const acting = combatOpen && tactical !== null && tactical.stage !== 'ended';
-  const actor = acting ? (tactical.combatants.find((item) => item.id === selected) ?? null) : null;
-  const fighting = acting && tactical.stage === 'rounds';
-
-  // CSIM2, End and replay: the states the Tactical combat went through, of which the replay shows one.
-  const replay = useMemo(() => {
-    if (tactical === null || tactical.stage !== 'ended') {
-      return null;
-    }
-    const result = session.combatSimulator.getTacticalReplay(tactical);
-    return result.ok ? result.value.states : null;
-  }, [session, tactical]);
-  const replayed = replay === null ? null : (replay[replayAt ?? replay.length - 1] ?? replay.at(-1) ?? null);
-  // The replay shows a state on its own ground, on which only the Doors opened until then are Open Doors.
-  const replayGround = useMemo(() => (replayed === null ? null : groundOf(replayed)), [replayed]);
-
-  // CSIM2, Tactical rounds: what a decision costs and what it leaves open comes from the two operations.
-  const options = useMemo(() => {
-    if (tactical === null || !combatOpen || selected === null || tactical.stage !== 'rounds') {
-      return null;
-    }
-    const result = session.combatSimulator.getTacticalOptions(tactical, selected);
-    return result.ok ? result.value : null;
-  }, [session, tactical, combatOpen, selected]);
-  // Retreat: whether the rules allow it is what the options of any Agent Able to fight say.
-  const retreatAllowed = useMemo(() => {
-    const agent = tactical?.combatants.find((item) => item.side === 'agents' && ableToFight(item));
-    if (tactical === null || agent === undefined || tactical.stage !== 'rounds') {
-      return false;
-    }
-    const result = session.combatSimulator.getTacticalOptions(tactical, agent.id);
-    return result.ok && result.value.retreat;
-  }, [session, tactical]);
-  // Shot rows: the target picked by hand while the shots name it, and otherwise the only target.
-  const target =
-    tactical === null || options === null
-      ? null
-      : pickedTarget(
-          shotRows(tactical, options.shots),
-          picked !== null && picked.shooter === selected ? picked.target : null,
-        );
-  const hoverMove = actor === null ? null : moveTo(options, hover);
-  // Outlook: that of the Tile under the pointer while a Move can end there, and otherwise of the Tile it stands on.
-  const outlookTile = !fighting || actor === null ? null : hoverMove === null ? actor.tile : hoverMove.tile;
-  const outlookX = outlookTile?.x ?? null;
-  const outlookY = outlookTile?.y ?? null;
-  const outlookSide = actor?.side ?? null;
-  const outlook = useMemo(() => {
-    if (tactical === null || outlookSide === null || outlookX === null || outlookY === null) {
-      return null;
-    }
-    const result = session.combatSimulator.getTacticalOutlook(tactical, outlookSide, {
-      x: outlookX,
-      y: outlookY,
-    });
-    return result.ok ? result.value : null;
-  }, [session, tactical, outlookSide, outlookX, outlookY]);
-  // Outlook: the Hit chance of each shot the selected Combatant would have from the Tile of the outlook.
+  /** CSIM2, End and replay: once the Tactical combat has ended, no click on the Map view gives a Tactical order. */
+  const acting = combatOpen && tactical !== null && !ended;
+  const fighting = acting && tactical.stage === 'fight';
+  /** Whether the fight or the replay shows, of which the Tile scores part and the Sight part are parts. */
+  const reading = showing && shownState.stage !== 'placement';
+  const actor = showing ? (shownState.combatants.find((item) => item.id === selected) ?? null) : null;
   const actorId = actor?.id ?? null;
-  const outlookShots = useMemo(() => {
-    if (tactical === null || actorId === null || outlookX === null || outlookY === null) {
+  const actorAble = actor !== null && ableToFight(actor);
+  const hoverX = hover?.x ?? null;
+  const hoverY = hover?.y ?? null;
+
+  // CSIM2, Tile scores: what `getTileScores` returns for the selected Combatant, once for each state shown.
+  const scores = useMemo(() => {
+    if (!reading || !tileScoresOn || actorId === null || !actorAble || shownState.stage !== 'fight') {
+      return null;
+    }
+    const result = tools.getTileScores(shownState, actorId);
+    return result.ok ? result.value : null;
+  }, [tools, reading, tileScoresOn, actorId, actorAble, shownState]);
+  // CSIM2, Sight: whose Watched Tiles are tinted, which are none while the Map view tints Tile scores.
+  const hovered = reading ? combatantOn(shownState, hover) : null;
+  const watching = reading && scores === null ? watchedOf(watched, actor, hovered) : null;
+  const watchingSide = watching?.side ?? null;
+  const watchingOne = watching !== null && 'combatant' in watching.who ? watching.who.combatant : null;
+  const watchedTiles = useMemo(() => {
+    if (shownState === null || watchingSide === null) {
+      return null;
+    }
+    const result = tools.getWatchedTiles(
+      shownState,
+      watchingOne === null ? { side: watchingSide } : { combatant: watchingOne },
+    );
+    return result.ok ? { tiles: result.value, side: watchingSide } : null;
+  }, [tools, shownState, watchingSide, watchingOne]);
+  const sightLines = useMemo(() => {
+    if (!reading || !sightLinesOn || actorId === null) {
       return [];
     }
-    const result = session.combatSimulator.getTacticalShots(tactical, actorId, { x: outlookX, y: outlookY });
+    const result = tools.getSightLines(shownState, actorId);
     return result.ok ? result.value : [];
-  }, [session, tactical, actorId, outlookX, outlookY]);
-  // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place action would put it.
-  const preview = useMemo(() => {
-    const who = tactical?.combatants.find((item) => item.id === dragged);
-    if (tactical === null || who === undefined || hover === null || sameTile(who.tile, hover)) {
+  }, [tools, reading, sightLinesOn, actorId, shownState]);
+  // CSIM2, Orders by pointer, Outlook: that of the Tile under the pointer, and of the Tile the selected Combatant
+  // stands on while the pointer is over none.
+  const outlookX = !reading || actor === null ? null : (hoverX ?? actor.tile.x);
+  const outlookY = !reading || actor === null ? null : (hoverY ?? actor.tile.y);
+  const actorSide = actor?.side ?? null;
+  const outlook = useMemo(() => {
+    if (shownState === null || actorSide === null || outlookX === null || outlookY === null) {
       return null;
     }
-    const result = session.combatSimulator.applyTacticalAction(tactical, {
+    const result = tools.getTacticalOutlook(shownState, actorSide, { x: outlookX, y: outlookY });
+    return result.ok ? result.value : null;
+  }, [tools, shownState, actorSide, outlookX, outlookY]);
+  const outlookShots = useMemo(() => {
+    if (shownState === null || actorId === null || !actorAble || outlookX === null || outlookY === null) {
+      return [];
+    }
+    const result = tools.getTacticalShots(shownState, actorId, { x: outlookX, y: outlookY });
+    return result.ok ? result.value : [];
+  }, [tools, shownState, actorId, actorAble, outlookX, outlookY]);
+  // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer, while a Go to can be given.
+  const path = useMemo(() => {
+    if (!fighting || actorId === null || !actorAble || hoverX === null || hoverY === null) {
+      return null;
+    }
+    const result = tools.getTacticalPath(tactical, actorId, { x: hoverX, y: hoverY });
+    return result.ok ? result.value : null;
+  }, [tools, fighting, tactical, actorId, actorAble, hoverX, hoverY]);
+  // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
+  const preview = useMemo(() => {
+    const who = tactical?.combatants.find((item) => item.id === dragged);
+    if (
+      tactical === null ||
+      tactical.stage !== 'placement' ||
+      who === undefined ||
+      hoverX === null ||
+      hoverY === null ||
+      sameTile(who.tile, { x: hoverX, y: hoverY })
+    ) {
+      return null;
+    }
+    const result = tools.applyTacticalInput(tactical, {
       kind: 'place',
       combatant: who.id,
-      tile: hover,
+      tile: { x: hoverX, y: hoverY },
       facing: who.facing,
     });
     return result.ok ? result.value : null;
-  }, [session, tactical, dragged, hover]);
-  const drawnCombat = useMemo(
-    () =>
-      tactical === null || !combatOpen
-        ? null
-        : combatView({
-            state: replayed ?? preview ?? tactical,
-            selected,
-            options,
-            hover,
-            outlookTile: outlookX === null || outlookY === null ? null : { x: outlookX, y: outlookY },
-            outlook,
-          }),
-    [tactical, combatOpen, replayed, preview, selected, options, hover, outlookX, outlookY, outlook],
-  );
+  }, [tools, tactical, dragged, hoverX, hoverY]);
 
-  /** Shows the Tactical combat as a Tactical action left it; its ground is built again only when a Door opened. */
-  const take = (next: TacticalCombatState) => {
-    setCombat((was) => ({
-      state: next,
-      ground:
-        was !== null && was.state.openDoors.length === next.openDoors.length ? was.ground : groundOf(next),
-    }));
-    if (next.stage === 'ended') {
-      // End and replay: nothing is selected any more, and the replay opens at the last Tactical action.
-      setSelected(null);
-      setHover(null);
-      setReplayAt(null);
-    }
-  };
-  /**
-   * Makes a Tactical action; one the rules do not allow changes nothing. With `telling`, the message of the
-   * rejection then stands among the readouts.
-   */
-  const act = (action: TacticalAction, telling = false): boolean => {
-    if (tactical === null) {
-      return false;
-    }
-    const result = session.combatSimulator.applyTacticalAction(tactical, action);
-    if (result.ok) {
-      take(result.value);
-    } else if (telling) {
-      setRejection({ state: tactical, selected, message: result.error.message });
-    }
-    return result.ok;
-  };
-  // It is forgotten, not only hidden, so that selecting the same Combatant again does not bring it back.
-  if (rejection !== null && (rejection.state !== tactical || rejection.selected !== selected)) {
-    setRejection(null);
+  // The Map view writes its tints anew only when it is given another list, so the same tints stay the same list.
+  const tintsKept = useRef<readonly TileTint[]>([]);
+  tintsKept.current = keptTints(
+    tintsKept.current,
+    floorTints(scores === null ? null : { scores, term: scoreTerm }, watchedTiles),
+  );
+  const readings: ViewReadings = !reading
+    ? NO_READINGS
+    : {
+        tints: tintsKept.current,
+        chosenTile: scores?.chosen ?? null,
+        sightLines,
+        path: path === null || path.tiles.length === 0 ? null : path.tiles,
+        outlook:
+          outlook === null || outlookX === null || outlookY === null
+            ? null
+            : { tile: { x: outlookX, y: outlookY }, cover: outlook.cover },
+      };
+  const drawnState = preview ?? shownState;
+  const drawnCombat =
+    !showing || drawnState === null || fight === null
+      ? null
+      : combatViewAt({
+          state: drawnState,
+          time: drawnState.time + fight.extra,
+          selected,
+          shotOf,
+          readings,
+        });
+  // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
+  // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
+  const groundKept = useRef<{ number: number; doors: number; map: CombatMap } | null>(null);
+  if (!showing || fight === null) {
+    groundKept.current = null;
+  } else if (
+    groundKept.current?.number !== fight.number ||
+    groundKept.current.doors !== shownState.openDoors.length
+  ) {
+    groundKept.current = {
+      number: fight.number,
+      doors: shownState.openDoors.length,
+      map: shownMapOf(shownState),
+    };
   }
-  const rejectionLine = rejection?.message ?? null;
+  // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so its lines are read anew as it does.
+  const logKept = useRef<{ number: number; lines: readonly LogLine[] } | null>(null);
+  if (fight === null || tactical === null) {
+    logKept.current = null;
+  } else if (
+    logKept.current?.number !== fight.number ||
+    logKept.current.lines.length !== tactical.log.length
+  ) {
+    logKept.current = { number: fight.number, lines: logLines(tactical) };
+  }
+
   const drop = () => {
-    setCombat(null);
+    showFight(null);
+    keyframes.current = [];
+    setRunning(false);
     setSelected(null);
     setHover(null);
     setDragged(null);
-    setPicked(null);
     setRejection(null);
-    setReplayAt(null);
+  };
+  /** Selects a Combatant, or none; the message of a rejection goes with another selection. */
+  const select = (id: string | null) => {
+    if (id !== selected) {
+      setSelected(id);
+      setRejection(null);
+    }
+  };
+  /**
+   * Makes a Tactical input; one the rules do not allow changes nothing. With `telling`, the message of the rejection
+   * then stands among the readouts.
+   */
+  const act = (input: TacticalInput, telling = false): boolean => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage === 'ended') {
+      return false;
+    }
+    setRejection(null);
+    const result = tools.applyTacticalInput(now.combat, input);
+    if (result.ok) {
+      showFight({ ...now, combat: result.value });
+    } else if (telling) {
+      setRejection(result.error.message);
+    }
+    return result.ok;
   };
   /** CSIM2, Layout, Combat: opens and closes the Combat panel. Opening it closes the Map editor (MAPED). */
   const showCombat = (open: boolean) => {
     setCombatOpen(open);
     setHover(null);
     setDragged(null);
+    // Closing the Combat panel pauses a Tactical combat under way.
+    setRunning(false);
     if (open) {
       setEditing(false);
       stroke.current = null;
       scene.current?.setHighlight(null);
+      // Setup, Opening: the teams the setup opens with fit the Combat map that is shown when it first shows.
+      if (teams === null && content !== null) {
+        setTeams(openingTeams(content, map));
+      }
     }
   };
   /** CSIM2, Setup, Place: starts a Tactical combat of the rows on the Combat map shown, and shows Placement. */
   const place = () => {
-    if (map === null) {
+    if (map === null || content === null) {
       return;
     }
-    const result = session.combatSimulator.startTacticalCombat(setupOf(map, rows, seed));
+    const setup = teams ?? openingTeams(content, map);
+    const result = tools.startTacticalCombat(tacticalSetupOf(content, map, setup, seed));
     if (!result.ok) {
       setSetupMessage(result.error.message);
       return;
     }
     setSetupMessage(null);
     drop();
-    setCombat({ state: result.value, ground: groundOf(result.value) });
+    fights.current += 1;
+    showFight({ number: fights.current, combat: result.value, replay: null, extra: 0 });
   };
   /** MAPED, Try it: opens the Combat panel and starts a Tactical combat on the Combat map shown, as Place does. */
   const tryIt = () => {
     showCombat(true);
     place();
   };
-  /**
-   * Selects a Combatant: any during Placement, and after it one of the side whose Tactical phase it is that is Able
-   * to fight.
-   */
-  const select = (id: string) => {
-    const who = tactical?.combatants.find((item) => item.id === id);
-    if (
-      tactical !== null &&
-      who !== undefined &&
-      (tactical.stage === 'placement' ||
-        (tactical.stage === 'rounds' && who.side === tactical.phase && ableToFight(who)))
-    ) {
-      setSelected(id);
+  /** Placement, Rotate left and Rotate right: the Place input where the Combatant stands, with the Facing to that side. */
+  const rotate = (side: RotateSide) => {
+    if (tactical !== null && tactical.stage === 'placement' && actor !== null) {
+      act({ kind: 'place', combatant: actor.id, tile: actor.tile, facing: facingToThe(side, actor.facing) });
     }
   };
-  /** Rotate left and Rotate right: the Place action where it stands during Placement, and a Rotation after it. */
-  const rotate = (side: RotateSide) => {
-    if (tactical === null || actor === null) {
+  /** Placement, Begin: makes the Begin input and shows the fight, which opens paused at the time 0. */
+  const begin = () => {
+    if (act({ kind: 'begin' }) && fightNow.current !== null) {
+      keyframes.current = [fightNow.current.combat];
+    }
+  };
+  /** CSIM2, End and replay, Replay: shows the Tactical combat as it stood at a time, in hundredths of a Time Unit. */
+  const seek = (time: number) => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage !== 'ended') {
       return;
     }
-    const facing = facingToThe(side, actor.facing);
-    act(
-      tactical.stage === 'placement'
-        ? { kind: 'place', combatant: actor.id, tile: actor.tile, facing }
-        : { kind: 'rotate', combatant: actor.id, facing },
-    );
-  };
-  const begin = () => {
-    if (act({ kind: 'begin' })) {
-      setSelected(null);
+    const replay = replayedState(tools, now.combat, [...keyframes.current, now.replay], time);
+    if (replay !== null) {
+      showFight({ ...now, replay: replay.time >= now.combat.time ? null : replay, extra: 0 });
     }
   };
-  /** CSIM2, Tactical rounds, End phase: makes the End phase action and deselects. */
-  const endPhase = () => {
-    if (act({ kind: 'endPhase' })) {
-      setSelected(null);
+  /** The slider is moved by hand, which stops the replay where it is put. */
+  const seekByHand = (time: number) => {
+    setRunning(false);
+    seek(time);
+  };
+  /** CSIM2, Fight, Run controls, Play: runs the Tactical combat or pauses it; at the end, plays the replay. */
+  const togglePlay = () => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage === 'placement') {
+      return;
+    }
+    if (running) {
+      setRunning(false);
+      return;
+    }
+    // End and replay: the replay opens at the end, from where Play starts it over.
+    if (now.combat.stage === 'ended' && now.replay === null) {
+      seek(0);
+    }
+    setRunning(true);
+  };
+  /** CSIM2, Fight, Run controls, "+1 TU": lets 1 Time Unit pass in a paused Tactical combat. */
+  const stepOnce = () => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage !== 'fight' || running) {
+      return;
+    }
+    const result = tools.advanceTacticalCombat(now.combat, STEP_TICKS);
+    if (result.ok) {
+      keyframes.current = withKeyframe(keyframes.current, result.value);
+      showFight({ ...now, combat: result.value, replay: null, extra: 0 });
     }
   };
-  /** CSIM2, Shot rows: makes a shot of the selected Combatant. */
-  const shoot = (targetId: string, shotType: ShotType): boolean =>
-    actor !== null && act({ kind: 'shoot', combatant: actor.id, target: targetId, shotType });
-  /** CSIM2, Tactical rounds, Retreat: after a confirmation, makes the Retreat action. */
-  const retreat = () => {
-    void askToConfirm({
-      title: 'Retreat?',
-      body: 'The Tactical combat ends with the Combat outcome Retreated.',
-      confirm: 'Retreat',
-      irreversible: true,
-    }).then((confirmed) => {
-      if (confirmed) {
-        act({ kind: 'retreat' });
+  /**
+   * CSIM2, Fight: lets the time of a frame pass: in the fight the Tactical combat goes on by the Ticks that fit in it,
+   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots are heard as the time
+   * moves on, which it does only here, so that none is while it is paused or the slider is moved by hand.
+   */
+  const pass = useRef<(milliseconds: number) => void>(() => undefined);
+  pass.current = (milliseconds) => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage === 'placement') {
+      setRunning(false);
+      return;
+    }
+    const from = shownOf(now);
+    const before = from.time + now.extra;
+    const over = ticksOver(now.extra, milliseconds, speed);
+    let next: Fight;
+    if (now.combat.stage === 'fight') {
+      let combat = now.combat;
+      if (over.ticks > 0) {
+        const result = tools.advanceTacticalCombat(combat, Math.min(over.ticks, ADVANCE_MAX_TICKS));
+        if (!result.ok) {
+          setRunning(false);
+          return;
+        }
+        combat = result.value;
+        keyframes.current = withKeyframe(keyframes.current, combat);
       }
-    });
+      next = { ...now, combat, replay: null, extra: combat.stage === 'ended' ? 0 : over.leftover };
+    } else {
+      const target = Math.min(now.combat.time, from.time + over.ticks * TICK);
+      const replay =
+        over.ticks === 0 ? from : replayedState(tools, now.combat, [...keyframes.current, from], target);
+      if (replay === null) {
+        setRunning(false);
+        return;
+      }
+      const atEnd = replay.time >= now.combat.time;
+      next = { ...now, replay: atEnd ? null : replay, extra: atEnd ? 0 : over.leftover };
+    }
+    const shown = shownOf(next);
+    playShotSounds(heardShotsFrom(shown, before, shotOf), before / 100, (shown.time + next.extra) / 100);
+    showFight(next);
+    if (shown.stage === 'ended') {
+      setRunning(false);
+    }
   };
+  useEffect(() => {
+    if (!running) {
+      return undefined;
+    }
+    let last = performance.now();
+    let frame = requestAnimationFrame(function onFrame(now) {
+      pass.current(Math.min(LONGEST_FRAME_MILLISECONDS, Math.max(0, now - last)));
+      last = now;
+      frame = requestAnimationFrame(onFrame);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [running]);
+
   const endCombat = () => {
+    setRunning(false);
     void askToConfirm({
       title: 'End the Tactical combat?',
       body: 'The Tactical combat is dropped, and the setup shows again.',
@@ -587,7 +776,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         return false;
       }
       playSound(SOUND.select);
-      setSelected(on.id);
+      select(on.id);
       setDragged(on.id);
       return true;
     }
@@ -599,23 +788,29 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       }
       setDragged(null);
     } else if (event.kind === 'click' && event.button === 'primary') {
-      // Tactical rounds: a click of the primary mouse button selects, picks a target, and makes the Move.
-      const click = primaryClick(state, actor, options, tile);
+      if (state.stage === 'ended') {
+        // End and replay: a click still selects the Combatant whose figure it is on, and gives no Tactical order.
+        const on = combatantOn(state, tile);
+        if (on !== null) {
+          playSound(SOUND.select);
+          select(on.id);
+        }
+        return false;
+      }
+      // Orders by pointer, Select and Go to.
+      const click = primaryClick(state, selected, tile);
       if (click?.kind === 'select') {
         playSound(SOUND.select);
-        setSelected(click.combatant);
-      } else if (click?.kind === 'pick' && actor !== null) {
-        playSound(SOUND.select);
-        setPicked({ shooter: actor.id, target: click.target });
-      } else if (click?.kind === 'act' && act(click.action)) {
+        select(click.combatant);
+      } else if (click?.kind === 'input' && act(click.input, true)) {
         playSound(SOUND.main);
       }
-    } else if (event.kind === 'click' && event.button === 'secondary') {
-      // Placement, Face, and Aiming by click: a click of the secondary mouse button aims the selected Combatant, and
-      // a Tactical action the rules reject shows its message.
-      const action = secondaryClick(state, actor, tile, event.shift);
-      if (action !== null && act(action, true)) {
-        playSound(action.kind === 'shoot' ? SOUND.main : SOUND.select);
+    } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
+      // Placement, Turn, and Orders by pointer, Shoot and Face: a Tactical input the rules reject shows its message.
+      const who = state.combatants.find((item) => item.id === selected) ?? null;
+      const input = secondaryClick(state, who, tile, event.shift);
+      if (input !== null && act(input, true)) {
+        playSound(input.kind === 'place' ? SOUND.select : SOUND.main);
       }
     }
     return false;
@@ -627,8 +822,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const onPointer = useRef<(event: MapPointerEvent) => boolean>(() => false);
   onPointer.current = (event) => {
     const handle = scene.current;
-    if (acting) {
-      return onCombatPointer(tactical, event);
+    if (showing) {
+      return onCombatPointer(shownState, event);
     }
     if (handle === null || map === null || !drawing) {
       return false;
@@ -673,19 +868,23 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // CSIM2, Opening the Combat simulator V2: the Escape key shows the Main menu again. Camera, Turn: the Q key and the
   // E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
   // and Ctrl+Y press Undo and Redo, and the Escape key during a Stroke drops the Stroke and leaves the screen open.
-  // CSIM2, Combat panel: the C key presses Combat; while a Tactical combat shows, the Left arrow key and the Right
-  // arrow key press Rotate left and Rotate right, the N key presses End phase, the S key and the A key make the
-  // Standard shot and the Aimed shot at the picked target, and the Escape key deselects first. Once it has ended, the
-  // Left arrow key and the Right arrow key press Back and Forward of the replay.
-  // A field or the select has its keys to itself.
+  // CSIM2, Combat panel: the C key presses Combat, and the Escape key deselects first. During Placement, the Left
+  // arrow key and the Right arrow key press Rotate left and Rotate right. In the fight and at the end, the Space key
+  // presses Play, the H key the Tile scores checkbox, and the G key the Sight lines checkbox, and the V key steps
+  // through the Watched Tiles select; in the fight the Period key presses "+1 TU", and at the end the Left arrow key
+  // and the Right arrow key move the slider by 1 Time Unit. A field or a select has its keys to itself, but for the
+  // slider, whose keys are those of the replay.
   const turnKeys = useRef<TurnKeys>({ left: false, right: false });
   const holdTurnKey = useCallback((side: keyof TurnKeys, held: boolean) => {
     turnKeys.current = { ...turnKeys.current, [side]: held };
     scene.current?.setKeyTurn(keyTurnDirection(turnKeys.current));
   }, []);
+  /** Whether the Space key that is down pressed Play, so that it presses no button that has the focus as it comes up. */
+  const playKeyDown = useRef(false);
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
-    if (typingIn(event.target) || event.altKey) {
+    const onSlider = event.target instanceof HTMLInputElement && event.target.type === 'range';
+    if ((typingIn(event.target) && !onSlider) || event.altKey) {
       return;
     }
     const key = event.key.toUpperCase();
@@ -706,8 +905,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         scene.current?.setHighlight(null);
         return;
       }
-      if (acting && (selected !== null || dragged !== null)) {
-        setSelected(null);
+      if (showing && (selected !== null || dragged !== null)) {
+        select(null);
         setDragged(null);
         return;
       }
@@ -736,33 +935,41 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       showCombat(!combatOpen);
-    } else if (acting && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    } else if (acting && !fighting && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       if (actor !== null) {
         playSound(SOUND.select);
         rotate(event.key === 'ArrowLeft' ? 'left' : 'right');
       }
-    } else if (
-      combatOpen &&
-      ended &&
-      replay !== null &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-    ) {
+    } else if (showing && ended && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       playSound(SOUND.select);
-      const last = replay.length - 1;
-      setReplayAt(replayMoved(replayAt ?? last, last, event.key === 'ArrowLeft' ? 'back' : 'forward'));
-    } else if (fighting && key === END_PHASE_KEY) {
+      seekByHand(replayMoved(shownState.time, tactical.time, event.key === 'ArrowLeft' ? -1 : 1));
+    } else if (reading && event.key === PLAY_KEY) {
       event.preventDefault();
-      playSound(SOUND.main);
-      endPhase();
-    } else if (fighting && (key === SHOT_KEYS.standard || key === SHOT_KEYS.aimed)) {
-      event.preventDefault();
-      const shotType: ShotType = key === SHOT_KEYS.standard ? 'standard' : 'aimed';
-      const shot = options?.shots.find((item) => item.target === target && item.shotType === shotType);
-      if (shot?.affordable === true && shoot(shot.target, shotType)) {
+      if (!event.repeat) {
+        playKeyDown.current = true;
         playSound(SOUND.main);
+        togglePlay();
       }
+    } else if (fighting && event.key === STEP_KEY) {
+      event.preventDefault();
+      if (!running) {
+        playSound(SOUND.select);
+        stepOnce();
+      }
+    } else if (reading && key === TILE_SCORES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setTileScoresOn((on) => !on);
+    } else if (reading && key === WATCHED_TILES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setWatched(nextWatchedChoice);
+    } else if (reading && key === SIGHT_LINES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setSightLinesOn((on) => !on);
     }
   };
   useEffect(() => {
@@ -774,6 +981,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       const key = event.key.toUpperCase();
       if (key === 'Q' || key === 'E') {
         holdTurnKey(key === 'Q' ? 'left' : 'right', false);
+      } else if (event.key === PLAY_KEY && playKeyDown.current) {
+        playKeyDown.current = false;
+        event.preventDefault();
       }
     };
     const onBlur = () => {
@@ -790,6 +1000,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       onBlur();
     };
   }, [holdTurnKey]);
+
+  // CSIM2, Layout: while the Sight part tints the Watched Tiles of a side, the legend also shows the four steps of that
+  // tint, and while it draws Sight lines, their three looks.
+  const legend = [
+    ...LEGEND,
+    ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
+    ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
+  ];
+  const scoreReadout = (() => {
+    const score = tileScoreOn(scores, hover);
+    return scores === null || score === null ? null : tileScoreLine(score, scores.caution);
+  })();
 
   return (
     <main className="simulator simulator-v2" data-testid="combat-simulator-v2">
@@ -884,12 +1106,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           ) : (
             <MapView
               shown={{
-                // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway.
-                map: showing && combat !== null ? (replayGround ?? combat.ground) : map,
+                map: groundKept.current?.map ?? map,
                 cutWalls,
                 editing: drawing,
                 marking: editing,
-                acting,
+                acting: showing,
                 combat: drawnCombat,
               }}
               scene={scene}
@@ -899,9 +1120,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           {/* CSIM2, Layout: the legend, at the left side of the Map view, while it is shown. */}
           {legendShown ? (
             <ul className="map-legend" data-testid="map-legend" aria-label="Legend">
-              {LEGEND.map((entry) => (
+              {legend.map((entry) => (
                 <li key={entry.key}>
-                  <span className="map-legend-colour" style={{ background: entry.colour }} />
+                  <span
+                    className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                    style={{ color: entry.colour, opacity: entry.opacity }}
+                  />
                   {entry.name}
                 </li>
               ))}
@@ -969,26 +1193,40 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         ) : null}
 
         {/* CSIM2, Combat panel: while it is open, it stands at the right side of the Map view. */}
-        {combatOpen && map !== null ? (
+        {combatOpen && map !== null && content !== null && teams !== null ? (
           <CombatPanel
-            rows={rows}
+            content={content}
             weapons={weapons}
+            enemyArchetypes={enemyArchetypes}
+            teams={teams}
             seed={seed}
             state={tactical}
-            replayed={replayed}
+            shown={shownState}
+            logLines={logKept.current?.lines ?? []}
             selected={selected}
-            options={options}
-            picked={target}
-            retreatAllowed={retreatAllowed}
+            weaponName={weaponName}
             mapValid={mapValid}
             message={setupMessage}
-            rejection={rejectionLine}
-            moveReadout={hoverMove === null ? null : moveLine(hoverMove)}
+            rejection={rejection}
+            goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time)}
             outlookReadout={
-              tactical === null || outlook === null ? null : outlookLines(tactical, outlook, outlookShots)
+              shownState === null || outlook === null ? null : outlookLines(shownState, outlook, outlookShots)
             }
-            onRows={(next) => {
-              setRows(next);
+            running={running}
+            speed={speed}
+            sight={{
+              tileScoresOn,
+              scoreTerm,
+              scoreReadout,
+              watched,
+              sightLinesOn,
+              onTileScores: setTileScoresOn,
+              onScoreTerm: setScoreTerm,
+              onWatched: setWatched,
+              onSightLines: setSightLinesOn,
+            }}
+            onTeams={(next) => {
+              setTeams(next);
               setSetupMessage(null);
             }}
             onSeed={(next) => {
@@ -1000,11 +1238,14 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             onRotate={rotate}
             onBegin={begin}
             onBackToSetup={drop}
-            onShoot={shoot}
-            onEndPhase={endPhase}
-            onRetreat={retreat}
+            onPlay={togglePlay}
+            onSpeed={setSpeed}
+            onStep={stepOnce}
+            onInput={(input) => {
+              act(input, true);
+            }}
             onEndCombat={endCombat}
-            onReplay={setReplayAt}
+            onSeek={seekByHand}
             onNewCombat={drop}
           />
         ) : null}

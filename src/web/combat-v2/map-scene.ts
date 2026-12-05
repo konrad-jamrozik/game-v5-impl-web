@@ -121,12 +121,11 @@ const HIGHLIGHT_WIDTH = 0.26;
 const HIGHLIGHT_HEIGHT = 0.08;
 
 /**
- * CSIM2, Combatants on the Map view: how high above the floor the tints of Tiles, the wedge, the ring, the marks of
- * Tiles, and the line of the Path lie, in metres. The tints of Tiles lie over those of the Starting areas and under
+ * CSIM2, Combatants on the Map view: how high above the floor the tints of Tiles, the ring, the marks of Tiles, and
+ * the line of the Path lie, in metres. The tints of Tiles lie over those of the Starting areas and under
  * the grid, so that the lines of the grid part one tinted Tile from the next.
  */
 const TILE_TINT_LIFT = 0.006;
-const CONE_LIFT = 0.02;
 const RING_LIFT = 0.03;
 const FLOOR_MARK_LIFT = 0.04;
 const PATH_LIFT = 0.05;
@@ -217,10 +216,9 @@ export async function mountMapScene(
   /** MAPED, Strokes: the highlight of what a Stroke covers, drawn over everything, so that no wall hides it. */
   const highlight = new THREE.Group();
   highlight.renderOrder = 10;
-  /** CSIM2: the Tactical combat drawn over the Combat map, and the wedge of a Cone, which owns its geometry. */
+  /** CSIM2: the Tactical combat drawn over the Combat map. */
   const combat = new THREE.Group();
-  const wedge = new THREE.Group();
-  scene.add(ground, pieces, marks, combat, wedge, highlight);
+  scene.add(ground, pieces, marks, combat, highlight);
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitTile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -283,13 +281,6 @@ export async function mountMapScene(
     over: overAll(OVER_OPACITY),
     faint: overAll(FAINT_OPACITY),
     ring: overAll(1),
-    cone: new THREE.MeshBasicMaterial({
-      color: palette.combat.cone,
-      transparent: true,
-      opacity: 0.1,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
     /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
     glow: new THREE.MeshBasicMaterial({
       color: '#ffffff',
@@ -318,9 +309,6 @@ export async function mountMapScene(
       each: colourOf(palette.combat.lines.each),
       watches: colourOf(palette.combat.lines.watches),
       watched: colourOf(palette.combat.lines.watched),
-      sighted: colourOf(palette.combat.lines.sighted),
-      hit: colourOf(palette.combat.lines.hit),
-      miss: colourOf(palette.combat.lines.miss),
     },
     shots: {
       muzzle: colourOf(palette.combat.shots.muzzle),
@@ -335,7 +323,6 @@ export async function mountMapScene(
     enemies: rgbOf(palette.combat.tints.enemies),
     positive: rgbOf(palette.combat.tints.positive),
     danger: rgbOf(palette.combat.tints.danger),
-    reach: rgbOf(palette.combat.tints.reach),
   };
   const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
   const ballGeometry = new THREE.IcosahedronGeometry(1, 2);
@@ -736,24 +723,10 @@ export async function mountMapScene(
     for (const pool of Object.values(pools)) {
       pool.begin();
     }
-    emptyGroup(wedge, true);
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
     if (view !== null) {
-      // Cone: a fan of triangles from the centre of the Tile to the points of the arc.
-      if (view.cone !== null && view.cone.length >= 3) {
-        const positions = new Float32Array(view.cone.flatMap((point) => [point.x, CONE_LIFT, point.z]));
-        const indices: number[] = [];
-        for (let index = 1; index < view.cone.length - 1; index += 1) {
-          indices.push(0, index, index + 1);
-        }
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        geometry.setIndex(indices);
-        wedge.add(new THREE.Mesh(geometry, combatMaterials.cone));
-      }
-
       for (const figure of view.figures) {
         // Fire: a hit shakes the figure of its target.
         const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
@@ -803,12 +776,12 @@ export async function mountMapScene(
           combatColours.path,
         );
       }
-      // The lines between Combatants run at the height of the shoulders; the line of a shot that missed is faint.
+      // Sight: the Sight lines run between Combatants at the height of the shoulders.
       for (const line of view.lines) {
         const { width } = LINE_LOOKS[line.look];
         for (const stretch of lineStretches(line)) {
           putSolid(
-            line.look === 'miss' ? pools.faint : pools.over,
+            pools.over,
             {
               x: stretch.x,
               y: FIGURE.weapon.shoulder,
@@ -1193,7 +1166,6 @@ export async function mountMapScene(
         puff.material.dispose();
       }
       dropTileTints();
-      emptyGroup(wedge, true);
       emptyGroup(ground, true);
       ringGeometry.dispose();
       ballGeometry.dispose();

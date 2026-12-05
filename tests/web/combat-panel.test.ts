@@ -1,981 +1,909 @@
 /**
- * Tests of CSIM2: the Combat button of Layout, and of the Combat panel its Setup, what its lines and buttons read in
- * the Tactical rounds and at its end, and what the Map view draws of Combatants on the Map view and of the Tactical
- * rounds, on the module that decides them without a browser.
+ * Tests of CSIM2: what the Combat panel and the Map view decide of a Tactical combat that runs in real time, on the
+ * module that decides it without a browser: how its time passes, its Setup, the figure of a Combatant over each
+ * Tactical action, which shots are still seen and heard, what a click makes of a Tile, the lines of the Tactical log
+ * and of the readouts, the tints of the Tile scores and of the Sight part, and the replay.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  FACINGS,
-  SHOOTING_ACCURACY_MAX,
   SIDE_NAMES,
-  TACTICAL_HEALTH_MAX,
-  TACTICAL_SPEED_MAX,
-  facingStep,
-  rotatedFacing,
-  type CombatMap,
-  type TacticalAction,
+  STANCE_NAMES,
+  TICK,
+  startingAreaTiles,
+  type SightLine,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalLogEntry,
-  type TacticalOptions,
-  type TacticalOutlook,
   type TacticalShotOption,
-  type TacticalShotRecord,
-  type TacticalWeapon,
-  type TilePosition,
+  type TileScore,
+  type TileScores,
+  type WatchedTile,
 } from '../../src/engine/index.ts';
 import {
-  COMBAT_KEY,
-  CONE_ARC_STEPS,
-  CONE_HALF_ANGLE,
-  CONE_LENGTH,
-  END_PHASE_KEY,
-  INVALID_MAP_LINE,
-  OPENING_COMBATANTS,
-  OPENING_NUMBERS,
+  KEYFRAME_SPACING,
   OPENING_SEED,
-  REACH_LEVELS,
-  REPLAY_STEPS,
-  SETUP_FIELDS,
-  SHOT_KEYS,
+  TIME_UNITS_A_SECOND,
+  WATCHED_STEPS,
   armorLine,
-  combatButtonLabel,
-  combatView,
+  combatantNames,
   combatantOn,
-  combatantsBySide,
   conditionLine,
-  coneWedge,
-  facingLine,
-  facingToThe,
-  figurePose,
+  doingLine,
+  figurePoses,
+  figureTile,
+  floorTints,
+  goToLine,
   healthLine,
-  lastShot,
+  heardShotsFrom,
+  keptTints,
   logLine,
   logLines,
-  moveLine,
-  moveTo,
-  openingSetup,
+  markedLine,
+  nextWatchedChoice,
+  offeredEnemyArchetypes,
+  offeredWeapons,
+  openingTeams,
+  orderLine,
   outcomeLine,
-  outlookLines,
-  phaseLine,
-  pickedTarget,
+  placeOf,
   primaryClick,
-  reachTileTint,
-  reachTints,
   replayMoved,
-  replayPositionLine,
-  rotateLabel,
-  rowAdded,
-  rowChanged,
-  rowName,
-  rowRemoved,
+  replayTimeLine,
+  replayedState,
   secondaryClick,
-  setupOf,
-  shotLabel,
-  shotRows,
+  shotEffectsAt,
   sideShotsLine,
+  sightMapLines,
   sightingLine,
-  thousandthsText,
-  tileUnder,
-  timeUnitsLine,
+  stanceLine,
+  tacticalSetupOf,
+  ticksOver,
+  tileScoreLine,
+  tileScoreOn,
+  tileScoreTints,
+  timeLine,
+  watchedOf,
+  watchedTints,
+  withKeyframe,
+  type WatchedChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
-import { facingTurn, figureSolids } from '../../src/web/combat-v2/combat-view.ts';
-import { EDIT_MAP_KEY, LEGEND_KEY, WALLS_KEY } from '../../src/web/combat-simulator-v2.ts';
+import {
+  TOPPLE_TIME,
+  chestPoint,
+  facingTurn,
+  standingPoint,
+  type TileTint,
+} from '../../src/web/combat-v2/combat-view.ts';
+import { SHOT_EFFECT_TIME } from '../../src/web/combat-v2/shot-effects.ts';
+import { enemyRowsOfSite, numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
+import {
+  after,
+  applied,
+  at,
+  begunByHand,
+  combatant,
+  field,
+  goTo,
+  open,
+  ordered,
+  scene,
+  shootAt,
+  walled,
+  withPiece,
+  withValues,
+} from '../helpers/tactical-combat.ts';
 
-const at = (x: number, y: number): TilePosition => ({ x, y });
+type ActionKind = NonNullable<TacticalCombatant['action']>['kind'];
+type FireEntry = Extract<TacticalLogEntry, { kind: 'fire' }>;
 
-/** Fixture Tactical weapons, as the select of a row lists them. */
-const RIFLE: TacticalWeapon = {
-  id: 'test_rifle',
-  name: 'Test rifle',
-  damage: 10,
-  leastDamage: 8,
-  greatestDamage: 12,
-  standardShot: { costShare: 25, accuracy: 75, range: 20 },
-  aimedShot: { costShare: 60, accuracy: 125, range: 20 },
-};
-const WEAPONS: readonly TacticalWeapon[] = [RIFLE, { ...RIFLE, id: 'test_carbine', name: 'Test carbine' }];
+/** No Weapon of the Fixture values is one of a Game build, so each shot is drawn as that of an unknown Weapon. */
+const noShot = (): null => null;
 
-/** A row with the values the setup opens with. */
-const openingRow = (name: string, weapon = RIFLE.id) => ({
-  name,
-  maxHealth: '30',
-  armor: '0',
-  speed: '60',
-  accuracy: '60',
-  weapon,
-});
-
-/** A Combatant of the Agents' side with the values a test names, on a Tile, with a Facing. */
-const combatantWith = (values: Partial<TacticalCombatant>): TacticalCombatant => ({
-  id: 'agents-1',
-  side: 'agents',
-  name: 'Agent 1',
-  speed: 60,
-  maxTimeUnits: 5500,
-  timeUnits: 5500,
-  tile: at(3, 4),
-  facing: 'north',
-  maxHealth: 30,
-  health: 30,
-  armor: 0,
-  currentArmor: 0,
-  accuracy: 60,
-  weapon: RIFLE,
-  incapacitated: false,
-  ...values,
-});
-
-/** A Tactical combat of the Game build on its first Combat map, as the Combat panel starts one, with its tools. */
-async function tacticalCombat() {
-  const { engine } = await startEngine();
-  const tools = engine.session.combatSimulator;
-  const map: CombatMap = ok(tools.getCombatMaps())[0]!;
-  const weapons = ok(tools.getTacticalWeapons());
-  const placing = ok(tools.startTacticalCombat(setupOf(map, openingSetup(weapons), OPENING_SEED)));
-  return {
-    tools,
-    map,
-    weapons,
-    placing,
-    fighting: ok(tools.applyTacticalAction(placing, { kind: 'begin' })),
-  };
+/**
+ * A fight by hand on a field: Agent 1 on (3, 3) with the Facing east, Agent 2 and Agent 3 behind it, and Soldier 1 and
+ * Soldier 2 to the east, Soldier 2 a Tile south of the row of Agent 1, so that it is not straight along its Facing.
+ */
+function fight(): TacticalCombatState {
+  return begunByHand(
+    scene(
+      field(),
+      [
+        { tile: at(2, 2), setup: { name: 'Agent 1' }, values: { facing: 'east' } },
+        { tile: at(0, 5), setup: { name: 'Agent 2' }, values: { facing: 'east' } },
+        { tile: at(0, 7), setup: { name: 'Agent 3' }, values: { facing: 'east' } },
+      ],
+      [
+        { tile: at(10, 6), setup: { name: 'Soldier 1' }, values: { facing: 'west' } },
+        { tile: at(8, 3), setup: { name: 'Soldier 2' }, values: { facing: 'west' } },
+      ],
+    ),
+  );
 }
 
-/** A state of the Tactical rounds with the Combatants, the Tactical log, and the end a test names. */
-const stateWith = (
-  fighting: TacticalCombatState,
-  values: Partial<TacticalCombatState>,
-): TacticalCombatState => ({ ...fighting, ...values });
+/** The state at the first Tick from a state on at which a Combatant makes a Tactical action of a kind. */
+function doing(state: TacticalCombatState, id: string, kind: ActionKind): TacticalCombatState {
+  let now = state;
+  for (let tick = 0; tick < 600; tick += 1) {
+    if (combatant(now, id).action?.kind === kind) {
+      return now;
+    }
+    now = after(now, TICK);
+  }
+  throw new Error(`${id} never makes a ${kind}.`);
+}
 
-const entryOf = (
-  action: TacticalAction,
-  values: Partial<Omit<TacticalLogEntry, 'action'>> = {},
-): TacticalLogEntry => ({ action, round: 1, phase: 'agents', cost: 0, shot: null, ...values });
+/** The Tactical action a Combatant makes, which a test has it make. */
+function actionOf(state: TacticalCombatState, id: string): NonNullable<TacticalCombatant['action']> {
+  const { action } = combatant(state, id);
+  if (action === null) {
+    throw new Error(`${id} makes no Tactical action.`);
+  }
+  return action;
+}
 
-const shotRecord = (values: Partial<TacticalShotRecord>): TacticalShotRecord => ({
+const poseOf = (state: TacticalCombatState, time: number, id: string, selected: string | null = null) => {
+  const pose = figurePoses(state, time, selected, noShot).find((item) => item.id === id);
+  if (pose === undefined) {
+    throw new Error(`${id} has no figure.`);
+  }
+  return pose;
+};
+
+/** A Fire of the Tactical log with the values of the worked example of CSIM2, Log lines, unless `values` say otherwise. */
+const fire = (time: number, values: Partial<FireEntry> = {}): FireEntry => ({
+  time,
+  kind: 'fire',
+  shooter: 'agents-1',
+  target: 'enemies-2',
+  shotType: 'standard',
+  from: at(2, 2),
+  to: at(8, 3),
   hitChance: 266,
   hitRoll: 176,
   hit: true,
   damage: 13,
   armorRemoved: 4,
-  healthRemoved: 9,
+  healthRemovedHundredths: 900,
   left: 'ableToFight',
+  fell: false,
   ...values,
 });
 
-const shotOption = (values: Partial<TacticalShotOption>): TacticalShotOption => ({
-  target: 'enemies-2',
-  shotType: 'standard',
-  cost: 1380,
-  affordable: true,
-  hitChance: 266,
-  distance: 14,
-  cover: 'half',
-  unseenAttacker: true,
-  leastDamage: 8,
-  greatestDamage: 12,
-  ...values,
+/** A state with a Tactical log and a time a test names. */
+const logged = (
+  state: TacticalCombatState,
+  log: readonly TacticalLogEntry[],
+  time: number,
+): TacticalCombatState => ({
+  ...state,
+  log,
+  time,
 });
 
-describe('CSIM2: Layout, Combat', () => {
-  it('reads what pressing it does, and its key is the key of no other button of the screen', () => {
-    expect(combatButtonLabel(false)).toBe('Set up combat');
-    expect(combatButtonLabel(true)).toBe('Close combat');
-    expect(COMBAT_KEY).toBe('C');
-    expect(SHOT_KEYS).toEqual({ standard: 'S', aimed: 'A' });
-    expect(
-      new Set([
-        COMBAT_KEY,
-        END_PHASE_KEY,
-        WALLS_KEY,
-        LEGEND_KEY,
-        EDIT_MAP_KEY,
-        'Q',
-        'E',
-        ...Object.values(SHOT_KEYS),
-      ]).size,
-    ).toBe(9);
+describe('CSIM2: Fight', () => {
+  it('lets 10 Time Units pass in a second at the Speed 1×, and in proportion at another Speed', () => {
+    const ticksASecond = (TIME_UNITS_A_SECOND * 100) / TICK;
+    expect(ticksOver(0, 1000, 1)).toEqual({ ticks: ticksASecond, leftover: 0 });
+    expect(ticksOver(0, 1000, 4).ticks).toBe(4 * ticksASecond);
+    expect(ticksOver(0, 1000, 0.25).ticks).toBe(ticksASecond / 4);
+  });
+
+  it('loses no time between two frames: what is left over of a frame counts toward the next Tick', () => {
+    // Frames of 16 milliseconds at the Speed 1× are 16 hundredths of a Time Unit each.
+    let leftover = 0;
+    let ticks = 0;
+    for (let frame = 0; frame < 125; frame += 1) {
+      const over = ticksOver(leftover, 16, 1);
+      ticks += over.ticks;
+      leftover = over.leftover;
+      expect(leftover).toBeLessThan(TICK);
+    }
+    // 125 frames are 2 seconds, in which 20 Time Units pass.
+    expect(ticks * TICK + leftover).toBeCloseTo(2 * TIME_UNITS_A_SECOND * 100, 6);
+  });
+
+  it('reads the health of a Combatant as it is, its armor while it has any, and what it is when it cannot fight', () => {
+    const state = fight();
+    const whole = { ...combatant(state, 'agents-1'), healthHundredths: 2400, maxHealth: 30, currentArmor: 5 };
+    expect(healthLine(whole)).toBe('24 / 30');
+    expect(armorLine(whole)).toBe('+5');
+    expect(healthLine({ ...whole, healthHundredths: 850 })).toBe('8.5 / 30');
+    expect(armorLine({ ...whole, currentArmor: 0 })).toBeNull();
+    expect(conditionLine(whole)).toBeNull();
+    expect(conditionLine({ ...whole, condition: 'dead' })).toBe('Dead');
+    expect(conditionLine({ ...whole, condition: 'incapacitated' })).toBe('Incapacitated');
+  });
+
+  it('reads what a Combatant does, its Stance, and its Tactical order, with who gave each', () => {
+    const state = fight();
+    expect(timeLine(12_340)).toBe('Time 123.4 TU');
+    expect(doingLine(state, combatant(state, 'agents-1'))).toBe('Waits');
+    expect(orderLine(state, combatant(state, 'agents-1'))).toBe('No Tactical order');
+    const sent = ordered(state, 'agents-1', goTo(at(11, 6)));
+    expect(orderLine(sent, combatant(sent, 'agents-1'))).toBe('Go to (12, 7) by hand');
+    const aiming = doing(ordered(state, 'agents-1', shootAt('enemies-2')), 'agents-1', 'aim');
+    expect(doingLine(aiming, combatant(aiming, 'agents-1'))).toBe('Aims at Soldier 2');
+    // A Stance that no Set Stance input gave reads by its name alone.
+    const left = combatant(state, 'agents-1');
+    expect(stanceLine(left)).toBe(STANCE_NAMES[left.stance]);
+    const set = applied(state, { kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' });
+    expect(stanceLine(combatant(set, 'agents-1'))).toBe('Hold position set');
   });
 });
 
-describe('CSIM2: Combat panel, Setup', () => {
-  it('opens with 4 Combatants on each side, each with the opening values and the first Tactical weapon', () => {
-    const rows = openingSetup(WEAPONS);
-    expect(OPENING_COMBATANTS).toBe(4);
-    expect(OPENING_NUMBERS).toEqual({ maxHealth: 30, armor: 0, speed: 60, accuracy: 60 });
-    for (const side of ['agents', 'enemies'] as const) {
-      expect(rows[side]).toHaveLength(4);
-      expect(rows[side]).toEqual(rows[side].map((row) => openingRow(row.name)));
-    }
-    expect(rows.agents.map((row) => row.name)).toEqual(['Agent 1', 'Agent 2', 'Agent 3', 'Agent 4']);
-    expect(rows.enemies[3]!.name).toBe('Enemy 4');
-    // The Seed field opens holding "1".
-    expect(OPENING_SEED).toBe('1');
-  });
-
-  it('heads each field of a number by its term, a short head with its term in full', () => {
-    expect(SETUP_FIELDS.map((field) => [field.head, field.term])).toEqual([
-      ['Max', 'Effective max health'],
-      ['Armor', 'Effective armor'],
-      ['Tactical speed', 'Tactical speed'],
-      ['Shooting accuracy', 'Shooting accuracy'],
-    ]);
-    // Each field takes the values the rules permit.
-    expect(SETUP_FIELDS.map((field) => [field.key, field.min, field.max])).toEqual([
-      ['maxHealth', 1, TACTICAL_HEALTH_MAX],
-      ['armor', 0, TACTICAL_HEALTH_MAX],
-      ['speed', 0, TACTICAL_SPEED_MAX],
-      ['accuracy', 0, SHOOTING_ACCURACY_MAX],
-    ]);
-  });
-
-  it('Add appends a row named after its side and its place, with the values of the row above it', () => {
-    expect(rowName('agents', 5)).toBe('Agent 5');
-    const above = { maxHealth: '45', armor: '6', speed: '85', accuracy: '70', weapon: 'test_carbine' };
-    const changed = rowChanged(openingSetup(WEAPONS), 'agents', 3, above);
-    const added = rowAdded(changed, 'agents', WEAPONS);
-    expect(added.agents).toHaveLength(5);
-    expect(added.agents[4]).toEqual({ name: 'Agent 5', ...above });
-    // The other side is left as it was.
-    expect(added.enemies).toEqual(changed.enemies);
-    expect(rowAdded(added, 'enemies', WEAPONS).enemies[4]).toEqual(openingRow('Enemy 5'));
-  });
-
-  it('Remove removes its row, and the only row of a side stays', () => {
-    const rows = openingSetup(WEAPONS);
-    const fewer = rowRemoved(rows, 'enemies', 1);
-    expect(fewer.enemies.map((row) => row.name)).toEqual(['Enemy 1', 'Enemy 3', 'Enemy 4']);
-    let one = rows;
-    for (let count = 0; count < 6; count += 1) {
-      one = rowRemoved(one, 'agents', 0);
-    }
-    expect(one.agents).toEqual([openingRow('Agent 4')]);
-  });
-
-  it('a field changes its row alone', () => {
-    const rows = rowChanged(openingSetup(WEAPONS), 'agents', 1, { name: 'Sable' });
-    expect(rows.agents[1]).toEqual(openingRow('Sable'));
-    expect(rows.agents[0]!.name).toBe('Agent 1');
-  });
-
-  it('Place starts a Tactical combat of the rows on the Combat map shown, with the seed', async () => {
-    const { tools, map, weapons, placing } = await tacticalCombat();
-    const second = weapons[1]!;
-    const rows = rowChanged(openingSetup(weapons), 'agents', 0, {
-      name: '  Sable ',
-      speed: ' 75 ',
-      maxHealth: '42',
-      armor: '5',
-      accuracy: '80',
-      weapon: second.id,
+describe('CSIM2: Setup', () => {
+  it('opens with the first DetachedCombatTeam and the first MissionSiteArchetype whose Enemies have room', async () => {
+    const { engine } = await startEngine();
+    const content = ok(engine.session.combatSimulator.getContent());
+    const base = content.missionSiteArchetypes[0]!;
+    const sized = (id: string, enemies: number) => ({
+      ...base,
+      id,
+      enemies: Array.from({ length: enemies }, () => base.enemies[0]!),
     });
-    const setup = setupOf(map, rows, 'Red Dawn 7');
-    expect(setup.map).toBe(map);
-    expect(setup.seed).toBe('Red Dawn 7');
-    expect(setup.agents[0]).toEqual({
-      name: 'Sable',
-      speed: 75,
-      maxHealth: 42,
-      armor: 5,
-      accuracy: 80,
-      weapon: second.id,
-    });
-    expect(setup.enemies).toHaveLength(4);
-    expect(placing.stage).toBe('placement');
-    expect(placing.seed).toBe(OPENING_SEED);
-    expect(placing.combatants.map((combatant) => combatant.name)).toEqual([
-      ...openingSetup(weapons).agents.map((row) => row.name),
-      ...openingSetup(weapons).enemies.map((row) => row.name),
-    ]);
-    // Each Combatant of the setup the panel opens with has the first Tactical weapon.
-    expect(placing.combatants.every((combatant) => combatant.weapon.id === weapons[0]!.id)).toBe(true);
-    expect(ok(tools.startTacticalCombat(setup)).combatants[0]).toMatchObject({
-      name: 'Sable',
-      speed: 75,
-      maxHealth: 42,
-      health: 42,
-      armor: 5,
-      currentArmor: 5,
-      accuracy: 80,
-      weapon: second,
-    });
-  });
-
-  it('a row the rules do not allow is rejected by the operation, with a message', async () => {
-    const { tools, map, weapons } = await tacticalCombat();
-    const rejected = (change: Partial<ReturnType<typeof openingRow>>, seed = OPENING_SEED) => {
-      const result = tools.startTacticalCombat(
-        setupOf(map, rowChanged(openingSetup(weapons), 'enemies', 2, change), seed),
-      );
-      return result.ok ? null : result.error.message;
+    const map = field();
+    const room = startingAreaTiles(map, 'enemies').length;
+    const fixture = {
+      ...content,
+      missionSiteArchetypes: [sized('crowded', room + 1), sized('full', room), sized('small', 1)],
     };
-    // What is no whole number, a number past the greatest Tactical speed, and no name.
-    for (const speed of ['', 'fast', '1.5', '-1', String(TACTICAL_SPEED_MAX + 1)]) {
-      expect(rejected({ speed })).toContain(`Combatant 3 of the ${SIDE_NAMES.enemies}`);
-    }
-    expect(rejected({ name: '  ' })).toContain('needs a name');
-    expect(rejected({ speed: String(TACTICAL_SPEED_MAX) })).toBeNull();
-    // Each other number of a row, and the seed.
-    expect(rejected({ maxHealth: '0' })).toContain('effective max health');
-    expect(rejected({ armor: 'thick' })).toContain('effective armor');
-    expect(rejected({ accuracy: String(SHOOTING_ACCURACY_MAX + 1) })).toContain('Shooting accuracy');
-    expect(rejected({ weapon: 'no_such_weapon' })).toContain('Tactical weapon');
-    expect(rejected({}, '')).toContain('seed');
-    expect(rejected({}, 'Red Dawn 7')).toBeNull();
+    const teams = openingTeams(fixture, map);
+    expect(teams.team).toBe(content.teams[0]!.id);
+    expect(teams.site).toBe('full');
+    expect(teams.enemies).toHaveLength(room);
+    // A Combat map with no Starting area has room for none, and the first of all is taken.
+    expect(openingTeams(fixture, open(4, 4)).site).toBe('crowded');
+    expect(openingTeams(fixture, null).site).toBe('crowded');
   });
 
-  it('names why no Tactical combat is fought on a Combat map that is not valid', () => {
-    expect(INVALID_MAP_LINE).toBe('This Combat map is not valid, so no Tactical combat is fought on it.');
-  });
-});
-
-describe('CSIM2: Combat panel, Tactical rounds', () => {
-  it('Phase line: the Tactical round and the side', async () => {
-    const { tools, placing, fighting } = await tacticalCombat();
-    expect(phaseLine(placing)).toBe('Placement');
-    expect(phaseLine(fighting)).toBe("Tactical round 1 · Agents' side");
-    const enemies = ok(tools.applyTacticalAction(fighting, { kind: 'endPhase' }));
-    expect(phaseLine(enemies)).toBe("Tactical round 1 · Enemies' side");
-    expect(phaseLine(ok(tools.applyTacticalAction(enemies, { kind: 'endPhase' })))).toBe(
-      "Tactical round 2 · Agents' side",
-    );
-  });
-
-  it('Combatants: every Combatant, the Agents first, with its Time Units over its Maximum Time Units', async () => {
-    const { placing } = await tacticalCombat();
-    const sides = combatantsBySide(placing);
-    expect(sides.map((entry) => entry.side)).toEqual(['agents', 'enemies']);
-    expect(sides.flatMap((entry) => entry.combatants)).toEqual(placing.combatants);
-    // The example of the specification.
-    expect(timeUnitsLine(combatantWith({ timeUnits: 4130, maxTimeUnits: 5500 }))).toBe('41.3 / 55.0 TU');
-    expect(timeUnitsLine(combatantWith({ timeUnits: 0, maxTimeUnits: 4000 }))).toBe('0.0 / 40.0 TU');
-  });
-
-  it('Combatants: current health over effective max health, the current armor while any, and the fallen', () => {
-    // The examples of the specification.
-    expect(healthLine(combatantWith({ health: 24, maxHealth: 30 }))).toBe('24 / 30');
-    expect(armorLine(combatantWith({ armor: 8, currentArmor: 5 }))).toBe('+5');
-    expect(armorLine(combatantWith({ armor: 8, currentArmor: 0 }))).toBeNull();
-    // A Combatant that is not Able to fight reads what it is in place of its Time Units.
-    expect(conditionLine(combatantWith({}))).toBeNull();
-    expect(conditionLine(combatantWith({ health: 0 }))).toBe('Dead');
-    expect(conditionLine(combatantWith({ health: 2, incapacitated: true }))).toBe('Incapacitated');
-  });
-
-  it('Selected Combatant: its Facing, and the two buttons that read the cost of their Rotation', () => {
-    expect(facingLine('northEast')).toBe('Facing north-east');
-    expect(rotateLabel('left', 100)).toBe('Rotate left (1.0 TU)');
-    expect(rotateLabel('right', 250)).toBe('Rotate right (2.5 TU)');
-    // In Placement a Combatant is turned at no cost.
-    expect(rotateLabel('left', null)).toBe('Rotate left');
-    // Seen from above with north at the top: left of north is north-west, and right of it north-east.
-    expect(facingToThe('left', 'north')).toBe('northWest');
-    expect(facingToThe('right', 'north')).toBe('northEast');
-    expect(facingToThe('right', 'northWest')).toBe('north');
-    for (const facing of FACINGS) {
-      expect(facingToThe('left', facingToThe('right', facing))).toBe(facing);
-    }
-  });
-
-  it('Readouts: the Path with its cost and what it leaves, and each Combatant in Line of sight', () => {
-    const move = { tile: at(5, 5), path: [at(5, 5)], cost: 1370, timeUnitsLeft: 4130 };
-    expect(moveLine(move)).toBe('Move: 13.7 TU, 41.3 TU left');
-    expect(sightingLine('Enemy 2', { combatant: 'enemies-2', cover: 'half', inItsCone: false }, [])).toBe(
-      'Enemy 2: Half cover, outside its Cone',
-    );
-    expect(sightingLine('Enemy 2', { combatant: 'enemies-2', cover: 'full', inItsCone: true }, [])).toBe(
-      'Enemy 2: Full cover',
-    );
-    expect(sightingLine('Enemy 1', { combatant: 'enemies-1', cover: 'none', inItsCone: true }, [])).toBe(
-      'Enemy 1: no cover',
-    );
-    // The example of the specification: the Hit chance of each shot at it from the Tile.
-    const shots = [
-      shotOption({ hitChance: 266 }),
-      shotOption({ shotType: 'aimed', hitChance: 410 }),
-      shotOption({ target: 'enemies-1', hitChance: 999 }),
-    ];
-    expect(sightingLine('Enemy 2', { combatant: 'enemies-2', cover: 'half', inItsCone: false }, shots)).toBe(
-      'Enemy 2: Half cover, outside its Cone · Standard 26.6% · Aimed 41.0%',
-    );
-    expect(thousandthsText(1)).toBe('0.1%');
-    expect(thousandthsText(999)).toBe('99.9%');
-    expect(thousandthsText(500)).toBe('50.0%');
-  });
-
-  it('Readouts: the outlook names each Combatant by the name the setup gave it', async () => {
-    const { placing } = await tacticalCombat();
-    const outlook: TacticalOutlook = {
-      cover: { north: 'none', east: 'none', south: 'none', west: 'none' },
-      sighted: [
-        { combatant: 'enemies-3', cover: 'half', inItsCone: true },
-        { combatant: 'enemies-1', cover: 'none', inItsCone: false },
-      ],
+  it('names an Agent after its place in its side and an Enemy after its place among those of its EnemyArchetype', async () => {
+    const { engine } = await startEngine();
+    const content = ok(engine.session.combatSimulator.getContent());
+    const [first, second] = content.enemyArchetypes;
+    const row = enemyRowsOfSite(content, content.missionSiteArchetypes[0]!.id)[0]!;
+    const teams = {
+      ...openingTeams(content, null),
+      enemies: [first!, second!, first!].map((archetype) => ({ ...row, archetype: archetype.id })),
     };
-    expect(outlookLines(placing, outlook, [shotOption({ target: 'enemies-1', hitChance: 540 })])).toEqual([
-      'Enemy 3: Half cover',
-      'Enemy 1: no cover, outside its Cone · Standard 54.0%',
-    ]);
+    const names = combatantNames(content, teams);
+    expect(names.agents).toEqual(teams.agents.map((_, index) => `Agent ${index + 1}`));
+    expect(names.enemies).toEqual([`${first!.name} 1`, `${second!.name} 1`, `${first!.name} 2`]);
+  });
+
+  it('starts a Tactical combat of the rows on every Combat map of the Game build, each Enemy with the Weapon of its EnemyArchetype', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const content = ok(tools.getContent());
+    for (const map of ok(tools.getCombatMaps())) {
+      const teams = openingTeams(content, map);
+      const setup = tacticalSetupOf(content, map, teams, OPENING_SEED);
+      expect(setup.seed).toBe(OPENING_SEED);
+      expect(setup.agents.map((agent) => agent.weapon)).toEqual(teams.agents.map((row) => row.weapon));
+      setup.agents.forEach((agent, index) => {
+        expect(agent).toMatchObject(numbersOf(teams.agents[index]!.values));
+      });
+      setup.enemies.forEach((enemy, index) => {
+        const archetype = content.enemyArchetypes.find((item) => item.id === teams.enemies[index]!.archetype);
+        expect(enemy.weapon).toBe(archetype!.weapon);
+      });
+      const placing = ok(tools.startTacticalCombat(setup));
+      expect(placing.stage).toBe('placement');
+      expect(placing.combatants).toHaveLength(teams.agents.length + teams.enemies.length);
+    }
+  });
+
+  it('offers only the Weapons that a WeaponHandling names, and the EnemyArchetypes that carry one of them', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const content = ok(tools.getContent());
+    const handlings = ok(tools.getWeaponHandlings());
+    // With the WeaponHandling of one Weapon taken away, that Weapon and the EnemyArchetypes with it are not offered.
+    const taken = handlings[0]!.weapon;
+    const others = handlings.filter((handling) => handling.weapon !== taken);
+    const offered = offeredWeapons(content, others).map((weapon) => weapon.id);
+    expect(offered).not.toContain(taken);
+    expect(offered).toEqual(
+      content.weapons
+        .map((weapon) => weapon.id)
+        .filter((weapon) => others.some((item) => item.weapon === weapon)),
+    );
+    for (const archetype of offeredEnemyArchetypes(content, others)) {
+      expect(offered).toContain(archetype.weapon);
+    }
+    expect(offeredEnemyArchetypes(content, handlings).length).toBeGreaterThanOrEqual(
+      offeredEnemyArchetypes(content, others).length,
+    );
   });
 });
 
-describe('CSIM2: Combat panel, Shot rows', () => {
-  it('lists each target in the order of the other side, with its Target line and its shots', async () => {
-    const { fighting } = await tacticalCombat();
-    const shots = [
-      shotOption({}),
-      shotOption({ shotType: 'aimed', hitChance: 410, cost: 3300 }),
-      shotOption({ target: 'enemies-4', distance: 1, cover: 'none', unseenAttacker: false }),
-    ];
-    const rows = shotRows(fighting, shots);
-    // The example of the specification, and a target one Tile away that sees the selected Combatant.
-    expect(rows.map((row) => [row.target, row.line])).toEqual([
-      ['enemies-2', 'Enemy 2 · 14 Tiles · Half cover · unseen'],
-      ['enemies-4', 'Enemy 4 · 1 Tile · no cover'],
-    ]);
-    expect(rows[0]!.shots).toEqual(shots.slice(0, 2));
-    expect(rows[1]!.shots).toEqual(shots.slice(2));
-    expect(shotRows(fighting, [])).toEqual([]);
-  });
-
-  it('a Shot button reads the Shot type, the Hit chance, and the cost', () => {
-    // The example of the specification.
-    expect(shotLabel(shotOption({}))).toBe('Standard 26.6% · 13.8 TU');
-    expect(shotLabel(shotOption({ shotType: 'aimed', hitChance: 410, cost: 3300 }))).toBe(
-      'Aimed 41.0% · 33.0 TU',
-    );
-  });
-
-  it('the only target is picked, and among several the one picked by hand', async () => {
-    const { fighting } = await tacticalCombat();
-    const one = shotRows(fighting, [shotOption({})]);
-    const two = shotRows(fighting, [shotOption({}), shotOption({ target: 'enemies-4' })]);
-    expect(pickedTarget(one, null)).toBe('enemies-2');
-    expect(pickedTarget(two, null)).toBeNull();
-    expect(pickedTarget(two, 'enemies-4')).toBe('enemies-4');
-    // A target the shots no longer name is not picked.
-    expect(pickedTarget(two, 'enemies-1')).toBeNull();
-    expect(pickedTarget(one, 'enemies-1')).toBe('enemies-2');
-    expect(pickedTarget([], 'enemies-2')).toBeNull();
-  });
-});
-
-describe('CSIM2: Combat panel, Log lines', () => {
-  const SHOOT: TacticalAction = {
-    kind: 'shoot',
-    combatant: 'agents-1',
-    target: 'enemies-2',
-    shotType: 'standard',
-  };
-
-  it('reads each Tactical action as its line', async () => {
-    const { fighting } = await tacticalCombat();
-    const line = (entry: TacticalLogEntry) => logLine(fighting, entry);
-    // Begin and End phase read the Tactical phase that starts, as the Phase line reads it.
-    expect(line(entryOf({ kind: 'begin' }, { round: 0, phase: null }))).toBe(
-      "Tactical round 1 · Agents' side",
-    );
-    expect(line(entryOf({ kind: 'endPhase' }, { round: 1, phase: 'agents' }))).toBe(
-      "Tactical round 1 · Enemies' side",
-    );
-    expect(line(entryOf({ kind: 'endPhase' }, { round: 1, phase: 'enemies' }))).toBe(
-      "Tactical round 2 · Agents' side",
-    );
-    // The examples of the specification.
-    const path = [at(1, 0), at(2, 0), at(3, 0), at(4, 1), at(5, 2)];
-    expect(line(entryOf({ kind: 'move', combatant: 'agents-1', path }, { cost: 2340 }))).toBe(
-      'Agent 1 moves 5 Tiles (23.4 TU)',
-    );
-    expect(line(entryOf({ kind: 'move', combatant: 'agents-1', path: [at(1, 0)] }, { cost: 400 }))).toBe(
-      'Agent 1 moves 1 Tile (4.0 TU)',
-    );
-    expect(line(entryOf({ kind: 'rotate', combatant: 'agents-1', facing: 'north' }, { cost: 200 }))).toBe(
-      'Agent 1 faces north (2.0 TU)',
-    );
-    expect(line(entryOf({ kind: 'retreat' }))).toBe('The Agents retreat.');
-    expect(line(entryOf({ kind: 'place', combatant: 'agents-1', tile: at(0, 0), facing: 'east' }))).toBe(
-      'Agent 1 is placed',
-    );
-  });
-
-  it('reads a shot with its Hit chance, its margin, and what it took', async () => {
-    const { fighting } = await tacticalCombat();
-    const line = (shot: Partial<TacticalShotRecord>, action = SHOOT) =>
-      logLine(fighting, entryOf(action, { cost: 1380, shot: shotRecord(shot) }));
-    // The examples of the specification: a Hit chance of 26.6% and a Hit roll of 17.6% is a hit by 9.0%.
-    expect(line({})).toBe(
-      'Agent 1 → Enemy 2: Standard shot (13.8 TU), 26.6%, Hit (by 9.0%): armor −4, health −9',
-    );
-    // A Hit roll of 31.8% misses by 5.2%.
-    expect(line({ hit: false, hitRoll: 318, damage: null, armorRemoved: 0, healthRemoved: 0 })).toBe(
-      'Agent 1 → Enemy 2: Standard shot (13.8 TU), 26.6%, Miss (by 5.2%)',
-    );
-    expect(line({ left: 'dead' })).toMatch(/health −9, Enemy 2 is dead$/);
-    expect(line({ left: 'incapacitated' })).toMatch(/health −9, Enemy 2 is Incapacitated$/);
-    // A hit on a target without armor takes health alone.
-    expect(line({ armorRemoved: 0, healthRemoved: 13 })).toMatch(/Hit \(by 9\.0%\): health −13$/);
-    expect(line({}, { ...SHOOT, shotType: 'aimed' })).toContain('Aimed shot (13.8 TU)');
-  });
-
-  it('lists the Tactical log from the Begin action on in the Tactical rounds, and all of it at the end', async () => {
-    const { fighting } = await tacticalCombat();
-    const log = [
-      entryOf(
-        { kind: 'place', combatant: 'agents-2', tile: at(0, 0), facing: 'east' },
-        { round: 0, phase: null },
-      ),
-      entryOf({ kind: 'begin' }, { round: 0, phase: null }),
-      entryOf({ kind: 'rotate', combatant: 'agents-1', facing: 'south' }, { cost: 100 }),
-      entryOf({ kind: 'endPhase' }),
-    ];
-    const state = stateWith(fighting, { log });
-    // The latest last, each with the number of its Tactical action in the Tactical log.
-    expect(logLines(state, 'begin')).toEqual([
-      { number: 2, text: "Tactical round 1 · Agents' side" },
-      { number: 3, text: 'Agent 1 faces south (1.0 TU)' },
-      { number: 4, text: "Tactical round 1 · Enemies' side" },
-    ]);
-    expect(logLines(state, 'start').map((item) => item.number)).toEqual([1, 2, 3, 4]);
-    expect(logLines(state, 'start')[0]!.text).toBe('Agent 2 is placed');
-    expect(logLines(stateWith(fighting, { log: log.slice(0, 1) }), 'begin')).toEqual([]);
-  });
-});
-
-describe('CSIM2: Combat panel, End and replay', () => {
-  it('Outcome line: the Combat outcome and its Tactical round, and the shots and hits of each side', async () => {
-    const { fighting } = await tacticalCombat();
-    const shoot = (phase: 'agents' | 'enemies', hit: boolean): TacticalLogEntry =>
-      entryOf(
-        { kind: 'shoot', combatant: `${phase}-1`, target: 'enemies-2', shotType: 'standard' },
-        { phase, shot: shotRecord({ hit }) },
-      );
-    const state = stateWith(fighting, {
-      stage: 'ended',
-      outcome: 'Won',
-      round: 6,
-      log: [
-        entryOf({ kind: 'begin' }, { round: 0, phase: null }),
-        shoot('agents', true),
-        shoot('agents', false),
-        shoot('agents', true),
-        shoot('enemies', false),
-        entryOf({ kind: 'endPhase' }),
-      ],
+describe('CSIM2: Combatants on the Map view', () => {
+  it('Step: the figure glides from the Tile it leaves to the Tile it goes to', () => {
+    const stepping = doing(ordered(fight(), 'agents-1', goTo(at(5, 2))), 'agents-1', 'step');
+    const step = actionOf(stepping, 'agents-1');
+    if (step.kind !== 'step') {
+      throw new Error('No Step.');
+    }
+    const walker = combatant(stepping, 'agents-1');
+    const from = walker.tile;
+    const length = step.ends - step.started;
+    expect(placeOf(walker, step.started)).toEqual(from);
+    expect(placeOf(walker, step.started + length / 2)).toEqual({
+      x: (from.x + step.to.x) / 2,
+      y: (from.y + step.to.y) / 2,
     });
-    expect(outcomeLine(state)).toBe('Won in Tactical round 6');
-    expect(sideShotsLine(state, 'agents')).toBe("Agents' side: 3 shots, 2 hits");
-    expect(sideShotsLine(state, 'enemies')).toBe("Enemies' side: 1 shot, 0 hits");
-    expect(outcomeLine(stateWith(state, { outcome: 'Retreated', round: 1 }))).toBe(
-      'Retreated in Tactical round 1',
-    );
-    const one = stateWith(state, { log: [shoot('agents', true)] });
-    expect(sideShotsLine(one, 'agents')).toBe("Agents' side: 1 shot, 1 hit");
+    expect(placeOf(walker, step.ends)).toEqual(step.to);
+    const pose = poseOf(stepping, step.started + length / 2, 'agents-1');
+    expect({ x: pose.x, y: pose.y }).toEqual(placeOf(walker, step.started + length / 2));
+    // The figure is on the Tile it leaves for the first half of the way, and on the Tile it goes to from then on.
+    expect(figureTile(walker, step.started + length / 4)).toEqual(from);
+    expect(figureTile(walker, step.started + (3 * length) / 4)).toEqual(step.to);
+    const quarter = after(stepping, length / 4);
+    expect(combatantOn(quarter, from)?.id).toBe('agents-1');
+    const threeQuarters = after(stepping, (3 * length) / 4);
+    expect(combatantOn(threeQuarters, step.to)?.id).toBe('agents-1');
+    expect(combatantOn(threeQuarters, from)).toBeNull();
   });
 
-  it('Replay: the position line, and where each of the four buttons moves it', () => {
-    // The example of the specification, and the start.
-    expect(replayPositionLine(41, 57)).toBe('Tactical action 41 of 57');
-    expect(replayPositionLine(0, 57)).toBe('Start');
-    expect(REPLAY_STEPS.map((item) => item.label)).toEqual(['First', 'Back', 'Forward', 'Last']);
-    expect(REPLAY_STEPS.map((item) => replayMoved(41, 57, item.step))).toEqual([0, 40, 42, 57]);
-    // It moves neither before the start nor past the last Tactical action.
-    expect(replayMoved(0, 57, 'back')).toBe(0);
-    expect(replayMoved(57, 57, 'forward')).toBe(57);
+  it('Step: a Step that opens a Door stands until the Door is open, and glides from then on', () => {
+    // A line of Walls east of column 3 with one Door in it, in the row of the Combatant.
+    const map = withPiece(walled(3), at(3, 1), 'east', 'door');
+    const state = begunByHand(
+      scene(map, [{ tile: at(3, 1), values: { facing: 'east' } }], [{ tile: at(10, 6) }]),
+    );
+    const stepping = doing(ordered(state, 'agents-1', goTo(at(5, 1))), 'agents-1', 'step');
+    const step = actionOf(stepping, 'agents-1');
+    if (step.kind !== 'step' || step.doorOpensAt === null) {
+      throw new Error('No Step that opens a Door.');
+    }
+    const walker = combatant(stepping, 'agents-1');
+    expect(step.doorOpensAt).toBeGreaterThan(step.started);
+    expect(placeOf(walker, (step.started + step.doorOpensAt) / 2)).toEqual(walker.tile);
+    expect(placeOf(walker, step.doorOpensAt)).toEqual(walker.tile);
+    expect(placeOf(walker, (step.doorOpensAt + step.ends) / 2)).toEqual({
+      x: (walker.tile.x + step.to.x) / 2,
+      y: (walker.tile.y + step.to.y) / 2,
+    });
+  });
+
+  it('Rotation: the figure turns from its Facing to the next over the Rotation', () => {
+    const turning = doing(
+      ordered(fight(), 'agents-1', { kind: 'face', facing: 'south' }),
+      'agents-1',
+      'rotation',
+    );
+    const rotation = actionOf(turning, 'agents-1');
+    if (rotation.kind !== 'rotation') {
+      throw new Error('No Rotation.');
+    }
+    const from = facingTurn(combatant(turning, 'agents-1').facing);
+    const to = facingTurn(rotation.to);
+    // A Rotation is 45° of the way, so the middle of it is the mean of its two ends.
+    expect(Math.abs(to - from)).toBeCloseTo(Math.PI / 4, 9);
+    expect(poseOf(turning, rotation.started, 'agents-1').facing).toBeCloseTo(from, 9);
+    expect(poseOf(turning, (rotation.started + rotation.ends) / 2, 'agents-1').facing).toBeCloseTo(
+      (from + to) / 2,
+      9,
+    );
+    expect(poseOf(turning, rotation.ends, 'agents-1').facing).toBeCloseTo(to, 9);
+  });
+
+  it('Weapon: the weapon swings up over a Raise and down over a Lower, and is up or down between them', () => {
+    const state = fight();
+    expect(poseOf(state, state.time, 'agents-1').raised).toBe(0);
+    const raising = doing(ordered(state, 'agents-1', shootAt('enemies-2')), 'agents-1', 'raise');
+    const raise = actionOf(raising, 'agents-1');
+    expect(poseOf(raising, raise.started, 'agents-1').raised).toBe(0);
+    expect(poseOf(raising, (raise.started + raise.ends) / 2, 'agents-1').raised).toBeCloseTo(0.5, 9);
+    const raised = doing(raising, 'agents-1', 'aim');
+    expect(poseOf(raised, raised.time, 'agents-1').raised).toBe(1);
+    // A Lower, as a Fixture value: the weapon is as far down a share of the way as a Raise is up that far.
+    const lowering = withValues(raised, 'agents-1', {
+      raised: true,
+      action: { kind: 'lower', started: raised.time, ends: raised.time + 300 },
+    });
+    expect(poseOf(lowering, raised.time, 'agents-1').raised).toBe(1);
+    expect(poseOf(lowering, raised.time + 100, 'agents-1').raised).toBeCloseTo(2 / 3, 9);
+    expect(poseOf(lowering, raised.time + 300, 'agents-1').raised).toBe(0);
+  });
+
+  it('Aim: the figure turns from its Facing to its target as the aim line grows to the chest of the target', () => {
+    const aiming = doing(ordered(fight(), 'agents-1', shootAt('enemies-2')), 'agents-1', 'aim');
+    const aim = actionOf(aiming, 'agents-1');
+    const shooter = combatant(aiming, 'agents-1');
+    const target = combatant(aiming, 'enemies-2');
+    const facing = facingTurn(shooter.facing);
+    // The direction from the Tile of the shooter to that of the target, which is not straight along its Facing.
+    const toward = Math.atan2(target.tile.x - shooter.tile.x, target.tile.y - shooter.tile.y);
+    expect(toward).not.toBeCloseTo(facing, 3);
+    const middle = (aim.started + aim.ends) / 2;
+    expect(poseOf(aiming, aim.started, 'agents-1').facing).toBeCloseTo(facing, 9);
+    expect(poseOf(aiming, middle, 'agents-1').facing).toBeCloseTo((facing + toward) / 2, 9);
+    expect(poseOf(aiming, aim.ends, 'agents-1').facing).toBeCloseTo(toward, 9);
+    expect(poseOf(aiming, aim.started, 'agents-1').aim?.strength).toBe(0);
+    expect(poseOf(aiming, middle, 'agents-1').aim?.strength).toBeCloseTo(0.5, 9);
+    expect(poseOf(aiming, middle, 'agents-1').aim?.target).toEqual(
+      chestPoint(poseOf(aiming, middle, 'enemies-2')),
+    );
+    // A Combatant that aims at nothing has no aim line.
+    expect(poseOf(aiming, middle, 'agents-2').aim).toBeNull();
+  });
+
+  it('Fire and Recover: the figure points at its target, its weapon kicks back, and it turns back to its Facing', () => {
+    const firing = doing(ordered(fight(), 'agents-1', shootAt('enemies-2')), 'agents-1', 'fire');
+    const shooter = combatant(firing, 'agents-1');
+    const target = combatant(firing, 'enemies-2');
+    const toward = Math.atan2(target.tile.x - shooter.tile.x, target.tile.y - shooter.tile.y);
+    expect(poseOf(firing, firing.time, 'agents-1').facing).toBeCloseTo(toward, 9);
+    expect(poseOf(firing, firing.time, 'agents-1').kick).toBe(0);
+    const recovering = doing(firing, 'agents-1', 'recover');
+    const recover = actionOf(recovering, 'agents-1');
+    const facing = facingTurn(combatant(recovering, 'agents-1').facing);
+    const middle = (recover.started + recover.ends) / 2;
+    expect(poseOf(recovering, recover.started, 'agents-1').kick).toBe(1);
+    expect(poseOf(recovering, middle, 'agents-1').kick).toBeCloseTo(0.5, 9);
+    expect(poseOf(recovering, recover.ends, 'agents-1').kick).toBe(0);
+    expect(poseOf(recovering, recover.started, 'agents-1').facing).toBeCloseTo(toward, 9);
+    expect(poseOf(recovering, middle, 'agents-1').facing).toBeCloseTo((toward + facing) / 2, 9);
+    expect(poseOf(recovering, recover.ends, 'agents-1').facing).toBeCloseTo(facing, 9);
+  });
+
+  it('Fallen: a Combatant topples from the Fire that felled it on, and one that never fought lies', () => {
+    const felled = 1000;
+    const state = logged(
+      withValues(withValues(fight(), 'enemies-2', { condition: 'dead' }), 'enemies-1', {
+        condition: 'incapacitated',
+      }),
+      [fire(felled, { left: 'dead', fell: true })],
+      felled,
+    );
+    expect(poseOf(state, felled, 'enemies-2').fallen).toBe(0);
+    const halfway = poseOf(state, felled + (TOPPLE_TIME * 100) / 2, 'enemies-2').fallen;
+    expect(halfway).toBeGreaterThan(0);
+    expect(halfway).toBeLessThan(1);
+    expect(poseOf(state, felled + TOPPLE_TIME * 100, 'enemies-2').fallen).toBe(1);
+    // No Fire felled Soldier 1, which was Incapacitated from the start.
+    expect(poseOf(state, felled, 'enemies-1').fallen).toBe(1);
+    expect(poseOf(state, felled, 'agents-1').fallen).toBe(0);
+  });
+
+  it('marks the figure of the selected Combatant alone', () => {
+    const state = fight();
+    const poses = figurePoses(state, state.time, 'agents-2', noShot);
+    expect(poses.filter((pose) => pose.selected).map((pose) => pose.id)).toEqual(['agents-2']);
+  });
+
+  it('Fire: a shot is seen from its Fire until its effects are over, wherever its Combatants went since', () => {
+    const made = 5520;
+    const over = made + SHOT_EFFECT_TIME * 100;
+    const state = logged(
+      fight(),
+      [
+        { time: 0, kind: 'input', input: { kind: 'begin' } },
+        fire(made),
+        { time: made, kind: 'stance', combatant: 'enemies-2', stance: 'fallBack' },
+      ],
+      over,
+    );
+    expect(shotEffectsAt(state, made - TICK, noShot)).toEqual([]);
+    const seen = shotEffectsAt(state, made, noShot);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ firedAt: made / 100, index: 1, targetId: 'enemies-2', hit: true });
+    // The shot is aimed at the chest of the target on the Tile the target stood on.
+    expect(seen[0]!.target.x).toBeCloseTo(8.5, 9);
+    expect(seen[0]!.target.z).toBeCloseTo(3.5, 9);
+    expect(shotEffectsAt(state, over - TICK, noShot)).toEqual(seen);
+    expect(shotEffectsAt(state, over, noShot)).toEqual([]);
+    // Both Combatants have gone elsewhere since, as they have when the replay shows the shot from a later state.
+    const moved = withValues(withValues(state, 'agents-1', { tile: at(0, 0) }), 'enemies-2', {
+      tile: at(11, 7),
+      facing: 'north',
+    });
+    expect(shotEffectsAt(moved, made, noShot)).toEqual(seen);
+  });
+
+  it('Sounds: what is heard from a time on is each Fire of which a Sound may still start', () => {
+    const state = logged(fight(), [fire(1000), fire(4000, { hit: false }), fire(4200)], 4200);
+    const all = heardShotsFrom(state, 0, noShot);
+    expect(all.map((shot) => shot.index)).toEqual([0, 1, 2]);
+    expect(all.map((shot) => shot.firedAt)).toEqual([10, 40, 42]);
+    expect(all.map((shot) => shot.hit)).toEqual([true, false, true]);
+    // A Fire whose effects were over before the time is heard no more.
+    const over = 1000 + SHOT_EFFECT_TIME * 100;
+    expect(heardShotsFrom(state, over, noShot).map((shot) => shot.index)).toEqual([1, 2]);
+    expect(heardShotsFrom(state, over - TICK, noShot)).toHaveLength(3);
   });
 });
 
-describe('CSIM2: Combat panel, Combatants on the Map view', () => {
-  it('the Tile under the pointer is the one whose floor the pointer is over', () => {
-    const map = { width: 6, height: 4 };
-    expect(tileUnder(map, { x: 0, z: 0 })).toEqual(at(0, 0));
-    expect(tileUnder(map, { x: 2.99, z: 1.01 })).toEqual(at(2, 1));
-    expect(tileUnder(map, { x: 5.5, z: 3.5 })).toEqual(at(5, 3));
-    // Off the Combat map, and with no pointer on the Map view.
-    expect(tileUnder(map, { x: 6, z: 1 })).toBeNull();
-    expect(tileUnder(map, { x: 1, z: 4 })).toBeNull();
-    expect(tileUnder(map, { x: -0.01, z: 1 })).toBeNull();
-    expect(tileUnder(map, null)).toBeNull();
-  });
-
-  it('finds the Combatant on a Tile, and the Move that ends on one', async () => {
-    const { tools, fighting } = await tacticalCombat();
-    const first = fighting.combatants[0]!;
-    expect(combatantOn(fighting, first.tile)).toEqual(first);
-    expect(combatantOn(fighting, null)).toBeNull();
+describe('CSIM2: Orders by pointer', () => {
+  it('Select and Go to: a click on a figure selects it, and on any other Tile sends the selected Combatant there', () => {
+    const state = fight();
+    expect(primaryClick(state, null, at(2, 2))).toEqual({ kind: 'select', combatant: 'agents-1' });
+    expect(primaryClick(state, 'agents-1', at(8, 3))).toEqual({ kind: 'select', combatant: 'enemies-2' });
+    expect(primaryClick(state, 'agents-1', at(5, 5))).toEqual({
+      kind: 'input',
+      input: { kind: 'order', combatant: 'agents-1', order: { kind: 'goTo', tile: at(5, 5) } },
+    });
+    // With no Combatant selected, or off the Combat map, a click does nothing.
+    expect(primaryClick(state, null, at(5, 5))).toBeNull();
+    expect(primaryClick(state, 'agents-1', null)).toBeNull();
     // A Combatant that is not Able to fight holds its Tile no longer.
-    const fallen = stateWith(fighting, {
-      combatants: fighting.combatants.map((item) => (item.id === first.id ? { ...item, health: 0 } : item)),
+    const fallen = withValues(state, 'enemies-2', { condition: 'dead' });
+    expect(primaryClick(fallen, 'agents-1', at(8, 3))).toMatchObject({ kind: 'input' });
+  });
+
+  it('Shoot and Face: a click of the secondary mouse button shoots at an opponent, and faces any other Tile', () => {
+    const state = fight();
+    const actor = combatant(state, 'agents-1');
+    expect(secondaryClick(state, actor, at(8, 3), false)).toEqual({
+      kind: 'order',
+      combatant: 'agents-1',
+      order: { kind: 'shoot', target: 'enemies-2', shotType: 'standard' },
     });
-    expect(combatantOn(fallen, first.tile)).toBeNull();
-    const options = ok(tools.getTacticalOptions(fighting, first.id));
-    const move = options.moves[0]!;
-    expect(moveTo(options, move.tile)).toEqual(move);
-    expect(combatantOn(fighting, move.tile)).toBeNull();
-    // No Move ends where it stands, and none without options.
-    expect(moveTo(options, first.tile)).toBeNull();
-    expect(moveTo(null, move.tile)).toBeNull();
+    expect(secondaryClick(state, actor, at(8, 3), true)).toMatchObject({
+      order: { kind: 'shoot', target: 'enemies-2', shotType: 'aimed' },
+    });
+    // Agent 2 is of its side, so its Tile is faced: it stands 2 Tiles west and 3 south, which is nearest south-west.
+    expect(secondaryClick(state, actor, at(0, 5), false)).toEqual({
+      kind: 'order',
+      combatant: 'agents-1',
+      order: { kind: 'face', facing: 'southWest' },
+    });
+    expect(secondaryClick(state, actor, at(2, 0), false)).toMatchObject({
+      order: { kind: 'face', facing: 'north' },
+    });
+    // An opponent that is not Able to fight is no target: its Tile is faced.
+    const fallen = withValues(state, 'enemies-2', { condition: 'incapacitated' });
+    expect(secondaryClick(fallen, actor, at(8, 2), false)).toMatchObject({
+      order: { kind: 'face', facing: 'east' },
+    });
+    expect(secondaryClick(fallen, actor, at(8, 3), false)).toMatchObject({ order: { kind: 'face' } });
+    // Its own Tile, no Tile, and no selected Combatant give nothing.
+    expect(secondaryClick(state, actor, at(2, 2), false)).toBeNull();
+    expect(secondaryClick(state, actor, null, false)).toBeNull();
+    expect(secondaryClick(state, null, at(8, 3), false)).toBeNull();
   });
 
-  it('the figure of a Combatant stands on its Tile, turned to its Facing, with its weapon raised', () => {
-    for (const facing of FACINGS) {
-      const combatant = combatantWith({ tile: at(3, 4), facing, side: 'enemies' });
-      const pose = figurePose(combatant);
-      expect(pose).toMatchObject({ id: combatant.id, side: 'enemies', x: 3, y: 4, selected: false });
-      expect(pose.facing).toBeCloseTo(facingTurn(facing));
-      // Nothing in the Tactical rounds lowers a weapon, kicks it back, or aims it over time.
-      expect(pose).toMatchObject({ raised: 1, kick: 0, fallen: 0, aim: null });
-      // Its body stands on the middle of its Tile.
-      const body = figureSolids(pose).find((solid) => solid.part === 'body')!;
-      expect(body.x).toBeCloseTo(3.5);
-      expect(body.z).toBeCloseTo(4.5);
-    }
-    expect(figurePose(combatantWith({}), true).selected).toBe(true);
+  it('acts by the stage of the Tactical combat: Placement turns a Combatant, and the end gives no Tactical order', () => {
+    const placing = scene(field(), [{ tile: at(1, 1) }], [{ tile: at(10, 1) }]);
+    const actor = combatant(placing, 'agents-1');
+    expect(primaryClick(placing, 'agents-1', at(5, 5))).toBeNull();
+    expect(secondaryClick(placing, actor, at(1, 3), false)).toEqual({
+      kind: 'place',
+      combatant: 'agents-1',
+      tile: at(1, 1),
+      facing: 'south',
+    });
+    const ended: TacticalCombatState = { ...fight(), stage: 'ended', outcome: 'Won' };
+    expect(primaryClick(ended, 'agents-1', at(5, 5))).toBeNull();
+    expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), false)).toBeNull();
   });
 
-  it('Fallen: the figure of a Combatant that is not Able to fight lies on the floor', () => {
-    for (const values of [{ health: 0 }, { health: 2, incapacitated: true }]) {
-      expect(figurePose(combatantWith(values)).fallen).toBe(1);
-    }
-    expect(figurePose(combatantWith({})).fallen).toBe(0);
-  });
-
-  it('Aiming: a line runs from the shooter to its target, in the look of a hit or of a miss', async () => {
-    const { fighting } = await tacticalCombat();
-    const shooter = fighting.combatants[0]!;
-    const target = fighting.combatants[5]!;
-    const made = (hit: boolean): TacticalCombatState =>
-      stateWith(fighting, {
-        log: [
-          ...fighting.log,
-          entryOf(
-            { kind: 'shoot', combatant: shooter.id, target: target.id, shotType: 'standard' },
-            { shot: shotRecord({ hit }) },
-          ),
-        ],
-      });
-    const input = { selected: null, options: null, hover: null, outlookTile: null, outlook: null };
-    const hit = combatView({ state: made(true), ...input });
-    expect(hit.lines).toEqual([
-      {
-        from: { x: shooter.tile.x + 0.5, z: shooter.tile.y + 0.5 },
-        to: { x: target.tile.x + 0.5, z: target.tile.y + 0.5 },
-        look: 'hit',
-      },
-    ]);
-    expect(lastShot(made(true))!.shooter).toBe(shooter.id);
-    expect(combatView({ state: made(false), ...input }).lines.map((line) => line.look)).toEqual(['miss']);
-    // The last Tactical action of a Tactical combat that has just begun is no shot.
-    expect(combatView({ state: fighting, ...input }).lines).toEqual([]);
-    expect(lastShot(fighting)).toBeNull();
+  it('reads the time of a Path and the outlook of a Tile as the worked examples do', () => {
+    expect(goToLine(1370)).toBe('Go to: 13.7 TU');
+    const shots = [
+      { target: 'enemies-2', shotType: 'standard', hitChance: 266 },
+      { target: 'enemies-2', shotType: 'aimed', hitChance: 410 },
+      { target: 'enemies-1', shotType: 'standard', hitChance: 999 },
+    ] as TacticalShotOption[];
+    expect(
+      sightingLine('Soldier 2', { combatant: 'enemies-2', cover: 'half', inItsCone: false }, shots),
+    ).toBe('Soldier 2: Half cover, outside its Cone · Standard 26.6% · Aimed 41.0%');
+    // A Combatant the selected one has no shot at reads its cover alone.
+    expect(sightingLine('Soldier 3', { combatant: 'enemies-3', cover: 'none', inItsCone: true }, shots)).toBe(
+      'Soldier 3: no cover',
+    );
   });
 });
 
-describe('CSIM2: Combat panel, Tactical rounds on the Map view', () => {
-  it('Reach: each Tile a Move can end on is tinted, the stronger the more Time Units the Move leaves', () => {
-    const move = (timeUnitsLeft: number, x: number) => ({
-      tile: at(x, 0),
-      path: [at(x, 0)],
-      cost: 4000 - timeUnitsLeft,
-      timeUnitsLeft,
+describe('CSIM2: Log lines', () => {
+  const state = fight();
+  const line = (entry: TacticalLogEntry): string => logLine(state, entry);
+
+  it('reads a Fire with its Hit chance, its margin, and what it took, as the worked example does', () => {
+    expect(line(fire(5520))).toBe(
+      '55.2 · Agent 1 → Soldier 2: Standard shot, 26.6%, Hit (by 9.0%): armor −4, health −9',
+    );
+    const miss = fire(5520, {
+      hit: false,
+      hitRoll: 318,
+      damage: null,
+      armorRemoved: 0,
+      healthRemovedHundredths: 0,
     });
-    const tints = reachTints([move(3600, 1), move(2400, 2), move(1200, 3), move(0, 4)], 4000);
-    expect(tints.map((tint) => tint.tile.x)).toEqual([1, 2, 3, 4]);
-    const levels = tints.map((tint) => tint.level);
-    // The strengths never grow as the Time Units left fall, and span from the strongest to the faintest.
-    expect([...levels].sort((a, b) => b - a)).toEqual(levels);
-    expect(levels[0]).toBe(REACH_LEVELS - 1);
-    expect(levels.at(-1)).toBe(0);
-    // A Move that costs nothing would leave all of them: still one of the strengths.
-    expect(reachTints([move(4000, 1)], 4000)[0]!.level).toBe(REACH_LEVELS - 1);
-    expect(reachTints([move(0, 1)], 0)[0]!.level).toBe(0);
-    // On the Map view each is a tint in the colour of Reach: the faintest is seen, and the strongest is whole.
-    const drawn = tints.map(reachTileTint);
-    expect(drawn.map((tint) => tint.tile)).toEqual(tints.map((tint) => tint.tile));
-    expect(new Set(drawn.map((tint) => tint.colour))).toEqual(new Set(['reach']));
-    expect(drawn[0]!.strength).toBe(1);
-    expect(drawn.at(-1)!.strength).toBeGreaterThan(0);
-    expect(drawn.map((tint) => tint.strength)).toEqual(
-      [...drawn.map((tint) => tint.strength)].sort((a, b) => b - a),
+    expect(line(miss)).toBe('55.2 · Agent 1 → Soldier 2: Standard shot, 26.6%, Miss (by 5.2%)');
+    // A hit on a target without armor names no armor, and health that is not whole reads as it is.
+    expect(line(fire(5520, { shotType: 'aimed', armorRemoved: 0, healthRemovedHundredths: 850 }))).toBe(
+      '55.2 · Agent 1 → Soldier 2: Aimed shot, 26.6%, Hit (by 9.0%): health −8.5',
+    );
+    expect(line(fire(5520, { left: 'dead', fell: true }))).toMatch(/health −9, Soldier 2 is dead$/);
+    expect(line(fire(5520, { left: 'incapacitated', fell: true }))).toMatch(
+      /health −9, Soldier 2 is Incapacitated$/,
     );
   });
 
-  it('Cone: a wedge 120° wide and 8 Tiles long from the centre of the Tile', () => {
-    expect(CONE_LENGTH).toBe(8);
-    expect(CONE_HALF_ANGLE * 2).toBeCloseTo((120 * Math.PI) / 180);
-    for (const facing of FACINGS) {
-      const [centre, ...arc] = coneWedge(at(10, 10), facing);
-      expect(centre).toEqual({ x: 10.5, z: 10.5 });
-      expect(arc).toHaveLength(CONE_ARC_STEPS + 1);
-      const step = facingStep(facing);
-      const cosines = arc.map((point) => {
-        const dx = point.x - 10.5;
-        const dz = point.z - 10.5;
-        expect(Math.hypot(dx, dz)).toBeCloseTo(CONE_LENGTH);
-        // The cosine of the angle between the Facing and the direction of the point.
-        return (dx * step.x + dz * step.y) / (CONE_LENGTH * Math.hypot(step.x, step.y));
-      });
-      // Its two sides lie 60° from the Facing, whose cosine is one half, and every point between lies nearer.
-      expect(cosines[0]).toBeCloseTo(0.5);
-      expect(cosines.at(-1)).toBeCloseTo(0.5);
-      expect(Math.min(...cosines)).toBeGreaterThan(0.5 - 1e-9);
-      expect(cosines[CONE_ARC_STEPS / 2]).toBeCloseTo(1);
-    }
+  it('reads each Tactical input, each Stance the Tactical AI changed, the retreat, and the end', () => {
+    const input = (made: Extract<TacticalLogEntry, { kind: 'input' }>['input']): string =>
+      line({ time: 1200, kind: 'input', input: made });
+    expect(line({ time: 0, kind: 'input', input: { kind: 'begin' } })).toBe('0.0 · The fight begins');
+    expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6)) })).toBe(
+      '12.0 · Agent 1 is ordered: Go to (12, 7)',
+    );
+    expect(input({ kind: 'order', combatant: 'agents-1', order: shootAt('enemies-2', 'aimed') })).toBe(
+      '12.0 · Agent 1 is ordered: Shoot at Soldier 2, Aimed shot',
+    );
+    expect(input({ kind: 'order', combatant: 'agents-1', order: { kind: 'face', facing: 'north' } })).toBe(
+      '12.0 · Agent 1 is ordered: Face north',
+    );
+    expect(input({ kind: 'order', combatant: 'agents-1', order: null })).toBe(
+      '12.0 · Agent 1 is ordered: no order',
+    );
+    expect(input({ kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' })).toBe(
+      '12.0 · Agent 1 is set to Hold position',
+    );
+    expect(input({ kind: 'setStance', side: 'enemies', stance: 'fallBack' })).toBe(
+      "12.0 · The Enemies' side is set to Fall back",
+    );
+    expect(input({ kind: 'setStance', combatant: 'agents-1', stance: null })).toBe(
+      '12.0 · Agent 1 is left to the AI',
+    );
+    expect(input({ kind: 'setTacticalAi', side: 'enemies', on: false })).toBe(
+      "12.0 · The AI of the Enemies' side is turned off",
+    );
+    expect(input({ kind: 'setTacticalAi', side: 'enemies', on: true })).toBe(
+      "12.0 · The AI of the Enemies' side is turned on",
+    );
+    expect(input({ kind: 'cancelRetreat' })).toBe('12.0 · The Agents fight on');
+    expect(line({ time: 1200, kind: 'stance', combatant: 'agents-3', stance: 'fallBack' })).toBe(
+      '12.0 · Agent 3 takes the Stance Fall back',
+    );
+    expect(line({ time: 1200, kind: 'retreat' })).toBe('12.0 · The Agents retreat');
+    expect(line({ time: 41_250, kind: 'end', outcome: 'Won' })).toBe('412.5 · Won');
   });
 
-  it('draws the Combatants during Placement, with a ring under the selected one and nothing of the rounds', async () => {
-    const { placing } = await tacticalCombat();
-    const none = combatView({
-      state: placing,
-      selected: null,
-      options: null,
-      hover: null,
-      outlookTile: null,
-      outlook: null,
-    });
-    expect(none.figures.map((figure) => figure.id)).toEqual(placing.combatants.map((item) => item.id));
-    expect(none.figures.some((figure) => figure.selected)).toBe(false);
-    expect(none).toMatchObject({
-      shots: [],
-      tints: [],
-      chosenTile: null,
-      destinationTile: null,
-      lines: [],
-      path: [],
-      cover: [],
-      cone: null,
-    });
-    const second = placing.combatants[1]!;
-    const chosen = combatView({
-      state: placing,
-      selected: second.id,
-      options: null,
-      hover: placing.combatants[5]!.tile,
-      outlookTile: null,
-      outlook: null,
-    });
-    // The selected Combatant alone stands in a ring.
-    expect(chosen.figures.filter((figure) => figure.selected).map((figure) => figure.id)).toEqual([
-      second.id,
+  it('lists the Tactical log in its order, each line with the place and the time of its entry', () => {
+    const log: TacticalLogEntry[] = [
+      { time: 0, kind: 'input', input: { kind: 'begin' } },
+      fire(5520),
+      { time: 5520, kind: 'stance', combatant: 'enemies-2', stance: 'fallBack' },
+    ];
+    const lines = logLines(logged(state, log, 6000));
+    expect(lines.map((item) => [item.index, item.time])).toEqual([
+      [0, 0],
+      [1, 5520],
+      [2, 5520],
     ]);
-    // No Cone is drawn before the Tactical rounds.
-    expect(chosen.cone).toBeNull();
-  });
-
-  it('draws what the selected Combatant can do in the Tactical rounds, from the two operations', async () => {
-    const { tools, fighting } = await tacticalCombat();
-    const actor = fighting.combatants[0]!;
-    const other = fighting.combatants[5]!;
-    const options: TacticalOptions = ok(tools.getTacticalOptions(fighting, actor.id));
-    const move = options.moves.at(-1)!;
-    // A fixture outlook: cover on one side of the Tile, and one Combatant of the other side in Line of sight.
-    const outlook: TacticalOutlook = {
-      cover: { north: 'none', east: 'half', south: 'none', west: 'none' },
-      sighted: [{ combatant: other.id, cover: 'half', inItsCone: true }],
-    };
-    const view = combatView({
-      state: fighting,
-      selected: actor.id,
-      options,
-      hover: move.tile,
-      outlookTile: move.tile,
-      outlook,
-    });
-    // Reach: every Tile a Move can end on. Path: the Path to the Tile under the pointer.
-    expect(view.tints.map((tint) => tint.tile)).toEqual(options.moves.map((item) => item.tile));
-    expect(view.path).toHaveLength(move.path.length);
-    // Outlook: one bar, on the Tile of the outlook, and a line from it to the Combatant in Line of sight.
-    expect(view.cover.map((bar) => bar.side)).toEqual(['east']);
-    expect(view.lines).toEqual([
-      {
-        from: { x: move.tile.x + 0.5, z: move.tile.y + 0.5 },
-        to: { x: other.tile.x + 0.5, z: other.tile.y + 0.5 },
-        look: 'sighted',
-      },
-    ]);
-    // Cone: that of the selected Combatant, from the centre of its Tile.
-    expect(view.cone![0]).toEqual({ x: actor.tile.x + 0.5, z: actor.tile.y + 0.5 });
-    expect(view.cone).toEqual(coneWedge(actor.tile, actor.facing));
-
-    // While the pointer is over the Tile of another Combatant, the Cone of that Combatant is drawn instead, and no
-    // Path, since no Move ends there.
-    const over = combatView({
-      state: fighting,
-      selected: actor.id,
-      options,
-      hover: other.tile,
-      outlookTile: actor.tile,
-      outlook,
-    });
-    expect(over.cone).toEqual(coneWedge(other.tile, other.facing));
-    expect(over.path).toEqual([]);
-    // With no Combatant selected, the Cone of the one under the pointer is still drawn, and nothing else.
-    const unselected = combatView({
-      state: fighting,
-      selected: null,
-      options: null,
-      hover: other.tile,
-      outlookTile: null,
-      outlook: null,
-    });
-    expect(unselected.cone).toEqual(coneWedge(other.tile, other.facing));
-    expect(unselected).toMatchObject({ tints: [], path: [], lines: [], cover: [] });
-    expect(unselected.figures.some((figure) => figure.selected)).toBe(false);
-  });
-
-  it('draws a Tactical combat whose state came back from the operations as a JSON value', async () => {
-    const { fighting } = await tacticalCombat();
-    const copy = JSON.parse(JSON.stringify(fighting)) as TacticalCombatState;
-    const input = { selected: null, options: null, hover: null, outlookTile: null, outlook: null };
-    expect(combatView({ state: copy, ...input })).toEqual(combatView({ state: fighting, ...input }));
+    expect(lines.map((item) => item.text)).toEqual(log.map(line));
   });
 });
 
-describe('CSIM2: Combat panel, clicks on the Map view', () => {
-  /** An Agent on (3, 4) facing north, an Agent east of it, and an Enemy further east, in the Agents' phase. */
-  const actor = combatantWith({});
-  const friend = combatantWith({ id: 'agents-2', name: 'Agent 2', tile: at(5, 4) });
-  const enemy = combatantWith({ id: 'enemies-1', side: 'enemies', name: 'Enemy 1', tile: at(8, 4) });
-  const options = (values: Partial<TacticalOptions>): TacticalOptions => ({
-    moves: [],
-    rotations: [],
-    shots: [],
-    retreat: false,
+describe('CSIM2: Tile scores', () => {
+  const tile = (x: number, values: Partial<TileScore>): TileScore => ({
+    tile: at(x, 0),
+    score: 0,
+    offence: 0,
+    exposure: 0,
+    travel: 0,
+    pull: 0,
+    spacing: 0,
     ...values,
   });
+  const scores: TileScores = {
+    combatant: 'agents-1',
+    stance: 'pushForward',
+    caution: 120,
+    chosen: at(1, 0),
+    tiles: [
+      tile(0, { score: 80, exposure: 40 }),
+      tile(1, { score: -40, exposure: 10 }),
+      tile(2, { score: 0, exposure: 0 }),
+      tile(3, { score: 20 }),
+    ],
+  };
 
-  it('Tactical rounds: a click of the primary mouse button selects, picks a target, and makes the Move', async () => {
-    const { fighting } = await tacticalCombat();
-    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
-    // A Combatant of the side whose Tactical phase it is is selected, with or without one selected.
-    expect(primaryClick(state, actor, options({}), friend.tile)).toEqual({
-      kind: 'select',
-      combatant: 'agents-2',
-    });
-    expect(primaryClick(state, null, null, actor.tile)).toEqual({ kind: 'select', combatant: 'agents-1' });
-    // Shot rows: a Combatant of the other side is picked only while a shot of the selected Combatant names it.
-    const shots = [shotOption({ target: 'enemies-1' })];
-    expect(primaryClick(state, actor, options({ shots }), enemy.tile)).toEqual({
-      kind: 'pick',
-      target: 'enemies-1',
-    });
-    expect(primaryClick(state, actor, options({}), enemy.tile)).toBeNull();
-    expect(primaryClick(state, null, null, enemy.tile)).toBeNull();
-    // Path: on a Tile a Move can end on, the Move with its Path.
-    const move = { tile: at(3, 2), path: [at(3, 3), at(3, 2)], cost: 800, timeUnitsLeft: 4700 };
-    expect(primaryClick(state, actor, options({ moves: [move] }), at(3, 2))).toEqual({
-      kind: 'act',
-      action: { kind: 'move', combatant: 'agents-1', path: move.path },
-    });
-    // Any other Tile, and off the Combat map: nothing.
-    expect(primaryClick(state, actor, options({ moves: [move] }), at(3, 1))).toBeNull();
-    expect(primaryClick(state, actor, options({ moves: [move] }), null)).toBeNull();
-    expect(primaryClick(state, null, null, at(3, 2))).toBeNull();
+  it('Tint: a value tints in Positive where it adds to the Tile score and in Danger where it takes from it', () => {
+    // The Tile score itself adds where it is above 0, the stronger the greater it is beside the greatest.
+    expect(tileScoreTints(scores, 'score')).toEqual<TileTint[]>([
+      { tile: at(0, 0), colour: 'positive', strength: 1 },
+      { tile: at(1, 0), colour: 'danger', strength: 0.5 },
+      { tile: at(3, 0), colour: 'positive', strength: 0.25 },
+    ]);
+    // Exposure takes from the Tile score, so it tints in Danger, and a value of 0 has no tint.
+    expect(tileScoreTints(scores, 'exposure')).toEqual<TileTint[]>([
+      { tile: at(0, 0), colour: 'danger', strength: 1 },
+      { tile: at(1, 0), colour: 'danger', strength: 0.25 },
+    ]);
+    // A term that is 0 on every Candidate Tile tints none.
+    expect(tileScoreTints(scores, 'pull')).toEqual([]);
   });
 
-  it('Placement and the end: a click of the primary mouse button does nothing', async () => {
-    const { placing, fighting } = await tacticalCombat();
-    const first = placing.combatants[0]!;
-    // Placement, Drag: a press drags, so a click is left nothing to do.
-    expect(primaryClick(placing, null, null, first.tile)).toBeNull();
-    const ended = stateWith(fighting, { stage: 'ended' });
-    expect(primaryClick(ended, null, null, ended.combatants[0]!.tile)).toBeNull();
+  it('Readout: the line gives the Tile score of the Candidate Tile under the pointer with every term', () => {
+    const example = tile(4, { score: 82, offence: 110, exposure: 33, travel: 12, pull: 30, spacing: 6 });
+    expect(tileScoreLine(example, 120)).toBe(
+      'Tile score 0.82 = Offence 1.10 − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06',
+    );
+    expect(tileScoreLine(tile(4, { score: -12 }), 100)).toMatch(/^Tile score −0\.12 = /);
+    expect(tileScoreOn(scores, at(1, 0))).toBe(scores.tiles[1]);
+    expect(tileScoreOn(scores, at(9, 9))).toBeNull();
+    expect(tileScoreOn(scores, null)).toBeNull();
+    expect(tileScoreOn(null, at(1, 0))).toBeNull();
+  });
+});
+
+describe('CSIM2: Sight', () => {
+  const state = fight();
+  const selected = combatant(state, 'agents-1');
+  const other = combatant(state, 'enemies-2');
+  const watched: WatchedTile[] = [1, 2, 3, 4, 6].map((watchers, x) => ({ tile: at(x, 0), watchers }));
+
+  it('asks for the Watched Tiles the select names, in the colour of the side whose they are', () => {
+    expect(watchedOf('off', selected, other)).toBeNull();
+    expect(watchedOf('selected', selected, null)).toEqual({ who: { combatant: 'agents-1' }, side: 'agents' });
+    // While the pointer is over the Tile of another Combatant, its Watched Tiles are tinted in place of them.
+    expect(watchedOf('selected', selected, other)).toEqual({
+      who: { combatant: 'enemies-2' },
+      side: 'enemies',
+    });
+    expect(watchedOf('selected', null, other)).toEqual({ who: { combatant: 'enemies-2' }, side: 'enemies' });
+    expect(watchedOf('selected', null, null)).toBeNull();
+    expect(watchedOf('agents', null, other)).toEqual({ who: { side: 'agents' }, side: 'agents' });
+    expect(watchedOf('enemies', selected, null)).toEqual({ who: { side: 'enemies' }, side: 'enemies' });
   });
 
-  it('Aiming by click, Shot: on a Combatant of the other side, the Standard shot, or the Aimed shot with Shift', async () => {
-    const { fighting } = await tacticalCombat();
-    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
-    expect(secondaryClick(state, actor, enemy.tile, false)).toEqual({
-      kind: 'shoot',
+  it('steps through the options of the select with the V key, and from the last to the first', () => {
+    const seen: WatchedChoice[] = [];
+    let choice: WatchedChoice = 'selected';
+    for (let press = 0; press < 4; press += 1) {
+      choice = nextWatchedChoice(choice);
+      seen.push(choice);
+    }
+    expect(seen).toEqual(['agents', 'enemies', 'off', 'selected']);
+  });
+
+  it('tints a Watched Tile the stronger the more Combatants watch it: a step for each up to 4, the fourth for more', () => {
+    const tints = watchedTints(watched, 'enemies');
+    expect(tints.map((tint) => tint.colour)).toEqual(watched.map(() => 'enemies'));
+    expect(tints.map((tint) => tint.strength)).toEqual([1, 2, 3, 4, 4].map((step) => step / 4));
+    expect(WATCHED_STEPS).toBe(4);
+  });
+
+  it('carries one tint at a time on the floor: the Tile scores shown take it from the Watched Tiles', () => {
+    const scores: TileScores = {
       combatant: 'agents-1',
-      target: 'enemies-1',
-      shotType: 'standard',
-    });
-    expect(secondaryClick(state, actor, enemy.tile, true)).toEqual({
-      kind: 'shoot',
-      combatant: 'agents-1',
-      target: 'enemies-1',
-      shotType: 'aimed',
-    });
-    // A Combatant that is not Able to fight holds its Tile no longer, so the click there is a Rotation toward it.
-    const fallen = stateWith(state, { combatants: [actor, friend, { ...enemy, health: 0 }] });
-    expect(secondaryClick(fallen, actor, enemy.tile, false)).toEqual({
-      kind: 'rotate',
-      combatant: 'agents-1',
-      facing: 'east',
-    });
+      stance: 'pushForward',
+      caution: 100,
+      chosen: at(0, 0),
+      tiles: [{ tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0 }],
+    };
+    const sight = { tiles: watched, side: 'agents' as const };
+    expect(floorTints(null, sight)).toEqual(watchedTints(watched, 'agents'));
+    expect(floorTints({ scores, term: 'score' }, sight)).toEqual(tileScoreTints(scores, 'score'));
+    expect(floorTints({ scores, term: 'score' }, null)).toEqual(tileScoreTints(scores, 'score'));
+    expect(floorTints(null, null)).toEqual([]);
   });
 
-  it('Aiming by click, Rotation: on any other Tile, to the Facing nearest to the direction to that Tile', async () => {
-    const { fighting } = await tacticalCombat();
-    const state = stateWith(fighting, { combatants: [actor, friend, enemy], phase: 'agents' });
-    const rotation = (tile: TilePosition) => secondaryClick(state, actor, tile, false);
-    // The actor stands on (3, 4) and faces north. Straight east, straight south, and straight west.
-    expect(rotation(at(9, 4))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
-    expect(rotation(at(3, 9))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'south' });
-    expect(rotation(at(0, 4))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'west' });
-    // 2 east and 2 south is a diagonal; 5 east and 1 south lies nearer to east than to the diagonal.
-    expect(rotation(at(5, 6))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'southEast' });
-    expect(rotation(at(8, 5))).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
-    // A Combatant of its own side is no target: the click there turns toward it. Shift changes no Rotation.
-    expect(rotation(friend.tile)).toEqual({ kind: 'rotate', combatant: 'agents-1', facing: 'east' });
-    expect(secondaryClick(state, actor, at(9, 4), true)).toEqual(rotation(at(9, 4)));
-    // Nothing: toward the Facing it has, on its own Tile, off the Combat map, and with no Combatant selected.
-    expect(rotation(at(3, 0))).toBeNull();
-    expect(rotation(actor.tile)).toBeNull();
-    expect(secondaryClick(state, actor, null, false)).toBeNull();
-    expect(secondaryClick(state, null, at(9, 4), false)).toBeNull();
-    // Once the Tactical combat has ended, nothing on the Map view acts.
-    expect(secondaryClick(stateWith(state, { stage: 'ended' }), actor, at(9, 4), false)).toBeNull();
+  it('keeps the list of tints the Map view has while the next holds the same, so that it is written anew only on a change', () => {
+    const kept = watchedTints(watched, 'agents');
+    expect(keptTints(kept, watchedTints(watched, 'agents'))).toBe(kept);
+    const fewer = watchedTints(watched.slice(1), 'agents');
+    expect(keptTints(kept, fewer)).toBe(fewer);
+    const otherSide = watchedTints(watched, 'enemies');
+    expect(keptTints(kept, otherSide)).toBe(otherSide);
+    const stronger = kept.map((tint, index) => (index === 0 ? { ...tint, strength: 1 } : tint));
+    expect(keptTints(kept, stronger)).toBe(stronger);
   });
 
-  it('Aiming by click: the rules make the Rotation the click names, at its cost for each 45°', async () => {
-    const { tools, fighting } = await tacticalCombat();
-    const who = fighting.combatants.find((item) => item.side === 'agents')!;
-    // A Tile 3 Steps along the Facing a quarter turn to the right of the one it has.
-    const facing = rotatedFacing(who.facing, 2);
-    const step = facingStep(facing);
-    const action = secondaryClick(
-      fighting,
-      who,
-      at(who.tile.x + 3 * step.x, who.tile.y + 3 * step.y),
-      false,
-    )!;
-    expect(action).toEqual({ kind: 'rotate', combatant: who.id, facing });
-    const after = ok(tools.applyTacticalAction(fighting, action)).combatants.find(
-      (item) => item.id === who.id,
-    )!;
-    expect(after.facing).toBe(facing);
-    expect(after.tile).toEqual(who.tile);
-    // TCOMBAT, Rotation: the cost for each 45°, and a quarter turn is two of them.
-    expect(after.timeUnits).toBe(who.timeUnits - 2 * fighting.rules.rotationCost);
+  it('draws each Sight line of the selected Combatant in the look that tells who watches', () => {
+    const poses = figurePoses(state, state.time, 'agents-1', noShot);
+    const lines: SightLine[] = [
+      { combatant: 'enemies-1', watches: true, watchedBy: true },
+      { combatant: 'enemies-2', watches: true, watchedBy: false },
+      { combatant: 'agents-2', watches: false, watchedBy: true },
+      { combatant: 'agents-3', watches: false, watchedBy: false },
+    ];
+    const drawn = sightMapLines(lines, 'agents-1', poses);
+    expect(drawn.map((item) => item.look)).toEqual(['each', 'watches', 'watched']);
+    const from = standingPoint(poseOf(state, state.time, 'agents-1'));
+    expect(drawn.map((item) => item.from)).toEqual([from, from, from]);
+    expect(drawn[1]!.to).toEqual(standingPoint(poseOf(state, state.time, 'enemies-2')));
+    // With no Combatant selected, no Sight line is drawn.
+    expect(sightMapLines(lines, null, poses)).toEqual([]);
+  });
+});
+
+describe('CSIM2: End and replay', () => {
+  it('reads the Combat outcome with its time, and the shots each side made with those that hit', () => {
+    const shots = (count: number, hits: number, values: Partial<FireEntry>): FireEntry[] =>
+      Array.from({ length: count }, (_, index) => fire(1000 + index * 100, { ...values, hit: index < hits }));
+    const ended: TacticalCombatState = {
+      ...logged(
+        fight(),
+        [
+          ...shots(14, 6, {}),
+          ...shots(1, 1, { shooter: 'enemies-2', target: 'agents-1' }),
+          { time: 41_250, kind: 'end', outcome: 'Won' },
+        ],
+        41_250,
+      ),
+      stage: 'ended',
+      outcome: 'Won',
+    };
+    expect(outcomeLine(ended)).toBe('Won after 412.5 TU');
+    expect(sideShotsLine(ended, 'agents')).toBe(`${SIDE_NAMES.agents}: 14 shots, 6 hits`);
+    expect(sideShotsLine(ended, 'enemies')).toBe(`${SIDE_NAMES.enemies}: 1 shot, 1 hit`);
+    expect(replayTimeLine(12_340, 41_250)).toBe('Time 123.4 of 412.5 TU');
   });
 
-  it('Placement, Face: the Place action where the Combatant stands, with the Facing nearest to the Tile', async () => {
-    const { tools, placing } = await tacticalCombat();
-    const who = placing.combatants.find((item) => item.side === 'agents')!;
-    const facing = rotatedFacing(who.facing, 4);
-    const step = facingStep(facing);
-    // Any Tile will do, also one outside the Starting area and one that holds a Combatant of the other side.
-    const tile = at(who.tile.x + 2 * step.x, who.tile.y + 2 * step.y);
-    const action = secondaryClick(placing, who, tile, false)!;
-    expect(action).toEqual({ kind: 'place', combatant: who.id, tile: who.tile, facing });
-    // No shot is made during Placement: on the Tile of a Combatant of the other side, with Shift or without, the
-    // click faces it. The actor stands on (3, 4) facing north, and the Enemy straight east of it.
-    const facingIt = { kind: 'place', combatant: 'agents-1', tile: actor.tile, facing: 'east' };
-    const crafted = stateWith(placing, { combatants: [actor, friend, enemy] });
-    expect(secondaryClick(crafted, actor, enemy.tile, true)).toEqual(facingIt);
-    expect(secondaryClick(crafted, actor, enemy.tile, false)).toEqual(facingIt);
-    const after = ok(tools.applyTacticalAction(placing, action)).combatants.find(
-      (item) => item.id === who.id,
-    )!;
-    expect(after.facing).toBe(facing);
-    expect(after.tile).toEqual(who.tile);
-    // Placement costs nothing.
-    expect(after.timeUnits).toBe(who.timeUnits);
-    // Toward the Facing it has: nothing.
-    const ahead = facingStep(who.facing);
-    expect(secondaryClick(placing, who, at(who.tile.x + ahead.x, who.tile.y + ahead.y), false)).toBeNull();
+  it('marks the last line at or before the time of the slider, and moves the slider by 1 Time Unit within the replay', () => {
+    const lines = [0, 5520, 5520, 7000].map((time, index) => ({ index, time, text: '' }));
+    expect(markedLine(lines, 5519)).toBe(0);
+    expect(markedLine(lines, 5520)).toBe(2);
+    expect(markedLine(lines, 99_999)).toBe(3);
+    expect(markedLine(lines.slice(1), 100)).toBeNull();
+    expect(replayMoved(5520, 7000, 1)).toBe(5620);
+    expect(replayMoved(5520, 7000, -1)).toBe(5420);
+    expect(replayMoved(6950, 7000, 1)).toBe(7000);
+    expect(replayMoved(50, 7000, -1)).toBe(0);
   });
+
+  it('keeps a state of the Tactical combat about every so much time', () => {
+    const state = fight();
+    const first = withKeyframe([], state);
+    expect(first).toEqual([state]);
+    const soon = { ...state, time: state.time + KEYFRAME_SPACING - TICK };
+    expect(withKeyframe(first, soon)).toBe(first);
+    const later = { ...state, time: state.time + KEYFRAME_SPACING };
+    expect(withKeyframe(first, later)).toEqual([state, later]);
+  });
+
+  it('shows at each time the state that getTacticalStateAt returns, taken on from a state the replay kept', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const content = ok(tools.getContent());
+    const map = ok(tools.getCombatMaps())[0]!;
+    const placing = ok(
+      tools.startTacticalCombat(tacticalSetupOf(content, map, openingTeams(content, map), OPENING_SEED)),
+    );
+    let state = ok(tools.applyTacticalInput(placing, { kind: 'begin' }));
+    let keyframes: readonly TacticalCombatState[] = [state];
+    const run = (ticks: number): void => {
+      state = ok(tools.advanceTacticalCombat(state, ticks));
+      keyframes = withKeyframe(keyframes, state);
+    };
+    // Tactical inputs made on the way, two of them at the very time of a state the replay kept.
+    const someone = state.combatants[0]!.id;
+    run(120);
+    const firstInput = state.time;
+    state = ok(
+      tools.applyTacticalInput(state, { kind: 'setStance', combatant: someone, stance: 'holdPosition' }),
+    );
+    run(KEYFRAME_SPACING / TICK);
+    const secondInput = state.time;
+    expect(keyframes.at(-1)?.time).toBe(secondInput);
+    state = ok(tools.applyTacticalInput(state, { kind: 'setTacticalAi', side: 'enemies', on: false }));
+    state = ok(tools.applyTacticalInput(state, { kind: 'setStance', side: 'agents', stance: 'fallBack' }));
+    run(70);
+    expect(state.inputs).toHaveLength(3);
+    const times = [
+      0,
+      firstInput - TICK,
+      firstInput,
+      firstInput + TICK,
+      secondInput,
+      secondInput + TICK,
+      state.time,
+    ];
+    for (const time of times) {
+      const expected = ok(tools.getTacticalStateAt(state, time));
+      expect(replayedState(tools, state, keyframes, time)).toEqual(expected);
+      // A time between two Ticks is shown as the Tick before it.
+      expect(replayedState(tools, state, keyframes, time + TICK / 2)).toEqual(expected);
+    }
+    // A time past the end is shown as the end.
+    expect(replayedState(tools, state, keyframes, state.time + 500)).toEqual(state);
+    // With no state kept, the operation itself answers.
+    expect(replayedState(tools, state, [null], firstInput)).toEqual(
+      ok(tools.getTacticalStateAt(state, firstInput)),
+    );
+  }, 120_000);
 });

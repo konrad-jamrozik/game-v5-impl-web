@@ -466,11 +466,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     spacing[tile] = ai.spacingPenalty * (beside[tile] as number);
     // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing).
     score[tile] = floorDiv(
-      100 *
-        ((offence[tile]) -
-          (travel[tile] as number) +
-          (pull[tile] as number) -
-          (spacing[tile])) -
+      100 * (offence[tile] - (travel[tile] as number) + (pull[tile] as number) - spacing[tile]) -
         caution * exposed,
       100,
     );

@@ -314,7 +314,6 @@ describe('CSIM2: Combatants on the Map view, Tile tints', () => {
     enemies: [40, 50, 60],
     positive: [70, 80, 90],
     danger: [100, 110, 120],
-    reach: [130, 140, 150],
   };
   /** The four bytes of the Tile (x, y) of a Combat map `width` Tiles wide. */
   const texel = (texels: Uint8Array, width: number, x: number, y: number): number[] => [
@@ -360,12 +359,12 @@ describe('CSIM2: Combatants on the Map view, Tile tints', () => {
     const on: TileTint = { tile: at(1, 1), colour: 'enemies', strength: 1 };
     const off = [at(3, 0), at(-1, 1), at(0, 2), at(0, -1), at(0.5, 1)].map((tile): TileTint => ({
       tile,
-      colour: 'reach',
+      colour: 'positive',
       strength: 1,
     }));
     expect(tintTexels(3, 2, [...off, on], COLOURS)).toEqual(tintTexels(3, 2, [on], COLOURS));
-    const twice = tintTexels(3, 2, [on, { tile: at(1, 1), colour: 'reach', strength: 0.25 }], COLOURS);
-    expect(texel(twice, 3, 1, 1)).toEqual([...COLOURS.reach, opacity(0.25)]);
+    const twice = tintTexels(3, 2, [on, { tile: at(1, 1), colour: 'danger', strength: 0.25 }], COLOURS);
+    expect(texel(twice, 3, 1, 1)).toEqual([...COLOURS.danger, opacity(0.25)]);
     expect(tintTexels(3, 2, [], COLOURS)).toEqual(new Uint8Array(3 * 2 * 4));
   });
 

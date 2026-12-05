@@ -1,153 +1,108 @@
 /**
  * CSIM2, Combat panel: the panel at the right side of the Map view on which a Tactical combat is set up, placed,
- * played by hand, and read back. It shows one of four parts, after how far the Tactical combat has come: the setup,
- * Placement, the Tactical rounds, or its end. It draws what the Combat simulator V2 hands it and reports what the
- * Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
+ * followed and steered as it runs, and watched again. It shows one of four parts, after how far the Tactical combat
+ * has come: the setup, Placement, the fight, or its end. It draws what the Combat simulator V2 hands it and reports
+ * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
  * `session.combatSimulator`.
  */
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
   FACING_NAMES,
   SIDES,
   SIDE_NAMES,
-  type ShotType,
+  TICK,
+  type CombatSimulatorContent,
   type Side,
+  type Stance,
   type TacticalCombatState,
   type TacticalCombatant,
-  type TacticalOptions,
-  type TacticalWeapon,
+  type TacticalInput,
 } from '../../engine/index.ts';
+import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
-  AIMING_HELP_LINE,
-  END_PHASE_KEY,
   INVALID_MAP_LINE,
+  ORDERS_HELP_LINE,
   PLACEMENT_HELP_LINE,
-  REPLAY_STEPS,
-  SETUP_FIELDS,
-  SHOT_KEYS,
+  SCORE_TERMS,
+  SIGHT_LINES_KEY,
+  SPEEDS,
+  STANCE_BUTTONS,
+  STEP_KEY,
+  TILE_SCORES_KEY,
+  WATCHED_CHOICES,
+  WATCHED_TILES_KEY,
   ableToFight,
   armorLine,
   combatantsBySide,
   conditionLine,
-  facingToThe,
+  doingLine,
   healthLine,
-  logLines,
+  markedLine,
+  orderLine,
   outcomeLine,
-  phaseLine,
-  replayMoved,
-  replayPositionLine,
-  rotateLabel,
-  rowAdded,
-  rowChanged,
-  rowRemoved,
-  shotLabel,
-  shotRows,
+  replayTimeLine,
   sideShotsLine,
-  timeUnitsLine,
+  speedLabel,
+  stanceButtonMarked,
+  stanceLine,
+  timeLine,
+  weaponStateLine,
   type LogLine,
   type RotateSide,
-  type SetupRows,
+  type ScoreTerm,
+  type TeamsSetup,
+  type WatchedChoice,
 } from '../combat-v2/combat-model.ts';
+import { sliderFill } from '../slider.ts';
 import { Button } from '../ui.tsx';
+import { TeamSides } from './TeamSides.tsx';
 
-/** CSIM2, Setup: who fights: the Agents' side above the Enemies' side, each as one row per Combatant, and the seed. */
+/** A field that takes the keys of the screen once it is used, so it gives them back when its value is chosen. */
+const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
+  event.currentTarget.blur();
+};
+
+/** CSIM2, Setup: who fights: the two teams as the Teams pane of the Combat simulator holds them, and the seed. */
 function Setup(props: {
-  rows: SetupRows;
-  weapons: readonly TacticalWeapon[];
+  content: CombatSimulatorContent;
+  weapons: CombatSimulatorContent['weapons'];
+  enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
+  teams: TeamsSetup;
   seed: string;
   mapValid: boolean;
   message: string | null;
-  onRows: (rows: SetupRows) => void;
+  onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
   onPlace: () => void;
 }) {
-  const { rows, weapons } = props;
+  const { content, teams } = props;
   // While the Combat map shown is not valid, its line stands above Place; otherwise the message of a rejection does.
   const line = props.mapValid ? props.message : INVALID_MAP_LINE;
   return (
     <>
-      {SIDES.map((side) => (
-        <section key={side} className="combat-panel-part" aria-label={SIDE_NAMES[side]}>
-          <h2 className="label">{SIDE_NAMES[side]}</h2>
-          <div className="combat-setup-row combat-setup-heads">
-            <span>Name</span>
-            {SETUP_FIELDS.map((field) => (
-              // The tooltip of a short head gives its term in full.
-              <span key={field.key} title={field.head === field.term ? undefined : field.term}>
-                {field.head}
-              </span>
-            ))}
-            <span>Tactical weapon</span>
-            <span />
-          </div>
-          {rows[side].map((row, index) => {
-            const place = index + 1;
-            const who = `Combatant ${place} of the ${SIDE_NAMES[side]}`;
-            return (
-              <div key={place} className="combat-setup-row" data-testid={`combat-setup-row-${side}-${place}`}>
-                <input
-                  type="text"
-                  aria-label={`Name of ${who}`}
-                  data-testid={`combat-name-${side}-${place}`}
-                  value={row.name}
-                  onChange={(event) => {
-                    props.onRows(rowChanged(rows, side, index, { name: event.target.value }));
-                  }}
-                />
-                {SETUP_FIELDS.map((field) => (
-                  <input
-                    key={field.key}
-                    type="number"
-                    aria-label={`${field.term} of ${who}`}
-                    data-testid={`combat-${field.key}-${side}-${place}`}
-                    min={field.min}
-                    max={field.max}
-                    value={row[field.key]}
-                    onChange={(event) => {
-                      props.onRows(rowChanged(rows, side, index, { [field.key]: event.target.value }));
-                    }}
-                  />
-                ))}
-                <select
-                  aria-label={`Tactical weapon of ${who}`}
-                  data-testid={`combat-weapon-${side}-${place}`}
-                  value={row.weapon}
-                  onChange={(event) => {
-                    props.onRows(rowChanged(rows, side, index, { weapon: event.target.value }));
-                  }}
-                >
-                  {weapons.map((weapon) => (
-                    <option key={weapon.id} value={weapon.id}>
-                      {weapon.name}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  testId={`combat-remove-${side}-${place}`}
-                  sound="select"
-                  disabledReason={rows[side].length === 1 ? 'A side has at least 1 Combatant' : null}
-                  onClick={() => {
-                    props.onRows(rowRemoved(rows, side, index));
-                  }}
-                >
-                  Remove
-                </Button>
-              </div>
-            );
-          })}
-          <div className="combat-panel-buttons">
-            <Button
-              testId={`combat-add-${side}`}
-              sound="select"
-              onClick={() => {
-                props.onRows(rowAdded(rows, side, weapons));
-              }}
-            >
-              Add
-            </Button>
-          </div>
-        </section>
-      ))}
+      <section className="combat-panel-part combat-setup-teams" aria-label="Teams">
+        <TeamSides
+          content={content}
+          weapons={props.weapons}
+          enemyArchetypes={props.enemyArchetypes}
+          team={teams.team}
+          site={teams.site}
+          agents={teams.agents}
+          enemies={teams.enemies}
+          onTeam={(team) => {
+            props.onTeams({ ...teams, team, agents: agentRowsOfTeam(content, team) });
+          }}
+          onSite={(site) => {
+            props.onTeams({ ...teams, site, enemies: enemyRowsOfSite(content, site) });
+          }}
+          onAgents={(agents) => {
+            props.onTeams({ ...teams, agents });
+          }}
+          onEnemies={(enemies) => {
+            props.onTeams({ ...teams, enemies });
+          }}
+        />
+      </section>
       <section className="combat-panel-part" aria-label="Seed">
         <label className="combat-seed">
           <span className="label">Seed</span>
@@ -183,24 +138,24 @@ function Setup(props: {
 }
 
 /**
- * CSIM2, Tactical rounds, Combatants: every Combatant, the Agents' side first, with its current health over its
- * effective max health, its current armor while it has any, and its Time Units, or what it is when it is not Able to
- * fight.
+ * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its effective max
+ * health, its current armor while it has any, and, in the fight, what it does and its Stance, or what it is when it
+ * is not Able to fight.
  */
 function Combatants(props: {
   state: TacticalCombatState;
   selected: string | null;
-  /** Why pressing the row of a Combatant does not select it, or null when it does. */
-  blocked: (combatant: TacticalCombatant) => string | null;
+  /** Whether a row reads what its Combatant does and its Stance, as it does from the fight on. */
+  doing: boolean;
   onSelect: (id: string) => void;
 }) {
+  const { state } = props;
   return (
     <section className="combat-panel-part" aria-label="Combatants">
-      {combatantsBySide(props.state).map(({ side, combatants }) => (
+      {combatantsBySide(state).map(({ side, combatants }) => (
         <div key={side} className="combat-side" data-testid={`combat-side-${side}`}>
           <h2 className="label">{SIDE_NAMES[side]}</h2>
           {combatants.map((combatant) => {
-            const blocked = props.blocked(combatant);
             const chosen = props.selected === combatant.id;
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
@@ -212,8 +167,6 @@ function Combatants(props: {
                 data-testid={`combat-row-${combatant.id}`}
                 data-sound="select"
                 aria-pressed={chosen}
-                disabled={blocked !== null}
-                title={blocked ?? undefined}
                 onClick={() => {
                   props.onSelect(combatant.id);
                 }}
@@ -223,9 +176,20 @@ function Combatants(props: {
                   {healthLine(combatant)}
                   {armor === null ? null : <span className="combat-row-armor"> {armor}</span>}
                 </span>
-                <span className="combat-row-units num" data-testid={`combat-units-${combatant.id}`}>
-                  {condition ?? timeUnitsLine(combatant)}
-                </span>
+                {condition !== null ? (
+                  <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
+                    {condition}
+                  </span>
+                ) : props.doing ? (
+                  <>
+                    <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
+                      {doingLine(state, combatant)}
+                    </span>
+                    <span className="combat-row-stance" data-testid={`combat-stance-${combatant.id}`}>
+                      {stanceLine(combatant)}
+                    </span>
+                  </>
+                ) : null}
               </button>
             );
           })}
@@ -235,124 +199,57 @@ function Combatants(props: {
   );
 }
 
-/**
- * The selected Combatant: its name, its Facing, its Tactical weapon, and the two buttons that give it the Facing 45°
- * to either side.
- */
-function Selected(props: {
-  combatant: TacticalCombatant | null;
-  /** What a Rotation by 45° costs, in hundredths of a Time Unit; null in Placement, where it costs nothing. */
-  cost: number | null;
-  /** Why the Combatant cannot be given the Facing to that side, or null when it can. */
-  blocked: (side: RotateSide) => string | null;
-  onRotate: (side: RotateSide) => void;
+/** CSIM2, Fight: the four buttons of a Stance, for one Combatant or for a side. */
+function StanceButtons(props: {
+  testId: string;
+  disabledReason: string | null;
+  marked: (stance: Stance | null) => boolean;
+  onStance: (stance: Stance | null) => void;
 }) {
-  const { combatant } = props;
   return (
-    <section className="combat-panel-part" aria-label="Selected Combatant" data-testid="combat-selected">
-      {combatant === null ? (
-        <p className="combat-panel-line muted">No Combatant is selected.</p>
-      ) : (
-        <p className="combat-panel-line">
-          <strong data-testid="combat-selected-name">{combatant.name}</strong>
-          <span data-testid="combat-selected-facing"> · Facing {FACING_NAMES[combatant.facing]}</span>
-          <span data-testid="combat-selected-weapon"> · {combatant.weapon.name}</span>
-        </p>
-      )}
-      <div className="combat-panel-buttons">
-        {(['left', 'right'] as const).map((side) => (
-          <Button
-            key={side}
-            testId={`combat-rotate-${side}`}
-            sound="select"
-            keyHint={side === 'left' ? 'Left arrow' : 'Right arrow'}
-            disabledReason={combatant === null ? 'No Combatant is selected' : props.blocked(side)}
-            onClick={() => {
-              props.onRotate(side);
-            }}
-          >
-            {rotateLabel(side, props.cost)}
-          </Button>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-/** CSIM2, Shot rows: each target of the selected Combatant, with one button for each Shot type it can be shot by. */
-function Shots(props: {
-  state: TacticalCombatState;
-  combatant: TacticalCombatant | null;
-  options: TacticalOptions | null;
-  /** The target that is picked, which the S key and the A key shoot at. */
-  picked: string | null;
-  onShoot: (target: string, shotType: ShotType) => void;
-}) {
-  const rows = props.options === null ? [] : shotRows(props.state, props.options.shots);
-  return (
-    <section className="combat-panel-part" aria-label="Shots" data-testid="combat-shots">
-      {props.combatant === null ? (
-        <p className="combat-panel-line muted">Select a Combatant to see its shots.</p>
-      ) : rows.length === 0 ? (
-        <p className="combat-panel-line muted" data-testid="combat-no-target">
-          No Combatant of the other side in Line of sight.
-        </p>
-      ) : (
-        rows.map((row) => {
-          const picked = props.picked === row.target;
-          return (
-            <div
-              key={row.target}
-              className={`combat-shot-row${picked ? ' picked' : ''}`}
-              data-testid={`combat-shot-row-${row.target}`}
-              data-picked={picked}
-            >
-              <p className="combat-panel-line" data-testid={`combat-shot-target-${row.target}`}>
-                {row.line}
-              </p>
-              <div className="combat-panel-buttons">
-                {row.shots.map((shot) => (
-                  <Button
-                    key={shot.shotType}
-                    testId={`combat-shot-${row.target}-${shot.shotType}`}
-                    disabledReason={shot.affordable ? null : 'Not enough Time Units'}
-                    {...(picked ? { keyHint: SHOT_KEYS[shot.shotType] } : {})}
-                    onClick={() => {
-                      props.onShoot(row.target, shot.shotType);
-                    }}
-                  >
-                    {shotLabel(shot)}
-                  </Button>
-                ))}
-              </div>
-            </div>
-          );
-        })
-      )}
-    </section>
+    <>
+      {STANCE_BUTTONS.map(({ stance, label }) => (
+        <Button
+          key={label}
+          testId={`${props.testId}-${stance ?? 'ai'}`}
+          sound="select"
+          className={props.marked(stance) ? 'combat-marked' : ''}
+          disabledReason={props.disabledReason}
+          onClick={() => {
+            props.onStance(stance);
+          }}
+        >
+          {label}
+        </Button>
+      ))}
+    </>
   );
 }
 
 /**
- * CSIM2, Log lines: the lines of the Tactical log, the latest last. In the Tactical rounds the latest is kept in view;
- * at the end the line of the Tactical action shown is marked and kept in view, and pressing a line shows the Tactical
- * combat as its Tactical action left it.
+ * CSIM2, Log lines: the lines of the Tactical log, the latest last. In the fight the latest is kept in view; at the
+ * end the last line at or before the time of the slider is marked and kept in view, and pressing a line moves the
+ * slider to its time.
  */
-function TacticalLog(props: {
+const TacticalLog = memo(function TacticalLog(props: {
   lines: readonly LogLine[];
-  /** The number of the Tactical action shown, at the end; null in the Tactical rounds. */
+  /** The place of the marked line, at the end; null in the fight, and where no line is marked. */
   marked: number | null;
-  onShow: ((number: number) => void) | null;
+  /** Whether pressing a line shows the Tactical combat at its time, as it does at the end. */
+  onShow: ((time: number) => void) | null;
 }) {
   const { lines, marked, onShow } = props;
   const list = useRef<HTMLOListElement>(null);
-  const inView = marked ?? lines.at(-1)?.number ?? null;
-  useEffect(() => {
+  const inView = marked ?? lines.at(-1)?.index ?? null;
+  const kept = useRef(inView);
+  kept.current = inView;
+  /** Scrolls the list, and nothing else, so far that the line to keep in view is in it. */
+  const keepInView = useRef((): void => {
     const element = list.current;
-    if (element === null || inView === null) {
+    if (element === null || kept.current === null) {
       return;
     }
-    const line = element.querySelector<HTMLElement>(`[data-number="${inView}"]`);
+    const line = element.querySelector<HTMLElement>(`[data-index="${kept.current}"]`);
     if (line === null) {
       return;
     }
@@ -364,26 +261,43 @@ function TacticalLog(props: {
     } else if (top < element.scrollTop) {
       element.scrollTop = top;
     }
+  });
+  useEffect(() => {
+    keepInView.current();
   }, [inView, lines.length]);
+  // The list takes the height the other parts leave, which changes as their lines come and go, e.g. a readout.
+  useEffect(() => {
+    const element = list.current;
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      keepInView.current();
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   return (
-    <section className="combat-panel-part" aria-label="Tactical log">
+    <section className="combat-panel-part combat-log-part" aria-label="Tactical log">
       <h2 className="label">Tactical log</h2>
       <ol className="combat-log" ref={list} data-testid="combat-log">
         {lines.map((line) => {
-          const shown = marked === line.number;
+          const shown = marked === line.index;
           return (
-            <li key={line.number} data-number={line.number} className={shown ? 'marked' : undefined}>
+            <li key={line.index} data-index={line.index} className={shown ? 'marked' : undefined}>
               {onShow === null ? (
                 line.text
               ) : (
                 <button
                   type="button"
                   className="combat-log-line"
-                  data-testid={`combat-log-line-${line.number}`}
+                  data-testid={`combat-log-line-${line.index}`}
                   data-sound="select"
                   aria-current={shown}
                   onClick={() => {
-                    onShow(line.number);
+                    onShow(line.time);
                   }}
                 >
                   {line.text}
@@ -395,67 +309,256 @@ function TacticalLog(props: {
       </ol>
     </section>
   );
+});
+
+/** What the Tile scores part and the Sight part hold, and what their fields ask for. */
+export interface SightControls {
+  readonly tileScoresOn: boolean;
+  readonly scoreTerm: ScoreTerm;
+  /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
+  readonly scoreReadout: string | null;
+  readonly watched: WatchedChoice;
+  readonly sightLinesOn: boolean;
+  readonly onTileScores: (on: boolean) => void;
+  readonly onScoreTerm: (term: ScoreTerm) => void;
+  readonly onWatched: (choice: WatchedChoice) => void;
+  readonly onSightLines: (on: boolean) => void;
 }
 
-const otherSide = (side: Side): Side => (side === 'agents' ? 'enemies' : 'agents');
+/** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
+function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCombatant | null }) {
+  const { sight, combatant } = props;
+  return (
+    <>
+      <section className="combat-panel-part" aria-label="Tile scores">
+        <div className="combat-panel-fields">
+          <label
+            className="inline"
+            title={`Show the Tile scores of the selected Combatant (${TILE_SCORES_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-tile-scores"
+              checked={sight.tileScoresOn}
+              onChange={(event) => {
+                sight.onTileScores(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Tile scores</span>
+            <kbd>{TILE_SCORES_KEY}</kbd>
+          </label>
+          <select
+            aria-label="What of the Tile scores is shown"
+            data-testid="combat-score-term"
+            value={sight.scoreTerm}
+            onChange={(event) => {
+              sight.onScoreTerm(event.target.value as ScoreTerm);
+              letGo(event);
+            }}
+          >
+            {SCORE_TERMS.map(({ term, label }) => (
+              <option key={term} value={term}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {!sight.tileScoresOn ? null : (
+          <p className="combat-panel-line secondary" data-testid="combat-score-readout">
+            {combatant === null
+              ? 'Select a Combatant to see its Tile scores.'
+              : !ableToFight(combatant)
+                ? `${combatant.name} is not Able to fight, so it has no Tile scores.`
+                : (sight.scoreReadout ?? 'Point at a tinted Tile to see its Tile score.')}
+          </p>
+        )}
+      </section>
+      <section className="combat-panel-part" aria-label="Sight">
+        <div className="combat-panel-fields">
+          <label className="inline" title={`Whose Watched Tiles are tinted (${WATCHED_TILES_KEY})`}>
+            <span>Watched Tiles</span>
+            <kbd>{WATCHED_TILES_KEY}</kbd>
+            <select
+              data-testid="combat-watched"
+              value={sight.watched}
+              onChange={(event) => {
+                sight.onWatched(event.target.value as WatchedChoice);
+                letGo(event);
+              }}
+            >
+              {WATCHED_CHOICES.map(({ choice, label }) => (
+                <option key={choice} value={choice}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            className="inline"
+            title={`Draw the Sight lines of the selected Combatant (${SIGHT_LINES_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-sight-lines"
+              checked={sight.sightLinesOn}
+              onChange={(event) => {
+                sight.onSightLines(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Sight lines</span>
+            <kbd>{SIGHT_LINES_KEY}</kbd>
+          </label>
+        </div>
+      </section>
+    </>
+  );
+}
+
+/** CSIM2, Fight, Run controls, and End and replay, Replay: Play, which reads Pause while it runs, and the Speed select. */
+function PlayAndSpeed(props: {
+  running: boolean;
+  speed: number;
+  onPlay: () => void;
+  onSpeed: (speed: number) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="combat-panel-buttons">
+      <Button kind="primary" testId="combat-play" keyHint="Space" onClick={props.onPlay}>
+        {props.running ? 'Pause' : 'Play'}
+      </Button>
+      <label className="inline">
+        <span>Speed</span>
+        <select
+          data-testid="combat-speed"
+          value={props.speed}
+          onChange={(event) => {
+            props.onSpeed(Number(event.target.value));
+            letGo(event);
+          }}
+        >
+          {SPEEDS.map((speed) => (
+            <option key={speed} value={speed}>
+              {speedLabel(speed)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {props.children}
+    </div>
+  );
+}
+
+/** CSIM2, Orders by pointer: the lines of the outlook, and above them the line of the Path and that of a rejection. */
+function Readouts(props: {
+  combatant: TacticalCombatant | null;
+  goTo: string | null;
+  outlook: readonly string[] | null;
+  rejection: string | null;
+  /** Whether a click on the Map view gives a Tactical order, as it does in the fight and not at the end. */
+  ordering: boolean;
+}) {
+  const { combatant } = props;
+  const other: Side = combatant?.side === 'agents' ? 'enemies' : 'agents';
+  return (
+    <section className="combat-panel-part" aria-label="Readouts" data-testid="combat-readouts">
+      {combatant === null ? (
+        <p className="combat-panel-line muted">
+          {props.ordering
+            ? `Select a Combatant to give it a Tactical order. ${ORDERS_HELP_LINE}`
+            : 'Select a Combatant to see its outlook.'}
+        </p>
+      ) : (
+        <>
+          {props.goTo === null ? null : (
+            <p className="combat-panel-line" data-testid="combat-go-to-readout">
+              {props.goTo}
+            </p>
+          )}
+          <ul className="combat-outlook" data-testid="combat-outlook-readout">
+            {props.outlook === null || props.outlook.length === 0 ? (
+              <li className="muted">No Combatant of the {SIDE_NAMES[other]} in Line of sight.</li>
+            ) : (
+              // Two Combatants may bear one name, so a line is told from the next by its place.
+              props.outlook.map((line, index) => <li key={`${index} ${line}`}>{line}</li>)
+            )}
+          </ul>
+        </>
+      )}
+      {/* The message of a rejection stands whoever the Tactical input was for, e.g. a side. */}
+      {props.rejection === null ? null : (
+        <p className="combat-panel-line tone-warning" data-testid="combat-rejection">
+          {props.rejection}
+        </p>
+      )}
+    </section>
+  );
+}
 
 export function CombatPanel(props: {
-  rows: SetupRows;
-  /** CSIM2, Setup: every Tactical weapon, in the order the select lists them. */
-  weapons: readonly TacticalWeapon[];
+  /** CSIM2, Setup: what the rows are filled from, with the Weapons and the EnemyArchetypes their selects offer. */
+  content: CombatSimulatorContent;
+  weapons: CombatSimulatorContent['weapons'];
+  enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
+  teams: TeamsSetup;
   seed: string;
-  /** The Tactical combat under way or ended, or null while the setup shows. */
+  /** The Tactical combat under way or ended, as it stands, or null while the setup shows. */
   state: TacticalCombatState | null;
-  /** CSIM2, End and replay: the state the replay shows, once the Tactical combat has ended. */
-  replayed: TacticalCombatState | null;
+  /** The state shown: that one, or at the end the one it had at the time of the slider. */
+  shown: TacticalCombatState | null;
+  /** The lines of the Tactical log of `state`. */
+  logLines: readonly LogLine[];
   selected: string | null;
-  /** What the selected Combatant can do, in the Tactical rounds. */
-  options: TacticalOptions | null;
-  /** CSIM2, Shot rows: the target that is picked. */
-  picked: string | null;
-  /** Whether the rules allow the Retreat action now. */
-  retreatAllowed: boolean;
+  /** The name of a Weapon, by its identifier. */
+  weaponName: (weapon: string) => string;
   mapValid: boolean;
   message: string | null;
-  /** CSIM2, Aiming by click: the message of the rejection of a Tactical action, which stands among the readouts. */
+  /** CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
   rejection: string | null;
-  /** CSIM2, Tactical rounds, Readouts: the line of the Path, and the lines of the outlook. */
-  moveReadout: string | null;
+  goToReadout: string | null;
   outlookReadout: readonly string[] | null;
-  onRows: (rows: SetupRows) => void;
+  running: boolean;
+  speed: number;
+  sight: SightControls;
+  onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
   onPlace: () => void;
   onSelect: (id: string) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
   onBackToSetup: () => void;
-  onShoot: (target: string, shotType: ShotType) => void;
-  onEndPhase: () => void;
-  onRetreat: () => void;
+  onPlay: () => void;
+  onSpeed: (speed: number) => void;
+  onStep: () => void;
+  /** Makes a Tactical input of the fight: Set Tactical AI, Set Stance, Start retreat, Cancel retreat, or Order. */
+  onInput: (input: TacticalInput) => void;
   onEndCombat: () => void;
-  /** CSIM2, End and replay: shows the Tactical combat as that many of its Tactical actions left it. */
-  onReplay: (position: number) => void;
+  /** CSIM2, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
+  onSeek: (time: number) => void;
   onNewCombat: () => void;
 }) {
   const { state } = props;
-  const combatant = state?.combatants.find((item) => item.id === props.selected) ?? null;
-  const total = state?.log.length ?? 0;
-  const position = props.replayed?.log.length ?? total;
+  const shown = props.shown ?? state;
+  const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}`}
       data-testid="combat-panel"
       aria-label="Combat panel"
     >
-      {state === null ? (
+      {state === null || shown === null ? (
         <div data-testid="combat-setup">
           <Setup
-            rows={props.rows}
+            content={props.content}
             weapons={props.weapons}
+            enemyArchetypes={props.enemyArchetypes}
+            teams={props.teams}
             seed={props.seed}
             mapValid={props.mapValid}
             message={props.message}
-            onRows={props.onRows}
+            onTeams={props.onTeams}
             onSeed={props.onSeed}
             onPlace={props.onPlace}
           />
@@ -464,17 +567,42 @@ export function CombatPanel(props: {
         <div data-testid="combat-placement">
           <section className="combat-panel-part" aria-label="Placement">
             <p className="combat-panel-phase" data-testid="combat-phase">
-              {phaseLine(state)}
+              Placement
             </p>
             <p className="combat-panel-line secondary">{PLACEMENT_HELP_LINE}</p>
           </section>
-          <Combatants
-            state={state}
-            selected={props.selected}
-            blocked={() => null}
-            onSelect={props.onSelect}
-          />
-          <Selected combatant={combatant} cost={null} blocked={() => null} onRotate={props.onRotate} />
+          <Combatants state={state} selected={props.selected} doing={false} onSelect={props.onSelect} />
+          <section
+            className="combat-panel-part"
+            aria-label="Selected Combatant"
+            data-testid="combat-selected"
+          >
+            {combatant === null ? (
+              <p className="combat-panel-line muted">No Combatant is selected.</p>
+            ) : (
+              <p className="combat-panel-line">
+                <strong data-testid="combat-selected-name">{combatant.name}</strong>
+                <span data-testid="combat-selected-facing"> · Facing {FACING_NAMES[combatant.facing]}</span>
+                <span data-testid="combat-selected-weapon"> · {props.weaponName(combatant.weapon)}</span>
+              </p>
+            )}
+            <div className="combat-panel-buttons">
+              {(['left', 'right'] as const).map((side) => (
+                <Button
+                  key={side}
+                  testId={`combat-rotate-${side}`}
+                  sound="select"
+                  keyHint={side === 'left' ? 'Left arrow' : 'Right arrow'}
+                  disabledReason={combatant === null ? 'No Combatant is selected' : null}
+                  onClick={() => {
+                    props.onRotate(side);
+                  }}
+                >
+                  Rotate {side}
+                </Button>
+              ))}
+            </div>
+          </section>
           <section className="combat-panel-part" aria-label="Begin">
             <div className="combat-panel-buttons">
               <Button kind="primary" testId="combat-begin" onClick={props.onBegin}>
@@ -486,95 +614,144 @@ export function CombatPanel(props: {
             </div>
           </section>
         </div>
-      ) : state.stage === 'rounds' ? (
-        <div data-testid="combat-rounds">
-          <section className="combat-panel-part" aria-label="Tactical phase">
-            <p className="combat-panel-phase" data-testid="combat-phase">
-              {phaseLine(state)}
+      ) : state.stage === 'fight' ? (
+        <div className="combat-fight" data-testid="combat-fight">
+          <section className="combat-panel-part combat-run" aria-label="Time">
+            <p className="combat-panel-phase" data-testid="combat-time">
+              {timeLine(state.time)}
+              {state.retreating ? (
+                <span className="tone-warning" data-testid="combat-retreating">
+                  {' '}
+                  Retreating
+                </span>
+              ) : null}
             </p>
+            <PlayAndSpeed
+              running={props.running}
+              speed={props.speed}
+              onPlay={props.onPlay}
+              onSpeed={props.onSpeed}
+            >
+              <Button
+                testId="combat-step"
+                sound="select"
+                shortcut={STEP_KEY}
+                disabledReason={props.running ? 'The Tactical combat runs' : null}
+                onClick={props.onStep}
+              >
+                +1 TU
+              </Button>
+            </PlayAndSpeed>
           </section>
-          <Combatants
-            state={state}
-            selected={props.selected}
-            blocked={(item) =>
-              !ableToFight(item)
-                ? `${item.name} is not Able to fight`
-                : item.side === state.phase
-                  ? null
-                  : `It is not the Tactical phase of the ${SIDE_NAMES[item.side]}`
-            }
-            onSelect={props.onSelect}
-          />
-          <Selected
-            combatant={combatant}
-            cost={state.rules.rotationCost}
-            blocked={(side) =>
-              combatant !== null &&
-              props.options?.rotations.some(
-                (rotation) => rotation.facing === facingToThe(side, combatant.facing),
-              ) === true
-                ? null
-                : 'Not enough Time Units'
-            }
-            onRotate={props.onRotate}
-          />
-          <Shots
-            state={state}
-            combatant={combatant}
-            options={props.options}
-            picked={props.picked}
-            onShoot={props.onShoot}
-          />
-          <section className="combat-panel-part" aria-label="Readouts" data-testid="combat-readouts">
+          <section className="combat-panel-part" aria-label="Sides">
+            {SIDES.map((side) => (
+              <div key={side} className="combat-side-line" data-testid={`combat-side-line-${side}`}>
+                <div className="combat-side-head">
+                  <h2 className="label">{SIDE_NAMES[side]}</h2>
+                  <label className="inline">
+                    <input
+                      type="checkbox"
+                      data-testid={`combat-ai-${side}`}
+                      checked={state.aiOn[side]}
+                      onChange={(event) => {
+                        props.onInput({ kind: 'setTacticalAi', side, on: event.target.checked });
+                        letGo(event);
+                      }}
+                    />
+                    <span>AI plays this side</span>
+                  </label>
+                </div>
+                <div className="combat-panel-buttons">
+                  <StanceButtons
+                    testId={`combat-side-stance-${side}`}
+                    disabledReason={null}
+                    marked={() => false}
+                    onStance={(stance) => {
+                      props.onInput({ kind: 'setStance', side, stance });
+                    }}
+                  />
+                  {side !== 'agents' ? null : (
+                    <Button
+                      testId="combat-retreat"
+                      onClick={() => {
+                        props.onInput({ kind: state.retreating ? 'cancelRetreat' : 'startRetreat' });
+                      }}
+                    >
+                      {state.retreating ? 'Cancel retreat' : 'Retreat'}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </section>
+          <Combatants state={state} selected={props.selected} doing onSelect={props.onSelect} />
+          <section
+            className="combat-panel-part"
+            aria-label="Selected Combatant"
+            data-testid="combat-selected"
+          >
             {combatant === null ? (
-              <p className="combat-panel-line muted">Select a Combatant to see what it can do.</p>
+              <p className="combat-panel-line muted">No Combatant is selected.</p>
             ) : (
               <>
-                <p className="combat-panel-line" data-testid="combat-move-readout">
-                  {props.moveReadout ?? 'Point at a tinted Tile to see the Move to it.'}
+                <p className="combat-panel-line">
+                  <strong data-testid="combat-selected-name">{combatant.name}</strong>
+                  <span data-testid="combat-selected-weapon"> · {props.weaponName(combatant.weapon)}</span>
+                  <span data-testid="combat-selected-raised"> · {weaponStateLine(combatant)}</span>
                 </p>
-                <ul className="combat-outlook" data-testid="combat-outlook-readout">
-                  {props.outlookReadout === null || props.outlookReadout.length === 0 ? (
-                    <li className="muted">
-                      No Combatant of the {SIDE_NAMES[otherSide(combatant.side)]} in Line of sight.
-                    </li>
-                  ) : (
-                    // Two Combatants may bear one name, so a line is told from the next by its place.
-                    props.outlookReadout.map((line, index) => <li key={`${index} ${line}`}>{line}</li>)
-                  )}
-                </ul>
-                {props.rejection === null ? (
-                  <p className="combat-panel-line muted">{AIMING_HELP_LINE}</p>
-                ) : (
-                  <p className="combat-panel-line tone-warning" data-testid="combat-rejection">
-                    {props.rejection}
-                  </p>
-                )}
+                <p className="combat-panel-line" data-testid="combat-selected-order">
+                  {orderLine(state, combatant)}
+                </p>
               </>
             )}
+            <div className="combat-panel-buttons">
+              <StanceButtons
+                testId="combat-stance"
+                disabledReason={
+                  combatant === null
+                    ? 'No Combatant is selected'
+                    : ableToFight(combatant)
+                      ? null
+                      : `${combatant.name} is not Able to fight`
+                }
+                marked={(stance) => combatant !== null && stanceButtonMarked(combatant, stance)}
+                onStance={(stance) => {
+                  if (combatant !== null) {
+                    props.onInput({ kind: 'setStance', combatant: combatant.id, stance });
+                  }
+                }}
+              />
+              <Button
+                testId="combat-cancel-order"
+                sound="select"
+                disabledReason={
+                  combatant === null
+                    ? 'No Combatant is selected'
+                    : combatant.order === null
+                      ? `${combatant.name} has no Tactical order`
+                      : null
+                }
+                onClick={() => {
+                  if (combatant !== null) {
+                    props.onInput({ kind: 'order', combatant: combatant.id, order: null });
+                  }
+                }}
+              >
+                Cancel order
+              </Button>
+            </div>
           </section>
-          <TacticalLog lines={logLines(state, 'begin')} marked={null} onShow={null} />
+          <TileScoresAndSight sight={props.sight} combatant={combatant} />
+          <Readouts
+            combatant={combatant}
+            goTo={props.goToReadout}
+            outlook={props.outlookReadout}
+            rejection={props.rejection}
+            ordering
+          />
+          <TacticalLog lines={props.logLines} marked={null} onShow={null} />
           <section className="combat-panel-part combat-panel-end" aria-label="End">
             <div className="combat-panel-buttons">
-              <Button
-                kind="primary"
-                testId="combat-end-phase"
-                shortcut={END_PHASE_KEY}
-                onClick={props.onEndPhase}
-              >
-                End phase
-              </Button>
-              <Button
-                testId="combat-retreat"
-                disabledReason={
-                  props.retreatAllowed
-                    ? null
-                    : `The Agents retreat in the Tactical phase of the ${SIDE_NAMES.agents}, while each Agent Able to fight stands in its Starting area`
-                }
-                onClick={props.onRetreat}
-              >
-                Retreat
-              </Button>
               <Button testId="combat-end" onClick={props.onEndCombat}>
                 End combat
               </Button>
@@ -593,50 +770,47 @@ export function CombatPanel(props: {
               </p>
             ))}
           </section>
-          <Combatants
-            state={props.replayed ?? state}
-            selected={null}
-            blocked={() => 'The Tactical combat has ended'}
-            onSelect={props.onSelect}
-          />
           <section className="combat-panel-part" aria-label="Replay" data-testid="combat-replay">
-            <p className="combat-panel-line" data-testid="combat-replay-position">
-              {replayPositionLine(position, total)}
+            <span
+              className="slider combat-replay-slider"
+              style={{ '--fill': sliderFill(shown.time, 0, Math.max(state.time, TICK)) } as CSSProperties}
+            >
+              <input
+                type="range"
+                aria-label="Time of the replay"
+                data-testid="combat-replay-slider"
+                min={0}
+                max={state.time}
+                step={TICK}
+                value={shown.time}
+                onChange={(event) => {
+                  props.onSeek(Number(event.currentTarget.value));
+                }}
+              />
+            </span>
+            <p className="combat-panel-line" data-testid="combat-replay-time">
+              {replayTimeLine(shown.time, state.time)}
             </p>
-            <div className="combat-panel-buttons">
-              {REPLAY_STEPS.map(({ step, label }) => {
-                const to = replayMoved(position, total, step);
-                return (
-                  <Button
-                    key={step}
-                    testId={`combat-replay-${step}`}
-                    sound="select"
-                    disabledReason={
-                      to !== position
-                        ? null
-                        : position === 0
-                          ? 'The replay shows the start'
-                          : 'The replay shows the last Tactical action'
-                    }
-                    {...(step === 'back'
-                      ? { keyHint: 'Left arrow' }
-                      : step === 'forward'
-                        ? { keyHint: 'Right arrow' }
-                        : {})}
-                    onClick={() => {
-                      props.onReplay(to);
-                    }}
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-            </div>
+            <PlayAndSpeed
+              running={props.running}
+              speed={props.speed}
+              onPlay={props.onPlay}
+              onSpeed={props.onSpeed}
+            />
           </section>
+          <Combatants state={shown} selected={props.selected} doing onSelect={props.onSelect} />
+          <TileScoresAndSight sight={props.sight} combatant={combatant} />
+          <Readouts
+            combatant={combatant}
+            goTo={null}
+            outlook={props.outlookReadout}
+            rejection={null}
+            ordering={false}
+          />
           <TacticalLog
-            lines={logLines(state, 'start')}
-            marked={position === 0 ? null : position}
-            onShow={props.onReplay}
+            lines={props.logLines}
+            marked={markedLine(props.logLines, shown.time)}
+            onShow={props.onSeek}
           />
           <section className="combat-panel-part" aria-label="New combat">
             <div className="combat-panel-buttons">
