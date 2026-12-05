@@ -220,8 +220,8 @@ const FOUR = '1,234';
 
 /**
  * VIS, Tables: the free-text column and the widest values of each table. A Combat rating, a skill, an experience, and
- * a Turn take four digits; an exhaustion, a health, an armor, a damage, a count of Missions or Enemies killed, and an
- * experience gained three; a participant the longest Enemy label with a two-digit number. Money takes eight digits and
+ * a Turn take four digits, and an experience gained four after its sign; an exhaustion, a health, an armor, a damage,
+ * and a count of Missions or Enemies killed three; an Enemy the longest Enemy label with a two-digit number. Money takes eight digits and
  * a change of money six; a Storage count five, and a price four, as the dearest Item's does.
  */
 const RULES: Record<string, TableRules> = {
@@ -282,17 +282,17 @@ const RULES: Record<string, TableRules> = {
       Panic: '100.00%',
     },
   },
+  // VIS, Tables: a participant, an attacker, or a defender is an Agent name of 30 characters or an Enemy label.
   'combat-participants': {
     widest: {
-      Participant: 'high-commander-12',
-      Base: FOUR,
+      Participant: 'W'.repeat(30),
       Skill: `${FOUR} → ${FOUR}`,
       Health: '123 → 123/123',
       Armor: '123 → 123',
       'Exh.': '123 → 123',
       Dealt: '123',
       Taken: '123',
-      Exp: '+123',
+      Exp: `+${FOUR}`,
       Condition: 'Incapacitated',
     },
   },
@@ -300,8 +300,8 @@ const RULES: Record<string, TableRules> = {
   'combat-log': {
     freeText: 'Result',
     widest: {
-      Attacker: 'high-commander-12',
-      Defender: 'high-commander-12',
+      Attacker: 'W'.repeat(30),
+      Defender: 'W'.repeat(30),
       'Hit chance': `99.9% (${FOUR} vs ${FOUR})`,
       Hit: 'Miss (margin 100.0%)',
     },

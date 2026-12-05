@@ -2428,6 +2428,15 @@ summary {
   padding: 4px 10px;
 }
 
+/* VIS, Tables: the Combat report names its participants in the 13 px Figure style, as the Equip table names its
+   Agents, so that its columns hold an Agent name of 30 characters at a known width. */
+.grid th.participant-name,
+.grid td.participant-name {
+  font-family: var(--font-figure);
+  word-spacing: normal;
+  font-size: 13px;
+}
+
 /* TRVIEW, Combat log colours: a row is filled by its attacker's side; the other values of the row are in Text, and
    the outcome is coloured by whom it favours. */
 .grid.log tr.log-agent td {

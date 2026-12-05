@@ -38,6 +38,7 @@ import { backLabel, turnSummaryPlace } from '../view-trail.ts';
 import { Button, Grid } from '../ui.tsx';
 import { CopySetupSeedButton } from '../copy-setup-seed.tsx';
 import { TableLink } from '../table-link.tsx';
+import { PARTICIPANT_COLUMN_WIDTH } from '../table-widths.ts';
 import { CombatReplay } from './CombatReplay.tsx';
 import { DetailView } from './DetailView.tsx';
 
@@ -675,25 +676,25 @@ function Sections(props: {
 
 /**
  * VIS, Tables: the fixed widths of the participants table, the Combat log, and the Combat ratings table, each column
- * wide enough for the widest value of its quantity, its Digit grouping commas included, e.g. "1,234" in Base,
- * "1,234 → 1,234" in Skill, "123 → 123/123" in Health, "123 → 123" in Armor, "123 → 123" and the warning triangle in
- * Exh., and "99.9% (1,234 vs 1,234)" in Hit chance; a participant, an attacker, and a defender hold the longest Enemy
- * label, e.g. "high-commander-12". The participants table is at most 1044 px in all, so that it fits its pane in the
- * Reference window; to fit, it leaves each participant's weapon damage to the tooltip of its name.
+ * wide enough for the widest value of its quantity, its Digit grouping commas included, e.g. "1,234 → 1,234" in
+ * Skill, "123 → 123/123" in Health, "123 → 123" in Armor, "123 → 123" and the warning triangle in Exh., "+1,234" in
+ * Exp, and "99.9% (1,234 vs 1,234)" in Hit chance; a participant, an attacker, and a defender hold an Agent name of 30
+ * characters. The participants table is at most 1068 px in all, the width of the Detail view, so that it fits its pane
+ * in the Reference window; to fit, it leaves each participant's weapon damage to the tooltip of its name and its base
+ * skill to the tooltip of its Skill. The Result of the Combat log, its column of free text, takes the width left.
  */
 const PARTICIPANT_WIDTHS = [
-  '152px',
-  '72px',
+  PARTICIPANT_COLUMN_WIDTH,
   '140px',
   '140px',
   '104px',
   '120px',
-  '64px',
-  '64px',
   '60px',
-  '116px',
+  '60px',
+  '76px',
+  '112px',
 ];
-const LOG_WIDTHS = ['72px', '160px', '160px', '192px', '160px', '292px'];
+const LOG_WIDTHS = ['64px', PARTICIPANT_COLUMN_WIDTH, PARTICIPANT_COLUMN_WIDTH, '192px', '152px', '152px'];
 
 /**
  * TRVIEW, Combat report: the Exp of one participant. A survivor shows its Mission experience as one total in Positive,
@@ -753,10 +754,6 @@ function CombatReportDetails(props: {
           <thead>
             <tr>
               <th>Participant</th>
-              {/* VIS, Tables: a header is worded to fit the values under it, as in the Agent table of AVIEW. */}
-              <th className="num" title="Base skill">
-                Base
-              </th>
               <th className="num" title="Effective skill">
                 Skill
               </th>
@@ -791,14 +788,19 @@ function CombatReportDetails(props: {
                         the tooltip of the participant's name, so that the table fits its pane. */}
                     <th
                       scope="row"
-                      className={condition.tone ?? undefined}
+                      className={`participant-name${condition.tone === null ? '' : ` ${condition.tone}`}`}
                       title={`Weapon damage ${groupDigits(who.start.weaponDamage)}`}
                       data-testid={`participant-name-${who.id}`}
                     >
                       {named(who.id, `participant-link-${who.id}`)}
                     </th>
-                    <td className="num">{wholeText(who.start.skillHundredths)}</td>
-                    <td className="num">
+                    {/* VIS, Tables: the base skill moves one step away, into the tooltip of the effective skill, so
+                        that the table fits its pane with an Agent name of 30 characters. */}
+                    <td
+                      className="num"
+                      title={`Base skill ${wholeText(who.start.skillHundredths)}`}
+                      data-testid={`skill-${who.id}`}
+                    >
                       {groupDigits(who.start.effectiveSkill)} → {groupDigits(who.final.effectiveSkill)}
                     </td>
                     <td className="num">
@@ -910,7 +912,7 @@ function CombatReportDetails(props: {
                 return (
                   <tr key={index} className={`log-${row.tint}`} data-testid={`combat-log-row-${index}`}>
                     <td className="num">{groupDigits(attack.round)}</td>
-                    <td>
+                    <td className="participant-name">
                       {named(attack.attacker, `combat-log-attacker-${index}`)}
                       {attack.outOfAmmo === null ? null : (
                         <span className="muted">
@@ -919,7 +921,9 @@ function CombatReportDetails(props: {
                         </span>
                       )}
                     </td>
-                    <td>{named(attack.defender, `combat-log-defender-${index}`)}</td>
+                    <td className="participant-name">
+                      {named(attack.defender, `combat-log-defender-${index}`)}
+                    </td>
                     <td className="num">
                       {hitChanceText(attack.hitChance)} ({groupDigits(attack.a)} vs {groupDigits(attack.d)})
                     </td>

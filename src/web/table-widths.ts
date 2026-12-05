@@ -10,6 +10,12 @@
 export const AGENT_COLUMN_WIDTH = '274px';
 
 /**
+ * A column of participants in the Combat report, which names Agents and Enemies in the 13 px Figure style: an Agent
+ * name of 30 characters at 7.8 px a character.
+ */
+export const PARTICIPANT_COLUMN_WIDTH = '254px';
+
+/**
  * A column headed Agent whose name is followed by its Rank insignia, as in the deployment pane: the Agent name of 30
  * characters in that pane's larger Figure style, its 6 px gap, and the widest insignia, three stars (33 px).
  */
