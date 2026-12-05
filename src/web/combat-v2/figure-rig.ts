@@ -201,8 +201,10 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
 export const STRIDE = {
   /** A foot that swings ahead is lifted this high, in centimetres. */
   lift: 9,
-  /** A figure that walks keeps its knees bent: its hips are at least this much lower than while it stands. */
-  crouch: 3,
+  /** A figure that walks sets its feet this share of the way from where they stand to under its hips. */
+  narrow: 0.85,
+  /** It walks upright: its hips sink no more than this, in centimetres, and its rear heel lifts for the rest. */
+  sink: 4.5,
   /** It comes into its stride and out of it over this share of a Step. */
   ramp: 0.25,
   /** A hand that holds nothing swings this share as far as the foot of its side, the other way. */
@@ -224,23 +226,29 @@ function strideOf(
     (stride.toRest ? eased(clamp01((1 - share) / STRIDE.ramp)) : 1);
   // Two paces to a Step: each foot is planted for half of it, a quarter of its length ahead to a quarter behind.
   const far = ((stride.length * 100) / 4) * strength;
+  // A figure that walks sets its feet under its hips, where one that stands has them apart.
+  const apart = skeleton.ankle.left[0] - skeleton.hip.left[0];
   const foot = (side: BodySide): Vec3 => {
+    const inward = (side === 'left' ? -1 : 1) * apart * STRIDE.narrow * strength;
     const phase = (share + (side === 'left' ? 0.25 : 0.75)) % 1;
     if (phase < 0.5) {
-      return [0, 0, far * (1 - 4 * phase)];
+      return [inward, 0, far * (1 - 4 * phase)];
     }
     const swung = (phase - 0.5) * 2;
-    return [0, STRIDE.lift * strength * Math.sin(Math.PI * swung), -far * Math.cos(Math.PI * swung)];
+    return [inward, STRIDE.lift * strength * Math.sin(Math.PI * swung), -far * Math.cos(Math.PI * swung)];
   };
-  // The hips sink until the foot farthest behind is within the reach of its leg.
+  // The hips sink until the foot farthest from under them is within the reach of its leg, so they rise and sink
+  // with each pace.
+  const feet = sided(foot);
   const hip = skeleton.hip.left;
   const knee = skeleton.knee.left;
   const ankle = skeleton.ankle.left;
   const leg = (lengthOf(sub(knee, hip)) + lengthOf(sub(ankle, knee))) * 0.997;
-  const behind = far + (hip[2] - ankle[2]);
+  const behind = Math.max(Math.abs(feet.left[2]), Math.abs(feet.right[2])) + (hip[2] - ankle[2]);
   const high = hip[1] - ankle[1];
-  const within = Math.sqrt(Math.max(0, leg * leg - (ankle[0] - hip[0]) ** 2 - behind * behind));
-  return { feet: sided(foot), sink: Math.max(0, high - within) + STRIDE.crouch * strength };
+  const aside = apart * (1 - STRIDE.narrow * strength);
+  const within = Math.sqrt(Math.max(0, leg * leg - aside * aside - behind * behind));
+  return { feet, sink: Math.min(STRIDE.sink, Math.max(0, high - within)) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

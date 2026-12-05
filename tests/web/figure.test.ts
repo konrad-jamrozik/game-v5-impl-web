@@ -700,15 +700,19 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
     expect(gap(0.75)).toBeCloseTo(-0.5, 9);
     expect(gap(0)).toBeCloseTo(0, 9);
     expect(gap(0.5)).toBeCloseTo(0, 9);
-    // A Step to a Tile that touches at a corner is longer, and so are its paces.
-    expect(gap(0.25, Math.SQRT2)).toBeCloseTo(Math.SQRT2 / 2, 9);
+    // A Step to a Tile that touches at a corner is longer, and so are its paces, to within the lift of the rear heel.
+    expect(gap(0.25, Math.SQRT2)).toBeGreaterThan(0.6);
+    expect(Math.abs(gap(0.25, Math.SQRT2) - Math.SQRT2 / 2)).toBeLessThan(0.03);
     for (const build of FIGURE_BUILDS) {
       for (const share of shares) {
         const figure = poseOf({ build, stride: strideAt(share) });
-        // It stays on the floor, with its knees bent.
+        // It stays on the floor and walks upright: its hips sink, by no more than a few centimetres.
         expect(lowestOf(cornersOf(figure, 'body')), `${build} at ${share}`).toBeCloseTo(0, 3);
         expect(jointPoint(figure, 'torso').y, `${build} at ${share}`).toBeLessThanOrEqual(
-          jointPoint(poseOf({ build }), 'torso').y - STRIDE.crouch / 100 + 1e-9,
+          jointPoint(poseOf({ build }), 'torso').y + 1e-9,
+        );
+        expect(jointPoint(figure, 'torso').y, `${build} at ${share}`).toBeGreaterThanOrEqual(
+          jointPoint(poseOf({ build }), 'torso').y - STRIDE.sink / 100 - 1e-9,
         );
       }
     }
