@@ -27,6 +27,8 @@ export interface SaveHeader {
   readonly actions?: number;
   /** The Game build that wrote the Campaign save. */
   readonly gameBuild: string;
+  /** SAVES, Save format: of the Game build that wrote it; absent from a header that an earlier Game build wrote. */
+  readonly format?: number;
   /** Identifies the saved World state on its line of play. */
   readonly stamp: string;
   /** When the Campaign save was last written, as an ISO 8601 UTC time; not Campaign state, see SAVES. */

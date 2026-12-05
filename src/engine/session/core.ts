@@ -22,10 +22,12 @@ import {
 } from '../result.ts';
 import type { ActionRecord, GameRules, ShellState } from '../rules.ts';
 import {
+  SAVE_FORMAT,
   SAVE_SIZE_LIMIT_BYTES,
   decodeSave,
   encodeSave,
   lineOfSave,
+  rejectsHeader,
   utf8ByteLength,
 } from '../saves/encoding.ts';
 import type { GameStorage, SaveHeader, SaveKind } from '../saves/storage.ts';
@@ -187,8 +189,8 @@ export interface SaveListEntry {
   /** When the Campaign save was last written, as an ISO 8601 UTC time; see SAVES, Listing Campaign saves. */
   readonly writtenAt: string;
   /**
-   * SAVES, Listing Campaign saves: whether the Game build rejects it as written by a different Game build, judged
-   * from the Game build its header names, without reading its body.
+   * SAVES, Listing Campaign saves: whether the Game build rejects it, judged from the Save format its header
+   * records, without reading its body.
    */
   readonly rejectedByGameBuild: boolean;
 }
@@ -969,7 +971,7 @@ export class EngineCore<S extends ShellState> {
         // A header written before the count was kept reports none; such a Campaign save is of an earlier Game build.
         actions: header.actions ?? 0,
         writtenAt: header.writtenAt,
-        rejectedByGameBuild: header.gameBuild !== this.rules.gameBuild,
+        rejectedByGameBuild: rejectsHeader(header),
       }));
       entries.sort((a, b) =>
         a.campaignId === b.campaignId
@@ -1072,6 +1074,7 @@ export class EngineCore<S extends ShellState> {
       actions: campaign.entries.slice(0, campaign.position).filter((entry) => entry.surface === 'player')
         .length,
       gameBuild: this.rules.gameBuild,
+      format: SAVE_FORMAT,
       stamp: currentStamp(campaign),
       writtenAt: new Date(this.env.now?.() ?? Date.now()).toISOString(),
     };
@@ -1228,7 +1231,7 @@ export class EngineCore<S extends ShellState> {
         (header) =>
           header.kind === 'manual' &&
           header.campaignId === campaign.campaignId &&
-          header.gameBuild === this.rules.gameBuild &&
+          !rejectsHeader(header) &&
           header.turn === state.world.current.turn,
       )
       .sort(
@@ -1265,11 +1268,12 @@ export class EngineCore<S extends ShellState> {
     if (body === null) {
       return fail('unreadable_campaign_save', `Could not read ${name}: it no longer exists.`);
     }
-    const decoded = decodeSave(body, this.rules.gameBuild, (value): value is S =>
-      this.rules.isCampaignState(value),
-    );
+    const decoded = decodeSave(body, (value): value is S => this.rules.isCampaignState(value));
     if (decoded === 'incompatible_game_build') {
-      return fail('incompatible_game_build', `Could not load ${name}: a different Game build wrote it.`);
+      return fail(
+        'incompatible_game_build',
+        `Could not load ${name}: a Game build of another Save format wrote it.`,
+      );
     }
     // A body stored under another Campaign save ID is not the Campaign save that was asked for.
     if (decoded === 'corrupt_campaign_save' || decoded.saveId !== saveId) {

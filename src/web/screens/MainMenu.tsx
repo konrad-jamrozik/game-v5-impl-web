@@ -25,7 +25,7 @@ import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
 
 /** MENU, Layout: the tooltip of Load and Delete on the row of a Campaign save that the Game build rejects. */
-const REJECTED_REASON = 'A different Game build wrote this Campaign save.';
+const REJECTED_REASON = 'A Game build of another Save format wrote this Campaign save.';
 
 const KIND_NAMES: Record<string, string> = {
   current: 'Current Autosave',

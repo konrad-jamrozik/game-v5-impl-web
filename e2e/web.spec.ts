@@ -288,7 +288,7 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
   await newCampaign(page, 'incompatible');
   await id(page, 'to-menu').click();
   await expect(id(page, 'resume-latest')).toBeVisible();
-  // Every Campaign save in Game storage now names another Game build as the one that wrote it.
+  // Every Campaign save in Game storage now names another Game build, of another Save format, as the one that wrote it.
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
@@ -302,7 +302,7 @@ test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, 
           const all = headers.getAll();
           all.onsuccess = () => {
             for (const header of all.result as { saveId: string }[]) {
-              headers.put({ ...header, gameBuild: 'another build' }, header.saveId);
+              headers.put({ ...header, gameBuild: 'another build', format: 0 }, header.saveId);
             }
           };
           transaction.oncomplete = () => {
@@ -541,6 +541,22 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   await page.keyboard.press('Escape');
   await expect(whole).toHaveCount(0);
   await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('AVIEW, Buy missing Ammo: buys every Missing Ammo in one press and is then disabled', async ({
+  page,
+}) => {
+  await newCampaign(page, 'buy-missing-ammo');
+  await openAgents(page);
+  await id(page, 'open-equip').click();
+  const button = page.locator('.whole-screen').getByTestId('buy-missing-ammo');
+  await expect(button).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('equip-title-row.png') });
+  if ((await button.innerText()).includes('left')) {
+    await button.click();
+  }
+  await expect(button).toHaveText('Buy missing Ammo');
+  await expect(button).toBeDisabled();
 });
 
 test('VIS, Dialogs: Dismiss asks in the game’s own dialog, naming each Agent with its number, and Escape cancels', async ({

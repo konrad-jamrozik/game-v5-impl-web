@@ -5,7 +5,24 @@ import type { SaveHeader, SaveKind } from './storage.ts';
 /** The Save size limit: 100 MiB; see SAVES, Save size limit. */
 export const SAVE_SIZE_LIMIT_BYTES = 100 * 1024 * 1024;
 
-const FORMAT = 18;
+/**
+ * SAVES, Save format: this Game build's Save format. A Game build loads a Campaign save of its own Save format,
+ * whichever Game build wrote it; see SAVES, Game build compatibility. Bump it whenever loading a Campaign save of the
+ * previous one would not give the saved World state, and regenerate the golden save with
+ * `npm run saves:golden`; the golden save test fails until both are done.
+ */
+export const SAVE_FORMAT = 18;
+
+/**
+ * The Save format of a Campaign save whose header records none: such headers were written before headers kept it,
+ * by Game builds of Save format 18 or earlier. An earlier one is listed as accepted and fails when loaded.
+ */
+const UNRECORDED_HEADER_FORMAT = 18;
+
+/** SAVES, Listing Campaign saves: whether this Game build rejects a Campaign save, judged from its header alone. */
+export function rejectsHeader(header: SaveHeader): boolean {
+  return (header.format ?? UNRECORDED_HEADER_FORMAT) !== SAVE_FORMAT;
+}
 
 /** Encoded Turn-start states, reused while the same Turn-start state is written again. */
 const turnStartCache = new WeakMap<object, string>();
@@ -29,7 +46,7 @@ export function encodeSave<S extends ShellState>(header: SaveHeader, saved: Save
     configuration: saved.configuration,
   });
   const head = JSON.stringify({
-    format: FORMAT,
+    format: SAVE_FORMAT,
     gameBuild: header.gameBuild,
     saveId: header.saveId,
     campaignId: header.campaignId,
@@ -104,13 +121,13 @@ const KINDS: readonly string[] = [
 ];
 
 /**
- * Reads the body of a Campaign save, or says why the Game build does not load it. A Campaign save written before
- * Autopilot memory was removed also holds `memoryBase` and `memoryWrites`, which are ignored, and holds no
- * `configuration`, so its Campaign configuration is that of its saved World state; it loads.
+ * Reads the body of a Campaign save, or says why the Game build does not load it: SAVES, Game build compatibility
+ * accepts any Game build's Campaign save of this Save format. A Campaign save written before Autopilot memory was
+ * removed also holds `memoryBase` and `memoryWrites`, which are ignored, and holds no `configuration`, so its
+ * Campaign configuration is that of its saved World state; it loads.
  */
 export function decodeSave<S extends ShellState>(
   body: string,
-  gameBuild: string,
   isCampaignState: (value: unknown) => value is S,
 ): DecodedSave<S> | DecodeFailure {
   let parsed: unknown;
@@ -122,7 +139,7 @@ export function decodeSave<S extends ShellState>(
   if (!isRecord(parsed) || typeof parsed['gameBuild'] !== 'string' || typeof parsed['format'] !== 'number') {
     return 'corrupt_campaign_save';
   }
-  if (parsed['gameBuild'] !== gameBuild || parsed['format'] !== FORMAT) {
+  if (parsed['format'] !== SAVE_FORMAT) {
     return 'incompatible_game_build';
   }
   const {

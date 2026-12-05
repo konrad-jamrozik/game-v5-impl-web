@@ -1,5 +1,6 @@
 /** Tests, from the former Acceptance examples, of LIFE (Campaign Lifecycle), SAVES, and DETERM that need the engine. */
 import { describe, expect, it } from 'vite-plus/test';
+import { SAVE_FORMAT } from '../../src/engine/saves/encoding.ts';
 import { MemoryStorage } from '../../src/engine/saves/storage.ts';
 import { CONTROLLER, expectOk, scriptedAi, startHarness, type Harness } from '../helpers/test-rules.ts';
 
@@ -78,7 +79,8 @@ describe('LIFE: examples', () => {
     const h = await startHarness();
     expectOk(await h.core.createCampaign(CONTROLLER));
     const { saveId } = expectOk(await h.core.save(CONTROLLER));
-    h.storage.overwriteBody(saveId, h.storage.saves.get(saveId)!.body.replace('test-build', 'other-build'));
+    const body = h.storage.saves.get(saveId)!.body;
+    h.storage.overwriteBody(saveId, body.replace(`"format":${SAVE_FORMAT},`, `"format":${SAVE_FORMAT - 1},`));
     expectOk(await h.core.createCampaign(CONTROLLER, { seed: 'campaign a' }));
     const before = status(h);
     const result = await h.core.load(CONTROLLER, saveId);
@@ -86,15 +88,41 @@ describe('LIFE: examples', () => {
     expect(status(h)).toEqual(before);
   });
 
+  it('A Campaign save of the same Save format loads whichever Game build wrote it', async () => {
+    const h = await startHarness();
+    expectOk(await h.core.createCampaign(CONTROLLER));
+    expectOk(await h.act('gain', { amount: 3 }));
+    const after = h.state();
+    const { saveId } = expectOk(await h.core.save(CONTROLLER));
+    const { header, body } = h.storage.saves.get(saveId)!;
+    h.storage.overwriteBody(saveId, body.replace('test-build', 'other-build'));
+    h.storage.overwriteHeader(saveId, { ...header, gameBuild: 'other-build' });
+    expectOk(await h.core.closeCampaign(CONTROLLER));
+    expect((await list(h)).find((save) => save.saveId === saveId)?.rejectedByGameBuild).toBe(false);
+    expectOk(await h.core.load(CONTROLLER, saveId));
+    expect(h.state()).toEqual(after);
+  });
+
   it('Listing reports whether the Game build rejects each Campaign save', async () => {
     const h = await startHarness();
     expectOk(await h.core.createCampaign(CONTROLLER));
     const { saveId } = expectOk(await h.core.save(CONTROLLER));
     expect((await list(h)).map((save) => save.rejectedByGameBuild)).toEqual([false, false]);
-    h.storage.overwriteHeader(saveId, { ...h.storage.saves.get(saveId)!.header, gameBuild: 'other-build' });
+    const header = h.storage.saves.get(saveId)!.header;
+    h.storage.overwriteHeader(saveId, { ...header, gameBuild: 'other-build', format: SAVE_FORMAT + 1 });
     const saves = await list(h);
     expect(saves.find((save) => save.saveId === saveId)?.rejectedByGameBuild).toBe(true);
     expect(saves.filter((save) => save.rejectedByGameBuild)).toHaveLength(1);
+  });
+
+  it('A header that records no Save format counts as Save format 18', async () => {
+    const h = await startHarness();
+    expectOk(await h.core.createCampaign(CONTROLLER));
+    const { saveId } = expectOk(await h.core.save(CONTROLLER));
+    const { format: _format, ...unrecorded } = h.storage.saves.get(saveId)!.header;
+    h.storage.overwriteHeader(saveId, { ...unrecorded, gameBuild: 'other-build' });
+    const rejected = (await list(h)).find((save) => save.saveId === saveId)?.rejectedByGameBuild;
+    expect(rejected).toBe(SAVE_FORMAT !== 18);
   });
 
   it('create, load, and close disable Dev mode; a failed create changes nothing', async () => {

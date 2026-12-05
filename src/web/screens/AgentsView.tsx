@@ -37,6 +37,7 @@ import { assignmentText } from '../assignment.ts';
 import { AssignmentCell } from '../assignment-cell.tsx';
 import { capBar, type CapBarModel } from '../cap-bar.ts';
 import { memorialDeath, type MemorialDeath } from '../memorial.ts';
+import { missingAmmo, missingAmmoDisabledReason, missingAmmoLabel } from '../missing-ammo.ts';
 import { fillColour } from '../progress-bar.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { useRowSelection } from '../row-selection.ts';
@@ -572,6 +573,18 @@ export function AgentsView(props: {
   // does; the Back control and Escape return to the Agent table. AVIEW, Row filters: its title row shows the Agent
   // table's own row filters and, after them, its Hide checkboxes, so a change in either table holds in the other.
   if (equipOpen) {
+    // AVIEW, Buy missing Ammo: buys all Missing Ammo in one buyItems, enabled as Action preview reports it.
+    const missing = missingAmmo(state.agency.equipment);
+    const money = state.agency.money;
+    const buyReason =
+      locked ??
+      missingAmmoDisabledReason(
+        missing,
+        money,
+        missing.entries.length === 0
+          ? null
+          : reasonOf(player.queries.previewAction({ name: 'buyItems', args: { items: missing.entries } })),
+      );
     return (
       <WholeScreen active>
         <DetailView
@@ -581,6 +594,19 @@ export function AgentsView(props: {
             <>
               {rosterFilters}
               {hideChecksGroup}
+              <div className="control-backdrop buy-missing-ammo">
+                <Button
+                  kind="plain"
+                  testId="buy-missing-ammo"
+                  disabledReason={buyReason}
+                  tooltip={missing.lines.join('\n')}
+                  onClick={() => {
+                    act(() => player.actions.buyItems(missing.entries));
+                  }}
+                >
+                  {missingAmmoLabel(missing, money)}
+                </Button>
+              </div>
             </>
           }
           onClose={props.onClose}

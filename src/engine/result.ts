@@ -21,7 +21,7 @@ export type ErrorCode =
   | 'campaign_ended'
   /** A navigation operation has no target. */
   | 'no_target'
-  /** Load reason: the Campaign save was written by a different Game build. */
+  /** Load reason: a Game build of another Save format wrote the Campaign save; see SAVES, Game build compatibility. */
   | 'incompatible_game_build'
   /** Load reason: the Campaign save can be read but is not a valid Campaign save. */
   | 'corrupt_campaign_save'
