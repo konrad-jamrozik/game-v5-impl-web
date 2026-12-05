@@ -41,6 +41,7 @@ import { TableLink } from '../table-link.tsx';
 import { PARTICIPANT_COLUMN_WIDTH } from '../table-widths.ts';
 import { CombatReplay } from './CombatReplay.tsx';
 import { DetailView } from './DetailView.tsx';
+import { ArmorIcon, HealthIcon, OutOfAmmoIcon, SwordIcon } from './equipment-icons.tsx';
 
 /**
  * Where following an item leads: from the Turn report, the History View, an Agent's Participation history, or a
@@ -697,7 +698,29 @@ const PARTICIPANT_WIDTHS = [
   '76px',
   '112px',
 ];
-const LOG_WIDTHS = ['64px', PARTICIPANT_COLUMN_WIDTH, PARTICIPANT_COLUMN_WIDTH, '192px', '120px', '184px'];
+/** TRVIEW, Combat report: the tooltip of Result, its numbers named in words, e.g. "Damage 7 · Armor 25 → 18 · Health 30 → 30". */
+function resultTitle(row: ReturnType<typeof combatLogRow>): string | undefined {
+  if (row.result === null) {
+    return undefined;
+  }
+  const armor = row.result.armor === null ? '' : ` · Armor ${row.result.armor}`;
+  const decisive = row.decisive === null ? '' : ` · ${row.decisive}`;
+  return `Damage ${row.result.damage}${armor} · Health ${row.result.health}${decisive}`;
+}
+
+/**
+ * TRVIEW, Combat report: the Attacker column holds the participant's name and, after it, the Out of Ammo icon, 26 px
+ * more than the Defender column; Hit chance holds the hit chance alone, its A and D in its tooltip; Result, whose
+ * numbers stand after icons rather than words, takes the rest.
+ */
+const LOG_WIDTHS = [
+  '64px',
+  `${Number.parseInt(PARTICIPANT_COLUMN_WIDTH, 10) + 26}px`,
+  PARTICIPANT_COLUMN_WIDTH,
+  '96px',
+  '120px',
+  '254px',
+];
 
 /**
  * TRVIEW, Combat report: the Exp of one participant. A survivor shows its Mission experience as one total in Positive,
@@ -917,27 +940,54 @@ function CombatReportDetails(props: {
                     <td className="num">{groupDigits(attack.round)}</td>
                     <td className="participant-name">
                       {named(attack.attacker, `combat-log-attacker-${index}`)}
+                      {/* TRVIEW, Combat report: the Out of Ammo icon after an attacker that fought with the Fallback
+                          Weapon, its tooltip naming the Fallback Weapon and the AmmoType that ran out. */}
                       {attack.outOfAmmo === null ? null : (
-                        <span className="muted">
+                        <>
                           {' '}
-                          ({props.fallbackWeaponName}, out of {props.itemName(attack.outOfAmmo)})
-                        </span>
+                          <OutOfAmmoIcon
+                            title={`${props.fallbackWeaponName}, out of ${props.itemName(attack.outOfAmmo)}`}
+                            testId={`combat-log-out-of-ammo-${index}`}
+                          />
+                        </>
                       )}
                     </td>
                     <td className="participant-name">
                       {named(attack.defender, `combat-log-defender-${index}`)}
                     </td>
-                    <td className="num">
-                      {hitChanceText(attack.hitChance)} ({groupDigits(attack.a)} vs {groupDigits(attack.d)})
+                    {/* TRVIEW, Combat report: the hit chance alone, its A and D in its tooltip. */}
+                    <td
+                      className="num"
+                      title={`A ${groupDigits(attack.a)} vs D ${groupDigits(attack.d)}`}
+                      data-testid={`combat-log-hit-chance-${index}`}
+                    >
+                      {hitChanceText(attack.hitChance)}
                     </td>
                     <td className={`log-outcome ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}>
                       {row.hit}
                     </td>
-                    <td className={`log-outcome ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}>
-                      {row.result}
+                    <td
+                      className={`log-outcome ${row.tone === 'muted' ? 'muted' : `tone-${row.tone}`}`}
+                      title={resultTitle(row)}
+                    >
+                      {/* TRVIEW, Combat report: each number of Result after its icon, e.g. "⚔ 15 · 🛡 8 → 0 · ♥ 31 → 23". */}
+                      {row.result === null ? null : (
+                        <span className="log-result">
+                          <SwordIcon title="Damage" /> {row.result.damage}
+                          {row.result.armor === null ? null : (
+                            <>
+                              {' · '}
+                              <ArmorIcon title="Armor" /> {row.result.armor}
+                            </>
+                          )}
+                          {' · '}
+                          <HealthIcon title="Health" /> {row.result.health}
+                        </span>
+                      )}
                       {row.decisive === null ? null : (
                         <>
-                          , <strong>{row.decisive}</strong>
+                          {' · '}
+                          <strong>{row.decisive}</strong>
                         </>
                       )}
                     </td>

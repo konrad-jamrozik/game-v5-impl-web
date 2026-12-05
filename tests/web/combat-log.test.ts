@@ -37,7 +37,7 @@ describe('TRVIEW: Combat log colours', () => {
       tone: 'good',
       outcome: 'hit for 14, health 6',
       hit: 'Hit',
-      result: 'Damage 14, Health 20 → 6',
+      result: { damage: '14', armor: null, health: '20 → 6' },
       decisive: null,
     });
     expect(combatLogRow(attack('enemy-1', true), sideOf)).toMatchObject({ tint: 'enemy', tone: 'bad' });
@@ -49,7 +49,7 @@ describe('TRVIEW: Combat log colours', () => {
       tone: 'muted',
       outcome: 'miss',
       hit: 'Miss',
-      result: '',
+      result: null,
       decisive: null,
     });
     expect(combatLogRow(attack('enemy-1', false), sideOf)).toMatchObject({ tint: 'enemy', tone: 'muted' });
@@ -86,7 +86,7 @@ describe('TRVIEW: Combat log colours', () => {
   it('TRVIEW, Combat report: splits Hit, with its margin, from Result, with the values before and after a hit', () => {
     expect(combatLogRow(attack('agent-1', false, { hitChance: 116, hitRoll: 168 }), sideOf)).toMatchObject({
       hit: 'Miss (by 5.2%)',
-      result: '',
+      result: null,
     });
     const hit = attack('agent-1', true, {
       hitChance: 320,
@@ -97,7 +97,7 @@ describe('TRVIEW: Combat log colours', () => {
     });
     expect(combatLogRow(hit, sideOf)).toMatchObject({
       hit: 'Hit (by 9.0%)',
-      result: 'Damage 8, Health 20 → 12',
+      result: { damage: '8', armor: null, health: '20 → 12' },
     });
     const through = attack('enemy-1', true, {
       hitChance: 320,
@@ -109,7 +109,7 @@ describe('TRVIEW: Combat log colours', () => {
     });
     expect(combatLogRow(through, sideOf)).toMatchObject({
       hit: 'Hit (by 0.1%)',
-      result: 'Damage 15, Absorbed 8, Armor 8 → 0, Health 30 → 23',
+      result: { damage: '15', armor: '8 → 0', health: '30 → 23' },
     });
   });
 

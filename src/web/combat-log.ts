@@ -7,6 +7,15 @@ import { groupDigits, hitChanceText, wholeText } from './format.ts';
 
 type Attack = CombatReport['log'][number];
 
+export interface CombatLogResult {
+  /** The damage outcome, e.g. "15". */
+  readonly damage: string;
+  /** The defender's current armor before and after the hit, e.g. "8 → 0"; null when it had none. */
+  readonly armor: string | null;
+  /** The defender's current health before and after the hit, e.g. "31 → 23". */
+  readonly health: string;
+}
+
 export interface CombatLogRow {
   /** The row's fill: the Agent attack tint or the Enemy attack tint, by the attacker's side. */
   readonly tint: 'agent' | 'enemy';
@@ -24,10 +33,11 @@ export interface CombatLogRow {
    */
   readonly hit: string;
   /**
-   * TRVIEW, Combat report: the Result column without its decisive word, e.g. "Damage 8, Health 20 → 12" or
-   * "Damage 15, Absorbed 8, Armor 8 → 0, Health 31 → 23"; empty for a miss.
+   * TRVIEW, Combat report: the Result column without its decisive word, each number shown after its icon, e.g.
+   * "⚔ 15 · 🛡 8 → 0 · ♥ 31 → 23": the damage outcome, the defender's current armor before and after the hit when it
+   * had any, and its current health before and after; null for a miss.
    */
-  readonly result: string;
+  readonly result: CombatLogResult | null;
   /** The word that names a participant made dead or Incapacitated, shown in bold; null when there is none. */
   readonly decisive: 'dead' | 'incapacitated' | null;
 }
@@ -66,7 +76,7 @@ export function combatLogRow(attack: Attack, sideOf: (id: string) => 'agent' | '
   const roll = attack.hitRoll;
   if (!attack.hit) {
     const hit = roll === undefined ? 'Miss' : `Miss (by ${hitChanceText(roll - attack.hitChance)})`;
-    return { tint, tone: 'muted', outcome: 'miss', hit, result: '', decisive: null };
+    return { tint, tone: 'muted', outcome: 'miss', hit, result: null, decisive: null };
   }
   // The short outcome names the armor removed as absorbed, with the defender's current armor after it, between the
   // damage outcome and the current health.
@@ -76,18 +86,19 @@ export function combatLogRow(attack: Attack, sideOf: (id: string) => 'agent' | '
     armorBefore > 0
       ? `, ${groupDigits(attack.armorRemoved)} absorbed, armor ${groupDigits(after.currentArmor)}`
       : '';
-  // TRVIEW, Combat report: Result gives the defender's current armor, when it had any, and health before and after.
-  const resultArmor =
-    armorBefore > 0
-      ? `, Absorbed ${groupDigits(attack.armorRemoved)}, Armor ${groupDigits(armorBefore)} → ${groupDigits(after.currentArmor)}`
-      : '';
   const healthBefore = after.currentHealthHundredths + attack.healthRemovedHundredths;
   return {
     tint,
     tone: tint === 'agent' ? 'good' : 'bad',
     outcome: `hit for ${groupDigits(attack.damage ?? 0)}${armor}, health ${wholeText(after.currentHealthHundredths)}`,
     hit: roll === undefined ? 'Hit' : `Hit (by ${hitChanceText(attack.hitChance - roll)})`,
-    result: `Damage ${groupDigits(attack.damage ?? 0)}${resultArmor}, Health ${wholeText(healthBefore)} → ${wholeText(after.currentHealthHundredths)}`,
+    // TRVIEW, Combat report: Result gives the defender's current armor, when it had any, and health before and after;
+    // the fall of its armor is the armor removed.
+    result: {
+      damage: groupDigits(attack.damage ?? 0),
+      armor: armorBefore > 0 ? `${groupDigits(armorBefore)} → ${groupDigits(after.currentArmor)}` : null,
+      health: `${wholeText(healthBefore)} → ${wholeText(after.currentHealthHundredths)}`,
+    },
     decisive: attack.defenderDead ? 'dead' : attack.defenderIncapacitated ? 'incapacitated' : null,
   };
 }

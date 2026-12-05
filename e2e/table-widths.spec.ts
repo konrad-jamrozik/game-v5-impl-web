@@ -300,9 +300,10 @@ const RULES: Record<string, TableRules> = {
   'combat-log': {
     freeText: 'Result',
     widest: {
-      Attacker: 'W'.repeat(30),
+      // TRVIEW, Combat report: "⊘" after the name holds the room of the Out of Ammo icon.
+      Attacker: `${'W'.repeat(30)} ⊘`,
       Defender: 'W'.repeat(30),
-      'Hit chance': `99.9% (${FOUR} vs ${FOUR})`,
+      'Hit chance': '99.9%',
       Hit: 'Miss (by 100.0%)',
     },
   },
