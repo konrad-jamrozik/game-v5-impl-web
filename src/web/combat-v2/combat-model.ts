@@ -77,13 +77,36 @@ const lerp = (from: number, to: number, share: number): number => from + (to - f
 // ---------------------------------------------------------------------------------------------------------------
 // Layout and keys
 
-/** CSIM2, Layout, Combat: the key that presses the button. */
-export const COMBAT_KEY = 'C';
+/** CSIM2, Layout, Panel: what the Combat panel is: wide, narrow, or hidden. */
+export type PanelChoice = 'wide' | 'narrow' | 'hidden';
 
-/** CSIM2, Layout, Combat: what the button reads, which is what pressing it does. */
-export function combatButtonLabel(open: boolean): string {
-  return open ? 'Close combat' : 'Set up combat';
+export const PANEL_CHOICES: readonly PanelChoice[] = ['wide', 'narrow', 'hidden'];
+
+/** CSIM2, Layout, Panel: the Combat panel opens wide. */
+export const OPENING_PANEL_CHOICE: PanelChoice = 'wide';
+
+/** CSIM2, Layout, Panel: the key that presses the button. */
+export const PANEL_KEY = 'P';
+
+/** CSIM2, Layout, Panel: the button steps the Combat panel through wide, narrow, and hidden. */
+export function nextPanelChoice(choice: PanelChoice): PanelChoice {
+  return PANEL_CHOICES[(PANEL_CHOICES.indexOf(choice) + 1) % PANEL_CHOICES.length] ?? OPENING_PANEL_CHOICE;
 }
+
+/** CSIM2, Layout, Panel: the button reads what the Combat panel is, e.g. "Panel: narrow". */
+export function panelButtonLabel(choice: PanelChoice): string {
+  return `Panel: ${choice}`;
+}
+
+/**
+ * CSIM2, Layout, Run controls: the keys 1 to 6 select the Speeds in their order, and the Backquote key, by its code,
+ * pauses. The Speed a key selects; null for any other key.
+ */
+export function speedOfKey(key: string): number | null {
+  return /^[1-9]$/.test(key) ? (SPEEDS[Number(key) - 1] ?? null) : null;
+}
+
+export const PAUSE_KEY_CODE = 'Backquote';
 
 /** CSIM2, Fight, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
 export const PLAY_KEY = ' ';
@@ -112,11 +135,6 @@ export function speedLabel(speed: number): string {
  * view plays on for 10 Time Units, here in hundredths of a Time Unit.
  */
 export const PLAY_ON_TIME = 1000;
-
-/** CSIM2, Fight, Panel width: what the button reads, which is what pressing it does. */
-export function panelWidthButtonLabel(narrow: boolean): string {
-  return narrow ? 'Wide panel' : 'Narrow panel';
-}
 
 /** CSIM2, Fight, Run controls: "+1 TU" lets 1 Time Unit pass, which is this many Ticks. */
 export const STEP_TICKS = 100 / TICK;
@@ -472,7 +490,23 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  'Click a Tile to go to it. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
+  'Select a Combatant to give it a Tactical order. Click a Tile to go to it. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
+
+/** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
+export const HELP_TITLE = 'Pointer and keys';
+
+export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
+  { heading: 'Placement', text: PLACEMENT_HELP_LINE },
+  { heading: 'Fight', text: ORDERS_HELP_LINE },
+  {
+    heading: 'Run',
+    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
+  },
+  {
+    heading: 'View',
+    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. Q, E: turn the camera. Escape: deselect, then close.',
+  },
+];
 
 // ---------------------------------------------------------------------------------------------------------------
 // The Tactical log
@@ -1072,12 +1106,12 @@ export function tileScoreLine(score: TileScore, caution: number): string {
 
 /**
  * CSIM2, Tile scores, Bounding: why the Combatant weighs the Tiles it does, with their number: "Bounding: 4 Candidate
- * Tiles" for one that has not made its move of the Bound, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
+ * Tiles" for one that has not made its move of the Bound, "Keeps its Tile until the Bound ends" for one that keeps its Tile, and e.g. "86 Candidate
  * Tiles" for any other.
  */
 export function boundingLine(scores: TileScores): string {
   if (scores.bound === 'keepsTile') {
-    return 'Keeps its Tile';
+    return 'Keeps its Tile until the Bound ends';
   }
   const count = scores.tiles.length;
   const tiles = `${count} Candidate ${count === 1 ? 'Tile' : 'Tiles'}`;

@@ -4,11 +4,14 @@
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
 import {
+  OPENING_PANEL_CHOICE,
   OPENING_SPEED,
   OPENING_WATCHED_CHOICE,
+  PANEL_CHOICES,
   SCORE_TERMS,
   SPEEDS,
   WATCHED_CHOICES,
+  type PanelChoice,
   type ScoreTerm,
   type WatchedChoice,
 } from './combat-model.ts';
@@ -21,8 +24,8 @@ export interface ViewOptions {
   readonly cutWalls: boolean;
   /** Layout: whether the legend is expanded. */
   readonly legendExpanded: boolean;
-  /** Fight, Panel width: whether the Combat panel is narrow. */
-  readonly panelNarrow: boolean;
+  /** Layout, Panel: whether the Combat panel is wide, narrow, or hidden. */
+  readonly panel: PanelChoice;
   /** Fight, Run controls: the Speed. */
   readonly speed: number;
   /** Tile scores: the checkbox and the select. */
@@ -38,7 +41,7 @@ export interface ViewOptions {
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
   cutWalls: true,
   legendExpanded: true,
-  panelNarrow: false,
+  panel: OPENING_PANEL_CHOICE,
   speed: OPENING_SPEED,
   tileScoresOn: false,
   scoreTerm: 'score',
@@ -72,7 +75,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   return {
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
-    panelNarrow: onOff(held['panelNarrow'], opening.panelNarrow),
+    panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,
     tileScoresOn: onOff(held['tileScoresOn'], opening.tileScoresOn),
     scoreTerm: SCORE_TERMS.find((item) => item.term === scoreTerm)?.term ?? opening.scoreTerm,

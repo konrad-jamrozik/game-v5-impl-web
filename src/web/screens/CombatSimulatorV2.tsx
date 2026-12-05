@@ -38,7 +38,11 @@ import {
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
-  COMBAT_KEY,
+  HELP_PARTS,
+  HELP_TITLE,
+  PANEL_KEY,
+  PAUSE_KEY_CODE,
+  SPEEDS,
   NO_READINGS,
   OPENING_SEED,
   PLAY_KEY,
@@ -50,7 +54,12 @@ import {
   WATCHED_TILES_KEY,
   ableToFight,
   boundingLine,
-  combatButtonLabel,
+  nextPanelChoice,
+  panelButtonLabel,
+  replayTimeLine,
+  speedLabel,
+  speedOfKey,
+  timeLine,
   combatViewAt,
   combatantOn,
   facingToThe,
@@ -138,6 +147,7 @@ import {
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
+import { HelpNote } from './HelpNote.tsx';
 
 const LEGEND = legendEntries(MAP_PALETTE);
 
@@ -335,8 +345,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     [content],
   );
 
-  // CSIM2, Combat panel: the setup and the Tactical combat under way are kept while the panel is closed.
-  const [combatOpen, setCombatOpen] = useState(false);
+  // CSIM2, Combat panel: the Combat panel shows whenever the Map editor is closed.
+  const combatOpen = !editing;
   /** CSIM2, Setup: the two teams, from the first time the Combat panel shows the setup on. */
   const [teams, setTeams] = useState<TeamsSetup | null>(null);
   const [seed, setSeed] = useState(OPENING_SEED);
@@ -415,6 +425,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     show(added.id);
   };
 
+  // CSIM2, Setup, Opening: the teams the setup opens with fit the Combat map shown, until a row is changed.
+  const shownTeams = useMemo(
+    () => teams ?? (content === null ? null : openingTeams(content, map)),
+    [teams, content, map],
+  );
   const tactical = fight?.combat ?? null;
   /** The state shown: the Tactical combat as it stands, or once it has ended as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
@@ -605,22 +620,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     }
     return result.ok;
   };
-  /** CSIM2, Layout, Combat: opens and closes the Combat panel. Opening it closes the Map editor (MAPED). */
-  const showCombat = (open: boolean) => {
-    setCombatOpen(open);
-    setHover(null);
-    setDragged(null);
-    // Closing the Combat panel pauses a Tactical combat under way.
-    setRunning(false);
-    if (open) {
-      setEditing(false);
-      stroke.current = null;
-      scene.current?.setHighlight(null);
-      // Setup, Opening: the teams the setup opens with fit the Combat map that is shown when it first shows.
-      if (teams === null && content !== null) {
-        setTeams(openingTeams(content, map));
-      }
-    }
+  /** MAPED: closes the Map editor, so that the Combat panel shows. */
+  const closeEditor = () => {
+    setEditing(false);
+    stroke.current = null;
+    scene.current?.setHighlight(null);
   };
   /** CSIM2, Setup, Place: starts a Tactical combat of the rows on the Combat map shown, and shows Placement. */
   const place = () => {
@@ -640,9 +644,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     fights.current += 1;
     showFight({ number: fights.current, combat: result.value, replay: null, extra: 0 });
   };
-  /** MAPED, Try it: opens the Combat panel and starts a Tactical combat on the Combat map shown, as Place does. */
+  /** MAPED, Try it: closes the Map editor and starts a Tactical combat on the Combat map shown, as Place does. */
   const tryIt = () => {
-    showCombat(true);
+    closeEditor();
     place();
   };
   /** Placement, Rotate left and Rotate right: the Place input where the Combatant stands, with the Facing to that side. */
@@ -898,7 +902,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // CSIM2, Opening the Combat simulator V2: the Escape key shows the Main menu again. Camera, Turn: the Q key and the
   // E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
   // and Ctrl+Y press Undo and Redo, and the Escape key during a Stroke drops the Stroke and leaves the screen open.
-  // CSIM2, Combat panel: the C key presses Combat, and the Escape key deselects first. During Placement, the Left
+  // CSIM2, Layout: the P key presses Panel, the keys 1 to 6 select the Speeds, and the Backquote key pauses. Combat
+  // panel: the Escape key deselects first. During Placement, the Left
   // arrow key and the Right arrow key press Rotate left and Rotate right. In the fight and at the end, the Space key
   // presses Play, the H key the Tile scores checkbox, and the G key the Sight lines checkbox, and the V key steps
   // through the Watched Tiles select; in the fight the Period key presses "+1 TU", and at the end the Left arrow key
@@ -956,15 +961,38 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       setOptions({ cutWalls: !cutWalls });
     } else if (key === EDIT_MAP_KEY) {
       event.preventDefault();
-      // MAPED, Opening the Map editor: its button is disabled while the Combat panel is open.
-      if (!combatOpen) {
+      // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
+      if (tactical === null) {
         playSound(SOUND.select);
         setEditing((on) => !on);
       }
-    } else if (key === COMBAT_KEY) {
+    } else if (combatOpen && key === PANEL_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      showCombat(!combatOpen);
+      setOptions({ panel: nextPanelChoice(options.panel) });
+    } else if (reading && event.code === PAUSE_KEY_CODE) {
+      // Layout, Run controls: the Backquote key pauses.
+      event.preventDefault();
+      if (running) {
+        playSound(SOUND.main);
+        setRunning(false);
+      }
+    } else if (
+      reading &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      speedOfKey(event.key) !== null
+    ) {
+      // Layout, Run controls: the keys 1 to 6 select the Speeds, and let a paused Tactical combat or replay run.
+      event.preventDefault();
+      if (!event.repeat) {
+        playSound(SOUND.select);
+        setOptions({ speed: speedOfKey(event.key) ?? speed });
+        if (!running) {
+          togglePlay();
+        }
+      }
     } else if (acting && !fighting && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       if (actor !== null) {
@@ -1091,22 +1119,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           testId="sim2-edit-map"
           sound="select"
           shortcut={EDIT_MAP_KEY}
-          disabledReason={combatOpen ? 'The Combat panel is open' : null}
+          disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
           onClick={() => {
             setEditing((on) => !on);
           }}
         >
           {editMapButtonLabel(editing)}
-        </Button>
-        <Button
-          testId="sim2-combat"
-          sound="select"
-          shortcut={COMBAT_KEY}
-          onClick={() => {
-            showCombat(!combatOpen);
-          }}
-        >
-          {combatButtonLabel(combatOpen)}
         </Button>
         <Button
           testId="sim2-reset-view"
@@ -1130,6 +1148,70 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           />
           <span>{SCREEN_LIMIT_LABEL}</span>
         </label>
+        {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
+        {reading && tactical !== null && shownState !== null ? (
+          <div className="sim2-run" data-testid="sim2-run">
+            {ended ? (
+              <span className="sim2-time" data-testid="combat-replay-time">
+                {replayTimeLine(shownState.time, tactical.time)}
+              </span>
+            ) : (
+              <span className="sim2-time" data-testid="combat-time">
+                {timeLine(tactical.time)}
+                {tactical.retreating ? (
+                  <span className="tone-warning" data-testid="combat-retreating">
+                    {' '}
+                    Retreating
+                  </span>
+                ) : null}
+              </span>
+            )}
+            <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
+              {running ? 'Pause' : 'Play'}
+            </Button>
+            <label className="inline">
+              <span>Speed</span>
+              <select
+                data-testid="combat-speed"
+                value={speed}
+                onChange={(event) => {
+                  setOptions({ speed: Number(event.target.value) });
+                  event.currentTarget.blur();
+                }}
+              >
+                {SPEEDS.map((item) => (
+                  <option key={item} value={item}>
+                    {speedLabel(item)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {ended ? null : (
+              <Button
+                testId="combat-step"
+                sound="select"
+                shortcut={STEP_KEY}
+                disabledReason={running ? 'The Tactical combat runs' : null}
+                onClick={stepOnce}
+              >
+                +1 TU
+              </Button>
+            )}
+          </div>
+        ) : null}
+        {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
+        <Button
+          testId="sim2-panel"
+          sound="select"
+          shortcut={PANEL_KEY}
+          disabledReason={combatOpen ? null : 'The Map editor is open'}
+          onClick={() => {
+            setOptions({ panel: nextPanelChoice(options.panel) });
+          }}
+        >
+          {panelButtonLabel(options.panel)}
+        </Button>
+        <HelpNote title={HELP_TITLE} parts={HELP_PARTS} testId="sim2-help" />
       </header>
 
       <div className="simulator-v2-body">
@@ -1230,24 +1312,22 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             onImport={() => {
               setDialog('import');
             }}
-            tryItBlocked={
-              !mapValid
-                ? 'This Combat map is not valid'
-                : tactical !== null && !ended
-                  ? 'A Tactical combat is under way'
-                  : null
-            }
+            tryItBlocked={mapValid ? null : 'This Combat map is not valid'}
             onTryIt={tryIt}
           />
         ) : null}
 
-        {/* CSIM2, Combat panel: while it is open, it stands at the right side of the Map view. */}
-        {combatOpen && map !== null && content !== null && teams !== null ? (
+        {/* CSIM2, Combat panel: it stands at the right side of the Map view, unless the Panel button hides it. */}
+        {combatOpen &&
+        options.panel !== 'hidden' &&
+        map !== null &&
+        content !== null &&
+        shownTeams !== null ? (
           <CombatPanel
             content={content}
             weapons={weapons}
             enemyArchetypes={enemyArchetypes}
-            teams={teams}
+            teams={shownTeams}
             seed={seed}
             state={tactical}
             shown={shownState}
@@ -1261,12 +1341,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             outlookReadout={
               shownState === null || outlook === null ? null : outlookLines(shownState, outlook, outlookShots)
             }
-            running={running}
-            speed={speed}
-            narrow={options.panelNarrow}
-            onNarrow={(panelNarrow) => {
-              setOptions({ panelNarrow });
-            }}
+            narrow={options.panel === 'narrow'}
             sight={{
               tileScoresOn,
               scoreTerm,
@@ -1303,12 +1378,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             onSelect={select}
             onRotate={rotate}
             onBegin={begin}
+            onRandomize={place}
             onBackToSetup={drop}
-            onPlay={togglePlay}
-            onSpeed={(next) => {
-              setOptions({ speed: next });
-            }}
-            onStep={stepOnce}
             onInput={(input) => {
               act(input, true);
             }}

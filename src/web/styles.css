@@ -5175,6 +5175,28 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* CSIM2, Layout, Run controls: the Time line, Play, the Speed select, and "+1 TU", in the row of controls. The Time
+   line keeps its width as its digits change. */
+.sim2-run {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.sim2-time {
+  min-width: 132px;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* CSIM2, Layout, Help: the lines of the note. */
+.help-note .tutorial-note-text {
+  margin: 0;
+}
+
 /* MAPED, Opening the Map editor: the panel of the Map editor stands at the right side of the Map view. */
 .simulator-v2-body {
   display: flex;

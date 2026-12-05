@@ -1282,14 +1282,28 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  await id(page, 'sim2-combat').click();
-  // CSIM2, Setup: the rows of the two teams, as the Teams pane of the Combat simulator holds them, and Place.
+  // CSIM2, Setup: the Combat panel shows the rows of the two teams, as the Teams pane of the Combat simulator holds
+  // them, and Place. Layout, Run controls: they are not shown before the fight.
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  await expect(id(page, 'sim2-run')).toHaveCount(0);
+  await expect(id(page, 'sim2-edit-map')).toBeEnabled();
+  // Layout, Help: the "?" opens a note with what the pointer and the keys do, and the Escape key closes it alone.
+  await id(page, 'sim2-help').click();
+  await expect(id(page, 'sim2-help-note')).toContainText('Right-click a Tile to face it');
+  await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'sim2-help-note')).toHaveCount(0);
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
   await expect(id(page, 'sim-enemy-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-seed')).toHaveValue('1');
   await id(page, 'combat-place').click();
   // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
+  await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
+  await expect(id(page, 'sim2-edit-map')).toBeDisabled();
+  // Placement, Randomize: starts a Tactical combat of the same rows with the next seed, in Placement again.
+  await id(page, 'combat-randomize').click();
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
   await id(page, 'combat-row-agents-1').click();
   await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
@@ -1313,26 +1327,42 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   const scoresShown = await id(page, 'combat-tile-scores').isChecked();
   await id(page, 'combat-tile-scores').check();
   await expect(id(page, 'combat-score-bounding')).toHaveText(
-    /^(Keeps its Tile|(Bounding: )?\d+ Candidate Tiles?)$/,
+    /^(Keeps its Tile until the Bound ends|(Bounding: )?\d+ Candidate Tiles?)$/,
   );
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Sides: the line of a side marks AI while the Stances of its Combatants are left to the Tactical AI.
   await expect(id(page, 'combat-side-stance-agents-ai')).toHaveClass(/combat-marked/);
-  // Panel width: a narrow Combat panel holds only the name, the health, and the Task in a row.
-  await expect(id(page, 'combat-panel-width')).toHaveText('Narrow panel');
-  await id(page, 'combat-panel-width').click();
-  await expect(id(page, 'combat-panel-width')).toHaveText('Wide panel');
+  // Layout, Panel: a narrow Combat panel holds only the name, the health, and the Task in a row, and a hidden one
+  // leaves the Run controls in the row of controls. The P key presses the button.
+  await expect(id(page, 'sim2-panel')).toContainText('Panel: wide');
+  await id(page, 'sim2-panel').click();
+  await expect(id(page, 'sim2-panel')).toContainText('Panel: narrow');
   await expect(id(page, 'combat-doing-agents-1')).toHaveCount(0);
-  await id(page, 'combat-panel-width').click();
+  await page.keyboard.press('p');
+  await expect(id(page, 'sim2-panel')).toContainText('Panel: hidden');
+  await expect(id(page, 'combat-panel')).toHaveCount(0);
+  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  await expect(id(page, 'combat-play')).toBeVisible();
+  await id(page, 'sim2-panel').click();
+  await expect(id(page, 'sim2-panel')).toContainText('Panel: wide');
   await expect(id(page, 'combat-doing-agents-1')).toBeVisible();
   // Sight, Aim lines: the checkbox opens on.
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
-  // Run controls: Play lets the Tactical combat run, and reads Pause meanwhile; Pause stops it.
-  await id(page, 'combat-speed').selectOption('4');
-  await id(page, 'combat-play').click();
+  // Run controls: the key 6 selects the Speed 4× and lets the paused Tactical combat run, Play reads Pause meanwhile,
+  // and the Backquote key pauses it.
+  await page.keyboard.press('2');
+  await expect(id(page, 'combat-speed')).toHaveValue('0.25');
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
+  await page.keyboard.press('6');
+  await expect(id(page, 'combat-speed')).toHaveValue('4');
   await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
   await expect(id(page, 'combat-step')).toBeDisabled();
   await expect.poll(() => combatTime(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(12);
+  await page.keyboard.press('Backquote');
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  // Play lets it run, and Pause stops it.
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   const paused = await combatTime(page);
@@ -1379,11 +1409,14 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-replay-time')).not.toHaveText(/^Time 1\.0 of /);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
-  // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number.
+  // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number after the
+  // seed 2 that Randomize used. The Tactical combat is dropped, so the Map editor opens again.
   await id(page, 'combat-new').click();
   await expect(id(page, 'combat-setup')).toBeVisible();
+  await expect(id(page, 'sim2-run')).toHaveCount(0);
   await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
-  await expect(id(page, 'combat-seed')).toHaveValue('2');
+  await expect(id(page, 'combat-seed')).toHaveValue('3');
+  await expect(id(page, 'sim2-edit-map')).toBeEnabled();
 });
 
 test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {
@@ -1394,9 +1427,11 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
   await id(page, 'sim2-edit-map').click();
   await id(page, 'maped-new').click();
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
-  // Opening the Combat panel closes the Map editor.
-  await id(page, 'sim2-combat').click();
+  // The Combat panel shows whenever the Map editor is closed.
+  await expect(id(page, 'combat-panel')).toHaveCount(0);
+  await id(page, 'sim2-edit-map').click();
   await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'combat-panel')).toBeVisible();
   await expect(id(page, 'sim2-edit-map')).toContainText('Edit map');
   await expect(id(page, 'combat-setup-message')).toHaveText(
     'This Combat map is not valid, so no Tactical combat is fought on it.',

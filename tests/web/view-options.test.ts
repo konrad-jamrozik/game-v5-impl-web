@@ -19,7 +19,7 @@ describe('CSIM2: View options', () => {
     expect(OPENING_VIEW_OPTIONS).toEqual({
       cutWalls: true,
       legendExpanded: true,
-      panelNarrow: false,
+      panel: 'wide',
       speed: 1,
       tileScoresOn: false,
       scoreTerm: 'score',
@@ -33,7 +33,7 @@ describe('CSIM2: View options', () => {
     const left = {
       ...OPENING_VIEW_OPTIONS,
       legendExpanded: false,
-      panelNarrow: true,
+      panel: 'hidden' as const,
       speed: 0.1,
       aimLinesOn: false,
     };

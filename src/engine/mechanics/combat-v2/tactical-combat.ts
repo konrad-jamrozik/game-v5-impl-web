@@ -232,11 +232,11 @@ const sumOf = (tiles: readonly TilePosition[]): TilePosition =>
   tiles.reduce((sum, tile) => ({ x: sum.x + tile.x, y: sum.y + tile.y }), { x: 0, y: 0 });
 
 /** Starting areas: how many columns and rows a Starting location reaches from its Tile, before it reaches further. */
-export const STARTING_LOCATION_REACH = 3;
+export const STARTING_LOCATION_REACH = 6;
 
 /**
  * Starting areas: the Starting location around a Tile of a Starting area, i.e. every Tile of that Starting area at
- * most 3 columns and at most 3 rows away from it, in the order of the Starting area. Where those are fewer Tiles than
+ * most 6 columns and at most 6 rows away from it, in the order of the Starting area. Where those are fewer Tiles than
  * the side has Combatants, it reaches further, by the least whole number of columns and rows at which they are not.
  */
 export function startingLocation(
@@ -255,14 +255,30 @@ export function startingLocation(
 }
 
 /**
+ * Placement, Start: the Tiles of a Starting area nearest to its middle, i.e. to the mean of the centres of its Tiles:
+ * the nearest half of them, with every Tile as near as the farthest of that half, in the order of the Starting area.
+ */
+export function middleTiles(area: readonly TilePosition[]): TilePosition[] {
+  // The distance of a Tile from the middle, squared and scaled by the number of Tiles, so that it is a whole number.
+  const sum = sumOf(area);
+  const far = (tile: TilePosition): number =>
+    (tile.x * area.length - sum.x) ** 2 + (tile.y * area.length - sum.y) ** 2;
+  const sorted = area.map(far).sort((a, b) => a - b);
+  const farthest = sorted[Math.ceil(area.length / 2) - 1] ?? 0;
+  return area.filter((tile) => far(tile) <= farthest);
+}
+
+/**
  * Placement, Start: the seed draws where each side starts. First each side, the Agents' side before the Enemies'
  * side, comes to have one Starting location: the one around a Tile that is a random outcome whose possible values are
- * the Tiles of its Starting area, each with the same Probability. Then the Combatants are put down one after another,
- * the Agents' side first and each side in its order. The Tile of each is a random outcome whose possible values are
- * the Tiles of the Starting location of its side that leave it room, i.e. those on which no Combatant stands and
- * around which none stands on any of the eight Tiles, each with the same Probability; when no Tile leaves it room,
- * they are the Tiles on which no Combatant stands. Each has the Facing nearest to the direction from the middle of the
- * Starting location of its side to the middle of that of the other side, its weapon lowered.
+ * the Tiles of its Starting area nearest to its middle, each with the same Probability. Then the Combatants are put
+ * down one after another, the Agents' side first and each side in its order. The Tile of each is a random outcome
+ * whose possible values are the Tiles of the Starting location of its side that leave it wide room, i.e. those from
+ * which every Combatant already put down stands more than 2 columns or more than 2 rows away, each with the same
+ * Probability; when no Tile leaves it wide room, those that leave it room, i.e. those on which no Combatant stands and
+ * around which none stands on any of the eight Tiles; and when none does, the Tiles on which no Combatant stands.
+ * Each has the Facing nearest to the direction from the middle of the Starting location of its side to the middle of
+ * that of the other side, its weapon lowered.
  *
  * TAI, Fire teams: the Combatants of a side belong to its two Fire teams alternately, in the order of the side, the
  * first of them to the first Fire team.
@@ -279,8 +295,9 @@ function combatantsAtStart(
   const roll = seededRandom(seedRng(`${seed}#placement`), []);
   const startOf = (side: Side): readonly TilePosition[] => {
     const area = startingAreaTiles(map, side);
+    const middle = middleTiles(area);
     const around = must(
-      area[roll.uniform('tcombat.startingLocation', 0, area.length - 1)],
+      middle[roll.uniform('tcombat.startingLocation', 0, middle.length - 1)],
       'a Tile of the Starting area',
     );
     return startingLocation(area, around, supplied[side].length);
@@ -288,8 +305,9 @@ function combatantsAtStart(
   const areas = { agents: startOf('agents'), enemies: startOf('enemies') };
   const taken: TilePosition[] = [];
   const free = (tile: TilePosition): boolean => !taken.some((other) => sameTile(other, tile));
-  const hasRoom = (tile: TilePosition): boolean =>
-    !taken.some((other) => Math.abs(other.x - tile.x) <= 1 && Math.abs(other.y - tile.y) <= 1);
+  /** Whether every Combatant already put down stands more than `gap` columns or more than `gap` rows away. */
+  const hasRoom = (tile: TilePosition, gap: number): boolean =>
+    !taken.some((other) => Math.abs(other.x - tile.x) <= gap && Math.abs(other.y - tile.y) <= gap);
   for (const side of SIDES) {
     const own = areas[side];
     const other = areas[side === 'agents' ? 'enemies' : 'agents'];
@@ -301,7 +319,8 @@ function combatantsAtStart(
       otherSum.y * own.length - ownSum.y * other.length,
     );
     supplied[side].forEach((entry, index) => {
-      const withRoom = own.filter(hasRoom);
+      const wideRoom = own.filter((tile) => hasRoom(tile, 2));
+      const withRoom = wideRoom.length > 0 ? wideRoom : own.filter((tile) => hasRoom(tile, 1));
       const possible = withRoom.length > 0 ? withRoom : own.filter(free);
       const tile = must(
         possible[roll.uniform('tcombat.placement', 0, possible.length - 1)],

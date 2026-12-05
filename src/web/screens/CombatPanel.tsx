@@ -5,7 +5,7 @@
  * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
  * `session.combatSimulator`.
  */
-import { memo, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type CSSProperties } from 'react';
 import {
   FACING_NAMES,
   SIDES,
@@ -21,13 +21,9 @@ import {
 import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
   INVALID_MAP_LINE,
-  ORDERS_HELP_LINE,
-  PLACEMENT_HELP_LINE,
   SCORE_TERMS,
   SIGHT_LINES_KEY,
-  SPEEDS,
   STANCE_BUTTONS,
-  STEP_KEY,
   TILE_SCORES_KEY,
   WATCHED_CHOICES,
   WATCHED_TILES_KEY,
@@ -42,14 +38,10 @@ import {
   markedLine,
   orderLine,
   outcomeLine,
-  replayTimeLine,
   sideShotsLine,
-  speedLabel,
-  panelWidthButtonLabel,
   sideStanceButtonMarked,
   stanceButtonMarked,
   stanceLine,
-  timeLine,
   weaponStateLine,
   type LogLine,
   type RotateSide,
@@ -458,73 +450,18 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
   );
 }
 
-/** CSIM2, Fight, Run controls, and End and replay, Replay: Play, which reads Pause while it runs, and the Speed select. */
-function PlayAndSpeed(props: {
-  running: boolean;
-  speed: number;
-  onPlay: () => void;
-  onSpeed: (speed: number) => void;
-  /** CSIM2, Fight, Panel width: whether the Combat panel is narrow, and what the button asks for. */
-  narrow: boolean;
-  onNarrow: (narrow: boolean) => void;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="combat-panel-buttons">
-      <Button kind="primary" testId="combat-play" keyHint="Space" onClick={props.onPlay}>
-        {props.running ? 'Pause' : 'Play'}
-      </Button>
-      <label className="inline">
-        <span>Speed</span>
-        <select
-          data-testid="combat-speed"
-          value={props.speed}
-          onChange={(event) => {
-            props.onSpeed(Number(event.target.value));
-            letGo(event);
-          }}
-        >
-          {SPEEDS.map((speed) => (
-            <option key={speed} value={speed}>
-              {speedLabel(speed)}
-            </option>
-          ))}
-        </select>
-      </label>
-      {props.children}
-      <Button
-        testId="combat-panel-width"
-        sound="select"
-        onClick={() => {
-          props.onNarrow(!props.narrow);
-        }}
-      >
-        {panelWidthButtonLabel(props.narrow)}
-      </Button>
-    </div>
-  );
-}
-
 /** CSIM2, Orders by pointer: the lines of the outlook, and above them the line of the Path and that of a rejection. */
 function Readouts(props: {
   combatant: TacticalCombatant | null;
   goTo: string | null;
   outlook: readonly string[] | null;
   rejection: string | null;
-  /** Whether a click on the Map view gives a Tactical order, as it does in the fight and not at the end. */
-  ordering: boolean;
 }) {
   const { combatant } = props;
   const other: Side = combatant?.side === 'agents' ? 'enemies' : 'agents';
   return (
     <section className="combat-panel-part" aria-label="Readouts" data-testid="combat-readouts">
-      {combatant === null ? (
-        <p className="combat-panel-line muted">
-          {props.ordering
-            ? `Select a Combatant to give it a Tactical order. ${ORDERS_HELP_LINE}`
-            : 'Select a Combatant to see its outlook.'}
-        </p>
-      ) : (
+      {combatant === null ? null : (
         <>
           {props.goTo === null ? null : (
             <p className="combat-panel-line" data-testid="combat-go-to-readout">
@@ -573,10 +510,7 @@ export function CombatPanel(props: {
   rejection: string | null;
   goToReadout: string | null;
   outlookReadout: readonly string[] | null;
-  running: boolean;
-  speed: number;
   narrow: boolean;
-  onNarrow: (narrow: boolean) => void;
   sight: SightControls;
   onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
@@ -584,10 +518,9 @@ export function CombatPanel(props: {
   onSelect: (id: string) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
+  /** CSIM2, Placement, Randomize. */
+  onRandomize: () => void;
   onBackToSetup: () => void;
-  onPlay: () => void;
-  onSpeed: (speed: number) => void;
-  onStep: () => void;
   /** Makes a Tactical input of the fight: Set Tactical AI, Set Stance, Start retreat, Cancel retreat, or Order. */
   onInput: (input: TacticalInput) => void;
   onEndCombat: () => void;
@@ -627,7 +560,6 @@ export function CombatPanel(props: {
             <p className="combat-panel-phase" data-testid="combat-phase">
               Placement
             </p>
-            <p className="combat-panel-line secondary">{PLACEMENT_HELP_LINE}</p>
           </section>
           <Combatants state={state} selected={props.selected} doing={false} onSelect={props.onSelect} />
           <section
@@ -666,6 +598,10 @@ export function CombatPanel(props: {
               <Button kind="primary" testId="combat-begin" onClick={props.onBegin}>
                 Begin
               </Button>
+              {/* Placement, Randomize: starts a Tactical combat of the same rows with the next seed. */}
+              <Button testId="combat-randomize" sound="select" onClick={props.onRandomize}>
+                Randomize
+              </Button>
               <Button testId="combat-back-to-setup" sound="back" onClick={props.onBackToSetup}>
                 Back to setup
               </Button>
@@ -674,35 +610,6 @@ export function CombatPanel(props: {
         </div>
       ) : state.stage === 'fight' ? (
         <div className="combat-fight" data-testid="combat-fight">
-          <section className="combat-panel-part combat-run" aria-label="Time">
-            <p className="combat-panel-phase" data-testid="combat-time">
-              {timeLine(state.time)}
-              {state.retreating ? (
-                <span className="tone-warning" data-testid="combat-retreating">
-                  {' '}
-                  Retreating
-                </span>
-              ) : null}
-            </p>
-            <PlayAndSpeed
-              running={props.running}
-              speed={props.speed}
-              onPlay={props.onPlay}
-              onSpeed={props.onSpeed}
-              narrow={props.narrow}
-              onNarrow={props.onNarrow}
-            >
-              <Button
-                testId="combat-step"
-                sound="select"
-                shortcut={STEP_KEY}
-                disabledReason={props.running ? 'The Tactical combat runs' : null}
-                onClick={props.onStep}
-              >
-                +1 TU
-              </Button>
-            </PlayAndSpeed>
-          </section>
           <section className="combat-panel-part" aria-label="Sides">
             {SIDES.map((side) => (
               <div key={side} className="combat-side-line" data-testid={`combat-side-line-${side}`}>
@@ -813,7 +720,6 @@ export function CombatPanel(props: {
             goTo={props.goToReadout}
             outlook={props.outlookReadout}
             rejection={props.rejection}
-            ordering
           />
           <TacticalLog lines={props.logLines} marked={null} onShow={null} />
           <section className="combat-panel-part combat-panel-end" aria-label="End">
@@ -854,17 +760,6 @@ export function CombatPanel(props: {
                 }}
               />
             </span>
-            <p className="combat-panel-line" data-testid="combat-replay-time">
-              {replayTimeLine(shown.time, state.time)}
-            </p>
-            <PlayAndSpeed
-              running={props.running}
-              speed={props.speed}
-              onPlay={props.onPlay}
-              onSpeed={props.onSpeed}
-              narrow={props.narrow}
-              onNarrow={props.onNarrow}
-            />
           </section>
           <Combatants
             state={shown}
@@ -874,13 +769,7 @@ export function CombatPanel(props: {
             onSelect={props.onSelect}
           />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
-          <Readouts
-            combatant={combatant}
-            goTo={null}
-            outlook={props.outlookReadout}
-            rejection={null}
-            ordering={false}
-          />
+          <Readouts combatant={combatant} goTo={null} outlook={props.outlookReadout} rejection={null} />
           <TacticalLog
             lines={props.logLines}
             marked={markedLine(props.logLines, shown.time)}

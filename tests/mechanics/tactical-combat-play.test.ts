@@ -22,6 +22,7 @@ import {
   ADVANCE_MAX_TICKS,
   advanceTacticalCombat,
   startTacticalCombat,
+  middleTiles,
   startingLocation,
   tacticalPath,
   tacticalStateAt,
@@ -137,39 +138,53 @@ describe('TCOMBAT: Combatants', () => {
     return map;
   };
 
-  it('Starting locations: the Tiles of a Starting area at most 3 columns and 3 rows from a Tile of it', () => {
+  it('Starting locations: the Tiles of a Starting area at most 6 columns and 6 rows from a Tile of it', () => {
     const area = startingAreaTiles(strips(), 'agents');
     expect(area).toHaveLength(60);
-    // Around a Tile in the middle of the strip: 3 columns of the 7 rows from 3 north of it to 3 south of it.
+    // Around a Tile in the middle of the strip: 3 columns of the 13 rows from 6 north of it to 6 south of it.
     const middle = startingLocation(area, at(0, 10), 4);
-    expect(middle).toHaveLength(21);
-    expect(middle.every((tile) => tile.y >= 7 && tile.y <= 13)).toBe(true);
+    expect(middle).toHaveLength(39);
+    expect(middle.every((tile) => tile.y >= 4 && tile.y <= 16)).toBe(true);
     // Around a Tile at the end of the strip, the Combat map cuts it off.
-    expect(startingLocation(area, at(1, 0), 4)).toHaveLength(12);
+    expect(startingLocation(area, at(1, 0), 4)).toHaveLength(21);
     // Where those are fewer Tiles than the side has Combatants, it reaches further by the least that gives room.
-    expect(startingLocation(area, at(0, 10), 25)).toHaveLength(27);
+    expect(startingLocation(area, at(0, 10), 40)).toHaveLength(45);
     expect(startingLocation(area, at(0, 10), 60)).toEqual(area);
+    // Start: the Tiles nearest to the middle of the Starting area are the nearest half of them, here 10 of 20 rows.
+    const nearest = middleTiles(area);
+    expect(nearest).toHaveLength(30);
+    expect(nearest.every((tile) => tile.y >= 5 && tile.y <= 14)).toBe(true);
+    // Every Tile as near as the farthest of that half is one of them: of 3 Tiles in a row, all are as near as the 2nd.
+    expect(middleTiles([at(0, 0), at(1, 0), at(2, 0)])).toEqual([at(0, 0), at(1, 0), at(2, 0)]);
+    expect(middleTiles([at(0, 0), at(1, 0), at(2, 0), at(3, 0)])).toEqual([at(1, 0), at(2, 0)]);
   });
 
-  it('start together in the Starting location around a Tile of their Starting area that the seed draws', () => {
+  it('start together and spread out, in the Starting location around a Tile near the middle of their Starting area', () => {
     const map = strips();
     const seeds = Array.from({ length: 30 }, (_, index) => `location-${index}`);
     const norths: number[] = [];
     for (const seed of seeds) {
-      const state = startedAsDrawn(map, combatants(4), combatants(4), seed);
+      const state = startedAsDrawn(map, combatants(3), combatants(3), seed);
       for (const side of ['agents', 'enemies'] as const) {
         const tiles = state.combatants.filter((item) => item.side === side).map((item) => item.tile);
         expect(tiles.every((tile) => startingAreaAt(map, tile) === side)).toBe(true);
-        // A Starting location spans 7 rows, so no two Combatants of a side start more than 6 rows apart.
+        // A Starting location spans 13 rows, so no two Combatants of a side start more than 12 rows apart.
         const rows = tiles.map((tile) => tile.y);
-        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(6);
+        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(12);
+        // Its Tile is one of the 10 middle rows, so the Starting location reaches into every row but the northernmost.
         norths.push(Math.min(...rows));
+        // Each has wide room: every other of its side stands more than 2 columns or more than 2 rows away.
+        for (const tile of tiles) {
+          for (const other of tiles) {
+            if (other !== tile) {
+              expect(Math.max(Math.abs(tile.x - other.x), Math.abs(tile.y - other.y))).toBeGreaterThan(2);
+            }
+          }
+        }
       }
     }
-    // The seed draws the Tile from the whole Starting area, so the sides start all along it.
-    expect(new Set(norths).size).toBeGreaterThan(8);
-    expect(Math.min(...norths)).toBeLessThan(4);
-    expect(Math.max(...norths)).toBeGreaterThan(12);
+    // The seed draws the Tile, so the sides do not start in one place.
+    expect(new Set(norths).size).toBeGreaterThan(4);
   });
 
   it('have the values of a Combatant of a Combat, by the rules of Combat', () => {

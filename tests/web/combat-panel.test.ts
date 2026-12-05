@@ -51,7 +51,10 @@ import {
   PLAY_ON_TIME,
   SPEEDS,
   combatViewAt,
-  panelWidthButtonLabel,
+  HELP_PARTS,
+  nextPanelChoice,
+  panelButtonLabel,
+  speedOfKey,
   placeOf,
   sideStanceButtonMarked,
   primaryClick,
@@ -205,9 +208,26 @@ describe('CSIM2: Fight', () => {
     expect(PLAY_ON_TIME).toBe(1000);
   });
 
-  it('Panel width: the button reads what pressing it does', () => {
-    expect(panelWidthButtonLabel(false)).toBe('Narrow panel');
-    expect(panelWidthButtonLabel(true)).toBe('Wide panel');
+  it('Panel: the button reads what the Combat panel is, and steps it through wide, narrow, and hidden', () => {
+    expect(panelButtonLabel('wide')).toBe('Panel: wide');
+    expect(panelButtonLabel('narrow')).toBe('Panel: narrow');
+    expect(panelButtonLabel('hidden')).toBe('Panel: hidden');
+    expect(nextPanelChoice('wide')).toBe('narrow');
+    expect(nextPanelChoice('narrow')).toBe('hidden');
+    expect(nextPanelChoice('hidden')).toBe('wide');
+  });
+
+  it('Run controls: the keys 1 to 6 select the Speeds in their order, and no other key selects one', () => {
+    expect(['1', '2', '3', '4', '5', '6'].map(speedOfKey)).toEqual([0.1, 0.25, 0.5, 1, 2, 4]);
+    expect(speedOfKey('7')).toBeNull();
+    expect(speedOfKey('0')).toBeNull();
+    expect(speedOfKey('p')).toBeNull();
+  });
+
+  it('Help: the note tells how a Combatant is placed and told what to do, and lists the keys', () => {
+    expect(HELP_PARTS.map((part) => part.heading)).toEqual(['Placement', 'Fight', 'Run', 'View']);
+    expect(HELP_PARTS[1]?.text).toContain('Select a Combatant to give it a Tactical order.');
+    expect(HELP_PARTS[2]?.text).toContain('Backquote: Pause');
   });
 
   it('Sides: the line of a side marks the Stance that all its Combatants Able to fight have, and AI while it is left to the Tactical AI', () => {
@@ -944,7 +964,9 @@ describe('CSIM2: Tile scores', () => {
     const one = scores.tiles.slice(0, 1);
     expect(boundingLine({ ...scores, bound: 'moveToMake', tiles: one })).toBe('Bounding: 1 Candidate Tile');
     expect(boundingLine({ ...scores, tiles: one })).toBe('1 Candidate Tile');
-    expect(boundingLine({ ...scores, bound: 'keepsTile', tiles: one })).toBe('Keeps its Tile');
+    expect(boundingLine({ ...scores, bound: 'keepsTile', tiles: one })).toBe(
+      'Keeps its Tile until the Bound ends',
+    );
   });
 });
 
