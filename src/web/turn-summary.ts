@@ -136,9 +136,11 @@ export type SummaryEvent =
       readonly item: { readonly investigation: string; readonly leadName: string };
     };
 
-/** TSUM, Summary events: the Summary events in the order of their kinds, and of the Turn report within a kind. */
+/** TSUM, Summary events: the Summary events in the order of their kinds, the Mission sites first, and of the Turn report within a kind. */
 export function summaryEvents(model: TurnSummaryModel): SummaryEvent[] {
   return [
+    ...model.newSites.map((site) => ({ kind: 'site' as const, key: site.missionSite, site })),
+    ...model.expiredSites.map((site) => ({ kind: 'expired' as const, key: site.missionSite, site })),
     ...model.missions.map((mission) => ({ kind: 'mission' as const, key: mission.mission, mission })),
     ...model.investigations.map((investigation) => ({
       kind: 'investigation' as const,
@@ -146,8 +148,6 @@ export function summaryEvents(model: TurnSummaryModel): SummaryEvent[] {
       investigation,
     })),
     ...model.leads.map((lead) => ({ kind: 'lead' as const, key: lead.id, lead })),
-    ...model.newSites.map((site) => ({ kind: 'site' as const, key: site.missionSite, site })),
-    ...model.expiredSites.map((site) => ({ kind: 'expired' as const, key: site.missionSite, site })),
     ...model.interrupted.map((item) => ({ kind: 'interrupted' as const, key: item.investigation, item })),
   ];
 }

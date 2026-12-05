@@ -470,6 +470,23 @@ function Sections(props: {
 
   return (
     <>
+      {/* TRVIEW, Sections: Mission sites come first, because they are what the Player acts on next. */}
+      <Section title="Mission sites" count={siteCount} testId="report-sites">
+        {report.createdMissionSites.map((id) =>
+          siteRow(id, <span className="secondary">Created · {expiresIn(id)} T to expire</span>),
+        )}
+        {report.expiredMissionSites.map((item) =>
+          siteRow(
+            item.missionSite,
+            <span>
+              <span className="tone-accent">Expired</span> <Consequences consequence={item.consequence} />
+            </span>,
+            item.missionSiteArchetype,
+          ),
+        )}
+        {report.cancelledMissionSites.map((id) => siteRow(id, <span className="muted">Cancelled</span>))}
+      </Section>
+
       <Section title="Missions" count={report.missions.length} testId="report-missions">
         {/* TRVIEW, Sections, Missions: one item of two lines for each Combat report, because its facts are too many
             for one line of a table that fits its view. */}
@@ -619,22 +636,6 @@ function Sections(props: {
             </button>
           );
         })}
-      </Section>
-
-      <Section title="Mission sites" count={siteCount} testId="report-sites">
-        {report.createdMissionSites.map((id) =>
-          siteRow(id, <span className="secondary">Created · {expiresIn(id)} T to expire</span>),
-        )}
-        {report.expiredMissionSites.map((item) =>
-          siteRow(
-            item.missionSite,
-            <span>
-              <span className="tone-accent">Expired</span> <Consequences consequence={item.consequence} />
-            </span>,
-            item.missionSiteArchetype,
-          ),
-        )}
-        {report.cancelledMissionSites.map((id) => siteRow(id, <span className="muted">Cancelled</span>))}
       </Section>
 
       {/* TRVIEW, Sections, New acquisitions: what an interrogation unlocked; it opens the Storage View. */}

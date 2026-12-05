@@ -269,7 +269,7 @@ describe('GUI: Turn summary', () => {
     ]);
   });
 
-  it('orders the Summary events by kind, and by the Turn report within a kind', () => {
+  it('orders the Summary events by kind, the Mission sites first, and by the Turn report within a kind', () => {
     const model = {
       turn: 4,
       missions: [{ mission: 'mission-1' }, { mission: 'mission-2' }],
@@ -280,12 +280,12 @@ describe('GUI: Turn summary', () => {
       interrupted: [{ investigation: 'investigation-3', leadName: 'Lead C' }],
     } as unknown as TurnSummaryModel;
     expect(summaryEvents(model).map((event) => [event.kind, event.key])).toEqual([
+      ['site', 'mission-site-5'],
+      ['expired', 'mission-site-2'],
       ['mission', 'mission-1'],
       ['mission', 'mission-2'],
       ['investigation', 'investigation-1'],
       ['lead', 'lead_a'],
-      ['site', 'mission-site-5'],
-      ['expired', 'mission-site-2'],
       ['interrupted', 'investigation-3'],
     ]);
   });

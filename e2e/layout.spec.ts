@@ -207,8 +207,8 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   await expect(id(page, 'turn')).toHaveText(String(turn + 1), { timeout: 60_000 });
   await expect(id(page, 'turn-summary')).toBeVisible();
   await expectFits(page, 'the Turn summary');
-  // TSUM, Stepping through events: the Turn summary opens at its first Summary event, a Mission, and steps through
-  // them with "›", "‹", and the arrow keys.
+  // TSUM, Stepping through events: the Turn summary opens at its first Summary event, a New Mission site or a Mission,
+  // and steps through them with "›", "‹", and the arrow keys.
   await expect(id(page, 'summary-count')).toHaveText(/^1 \/ /);
   await expect(id(page, 'summary-kind')).toContainText('Mission');
   await expect(id(page, 'summary-prev')).toBeDisabled();
