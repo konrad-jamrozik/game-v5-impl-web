@@ -609,6 +609,17 @@ test('AVIEW, Assignment picker: an Assignment cell assigns its Agent alone, in t
   await expect(whole.getByTestId('assignment-picker-agent-3')).toContainText('Training');
 });
 
+test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
+  // A new Campaign's Agents start Fully rested, so the filter shows every one of them, as All does.
+  await newCampaign(page, 'fully-rested');
+  await openAgents(page);
+  const all = (await id(page, 'filter-all').innerText()).replace(/\D/g, '');
+  await expect(id(page, 'filter-rested')).toHaveText(`Fully rested ${all}`);
+  await id(page, 'filter-rested').click();
+  await expect(id(page, 'filter-rested')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'agents-grid').locator('tbody tr')).toHaveCount(Number(all));
+});
+
 test('VIS, Dialogs: Dismiss asks in the game’s own dialog, naming each Agent with its number, and Escape cancels', async ({
   page,
 }) => {

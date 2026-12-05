@@ -126,7 +126,10 @@ const MEMORIAL_WIDTHS = [
 ];
 
 /** AVIEW, Row filters: exactly one is on at a time. */
-type RowFilter = 'all' | 'fit' | 'inBase' | 'away';
+type RowFilter = 'all' | 'fit' | 'rested' | 'inBase' | 'away';
+
+/** AGENT, Glossary: Fully rested, an Agent whose exhaustion is 0, whatever its current health. */
+const fullyRested = (agent: { readonly exhaustion: number }): boolean => agent.exhaustion === 0;
 
 /** AVIEW, Header, and VIS, Cap bars: a Label above the free count against the cap, followed by its cap bar. */
 function CapFigure(props: { label: string; testId: string; model: CapBarModel }) {
@@ -297,11 +300,13 @@ export function AgentsView(props: {
         ? state.agents
         : rowFilter === 'fit'
           ? state.agents.filter(fitToStartWorkNow)
-          : rowFilter === 'inBase'
-            ? state.agents.filter((agent) => agent.inBase)
-            : rowFilter === 'away'
-              ? state.agents.filter((agent) => agent.away)
-              : [];
+          : rowFilter === 'rested'
+            ? state.agents.filter(fullyRested)
+            : rowFilter === 'inBase'
+              ? state.agents.filter((agent) => agent.inBase)
+              : rowFilter === 'away'
+                ? state.agents.filter((agent) => agent.away)
+                : [];
     // AVIEW, Agent table: the default order is by Instance ID, of the Agents the checkboxes do not hide.
     return shown
       .filter((agent) => !hiddenByChecks(agent, hideChecks, workStartMax))
@@ -536,6 +541,7 @@ export function AgentsView(props: {
     <div className="chips agents-row-filters control-backdrop" role="group" aria-label="Show agents">
       {rowFilterButton('all', 'All', state.agents.length)}
       {rowFilterButton('fit', 'Fit', state.agents.filter(fitToStartWorkNow).length)}
+      {rowFilterButton('rested', 'Fully rested', state.agents.filter(fullyRested).length)}
       {rowFilterButton('inBase', 'In base', state.agents.filter((agent) => agent.inBase).length)}
       {rowFilterButton('away', 'Away', state.agents.filter((agent) => agent.away).length)}
     </div>
