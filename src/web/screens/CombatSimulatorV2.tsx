@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CombatMap } from '../../engine/index.ts';
-import { NO_WEBGL2_MESSAGE, legendEntries } from '../combat-simulator-v2.ts';
+import { NO_WEBGL2_MESSAGE, WALLS_KEY, legendEntries, wallsButtonLabel } from '../combat-simulator-v2.ts';
 import { mountMapScene, webgl2Offered, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playSound } from '../sound-player.ts';
@@ -77,7 +77,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = session.combatSimulator.getCombatMaps();
     return result.ok ? result.value : [];
   }, [session]);
-  // CSIM2, Layout: the screen opens with the first Combat map, and with "Cut walls" checked.
+  // CSIM2, Layout: the screen opens with the first Combat map, and with walls cut down.
   const [mapId, setMapId] = useState(maps[0]?.id ?? '');
   const [cutWalls, setCutWalls] = useState(true);
   const scene = useRef<MapSceneHandle | null>(null);
@@ -100,6 +100,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       } else if (event.key === 'e' || event.key === 'E') {
         event.preventDefault();
         scene.current?.turnStep('right');
+      } else if (event.key.toUpperCase() === WALLS_KEY) {
+        // Layout, Walls: the W key presses the button.
+        event.preventDefault();
+        playSound(SOUND.select);
+        setCutWalls((cut) => !cut);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -129,17 +134,16 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             ))}
           </select>
         </label>
-        <label className="inline">
-          <input
-            type="checkbox"
-            data-testid="sim2-cut-walls"
-            checked={cutWalls}
-            onChange={(event) => {
-              setCutWalls(event.target.checked);
-            }}
-          />
-          Cut walls
-        </label>
+        <Button
+          testId="sim2-walls"
+          sound="select"
+          shortcut={WALLS_KEY}
+          onClick={() => {
+            setCutWalls((cut) => !cut);
+          }}
+        >
+          {wallsButtonLabel(cutWalls)}
+        </Button>
         <Button
           testId="sim2-reset-view"
           sound="select"
@@ -157,7 +161,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         ) : (
           <MapView map={map} cutWalls={cutWalls} scene={scene} />
         )}
-        {/* CSIM2, Layout: the legend, at the left edge of the Map view. */}
+        {/* CSIM2, Layout: the legend, at the left side of the Map view. */}
         <ul className="map-legend" data-testid="map-legend" aria-label="Legend">
           {LEGEND.map((entry) => (
             <li key={entry.key}>

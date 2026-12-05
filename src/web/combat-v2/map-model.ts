@@ -9,7 +9,7 @@ import {
   SIDES,
   TILE_SIZE_METRES,
   allTiles,
-  boundaryPieceAt,
+  edgePieceAt,
   neighbourTile,
   startingAreaAt,
   tileObjectAt,
@@ -23,8 +23,8 @@ import {
 
 /** CSIM2, Drawing of the Pieces: a Wall is a thin box 2.5 metres high. */
 export const WALL_HEIGHT = 2.5;
-/** How thick a Boundary piece is drawn. */
-export const BOUNDARY_THICKNESS = 0.12;
+/** How thick an Edge piece is drawn. */
+export const EDGE_THICKNESS = 0.12;
 /** CSIM2, Drawing of the Pieces: the opening of a Wall with window runs from 1 metre to 2 metres above the floor. */
 export const WINDOW_SILL = 1;
 export const WINDOW_HEAD = 2;
@@ -36,7 +36,7 @@ export const POST_WIDTH = 0.12;
 export const STUB_HEIGHT = 0.3;
 /**
  * How much of its Tile's side Sandbags are drawn across, so that two beside each other are told apart, and so that
- * they stand clear of a Boundary piece on a Boundary of their Tile.
+ * they stand clear of an Edge piece on an Edge of their Tile.
  */
 export const SANDBAGS_WIDTH = 0.86;
 
@@ -63,10 +63,10 @@ export interface ViewDirection {
   readonly z: number;
 }
 
-/** A Boundary by the line it lies on: `north` ones run west to east at z = `line`, `west` ones north to south at x = `line`. */
-interface BoundaryPlace {
+/** An Edge by the line it lies on: `north` ones run west to east at z = `line`, `west` ones north to south at x = `line`. */
+interface EdgePlace {
   readonly runs: 'north' | 'west';
-  /** The index of the Boundary's line: a row for `north`, a column for `west`; the last one is the far rim. */
+  /** The index of the Edge's line: a row for `north`, a column for `west`; the last one is the far rim. */
   readonly line: number;
   /** Where along the line: a column for `north`, a row for `west`. */
   readonly along: number;
@@ -97,13 +97,10 @@ export function indoorTiles(map: CombatMap): boolean[] {
     }
   };
   const directions: readonly Direction[] = ['north', 'east', 'south', 'west'];
-  // A Tile at the rim is outdoors when a Boundary of it on the rim holds none of the four.
+  // A Tile at the rim is outdoors when an Edge of it on the rim holds none of the four.
   for (const tile of allTiles(map)) {
     for (const direction of directions) {
-      if (
-        neighbourTile(map, tile, direction) === null &&
-        !hidesFloor(boundaryPieceAt(map, tile, direction))
-      ) {
+      if (neighbourTile(map, tile, direction) === null && !hidesFloor(edgePieceAt(map, tile, direction))) {
         reach(tile);
       }
     }
@@ -112,7 +109,7 @@ export function indoorTiles(map: CombatMap): boolean[] {
   for (const tile of queue) {
     for (const direction of directions) {
       const neighbour = neighbourTile(map, tile, direction);
-      if (neighbour !== null && !hidesFloor(boundaryPieceAt(map, tile, direction))) {
+      if (neighbour !== null && !hidesFloor(edgePieceAt(map, tile, direction))) {
         reach(neighbour);
       }
     }
@@ -120,22 +117,22 @@ export function indoorTiles(map: CombatMap): boolean[] {
   return outdoors.map((value) => !value);
 }
 
-function pieceOn(map: CombatMap, place: BoundaryPlace): PieceKind | null {
+function pieceOn(map: CombatMap, place: EdgePlace): PieceKind | null {
   if (place.runs === 'north') {
     return place.line < map.height
-      ? boundaryPieceAt(map, { x: place.along, y: place.line }, 'north')
-      : boundaryPieceAt(map, { x: place.along, y: map.height - 1 }, 'south');
+      ? edgePieceAt(map, { x: place.along, y: place.line }, 'north')
+      : edgePieceAt(map, { x: place.along, y: map.height - 1 }, 'south');
   }
   return place.line < map.width
-    ? boundaryPieceAt(map, { x: place.line, y: place.along }, 'west')
-    : boundaryPieceAt(map, { x: map.width - 1, y: place.along }, 'east');
+    ? edgePieceAt(map, { x: place.line, y: place.along }, 'west')
+    : edgePieceAt(map, { x: map.width - 1, y: place.along }, 'east');
 }
 
 /**
- * CSIM2, Walls cut down: the Tile on the side of a Boundary away from the camera, or null when that side is the rim
- * or the camera looks along the Boundary.
+ * CSIM2, Walls cut down: the Tile on the side of an Edge away from the camera, or null when that side is the rim
+ * or the camera looks along the Edge.
  */
-function tileAwayFromCamera(map: CombatMap, place: BoundaryPlace, view: ViewDirection): TilePosition | null {
+function tileAwayFromCamera(map: CombatMap, place: EdgePlace, view: ViewDirection): TilePosition | null {
   const across = facing(place.runs === 'north' ? view.z : view.x);
   if (across === 0) {
     return null;
@@ -149,7 +146,7 @@ function tileAwayFromCamera(map: CombatMap, place: BoundaryPlace, view: ViewDire
 function isCutDown(
   map: CombatMap,
   indoors: readonly boolean[],
-  place: BoundaryPlace,
+  place: EdgePlace,
   piece: PieceKind,
   view: ViewDirection,
 ): boolean {
@@ -160,25 +157,25 @@ function isCutDown(
   return away !== null && indoors[index(map, away)] === true;
 }
 
-/** One part of a Boundary piece, along its Boundary from `from` to `to` and from `bottom` to `top` above the floor. */
+/** One part of an Edge piece, along its Edge from `from` to `to` and from `bottom` to `top` above the floor. */
 interface Part {
   readonly colour: PieceKindId;
   readonly from: number;
   readonly to: number;
   readonly bottom: number;
   readonly top: number;
-  /** Thinner than the Boundary piece, for the panel of a Door. */
+  /** Thinner than the Edge piece, for the panel of a Door. */
   readonly thin?: boolean;
 }
 
 /**
- * The length of a Boundary piece along its Boundary: it stops half its thickness short of each end, where a corner
+ * The length of an Edge piece along its Edge: it stops half its thickness short of each end, where a corner
  * post stands, so that no two boxes share a face and corners close whatever meets at them.
  */
-const START = BOUNDARY_THICKNESS / 2;
-const END = TILE_SIZE_METRES - BOUNDARY_THICKNESS / 2;
+const START = EDGE_THICKNESS / 2;
+const END = TILE_SIZE_METRES - EDGE_THICKNESS / 2;
 
-/** How high a Boundary piece stands at its two ends, standing or cut down. */
+/** How high an Edge piece stands at its two ends, standing or cut down. */
 function endHeight(piece: PieceKind, cutDown: boolean): number {
   if (piece.height === 'low') {
     return LOW_PIECE_HEIGHT_METRES;
@@ -186,12 +183,12 @@ function endHeight(piece: PieceKind, cutDown: boolean): number {
   return cutDown ? STUB_HEIGHT : WALL_HEIGHT;
 }
 
-/** The colour of a Boundary piece at its two ends: its own, and for a Door that of its posts, which are a Wall's. */
+/** The colour of an Edge piece at its two ends: its own, and for a Door that of its posts, which are a Wall's. */
 const endColour = (piece: PieceKind): PieceKindId =>
   piece.id === 'door' ? 'wall' : (piece.id as PieceKindId);
 
-/** CSIM2, Drawing of the Pieces: the parts of one Boundary piece, standing or cut down. */
-export function boundaryParts(piece: PieceKindId, cutDown: boolean): Part[] {
+/** CSIM2, Drawing of the Pieces: the parts of one Edge piece, standing or cut down. */
+export function edgeParts(piece: PieceKindId, cutDown: boolean): Part[] {
   const whole = (colour: PieceKindId, bottom: number, top: number): Part => ({
     colour,
     from: START,
@@ -255,10 +252,10 @@ export function boundaryParts(piece: PieceKindId, cutDown: boolean): Part[] {
   }
 }
 
-function boxOf(place: BoundaryPlace, part: Part): Box {
+function boxOf(place: EdgePlace, part: Part): Box {
   const length = part.to - part.from;
   const middle = place.along + (part.from + part.to) / 2;
-  const thickness = part.thin === true ? BOUNDARY_THICKNESS / 2 : BOUNDARY_THICKNESS;
+  const thickness = part.thin === true ? EDGE_THICKNESS / 2 : EDGE_THICKNESS;
   const height = part.top - part.bottom;
   const y = (part.bottom + part.top) / 2;
   return place.runs === 'north'
@@ -266,8 +263,8 @@ function boxOf(place: BoundaryPlace, part: Part): Box {
     : { colour: part.colour, x: place.line, y, z: middle, sizeX: thickness, sizeY: height, sizeZ: length };
 }
 
-function boundaryPlaces(map: CombatMap): BoundaryPlace[] {
-  const places: BoundaryPlace[] = [];
+function edgePlaces(map: CombatMap): EdgePlace[] {
+  const places: EdgePlace[] = [];
   for (let line = 0; line <= map.height; line += 1) {
     for (let along = 0; along < map.width; along += 1) {
       places.push({ runs: 'north', line, along });
@@ -281,9 +278,9 @@ function boundaryPlaces(map: CombatMap): BoundaryPlace[] {
   return places;
 }
 
-/** The Boundaries that end at the corner of the grid in column `x` of row `z`, both counted from 0 at the north-west. */
-function placesAtCorner(map: CombatMap, x: number, z: number): BoundaryPlace[] {
-  const places: BoundaryPlace[] = [];
+/** The Edges that end at the corner of the grid in column `x` of row `z`, both counted from 0 at the north-west. */
+function placesAtCorner(map: CombatMap, x: number, z: number): EdgePlace[] {
+  const places: EdgePlace[] = [];
   for (const along of [x - 1, x]) {
     if (along >= 0 && along < map.width) {
       places.push({ runs: 'north', line: z, along });
@@ -300,20 +297,20 @@ function placesAtCorner(map: CombatMap, x: number, z: number): BoundaryPlace[] {
 /**
  * CSIM2, Drawing of the Pieces and Walls cut down: every box of a Combat map's Pieces. With `cutWalls`, each Wall,
  * Wall with window, Door, and Doorway is cut down to a stub while the Tile on its side away from the camera is indoors.
- * Where Boundary pieces end, a corner post stands as high as the highest of them, in its colour; of two as high as
+ * Where Edge pieces end, a corner post stands as high as the highest of them, in its colour; of two as high as
  * each other, in the colour of the kind that comes first in the table of Pieces.
  */
 export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: ViewDirection }): Box[] {
   const indoors = options.cutWalls ? indoorTiles(map) : [];
-  const cutDownAt = (place: BoundaryPlace, piece: PieceKind): boolean =>
+  const cutDownAt = (place: EdgePlace, piece: PieceKind): boolean =>
     options.cutWalls && isCutDown(map, indoors, place, piece, options.view);
   const boxes: Box[] = [];
-  for (const place of boundaryPlaces(map)) {
+  for (const place of edgePlaces(map)) {
     const piece = pieceOn(map, place);
     if (piece === null) {
       continue;
     }
-    for (const part of boundaryParts(piece.id as PieceKindId, cutDownAt(place, piece))) {
+    for (const part of edgeParts(piece.id as PieceKindId, cutDownAt(place, piece))) {
       boxes.push(boxOf(place, part));
     }
   }
@@ -341,9 +338,9 @@ export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: Vie
           x,
           y: post.top / 2,
           z,
-          sizeX: BOUNDARY_THICKNESS,
+          sizeX: EDGE_THICKNESS,
           sizeY: post.top,
-          sizeZ: BOUNDARY_THICKNESS,
+          sizeZ: EDGE_THICKNESS,
         });
       }
     }
@@ -378,7 +375,7 @@ export function startingAreaTints(map: CombatMap): Tint[] {
 }
 
 /**
- * Which of the four ways the camera looks across the Boundaries, as text, so that the scene builds its boxes again
+ * Which of the four ways the camera looks across the Edges, as text, so that the scene builds its boxes again
  * only when a Piece may have changed between standing and cut down.
  */
 export function viewQuarter(view: ViewDirection): string {

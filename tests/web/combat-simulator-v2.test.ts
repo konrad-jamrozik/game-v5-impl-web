@@ -19,8 +19,11 @@ import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   COMBAT_SIMULATOR_V2_QUERY,
   combatSimulatorV2ButtonShown,
+  WALLS_KEY,
   legendEntries,
+  musicPlaysAt,
   opensAtCombatSimulatorV2,
+  wallsButtonLabel,
 } from '../../src/web/combat-simulator-v2.ts';
 import {
   CLOSEST_VIEW_TILES,
@@ -37,13 +40,13 @@ import {
   zoomed,
 } from '../../src/web/combat-v2/camera.ts';
 import {
-  BOUNDARY_THICKNESS,
+  EDGE_THICKNESS,
   DOOR_HEIGHT,
   STUB_HEIGHT,
   WALL_HEIGHT,
   WINDOW_HEAD,
   WINDOW_SILL,
-  boundaryParts,
+  edgeParts,
   indoorTiles,
   mapBoxes,
   startingAreaTints,
@@ -60,7 +63,7 @@ const CUT_DOWN_KINDS: readonly PieceKindId[] = ['wall', 'wallWithWindow', 'door'
 
 /**
  * A Combat map `width` by `height` that holds one room: the Tiles from column `left` to `right` and from row `top` to
- * `bottom`, counted from 0, closed in by `piece` on every Boundary around them.
+ * `bottom`, counted from 0, closed in by `piece` on every Edge around them.
  */
 function roomMap(
   size: { width: number; height: number },
@@ -85,8 +88,8 @@ function roomMap(
     name: 'Test map',
     width: size.width,
     height: size.height,
-    northBoundaries: north.map((row) => row.join('')),
-    westBoundaries: west.map((row) => row.join('')),
+    northEdges: north.map((row) => row.join('')),
+    westEdges: west.map((row) => row.join('')),
     tiles: empty(size.height, size.width).map((row) => row.join('')),
   };
 }
@@ -94,7 +97,7 @@ function roomMap(
 /** The same Combat map with one character of one of its texts replaced. */
 function withLetter(
   map: CombatMap,
-  list: 'northBoundaries' | 'westBoundaries' | 'tiles',
+  list: 'northEdges' | 'westEdges' | 'tiles',
   row: number,
   column: number,
   letter: string,
@@ -115,12 +118,12 @@ const indoorsOf = (map: CombatMap): string[] =>
 const top = (box: Box): number => box.y + box.sizeY / 2;
 const bottom = (box: Box): number => box.y - box.sizeY / 2;
 
-/** A corner post is the box that stands on a corner of the grid of Tiles, as thick as a Boundary piece each way. */
+/** A corner post is the box that stands on a corner of the grid of Tiles, as thick as an Edge piece each way. */
 const isPost = (box: Box): boolean =>
   Number.isInteger(box.x) &&
   Number.isInteger(box.z) &&
-  box.sizeX === BOUNDARY_THICKNESS &&
-  box.sizeZ === BOUNDARY_THICKNESS;
+  box.sizeX === EDGE_THICKNESS &&
+  box.sizeZ === EDGE_THICKNESS;
 const withoutPosts = (boxes: readonly Box[]): Box[] => boxes.filter((box) => !isPost(box));
 /** The corner posts as text, each by its corner, its colour, and its height. */
 const postsOf = (boxes: readonly Box[]): string[] =>
@@ -181,7 +184,24 @@ describe('CSIM2: Opening the Combat simulator V2', () => {
   });
 });
 
+describe('MUSIC: Playback', () => {
+  it('Silent address: a GUI opened at the Combat simulator V2 plays no music, whatever Music on is', () => {
+    expect(musicPlaysAt('?combat-simulator-v2', true)).toBe(false);
+    expect(musicPlaysAt('?combat-simulator-v2', false)).toBe(false);
+    // Every other address follows Music on.
+    expect(musicPlaysAt('', true)).toBe(true);
+    expect(musicPlaysAt('?combat-simulator', true)).toBe(true);
+    expect(musicPlaysAt('', false)).toBe(false);
+  });
+});
+
 describe('CSIM2: Layout', () => {
+  it('Walls: the button reads what pressing it does, and the W key presses it', () => {
+    expect(wallsButtonLabel(true)).toBe('Show all walls');
+    expect(wallsButtonLabel(false)).toBe('Cut walls');
+    expect(WALLS_KEY).toBe('W');
+  });
+
   it('names each kind of Piece and each Starting area in the legend, each beside a colour of its own', () => {
     const legend = legendEntries(MAP_PALETTE);
     expect(legend.map((entry) => entry.name)).toEqual([
@@ -194,12 +214,12 @@ describe('CSIM2: Layout', () => {
 });
 
 describe('CSIM2: Drawing of the Pieces', () => {
-  const reach = (parts: ReturnType<typeof boundaryParts>) => ({
+  const reach = (parts: ReturnType<typeof edgeParts>) => ({
     bottom: Math.min(...parts.map((part) => part.bottom)),
     top: Math.max(...parts.map((part) => part.top)),
   });
-  /** Whether no part stands in the middle of the Boundary between two heights. */
-  const openBetween = (parts: ReturnType<typeof boundaryParts>, low: number, high: number): boolean =>
+  /** Whether no part stands in the middle of the Edge between two heights. */
+  const openBetween = (parts: ReturnType<typeof edgeParts>, low: number, high: number): boolean =>
     parts.every(
       (part) =>
         part.to <= TILE_SIZE_METRES / 2 ||
@@ -208,19 +228,19 @@ describe('CSIM2: Drawing of the Pieces', () => {
         part.bottom >= high,
     );
 
-  it('draws a Wall as one box 2.5 metres high along its Boundary', () => {
+  it('draws a Wall as one box 2.5 metres high along its Edge', () => {
     expect(WALL_HEIGHT).toBe(2.5);
-    const parts = boundaryParts('wall', false);
+    const parts = edgeParts('wall', false);
     expect(parts).toHaveLength(1);
     expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
-    // It runs from the corner post at one end of its Boundary to the corner post at the other.
-    expect(parts[0]!.from).toBeCloseTo(BOUNDARY_THICKNESS / 2);
-    expect(parts[0]!.to).toBeCloseTo(TILE_SIZE_METRES - BOUNDARY_THICKNESS / 2);
+    // It runs from the corner post at one end of its Edge to the corner post at the other.
+    expect(parts[0]!.from).toBeCloseTo(EDGE_THICKNESS / 2);
+    expect(parts[0]!.to).toBeCloseTo(TILE_SIZE_METRES - EDGE_THICKNESS / 2);
   });
 
   it('draws a Wall with window as a Wall with an opening from 1 metre to 2 metres above the floor', () => {
     expect([WINDOW_SILL, WINDOW_HEAD]).toEqual([1, 2]);
-    const parts = boundaryParts('wallWithWindow', false);
+    const parts = edgeParts('wallWithWindow', false);
     expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
     expect(openBetween(parts, WINDOW_SILL, WINDOW_HEAD)).toBe(true);
     expect(openBetween(parts, 0, WINDOW_SILL)).toBe(false);
@@ -229,7 +249,7 @@ describe('CSIM2: Drawing of the Pieces', () => {
 
   it('draws a Door as a panel 2 metres high in Accent, between posts and under a lintel as high as a Wall', () => {
     expect(DOOR_HEIGHT).toBe(2);
-    const parts = boundaryParts('door', false);
+    const parts = edgeParts('door', false);
     const panel = parts.filter((part) => part.colour === 'door');
     expect(panel).toHaveLength(1);
     expect([panel[0]!.bottom, panel[0]!.top]).toEqual([0, DOOR_HEIGHT]);
@@ -240,41 +260,41 @@ describe('CSIM2: Drawing of the Pieces', () => {
   });
 
   it('draws a Doorway as the posts and the lintel of a Door, with nothing between them', () => {
-    const door = boundaryParts('door', false).filter((part) => part.colour !== 'door');
-    const doorway = boundaryParts('doorway', false);
+    const door = edgeParts('door', false).filter((part) => part.colour !== 'door');
+    const doorway = edgeParts('doorway', false);
     const shape = (parts: typeof door) =>
       parts.map(({ from, to, bottom: low, top: high }) => [from, to, low, high]);
     expect(shape(doorway)).toEqual(shape(door));
     expect(openBetween(doorway, 0, DOOR_HEIGHT)).toBe(true);
   });
 
-  it('draws a Half-wall as one box 1 metre high along its Boundary', () => {
-    const parts = boundaryParts('halfWall', false);
+  it('draws a Half-wall as one box 1 metre high along its Edge', () => {
+    const parts = edgeParts('halfWall', false);
     expect(parts).toHaveLength(1);
     expect(reach(parts)).toEqual({ bottom: 0, top: LOW_PIECE_HEIGHT_METRES });
   });
 
-  it('places the box of a Boundary piece on its Boundary, and of Sandbags on their Tile', () => {
+  it('places the box of an Edge piece on its Edge, and of Sandbags on their Tile', () => {
     const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    // The north Boundary of the Tile in column 3 of row 2, the west Boundary of the Tile in column 2 of row 3, and
+    // The north Edge of the Tile in column 3 of row 2, the west Edge of the Tile in column 2 of row 3, and
     // Sandbags on the Tile in column 4 of row 1.
-    let map = withLetter(blank, 'northBoundaries', 1, 2, letterOf('wall'));
-    map = withLetter(map, 'westBoundaries', 2, 1, letterOf('halfWall'));
+    let map = withLetter(blank, 'northEdges', 1, 2, letterOf('wall'));
+    map = withLetter(map, 'westEdges', 2, 1, letterOf('halfWall'));
     map = withLetter(map, 'tiles', 0, 3, letterOf('sandbags'));
     const boxes = mapBoxes(map, { cutWalls: false, view: { x: -1, z: -1 } });
     const pieces = withoutPosts(boxes);
     expect(pieces).toHaveLength(3);
     const [wall, halfWall, sandbags] = pieces as [Box, Box, Box];
-    const between = TILE_SIZE_METRES - BOUNDARY_THICKNESS;
+    const between = TILE_SIZE_METRES - EDGE_THICKNESS;
     expect([wall.colour, wall.x, wall.z]).toEqual(['wall', 2.5, 1]);
     expect(wall.sizeX).toBeCloseTo(between);
-    expect(wall.sizeZ).toBe(BOUNDARY_THICKNESS);
+    expect(wall.sizeZ).toBe(EDGE_THICKNESS);
     expect([halfWall.colour, halfWall.x, halfWall.z]).toEqual(['halfWall', 1, 2.5]);
     expect(halfWall.sizeZ).toBeCloseTo(between);
-    expect(halfWall.sizeX).toBe(BOUNDARY_THICKNESS);
+    expect(halfWall.sizeX).toBe(EDGE_THICKNESS);
     expect([sandbags.colour, sandbags.x, sandbags.z]).toEqual(['sandbags', 3.5, 0.5]);
     expect([bottom(sandbags), top(sandbags)]).toEqual([0, LOW_PIECE_HEIGHT_METRES]);
-    // A corner post stands at each end of each Boundary piece, as high as it, in its colour.
+    // A corner post stands at each end of each Edge piece, as high as it, in its colour.
     expect(postsOf(boxes).sort()).toEqual(
       [
         `2,1 wall ${WALL_HEIGHT}`,
@@ -285,12 +305,12 @@ describe('CSIM2: Drawing of the Pieces', () => {
     );
   });
 
-  it('stands a corner post where Boundary pieces end, as high as the highest of them and in its colour', () => {
+  it('stands a corner post where Edge pieces end, as high as the highest of them and in its colour', () => {
     const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
     // Along one line, from the west: a Half-wall, a Wall, a Door, and a Doorway.
     let map = blank;
     (['halfWall', 'wall', 'door', 'doorway'] as const).forEach((kind, column) => {
-      map = withLetter(map, 'northBoundaries', 1, column, letterOf(kind));
+      map = withLetter(map, 'northEdges', 1, column, letterOf(kind));
     });
     expect(postsOf(mapBoxes(map, { cutWalls: false, view: { x: -1, z: -1 } }))).toEqual([
       `0,1 halfWall ${LOW_PIECE_HEIGHT_METRES}`,
@@ -338,14 +358,14 @@ describe('CSIM2: Drawing of the Pieces', () => {
     }
   });
 
-  it('draws a Boundary piece on the south rim and on the east rim of the Combat map', () => {
+  it('draws an Edge piece on the south rim and on the east rim of the Combat map', () => {
     const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    const south = mapBoxes(withLetter(blank, 'northBoundaries', 3, 0, letterOf('wall')), {
+    const south = mapBoxes(withLetter(blank, 'northEdges', 3, 0, letterOf('wall')), {
       cutWalls: true,
       view: { x: -1, z: -1 },
     });
     expect(withoutPosts(south).map((box) => [box.x, box.z, top(box)])).toEqual([[0.5, 3, WALL_HEIGHT]]);
-    const east = mapBoxes(withLetter(blank, 'westBoundaries', 1, 4, letterOf('wall')), {
+    const east = mapBoxes(withLetter(blank, 'westEdges', 1, 4, letterOf('wall')), {
       cutWalls: true,
       view: { x: -1, z: -1 },
     });
@@ -365,7 +385,7 @@ describe('CSIM2: Drawing of the Pieces', () => {
 
 describe('CSIM2: Walls cut down', () => {
   it('a Tile is indoors when every way from it to the rim crosses one of the four', () => {
-    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'boundary')) {
+    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'edge')) {
       const map = roomMap({ width: 5, height: 5 }, { left: 2, right: 2, top: 2, bottom: 2 }, kind.id);
       expect(indoorsOf(map)).toEqual(CUT_DOWN_KINDS.includes(kind.id) ? ['2,2'] : []);
     }
@@ -374,13 +394,13 @@ describe('CSIM2: Walls cut down', () => {
   it('a room with a gap in its walls is outdoors, and Sandbags close no gap', () => {
     const room = roomMap({ width: 6, height: 5 }, { left: 1, right: 3, top: 1, bottom: 3 });
     expect(indoorsOf(room)).toHaveLength(9);
-    const gap = withLetter(room, 'westBoundaries', 2, 1, EMPTY_LETTER);
+    const gap = withLetter(room, 'westEdges', 2, 1, EMPTY_LETTER);
     expect(indoorsOf(gap)).toEqual([]);
     // Sandbags on the Tile outside the gap leave the room outdoors.
     expect(indoorsOf(withLetter(gap, 'tiles', 2, 0, letterOf('sandbags')))).toEqual([]);
     // A Half-wall in the gap does not close it, and a Doorway does.
-    expect(indoorsOf(withLetter(gap, 'westBoundaries', 2, 1, letterOf('halfWall')))).toEqual([]);
-    expect(indoorsOf(withLetter(gap, 'westBoundaries', 2, 1, letterOf('doorway')))).toHaveLength(9);
+    expect(indoorsOf(withLetter(gap, 'westEdges', 2, 1, letterOf('halfWall')))).toEqual([]);
+    expect(indoorsOf(withLetter(gap, 'westEdges', 2, 1, letterOf('doorway')))).toHaveLength(9);
   });
 
   it('a room against the rim of the Combat map is indoors', () => {
@@ -414,11 +434,11 @@ describe('CSIM2: Walls cut down', () => {
   });
 
   it('cuts down each of the four to a stub, and never a Half-wall', () => {
-    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'boundary')) {
-      // A room of Walls whose south Boundary holds this kind of Piece instead.
-      const map = withLetter(ONE_ROOM, 'northBoundaries', 3, 2, kind.letter);
+    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'edge')) {
+      // A room of Walls whose south Edge holds this kind of Piece instead.
+      const map = withLetter(ONE_ROOM, 'northEdges', 3, 2, kind.letter);
       const south = withoutPosts(mapBoxes(map, { cutWalls: true, view: { x: -1, z: -1 } })).filter(
-        (box) => box.z === 3 && box.sizeZ <= BOUNDARY_THICKNESS,
+        (box) => box.z === 3 && box.sizeZ <= EDGE_THICKNESS,
       );
       const highest = Math.max(...south.map(top));
       if (CUT_DOWN_KINDS.includes(kind.id)) {
@@ -436,7 +456,7 @@ describe('CSIM2: Walls cut down', () => {
     expect(boxes.every((box) => top(box) === WALL_HEIGHT)).toBe(true);
   });
 
-  it('cuts a corner post down only where every Boundary piece that ends at it is cut down', () => {
+  it('cuts a corner post down only where every Edge piece that ends at it is cut down', () => {
     // The camera stands in the south-east: the south and the east wall of the room are cut down.
     const posts = postsOf(mapBoxes(ONE_ROOM, { cutWalls: true, view: { x: -1, z: -1 } }));
     expect(posts.sort()).toEqual(

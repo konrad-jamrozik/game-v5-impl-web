@@ -31720,7 +31720,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "name": "Compound",
         "width": 40,
         "height": 32,
-        "north_boundaries": [
+        "north_edges": [
           "........................................",
           "........................................",
           "........................................",
@@ -31755,7 +31755,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "........................................",
           "........................................"
         ],
-        "west_boundaries": [
+        "west_edges": [
           ".........................................",
           ".........................................",
           ".........................................",

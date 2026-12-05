@@ -663,7 +663,8 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   const maps = await id(page, 'sim2-map').locator('option').allTextContents();
   expect(maps.length).toBeGreaterThan(0);
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(maps[0]!);
-  await expect(id(page, 'sim2-cut-walls')).toBeChecked();
+  // Layout, Walls: walls are cut down when the screen opens, so the button offers to show them all.
+  await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
   await expect(id(page, 'sim2-reset-view')).toBeEnabled();
   await expect(id(page, 'map-legend')).toContainText('Wall with window');
   await expect(id(page, 'map-legend')).toContainText("Starting area of the Enemies' side");
@@ -672,8 +673,11 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   await expect(id(page, 'map-view-message')).toHaveText(
     'The Map view needs WebGL 2, which this browser does not offer.',
   );
-  await id(page, 'sim2-cut-walls').click();
-  await expect(id(page, 'sim2-cut-walls')).not.toBeChecked();
+  await id(page, 'sim2-walls').click();
+  await expect(id(page, 'sim2-walls')).toContainText('Cut walls');
+  // The W key presses the button.
+  await page.keyboard.press('w');
+  await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
   await id(page, 'sim2-reset-view').click();
   await page.keyboard.press('q');
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();

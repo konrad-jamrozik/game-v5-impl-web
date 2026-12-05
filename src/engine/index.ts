@@ -62,7 +62,7 @@ export {
   SIDE_NAMES,
   STARTING_AREA_MIN_TILES,
   allTiles,
-  boundaryPieceAt,
+  edgePieceAt,
   combatMapProblems,
   neighbourTile,
   startingAreaAt,

@@ -800,8 +800,8 @@ const schemas = {
       name,
       width: z.int(),
       height: z.int(),
-      north_boundaries: z.array(z.string()),
-      west_boundaries: z.array(z.string()),
+      north_edges: z.array(z.string()),
+      west_edges: z.array(z.string()),
       tiles: z.array(z.string()),
     })
     .transform((g) => ({
@@ -810,8 +810,8 @@ const schemas = {
       name: g.name,
       width: g.width,
       height: g.height,
-      northBoundaries: g.north_boundaries,
-      westBoundaries: g.west_boundaries,
+      northEdges: g.north_edges,
+      westEdges: g.west_edges,
       tiles: g.tiles,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.

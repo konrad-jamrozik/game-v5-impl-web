@@ -15,9 +15,9 @@ export interface PieceKind {
   readonly id: string;
   /** The term of the Glossary, as the game shows it. */
   readonly name: string;
-  /** A Boundary piece stands on a Boundary, and a Tile object on a Tile. */
-  readonly standsOn: 'boundary' | 'tile';
-  /** Whether a Combatant passes it: across its Boundary, or onto its Tile. */
+  /** An Edge piece stands on an Edge, and a Tile object on a Tile. */
+  readonly standsOn: 'edge' | 'tile';
+  /** Whether a Combatant passes it: across its Edge, or onto its Tile. */
   readonly movement: Passage;
   /** Whether a Combatant sees and attacks along a straight line that crosses it. */
   readonly sight: Passage;
@@ -39,7 +39,7 @@ export const PIECE_KINDS = [
   {
     id: 'wall',
     name: 'Wall',
-    standsOn: 'boundary',
+    standsOn: 'edge',
     movement: 'blocked',
     sight: 'blocked',
     cover: 'full',
@@ -49,7 +49,7 @@ export const PIECE_KINDS = [
   {
     id: 'wallWithWindow',
     name: 'Wall with window',
-    standsOn: 'boundary',
+    standsOn: 'edge',
     movement: 'blocked',
     sight: 'open',
     cover: 'half',
@@ -59,7 +59,7 @@ export const PIECE_KINDS = [
   {
     id: 'door',
     name: 'Door',
-    standsOn: 'boundary',
+    standsOn: 'edge',
     movement: 'open',
     sight: 'blocked',
     cover: 'full',
@@ -69,7 +69,7 @@ export const PIECE_KINDS = [
   {
     id: 'doorway',
     name: 'Doorway',
-    standsOn: 'boundary',
+    standsOn: 'edge',
     movement: 'open',
     sight: 'open',
     cover: 'none',
@@ -79,7 +79,7 @@ export const PIECE_KINDS = [
   {
     id: 'halfWall',
     name: 'Half-wall',
-    standsOn: 'boundary',
+    standsOn: 'edge',
     movement: 'blocked',
     sight: 'open',
     cover: 'half',

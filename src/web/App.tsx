@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
+import { musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
 import { Campaign } from './screens/Campaign.tsx';
@@ -27,10 +27,12 @@ export function App() {
 
   // MUSIC, Playback: one player for the whole page, so changing screen never restarts the Current Track; Start: the
   // first Track starts when the GUI opens, or at the first click or key press where the browser blocks sound until then.
+  // Silent address: the address the page was opened at decides for the whole Session, also after the screen closes.
   const { on: musicOn, volume: musicVolume } = musicSettings(snapshot);
+  const musicPlays = musicPlaysAt(window.location.search, musicOn);
   useEffect(() => {
-    music.configure(musicOn, musicVolume);
-  }, [musicOn, musicVolume]);
+    music.configure(musicPlays, musicVolume);
+  }, [musicPlays, musicVolume]);
 
   // SOUNDS, Sound settings and When Sounds play: one listener answers every button of every screen.
   const { on: soundsOn, volume: soundsVolume } = soundSettings(snapshot.configuration.settings);

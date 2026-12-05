@@ -1,6 +1,6 @@
 /**
  * TCOMBAT: the Combat map. A Combat map is one JSON value with a format version: its size, and three lists of texts
- * that draw its Boundaries and its Tiles with one character each, as a CombatMap GDR does. Nothing here draws or reads
+ * that draw its Edges and its Tiles with one character each, as a CombatMap GDR does. Nothing here draws or reads
  * a browser; the rules of a Tactical combat that are still to come stand beside this file.
  */
 import type { CombatMapGdr, GdrCatalog } from '../../../gdr/index.ts';
@@ -16,7 +16,7 @@ export const COMBAT_MAP_MAX_SIZE = 100;
 /** TCOMBAT, Valid Combat maps, Room to stand: the fewest Tiles a Starting area has. */
 export const STARTING_AREA_MIN_TILES = 8;
 
-/** The character of a Boundary with no Boundary piece, and of a Tile that holds nothing. */
+/** The character of an Edge with no Edge piece, and of a Tile that holds nothing. */
 export const EMPTY_LETTER = '.';
 
 export type Side = 'agents' | 'enemies';
@@ -49,10 +49,10 @@ export interface CombatMap {
   readonly width: number;
   /** The number of Tiles from north to south. */
   readonly height: number;
-  /** `height` + 1 texts of `width` characters: the north Boundaries of each row, and last the south ones of the last row. */
-  readonly northBoundaries: readonly string[];
-  /** `height` texts of `width` + 1 characters: the west Boundaries of each row, and last its east Boundary. */
-  readonly westBoundaries: readonly string[];
+  /** `height` + 1 texts of `width` characters: the north Edges of each row, and last the south ones of the last row. */
+  readonly northEdges: readonly string[];
+  /** `height` texts of `width` + 1 characters: the west Edges of each row, and last its east Edge. */
+  readonly westEdges: readonly string[];
   /** `height` texts of `width` characters: what each Tile holds. */
   readonly tiles: readonly string[];
 }
@@ -72,8 +72,8 @@ export function combatMapOf(gdr: CombatMapGdr): CombatMap {
     name: gdr.name,
     width: gdr.width,
     height: gdr.height,
-    northBoundaries: gdr.northBoundaries,
-    westBoundaries: gdr.westBoundaries,
+    northEdges: gdr.northEdges,
+    westEdges: gdr.westEdges,
     tiles: gdr.tiles,
   };
 }
@@ -96,24 +96,24 @@ export function neighbourTile(map: CombatMap, tile: TilePosition, direction: Dir
 const letterAt = (texts: readonly string[], row: number, column: number): string =>
   texts[row]?.[column] ?? EMPTY_LETTER;
 
-function boundaryLetter(map: CombatMap, tile: TilePosition, direction: Direction): string {
-  // TCOMBAT, Tiles and Boundaries: two neighbouring Tiles share the Boundary between them, so the south Boundary of
-  // a Tile is the north one of the Tile south of it, and its east Boundary the west one of the Tile east of it.
+function edgeLetter(map: CombatMap, tile: TilePosition, direction: Direction): string {
+  // TCOMBAT, Tiles and Edges: two neighbouring Tiles share the Edge between them, so the south Edge of
+  // a Tile is the north one of the Tile south of it, and its east Edge the west one of the Tile east of it.
   switch (direction) {
     case 'north':
-      return letterAt(map.northBoundaries, tile.y, tile.x);
+      return letterAt(map.northEdges, tile.y, tile.x);
     case 'south':
-      return letterAt(map.northBoundaries, tile.y + 1, tile.x);
+      return letterAt(map.northEdges, tile.y + 1, tile.x);
     case 'west':
-      return letterAt(map.westBoundaries, tile.y, tile.x);
+      return letterAt(map.westEdges, tile.y, tile.x);
     case 'east':
-      return letterAt(map.westBoundaries, tile.y, tile.x + 1);
+      return letterAt(map.westEdges, tile.y, tile.x + 1);
   }
 }
 
-/** The Boundary piece on one Boundary of a Tile, or null when the Boundary holds none. */
-export function boundaryPieceAt(map: CombatMap, tile: TilePosition, direction: Direction): PieceKind | null {
-  return pieceKindOfLetter(boundaryLetter(map, tile, direction), 'boundary');
+/** The Edge piece on one Edge of a Tile, or null when the Edge holds none. */
+export function edgePieceAt(map: CombatMap, tile: TilePosition, direction: Direction): PieceKind | null {
+  return pieceKindOfLetter(edgeLetter(map, tile, direction), 'edge');
 }
 
 /** The Tile object on a Tile, or null when the Tile holds none. */
@@ -150,7 +150,7 @@ export function isOpenTile(map: CombatMap, tile: TilePosition): boolean {
 
 /**
  * TCOMBAT, Valid Combat maps: the open Tiles reached from an open Tile by steps, each from an open Tile to an open
- * Tile that shares a Boundary with it, across a Boundary whose Boundary piece, if any, has Movement Open. The Tile
+ * Tile that shares an Edge with it, across an Edge whose Edge piece, if any, has Movement Open. The Tile
  * itself is among them.
  */
 export function tilesReachedFrom(map: CombatMap, from: TilePosition): TilePosition[] {
@@ -163,7 +163,7 @@ export function tilesReachedFrom(map: CombatMap, from: TilePosition): TilePositi
       if (neighbour === null || seen.has(neighbour.y * map.width + neighbour.x)) {
         continue;
       }
-      const piece = boundaryPieceAt(map, tile, direction);
+      const piece = edgePieceAt(map, tile, direction);
       if ((piece !== null && piece.movement === 'blocked') || !isOpenTile(map, neighbour)) {
         continue;
       }
@@ -180,7 +180,7 @@ const isSize = (value: number): boolean =>
 const lettersOf = (standsOn: PieceKind['standsOn']): string[] =>
   PIECE_KINDS.filter((kind) => kind.standsOn === standsOn).map((kind) => kind.letter);
 
-const BOUNDARY_LETTERS: ReadonlySet<string> = new Set([EMPTY_LETTER, ...lettersOf('boundary')]);
+const EDGE_LETTERS: ReadonlySet<string> = new Set([EMPTY_LETTER, ...lettersOf('edge')]);
 const TILE_LETTERS: ReadonlySet<string> = new Set([
   EMPTY_LETTER,
   ...lettersOf('tile'),
@@ -227,8 +227,8 @@ export function combatMapShapeProblems(map: CombatMap): CombatMapProblem[] {
     );
   } else {
     messages.push(
-      ...textProblems('north_boundaries', map.northBoundaries, map.height + 1, map.width, BOUNDARY_LETTERS),
-      ...textProblems('west_boundaries', map.westBoundaries, map.height, map.width + 1, BOUNDARY_LETTERS),
+      ...textProblems('north_edges', map.northEdges, map.height + 1, map.width, EDGE_LETTERS),
+      ...textProblems('west_edges', map.westEdges, map.height, map.width + 1, EDGE_LETTERS),
       ...textProblems('tiles', map.tiles, map.height, map.width, TILE_LETTERS),
     );
   }

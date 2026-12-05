@@ -24,6 +24,22 @@ export function opensAtCombatSimulatorV2(search: string): boolean {
   return new URLSearchParams(search).has(COMBAT_SIMULATOR_V2_QUERY);
 }
 
+/**
+ * MUSIC, Playback, Silent address: whether a GUI opened at an address with the query `search` plays music while Music
+ * on is `musicOn`. One opened at the Combat simulator V2 plays none, whatever Music on is.
+ */
+export function musicPlaysAt(search: string, musicOn: boolean): boolean {
+  return musicOn && !opensAtCombatSimulatorV2(search);
+}
+
+/** CSIM2, Layout, Walls: what the button reads, which is what pressing it does. */
+export function wallsButtonLabel(cutWalls: boolean): string {
+  return cutWalls ? 'Show all walls' : 'Cut walls';
+}
+
+/** CSIM2, Layout, Walls: the key that presses the button. */
+export const WALLS_KEY = 'W';
+
 /** CSIM2, Map view: what stands in its place where the browser offers no WebGL 2. */
 export const NO_WEBGL2_MESSAGE = 'The Map view needs WebGL 2, which this browser does not offer.';
 

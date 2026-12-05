@@ -1,5 +1,5 @@
 /**
- * Tests of TCOMBAT: Tiles and Boundaries, Pieces, Starting areas, Valid Combat maps, and CombatMap, with
+ * Tests of TCOMBAT: Tiles and Edges, Pieces, Starting areas, Valid Combat maps, and CombatMap, with
  * `session.combatSimulator.getCombatMaps()`.
  */
 import { describe, expect, it } from 'vite-plus/test';
@@ -9,7 +9,7 @@ import {
   EMPTY_LETTER,
   STARTING_AREA_LETTERS,
   STARTING_AREA_MIN_TILES,
-  boundaryPieceAt,
+  edgePieceAt,
   builtInCombatMaps,
   combatMapOf,
   combatMapProblems,
@@ -65,8 +65,8 @@ function mapOf(draft: Draft): CombatMap {
     name: 'Test map',
     width: draft.width,
     height: draft.height,
-    northBoundaries: draft.north.map((row) => row.join('')),
-    westBoundaries: draft.west.map((row) => row.join('')),
+    northEdges: draft.north.map((row) => row.join('')),
+    westEdges: draft.west.map((row) => row.join('')),
     tiles: draft.tiles.map((row) => row.join('')),
   };
 }
@@ -102,11 +102,11 @@ describe('TCOMBAT: Pieces', () => {
       kind.letter,
     ]);
     expect(table).toEqual([
-      ['Wall', 'boundary', 'blocked', 'blocked', 'full', 'W'],
-      ['Wall with window', 'boundary', 'blocked', 'open', 'half', 'N'],
-      ['Door', 'boundary', 'open', 'blocked', 'full', 'D'],
-      ['Doorway', 'boundary', 'open', 'open', 'none', 'O'],
-      ['Half-wall', 'boundary', 'blocked', 'open', 'half', 'H'],
+      ['Wall', 'edge', 'blocked', 'blocked', 'full', 'W'],
+      ['Wall with window', 'edge', 'blocked', 'open', 'half', 'N'],
+      ['Door', 'edge', 'open', 'blocked', 'full', 'D'],
+      ['Doorway', 'edge', 'open', 'open', 'none', 'O'],
+      ['Half-wall', 'edge', 'blocked', 'open', 'half', 'H'],
       ['Sandbags', 'tile', 'blocked', 'open', 'half', 'S'],
     ]);
   });
@@ -122,36 +122,36 @@ describe('TCOMBAT: Pieces', () => {
 
   it('reads a Letter only where its kind of Piece stands', () => {
     for (const kind of PIECE_KINDS) {
-      const elsewhere = kind.standsOn === 'boundary' ? 'tile' : 'boundary';
+      const elsewhere = kind.standsOn === 'edge' ? 'tile' : 'edge';
       expect(pieceKindOfLetter(kind.letter, kind.standsOn)).toBe(kind);
       expect(pieceKindOfLetter(kind.letter, elsewhere)).toBeNull();
     }
-    expect(pieceKindOfLetter(EMPTY_LETTER, 'boundary')).toBeNull();
+    expect(pieceKindOfLetter(EMPTY_LETTER, 'edge')).toBeNull();
     expect(pieceKindOfLetter(EMPTY_LETTER, 'tile')).toBeNull();
   });
 });
 
-describe('TCOMBAT: Tiles and Boundaries', () => {
-  it('shares the Boundary between two neighbouring Tiles', () => {
+describe('TCOMBAT: Tiles and Edges', () => {
+  it('shares the Edge between two neighbouring Tiles', () => {
     const draft = blank(3, 2);
-    // The north Boundary of the Tile in column 2 of row 2, and the west Boundary of the Tile in column 3 of row 1.
+    // The north Edge of the Tile in column 2 of row 2, and the west Edge of the Tile in column 3 of row 1.
     draft.north[1]![1] = letterOf('wall');
     draft.west[0]![2] = letterOf('door');
     const map = mapOf(draft);
-    expect(boundaryPieceAt(map, { x: 1, y: 1 }, 'north')).toBe(pieceKind('wall'));
-    expect(boundaryPieceAt(map, { x: 1, y: 0 }, 'south')).toBe(pieceKind('wall'));
-    expect(boundaryPieceAt(map, { x: 2, y: 0 }, 'west')).toBe(pieceKind('door'));
-    expect(boundaryPieceAt(map, { x: 1, y: 0 }, 'east')).toBe(pieceKind('door'));
-    expect(boundaryPieceAt(map, { x: 0, y: 0 }, 'east')).toBeNull();
+    expect(edgePieceAt(map, { x: 1, y: 1 }, 'north')).toBe(pieceKind('wall'));
+    expect(edgePieceAt(map, { x: 1, y: 0 }, 'south')).toBe(pieceKind('wall'));
+    expect(edgePieceAt(map, { x: 2, y: 0 }, 'west')).toBe(pieceKind('door'));
+    expect(edgePieceAt(map, { x: 1, y: 0 }, 'east')).toBe(pieceKind('door'));
+    expect(edgePieceAt(map, { x: 0, y: 0 }, 'east')).toBeNull();
   });
 
-  it('holds a Boundary piece on the rim of the Combat map', () => {
+  it('holds an Edge piece on the rim of the Combat map', () => {
     const draft = blank(3, 2);
     draft.north[2]![0] = letterOf('halfWall');
     draft.west[1]![3] = letterOf('wallWithWindow');
     const map = mapOf(draft);
-    expect(boundaryPieceAt(map, { x: 0, y: 1 }, 'south')).toBe(pieceKind('halfWall'));
-    expect(boundaryPieceAt(map, { x: 2, y: 1 }, 'east')).toBe(pieceKind('wallWithWindow'));
+    expect(edgePieceAt(map, { x: 0, y: 1 }, 'south')).toBe(pieceKind('halfWall'));
+    expect(edgePieceAt(map, { x: 2, y: 1 }, 'east')).toBe(pieceKind('wallWithWindow'));
     expect(neighbourTile(map, { x: 0, y: 1 }, 'south')).toBeNull();
     expect(neighbourTile(map, { x: 2, y: 1 }, 'east')).toBeNull();
     expect(neighbourTile(map, { x: 0, y: 0 }, 'south')).toEqual({ x: 0, y: 1 });
@@ -190,8 +190,8 @@ describe('TCOMBAT: Valid Combat maps', () => {
     expect(problems.map((problem) => problem.kind)).toEqual(['roomToStand', 'roomToStand']);
   });
 
-  it('One ground: rejects open Tiles that Boundary pieces which block Movement cut off', () => {
-    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'boundary')) {
+  it('One ground: rejects open Tiles that Edge pieces which block Movement cut off', () => {
+    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'edge')) {
       const draft = withStartingAreas(4, STARTING_AREA_MIN_TILES);
       // The Tile in column 2 of row 1 is closed in on all four sides, three of them by Walls.
       draft.north[0]![1] = letterOf('wall');
@@ -251,12 +251,12 @@ describe('TCOMBAT: CombatMap', () => {
     const shapeOf = (changed: Partial<CombatMap>) => combatMapShapeProblems({ ...map, ...changed });
     expect(shapeOf({})).toEqual([]);
     expect(shapeOf({ name: '' })).toHaveLength(1);
-    // `north_boundaries` has `height` + 1 texts of `width` characters.
-    expect(shapeOf({ northBoundaries: map.northBoundaries.slice(1) })).toHaveLength(1);
-    expect(shapeOf({ northBoundaries: map.westBoundaries.slice(0, 2).concat('...') })).toHaveLength(2);
-    // `west_boundaries` has `height` texts of `width` + 1 characters.
-    expect(shapeOf({ westBoundaries: map.northBoundaries.slice(1) })).toHaveLength(2);
-    expect(shapeOf({ westBoundaries: [...map.westBoundaries, '....'] })).toHaveLength(1);
+    // `north_edges` has `height` + 1 texts of `width` characters.
+    expect(shapeOf({ northEdges: map.northEdges.slice(1) })).toHaveLength(1);
+    expect(shapeOf({ northEdges: map.westEdges.slice(0, 2).concat('...') })).toHaveLength(2);
+    // `west_edges` has `height` texts of `width` + 1 characters.
+    expect(shapeOf({ westEdges: map.northEdges.slice(1) })).toHaveLength(2);
+    expect(shapeOf({ westEdges: [...map.westEdges, '....'] })).toHaveLength(1);
     // `tiles` has `height` texts of `width` characters.
     expect(shapeOf({ tiles: ['...', '....'] })).toHaveLength(1);
   });
@@ -267,12 +267,12 @@ describe('TCOMBAT: CombatMap', () => {
     const sandbags = letterOf('sandbags');
     const area = STARTING_AREA_LETTERS.agents;
     const shapeOf = (changed: Partial<CombatMap>) => combatMapShapeProblems({ ...map, ...changed });
-    // A Tile object and a Starting area stand for nothing on a Boundary, and a Boundary piece for nothing on a Tile.
+    // A Tile object and a Starting area stand for nothing on an Edge, and an Edge piece for nothing on a Tile.
     expect(shapeOf({ tiles: [`${sandbags}${area}.`, '...'] })).toEqual([]);
     expect(shapeOf({ tiles: [`${wall}..`, '...'] })).toHaveLength(1);
-    expect(shapeOf({ northBoundaries: [`${wall}..`, '...', '...'] })).toEqual([]);
-    expect(shapeOf({ northBoundaries: [`${sandbags}..`, '...', '...'] })).toHaveLength(1);
-    expect(shapeOf({ westBoundaries: [`${area}...`, '....'] })).toHaveLength(1);
+    expect(shapeOf({ northEdges: [`${wall}..`, '...', '...'] })).toEqual([]);
+    expect(shapeOf({ northEdges: [`${sandbags}..`, '...', '...'] })).toHaveLength(1);
+    expect(shapeOf({ westEdges: [`${area}...`, '....'] })).toHaveLength(1);
     expect(shapeOf({ tiles: ['x..', '...'] })).toHaveLength(1);
   });
 

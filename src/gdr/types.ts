@@ -490,7 +490,7 @@ export interface RankGdr {
 }
 
 /**
- * TCOMBAT, CombatMap: a Combat map the Game build offers, drawn as text with one character for each Tile or Boundary;
+ * TCOMBAT, CombatMap: a Combat map the Game build offers, drawn as text with one character for each Tile or Edge;
  * Display content, read by no rule of a Campaign. Whether its texts draw a valid Combat map is checked where the
  * Combat map is built from it, in the engine.
  */
@@ -502,10 +502,10 @@ export interface CombatMapGdr {
   readonly width: number;
   /** The number of Tiles from north to south. */
   readonly height: number;
-  /** `height` + 1 texts of `width` characters: the north Boundaries of each row, and last the south ones of the last row. */
-  readonly northBoundaries: readonly string[];
-  /** `height` texts of `width` + 1 characters: the west Boundaries of each row, and last its east Boundary. */
-  readonly westBoundaries: readonly string[];
+  /** `height` + 1 texts of `width` characters: the north Edges of each row, and last the south ones of the last row. */
+  readonly northEdges: readonly string[];
+  /** `height` texts of `width` + 1 characters: the west Edges of each row, and last its east Edge. */
+  readonly westEdges: readonly string[];
   /** `height` texts of `width` characters: what each Tile holds. */
   readonly tiles: readonly string[];
 }
