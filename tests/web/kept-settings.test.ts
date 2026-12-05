@@ -27,6 +27,8 @@ describe('interface choices kept across Sessions', () => {
     await setSetting('combatReplayOptionsShown', true);
     expect(settingValue(snapshot().configuration, 'combatReplayAttackerMark')).toBe(true);
     await setSetting('combatReplayAttackerMark', false);
+    await setSetting('agentsHideExhausted', true);
+    await setSetting('deployHideRecovering', true);
     await setSetting('lastTurnsCharts', JSON.stringify(['agents']));
     await setSetting('artworkTuning', JSON.stringify({ 'artwork-1': { opacityPct: 30, image: 'a.png' } }));
 
@@ -35,6 +37,11 @@ describe('interface choices kept across Sessions', () => {
     expect(settingValue(configuration, 'sidePanelHidden')).toBe(true);
     expect(settingValue(configuration, 'combatReplayOptionsShown')).toBe(true);
     expect(settingValue(configuration, 'combatReplayAttackerMark')).toBe(false);
+    // AVIEW, Row filters; MVIEW, Deploy table: each Hide checkbox keeps its own value.
+    expect(settingValue(configuration, 'agentsHideExhausted')).toBe(true);
+    expect(settingValue(configuration, 'agentsHideRecovering')).toBe(false);
+    expect(settingValue(configuration, 'deployHideExhausted')).toBe(false);
+    expect(settingValue(configuration, 'deployHideRecovering')).toBe(true);
     expect(checkedCharts(settingValue(configuration, 'lastTurnsCharts'))).toEqual(['agents']);
     expect(tuningsFrom(settingValue(configuration, 'artworkTuning')).get('artwork-1')).toEqual({
       opacityPct: 30,

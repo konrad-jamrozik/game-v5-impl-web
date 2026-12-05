@@ -69,6 +69,10 @@ describe('GUI: Changed settings', () => {
       'artworkTuning',
       'combatReplayOptionsShown',
       'combatReplayAttackerMark',
+      'agentsHideExhausted',
+      'agentsHideRecovering',
+      'deployHideExhausted',
+      'deployHideRecovering',
     ]);
   });
 });

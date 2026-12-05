@@ -67,7 +67,7 @@ export function blockedBy(agent: AgentView, s: Selectability, fallback: () => st
   return fallback();
 }
 
-/** AVIEW, Row filters: the two checkboxes below the row filters, both unchecked whenever the Agents View opens. */
+/** AVIEW, Row filters: the two Hide checkboxes, which keep what the Player last chose, as hide-checks.ts keeps them. */
 export interface HideChecks {
   readonly hideRecovering: boolean;
   readonly hideExhausted: boolean;

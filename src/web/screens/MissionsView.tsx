@@ -6,6 +6,7 @@ import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
 import { type ReactNode } from 'react';
 import type { AgentView } from '../../engine/index.ts';
 import { hiddenByChecks, hideExhaustedTooltip, type HideChecks } from '../agent-selection.ts';
+import { useHideChecks } from '../hide-checks.ts';
 import { compareValues } from '../table-sort.ts';
 import type {
   ConsequenceView,
@@ -288,9 +289,6 @@ export function MissionsView(props: {
   );
 }
 
-/** MVIEW, Deploy table: both Hide checkboxes unchecked whenever the Deploy button opens it. */
-const NO_HIDING: HideChecks = { hideRecovering: false, hideExhausted: false };
-
 /**
  * MVIEW, Deploy table: the Equip table of every Agent In base, with selection checkboxes that pick the team, over the
  * whole screen, titled "Deploy" with the Mission site title on two lines; its title row holds the Hide checkboxes, the
@@ -310,7 +308,8 @@ function DeployTable(props: {
   const { player } = theEngine();
   const { site, snapshot, state, locked } = props;
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
-  const [checks, setChecks] = usePlaceState<HideChecks>('deployHideChecks', NO_HIDING);
+  // MVIEW, Deploy table: the Hide checkboxes keep what the Player last chose, apart from the Agents View's.
+  const [checks, setCheck] = useHideChecks('deploy');
   const [picked, setPicked] = usePlaceState<readonly string[]>('deployPicked', []);
   const agents = state.agents.filter((agent) => agent.inBase && !hiddenByChecks(agent, checks, workStartMax));
   // The team is the checked Agents still shown that can be deployed, in the order they were checked.
@@ -345,7 +344,7 @@ function DeployTable(props: {
         checked={checks[key]}
         onChange={() => {
           playSound(SOUND.select);
-          setChecks({ ...checks, [key]: !checks[key] });
+          setCheck(key, !checks[key]);
         }}
       />
       {label}

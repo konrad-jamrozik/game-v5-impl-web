@@ -238,6 +238,38 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
+  // AVIEW, Row filters: whether the Agents View and its Equip table hide every Agent too exhausted to start work.
+  {
+    setting: 'agentsHideExhausted',
+    name: 'Agents View Hide exhausted',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
+  // AVIEW, Row filters: whether the Agents View and its Equip table hide every Agent whose Assignment is Recovery.
+  {
+    setting: 'agentsHideRecovering',
+    name: 'Agents View Hide recovering',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
+  // MVIEW, Deploy table: whether it hides every Agent too exhausted to start work.
+  {
+    setting: 'deployHideExhausted',
+    name: 'Deploy table Hide exhausted',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
+  // MVIEW, Deploy table: whether it hides every Agent whose Assignment is Recovery.
+  {
+    setting: 'deployHideRecovering',
+    name: 'Deploy table Hide recovering',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
 ];
 
 function parsedJson(value: unknown): unknown {

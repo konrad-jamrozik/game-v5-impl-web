@@ -600,9 +600,20 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   // AVIEW, Row filters: the Equip table shows the Agent table's own row filters and Hide checkboxes.
   await expect(whole.getByTestId('filter-inBase')).toHaveAttribute('aria-pressed', 'true');
   await expect(whole.getByTestId('hide-recovering')).toBeVisible();
+  // AVIEW, Row filters: a Hide checkbox checked in the Equip table is the Agent table's own, and it outlasts the Session.
+  await whole.getByTestId('hide-recovering').check();
+  await whole.getByTestId('hide-recovering').blur();
   await page.keyboard.press('Escape');
   await expect(whole).toHaveCount(0);
   await expect(id(page, 'agents-grid')).toBeVisible();
+  await expect(id(page, 'hide-recovering')).toBeChecked();
+  await expect.poll(() => storedConfiguration(page)).toContain('agentsHideRecovering');
+  await page.reload();
+  await openAgents(page);
+  await expect(id(page, 'hide-recovering')).toBeChecked();
+  await expect(id(page, 'hide-exhausted')).not.toBeChecked();
+  await id(page, 'hide-recovering').uncheck();
+  await id(page, 'filter-inBase').click();
   // AVIEW, Memorial: its table alone, without the row filters or the buttons of the Agents View.
   await id(page, 'open-memorial').click();
   await expect(whole.getByTestId('memorial-grid')).toBeVisible();
@@ -782,6 +793,9 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
   // MVIEW, Deploy table: Hide exhausted hides only Agents above the exhaustion that work may start at.
   await id(page, 'deploy-hide-exhausted').check();
   await expect(id(page, 'deploy-hide-exhausted')).toBeChecked();
+  // It keeps what the Player last chose, apart from the Agents View's.
+  await expect.poll(() => storedConfiguration(page)).toContain('deployHideExhausted');
+  expect(await storedConfiguration(page)).not.toContain('agentsHideExhausted');
   await id(page, 'deploy-hide-exhausted').uncheck();
   // The Deploy button stands level with the Back control, whatever the height of the controls before it.
   const deployTop = (await id(page, 'team-deploy').boundingBox())?.y ?? -1;

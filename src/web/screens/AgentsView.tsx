@@ -64,9 +64,7 @@ import type { ReportTarget } from './TurnReportView.tsx';
 import { rankOf, type RankThreshold } from '../rank.ts';
 import { RankText } from '../rank-insignia.tsx';
 import { TableLink } from '../table-link.tsx';
-
-/** AVIEW, Row filters: the checkboxes are unchecked whenever the Agents View opens. */
-const NO_HIDING: HideChecks = { hideRecovering: false, hideExhausted: false };
+import { useHideChecks } from '../hide-checks.ts';
 
 /** A stable empty list of Ranks while the game data is not yet read. */
 const NO_RANKS: readonly RankThreshold[] = [];
@@ -229,7 +227,8 @@ export function AgentsView(props: {
   // VIS, Tables: up to four sort tiers over the default order by Instance ID.
   const [tiers, setTiers] = usePlaceState<SortTier<string>[]>('tiers', []);
   const [rowFilter, setRowFilter] = usePlaceState<RowFilter>('rowFilter', 'all');
-  const [hideChecks, setHideChecks] = usePlaceState<HideChecks>('hideChecks', NO_HIDING);
+  // AVIEW, Row filters: the checkboxes keep what the Player last chose, shared with the Equip table.
+  const [hideChecks, setHideCheck] = useHideChecks('agents');
   // AVIEW, Equip table, and Memorial: each shown one step away, as a Follow.
   const [equipOpen, setEquipOpen] = usePlaceState('equip', false);
   const [memorialOpen, setMemorialOpen] = usePlaceState('memorial', false);
@@ -526,7 +525,7 @@ export function AgentsView(props: {
         checked={hideChecks[key]}
         onChange={() => {
           playSound(SOUND.select);
-          setHideChecks({ ...hideChecks, [key]: !hideChecks[key] });
+          setHideCheck(key, !hideChecks[key]);
         }}
       />
       {label}

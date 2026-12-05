@@ -71,6 +71,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
   combatReplayAttackerMark: { name: 'Combat replay Attacker mark', words: onOff },
+  agentsHideExhausted: { name: 'Agents View Hide exhausted', words: onOff },
+  agentsHideRecovering: { name: 'Agents View Hide recovering', words: onOff },
+  deployHideExhausted: { name: 'Deploy table Hide exhausted', words: onOff },
+  deployHideRecovering: { name: 'Deploy table Hide recovering', words: onOff },
 };
 
 /** The line of one changed setting, e.g. "Autopilot Turns: 100 (default 10)" or "Music volume: 30% (default 50%)". */
