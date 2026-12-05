@@ -13,7 +13,6 @@ import {
   tileObjectAt,
   type CombatMap,
   type Direction,
-  type EdgePosition,
   type TilePosition,
 } from './map.ts';
 import type { Cover } from './pieces.ts';
@@ -116,17 +115,23 @@ export function facingNearest(dx: number, dy: number): Facing {
   );
 }
 
-const sightBlockedOn = (map: CombatMap, edge: EdgePosition): boolean =>
-  edgePieceOn(map, edge)?.sight === 'blocked';
+/** TCOMBAT, Line of sight: what the rule reads of the ground, i.e. where Sight is Blocked. */
+export interface SightGround {
+  /** Whether the Edge piece on the west Edge of the Tile in column `x` of row `y` has Sight Blocked. */
+  readonly westBlocked: (x: number, y: number) => boolean;
+  /** The same for its north Edge. */
+  readonly northBlocked: (x: number, y: number) => boolean;
+  /** Whether the Tile object on that Tile has Sight Blocked. */
+  readonly tileBlocked: (x: number, y: number) => boolean;
+}
 
-const sightBlockedOver = (map: CombatMap, tile: TilePosition): boolean =>
-  tileObjectAt(map, tile)?.sight === 'blocked';
-
-/** The Edge between two Tiles that share one. */
-function edgeBetween(a: TilePosition, b: TilePosition): EdgePosition {
-  return a.y === b.y
-    ? { line: 'west', x: Math.max(a.x, b.x), y: a.y }
-    : { line: 'north', x: a.x, y: Math.max(a.y, b.y) };
+/** Where Sight is Blocked on a Combat map, read from the Combat map each time. */
+export function sightGroundOf(map: CombatMap): SightGround {
+  return {
+    westBlocked: (x, y) => edgePieceOn(map, { line: 'west', x, y })?.sight === 'blocked',
+    northBlocked: (x, y) => edgePieceOn(map, { line: 'north', x, y })?.sight === 'blocked',
+    tileBlocked: (x, y) => tileObjectAt(map, { x, y })?.sight === 'blocked',
+  };
 }
 
 /** The greatest whole number that is at most `numerator / denominator`, in whole numbers. */
@@ -136,85 +141,79 @@ function floorDiv(numerator: number, denominator: number): number {
 }
 
 /**
- * TCOMBAT, Line of sight: whether two Tiles have Line of sight, i.e. the straight line between their centres is
- * blocked nowhere. It is the same for both, because the same line serves both.
+ * TCOMBAT, Line of sight: whether two Tiles of the ground have Line of sight, i.e. the straight line between their
+ * centres is blocked nowhere. It is the same for both, because the same line serves both. It is the one implementation
+ * of the rule; `lineOfSight` asks it for a Combat map, and the ground of a Tactical combat for what it keeps.
  *
  * The line is walked in half Tiles, so that the centres and the grid lines are whole numbers: the centre of the Tile
  * in column x is at 2x + 1, and the grid line west of it at 2x. The line crosses each grid line between the two
  * centres once: in the middle of an Edge, or exactly at a corner of four Tiles, where the corner rule decides.
  */
-export function lineOfSight(map: CombatMap, a: TilePosition, b: TilePosition): boolean {
-  if (!hasTile(map, a) || !hasTile(map, b)) {
-    return false;
-  }
-  const ax = 2 * a.x + 1;
-  const ay = 2 * a.y + 1;
-  const dx = 2 * (b.x - a.x);
-  const dy = 2 * (b.y - a.y);
-  const key = (tile: TilePosition): number => tile.y * map.width + tile.x;
-  /** The Tiles the line passes over, other than the two it joins. */
-  const passed = new Map<number, TilePosition>();
-  const pass = (tile: TilePosition): void => {
-    if (key(tile) !== key(a) && key(tile) !== key(b)) {
-      passed.set(key(tile), tile);
-    }
-  };
+export function lineOfSightOn(
+  ground: SightGround,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): boolean {
+  const ax = 2 * fromX + 1;
+  const ay = 2 * fromY + 1;
+  const dx = 2 * (toX - fromX);
+  const dy = 2 * (toY - fromY);
+  // Tiles: the line is blocked where it passes over a Tile, other than the two it joins, whose Tile object has Sight
+  // Blocked.
+  const blockedOver = (x: number, y: number): boolean =>
+    !(x === fromX && y === fromY) && !(x === toX && y === toY) && ground.tileBlocked(x, y);
 
   // The grid lines that run from north to south, each between two columns.
-  for (let column = Math.min(a.x, b.x) + 1; column <= Math.max(a.x, b.x); column += 1) {
+  for (let column = Math.min(fromX, toX) + 1; column <= Math.max(fromX, toX); column += 1) {
     // Where the line meets the grid line at 2 × column: its row position times dx.
     const yTimesDx = ay * dx + (2 * column - ax) * dy;
     if (yTimesDx % (2 * dx) === 0) {
-      // Corners: the line passes exactly through a corner of four Tiles.
+      // Corners: the line passes exactly through a corner of four Tiles, from the Tile before it to the Tile after.
       const row = yTimesDx / (2 * dx);
-      const before = { x: dx > 0 ? column - 1 : column, y: dy > 0 ? row - 1 : row };
-      const after = { x: dx > 0 ? column : column - 1, y: dy > 0 ? row : row - 1 };
-      // The two ways around the corner, one over each of the other two Tiles.
-      const ways = [
-        { x: before.x, y: after.y },
-        { x: after.x, y: before.y },
-      ];
-      const blocked = ways.every(
-        (way) =>
-          sightBlockedOver(map, way) ||
-          sightBlockedOn(map, edgeBetween(before, way)) ||
-          sightBlockedOn(map, edgeBetween(way, after)),
-      );
-      if (blocked) {
+      const beforeX = dx > 0 ? column - 1 : column;
+      const beforeY = dy > 0 ? row - 1 : row;
+      const afterX = dx > 0 ? column : column - 1;
+      const afterY = dy > 0 ? row : row - 1;
+      // The two ways around the corner, one over each of the other two Tiles: over the Tile, and across the Edge it
+      // shares with the Tile before and the one it shares with the Tile after.
+      const oneWay =
+        ground.tileBlocked(beforeX, afterY) ||
+        ground.northBlocked(beforeX, row) ||
+        ground.westBlocked(column, afterY);
+      const otherWay =
+        ground.tileBlocked(afterX, beforeY) ||
+        ground.westBlocked(column, beforeY) ||
+        ground.northBlocked(afterX, row);
+      if ((oneWay && otherWay) || blockedOver(beforeX, beforeY) || blockedOver(afterX, afterY)) {
         return false;
       }
-      pass(before);
-      pass(after);
     } else {
       const row = floorDiv(yTimesDx, 2 * dx);
       // Edges: the line crosses the Edge between the two Tiles of this row on either side of the grid line.
-      if (sightBlockedOn(map, { line: 'west', x: column, y: row })) {
+      if (ground.westBlocked(column, row) || blockedOver(column - 1, row) || blockedOver(column, row)) {
         return false;
       }
-      pass({ x: column - 1, y: row });
-      pass({ x: column, y: row });
     }
   }
   // The grid lines that run from west to east, each between two rows. A corner was met above.
-  for (let row = Math.min(a.y, b.y) + 1; row <= Math.max(a.y, b.y); row += 1) {
+  for (let row = Math.min(fromY, toY) + 1; row <= Math.max(fromY, toY); row += 1) {
     const xTimesDy = ax * dy + (2 * row - ay) * dx;
     if (xTimesDy % (2 * dy) === 0) {
       continue;
     }
     const column = floorDiv(xTimesDy, 2 * dy);
-    if (sightBlockedOn(map, { line: 'north', x: column, y: row })) {
-      return false;
-    }
-    pass({ x: column, y: row - 1 });
-    pass({ x: column, y: row });
-  }
-  // Tiles: the line is blocked where it passes over a Tile whose Tile object has Sight Blocked.
-  for (const tile of passed.values()) {
-    if (sightBlockedOver(map, tile)) {
+    if (ground.northBlocked(column, row) || blockedOver(column, row - 1) || blockedOver(column, row)) {
       return false;
     }
   }
   return true;
+}
+
+/** TCOMBAT, Line of sight: whether two Tiles of a Combat map have Line of sight; see `lineOfSightOn`. */
+export function lineOfSight(map: CombatMap, a: TilePosition, b: TilePosition): boolean {
+  return hasTile(map, a) && hasTile(map, b) && lineOfSightOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
 }
 
 const COVER_ORDER: readonly Cover[] = ['none', 'half', 'full'];

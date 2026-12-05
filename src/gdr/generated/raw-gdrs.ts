@@ -31712,6 +31712,50 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-ai/tactical_ai_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "tactical_ai_parameters",
+        "type": "TacticalAiParameters",
+        "reaction_delay": 2,
+        "unseen_reaction_delay": 8,
+        "rethink_time": 20,
+        "reach_time": 60,
+        "hold_radius": 3,
+        "commitment_margin": {
+          "$decimal": "0.2"
+        },
+        "fall_back_health_fraction": {
+          "$decimal": "0.35"
+        },
+        "caution": 1,
+        "wounded_caution": {
+          "$decimal": "1.5"
+        },
+        "push_forward_caution": {
+          "$decimal": "0.7"
+        },
+        "hold_position_caution": 1,
+        "fall_back_caution": {
+          "$decimal": "2.5"
+        },
+        "travel_weight": {
+          "$decimal": "0.01"
+        },
+        "route_exposure_weight": {
+          "$decimal": "0.02"
+        },
+        "pull_weight": {
+          "$decimal": "0.02"
+        },
+        "spacing_penalty": {
+          "$decimal": "0.15"
+        },
+        "focus_bonus": 15
+      }
+    ]
+  },
+  {
     "path": "tactical-combat/combat_maps/compound.yaml",
     "gdrs": [
       {
@@ -31832,16 +31876,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_combat_parameters",
         "type": "TacticalCombatParameters",
-        "time_units_base": 40,
-        "time_units_per_speed": {
-          "$decimal": "0.25"
-        },
-        "step_cost": 4,
-        "diagonal_step_cost": {
+        "step_time": 4,
+        "diagonal_step_time": {
           "$decimal": "5.7"
         },
-        "door_opening_cost": 4,
-        "rotation_cost": 1,
+        "door_opening_time": 4,
+        "rotation_time": 1,
+        "settle_time": 8,
         "distance_penalty": 2,
         "half_cover_factor": {
           "$decimal": "0.6"
@@ -31852,25 +31893,41 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unseen_attacker_factor": {
           "$decimal": "1.2"
         },
-        "incapacitation_health_fraction": {
-          "$decimal": "0.1"
-        }
+        "moving_shooter_factor": {
+          "$decimal": "0.7"
+        },
+        "moving_target_factor": {
+          "$decimal": "0.7"
+        },
+        "time_limit": 6000
       }
     ]
   },
   {
-    "path": "tactical-combat/tactical_weapons.yaml",
+    "path": "tactical-combat/weapon_handlings.yaml",
     "gdrs": [
       {
-        "id": "tactical_pistol",
-        "type": "TacticalWeapon",
-        "name": "Pistol",
-        "damage": 10,
+        "id": "basic_pistol_handling",
+        "type": "WeaponHandling",
+        "weapon": "basic_pistol",
+        "raise": 2,
+        "lower": {
+          "$decimal": "1.5"
+        },
+        "recover": {
+          "$decimal": "1.5"
+        },
         "standard_shot": {
           "$entries": [
             [
-              "cost_share",
-              18
+              "aim",
+              3
+            ],
+            [
+              "aim_again",
+              {
+                "$decimal": "1.5"
+              }
             ],
             [
               "accuracy",
@@ -31878,91 +31935,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             ],
             [
               "range",
-              15
+              12
             ]
           ]
         },
         "aimed_shot": {
           "$entries": [
             [
-              "cost_share",
-              30
+              "aim",
+              9
             ],
             [
-              "accuracy",
-              88
-            ],
-            [
-              "range",
-              15
-            ]
-          ]
-        }
-      },
-      {
-        "id": "tactical_rifle",
-        "type": "TacticalWeapon",
-        "name": "Rifle",
-        "damage": 14,
-        "standard_shot": {
-          "$entries": [
-            [
-              "cost_share",
-              25
-            ],
-            [
-              "accuracy",
-              75
-            ],
-            [
-              "range",
-              20
-            ]
-          ]
-        },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "cost_share",
-              60
-            ],
-            [
-              "accuracy",
-              125
-            ],
-            [
-              "range",
-              20
-            ]
-          ]
-        }
-      },
-      {
-        "id": "tactical_assault_rifle",
-        "type": "TacticalWeapon",
-        "name": "Assault rifle",
-        "damage": 14,
-        "standard_shot": {
-          "$entries": [
-            [
-              "cost_share",
-              25
-            ],
-            [
-              "accuracy",
-              60
-            ],
-            [
-              "range",
-              16
-            ]
-          ]
-        },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "cost_share",
-              70
+              "aim_again",
+              6
             ],
             [
               "accuracy",
@@ -31970,59 +31955,79 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             ],
             [
               "range",
-              16
+              12
             ]
           ]
         }
       },
       {
-        "id": "tactical_hunting_rifle",
-        "type": "TacticalWeapon",
-        "name": "Hunting rifle",
-        "damage": 18,
+        "id": "combat_pistol_handling",
+        "type": "WeaponHandling",
+        "weapon": "combat_pistol",
+        "raise": 2,
+        "lower": {
+          "$decimal": "1.5"
+        },
+        "recover": 2,
         "standard_shot": {
           "$entries": [
             [
-              "cost_share",
-              33
+              "aim",
+              3
+            ],
+            [
+              "aim_again",
+              {
+                "$decimal": "1.5"
+              }
             ],
             [
               "accuracy",
-              72
+              85
             ],
             [
               "range",
-              25
+              14
             ]
           ]
         },
         "aimed_shot": {
           "$entries": [
             [
-              "cost_share",
-              70
+              "aim",
+              9
+            ],
+            [
+              "aim_again",
+              6
             ],
             [
               "accuracy",
-              125
+              105
             ],
             [
               "range",
-              25
+              14
             ]
           ]
         }
       },
       {
-        "id": "tactical_sniper_rifle",
-        "type": "TacticalWeapon",
-        "name": "Sniper rifle",
-        "damage": 24,
+        "id": "rifle_handling",
+        "type": "WeaponHandling",
+        "weapon": "rifle",
+        "raise": 3,
+        "lower": 2,
+        "recover": 2,
         "standard_shot": {
           "$entries": [
             [
-              "cost_share",
-              55
+              "aim",
+              4
+            ],
+            [
+              "aim_again",
+              2
             ],
             [
               "accuracy",
@@ -32030,37 +32035,69 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             ],
             [
               "range",
-              30
+              22
             ]
           ]
         },
         "aimed_shot": {
           "$entries": [
             [
-              "cost_share",
-              80
+              "aim",
+              13
+            ],
+            [
+              "aim_again",
+              8
             ],
             [
               "accuracy",
-              120
+              125
             ],
             [
               "range",
-              30
+              26
             ]
           ]
         }
       },
       {
-        "id": "tactical_shotgun",
-        "type": "TacticalWeapon",
-        "name": "Shotgun",
-        "damage": 20,
+        "id": "augmented_rifle_handling",
+        "type": "WeaponHandling",
+        "weapon": "augmented_rifle",
+        "raise": 3,
+        "lower": 2,
+        "recover": 2,
         "standard_shot": {
           "$entries": [
             [
-              "cost_share",
-              36
+              "aim",
+              {
+                "$decimal": "3.5"
+              }
+            ],
+            [
+              "aim_again",
+              2
+            ],
+            [
+              "accuracy",
+              95
+            ],
+            [
+              "range",
+              24
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "aim",
+              11
+            ],
+            [
+              "aim_again",
+              7
             ],
             [
               "accuracy",
@@ -32068,45 +32105,191 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             ],
             [
               "range",
-              8
+              30
+            ]
+          ]
+        }
+      },
+      {
+        "id": "machine_gun_handling",
+        "type": "WeaponHandling",
+        "weapon": "machine_gun",
+        "raise": 5,
+        "lower": 3,
+        "recover": 1,
+        "standard_shot": {
+          "$entries": [
+            [
+              "aim",
+              5
+            ],
+            [
+              "aim_again",
+              {
+                "$decimal": "0.8"
+              }
+            ],
+            [
+              "accuracy",
+              70
+            ],
+            [
+              "range",
+              20
+            ]
+          ]
+        }
+      },
+      {
+        "id": "laser_pistol_handling",
+        "type": "WeaponHandling",
+        "weapon": "laser_pistol",
+        "raise": 2,
+        "lower": {
+          "$decimal": "1.5"
+        },
+        "recover": 1,
+        "standard_shot": {
+          "$entries": [
+            [
+              "aim",
+              3
+            ],
+            [
+              "aim_again",
+              {
+                "$decimal": "1.5"
+              }
+            ],
+            [
+              "accuracy",
+              95
+            ],
+            [
+              "range",
+              16
             ]
           ]
         },
         "aimed_shot": {
           "$entries": [
             [
-              "cost_share",
-              68
+              "aim",
+              8
+            ],
+            [
+              "aim_again",
+              5
             ],
             [
               "accuracy",
-              155
+              115
             ],
             [
               "range",
-              8
+              16
             ]
           ]
         }
       },
       {
-        "id": "tactical_submachine_gun",
-        "type": "TacticalWeapon",
-        "name": "Submachine gun",
-        "damage": 9,
+        "id": "laser_rifle_handling",
+        "type": "WeaponHandling",
+        "weapon": "laser_rifle",
+        "raise": 3,
+        "lower": 2,
+        "recover": {
+          "$decimal": "1.5"
+        },
         "standard_shot": {
           "$entries": [
             [
-              "cost_share",
-              30
+              "aim",
+              4
+            ],
+            [
+              "aim_again",
+              2
             ],
             [
               "accuracy",
-              65
+              100
             ],
             [
               "range",
-              14
+              26
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "aim",
+              12
+            ],
+            [
+              "aim_again",
+              7
+            ],
+            [
+              "accuracy",
+              135
+            ],
+            [
+              "range",
+              30
+            ]
+          ]
+        }
+      },
+      {
+        "id": "augmented_laser_rifle_handling",
+        "type": "WeaponHandling",
+        "weapon": "augmented_laser_rifle",
+        "raise": 3,
+        "lower": 2,
+        "recover": {
+          "$decimal": "1.5"
+        },
+        "standard_shot": {
+          "$entries": [
+            [
+              "aim",
+              {
+                "$decimal": "3.5"
+              }
+            ],
+            [
+              "aim_again",
+              2
+            ],
+            [
+              "accuracy",
+              105
+            ],
+            [
+              "range",
+              28
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "aim",
+              10
+            ],
+            [
+              "aim_again",
+              6
+            ],
+            [
+              "accuracy",
+              145
+            ],
+            [
+              "range",
+              32
             ]
           ]
         }

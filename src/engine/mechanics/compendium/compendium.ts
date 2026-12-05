@@ -169,11 +169,13 @@ export function articleVisible(
     // Player-visible information: no FactionActivityLevel is Player-visible.
     // No Player API value includes a DetachedCombatTeam either: `session.combatSimulator.getContent()` returns them.
     // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them.
-    // Nor the TacticalCombatParameters or a TacticalWeapon: no Campaign has a Tactical combat.
+    // Nor the TacticalCombatParameters, the TacticalAiParameters, or a WeaponHandling: no Campaign has a Tactical
+    // combat.
     case 'DetachedCombatTeam':
     case 'CombatMap':
-    case 'TacticalWeapon':
+    case 'WeaponHandling':
     case 'TacticalCombatParameters':
+    case 'TacticalAiParameters':
     case 'FactionActivityLevel':
     case 'CampaignConfiguration':
     case 'ConfigurationParameters':

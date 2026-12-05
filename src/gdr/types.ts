@@ -563,58 +563,103 @@ export type AnyGdr =
   | NameListGdr
   | DetachedCombatTeamGdr
   | CombatMapGdr
-  | TacticalWeaponGdr
-  | TacticalCombatParametersGdr;
+  | WeaponHandlingGdr
+  | TacticalCombatParametersGdr
+  | TacticalAiParametersGdr;
 
-/** TCOMBAT, TacticalWeapon: one Shot type of a Tactical weapon. */
-export interface TacticalShotGdr {
-  /** The share of the Maximum Time Units of the shooter that the shot costs, in percent. */
-  readonly costShare: number;
-  /** How accurate the Tactical weapon is in this Shot type, in percent. */
+/** TCOMBAT, WeaponHandling: one Shot type of a Weapon handling. */
+export interface ShotHandlingGdr {
+  /** How long the Aim of the first shot at a target lasts, in hundredths of a Time Unit. */
+  readonly aim: number;
+  /** How long the Aim of a further shot at the same target lasts, in hundredths of a Time Unit. */
+  readonly aimAgain: number;
+  /** How accurate the Weapon is in this Shot type, in percent. */
   readonly accuracy: number;
   /** The distance in Tiles up to which the shot loses nothing. */
   readonly range: number;
 }
 
-/** TCOMBAT, TacticalWeapon: what a Combatant shoots with in a Tactical combat. */
-export interface TacticalWeaponGdr {
-  readonly type: 'TacticalWeapon';
+/**
+ * TCOMBAT, WeaponHandling: what a Tactical combat reads of one Weapon. Each time is in hundredths of a Time Unit and
+ * a whole number of Ticks.
+ */
+export interface WeaponHandlingGdr {
+  readonly type: 'WeaponHandling';
   readonly id: string;
-  readonly name: string;
-  /** The effective weapon damage of a Combatant that shoots with it. */
-  readonly damage: number;
-  readonly standardShot: TacticalShotGdr;
-  /** Null for a Tactical weapon that makes no Aimed shot. */
-  readonly aimedShot: TacticalShotGdr | null;
+  /** The Weapon it is the Weapon handling of; no two are of one Weapon. */
+  readonly weapon: string;
+  readonly raise: number;
+  readonly lower: number;
+  readonly recover: number;
+  readonly standardShot: ShotHandlingGdr;
+  /** Null for a Weapon that makes no Aimed shot. */
+  readonly aimedShot: ShotHandlingGdr | null;
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: what a Tactical action costs. Every value is in hundredths: a number of Time
- * Units, a whole multiple of 0.1, or for `timeUnitsPerSpeed` what one point of Tactical speed adds before rounding.
+ * TCOMBAT, TacticalCombatParameters: how long a Tactical action lasts and what the Hit chance of a shot reads. Every
+ * value is in hundredths: a time in Time Units, a whole number of Ticks, or a factor.
  */
 export interface TacticalCombatParametersGdr {
   readonly type: 'TacticalCombatParameters';
   readonly id: string;
-  /** The Maximum Time Units of a Combatant with a Tactical speed of 0. */
-  readonly timeUnitsBase: number;
-  readonly timeUnitsPerSpeed: number;
-  /** The cost of a straight Step. */
-  readonly stepCost: number;
-  /** The cost of a diagonal Step. */
-  readonly diagonalStepCost: number;
-  /** What opening a Door adds to the cost of its Step. */
-  readonly doorOpeningCost: number;
-  /** The cost of 45° of a Rotation. */
-  readonly rotationCost: number;
-  /** The percentage points a shot loses for each Tile of distance beyond its range, in hundredths. */
+  /** How long a straight Step lasts. */
+  readonly stepTime: number;
+  /** How long a diagonal Step lasts. */
+  readonly diagonalStepTime: number;
+  /** What opening a Door adds to its Step. */
+  readonly doorOpeningTime: number;
+  /** How long 45° of a Rotation last. */
+  readonly rotationTime: number;
+  /** How long a Combatant is still moving after a Step ends. */
+  readonly settleTime: number;
+  /** The percentage points a shot loses for each Tile of distance beyond its range. */
   readonly distancePenalty: number;
-  /** What a shot keeps of its Hit chance against a target in Half cover, in hundredths. */
+  /** What a shot keeps of its Hit chance against a target in Half cover. */
   readonly halfCoverFactor: number;
   readonly fullCoverFactor: number;
-  /** What the shot of an Unseen attacker gains, in hundredths. */
+  /** What the shot of an Unseen attacker gains. */
   readonly unseenAttackerFactor: number;
-  /** The fraction of its effective max health at or below which a Combatant is Incapacitated, in hundredths. */
-  readonly incapacitationHealthFraction: number;
+  /** What a shot keeps when its shooter is moving. */
+  readonly movingShooterFactor: number;
+  /** What a shot keeps when its target is moving. */
+  readonly movingTargetFactor: number;
+  /** A Tactical combat that reaches this time ends Retreated. */
+  readonly timeLimit: number;
+}
+
+/**
+ * TAI, TacticalAiParameters: every number the Tactical AI decides with. Every value but `holdRadius` and `focusBonus`
+ * is in hundredths: a time in Time Units, a whole number of Ticks, or a weight or factor.
+ */
+export interface TacticalAiParametersGdr {
+  readonly type: 'TacticalAiParameters';
+  readonly id: string;
+  /** The time from something happening to the decision it brings. */
+  readonly reactionDelay: number;
+  /** That time when the opponent that brought it stands outside the Cone of the Combatant. */
+  readonly unseenReactionDelay: number;
+  /** The longest time from one decision of a Combatant to the next. */
+  readonly rethinkTime: number;
+  /** The longest time of a Path to a Candidate Tile. */
+  readonly reachTime: number;
+  /** A whole number of Tiles. */
+  readonly holdRadius: number;
+  /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
+  readonly commitmentMargin: number;
+  /** At or below this share of its effective max health a Combatant whose Stance is left to the AI has Fall back. */
+  readonly fallBackHealthFraction: number;
+  readonly caution: number;
+  readonly woundedCaution: number;
+  readonly pushForwardCaution: number;
+  readonly holdPositionCaution: number;
+  readonly fallBackCaution: number;
+  readonly travelWeight: number;
+  readonly routeExposureWeight: number;
+  readonly pullWeight: number;
+  readonly spacingPenalty: number;
+  /** A whole number of percent. */
+  readonly focusBonus: number;
 }
 
 /**
@@ -689,7 +734,8 @@ export interface GdrCatalog {
   readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
   /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
   readonly combatMaps: readonly CombatMapGdr[];
-  /** TCOMBAT, TacticalWeapon: in their authored order. */
-  readonly tacticalWeapons: readonly TacticalWeaponGdr[];
+  /** TCOMBAT, WeaponHandling: in their authored order. */
+  readonly weaponHandlings: readonly WeaponHandlingGdr[];
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
+  readonly tacticalAiParameters: TacticalAiParametersGdr;
 }

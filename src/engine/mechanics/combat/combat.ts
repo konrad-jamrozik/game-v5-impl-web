@@ -394,6 +394,24 @@ export function combatRating(
   );
 }
 
+/**
+ * COMBAT, Combat end checks, the Retreated check: whether the Agents' side retreats, given the Combat rating of each
+ * side as it stands and the Combat rating the Agents' side started with. It is the one implementation of the check,
+ * which a Combat makes after each Combat round and a Tactical combat while its automatic retreat is on (TCOMBAT, End
+ * of a Tactical combat).
+ */
+export function retreatedCheckHolds(
+  agentsRating: number,
+  enemiesRating: number,
+  startRating: number,
+  combat: Pick<CombatParametersGdr, 'retreatBelowAgentRatingFraction' | 'retreatAtEnemyToAgentRating'>,
+): boolean {
+  return (
+    q(agentsRating).lt(combat.retreatBelowAgentRatingFraction.mul(startRating)) &&
+    q(enemiesRating).gte(combat.retreatAtEnemyToAgentRating.mul(agentsRating))
+  );
+}
+
 /** COMBAT, Damage outcome: the inclusive bounds of the damage of a hit by a Combatant with weapon damage w. */
 export function damageBounds(
   weaponDamage: number,
@@ -411,9 +429,20 @@ export function damageBounds(
  * and the hit chance is what the player is shown, e.g. 996 as "99.6%".
  */
 export function hitChance(a: number, d: number): number {
-  const aSquared = BigInt(a) * BigInt(a);
-  const thousandths = roundDown(ratio(1000n * aSquared, aSquared + BigInt(d) * BigInt(d)));
+  const { attacker, both } = skillSquares(a, d);
+  const thousandths = roundDown(ratio(1000n * attacker, both));
   return Math.min(999, Math.max(1, thousandths));
+}
+
+/**
+ * COMBAT, Hit outcome: A² and A² + D² for an attack by effective skill A on effective skill D, the two whole numbers
+ * whose quotient says how well the attacker fights the defender. The hit chance of an attack rounds 1000 × the
+ * quotient down, and the Hit chance of a shot of a Tactical combat (TCOMBAT, Hit chance of a shot) is formed from the
+ * quotient itself.
+ */
+export function skillSquares(a: number, d: number): { readonly attacker: bigint; readonly both: bigint } {
+  const attacker = BigInt(a) * BigInt(a);
+  return { attacker, both: attacker + BigInt(d) * BigInt(d) };
 }
 
 /** COMBAT, Hit outcome, Damage outcome, and Effects of an attack, steps 3 and 4: what one attack came to. */
@@ -820,11 +849,7 @@ function fight(
     if (recordReport) {
       ratings.push({ round: rounds, agents: agentsRating, enemies: enemiesRating });
     }
-    if (
-      outcome === null &&
-      q(agentsRating).lt(combat.retreatBelowAgentRatingFraction.mul(startRating)) &&
-      q(enemiesRating).gte(combat.retreatAtEnemyToAgentRating.mul(agentsRating))
-    ) {
+    if (outcome === null && retreatedCheckHolds(agentsRating, enemiesRating, startRating, combat)) {
       outcome = 'Retreated';
     }
   }

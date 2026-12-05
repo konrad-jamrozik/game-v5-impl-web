@@ -13,8 +13,9 @@ import type {
   AnyGdr,
   BackgroundArtworkGdr,
   CombatMapGdr,
+  TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
-  TacticalWeaponGdr,
+  WeaponHandlingGdr,
   DetachedCombatTeamGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
@@ -233,17 +234,18 @@ const combatAgentParameterFields = {
   experience_per_defense_miss: whole(0),
 };
 
-/** TCOMBAT, TacticalWeapon: the properties of `standard_shot` and of `aimed_shot`. */
-const tacticalShot = entries(z.unknown())
+/** TCOMBAT, WeaponHandling: the properties of `standard_shot` and of `aimed_shot`; an Aim lasts at least 1 Tick. */
+const shotHandling = entries(z.unknown())
   .transform((shot) => Object.fromEntries(shot))
   .pipe(
     z.strictObject({
-      cost_share: z.int().min(1).max(100),
+      aim: hundredths(10),
+      aim_again: hundredths(10),
       accuracy: z.int().min(1).max(500),
       range: whole(1),
     }),
   )
-  .transform((g) => ({ costShare: g.cost_share, accuracy: g.accuracy, range: g.range }));
+  .transform((g) => ({ aim: g.aim, aimAgain: g.aim_again, accuracy: g.accuracy, range: g.range }));
 
 const schemas = {
   AgentArchetype: z
@@ -828,55 +830,108 @@ const schemas = {
       westEdges: g.west_edges,
       tiles: g.tiles,
     })),
-  // TCOMBAT, TacticalWeapon: a Tactical weapon without `aimed_shot` makes no Aimed shot.
-  TacticalWeapon: z
+  // TCOMBAT, WeaponHandling: a Weapon whose Weapon handling has no `aimed_shot` makes no Aimed shot. A Raise, a
+  // Lower, and a Recover each last at least 1 Tick.
+  WeaponHandling: z
     .strictObject({
       id,
-      type: z.literal('TacticalWeapon'),
-      name,
-      damage: whole(1),
-      standard_shot: tacticalShot,
-      aimed_shot: tacticalShot.optional(),
+      type: z.literal('WeaponHandling'),
+      weapon: id,
+      raise: hundredths(10),
+      lower: hundredths(10),
+      recover: hundredths(10),
+      standard_shot: shotHandling,
+      aimed_shot: shotHandling.optional(),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
-      name: g.name,
-      damage: g.damage,
+      weapon: g.weapon,
+      raise: g.raise,
+      lower: g.lower,
+      recover: g.recover,
       standardShot: g.standard_shot,
       aimedShot: g.aimed_shot ?? null,
     })),
-  // TCOMBAT, TacticalCombatParameters: each value is read into its whole number of hundredths.
+  // TCOMBAT, TacticalCombatParameters: each value is read into its whole number of hundredths. A Step and 45° of a
+  // Rotation each last at least 1 Tick, and so does a Tactical combat.
   TacticalCombatParameters: z
     .strictObject({
       id,
       type: z.literal('TacticalCombatParameters'),
-      time_units_base: hundredths(0),
-      time_units_per_speed: hundredths(0),
-      step_cost: hundredths(10),
-      diagonal_step_cost: hundredths(10),
-      door_opening_cost: hundredths(0),
-      rotation_cost: hundredths(0),
+      step_time: hundredths(10),
+      diagonal_step_time: hundredths(10),
+      door_opening_time: hundredths(0),
+      rotation_time: hundredths(10),
+      settle_time: hundredths(0),
       distance_penalty: hundredths(0),
       half_cover_factor: hundredths(0),
       full_cover_factor: hundredths(0),
       unseen_attacker_factor: hundredths(100),
-      incapacitation_health_fraction: hundredths(0),
+      moving_shooter_factor: hundredths(0),
+      moving_target_factor: hundredths(0),
+      time_limit: hundredths(10),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
-      timeUnitsBase: g.time_units_base,
-      timeUnitsPerSpeed: g.time_units_per_speed,
-      stepCost: g.step_cost,
-      diagonalStepCost: g.diagonal_step_cost,
-      doorOpeningCost: g.door_opening_cost,
-      rotationCost: g.rotation_cost,
+      stepTime: g.step_time,
+      diagonalStepTime: g.diagonal_step_time,
+      doorOpeningTime: g.door_opening_time,
+      rotationTime: g.rotation_time,
+      settleTime: g.settle_time,
       distancePenalty: g.distance_penalty,
       halfCoverFactor: g.half_cover_factor,
       fullCoverFactor: g.full_cover_factor,
       unseenAttackerFactor: g.unseen_attacker_factor,
-      incapacitationHealthFraction: g.incapacitation_health_fraction,
+      movingShooterFactor: g.moving_shooter_factor,
+      movingTargetFactor: g.moving_target_factor,
+      timeLimit: g.time_limit,
+    })),
+  // TAI, TacticalAiParameters: each value but `hold_radius` and `focus_bonus` is read into its whole number of
+  // hundredths. Each time is at least 1 Tick.
+  TacticalAiParameters: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalAiParameters'),
+      reaction_delay: hundredths(10),
+      unseen_reaction_delay: hundredths(10),
+      rethink_time: hundredths(10),
+      reach_time: hundredths(10),
+      hold_radius: whole(0),
+      commitment_margin: hundredths(0),
+      fall_back_health_fraction: hundredths(0),
+      caution: hundredths(0),
+      wounded_caution: hundredths(0),
+      push_forward_caution: hundredths(0),
+      hold_position_caution: hundredths(0),
+      fall_back_caution: hundredths(0),
+      travel_weight: hundredths(0),
+      route_exposure_weight: hundredths(0),
+      pull_weight: hundredths(0),
+      spacing_penalty: hundredths(0),
+      focus_bonus: whole(0),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      reactionDelay: g.reaction_delay,
+      unseenReactionDelay: g.unseen_reaction_delay,
+      rethinkTime: g.rethink_time,
+      reachTime: g.reach_time,
+      holdRadius: g.hold_radius,
+      commitmentMargin: g.commitment_margin,
+      fallBackHealthFraction: g.fall_back_health_fraction,
+      caution: g.caution,
+      woundedCaution: g.wounded_caution,
+      pushForwardCaution: g.push_forward_caution,
+      holdPositionCaution: g.hold_position_caution,
+      fallBackCaution: g.fall_back_caution,
+      travelWeight: g.travel_weight,
+      routeExposureWeight: g.route_exposure_weight,
+      pullWeight: g.pull_weight,
+      spacingPenalty: g.spacing_penalty,
+      focusBonus: g.focus_bonus,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1016,34 +1071,130 @@ const DETAIL_VIEW_NAMES = [
 
 type TypeName = keyof typeof schemas;
 
+/** TCOMBAT, Time: a time is a whole number of Ticks, each 0.1 Time Units; `values` are in hundredths. */
+function tickProblems(owner: string, values: readonly (readonly [string, number])[]): string[] {
+  return values
+    .filter(([, value]) => value % 10 !== 0)
+    .map(([property]) => `${owner}: ${property} must be a whole multiple of 0.1`);
+}
+
 /**
- * TCOMBAT, TacticalCombatParameters: each property but `time_units_per_speed` is a number of Time Units, so a whole
- * multiple of 0.1, and a diagonal Step costs at least a straight one.
+ * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks, a diagonal Step lasts at least as long as
+ * a straight one, and no factor but that of the Unseen attacker raises a Hit chance.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
-  const problems: string[] = [];
-  for (const [property, value] of [
-    ['time_units_base', parameters.timeUnitsBase],
-    ['step_cost', parameters.stepCost],
-    ['diagonal_step_cost', parameters.diagonalStepCost],
-    ['door_opening_cost', parameters.doorOpeningCost],
-    ['rotation_cost', parameters.rotationCost],
-  ] as const) {
-    if (value % 10 !== 0) {
-      problems.push(`TacticalCombatParameters: ${property} must be a whole multiple of 0.1`);
-    }
-  }
-  if (parameters.diagonalStepCost < parameters.stepCost) {
-    problems.push('TacticalCombatParameters: diagonal_step_cost must be at least step_cost');
+  const owner = 'TacticalCombatParameters';
+  const problems = tickProblems(owner, [
+    ['step_time', parameters.stepTime],
+    ['diagonal_step_time', parameters.diagonalStepTime],
+    ['door_opening_time', parameters.doorOpeningTime],
+    ['rotation_time', parameters.rotationTime],
+    ['settle_time', parameters.settleTime],
+    ['time_limit', parameters.timeLimit],
+  ]);
+  if (parameters.diagonalStepTime < parameters.stepTime) {
+    problems.push(`${owner}: diagonal_step_time must be at least step_time`);
   }
   if (parameters.halfCoverFactor > 100) {
-    problems.push('TacticalCombatParameters: half_cover_factor must be from 0 to 1');
+    problems.push(`${owner}: half_cover_factor must be from 0 to 1`);
   }
   if (parameters.fullCoverFactor > parameters.halfCoverFactor) {
-    problems.push('TacticalCombatParameters: full_cover_factor must be at most half_cover_factor');
+    problems.push(`${owner}: full_cover_factor must be at most half_cover_factor`);
   }
-  if (parameters.incapacitationHealthFraction >= 100) {
-    problems.push('TacticalCombatParameters: incapacitation_health_fraction must be less than 1');
+  if (parameters.unseenAttackerFactor > 1000) {
+    problems.push(`${owner}: unseen_attacker_factor must be from 1 to 10`);
+  }
+  if (parameters.movingShooterFactor > 100 || parameters.movingTargetFactor > 100) {
+    problems.push(`${owner}: moving_shooter_factor and moving_target_factor must be from 0 to 1`);
+  }
+  return problems;
+}
+
+/**
+ * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent outside
+ * its Cone than to one in it, and the share of health at which a Combatant falls back is at most all of it. No value
+ * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 10,000 Time Units for a
+ * time.
+ */
+function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
+  const owner = 'TacticalAiParameters';
+  const times: (readonly [string, number])[] = [
+    ['reaction_delay', parameters.reactionDelay],
+    ['unseen_reaction_delay', parameters.unseenReactionDelay],
+    ['rethink_time', parameters.rethinkTime],
+    ['reach_time', parameters.reachTime],
+  ];
+  const problems = tickProblems(owner, times);
+  if (parameters.unseenReactionDelay < parameters.reactionDelay) {
+    problems.push(`${owner}: unseen_reaction_delay must be at least reaction_delay`);
+  }
+  if (parameters.fallBackHealthFraction > 100) {
+    problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);
+  }
+  for (const [property, value] of times) {
+    if (value > 1_000_000) {
+      problems.push(`${owner}: ${property} must be at most 10000`);
+    }
+  }
+  for (const [property, value] of [
+    ['commitment_margin', parameters.commitmentMargin],
+    ['caution', parameters.caution],
+    ['wounded_caution', parameters.woundedCaution],
+    ['push_forward_caution', parameters.pushForwardCaution],
+    ['hold_position_caution', parameters.holdPositionCaution],
+    ['fall_back_caution', parameters.fallBackCaution],
+    ['travel_weight', parameters.travelWeight],
+    ['route_exposure_weight', parameters.routeExposureWeight],
+    ['pull_weight', parameters.pullWeight],
+    ['spacing_penalty', parameters.spacingPenalty],
+  ] as const) {
+    if (value > 10_000) {
+      problems.push(`${owner}: ${property} must be at most 100`);
+    }
+  }
+  if (parameters.holdRadius > 1000 || parameters.focusBonus > 10_000) {
+    problems.push(`${owner}: hold_radius must be at most 1000 and focus_bonus at most 10000`);
+  }
+  return problems;
+}
+
+/**
+ * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks, and an
+ * Aim at the same target again lasts at most as long as the first.
+ */
+function weaponHandlingProblems(
+  handlings: readonly WeaponHandlingGdr[],
+  weapons: ReadonlyMap<string, unknown>,
+): string[] {
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const handling of handlings) {
+    const owner = `WeaponHandling ${handling.id}`;
+    if (!weapons.has(handling.weapon)) {
+      problems.push(`${owner}: weapon ${handling.weapon} is not a Weapon GDR`);
+    }
+    if (seen.has(handling.weapon)) {
+      problems.push(`${owner}: the Weapon ${handling.weapon} has a Weapon handling already`);
+    }
+    seen.add(handling.weapon);
+    const times: (readonly [string, number])[] = [
+      ['raise', handling.raise],
+      ['lower', handling.lower],
+      ['recover', handling.recover],
+    ];
+    for (const [property, shot] of [
+      ['standard_shot', handling.standardShot],
+      ['aimed_shot', handling.aimedShot],
+    ] as const) {
+      if (shot === null) {
+        continue;
+      }
+      times.push([`${property}.aim`, shot.aim], [`${property}.aim_again`, shot.aimAgain]);
+      if (shot.aimAgain > shot.aim) {
+        problems.push(`${owner}: ${property}.aim_again must be at most ${property}.aim`);
+      }
+    }
+    problems.push(...tickProblems(owner, times));
   }
   return problems;
 }
@@ -1283,6 +1434,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const agentParameters = single<GdrCatalog['agentParameters']>('AgentParameters');
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
+  const tacticalAiParameters = single<GdrCatalog['tacticalAiParameters']>('TacticalAiParameters');
   const recoveryParameters = single<GdrCatalog['recoveryParameters']>('RecoveryParameters');
   const economy = single<GdrCatalog['economy']>('EconomyParameters');
   const agencyArchetype = single<GdrCatalog['agencyArchetype']>('AgencyArchetype');
@@ -1314,7 +1466,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const combatMaps = [...all<CombatMapGdr>('CombatMap')].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
-  const tacticalWeapons = all<TacticalWeaponGdr>('TacticalWeapon');
+  const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -1390,6 +1542,10 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   if (tacticalCombatParameters) {
     problems.push(...tacticalCombatParametersProblems(tacticalCombatParameters));
   }
+  if (tacticalAiParameters) {
+    problems.push(...tacticalAiParametersProblems(tacticalAiParameters));
+  }
+  problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
   for (const item of [...weapons.values(), ...armors.values()]) {
@@ -1627,6 +1783,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !agentParameters ||
     !combatParameters ||
     !tacticalCombatParameters ||
+    !tacticalAiParameters ||
     !recoveryParameters ||
     !economy ||
     !agencyArchetype ||
@@ -1673,8 +1830,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     nameLists,
     detachedCombatTeams,
     combatMaps,
-    tacticalWeapons,
+    weaponHandlings,
     tacticalCombatParameters,
+    tacticalAiParameters,
   };
 }
 

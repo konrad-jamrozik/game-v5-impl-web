@@ -52,16 +52,21 @@ import type {
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
 import type { CombatMap, Side, TilePosition } from './mechanics/combat-v2/map.ts';
-import type { TacticalWeapon } from './mechanics/combat-v2/shots.ts';
+import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
+import type { TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
-  TacticalAction,
+  SightLine,
+  TacticalOutlook,
+  TacticalPath,
+  TacticalShotOption,
+  WatchedTile,
+  WatchedTilesOf,
+} from './mechanics/combat-v2/tactical-combat.ts';
+import type {
   TacticalCombatSetup,
   TacticalCombatState,
-  TacticalOptions,
-  TacticalOutlook,
-  TacticalReplay,
-  TacticalShotOption,
-} from './mechanics/combat-v2/tactical-combat.ts';
+  TacticalInput,
+} from './mechanics/combat-v2/tactical-state.ts';
 
 export type * from './player-api.ts';
 export {
@@ -108,33 +113,44 @@ export {
 export {
   SHOT_TYPES,
   SHOT_TYPE_NAMES,
+  TICK,
+  type ShotHandling,
   type ShotType,
-  type TacticalShotValues,
-  type TacticalWeapon,
+  type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export {
-  SHOOTING_ACCURACY_MAX,
-  TACTICAL_HEALTH_MAX,
-  TACTICAL_SPEED_MAX,
-  groundOf,
-  tacticalCondition,
+  STANCES,
+  STANCE_NAMES,
+  TACTICAL_ACTION_NAMES,
   timeUnitsText,
+  type Stance,
   type TacticalAction,
+  type TacticalActionKind,
+  type TacticalAiRules,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalCombatantSetup,
   type TacticalCondition,
+  type TacticalInput,
+  type TacticalInputRecord,
   type TacticalLogEntry,
-  type TacticalMoveOption,
-  type TacticalOptions,
+  type TacticalOrder,
+  type TacticalOrderRequest,
+  type TacticalRules,
+  type TacticalSource,
+} from './mechanics/combat-v2/tactical-state.ts';
+export {
+  ADVANCE_MAX_TICKS,
+  type SightLine,
   type TacticalOutlook,
-  type TacticalReplay,
-  type TacticalRotationOption,
+  type TacticalPath,
   type TacticalShotOption,
-  type TacticalShotRecord,
   type TacticalSighting,
+  type WatchedTile,
+  type WatchedTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
+export type { TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 export {
   LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
@@ -288,18 +304,31 @@ export interface Engine {
       rateSides(setup: DetachedCombatSetup): Result<DetachedCombatRatings>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
-      /** TCOMBAT, TacticalWeapon: every TacticalWeapon of the Game build, in their authored order. */
-      getTacticalWeapons(): Result<readonly TacticalWeapon[]>;
+      /**
+       * TCOMBAT, WeaponHandling: every Weapon handling of the Game build, in their authored order. Each Time Units
+       * value of these operations is in hundredths.
+       */
+      getWeaponHandlings(): Result<readonly WeaponHandling[]>;
       /** TCOMBAT, Tactical combat in the Session API: the state of a new Tactical combat at the start of Placement. */
       startTacticalCombat(setup: TacticalCombatSetup): Result<TacticalCombatState>;
       /**
-       * The state that a Tactical action leaves, or a rejection that says why the rules do not allow it. It alone
-       * draws a random outcome, and only for a shot.
+       * The state that a Tactical input leaves, or a rejection that says why the rules do not allow it: Place and
+       * Begin during Placement, and in the fight Order, Start retreat, Cancel retreat, Set Stance, and Set Tactical
+       * AI. It draws no random outcome, and what it changes acts from the next Tick.
        */
-      applyTacticalAction(state: TacticalCombatState, action: TacticalAction): Result<TacticalCombatState>;
-      /** What a Combatant can do in the Tactical phase of its side: its Moves, Rotations, shots, and the Retreat. */
-      getTacticalOptions(state: TacticalCombatState, combatant: string): Result<TacticalOptions>;
-      /** Each shot a Combatant would have from a Tile, whoever's Tactical phase it is, with its Hit chance and cost. */
+      applyTacticalInput(state: TacticalCombatState, input: TacticalInput): Result<TacticalCombatState>;
+      /**
+       * The state after a number of Ticks, or at the end of the Tactical combat when that comes first. It alone draws
+       * a random outcome, and only for a shot.
+       */
+      advanceTacticalCombat(state: TacticalCombatState, ticks: number): Result<TacticalCombatState>;
+      /**
+       * TAI, Tile score: the Caution of a Combatant Able to fight, each of its Candidate Tiles with its Tile score
+       * and each term of it, in hundredths, and the Tile that a decision made on the state would have it keep or
+       * take, worked out by what the Tactical AI decides with.
+       */
+      getTileScores(state: TacticalCombatState, combatant: string): Result<TileScores>;
+      /** Each shot a Combatant would have from a Tile, with its Hit chance and what forms it. */
       getTacticalShots(
         state: TacticalCombatState,
         combatant: string,
@@ -307,8 +336,28 @@ export interface Engine {
       ): Result<readonly TacticalShotOption[]>;
       /** What would hold for a Combatant of a side standing on a Tile: the cover of its sides, and whom it sees. */
       getTacticalOutlook(state: TacticalCombatState, side: Side, tile: TilePosition): Result<TacticalOutlook>;
-      /** The state at the start of Placement, and after it the state each Tactical action of the Tactical log left. */
-      getTacticalReplay(state: TacticalCombatState): Result<TacticalReplay>;
+      /**
+       * The Path of the least time that a Go to of the Combatant to the Tile would start along, with its time; null
+       * when none leads there.
+       */
+      getTacticalPath(
+        state: TacticalCombatState,
+        combatant: string,
+        tile: TilePosition,
+      ): Result<TacticalPath | null>;
+      /** The state the Tactical combat had at a time from 0 to the time of the state, played again from its start. */
+      getTacticalStateAt(state: TacticalCombatState, time: number): Result<TacticalCombatState>;
+      /**
+       * Every Tile that one Combatant watches, or that at least one Combatant Able to fight of a side watches, each
+       * with how many of them watch it. A Combatant watches a Tile that lies in its Cone and has Line of sight to the
+       * Tile it stands on.
+       */
+      getWatchedTiles(state: TacticalCombatState, who: WatchedTilesOf): Result<readonly WatchedTile[]>;
+      /**
+       * Each Combatant of the other side that is Able to fight and that the Combatant watches or that watches the
+       * Combatant, with which of the two holds.
+       */
+      getSightLines(state: TacticalCombatState, combatant: string): Result<readonly SightLine[]>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -516,22 +565,33 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<DetachedCombatRatings>,
         getCombatMaps: () =>
           core.combatSimulatorTool(CONTROLLER, 'getCombatMaps', null) as Result<readonly CombatMap[]>,
-        getTacticalWeapons: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalWeapons', null) as Result<
-            readonly TacticalWeapon[]
+        getWeaponHandlings: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getWeaponHandlings', null) as Result<
+            readonly WeaponHandling[]
           >,
         startTacticalCombat: (setup) =>
           core.combatSimulatorTool(CONTROLLER, 'startTacticalCombat', setup) as Result<TacticalCombatState>,
-        applyTacticalAction: (state, action) =>
-          core.combatSimulatorTool(CONTROLLER, 'applyTacticalAction', {
+        applyTacticalInput: (state, input) =>
+          core.combatSimulatorTool(CONTROLLER, 'applyTacticalInput', {
             state,
-            action,
+            input,
           }) as Result<TacticalCombatState>,
-        getTacticalOptions: (state, combatant) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalOptions', {
+        advanceTacticalCombat: (state, ticks) =>
+          core.combatSimulatorTool(CONTROLLER, 'advanceTacticalCombat', {
+            state,
+            ticks,
+          }) as Result<TacticalCombatState>,
+        getTileScores: (state, combatant) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTileScores', {
             state,
             combatant,
-          }) as Result<TacticalOptions>,
+          }) as Result<TileScores>,
+        getTacticalPath: (state, combatant, tile) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalPath', {
+            state,
+            combatant,
+            tile,
+          }) as Result<TacticalPath | null>,
         getTacticalShots: (state, combatant, tile) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalShots', {
             state,
@@ -544,8 +604,21 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             side,
             tile,
           }) as Result<TacticalOutlook>,
-        getTacticalReplay: (state) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticalReplay', { state }) as Result<TacticalReplay>,
+        getTacticalStateAt: (state, time) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalStateAt', {
+            state,
+            time,
+          }) as Result<TacticalCombatState>,
+        getWatchedTiles: (state, who) =>
+          core.combatSimulatorTool(CONTROLLER, 'getWatchedTiles', {
+            state,
+            who,
+          }) as Result<readonly WatchedTile[]>,
+        getSightLines: (state, combatant) =>
+          core.combatSimulatorTool(CONTROLLER, 'getSightLines', {
+            state,
+            combatant,
+          }) as Result<readonly SightLine[]>,
       },
     },
     player: playerApi(core, CONTROLLER),

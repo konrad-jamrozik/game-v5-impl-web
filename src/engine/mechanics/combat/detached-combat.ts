@@ -158,9 +158,13 @@ function isWhole(value: unknown, min: number): value is number {
 
 /**
  * COMBAT, Detached Combat, Valid setup, with AGENT, Attribute ranges: explicit values as a Combat reads them, or the
- * name of the first value outside its range for its side.
+ * name of the first value outside its range for its side. A Tactical combat reads the explicit values of its
+ * Combatants through it too (TCOMBAT, Combatants).
  */
-function explicitState(entry: Record<string, unknown>, side: 'agent' | 'enemy'): CombatantState | string {
+export function explicitState(
+  entry: Record<string, unknown>,
+  side: 'agent' | 'enemy',
+): CombatantState | string {
   const maxHealth = entry['effectiveMaxHealth'];
   if (!isWhole(maxHealth, 1) || maxHealth > 1_000_000_000) {
     return 'effectiveMaxHealth must be a whole number of at least 1';

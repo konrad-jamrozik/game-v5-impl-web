@@ -10,14 +10,18 @@ import {
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
 import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
-import { tacticalWeaponOf } from './mechanics/combat-v2/shots.ts';
 import {
-  applyTacticalAction,
+  advanceTacticalCombat,
+  applyTacticalInput,
   startTacticalCombat,
-  tacticalOptions,
+  tacticalContentOf,
   tacticalOutlook,
-  tacticalReplay,
+  tacticalPath,
+  sightLines,
   tacticalShots,
+  tacticalStateAt,
+  tileScores,
+  watchedTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
@@ -88,10 +92,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
   // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
   const combatMaps = builtInCombatMaps(gdrs);
-  // TCOMBAT, TacticalWeapon: each with the least and the greatest damage outcome of a hit, in their authored order.
-  const tacticalWeapons = gdrs.tacticalWeapons.map((weapon) =>
-    tacticalWeaponOf(weapon, gdrs.combatParameters),
-  );
+  // TCOMBAT and TAI: what a Tactical combat reads of the Game build.
+  const tactical = tacticalContentOf(gdrs);
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -233,26 +235,38 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       // TCOMBAT, Tactical combat in the Session API: none of them keeps anything.
       const given = (args ?? {}) as Record<string, unknown>;
-      if (tool === 'getTacticalWeapons') {
-        return tacticalWeapons;
+      if (tool === 'getWeaponHandlings') {
+        return tactical.handlings;
       }
       if (tool === 'startTacticalCombat') {
-        return startTacticalCombat(gdrs.tacticalCombatParameters, tacticalWeapons, args);
+        return startTacticalCombat(tactical, args);
       }
-      if (tool === 'applyTacticalAction') {
-        return applyTacticalAction(given['state'], given['action']);
+      if (tool === 'applyTacticalInput') {
+        return applyTacticalInput(tactical, given['state'], given['input']);
       }
-      if (tool === 'getTacticalOptions') {
-        return tacticalOptions(given['state'], given['combatant']);
+      if (tool === 'advanceTacticalCombat') {
+        return advanceTacticalCombat(tactical, given['state'], given['ticks']);
+      }
+      if (tool === 'getTileScores') {
+        return tileScores(tactical, given['state'], given['combatant']);
+      }
+      if (tool === 'getTacticalPath') {
+        return tacticalPath(tactical, given['state'], given['combatant'], given['tile']);
       }
       if (tool === 'getTacticalShots') {
-        return tacticalShots(given['state'], given['combatant'], given['tile']);
+        return tacticalShots(tactical, given['state'], given['combatant'], given['tile']);
       }
       if (tool === 'getTacticalOutlook') {
-        return tacticalOutlook(given['state'], given['side'], given['tile']);
+        return tacticalOutlook(tactical, given['state'], given['side'], given['tile']);
       }
-      if (tool === 'getTacticalReplay') {
-        return tacticalReplay(given['state']);
+      if (tool === 'getTacticalStateAt') {
+        return tacticalStateAt(tactical, given['state'], given['time']);
+      }
+      if (tool === 'getWatchedTiles') {
+        return watchedTiles(tactical, given['state'], given['who']);
+      }
+      if (tool === 'getSightLines') {
+        return sightLines(tactical, given['state'], given['combatant']);
       }
       throw new Error(`There is no Combat simulator operation ${tool}`);
     },

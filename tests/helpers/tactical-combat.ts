@@ -1,6 +1,7 @@
 /**
- * What the tests of TCOMBAT share: the values of its worked examples as Fixture values, Fixture Tactical weapons, a
- * Combat map that holds nothing but its two Starting areas, and the making of Tactical actions.
+ * What the tests of TCOMBAT and TAI share: the values of the worked examples of the two specifications as Fixture
+ * values, Fixture Weapon handlings, small Combat maps, and the making of Tactical inputs and Ticks. Every time is in
+ * hundredths of a Time Unit.
  */
 import {
   edgeOf,
@@ -12,73 +13,101 @@ import {
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
-import type { TacticalWeapon } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { TICK, type ShotType, type WeaponHandling } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
-  applyTacticalAction,
+  advanceTacticalCombat,
+  applyTacticalInput,
   startTacticalCombat,
+  type TacticalContent,
+} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import {
+  tacticalAiRulesOf,
   tacticalRulesOf,
-  type ShotRandom,
-  type TacticalAction,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalCombatantSetup,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { injectedRandom } from '../../src/engine/random.ts';
+  type TacticalInput,
+  type TacticalLogEntry,
+  type TacticalOrderRequest,
+} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
-import type { TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
+import type { TacticalAiParametersGdr, TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
+import { gdrs } from './game.ts';
 
 /** The values of the worked examples of TCOMBAT, in hundredths. */
 export const PARAMETERS: TacticalCombatParametersGdr = {
   type: 'TacticalCombatParameters',
   id: 'tactical_combat_parameters',
-  timeUnitsBase: 4000,
-  timeUnitsPerSpeed: 25,
-  stepCost: 400,
-  diagonalStepCost: 570,
-  doorOpeningCost: 400,
-  rotationCost: 100,
+  stepTime: 400,
+  diagonalStepTime: 570,
+  doorOpeningTime: 400,
+  rotationTime: 100,
+  settleTime: 800,
   distancePenalty: 200,
   halfCoverFactor: 60,
   fullCoverFactor: 30,
   unseenAttackerFactor: 120,
-  incapacitationHealthFraction: 10,
+  movingShooterFactor: 70,
+  movingTargetFactor: 70,
+  timeLimit: 600_000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
 
+/** The values of the worked examples of TAI: times and weights in hundredths. */
+export const AI_PARAMETERS: TacticalAiParametersGdr = {
+  type: 'TacticalAiParameters',
+  id: 'tactical_ai_parameters',
+  reactionDelay: 200,
+  unseenReactionDelay: 800,
+  rethinkTime: 2000,
+  reachTime: 6000,
+  holdRadius: 3,
+  commitmentMargin: 20,
+  fallBackHealthFraction: 35,
+  caution: 100,
+  woundedCaution: 150,
+  pushForwardCaution: 70,
+  holdPositionCaution: 100,
+  fallBackCaution: 250,
+  travelWeight: 1,
+  routeExposureWeight: 2,
+  pullWeight: 2,
+  spacingPenalty: 15,
+  focusBonus: 15,
+};
+export const AI = tacticalAiRulesOf(AI_PARAMETERS);
+
 /**
- * Fixture Tactical weapons. The Test rifle has the two Shot types of the worked examples: a Standard shot for a share
- * of 25 with an accuracy of 75, and an Aimed shot for a share of 60 with an accuracy of 125, each with a range of 20.
- * Its hit has a damage outcome from 8 to 12. The Test carbine makes no Aimed shot, and the Test cannon hits for 10 to
- * 14.
+ * Fixture Weapon handlings. The Test rifle has the times of the worked example of Shots: a Raise of 3, an Aim of 4,
+ * an Aim again of 2, and a Recover of 2 Time Units, with the accuracy of 75 and the range of 20 of the worked example
+ * of the Hit chance of a shot, and it offers an Aimed shot. The Test carbine offers none.
  */
-export const TEST_RIFLE: TacticalWeapon = {
-  id: 'test_rifle',
-  name: 'Test rifle',
-  damage: 10,
-  leastDamage: 8,
-  greatestDamage: 12,
-  standardShot: { costShare: 25, accuracy: 75, range: 20 },
-  aimedShot: { costShare: 60, accuracy: 125, range: 20 },
+export const TEST_RIFLE: WeaponHandling = {
+  weapon: 'test_rifle',
+  raise: 300,
+  lower: 300,
+  recover: 200,
+  standardShot: { aim: 400, aimAgain: 200, accuracy: 75, range: 20 },
+  aimedShot: { aim: 900, aimAgain: 600, accuracy: 125, range: 30 },
 };
-export const TEST_CARBINE: TacticalWeapon = {
-  id: 'test_carbine',
-  name: 'Test carbine',
-  damage: 9,
-  leastDamage: 7,
-  greatestDamage: 11,
-  standardShot: { costShare: 30, accuracy: 65, range: 3 },
+export const TEST_CARBINE: WeaponHandling = {
+  weapon: 'test_carbine',
+  raise: 200,
+  lower: 200,
+  recover: 300,
+  standardShot: { aim: 300, aimAgain: 200, accuracy: 65, range: 3 },
   aimedShot: null,
 };
-export const TEST_CANNON: TacticalWeapon = {
-  id: 'test_cannon',
-  name: 'Test cannon',
-  damage: 12,
-  leastDamage: 10,
-  greatestDamage: 14,
-  standardShot: { costShare: 25, accuracy: 75, range: 20 },
-  aimedShot: null,
+
+/** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
+export const CONTENT: TacticalContent = {
+  combatParameters: gdrs.combatParameters,
+  agentParameters: gdrs.agentParameters,
+  rules: RULES,
+  ai: AI,
+  handlings: [TEST_RIFLE, TEST_CARBINE],
 };
-export const WEAPONS: readonly TacticalWeapon[] = [TEST_RIFLE, TEST_CARBINE, TEST_CANNON];
 
 export const at = (x: number, y: number): TilePosition => ({ x, y });
 
@@ -94,88 +123,141 @@ export const withPiece = (
 ): CombatMap => withEdgePiece(map, edgeOf(tile, side), piece);
 
 /**
- * A Combat map 12 Tiles wide and 8 high that holds nothing but its two Starting areas: the first two columns of its
- * first four rows for the Agents' side, and the last two columns of those rows for the Enemies' side.
+ * A Combat map `width` Tiles wide and 8 high that holds nothing but its two Starting areas: the first two columns of
+ * its first four rows for the Agents' side, and the last two columns of those rows for the Enemies' side.
  */
-export function field(): CombatMap {
-  let map = open(12, 8);
+export function field(width = 12): CombatMap {
+  let map = open(width, 8);
   for (let y = 0; y < 4; y += 1) {
     for (const x of [0, 1]) {
       map = withStartingArea(map, at(x, y), 'agents');
-      map = withStartingArea(map, at(10 + x, y), 'enemies');
+      map = withStartingArea(map, at(width - 2 + x, y), 'enemies');
     }
   }
   return map;
 }
 
 /**
- * Combatants as a setup supplies them: each with an effective max health of 30, no effective armor, a Shooting
- * accuracy of 60, and the Test rifle, unless `values` say otherwise.
+ * A field with a line of Walls from north to south on the east side of one of its columns, and a Doorway in the line
+ * in row 1.
+ */
+export function walled(column = 3): CombatMap {
+  let map = field();
+  for (let y = 0; y < map.height; y += 1) {
+    map = withPiece(map, at(column, y), 'east', y === 1 ? 'doorway' : 'wall');
+  }
+  return map;
+}
+
+/**
+ * Combatants as a setup supplies them: each with a base skill of 100, a current health and an effective max health of
+ * 30, no exhaustion, an effective weapon damage of 10, no effective armor, and the Test rifle, unless `values` say
+ * otherwise.
  */
 export const combatants = (
   count: number,
-  speed = 60,
   values: Partial<TacticalCombatantSetup> = {},
 ): TacticalCombatantSetup[] =>
   Array.from({ length: count }, (_, index) => ({
     name: `Combatant ${index + 1}`,
-    speed,
-    maxHealth: 30,
-    armor: 0,
-    accuracy: 60,
-    weapon: TEST_RIFLE.id,
+    baseSkill: 100,
+    currentHealth: 30,
+    effectiveMaxHealth: 30,
+    exhaustion: 0,
+    effectiveWeaponDamage: 10,
+    effectiveArmor: 0,
+    weapon: TEST_RIFLE.weapon,
     ...values,
   }));
 
 /** The seed of the Tactical combats the tests start. */
 export const SEED = 'tactical-test';
 
-export function started(map: CombatMap = field(), agents = 2, enemies = 2, speed = 60): TacticalCombatState {
-  return startedWith(map, combatants(agents, speed), combatants(enemies, speed));
-}
-
 export function startedWith(
   map: CombatMap,
   agents: readonly TacticalCombatantSetup[],
   enemies: readonly TacticalCombatantSetup[],
   seed = SEED,
+  content: TacticalContent = CONTENT,
 ): TacticalCombatState {
-  const state = startTacticalCombat(PARAMETERS, WEAPONS, { map, agents, enemies, seed });
+  const state = startTacticalCombat(content, { map, agents, enemies, seed });
   if (isRejection(state)) {
     throw new Error(state.message);
   }
   return state;
 }
 
+export const started = (map: CombatMap = field(), agents = 2, enemies = 2): TacticalCombatState =>
+  startedWith(map, combatants(agents), combatants(enemies));
+
 export function applied(
   state: TacticalCombatState,
-  action: TacticalAction,
-  randomOf?: ShotRandom,
+  input: TacticalInput,
+  content: TacticalContent = CONTENT,
 ): TacticalCombatState {
-  const next = applyTacticalAction(state, action, randomOf);
+  const next = applyTacticalInput(content, state, input);
   if (isRejection(next)) {
-    throw new Error(`${action.kind}: ${next.message}`);
+    throw new Error(`${input.kind}: ${next.message}`);
   }
   return next;
 }
 
-/** The reason a Tactical action is rejected for. */
-export function rejected(state: TacticalCombatState, action: unknown): string {
-  const next = applyTacticalAction(state, action);
+/** The reason a Tactical input is rejected for. */
+export function rejected(state: TacticalCombatState, input: unknown): string {
+  const next = applyTacticalInput(CONTENT, state, input);
   if (!isRejection(next)) {
-    throw new Error('The Tactical action was not rejected.');
+    throw new Error('The Tactical input was not rejected.');
   }
   return next.reason;
 }
 
-export const begun = (state: TacticalCombatState): TacticalCombatState => applied(state, { kind: 'begin' });
+export const reasonOf = (value: unknown): string => (value as Rejection).reason;
+
+/** The state after an Order input: a Tactical order for a Combatant, or null to take from it the one it has. */
+export const ordered = (
+  state: TacticalCombatState,
+  id: string,
+  order: TacticalOrderRequest | null,
+): TacticalCombatState => applied(state, { kind: 'order', combatant: id, order });
+
+/** A Shoot at a target by the Standard shot, unless another Shot type is named. */
+export const shootAt = (target: string, shotType: ShotType = 'standard'): TacticalOrderRequest => ({
+  kind: 'shoot',
+  target,
+  shotType,
+});
+
+export const goTo = (tile: TilePosition): TacticalOrderRequest => ({ kind: 'goTo', tile });
+
+export const begun = (state: TacticalCombatState, content: TacticalContent = CONTENT): TacticalCombatState =>
+  applied(state, { kind: 'begin' }, content);
+
+/** A fight in which no Tactical AI decides, so that each Combatant does only what an Order input has it do. */
+export const begunByHand = (state: TacticalCombatState): TacticalCombatState =>
+  applied(applied(begun(state), { kind: 'setTacticalAi', side: 'agents', on: false }), {
+    kind: 'setTacticalAi',
+    side: 'enemies',
+    on: false,
+  });
+
+/** The state after a time has passed, given in hundredths of a Time Unit. */
+export function after(
+  state: TacticalCombatState,
+  time: number,
+  randomOf?: ShotRandom,
+  content: TacticalContent = CONTENT,
+): TacticalCombatState {
+  const next = advanceTacticalCombat(content, state, time / TICK, randomOf);
+  if (isRejection(next)) {
+    throw new Error(next.message);
+  }
+  return next;
+}
 
 export const combatant = (state: TacticalCombatState, id: string): TacticalCombatant =>
   state.combatants.find((item) => item.id === id)!;
 
-export const reasonOf = (value: unknown): string => (value as Rejection).reason;
-
-/** A state on which some values of one Combatant are others, e.g. a current health a test starts from. */
+/** A state on which some values of one Combatant are others, e.g. the Tile a scene has it stand on. */
 export function withValues(
   state: TacticalCombatState,
   id: string,
@@ -187,28 +269,65 @@ export function withValues(
   };
 }
 
-/**
- * The random outcomes of one shot of `shooter`, fixed: its hit outcome, and for a hit its damage outcome. Such a
- * source gives no Hit roll, which is then the bound its hit outcome allows.
- */
-export const fixedShot =
-  (shooter: string, hit: boolean, damage?: number): ShotRandom =>
-  () =>
-    injectedRandom({
-      [`combat.hit.${shooter}`]: [hit],
-      ...(damage === undefined ? {} : { [`combat.damage.${shooter}`]: [damage] }),
-    });
-
-/** The state a Standard shot or an Aimed shot with fixed random outcomes leaves. */
-export function shot(
+/** A state on which a Combatant stands on another Tile, having come to have its Stance there. */
+export const standing = (
   state: TacticalCombatState,
-  shooter: string,
-  target: string,
-  outcome: { readonly hit: boolean; readonly damage?: number; readonly aimed?: boolean },
-): TacticalCombatState {
-  return applied(
-    state,
-    { kind: 'shoot', combatant: shooter, target, shotType: outcome.aimed === true ? 'aimed' : 'standard' },
-    fixedShot(shooter, outcome.hit, outcome.damage),
-  );
+  id: string,
+  tile: TilePosition,
+  values: Partial<TacticalCombatant> = {},
+): TacticalCombatState => withValues(state, id, { tile, stanceTile: tile, ...values });
+
+/** Where a scene has a Combatant stand, with what else the scene says of it, e.g. a raised weapon. */
+export interface Placed {
+  readonly tile: TilePosition;
+  readonly setup?: Partial<TacticalCombatantSetup>;
+  readonly values?: Partial<TacticalCombatant>;
 }
+
+/**
+ * A Tactical combat in Placement whose Combatants stand where a scene has them, wherever that is on the Combat map, so
+ * that Begin finds them there.
+ */
+export function scene(
+  map: CombatMap,
+  agents: readonly Placed[],
+  enemies: readonly Placed[],
+  seed = SEED,
+): TacticalCombatState {
+  const setups = (placed: readonly Placed[]): TacticalCombatantSetup[] =>
+    placed.flatMap((item) => combatants(1, item.setup));
+  const state = startedWith(map, setups(agents), setups(enemies), seed);
+  const all = [...agents, ...enemies];
+  return {
+    ...state,
+    combatants: state.combatants.map((item, place) => {
+      const placed = all[place]!;
+      return { ...item, tile: placed.tile, stanceTile: placed.tile, ...placed.values };
+    }),
+  };
+}
+
+/**
+ * The random outcomes of every shot, fixed: each shot hits or misses as `hit` says, and a hit has the damage outcome
+ * `damage`. Such a source gives no Hit roll, which is then the bound its hit outcome allows.
+ */
+export const fixedShots =
+  (hit: boolean, damage?: number): ShotRandom =>
+  () => ({
+    chance: () => hit,
+    uniform: (outcome, lo, hi) => {
+      if (damage === undefined || damage < lo || damage > hi) {
+        throw new Error(`No damage outcome from ${lo} to ${hi} is fixed for ${outcome}.`);
+      }
+      return damage;
+    },
+    weighted: (outcome) => {
+      throw new Error(`No value is fixed for ${outcome}.`);
+    },
+  });
+
+type FireEntry = Extract<TacticalLogEntry, { kind: 'fire' }>;
+
+/** The Fires of the Tactical log, in order. */
+export const firesOf = (state: TacticalCombatState): FireEntry[] =>
+  state.log.filter((entry): entry is FireEntry => entry.kind === 'fire');
