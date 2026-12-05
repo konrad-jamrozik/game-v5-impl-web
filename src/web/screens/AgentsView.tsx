@@ -37,7 +37,6 @@ import { assignmentText } from '../assignment.ts';
 import { AssignmentCell } from '../assignment-cell.tsx';
 import { capBar, type CapBarModel } from '../cap-bar.ts';
 import { memorialDeath, type MemorialDeath } from '../memorial.ts';
-import { missingAmmo, missingAmmoDisabledReason, missingAmmoSummary } from '../missing-ammo.ts';
 import { fillColour } from '../progress-bar.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
 import { useRowSelection } from '../row-selection.ts';
@@ -57,6 +56,7 @@ import { Button, Grid, SortMark, ariaSort, withShortcut } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
 import { EquipmentPicker } from './EquipmentPicker.tsx';
 import { EquipTable } from './EquipTable.tsx';
+import { BuyMissingAmmo } from './BuyMissingAmmo.tsx';
 import { WholeScreen } from './ChartFullScreen.tsx';
 import { TutorialBubble } from './TutorialBubble.tsx';
 import type { ReportTarget } from './TurnReportView.tsx';
@@ -578,19 +578,6 @@ export function AgentsView(props: {
   // does; the Back control and Escape return to the Agent table. AVIEW, Row filters: its title row shows the Agent
   // table's own row filters and, after them, its Hide checkboxes, so a change in either table holds in the other.
   if (equipOpen) {
-    // AVIEW, Buy missing Ammo: buys all Missing Ammo in one buyItems, enabled as Action preview reports it.
-    const missing = missingAmmo(state.agency.equipment);
-    const money = state.agency.money;
-    const summary = missingAmmoSummary(missing, money);
-    const buyReason =
-      locked ??
-      missingAmmoDisabledReason(
-        missing,
-        money,
-        missing.entries.length === 0
-          ? null
-          : reasonOf(player.queries.previewAction({ name: 'buyItems', args: { items: missing.entries } })),
-      );
     return (
       <WholeScreen active>
         <DetailView
@@ -616,24 +603,7 @@ export function AgentsView(props: {
             <>
               {rosterFilters}
               {hideChecksGroup}
-              <div className="control-backdrop buy-missing-ammo">
-                <Button
-                  kind="plain"
-                  testId="buy-missing-ammo"
-                  disabledReason={buyReason}
-                  tooltip={missing.lines.join('\n')}
-                  onClick={() => {
-                    act(() => player.actions.buyItems(missing.entries));
-                  }}
-                >
-                  Buy missing Ammo
-                </Button>
-                {summary === null ? null : (
-                  <span className="buy-missing-ammo-summary" data-testid="buy-missing-ammo-summary">
-                    {summary}
-                  </span>
-                )}
-              </div>
+              <BuyMissingAmmo state={state} locked={locked} />
             </>
           }
           onClose={props.onClose}

@@ -196,7 +196,11 @@ test('every screen of the Campaign screen fits the Reference window', async ({ p
   }
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
+  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await expect(id(page, 'team-equip')).toBeVisible();
+  await expectFits(page, "the team's Equip table");
+  await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await expectFits(page, 'the confirmation of deploying tired Agents');
     await id(page, 'confirm-ok').click();

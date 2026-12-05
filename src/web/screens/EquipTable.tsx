@@ -100,6 +100,8 @@ export function EquipTable(props: {
   ranks: readonly RankThreshold[];
   levels: ExhaustionLevels;
   locked: string | null;
+  /** MVIEW, Equipping the team: the team being equipped, whose pickers count others' Items as available. */
+  team?: readonly string[];
   onOpenDetails: (id: string) => void;
   onShow: (target: ReportTarget) => void;
 }) {
@@ -214,6 +216,7 @@ export function EquipTable(props: {
                     kind="weapon"
                     state={state}
                     locked={locked}
+                    team={props.team}
                     testId={`weapon-${agent.id}`}
                   />
                 </td>
@@ -223,6 +226,7 @@ export function EquipTable(props: {
                     kind="armor"
                     state={state}
                     locked={locked}
+                    team={props.team}
                     testId={`armor-${agent.id}`}
                   />
                 </td>

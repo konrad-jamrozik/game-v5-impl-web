@@ -40,7 +40,11 @@ import { DetailView } from './DetailView.tsx';
 import { instanceNumber } from '../memorial.ts';
 import type { ReportTarget } from './TurnReportView.tsx';
 import { combatShare } from '../combat-share.ts';
-import { usePlaceState } from '../place.tsx';
+import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
+import { missionSiteTitle, missionSiteTitleText } from '../mission-gains.ts';
+import { BuyMissingAmmo } from './BuyMissingAmmo.tsx';
+import { WholeScreen } from './ChartFullScreen.tsx';
+import { EquipTable } from './EquipTable.tsx';
 
 /**
  * MVIEW, Selected Mission site: each change written as what it does, e.g. "+60 money", "Panic −0.50", "Red Dawn
@@ -96,7 +100,6 @@ export function MissionsView(props: {
   onShow: (target: ReportTarget) => void;
   onClose: () => void;
 }) {
-  const { player } = theEngine();
   const { snapshot, state, locked } = props;
   // MVIEW, Mission site list: a Mission site selected from another view that is in a final state opens the View with
   // the toggle on Concluded, so that the selected Mission site is in the list. CSCR, View trail: both are part of the
@@ -108,6 +111,13 @@ export function MissionsView(props: {
   );
   const [picked, setPicked] = usePlaceState<string | null>('picked', props.initial);
   const [checked, setChecked] = useState<readonly string[]>([]);
+  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table as a Follow; the team is part of the
+  // place, so that going back to it shows it again.
+  const place = usePlace();
+  const [prepare, setPrepare] = usePlaceState<{
+    readonly site: string;
+    readonly team: readonly string[];
+  } | null>('prepare', null);
 
   const factionName = (id: string) => state.factions.find((faction) => faction.id === id)?.name ?? id;
   const retired = snapshot.retired;
@@ -146,6 +156,33 @@ export function MissionsView(props: {
   });
 
   const everySite = [...state.missionSites, ...(retired?.missionSites ?? [])];
+  const preparedSite =
+    prepare === null
+      ? undefined
+      : state.missionSites.find((site) => site.id === prepare.site && site.lifecycle === 'Active');
+  usePlaceName(preparedSite === undefined ? null : 'Deploy');
+  if (prepare !== null && preparedSite !== undefined) {
+    return (
+      <TeamEquip
+        site={preparedSite}
+        team={prepare.team.filter((id) => state.agents.some((agent) => agent.id === id))}
+        snapshot={snapshot}
+        state={state}
+        locked={locked}
+        factionName={factionName}
+        onShow={props.onShow}
+        onClose={props.onClose}
+        onDeployed={() => {
+          setChecked([]);
+          if (place.back === null) {
+            setPrepare(null);
+          } else {
+            place.back.go();
+          }
+        }}
+      />
+    );
+  }
   const selected =
     everySite.find((site) => site.id === picked) ?? (showConcluded ? concluded[0]?.site : active[0]) ?? null;
 
@@ -251,17 +288,106 @@ export function MissionsView(props: {
             onCheck={setChecked}
             onShow={props.onShow}
             onDeploy={(team) => {
-              void confirmTiredDeployment(state, team).then((confirmed) => {
-                if (confirmed) {
-                  act(() => player.actions.deployAgents(selected.id, team));
-                  setChecked([]);
-                }
-              });
+              // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, from which it is deployed.
+              place.follow();
+              setPrepare({ site: selected.id, team });
             }}
           />
         ) : null}
       </div>
     </DetailView>
+  );
+}
+
+/**
+ * MVIEW, Equipping the team: the Equip table of the team alone, over the whole screen, titled "Deploy" with the Mission
+ * site title; its title row holds the team's Combat rating with its share, Buy missing Ammo, and the primary Deploy
+ * button, which deploys the team after the warning on deploying tired Agents and returns to the Missions View.
+ */
+function TeamEquip(props: {
+  site: MissionSiteView;
+  team: readonly string[];
+  snapshot: Snapshot;
+  state: CurrentLiveWorldStateView;
+  locked: string | null;
+  factionName: (id: string) => string;
+  onShow: (target: ReportTarget) => void;
+  onClose: () => void;
+  onDeployed: () => void;
+}) {
+  const { player } = theEngine();
+  const { site, team, snapshot, state, locked } = props;
+  const agents = state.agents.filter((agent) => team.includes(agent.id));
+  const preview = team.length === 0 ? null : player.queries.previewDeployment(site.id, team);
+  const rating = preview !== null && preview.ok ? preview.value.teamCombatRating : 0;
+  const share = combatShare(rating, site.enemiesCombatRating);
+  const reason =
+    locked ??
+    (preview === null
+      ? 'No Agent of the team can be deployed.'
+      : !preview.ok
+        ? preview.error.message
+        : preview.value.accepted
+          ? null
+          : (preview.value.message ?? 'The deployment would be refused.'));
+  const title = missionSiteTitleText(
+    missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName),
+  );
+  return (
+    <WholeScreen active>
+      <DetailView
+        id="missions"
+        title="Deploy"
+        aside={title}
+        lead={
+          <>
+            <span className="deploy-combat-rating control-backdrop">
+              <CombatRating value={rating} testId="team-combat-rating" />
+              {share === null ? null : (
+                <span className={`figure combat-share ${share.tone}`} data-testid="team-combat-share">
+                  · {groupDigits(share.percent)}%
+                </span>
+              )}
+            </span>
+            <BuyMissingAmmo state={state} locked={locked} />
+          </>
+        }
+        actions={
+          <Button
+            kind="primary"
+            testId="team-deploy"
+            disabledReason={reason}
+            onClick={() => {
+              void confirmTiredDeployment(state, team).then((confirmed) => {
+                if (confirmed) {
+                  act(() => player.actions.deployAgents(site.id, team));
+                  props.onDeployed();
+                }
+              });
+            }}
+          >
+            Deploy {groupDigits(team.length)}
+          </Button>
+        }
+        onClose={props.onClose}
+      >
+        <div className="equip-view" data-testid="team-equip">
+          <EquipTable
+            agents={agents}
+            state={state}
+            retired={snapshot.retired}
+            ranks={snapshot.gameData?.ranks ?? []}
+            levels={exhaustionLevels(snapshot.gameData)}
+            locked={locked}
+            team={team}
+            onOpenDetails={(id) => {
+              props.onShow({ kind: 'agent', agent: id });
+            }}
+            onShow={props.onShow}
+          />
+        </div>
+      </DetailView>
+    </WholeScreen>
   );
 }
 

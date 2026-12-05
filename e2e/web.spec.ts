@@ -640,6 +640,77 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
 });
 
+test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an Item worn outside the team is available", async ({
+  page,
+}) => {
+  // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents wearing Weapons of several kinds.
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill('equip-team');
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  while ((await id(page, 'special-event').count()) > 0) {
+    await id(page, 'special-event-continue').click();
+  }
+  await id(page, 'nav-missions').click();
+  const deployable: string[] = [];
+  for (const box of await page.locator('[data-testid^="deploy-pick-"]').all()) {
+    if (await box.isEnabled()) {
+      deployable.push(((await box.getAttribute('data-testid')) ?? '').slice('deploy-pick-'.length));
+    }
+  }
+  // The team member takes the Fallback Weapon, the last row of its picker, in place of a Weapon that another Agent
+  // wears too; Storage then sells every one of that Weapon, so that only Agents outside the team wear it.
+  await openAgents(page);
+  await id(page, 'open-equip').click();
+  const whole = page.locator('.whole-screen');
+  let agent = '';
+  let name = '';
+  for (const candidate of deployable) {
+    await whole.getByTestId(`weapon-${candidate}`).click();
+    const options = page.locator('.equipment-options > button');
+    const worn = (await page.locator('.equipment-options > button.worn > span').first().innerText()).trim();
+    const fallback = (await options.last().locator('span').first().innerText()).trim();
+    const wearers = await whole.locator('[data-testid^="weapon-agent-"]').filter({ hasText: worn }).count();
+    if (worn !== fallback && wearers >= 2) {
+      await options.last().click();
+      agent = candidate;
+      name = worn;
+      break;
+    }
+    await whole.getByTestId(`weapon-${candidate}`).click();
+  }
+  expect(agent, 'a deployable Agent that wears a Weapon another Agent wears').not.toBe('');
+  await expect(whole.getByTestId(`weapon-${agent}`)).not.toContainText(name);
+  await page.keyboard.press('Escape');
+  await id(page, 'nav-storage').click();
+  await page.getByTitle(`Sell every ${name} that can be sold`).click();
+  await id(page, 'trade').click();
+  await page.keyboard.press('Escape');
+  await id(page, 'nav-missions').click();
+  await id(page, `deploy-pick-${agent}`).check();
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  // The team's Equip table holds the team alone, with its Combat rating and the Deploy button.
+  const team = id(page, 'team-equip');
+  await expect(team.locator('[data-testid^="weapon-agent-"]')).toHaveCount(1);
+  await expect(id(page, 'team-combat-rating')).toBeVisible();
+  await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+  // Storage holds none of the Weapon, yet the picker offers it, taken off an Agent outside the team.
+  await team.getByTestId(`weapon-${agent}`).click();
+  const offered = page.locator('.equipment-options > button').filter({ hasText: name });
+  await expect(offered).toContainText(/0 in store · [1-9]\d* on others/);
+  await offered.click();
+  await expect(team.getByTestId(`weapon-${agent}`)).toContainText(name);
+  await expect(id(page, 'notice-error')).toHaveCount(0);
+  await id(page, 'team-deploy').click();
+  if (await id(page, 'confirm').isVisible()) {
+    await id(page, 'confirm-ok').click();
+  }
+  await expect(id(page, 'team-equip')).toHaveCount(0);
+  await expect(id(page, `deploy-pick-${agent}`)).toHaveCount(0);
+});
+
 test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
   // A new Campaign's Agents start Fully rested, so the filter shows every one of them, as All does.
   await newCampaign(page, 'fully-rested');

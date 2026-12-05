@@ -426,7 +426,10 @@ test('no table cuts the widest values short, and every table fits its view', asy
   await expectWhole(page, 'the Missions View with a team picked');
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent.
   // VIS, Dialogs: React renders the confirmation within the click, so it is shown, or not, once the click returns.
+  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await expectWhole(page, "the team's Equip table");
+  await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await id(page, 'confirm-ok').click();
   }

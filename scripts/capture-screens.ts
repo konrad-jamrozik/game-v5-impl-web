@@ -325,7 +325,9 @@ async function deployAndAdvance(page: Page): Promise<void> {
   }
   // GUI, Warning on deploying tired Agents: the scenario confirms the deployment of a tired Agent. VIS, Dialogs: React
   // renders the confirmation within the click, so it is shown, or not, once the click returns.
+  // MVIEW, Equipping the team: the Deploy button opens the team's Equip table, whose Deploy button deploys the team.
   await id(page, `deploy-${site}`).click();
+  await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {
     await id(page, 'confirm-ok').click();
   }
