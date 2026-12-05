@@ -24827,7 +24827,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_fit_to_start_work",
           "mechanics_in_base_agent",
           "mechanics_away_agent",
-          "mechanics_fully_rested_agent",
+          "mechanics_rested_agent",
           "mechanics_recovering_agent",
           "mechanics_incapacitated_agent",
           "field_agent_article"
@@ -26830,68 +26830,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_exhaustion",
           "mechanics_health",
           "mechanics_assignments",
-          "mechanics_fully_rested_agent"
-        ]
-      }
-    ]
-  },
-  {
-    "path": "compendium/compendium_articles/mechanics_fully_rested_agent.yaml",
-    "gdrs": [
-      {
-        "id": "mechanics_fully_rested_agent",
-        "type": "CompendiumArticle",
-        "category": "mechanics",
-        "listed_under": "AgentArchetype",
-        "title": "Fully rested Agent",
-        "terms": [
-          "Fully rested Agent",
-          "Fully rested Agents",
-          "fully rested"
-        ],
-        "body": "A Fully rested Agent has no exhaustion left, so more rest cannot make it any fresher. Its health may still be low.",
-        "formulas": [
-          {
-            "$entries": [
-              [
-                "label",
-                "Exhaustion"
-              ],
-              [
-                "text",
-                "0"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Getting there"
-              ],
-              [
-                "text",
-                "Each turn on Standby or Recovery lowers exhaustion by {recovery.exhaustion_recovery_per_turn}, plus Upgrades"
-              ]
-            ]
-          },
-          {
-            "$entries": [
-              [
-                "label",
-                "Max combat rating"
-              ],
-              [
-                "text",
-                "The combat rating the Agent would have if it were fully rested and had lost no health"
-              ]
-            ]
-          }
-        ],
-        "see_also": [
-          "mechanics_exhaustion",
-          "mechanics_fit_to_start_work",
-          "mechanics_combat_rating"
+          "mechanics_rested_agent"
         ]
       }
     ]
@@ -27994,6 +27933,67 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "mechanics_exhaustion",
           "health_recovery_article",
           "exhaustion_recovery_article"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "compendium/compendium_articles/mechanics_rested_agent.yaml",
+    "gdrs": [
+      {
+        "id": "mechanics_rested_agent",
+        "type": "CompendiumArticle",
+        "category": "mechanics",
+        "listed_under": "AgentArchetype",
+        "title": "Rested Agent",
+        "terms": [
+          "Rested Agent",
+          "Rested Agents",
+          "Rested"
+        ],
+        "body": "A Rested Agent has no exhaustion left, so more rest cannot make it any fresher. Its health may still be low.",
+        "formulas": [
+          {
+            "$entries": [
+              [
+                "label",
+                "Exhaustion"
+              ],
+              [
+                "text",
+                "0"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Getting there"
+              ],
+              [
+                "text",
+                "Each turn on Standby or Recovery lowers exhaustion by {recovery.exhaustion_recovery_per_turn}, plus Upgrades"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "label",
+                "Max combat rating"
+              ],
+              [
+                "text",
+                "The combat rating the Agent would have if it were Rested and had lost no health"
+              ]
+            ]
+          }
+        ],
+        "see_also": [
+          "mechanics_exhaustion",
+          "mechanics_fit_to_start_work",
+          "mechanics_combat_rating"
         ]
       }
     ]

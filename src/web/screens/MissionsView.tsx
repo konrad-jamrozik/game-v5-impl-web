@@ -721,9 +721,9 @@ function Deployment(props: {
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
   const candidates = state.agents.filter(deployable);
   const free = state.agency.transportCap - state.agency.deployedAgents;
-  // MVIEW, Deployment: the three best teams, Fully rested, within the exhaustion that work may start at, and any.
+  // MVIEW, Deployment: the three best teams, Rested, within the exhaustion that work may start at, and any.
   const lines = [
-    { key: 'rested', label: 'Fully rested', from: candidates.filter((agent) => agent.exhaustion === 0) },
+    { key: 'rested', label: 'Rested', from: candidates.filter((agent) => agent.exhaustion === 0) },
     {
       key: 'work',
       label: `Exhaustion ≤ ${groupDigits(workStartMax)}`,

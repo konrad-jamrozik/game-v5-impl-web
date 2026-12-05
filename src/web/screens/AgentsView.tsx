@@ -26,7 +26,6 @@ import { decimalText, groupDigits, wholeText } from '../format.ts';
 import {
   ASSIGNMENTS,
   blockedBy,
-  fitToStartWorkNow,
   hideExhaustedTooltip,
   hiddenByChecks,
   type HideChecks,
@@ -125,10 +124,10 @@ const MEMORIAL_WIDTHS = [
 ];
 
 /** AVIEW, Row filters: exactly one is on at a time. */
-type RowFilter = 'all' | 'fit' | 'rested' | 'inBase' | 'away';
+type RowFilter = 'all' | 'rested' | 'inBase' | 'away';
 
-/** AGENT, Glossary: Fully rested, an Agent whose exhaustion is 0, whatever its current health. */
-const fullyRested = (agent: { readonly exhaustion: number }): boolean => agent.exhaustion === 0;
+/** AGENT, Glossary: Rested, an Agent whose exhaustion is 0, whatever its current health. */
+const rested = (agent: { readonly exhaustion: number }): boolean => agent.exhaustion === 0;
 
 /** AVIEW, Header, and VIS, Cap bars: a Label above the free count against the cap, followed by its cap bar. */
 function CapFigure(props: { label: string; testId: string; model: CapBarModel }) {
@@ -307,15 +306,13 @@ export function AgentsView(props: {
     const shown =
       rowFilter === 'all'
         ? state.agents
-        : rowFilter === 'fit'
-          ? state.agents.filter(fitToStartWorkNow)
-          : rowFilter === 'rested'
-            ? state.agents.filter(fullyRested)
-            : rowFilter === 'inBase'
-              ? state.agents.filter((agent) => agent.inBase)
-              : rowFilter === 'away'
-                ? state.agents.filter((agent) => agent.away)
-                : [];
+        : rowFilter === 'rested'
+          ? state.agents.filter(rested)
+          : rowFilter === 'inBase'
+            ? state.agents.filter((agent) => agent.inBase)
+            : rowFilter === 'away'
+              ? state.agents.filter((agent) => agent.away)
+              : [];
     // AVIEW, Agent table: the default order is by Instance ID, of the Agents the checkboxes do not hide.
     return shown
       .filter((agent) => !hiddenByChecks(agent, hideChecks, workStartMax))
@@ -547,13 +544,12 @@ export function AgentsView(props: {
     </button>
   );
 
-  // AVIEW, Row filters: All, Fit, In base, and Away, without a Label, on a Control backdrop; the Agent table and the
+  // AVIEW, Row filters: All, Rested, In base, and Away, without a Label, on a Control backdrop; the Agent table and the
   // Equip table both show them, in their title rows.
   const rosterFilters = (
     <div className="chips agents-row-filters control-backdrop" role="group" aria-label="Show agents">
       {rowFilterButton('all', 'All', state.agents.length)}
-      {rowFilterButton('fit', 'Fit', state.agents.filter(fitToStartWorkNow).length)}
-      {rowFilterButton('rested', 'Fully rested', state.agents.filter(fullyRested).length)}
+      {rowFilterButton('rested', 'Rested', state.agents.filter(rested).length)}
       {rowFilterButton('inBase', 'In base', state.agents.filter((agent) => agent.inBase).length)}
       {rowFilterButton('away', 'Away', state.agents.filter((agent) => agent.away).length)}
     </div>
@@ -637,7 +633,7 @@ export function AgentsView(props: {
     );
   }
 
-  // AVIEW, Header: Contracting, its Assignment filter, and its places free are shown only while the Contracting cap is
+  // AVIEW, Header: Contracting, its Assignment filter, and its spots are shown only while the Contracting cap is
   // at least 1, i.e. once a Lead has unlocked Contracting.
   const contractingShown = state.agency.contractingCap >= 1;
   const shownAssignments = ASSIGNMENTS.filter(
@@ -649,29 +645,29 @@ export function AgentsView(props: {
       id="agents"
       title="Agents"
       aside={
-        // AVIEW, Header: the places still free under the Agent cap, the Training cap, and, while it is at least 1, the
+        // AVIEW, Header: the spots, i.e. the places still free under the Agent cap, the Training cap, and, while it is at least 1, the
         // Contracting cap, each with its cap bar.
         <span className="cap-figures">
           <CapFigure
-            label="Agent places free"
-            testId="agent-places-free"
+            label="Agent spots"
+            testId="agent-spots"
             model={capBar(state.agency.servingAgents, state.agency.agentCap)}
           />
           <CapFigure
-            label="Training places free"
-            testId="training-places-free"
+            label="Training spots"
+            testId="training-spots"
             model={capBar(state.agency.trainingAgents, state.agency.trainingCap)}
           />
           {contractingShown && (
             <CapFigure
-              label="Contracting places free"
-              testId="contracting-places-free"
+              label="Contracting spots"
+              testId="contracting-spots"
               model={capBar(state.agency.contractingAgents, state.agency.contractingCap)}
             />
           )}
         </span>
       }
-      // AVIEW, Row filters: the four row filters stand in the title row after the places free, without a Label.
+      // AVIEW, Row filters: the four row filters stand in the title row after the spots, without a Label.
       lead={rosterFilters}
       onClose={props.onClose}
     >

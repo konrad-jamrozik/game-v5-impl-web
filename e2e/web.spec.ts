@@ -914,12 +914,12 @@ test('VIS, Tooltips: a cell of the Agent table under the pointer stays the same 
   await expect(page.locator('[data-probe]')).toHaveCount(1);
 });
 
-test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
-  // A new Campaign's Agents start Fully rested, so the filter shows every one of them, as All does.
+test('AVIEW, Row filters: Rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
+  // A new Campaign's Agents start Rested, so the filter shows every one of them, as All does.
   await newCampaign(page, 'fully-rested');
   await openAgents(page);
   const all = (await id(page, 'filter-all').innerText()).replace(/\D/g, '');
-  await expect(id(page, 'filter-rested')).toHaveText(`Fully rested ${all}`);
+  await expect(id(page, 'filter-rested')).toHaveText(`Rested ${all}`);
   // AVIEW, Row filters, Hide exhausted: its tooltip states the exhaustion above which it hides Agents.
   await expect(
     page.locator('label.hide-check').filter({ hasText: 'Hide exhausted' }).first(),

@@ -67,27 +67,26 @@ describe('GUI: Situation panel', () => {
     const groups = situationGroups(view, currentRetiredWorldStateView(state, gdrs).leads);
     // SITP, Groups: no Leads group, even while a Lead waits to be investigated.
     expect(groups.map((group) => group.id)).toEqual(['agents']);
-    // SITP, Groups: the Agents line counts the Agents fit to start work and the free Training places; the group
-    // counts the Serving Agents.
+    // SITP, Groups: the Agents line counts the Rested Agents and the Training spots; the group counts the Serving
+    // Agents.
     expect(groups.find((group) => group.id === 'agents')).toMatchObject({
       count: view.agency.servingAgents,
-      fitToStartWork: 4,
+      rested: 4,
       trainingFree: view.agency.trainingCap,
     });
   });
 
-  it('counts as fit to start work only the Agents At assignment on Standby that are Fit to start work', () => {
+  it('counts as Rested every Serving Agent whose exhaustion is 0, wherever it is', () => {
     let state = withAgents(newCampaign(), 4);
     const [, a2, a3] = agentIds(state) as [string, string, string, string];
     state = setAssignment(state, [a2], 'Standby', 'InTransit');
     state = tweak(state, (world) => {
-      world.agents[a3]!.state.exactExhaustionHundredths =
-        (gdrs.agentParameters.exhaustionWorkStartMax + 1) * 100;
+      world.agents[a3]!.state.exactExhaustionHundredths = 1;
     });
     const view = currentLiveWorldStateView(state, gdrs);
     const groups = situationGroups(view, currentRetiredWorldStateView(state, gdrs).leads);
-    // SITP, Groups: an Agent In transit to Standby, and one too tired to start work, are not counted.
-    expect(groups.find((group) => group.id === 'agents')).toMatchObject({ fitToStartWork: 2 });
+    // SITP, Groups: an Agent In transit is counted; one with any exhaustion left is not.
+    expect(groups.find((group) => group.id === 'agents')).toMatchObject({ rested: 3 });
   });
 
   it('moves a Lead with an Active Investigation to the Active Investigations, with its Completion estimate', () => {

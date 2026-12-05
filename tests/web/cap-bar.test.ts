@@ -4,7 +4,7 @@ import { capBar } from '../../src/web/cap-bar.ts';
 
 describe('VIS: Cap bars', () => {
   it('shows the free places and fills with the share of the cap that is taken', () => {
-    // e.g. Training places free 4 / 12: the bar is filled two thirds of the way.
+    // e.g. Training spots 4 / 12: the bar is filled two thirds of the way.
     const bar = capBar(8, 12);
     expect(bar.free).toBe(4);
     expect(bar.cap).toBe(12);

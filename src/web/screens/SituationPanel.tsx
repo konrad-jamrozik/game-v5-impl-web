@@ -146,25 +146,18 @@ function GroupRows(props: { group: SituationGroup; onShow: (target: SituationTar
       ));
     case 'agents': {
       const parts: ReactNode[] = [];
-      if (group.fullyRested > 0) {
+      if (group.rested > 0) {
         parts.push(
           <span key="rested">
-            <span className="figure strong">{groupDigits(group.fullyRested)}</span> fully rested
-          </span>,
-        );
-      }
-      if (group.fitToStartWork > 0) {
-        parts.push(
-          <span key="fit">
-            <span className="figure strong">{groupDigits(group.fitToStartWork)}</span> fit to start work
+            <span className="figure strong">{groupDigits(group.rested)}</span> Rested
           </span>,
         );
       }
       if (group.trainingFree > 0) {
         parts.push(
           <span key="training">
-            <span className="figure strong">{groupDigits(group.trainingFree)}</span> Training place
-            {group.trainingFree === 1 ? '' : 's'} free
+            <span className="figure strong">{groupDigits(group.trainingFree)}</span> Training spot
+            {group.trainingFree === 1 ? '' : 's'}
           </span>,
         );
       }

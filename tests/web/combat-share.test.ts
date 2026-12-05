@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { fitToStartWorkNow, hiddenByChecks } from '../../src/web/agent-selection.ts';
+import { hiddenByChecks } from '../../src/web/agent-selection.ts';
 import { combatShare } from '../../src/web/combat-share.ts';
 
 describe('AVIEW, Row filters: the Hide checkboxes', () => {
@@ -23,14 +23,6 @@ describe('AVIEW, Row filters: the Hide checkboxes', () => {
     expect(hiddenByChecks(resting, checks, 30)).toBe(false);
     expect(hiddenByChecks(tired, checks, 30)).toBe(true);
     expect(hiddenByChecks(recovering, checks, 30)).toBe(false);
-  });
-});
-
-describe('AVIEW, Row filters: Fit to start work', () => {
-  it('shows an Agent only when it can take orders and is Fit to start work', () => {
-    expect(fitToStartWorkNow({ canTakeOrders: true, fitForWork: true })).toBe(true);
-    expect(fitToStartWorkNow({ canTakeOrders: false, fitForWork: true })).toBe(false);
-    expect(fitToStartWorkNow({ canTakeOrders: true, fitForWork: false })).toBe(false);
   });
 });
 

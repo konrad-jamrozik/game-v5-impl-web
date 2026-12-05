@@ -58,10 +58,8 @@ export type SituationGroup =
       readonly id: 'agents';
       /** The number of Serving Agents. */
       readonly count: number;
-      /** The number of Serving Agents At assignment on Standby and Fit to start work. */
-      readonly fitToStartWork: number;
-      /** How many of those are also Fully rested. */
-      readonly fullyRested: number;
+      /** The number of Serving Agents Rested, as the Rested row filter of the Agents View counts them. */
+      readonly rested: number;
       readonly trainingFree: number;
     };
 
@@ -110,21 +108,14 @@ export function situationGroups(
 ): SituationGroup[] {
   const groups: SituationGroup[] = [];
 
-  // SITP, Groups: the Agents At assignment on Standby and Fit to start work; one In transit to Standby is not counted.
-  const ready = state.agents.filter(
-    (agent) =>
-      agent.agentStatus === 'AtAssignment' && agent.assignment?.kind === 'Standby' && agent.fitForWork,
-  );
-  const fitToStartWork = ready.length;
-  // SITP, Groups: before them, how many of them are also Fully rested.
-  const fullyRested = ready.filter((agent) => agent.exhaustion === 0).length;
+  // SITP, Groups: the Serving Agents Rested, the same number as the Rested row filter of the Agents View counts.
+  const rested = state.agents.filter((agent) => agent.exhaustion === 0).length;
   const trainingFree = Math.max(0, state.agency.trainingCap - state.agency.trainingAgents);
-  if (fitToStartWork > 0 || trainingFree > 0) {
+  if (rested > 0 || trainingFree > 0) {
     groups.push({
       id: 'agents',
       count: state.agency.servingAgents,
-      fitToStartWork,
-      fullyRested,
+      rested,
       trainingFree,
     });
   }

@@ -109,11 +109,3 @@ export function hiddenByChecks(
     (checks.hideExhausted && agent.exhaustion > workStartMax)
   );
 }
-
-/** AVIEW, Row filters, Fit to start work: an Agent that can take orders and is Fit to start work. */
-export function fitToStartWorkNow(agent: {
-  readonly canTakeOrders: boolean;
-  readonly fitForWork: boolean;
-}): boolean {
-  return agent.canTakeOrders && agent.fitForWork;
-}
