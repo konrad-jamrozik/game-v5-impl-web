@@ -157,6 +157,9 @@ export function CombatMapEditorPanel(props: {
   onRedo: () => void;
   onExport: () => void;
   onImport: () => void;
+  /** MAPED, Try it: why the button is disabled, or null while it is not. */
+  tryItBlocked: string | null;
+  onTryIt: () => void;
 }) {
   const locked = props.custom ? null : NOT_CUSTOM;
   return (
@@ -269,6 +272,15 @@ export function CombatMapEditorPanel(props: {
           </Button>
           <Button testId="maped-import" sound="select" onClick={props.onImport}>
             Import
+          </Button>
+        </div>
+      </section>
+
+      {/* MAPED, Try it: starts a Tactical combat on the Combat map shown, of either kind. */}
+      <section className="map-editor-part" aria-label="Try it">
+        <div className="map-editor-buttons">
+          <Button testId="maped-try-it" disabledReason={props.tryItBlocked} onClick={props.onTryIt}>
+            Try it
           </Button>
         </div>
       </section>

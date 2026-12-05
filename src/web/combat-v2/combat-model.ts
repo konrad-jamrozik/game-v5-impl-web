@@ -8,23 +8,32 @@
  */
 import {
   FACING_NAMES,
+  SHOOTING_ACCURACY_MAX,
+  SHOT_TYPE_NAMES,
   SIDES,
   SIDE_NAMES,
+  TACTICAL_HEALTH_MAX,
+  TACTICAL_SPEED_MAX,
   facingStep,
   rotatedFacing,
+  tacticalCondition,
   timeUnitsText,
   type CombatMap,
   type Cover,
   type Direction,
   type Facing,
+  type ShotType,
   type Side,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
+  type TacticalLogEntry,
   type TacticalMoveOption,
   type TacticalOptions,
   type TacticalOutlook,
+  type TacticalShotOption,
   type TacticalSighting,
+  type TacticalWeapon,
   type TilePosition,
 } from '../../engine/index.ts';
 
@@ -42,21 +51,64 @@ export function combatButtonLabel(open: boolean): string {
 /** CSIM2, Tactical rounds, End phase: the key that presses the button. */
 export const END_PHASE_KEY = 'N';
 
+/** CSIM2, Shot rows: the keys that make the Standard shot and the Aimed shot at the picked target. */
+export const SHOT_KEYS: Readonly<Record<ShotType, string>> = { standard: 'S', aimed: 'A' };
+
 // ---------------------------------------------------------------------------------------------------------------
 // Setup
 
-/** One row of the setup: a Combatant as its two fields hold it. */
-export interface SetupRow {
+/** The numbers of a Combatant that a row of the setup holds a field for. */
+export type SetupNumber = 'maxHealth' | 'armor' | 'speed' | 'accuracy';
+
+/**
+ * One row of the setup: a Combatant as its fields hold it. Each number is held as typed, which the operation that
+ * starts a Tactical combat checks.
+ */
+export interface SetupRow extends Readonly<Record<SetupNumber, string>> {
   readonly name: string;
-  /** The Tactical speed as typed, which the operation that starts a Tactical combat checks. */
-  readonly speed: string;
+  /** The identifier of the Tactical weapon the select shows. */
+  readonly weapon: string;
 }
 
 export type SetupRows = Readonly<Record<Side, readonly SetupRow[]>>;
 
-/** CSIM2, Setup: the setup opens with 4 Combatants on each side, each with a Tactical speed of 60. */
+/**
+ * CSIM2, Setup: the field of each number of a Combatant, in the order of a row: what heads it, its term in full,
+ * which the tooltip of a short head gives, and the values the rules permit.
+ */
+export const SETUP_FIELDS: readonly {
+  readonly key: SetupNumber;
+  readonly head: string;
+  readonly term: string;
+  readonly min: number;
+  readonly max: number;
+}[] = [
+  { key: 'maxHealth', head: 'Max', term: 'Effective max health', min: 1, max: TACTICAL_HEALTH_MAX },
+  { key: 'armor', head: 'Armor', term: 'Effective armor', min: 0, max: TACTICAL_HEALTH_MAX },
+  { key: 'speed', head: 'Tactical speed', term: 'Tactical speed', min: 0, max: TACTICAL_SPEED_MAX },
+  {
+    key: 'accuracy',
+    head: 'Shooting accuracy',
+    term: 'Shooting accuracy',
+    min: 0,
+    max: SHOOTING_ACCURACY_MAX,
+  },
+];
+
+/**
+ * CSIM2, Setup: the setup opens with 4 Combatants on each side, each with an effective max health of 30, an effective
+ * armor of 0, a Tactical speed of 60, a Shooting accuracy of 60, and the first Tactical weapon.
+ */
 export const OPENING_COMBATANTS = 4;
-export const OPENING_TACTICAL_SPEED = 60;
+export const OPENING_NUMBERS: Readonly<Record<SetupNumber, number>> = {
+  maxHealth: 30,
+  armor: 0,
+  speed: 60,
+  accuracy: 60,
+};
+
+/** CSIM2, Setup: the Seed field opens holding "1". */
+export const OPENING_SEED = '1';
 
 const ROW_NOUNS: Readonly<Record<Side, string>> = { agents: 'Agent', enemies: 'Enemy' };
 
@@ -65,24 +117,34 @@ export function rowName(side: Side, place: number): string {
   return `${ROW_NOUNS[side]} ${place}`;
 }
 
-export function openingSetup(): SetupRows {
+/** A row with the values the setup opens with; `weapons` are the Tactical weapons the select lists. */
+function openingRow(side: Side, place: number, weapons: readonly TacticalWeapon[]): SetupRow {
+  return {
+    name: rowName(side, place),
+    maxHealth: String(OPENING_NUMBERS.maxHealth),
+    armor: String(OPENING_NUMBERS.armor),
+    speed: String(OPENING_NUMBERS.speed),
+    accuracy: String(OPENING_NUMBERS.accuracy),
+    weapon: weapons[0]?.id ?? '',
+  };
+}
+
+export function openingSetup(weapons: readonly TacticalWeapon[]): SetupRows {
   const rows = (side: Side): SetupRow[] =>
-    Array.from({ length: OPENING_COMBATANTS }, (_, index) => ({
-      name: rowName(side, index + 1),
-      speed: String(OPENING_TACTICAL_SPEED),
-    }));
+    Array.from({ length: OPENING_COMBATANTS }, (_, index) => openingRow(side, index + 1, weapons));
   return { agents: rows('agents'), enemies: rows('enemies') };
 }
 
-/** CSIM2, Setup, Add: appends a row named after its side and its place, with the Tactical speed of the row above it. */
-export function rowAdded(rows: SetupRows, side: Side): SetupRows {
+/** CSIM2, Setup, Add: appends a row named after its side and its place, with the values of the row above it. */
+export function rowAdded(rows: SetupRows, side: Side, weapons: readonly TacticalWeapon[]): SetupRows {
   const own = rows[side];
+  const place = own.length + 1;
   const above = own.at(-1);
   return {
     ...rows,
     [side]: [
       ...own,
-      { name: rowName(side, own.length + 1), speed: above?.speed ?? String(OPENING_TACTICAL_SPEED) },
+      above === undefined ? openingRow(side, place, weapons) : { ...above, name: rowName(side, place) },
     ],
   };
 }
@@ -97,14 +159,24 @@ export function rowChanged(rows: SetupRows, side: Side, index: number, change: P
   return { ...rows, [side]: rows[side].map((row, at) => (at === index ? { ...row, ...change } : row)) };
 }
 
-/** What a Tactical speed field holds, as a number: a text that is no whole number is no number. */
-const speedOf = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : Number.NaN);
+/** What the field of a number holds, as a number: a text that is no whole number is no number. */
+const numberOf = (text: string): number => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : Number.NaN);
 
-/** CSIM2, Setup, Place: the setup the operation starts a Tactical combat of: the rows, on the Combat map shown. */
-export function setupOf(map: CombatMap, rows: SetupRows): TacticalCombatSetup {
+/**
+ * CSIM2, Setup, Place: the setup the operation starts a Tactical combat of: the rows, on the Combat map shown, with
+ * the seed the Seed field holds.
+ */
+export function setupOf(map: CombatMap, rows: SetupRows, seed: string): TacticalCombatSetup {
   const side = (which: Side) =>
-    rows[which].map((row) => ({ name: row.name.trim(), speed: speedOf(row.speed) }));
-  return { map, agents: side('agents'), enemies: side('enemies') };
+    rows[which].map((row) => ({
+      name: row.name.trim(),
+      speed: numberOf(row.speed),
+      maxHealth: numberOf(row.maxHealth),
+      armor: numberOf(row.armor),
+      accuracy: numberOf(row.accuracy),
+      weapon: row.weapon,
+    }));
+  return { map, agents: side('agents'), enemies: side('enemies'), seed };
 }
 
 /** CSIM2, Setup: the line above Place while the Combat map shown is not a valid Combat map. */
@@ -113,10 +185,34 @@ export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical co
 // ---------------------------------------------------------------------------------------------------------------
 // Lines and labels
 
+const phaseText = (round: number, side: Side): string => `Tactical round ${round} · ${SIDE_NAMES[side]}`;
+
 /** CSIM2, Tactical rounds, Phase line: the Tactical round and the side, e.g. "Tactical round 2 · Agents' side". */
 export function phaseLine(state: TacticalCombatState): string {
-  return state.phase === null ? 'Placement' : `Tactical round ${state.round} · ${SIDE_NAMES[state.phase]}`;
+  return state.phase === null ? 'Placement' : phaseText(state.round, state.phase);
 }
+
+/** CSIM2, Tactical rounds, Combatants: current health over effective max health, e.g. "24 / 30". */
+export function healthLine(combatant: TacticalCombatant): string {
+  return `${combatant.health} / ${combatant.maxHealth}`;
+}
+
+/** CSIM2, Tactical rounds, Combatants: the current armor while the Combatant has any, e.g. "+5". */
+export function armorLine(combatant: TacticalCombatant): string | null {
+  return combatant.currentArmor > 0 ? `+${combatant.currentArmor}` : null;
+}
+
+/**
+ * CSIM2, Tactical rounds, Combatants: what a Combatant that is not Able to fight reads in place of its Time Units;
+ * null for one that is.
+ */
+export function conditionLine(combatant: TacticalCombatant): string | null {
+  const condition = tacticalCondition(combatant);
+  return condition === 'dead' ? 'Dead' : condition === 'incapacitated' ? 'Incapacitated' : null;
+}
+
+export const ableToFight = (combatant: TacticalCombatant): boolean =>
+  tacticalCondition(combatant) === 'ableToFight';
 
 /** CSIM2, Tactical rounds, Combatants: Time Units over Maximum Time Units, e.g. "41.3 / 55.0 TU". */
 export function timeUnitsLine(combatant: TacticalCombatant): string {
@@ -153,22 +249,213 @@ const COVER_TEXT: Readonly<Record<Cover, string>> = {
   full: 'Full cover',
 };
 
-/**
- * CSIM2, Tactical rounds, Outlook: a Combatant of the other side in Line of sight, with the cover the Tile has against
- * it, and where the Tile lies outside its Cone, e.g. "Enemy 2: Half cover, outside its Cone".
- */
-export function sightingLine(name: string, sighting: TacticalSighting): string {
-  return `${name}: ${COVER_TEXT[sighting.cover]}${sighting.inItsCone ? '' : ', outside its Cone'}`;
+/** A share of 1000 as a percentage with one decimal place, e.g. 266 as "26.6%". */
+export function thousandthsText(thousandths: number): string {
+  return `${Math.trunc(thousandths / 10)}.${thousandths % 10}%`;
 }
 
-/** The lines of the outlook of a Tile: one for each Combatant of the other side in Line of sight. */
-export function outlookLines(state: TacticalCombatState, outlook: TacticalOutlook): string[] {
-  return outlook.sighted.map((sighting) =>
-    sightingLine(
-      state.combatants.find((combatant) => combatant.id === sighting.combatant)?.name ?? sighting.combatant,
-      sighting,
-    ),
+/** The first word of the name of a Shot type, as a button and a readout name it: "Standard" or "Aimed". */
+const shotWord = (shotType: ShotType): string => SHOT_TYPE_NAMES[shotType].replace(' shot', '');
+
+const nameOf = (state: TacticalCombatState, id: string): string =>
+  state.combatants.find((combatant) => combatant.id === id)?.name ?? id;
+
+/**
+ * CSIM2, Tactical rounds, Outlook: a Combatant of the other side in Line of sight, with the cover the Tile has against
+ * it, where the Tile lies outside its Cone, and the Hit chance of each shot the selected Combatant would have at it
+ * from the Tile, e.g. "Enemy 2: Half cover, outside its Cone · Standard 26.6% · Aimed 41.0%".
+ */
+export function sightingLine(
+  name: string,
+  sighting: TacticalSighting,
+  shots: readonly TacticalShotOption[],
+): string {
+  const chances = shots
+    .filter((shot) => shot.target === sighting.combatant)
+    .map((shot) => ` · ${shotWord(shot.shotType)} ${thousandthsText(shot.hitChance)}`);
+  return `${name}: ${COVER_TEXT[sighting.cover]}${sighting.inItsCone ? '' : ', outside its Cone'}${chances.join('')}`;
+}
+
+/**
+ * The lines of the outlook of a Tile: one for each Combatant of the other side in Line of sight. `shots` are those
+ * the selected Combatant would have from the Tile.
+ */
+export function outlookLines(
+  state: TacticalCombatState,
+  outlook: TacticalOutlook,
+  shots: readonly TacticalShotOption[],
+): string[] {
+  return outlook.sighted.map((sighting) => sightingLine(nameOf(state, sighting.combatant), sighting, shots));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shots
+
+const tilesText = (count: number): string => `${count} ${count === 1 ? 'Tile' : 'Tiles'}`;
+
+/** CSIM2, Shot rows: one target of the selected Combatant, with its shots. */
+export interface ShotRow {
+  readonly target: string;
+  /** The Target line, e.g. "Enemy 2 · 14 Tiles · Half cover · unseen". */
+  readonly line: string;
+  readonly shots: readonly TacticalShotOption[];
+}
+
+/**
+ * CSIM2, Shot rows: each Combatant the shots name, in the order of the other side, which is the order of the shots.
+ * The Target line gives the name of the target, the distance, the cover the target has against the selected
+ * Combatant, and "unseen" where the selected Combatant is an Unseen attacker.
+ */
+export function shotRows(state: TacticalCombatState, shots: readonly TacticalShotOption[]): ShotRow[] {
+  const rows: ShotRow[] = [];
+  for (const shot of shots) {
+    const row = rows.find((item) => item.target === shot.target);
+    if (row !== undefined) {
+      rows[rows.indexOf(row)] = { ...row, shots: [...row.shots, shot] };
+      continue;
+    }
+    rows.push({
+      target: shot.target,
+      line: `${nameOf(state, shot.target)} · ${tilesText(shot.distance)} · ${COVER_TEXT[shot.cover]}${shot.unseenAttacker ? ' · unseen' : ''}`,
+      shots: [shot],
+    });
+  }
+  return rows;
+}
+
+/** CSIM2, Shot rows: what a Shot button reads, e.g. "Standard 26.6% · 13.8 TU". */
+export function shotLabel(shot: TacticalShotOption): string {
+  return `${shotWord(shot.shotType)} ${thousandthsText(shot.hitChance)} · ${timeUnitsText(shot.cost)} TU`;
+}
+
+/**
+ * CSIM2, Shot rows: the target that is picked: the one picked by hand while the shots still name it, and otherwise
+ * the only target while there is exactly one.
+ */
+export function pickedTarget(rows: readonly ShotRow[], picked: string | null): string | null {
+  if (picked !== null && rows.some((row) => row.target === picked)) {
+    return picked;
+  }
+  return rows.length === 1 ? (rows[0]?.target ?? null) : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Tactical log
+
+/** CSIM2, Log lines: the margin of a shot: the difference between the Hit chance and the Hit roll, e.g. "9.0%". */
+const marginText = (hitChance: number, hitRoll: number): string =>
+  thousandthsText(Math.abs(hitChance - hitRoll));
+
+/** CSIM2, Log lines: the line of one entry of the Tactical log. */
+export function logLine(state: TacticalCombatState, entry: TacticalLogEntry): string {
+  const { action, shot } = entry;
+  const cost = `(${timeUnitsText(entry.cost)} TU)`;
+  switch (action.kind) {
+    case 'place':
+      return `${nameOf(state, action.combatant)} is placed`;
+    case 'begin':
+      return phaseText(1, 'agents');
+    case 'endPhase':
+      // The Tactical phase that starts: that of the Enemies' side, or that of the Agents' side of the next round.
+      return entry.phase === 'agents'
+        ? phaseText(entry.round, 'enemies')
+        : phaseText(entry.round + 1, 'agents');
+    case 'move':
+      return `${nameOf(state, action.combatant)} moves ${tilesText(action.path.length)} ${cost}`;
+    case 'rotate':
+      return `${nameOf(state, action.combatant)} faces ${FACING_NAMES[action.facing]} ${cost}`;
+    case 'retreat':
+      return 'The Agents retreat.';
+    case 'shoot': {
+      const target = nameOf(state, action.target);
+      const head = `${nameOf(state, action.combatant)} → ${target}: ${SHOT_TYPE_NAMES[action.shotType]} ${cost}`;
+      if (shot === null) {
+        return head;
+      }
+      const margin = marginText(shot.hitChance, shot.hitRoll);
+      if (!shot.hit) {
+        return `${head}, ${thousandthsText(shot.hitChance)}, Miss (by ${margin})`;
+      }
+      const armor = shot.armorRemoved > 0 ? `armor −${shot.armorRemoved}, ` : '';
+      const left =
+        shot.left === 'dead'
+          ? `, ${target} is dead`
+          : shot.left === 'incapacitated'
+            ? `, ${target} is Incapacitated`
+            : '';
+      return `${head}, ${thousandthsText(shot.hitChance)}, Hit (by ${margin}): ${armor}health −${shot.healthRemoved}${left}`;
+    }
+  }
+}
+
+/** One line of the Tactical log part, with the number of its Tactical action in the Tactical log, from 1. */
+export interface LogLine {
+  readonly number: number;
+  readonly text: string;
+}
+
+/**
+ * CSIM2, Log lines: the lines of the Tactical log, the latest last. In the Tactical rounds they start at the Begin
+ * action; at the end they are all of them, the Place actions among them.
+ */
+export function logLines(state: TacticalCombatState, from: 'begin' | 'start'): LogLine[] {
+  const first = from === 'start' ? 0 : state.log.findIndex((entry) => entry.action.kind === 'begin');
+  return first < 0
+    ? []
+    : state.log.slice(first).map((entry, index) => ({
+        number: first + index + 1,
+        text: logLine(state, entry),
+      }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// End and replay
+
+/** CSIM2, End and replay, Outcome line: the Combat outcome and the Tactical round in which it came. */
+export function outcomeLine(state: TacticalCombatState): string {
+  return `${state.outcome ?? ''} in Tactical round ${state.round}`;
+}
+
+const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** CSIM2, End and replay, Outcome line: the shots a side made and those that hit, e.g. "Agents' side: 14 shots, 6 hits". */
+export function sideShotsLine(state: TacticalCombatState, side: Side): string {
+  const shots = state.log.flatMap((entry) =>
+    entry.phase === side && entry.shot !== null ? [entry.shot] : [],
   );
+  return `${SIDE_NAMES[side]}: ${counted(shots.length, 'shot')}, ${counted(shots.filter((shot) => shot.hit).length, 'hit')}`;
+}
+
+/**
+ * CSIM2, End and replay, Replay: which state the replay shows: `position` Tactical actions of `total` have been
+ * made in it, e.g. "Tactical action 41 of 57", and "Start" before the first.
+ */
+export function replayPositionLine(position: number, total: number): string {
+  return position === 0 ? 'Start' : `Tactical action ${position} of ${total}`;
+}
+
+export type ReplayStep = 'first' | 'back' | 'forward' | 'last';
+
+/** CSIM2, End and replay, Replay: the buttons, in their order, with what each reads. */
+export const REPLAY_STEPS: readonly { readonly step: ReplayStep; readonly label: string }[] = [
+  { step: 'first', label: 'First' },
+  { step: 'back', label: 'Back' },
+  { step: 'forward', label: 'Forward' },
+  { step: 'last', label: 'Last' },
+];
+
+/** The position a button of the replay moves it to; the same position where it cannot move. */
+export function replayMoved(position: number, total: number, step: ReplayStep): number {
+  switch (step) {
+    case 'first':
+      return 0;
+    case 'back':
+      return Math.max(0, position - 1);
+    case 'forward':
+      return Math.min(total, position + 1);
+    case 'last':
+      return total;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -190,10 +477,12 @@ export function tileUnder(
   return { x: Math.floor(point.x), y: Math.floor(point.z) };
 }
 
+/** The Combatant Able to fight that stands on a Tile; a Combatant that is not holds its Tile no longer. */
 export function combatantOn(state: TacticalCombatState, tile: TilePosition | null): TacticalCombatant | null {
   return tile === null
     ? null
-    : (state.combatants.find((combatant) => sameTile(combatant.tile, tile)) ?? null);
+    : (state.combatants.find((combatant) => ableToFight(combatant) && sameTile(combatant.tile, tile)) ??
+        null);
 }
 
 /** The Move of the options that ends on a Tile, if one does. */
@@ -230,12 +519,18 @@ export const FIGURE = {
   head: { size: 0.3 },
   /** The bar starts at the front of the body, at the height of the shoulders, and ends inside its Tile. */
   bar: { length: 0.3, thickness: 0.1, height: 1.25 },
+  /** Aiming: the Combatant holds its bar out this many times as long. */
+  aimingBarFactor: 2,
+  /** Fallen: the body lies along the Facing, this much shorter than it stood, so that it stays on its Tile. */
+  fallenLength: 0.62,
 } as const;
 
 /** One solid of a figure: a box by its centre and its size, turned around the upright axis. */
 export interface FigurePart {
   readonly part: 'body' | 'head' | 'bar';
   readonly side: Side;
+  /** Fallen: the figure of a Combatant that is not Able to fight, which is drawn darkened. */
+  readonly fallen: boolean;
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -245,16 +540,53 @@ export interface FigurePart {
   readonly turn: number;
 }
 
-export function figureParts(combatant: TacticalCombatant): FigurePart[] {
+/**
+ * CSIM2, Combatants on the Map view: the solids of the figure of a Combatant. `aiming` is whether it made the last
+ * Tactical action and that was a shot, so that it holds its bar out twice as long. A Combatant that is not Able to
+ * fight lies on the floor of its Tile, without a bar.
+ */
+export function figureParts(combatant: TacticalCombatant, aiming = false): FigurePart[] {
   const centre = centreOf(combatant.tile);
   const turn = facingTurn(combatant.facing);
-  const { body, head, bar } = FIGURE;
+  const { body, head } = FIGURE;
   const { side } = combatant;
+  if (!ableToFight(combatant)) {
+    // The body lies along the Facing with its middle on the centre of the Tile, and the head ahead of it.
+    const along = FIGURE.fallenLength / 2 + head.size / 2;
+    return [
+      {
+        part: 'body',
+        side,
+        fallen: true,
+        x: centre.x,
+        y: body.depth / 2,
+        z: centre.z,
+        sizeX: body.width,
+        sizeY: body.depth,
+        sizeZ: FIGURE.fallenLength,
+        turn,
+      },
+      {
+        part: 'head',
+        side,
+        fallen: true,
+        x: centre.x + Math.sin(turn) * along,
+        y: head.size / 2,
+        z: centre.z + Math.cos(turn) * along,
+        sizeX: head.size,
+        sizeY: head.size,
+        sizeZ: head.size,
+        turn,
+      },
+    ];
+  }
+  const bar = { ...FIGURE.bar, length: FIGURE.bar.length * (aiming ? FIGURE.aimingBarFactor : 1) };
   const ahead = body.depth / 2 + bar.length / 2;
   return [
     {
       part: 'body',
       side,
+      fallen: false,
       x: centre.x,
       y: body.height / 2,
       z: centre.z,
@@ -266,6 +598,7 @@ export function figureParts(combatant: TacticalCombatant): FigurePart[] {
     {
       part: 'head',
       side,
+      fallen: false,
       x: centre.x,
       y: body.height + head.size / 2,
       z: centre.z,
@@ -277,6 +610,7 @@ export function figureParts(combatant: TacticalCombatant): FigurePart[] {
     {
       part: 'bar',
       side,
+      fallen: false,
       x: centre.x + Math.sin(turn) * ahead,
       y: bar.height,
       z: centre.z + Math.cos(turn) * ahead,
@@ -405,9 +739,45 @@ export function coverBars(tile: TilePosition, cover: Readonly<Record<Direction, 
   return bars;
 }
 
+/** CSIM2, Combatants on the Map view, Aiming: the line of a shot, at the height of the shoulders. */
+export interface ShotLine extends Segment {
+  readonly height: number;
+  /** In Accent for a hit, and thin and pale for a miss. */
+  readonly hit: boolean;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Aiming: the shot the last Tactical action of a state was, with the Combatant
+ * that made it and its line to the target; null when the last Tactical action was no shot.
+ */
+export function lastShot(
+  state: TacticalCombatState,
+): { readonly shooter: string; readonly line: ShotLine } | null {
+  const entry = state.log.at(-1);
+  if (entry === undefined || entry.action.kind !== 'shoot' || entry.shot === null) {
+    return null;
+  }
+  const { combatant, target } = entry.action;
+  const from = state.combatants.find((item) => item.id === combatant);
+  const to = state.combatants.find((item) => item.id === target);
+  if (from === undefined || to === undefined) {
+    return null;
+  }
+  return {
+    shooter: from.id,
+    line: {
+      ...segmentBetween(centreOf(from.tile), centreOf(to.tile)),
+      height: FIGURE.bar.height,
+      hit: entry.shot.hit,
+    },
+  };
+}
+
 /** What the Map view draws of a Tactical combat, over the Combat map. */
 export interface CombatOverlay {
   readonly figures: readonly FigurePart[];
+  /** Aiming: the line of the shot the last Tactical action was, or null. */
+  readonly shot: ShotLine | null;
   /** The centre of the Tile of the selected Combatant, which stands in a ring. */
   readonly ring: FloorPoint | null;
   readonly reach: readonly ReachTint[];
@@ -441,8 +811,13 @@ export function combatOverlay(input: {
   // Cone: that of the selected Combatant, or of another Combatant while the pointer is over its Tile.
   const hovered = combatantOn(state, hover);
   const looking = fighting ? (hovered !== null && hovered.id !== selected?.id ? hovered : selected) : null;
+  const shot = lastShot(state);
   return {
-    figures: state.combatants.flatMap(figureParts),
+    // The figures of the fallen come first, so that a Combatant that stands on the Tile of one is drawn over it.
+    figures: [...state.combatants]
+      .sort((a, b) => Number(ableToFight(a)) - Number(ableToFight(b)))
+      .flatMap((combatant) => figureParts(combatant, combatant.id === shot?.shooter)),
+    shot: shot?.line ?? null,
     ring: selected === null ? null : centreOf(selected.tile),
     reach: selected === null || options === null ? [] : reachTints(options.moves, selected.timeUnits),
     path: selected === null || move === null ? [] : pathSegments(selected.tile, move.path),

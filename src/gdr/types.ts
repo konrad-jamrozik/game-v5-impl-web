@@ -563,7 +563,30 @@ export type AnyGdr =
   | NameListGdr
   | DetachedCombatTeamGdr
   | CombatMapGdr
+  | TacticalWeaponGdr
   | TacticalCombatParametersGdr;
+
+/** TCOMBAT, TacticalWeapon: one Shot type of a Tactical weapon. */
+export interface TacticalShotGdr {
+  /** The share of the Maximum Time Units of the shooter that the shot costs, in percent. */
+  readonly costShare: number;
+  /** How accurate the Tactical weapon is in this Shot type, in percent. */
+  readonly accuracy: number;
+  /** The distance in Tiles up to which the shot loses nothing. */
+  readonly range: number;
+}
+
+/** TCOMBAT, TacticalWeapon: what a Combatant shoots with in a Tactical combat. */
+export interface TacticalWeaponGdr {
+  readonly type: 'TacticalWeapon';
+  readonly id: string;
+  readonly name: string;
+  /** The effective weapon damage of a Combatant that shoots with it. */
+  readonly damage: number;
+  readonly standardShot: TacticalShotGdr;
+  /** Null for a Tactical weapon that makes no Aimed shot. */
+  readonly aimedShot: TacticalShotGdr | null;
+}
 
 /**
  * TCOMBAT, TacticalCombatParameters: what a Tactical action costs. Every value is in hundredths: a number of Time
@@ -583,6 +606,15 @@ export interface TacticalCombatParametersGdr {
   readonly doorOpeningCost: number;
   /** The cost of 45° of a Rotation. */
   readonly rotationCost: number;
+  /** The percentage points a shot loses for each Tile of distance beyond its range, in hundredths. */
+  readonly distancePenalty: number;
+  /** What a shot keeps of its Hit chance against a target in Half cover, in hundredths. */
+  readonly halfCoverFactor: number;
+  readonly fullCoverFactor: number;
+  /** What the shot of an Unseen attacker gains, in hundredths. */
+  readonly unseenAttackerFactor: number;
+  /** The fraction of its effective max health at or below which a Combatant is Incapacitated, in hundredths. */
+  readonly incapacitationHealthFraction: number;
 }
 
 /**
@@ -657,5 +689,7 @@ export interface GdrCatalog {
   readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
   /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
   readonly combatMaps: readonly CombatMapGdr[];
+  /** TCOMBAT, TacticalWeapon: in their authored order. */
+  readonly tacticalWeapons: readonly TacticalWeaponGdr[];
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
 }

@@ -34,6 +34,12 @@ export interface MapPalette {
     readonly cone: string;
     /** The bar along each side of a Tile that has cover. */
     readonly cover: string;
+    /** Fallen: the body of a Combatant that is not Able to fight, the colour of its side darkened, and its head. */
+    readonly fallen: Readonly<Record<Side, string>>;
+    readonly fallenHead: string;
+    /** Aiming: the line of a shot that hit: Accent; and of one that missed: Text, drawn thin and pale. */
+    readonly hit: string;
+    readonly miss: string;
   };
 }
 
@@ -64,5 +70,9 @@ export const MAP_PALETTE: MapPalette = {
     sight: '#e3c14b',
     cone: '#e8e4d8',
     cover: '#5fe08a',
+    fallen: { agents: '#525a37', enemies: '#733a37' },
+    fallenHead: '#6b6960',
+    hit: '#ff7a1a',
+    miss: '#e8e4d8',
   },
 };

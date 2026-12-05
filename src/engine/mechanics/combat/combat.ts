@@ -395,7 +395,10 @@ export function combatRating(
 }
 
 /** COMBAT, Damage outcome: the inclusive bounds of the damage of a hit by a Combatant with weapon damage w. */
-export function damageBounds(weaponDamage: number, combat: CombatParametersGdr): { lo: number; hi: number } {
+export function damageBounds(
+  weaponDamage: number,
+  combat: Pick<CombatParametersGdr, 'weaponDamageRange'>,
+): { lo: number; hi: number } {
   return {
     lo: roundUp(q(weaponDamage).mul(q(1).sub(combat.weaponDamageRange))),
     hi: roundDown(q(weaponDamage).mul(q(1).add(combat.weaponDamageRange))),
@@ -411,6 +414,58 @@ export function hitChance(a: number, d: number): number {
   const aSquared = BigInt(a) * BigInt(a);
   const thousandths = roundDown(ratio(1000n * aSquared, aSquared + BigInt(d) * BigInt(d)));
   return Math.min(999, Math.max(1, thousandths));
+}
+
+/** COMBAT, Hit outcome, Damage outcome, and Effects of an attack, steps 3 and 4: what one attack came to. */
+export interface AttackResolution {
+  readonly hit: boolean;
+  /** The Hit roll in thousandths, 0 when the attack is resolved without recording it. */
+  readonly hitRoll: number;
+  /** The damage outcome, null for a miss. */
+  readonly damage: number | null;
+  readonly armorRemoved: number;
+  readonly healthRemovedHundredths: number;
+}
+
+/**
+ * The one resolution of an attack, which an attack of a Combat and a shot of a Tactical combat (TCOMBAT, Effects of a
+ * shot) both call. It draws the hit outcome with the Probability `hitChance` / 1000, reads the Hit roll when
+ * `recordRoll` is set, and on a hit draws the damage outcome from the bounds `damageBounds` gives, of which the
+ * defender's current armor absorbs what it can and the rest removes current health. It changes nothing: the caller
+ * applies the Armor removed and the Health removed.
+ */
+export function resolveAttack(
+  attack: {
+    /** Names the random outcomes, `combat.hit.<attacker>` and `combat.damage.<attacker>`. */
+    readonly attacker: string;
+    /** In thousandths. */
+    readonly hitChance: number;
+    /** Asked only on a hit. */
+    readonly damageBounds: () => { lo: number; hi: number };
+    /** Of the defender. */
+    readonly currentArmor: number;
+    readonly currentHealthHundredths: number;
+    readonly recordRoll: boolean;
+  },
+  random: Random,
+): AttackResolution {
+  const hit = random.chance(`combat.hit.${attack.attacker}`, ratio(attack.hitChance, 1000));
+  // COMBAT, Hit outcome: the hit roll is decided with the hit outcome and is no random outcome of its own. A source
+  // that gives none, e.g. a test's, leaves it at the bound its hit outcome allows.
+  const hitRoll = attack.recordRoll
+    ? (random.roll?.(`combat.hit.${attack.attacker}`, attack.hitChance, 1000, hit) ?? (hit ? 0 : 999))
+    : 0;
+  if (!hit) {
+    return { hit, hitRoll, damage: null, armorRemoved: 0, healthRemovedHundredths: 0 };
+  }
+  const bounds = attack.damageBounds();
+  const damage = random.uniform(`combat.damage.${attack.attacker}`, bounds.lo, bounds.hi);
+  // COMBAT, Effects of an attack, step 3: the defender's current armor absorbs what it can.
+  const armorRemoved = Math.min(damage, attack.currentArmor);
+  // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
+  // 5.60 and no current armor removes 5.60.
+  const healthRemovedHundredths = Math.min((damage - armorRemoved) * 100, attack.currentHealthHundredths);
+  return { hit, hitRoll, damage, armorRemoved, healthRemovedHundredths };
 }
 
 interface Fighter {
@@ -634,34 +689,24 @@ function fight(
     const a = eff(attacker);
     const d = eff(defender);
     const chance = hitChance(a, d);
-    const hit = random.chance(`combat.hit.${attacker.id}`, ratio(chance, 1000));
-    // COMBAT, Hit outcome: the hit roll is decided with the hit outcome and is no random outcome of its own. A source
-    // that gives none, e.g. a test's, leaves it at the bound its hit outcome allows.
-    const hitRoll = recordReport
-      ? (random.roll?.(`combat.hit.${attacker.id}`, chance, 1000, hit) ?? (hit ? 0 : 999))
-      : 0;
-    let damage: number | null = null;
-    let armorRemoved = 0;
-    let healthRemovedHundredths = 0;
+    const { hit, hitRoll, damage, armorRemoved, healthRemovedHundredths } = resolveAttack(
+      {
+        attacker: attacker.id,
+        hitChance: chance,
+        damageBounds: () => damageBounds(attacker.state.weaponDamage, combat),
+        currentArmor: defender.currentArmor,
+        currentHealthHundredths: defender.state.currentHealthHundredths,
+        recordRoll: recordReport,
+      },
+      random,
+    );
     // COMBAT, Ammo in a Combat: an Agent's attack with rounds left spends one once its outcomes are formed; one with
     // none left is made with the Fallback Weapon and spends nothing.
     const limited = attacker.ammoType !== null && roundsLeft.has(attacker.ammoType);
     const fallbackAttack = limited && (roundsLeft.get(attacker.ammoType ?? '') ?? 0) <= 0;
     const spentAmmo = limited && !fallbackAttack ? attacker.ammoType : null;
-    if (hit) {
-      const bounds = damageBounds(attacker.state.weaponDamage, combat);
-      damage = random.uniform(`combat.damage.${attacker.id}`, bounds.lo, bounds.hi);
-      // COMBAT, Effects of an attack, step 3: the defender's current armor absorbs what it can.
-      armorRemoved = Math.min(damage, defender.currentArmor);
-      defender.currentArmor -= armorRemoved;
-      // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
-      // 5.60 and no current armor removes 5.60.
-      healthRemovedHundredths = Math.min(
-        (damage - armorRemoved) * 100,
-        defender.state.currentHealthHundredths,
-      );
-      defender.state.currentHealthHundredths -= healthRemovedHundredths;
-    }
+    defender.currentArmor -= armorRemoved;
+    defender.state.currentHealthHundredths -= healthRemovedHundredths;
     // COMBAT, Effects of an attack, step 5: no upper clamp applies; AGENT, Exhaustion and Exact exhaustion,
     // statement 2: a whole gain of exhaustion raises Exact exhaustion by the same amount.
     attacker.state.exactExhaustionHundredths = clampExhaustion(

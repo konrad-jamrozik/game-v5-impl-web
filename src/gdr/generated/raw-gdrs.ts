@@ -31841,7 +31841,275 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "5.7"
         },
         "door_opening_cost": 4,
-        "rotation_cost": 1
+        "rotation_cost": 1,
+        "distance_penalty": 2,
+        "half_cover_factor": {
+          "$decimal": "0.6"
+        },
+        "full_cover_factor": {
+          "$decimal": "0.3"
+        },
+        "unseen_attacker_factor": {
+          "$decimal": "1.2"
+        },
+        "incapacitation_health_fraction": {
+          "$decimal": "0.1"
+        }
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/tactical_weapons.yaml",
+    "gdrs": [
+      {
+        "id": "tactical_pistol",
+        "type": "TacticalWeapon",
+        "name": "Pistol",
+        "damage": 10,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              18
+            ],
+            [
+              "accuracy",
+              80
+            ],
+            [
+              "range",
+              15
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              30
+            ],
+            [
+              "accuracy",
+              88
+            ],
+            [
+              "range",
+              15
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_rifle",
+        "type": "TacticalWeapon",
+        "name": "Rifle",
+        "damage": 14,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              25
+            ],
+            [
+              "accuracy",
+              75
+            ],
+            [
+              "range",
+              20
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              60
+            ],
+            [
+              "accuracy",
+              125
+            ],
+            [
+              "range",
+              20
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_assault_rifle",
+        "type": "TacticalWeapon",
+        "name": "Assault rifle",
+        "damage": 14,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              25
+            ],
+            [
+              "accuracy",
+              60
+            ],
+            [
+              "range",
+              16
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              70
+            ],
+            [
+              "accuracy",
+              100
+            ],
+            [
+              "range",
+              16
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_hunting_rifle",
+        "type": "TacticalWeapon",
+        "name": "Hunting rifle",
+        "damage": 18,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              33
+            ],
+            [
+              "accuracy",
+              72
+            ],
+            [
+              "range",
+              25
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              70
+            ],
+            [
+              "accuracy",
+              125
+            ],
+            [
+              "range",
+              25
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_sniper_rifle",
+        "type": "TacticalWeapon",
+        "name": "Sniper rifle",
+        "damage": 24,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              55
+            ],
+            [
+              "accuracy",
+              90
+            ],
+            [
+              "range",
+              30
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              80
+            ],
+            [
+              "accuracy",
+              120
+            ],
+            [
+              "range",
+              30
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_shotgun",
+        "type": "TacticalWeapon",
+        "name": "Shotgun",
+        "damage": 20,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              36
+            ],
+            [
+              "accuracy",
+              135
+            ],
+            [
+              "range",
+              8
+            ]
+          ]
+        },
+        "aimed_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              68
+            ],
+            [
+              "accuracy",
+              155
+            ],
+            [
+              "range",
+              8
+            ]
+          ]
+        }
+      },
+      {
+        "id": "tactical_submachine_gun",
+        "type": "TacticalWeapon",
+        "name": "Submachine gun",
+        "damage": 9,
+        "standard_shot": {
+          "$entries": [
+            [
+              "cost_share",
+              30
+            ],
+            [
+              "accuracy",
+              65
+            ],
+            [
+              "range",
+              14
+            ]
+          ]
+        }
       }
     ]
   },

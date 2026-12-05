@@ -93,6 +93,9 @@ const PATH_HEIGHT = 0.03;
 const SIGHT_WIDTH = 0.04;
 /** A line of sight runs at the height of the eyes of a figure. */
 const SIGHT_HEIGHT = 1.55;
+/** Aiming: the line of a shot that hit is this wide and high, and that of one that missed thinner. */
+const HIT_WIDTH = 0.08;
+const MISS_WIDTH = 0.03;
 /** The faintest tint of Reach, and how much stronger each next strength is. */
 const REACH_OPACITY = 0.14;
 const REACH_OPACITY_STEP = 0.12;
@@ -235,7 +238,20 @@ export async function mountMapScene(
       enemies: new THREE.MeshLambertMaterial({ color: palette.combat.bar }),
     },
   };
+  // Fallen: the figure of a Combatant that is not Able to fight is darkened.
+  const fallenMaterials: Record<'body' | 'head', Record<Side, Three.MeshLambertMaterial>> = {
+    body: {
+      agents: new THREE.MeshLambertMaterial({ color: palette.combat.fallen.agents }),
+      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.fallen.enemies }),
+    },
+    head: {
+      agents: new THREE.MeshLambertMaterial({ color: palette.combat.fallenHead }),
+      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.fallenHead }),
+    },
+  };
   const combatMaterials = {
+    hit: overAll(palette.combat.hit, 1),
+    miss: overAll(palette.combat.miss, 0.45),
     ring: overAll(palette.combat.ring, 1),
     path: overAll(palette.combat.path, 0.95),
     sight: overAll(palette.combat.sight, 0.85),
@@ -476,16 +492,28 @@ export async function mountMapScene(
       wedge.add(new THREE.Mesh(geometry, combatMaterials.cone));
     }
 
-    // Combatants: each part of the figures of one side is one instanced mesh.
+    // Combatants: each part of the figures of one side is one instanced mesh, and so are those of its fallen.
     for (const part of ['body', 'head', 'bar'] as const) {
       for (const side of ['agents', 'enemies'] as const) {
-        const mesh = boxes(
-          figureMaterials[part][side],
-          overlay.figures.filter((figure) => figure.part === part && figure.side === side),
-        );
-        if (mesh !== null) {
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
+        for (const fallen of [false, true]) {
+          const material = !fallen
+            ? figureMaterials[part][side]
+            : part === 'bar'
+              ? null
+              : fallenMaterials[part][side];
+          const mesh =
+            material === null
+              ? null
+              : boxes(
+                  material,
+                  overlay.figures.filter(
+                    (figure) => figure.part === part && figure.side === side && figure.fallen === fallen,
+                  ),
+                );
+          if (mesh !== null) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
         }
       }
     }
@@ -521,6 +549,24 @@ export async function mountMapScene(
         })),
       ),
     ];
+    // Aiming: the line of the last shot, at the height of the shoulders.
+    if (overlay.shot !== null) {
+      const { shot } = overlay;
+      const width = shot.hit ? HIT_WIDTH : MISS_WIDTH;
+      over.push(
+        boxes(shot.hit ? combatMaterials.hit : combatMaterials.miss, [
+          {
+            x: shot.x,
+            y: shot.height,
+            z: shot.z,
+            sizeX: width,
+            sizeY: width,
+            sizeZ: shot.length,
+            turn: shot.turn,
+          },
+        ]),
+      );
+    }
     if (overlay.ring !== null) {
       const ring = new THREE.Mesh(ringGeometry, combatMaterials.ring);
       ring.position.set(overlay.ring.x, RING_LIFT, overlay.ring.z);
@@ -761,6 +807,9 @@ export async function mountMapScene(
         ...Object.values(highlightMaterials),
         markMaterial,
         ...Object.values(figureMaterials).flatMap((sides) => Object.values(sides)),
+        ...Object.values(fallenMaterials).flatMap((sides) => Object.values(sides)),
+        combatMaterials.hit,
+        combatMaterials.miss,
         combatMaterials.ring,
         combatMaterials.path,
         combatMaterials.sight,

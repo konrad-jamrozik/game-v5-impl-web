@@ -10,11 +10,14 @@ import {
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
 import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
+import { tacticalWeaponOf } from './mechanics/combat-v2/shots.ts';
 import {
   applyTacticalAction,
   startTacticalCombat,
   tacticalOptions,
   tacticalOutlook,
+  tacticalReplay,
+  tacticalShots,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
@@ -85,6 +88,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
   // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
   const combatMaps = builtInCombatMaps(gdrs);
+  // TCOMBAT, TacticalWeapon: each with the least and the greatest damage outcome of a hit, in their authored order.
+  const tacticalWeapons = gdrs.tacticalWeapons.map((weapon) =>
+    tacticalWeaponOf(weapon, gdrs.combatParameters),
+  );
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -224,10 +231,13 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getCombatMaps') {
         return combatMaps;
       }
-      // TCOMBAT, Tactical combat in the Session API: none of the four keeps anything.
+      // TCOMBAT, Tactical combat in the Session API: none of them keeps anything.
       const given = (args ?? {}) as Record<string, unknown>;
+      if (tool === 'getTacticalWeapons') {
+        return tacticalWeapons;
+      }
       if (tool === 'startTacticalCombat') {
-        return startTacticalCombat(gdrs.tacticalCombatParameters, args);
+        return startTacticalCombat(gdrs.tacticalCombatParameters, tacticalWeapons, args);
       }
       if (tool === 'applyTacticalAction') {
         return applyTacticalAction(given['state'], given['action']);
@@ -235,8 +245,14 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getTacticalOptions') {
         return tacticalOptions(given['state'], given['combatant']);
       }
+      if (tool === 'getTacticalShots') {
+        return tacticalShots(given['state'], given['combatant'], given['tile']);
+      }
       if (tool === 'getTacticalOutlook') {
         return tacticalOutlook(given['state'], given['side'], given['tile']);
+      }
+      if (tool === 'getTacticalReplay') {
+        return tacticalReplay(given['state']);
       }
       throw new Error(`There is no Combat simulator operation ${tool}`);
     },

@@ -14,6 +14,7 @@ import type {
   BackgroundArtworkGdr,
   CombatMapGdr,
   TacticalCombatParametersGdr,
+  TacticalWeaponGdr,
   DetachedCombatTeamGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
@@ -231,6 +232,18 @@ const combatAgentParameterFields = {
   experience_per_defense_hit: whole(0),
   experience_per_defense_miss: whole(0),
 };
+
+/** TCOMBAT, TacticalWeapon: the properties of `standard_shot` and of `aimed_shot`. */
+const tacticalShot = entries(z.unknown())
+  .transform((shot) => Object.fromEntries(shot))
+  .pipe(
+    z.strictObject({
+      cost_share: z.int().min(1).max(100),
+      accuracy: z.int().min(1).max(500),
+      range: whole(1),
+    }),
+  )
+  .transform((g) => ({ costShare: g.cost_share, accuracy: g.accuracy, range: g.range }));
 
 const schemas = {
   AgentArchetype: z
@@ -815,6 +828,24 @@ const schemas = {
       westEdges: g.west_edges,
       tiles: g.tiles,
     })),
+  // TCOMBAT, TacticalWeapon: a Tactical weapon without `aimed_shot` makes no Aimed shot.
+  TacticalWeapon: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalWeapon'),
+      name,
+      damage: whole(1),
+      standard_shot: tacticalShot,
+      aimed_shot: tacticalShot.optional(),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      damage: g.damage,
+      standardShot: g.standard_shot,
+      aimedShot: g.aimed_shot ?? null,
+    })),
   // TCOMBAT, TacticalCombatParameters: each value is read into its whole number of hundredths.
   TacticalCombatParameters: z
     .strictObject({
@@ -826,6 +857,11 @@ const schemas = {
       diagonal_step_cost: hundredths(10),
       door_opening_cost: hundredths(0),
       rotation_cost: hundredths(0),
+      distance_penalty: hundredths(0),
+      half_cover_factor: hundredths(0),
+      full_cover_factor: hundredths(0),
+      unseen_attacker_factor: hundredths(100),
+      incapacitation_health_fraction: hundredths(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -836,6 +872,11 @@ const schemas = {
       diagonalStepCost: g.diagonal_step_cost,
       doorOpeningCost: g.door_opening_cost,
       rotationCost: g.rotation_cost,
+      distancePenalty: g.distance_penalty,
+      halfCoverFactor: g.half_cover_factor,
+      fullCoverFactor: g.full_cover_factor,
+      unseenAttackerFactor: g.unseen_attacker_factor,
+      incapacitationHealthFraction: g.incapacitation_health_fraction,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -994,6 +1035,15 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   }
   if (parameters.diagonalStepCost < parameters.stepCost) {
     problems.push('TacticalCombatParameters: diagonal_step_cost must be at least step_cost');
+  }
+  if (parameters.halfCoverFactor > 100) {
+    problems.push('TacticalCombatParameters: half_cover_factor must be from 0 to 1');
+  }
+  if (parameters.fullCoverFactor > parameters.halfCoverFactor) {
+    problems.push('TacticalCombatParameters: full_cover_factor must be at most half_cover_factor');
+  }
+  if (parameters.incapacitationHealthFraction >= 100) {
+    problems.push('TacticalCombatParameters: incapacitation_health_fraction must be less than 1');
   }
   return problems;
 }
@@ -1264,6 +1314,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const combatMaps = [...all<CombatMapGdr>('CombatMap')].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
+  const tacticalWeapons = all<TacticalWeaponGdr>('TacticalWeapon');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -1622,6 +1673,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     nameLists,
     detachedCombatTeams,
     combatMaps,
+    tacticalWeapons,
     tacticalCombatParameters,
   };
 }

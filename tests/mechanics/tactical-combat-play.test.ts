@@ -24,9 +24,7 @@ import {
   allTiles,
   builtInCombatMaps,
   edgeOf,
-  emptyCombatMap,
   startingAreaTiles,
-  withEdgePiece,
   withStartingArea,
   withTileObject,
   type CombatMap,
@@ -42,100 +40,43 @@ import {
   maxTimeUnits,
   startTacticalCombat,
   tacticalCombatStateOf,
+  tacticalCondition,
   tacticalOptions,
   tacticalOutlook,
+  tacticalReplay,
   tacticalRulesOf,
   timeUnitsText,
   type TacticalAction,
   type TacticalCombatState,
-  type TacticalCombatant,
   type TacticalOptions,
   type TacticalOutlook,
+  type TacticalReplay,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { isRejection, type Rejection } from '../../src/engine/result.ts';
+import { isRejection } from '../../src/engine/result.ts';
 import { EngineDefect } from '../../src/kernel/index.ts';
-import { RAW_GDR_FILES, buildGdrCatalog, type TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
+import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
-
-/** The values of the worked examples of TCOMBAT, in hundredths. */
-const PARAMETERS: TacticalCombatParametersGdr = {
-  type: 'TacticalCombatParameters',
-  id: 'tactical_combat_parameters',
-  timeUnitsBase: 4000,
-  timeUnitsPerSpeed: 25,
-  stepCost: 400,
-  diagonalStepCost: 570,
-  doorOpeningCost: 400,
-  rotationCost: 100,
-};
-const RULES = tacticalRulesOf(PARAMETERS);
-
-const at = (x: number, y: number): TilePosition => ({ x, y });
-
-/** A Combat map that holds nothing. */
-const open = (width: number, height: number): CombatMap =>
-  emptyCombatMap('test_map', 'Test map', width, height);
-
-const withPiece = (map: CombatMap, tile: TilePosition, side: Direction, piece: PieceKindId): CombatMap =>
-  withEdgePiece(map, edgeOf(tile, side), piece);
-
-/**
- * A Combat map 12 Tiles wide and 8 high that holds nothing but its two Starting areas: the first two columns of its
- * first four rows for the Agents' side, and the last two columns of those rows for the Enemies' side.
- */
-function field(): CombatMap {
-  let map = open(12, 8);
-  for (let y = 0; y < 4; y += 1) {
-    for (const x of [0, 1]) {
-      map = withStartingArea(map, at(x, y), 'agents');
-      map = withStartingArea(map, at(10 + x, y), 'enemies');
-    }
-  }
-  return map;
-}
-
-const combatants = (count: number, speed = 60) =>
-  Array.from({ length: count }, (_, index) => ({ name: `Combatant ${index + 1}`, speed }));
-
-function started(map: CombatMap = field(), agents = 2, enemies = 2, speed = 60): TacticalCombatState {
-  const state = startTacticalCombat(PARAMETERS, {
-    map,
-    agents: combatants(agents, speed),
-    enemies: combatants(enemies, speed),
-  });
-  if (isRejection(state)) {
-    throw new Error(state.message);
-  }
-  return state;
-}
-
-function applied(state: TacticalCombatState, action: TacticalAction): TacticalCombatState {
-  const next = applyTacticalAction(state, action);
-  if (isRejection(next)) {
-    throw new Error(`${action.kind}: ${next.message}`);
-  }
-  return next;
-}
-
-/** The reason a Tactical action is rejected for. */
-function rejected(state: TacticalCombatState, action: unknown): string {
-  const next = applyTacticalAction(state, action);
-  if (!isRejection(next)) {
-    throw new Error('The Tactical action was not rejected.');
-  }
-  return next.reason;
-}
-
-const begun = (state: TacticalCombatState): TacticalCombatState => applied(state, { kind: 'begin' });
-
-const combatant = (state: TacticalCombatState, id: string): TacticalCombatant =>
-  state.combatants.find((item) => item.id === id)!;
+import {
+  PARAMETERS,
+  RULES,
+  SEED,
+  WEAPONS,
+  applied,
+  at,
+  begun,
+  combatant,
+  combatants,
+  field,
+  open,
+  reasonOf,
+  rejected,
+  started,
+  withPiece,
+} from '../helpers/tactical-combat.ts';
 
 const optionsOf = (state: TacticalCombatState, id: string): TacticalOptions =>
   tacticalOptions(state, id) as TacticalOptions;
-
-const reasonOf = (value: unknown): string => (value as Rejection).reason;
 
 describe('TCOMBAT: Glossary, Facing', () => {
   it('has eight Facings, each 45° from the next', () => {
@@ -191,24 +132,24 @@ describe('TCOMBAT: Course of a Tactical combat', () => {
     const map = field();
     const room = startingAreaTiles(map, 'agents').length;
     const start = (agents: unknown, enemies: unknown) =>
-      startTacticalCombat(PARAMETERS, { map, agents, enemies });
+      startTacticalCombat(PARAMETERS, WEAPONS, { map, agents, enemies, seed: SEED });
+    const one = (values: Record<string, unknown>) => [{ ...combatants(1)[0], ...values }];
     expect(isRejection(start(combatants(room), combatants(1)))).toBe(false);
     expect(reasonOf(start(combatants(room + 1), combatants(1)))).toBe('no_room_to_stand');
     expect(reasonOf(start(combatants(1), []))).toBe('empty_side');
-    expect(reasonOf(start([{ name: 'A', speed: TACTICAL_SPEED_MAX + 1 }], combatants(1)))).toBe(
-      'value_out_of_range',
-    );
-    expect(reasonOf(start([{ name: 'A', speed: 1.5 }], combatants(1)))).toBe('value_out_of_range');
-    expect(reasonOf(start([{ name: ' ', speed: 60 }], combatants(1)))).toBe('value_out_of_range');
-    expect(isRejection(start([{ name: 'A', speed: TACTICAL_SPEED_MAX }], combatants(1)))).toBe(false);
+    expect(reasonOf(start(one({ speed: TACTICAL_SPEED_MAX + 1 }), combatants(1)))).toBe('value_out_of_range');
+    expect(reasonOf(start(one({ speed: 1.5 }), combatants(1)))).toBe('value_out_of_range');
+    expect(reasonOf(start(one({ name: ' ' }), combatants(1)))).toBe('value_out_of_range');
+    expect(isRejection(start(one({ speed: TACTICAL_SPEED_MAX }), combatants(1)))).toBe(false);
   });
 
   it('is fought only on a valid Combat map', () => {
     // No Starting area: neither side has room to stand.
-    const state = startTacticalCombat(PARAMETERS, {
+    const state = startTacticalCombat(PARAMETERS, WEAPONS, {
       map: open(6, 6),
       agents: combatants(1),
       enemies: combatants(1),
+      seed: SEED,
     });
     expect(reasonOf(state)).toBe('invalid_combat_map');
   });
@@ -824,8 +765,13 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
 
   it('getTacticalOptions: outside the Tactical phase of its side a Combatant can do nothing', () => {
     const placing = started();
-    expect(optionsOf(placing, 'agents-1')).toEqual({ moves: [], rotations: [] });
-    expect(optionsOf(begun(placing), 'enemies-1')).toEqual({ moves: [], rotations: [] });
+    expect(optionsOf(placing, 'agents-1')).toEqual({ moves: [], rotations: [], shots: [], retreat: false });
+    expect(optionsOf(begun(placing), 'enemies-1')).toEqual({
+      moves: [],
+      rotations: [],
+      shots: [],
+      retreat: false,
+    });
     expect(reasonOf(tacticalOptions(placing, 'nobody'))).toBe('unknown_combatant');
   });
 
@@ -869,7 +815,13 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const tools = engine.session.combatSimulator;
     const map = ok(tools.getCombatMaps())[0]!;
     const parameters = gdrs.tacticalCombatParameters;
-    const setup = { map, agents: combatants(2, 61), enemies: combatants(3, 0) };
+    const weapon = ok(tools.getTacticalWeapons())[0]!.id;
+    const setup = {
+      map,
+      agents: combatants(2, 61, { weapon }),
+      enemies: combatants(3, 0, { weapon }),
+      seed: '1',
+    };
     const state = ok(tools.startTacticalCombat(setup));
     // It needs no Current campaign.
     expect(ok(engine.session.getStatus()).hasCurrentCampaign).toBe(false);
@@ -927,6 +879,10 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
       } else if (choice <= 7) {
         // A Rotation it may not have the Time Units for.
         action = { kind: 'rotate', combatant: actor.id, facing: FACINGS[next(8)]! };
+      } else if (choice === 8 && options.shots.length > 0) {
+        // A shot it may not have the Time Units for.
+        const { target, shotType } = options.shots[next(options.shots.length)]!;
+        action = { kind: 'shoot', combatant: actor.id, target, shotType };
       } else {
         // A Path of Steps taken blindly, which the rules may not allow.
         const path = Array.from({ length: 1 + next(12) }, (_, index) =>
@@ -945,14 +901,26 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
         // Time Units are always a whole multiple of 0.1.
         expect(item.timeUnits % 10).toBe(0);
       }
-      // No two Combatants on one Tile.
-      expect(new Set(result.combatants.map((item) => `${item.tile.x},${item.tile.y}`)).size).toBe(
-        result.combatants.length,
-      );
+      // A Tile holds at most one Combatant Able to fight.
+      const standing = result.combatants.filter((item) => tacticalCondition(item) === 'ableToFight');
+      expect(new Set(standing.map((item) => `${item.tile.x},${item.tile.y}`)).size).toBe(standing.length);
+      for (const item of result.combatants) {
+        expect(item.health).toBeGreaterThanOrEqual(0);
+        expect(item.health).toBeLessThanOrEqual(item.maxHealth);
+        expect(item.currentArmor).toBeGreaterThanOrEqual(0);
+      }
       expect(tacticalCombatStateOf(result)).toEqual(result);
       state = result;
+      if (state.stage === 'ended') {
+        break;
+      }
     }
     expect(accepted).toBeGreaterThan(100);
+    // Tactical log: one entry for each Tactical action made, and its replay ends with the state itself.
+    expect(state.log).toHaveLength(accepted + 1);
+    const replay = tacticalReplay(state) as TacticalReplay;
+    expect(replay.states).toHaveLength(state.log.length + 1);
+    expect(replay.states.at(-1)).toEqual(state);
   });
 });
 
