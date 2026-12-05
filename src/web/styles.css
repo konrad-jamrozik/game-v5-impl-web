@@ -813,16 +813,34 @@ input::placeholder {
 }
 
 /* MVIEW, Deploy table: the Hide checkboxes one above the other, and the Transport places above the Combat rating. */
-.stacked-checks,
-.deploy-team-figures {
+.stacked-checks {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
 }
 
+/* MVIEW, Deploy table: the Transport places above the Combat rating, each sharing its cell with an unseen copy of its
+   widest value, "Transport 99 / 99" and a Combat rating of 999,999 with a share of 9,999%, so that the box keeps its
+   width and the controls after it stay still (VIS, Alignment, Controls stay still). */
 .deploy-team-figures {
+  display: grid;
+  grid-template-columns: max-content;
+  align-items: center;
+  row-gap: 4px;
   font-size: 13px;
+}
+
+.deploy-team-figures > :nth-child(odd) {
+  grid-area: 1 / 1;
+}
+
+.deploy-team-figures > :nth-child(even) {
+  grid-area: 2 / 1;
+}
+
+.deploy-team-figures > .reserve {
+  visibility: hidden;
 }
 
 /* MVIEW, Deployment: the three best teams, each a label with its count over its Combat rating. */

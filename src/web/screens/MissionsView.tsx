@@ -367,7 +367,16 @@ function DeployTable(props: {
               {hideCheck('hideExhausted', 'Hide exhausted')}
               {hideCheck('hideRecovering', 'Hide recovering')}
             </div>
-            <div className="control-backdrop deploy-team-figures">
+            {/* MVIEW, Deploy table: the figures take a box as wide as their widest values, which an unseen copy of
+                them holds in the same cells, so that the controls after it stay still however the team grows. */}
+            <div className="control-backdrop deploy-team-figures" data-testid="deploy-team-figures">
+              <span className="figure secondary reserve" aria-hidden="true">
+                Transport {groupDigits(99)} / {groupDigits(99)}
+              </span>
+              <span className="deploy-combat-rating reserve" aria-hidden="true">
+                <CombatRating value={999_999} testId="team-combat-rating-reserve" />
+                <span className="figure combat-share">· {groupDigits(9_999)}%</span>
+              </span>
               <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
                 Transport {groupDigits(taken)} / {groupDigits(state.agency.transportCap)}
               </span>

@@ -762,6 +762,13 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn ou
   const team = id(page, 'team-equip');
   await expect(team.locator('[data-testid^="weapon-agent-"]').nth(1)).toBeVisible();
   await expect(id(page, 'team-deploy')).toBeDisabled();
+  // VIS, Alignment, Controls stay still: Buy missing Ammo keeps its place however large the team's figures grow.
+  const buyLeft = async () => Math.round((await id(page, 'buy-missing-ammo').boundingBox())?.x ?? -1);
+  const emptyTeamLeft = await buyLeft();
+  await id(page, 'equip-select-all').check();
+  await expect(id(page, 'team-combat-share')).toBeVisible();
+  expect(await buyLeft(), 'Buy missing Ammo with every Agent checked').toBe(emptyTeamLeft);
+  await id(page, 'equip-select-all').uncheck();
   await id(page, `deploy-pick-${agent}`).check();
   await expect(id(page, 'team-combat-rating')).toBeVisible();
   await expect(id(page, 'transport')).toHaveText(/^Transport \d+ \/ \d+$/);
