@@ -13,6 +13,7 @@ import type {
   AnyGdr,
   BackgroundArtworkGdr,
   CombatMapGdr,
+  TacticalCombatParametersGdr,
   DetachedCombatTeamGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
@@ -814,6 +815,28 @@ const schemas = {
       westEdges: g.west_edges,
       tiles: g.tiles,
     })),
+  // TCOMBAT, TacticalCombatParameters: each value is read into its whole number of hundredths.
+  TacticalCombatParameters: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalCombatParameters'),
+      time_units_base: hundredths(0),
+      time_units_per_speed: hundredths(0),
+      step_cost: hundredths(10),
+      diagonal_step_cost: hundredths(10),
+      door_opening_cost: hundredths(0),
+      rotation_cost: hundredths(0),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      timeUnitsBase: g.time_units_base,
+      timeUnitsPerSpeed: g.time_units_per_speed,
+      stepCost: g.step_cost,
+      diagonalStepCost: g.diagonal_step_cost,
+      doorOpeningCost: g.door_opening_cost,
+      rotationCost: g.rotation_cost,
+    })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
     .strictObject({
@@ -951,6 +974,29 @@ const DETAIL_VIEW_NAMES = [
 ];
 
 type TypeName = keyof typeof schemas;
+
+/**
+ * TCOMBAT, TacticalCombatParameters: each property but `time_units_per_speed` is a number of Time Units, so a whole
+ * multiple of 0.1, and a diagonal Step costs at least a straight one.
+ */
+function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
+  const problems: string[] = [];
+  for (const [property, value] of [
+    ['time_units_base', parameters.timeUnitsBase],
+    ['step_cost', parameters.stepCost],
+    ['diagonal_step_cost', parameters.diagonalStepCost],
+    ['door_opening_cost', parameters.doorOpeningCost],
+    ['rotation_cost', parameters.rotationCost],
+  ] as const) {
+    if (value % 10 !== 0) {
+      problems.push(`TacticalCombatParameters: ${property} must be a whole multiple of 0.1`);
+    }
+  }
+  if (parameters.diagonalStepCost < parameters.stepCost) {
+    problems.push('TacticalCombatParameters: diagonal_step_cost must be at least step_cost');
+  }
+  return problems;
+}
 
 /** COMBAT, CombatParameters: the rules that relate the values of CombatParameters. */
 function combatParametersProblems(combatParameters: CombatParametersGdr): string[] {
@@ -1186,6 +1232,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const agentArchetype = single<GdrCatalog['agentArchetype']>('AgentArchetype');
   const agentParameters = single<GdrCatalog['agentParameters']>('AgentParameters');
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
+  const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
   const recoveryParameters = single<GdrCatalog['recoveryParameters']>('RecoveryParameters');
   const economy = single<GdrCatalog['economy']>('EconomyParameters');
   const agencyArchetype = single<GdrCatalog['agencyArchetype']>('AgencyArchetype');
@@ -1288,6 +1335,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   }
   if (combatParameters) {
     problems.push(...combatParametersProblems(combatParameters));
+  }
+  if (tacticalCombatParameters) {
+    problems.push(...tacticalCombatParametersProblems(tacticalCombatParameters));
   }
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
@@ -1525,6 +1575,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !agentArchetype ||
     !agentParameters ||
     !combatParameters ||
+    !tacticalCombatParameters ||
     !recoveryParameters ||
     !economy ||
     !agencyArchetype ||
@@ -1571,6 +1622,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     nameLists,
     detachedCombatTeams,
     combatMaps,
+    tacticalCombatParameters,
   };
 }
 

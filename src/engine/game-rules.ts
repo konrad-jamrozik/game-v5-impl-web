@@ -10,6 +10,12 @@ import {
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
 import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
+import {
+  applyTacticalAction,
+  startTacticalCombat,
+  tacticalOptions,
+  tacticalOutlook,
+} from './mechanics/combat-v2/tactical-combat.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
@@ -217,6 +223,20 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getCombatMaps') {
         return combatMaps;
+      }
+      // TCOMBAT, Tactical combat in the Session API: none of the four keeps anything.
+      const given = (args ?? {}) as Record<string, unknown>;
+      if (tool === 'startTacticalCombat') {
+        return startTacticalCombat(gdrs.tacticalCombatParameters, args);
+      }
+      if (tool === 'applyTacticalAction') {
+        return applyTacticalAction(given['state'], given['action']);
+      }
+      if (tool === 'getTacticalOptions') {
+        return tacticalOptions(given['state'], given['combatant']);
+      }
+      if (tool === 'getTacticalOutlook') {
+        return tacticalOutlook(given['state'], given['side'], given['tile']);
       }
       throw new Error(`There is no Combat simulator operation ${tool}`);
     },

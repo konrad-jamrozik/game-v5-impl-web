@@ -17,12 +17,14 @@ import {
   zoomed,
   type CameraState,
 } from './camera.ts';
+import { REACH_LEVELS, type CombatOverlay, type FigurePart } from './combat-model.ts';
 import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import type { MapPalette } from './palette.ts';
 
 /**
- * MAPED, Strokes: what the pointer does on the Map view while the Map editor is open, with the point of the floor
+ * MAPED, Strokes, and CSIM2, Combatants on the Map view: what the pointer does on the Map view while the Map editor is
+ * open or a Tactical combat is acted on, with the point of the floor
  * under it, in metres east and south of the north-west corner of the Combat map. `press` and `release` are those of
  * the primary mouse button; `cancel` ends a press that the browser took away; `leave` has no point.
  */
@@ -41,6 +43,13 @@ export interface MapSceneHandle {
    * pointer events report, and the middle one alone turns the camera.
    */
   setEditing(on: boolean): void;
+  /**
+   * CSIM2, Combatants on the Map view: while on, the primary mouse button on the Map view selects and acts, which the
+   * pointer events report, and the middle one alone turns the camera.
+   */
+  setActing(on: boolean): void;
+  /** CSIM2, Combatants on the Map view and Tactical rounds: draws a Tactical combat over the Combat map, or none. */
+  setOverlay(overlay: CombatOverlay | null): void;
   /** MAPED, Strokes: highlights the Edges and Tiles a Stroke covers, or nothing for null. */
   setHighlight(cover: Cover | null): void;
   /** MAPED, Checks: marks Tiles with a cross. */
@@ -73,6 +82,21 @@ const GRID_LIFT = 0.008;
 const HIGHLIGHT_WIDTH = 0.26;
 const HIGHLIGHT_HEIGHT = 0.08;
 
+/** CSIM2, Tactical rounds: how high above the floor the tints, the wedge, the ring, and the lines lie, in metres. */
+const REACH_LIFT = 0.012;
+const CONE_LIFT = 0.02;
+const RING_LIFT = 0.03;
+const PATH_LIFT = 0.05;
+/** The line of a Path is a strip this wide and this high; the line to a Combatant in Line of sight is thinner. */
+const PATH_WIDTH = 0.12;
+const PATH_HEIGHT = 0.03;
+const SIGHT_WIDTH = 0.04;
+/** A line of sight runs at the height of the eyes of a figure. */
+const SIGHT_HEIGHT = 1.55;
+/** The faintest tint of Reach, and how much stronger each next strength is. */
+const REACH_OPACITY = 0.14;
+const REACH_OPACITY_STEP = 0.12;
+
 /** MAPED, Checks: the cross on a marked Tile: two bars of this length, width, and height, in metres. */
 const MARK_LENGTH = 0.8;
 const MARK_WIDTH = 0.1;
@@ -99,7 +123,7 @@ export async function mountMapScene(
     map: CombatMap;
     cutWalls: boolean;
     palette: MapPalette;
-    /** MAPED, Strokes: hears what the pointer does while the Map editor is open. */
+    /** MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is acted on. */
     onPointer?: (event: MapPointerEvent) => void;
   },
 ): Promise<MapSceneHandle> {
@@ -141,7 +165,10 @@ export async function mountMapScene(
   /** MAPED, Strokes: the highlight of what a Stroke covers, drawn over everything, so that no wall hides it. */
   const highlight = new THREE.Group();
   highlight.renderOrder = 10;
-  scene.add(ground, pieces, marks, highlight);
+  /** CSIM2: the Tactical combat drawn over the Combat map, and the wedge of a Cone, which owns its geometry. */
+  const combat = new THREE.Group();
+  const wedge = new THREE.Group();
+  scene.add(ground, pieces, marks, combat, wedge, highlight);
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitTile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -188,6 +215,38 @@ export async function mountMapScene(
     }),
   };
   const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
+
+  // CSIM2, Combatants on the Map view: a figure is lit as the Pieces are; what is read off the floor is not.
+  const overFloor = (color: string, opacity: number): Three.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+  const overAll = (color: string, opacity: number): Three.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false });
+  const figureMaterials: Record<FigurePart['part'], Record<Side, Three.MeshLambertMaterial>> = {
+    body: {
+      agents: new THREE.MeshLambertMaterial({ color: palette.areas.agents }),
+      enemies: new THREE.MeshLambertMaterial({ color: palette.areas.enemies }),
+    },
+    head: {
+      agents: new THREE.MeshLambertMaterial({ color: palette.combat.head }),
+      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.head }),
+    },
+    bar: {
+      agents: new THREE.MeshLambertMaterial({ color: palette.combat.bar }),
+      enemies: new THREE.MeshLambertMaterial({ color: palette.combat.bar }),
+    },
+  };
+  const combatMaterials = {
+    ring: overAll(palette.combat.ring, 1),
+    path: overAll(palette.combat.path, 0.95),
+    sight: overAll(palette.combat.sight, 0.85),
+    cover: overAll(palette.combat.cover, 0.85),
+    cone: overFloor(palette.combat.cone, 0.1),
+    reach: Array.from({ length: REACH_LEVELS }, (_, level) =>
+      overFloor(palette.combat.reach, REACH_OPACITY + REACH_OPACITY_STEP * level),
+    ),
+  };
+  combatMaterials.cone.side = THREE.DoubleSide;
+  const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
 
   let view: CameraState = openingView(map, 1);
   let quarter = '';
@@ -349,6 +408,132 @@ export async function mountMapScene(
     marks.add(mesh);
   };
 
+  /** CSIM2, Combatants on the Map view and Tactical rounds: the Tactical combat, drawn again whenever it changes. */
+  const buildOverlay = (overlay: CombatOverlay | null): void => {
+    emptyGroup(combat, false);
+    emptyGroup(wedge, true);
+    if (overlay === null) {
+      return;
+    }
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const level = new THREE.Quaternion();
+    /** One instanced mesh of unit boxes, each placed by its centre, its size, and its angle around the upright axis. */
+    const boxes = (
+      material: Three.Material,
+      items: readonly {
+        x: number;
+        y: number;
+        z: number;
+        sizeX: number;
+        sizeY: number;
+        sizeZ: number;
+        turn: number;
+      }[],
+    ): Three.InstancedMesh | null => {
+      if (items.length === 0) {
+        return null;
+      }
+      const mesh = new THREE.InstancedMesh(unitBox, material, items.length);
+      items.forEach((item, index) => {
+        position.set(item.x, item.y, item.z);
+        scale.set(item.sizeX, item.sizeY, item.sizeZ);
+        mesh.setMatrixAt(index, matrix.compose(position, quaternion.setFromAxisAngle(up, item.turn), scale));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      combat.add(mesh);
+      return mesh;
+    };
+
+    // Reach: one instanced mesh for each strength of the tint.
+    combatMaterials.reach.forEach((material, strength) => {
+      const tiles = overlay.reach.filter((tint) => tint.level === strength);
+      if (tiles.length === 0) {
+        return;
+      }
+      const mesh = new THREE.InstancedMesh(unitTile, material, tiles.length);
+      tiles.forEach((tint, index) => {
+        position.set(tint.tile.x + 0.5, REACH_LIFT, tint.tile.y + 0.5);
+        mesh.setMatrixAt(index, matrix.compose(position, level, scale.set(1, 1, 1)));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      combat.add(mesh);
+    });
+
+    // Cone: a fan of triangles from the centre of the Tile to the points of the arc.
+    if (overlay.cone !== null && overlay.cone.length >= 3) {
+      const positions = new Float32Array(overlay.cone.flatMap((point) => [point.x, CONE_LIFT, point.z]));
+      const indices: number[] = [];
+      for (let index = 1; index < overlay.cone.length - 1; index += 1) {
+        indices.push(0, index, index + 1);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      wedge.add(new THREE.Mesh(geometry, combatMaterials.cone));
+    }
+
+    // Combatants: each part of the figures of one side is one instanced mesh.
+    for (const part of ['body', 'head', 'bar'] as const) {
+      for (const side of ['agents', 'enemies'] as const) {
+        const mesh = boxes(
+          figureMaterials[part][side],
+          overlay.figures.filter((figure) => figure.part === part && figure.side === side),
+        );
+        if (mesh !== null) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        }
+      }
+    }
+
+    // What is read over everything, so that no wall hides it: the ring, the bars of cover, and the two kinds of line.
+    const over: (Three.Mesh | null)[] = [
+      boxes(
+        combatMaterials.cover,
+        overlay.cover.map((bar) => ({ ...bar, y: bar.sizeY / 2, turn: 0 })),
+      ),
+      boxes(
+        combatMaterials.path,
+        overlay.path.map((line) => ({
+          x: line.x,
+          y: PATH_LIFT,
+          z: line.z,
+          sizeX: PATH_WIDTH,
+          sizeY: PATH_HEIGHT,
+          sizeZ: line.length,
+          turn: line.turn,
+        })),
+      ),
+      boxes(
+        combatMaterials.sight,
+        overlay.sight.map((line) => ({
+          x: line.x,
+          y: SIGHT_HEIGHT,
+          z: line.z,
+          sizeX: SIGHT_WIDTH,
+          sizeY: SIGHT_WIDTH,
+          sizeZ: line.length,
+          turn: line.turn,
+        })),
+      ),
+    ];
+    if (overlay.ring !== null) {
+      const ring = new THREE.Mesh(ringGeometry, combatMaterials.ring);
+      ring.position.set(overlay.ring.x, RING_LIFT, overlay.ring.z);
+      combat.add(ring);
+      over.push(ring);
+    }
+    for (const mesh of over) {
+      if (mesh !== null) {
+        mesh.renderOrder = 9;
+      }
+    }
+  };
+
   const placeCamera = (): void => {
     const ratio = aspect();
     const half = view.viewHeight / 2;
@@ -383,8 +568,11 @@ export async function mountMapScene(
     setView(zoomed(view, 0, map, aspect()));
   };
 
-  // MAPED, Strokes: the pointer is read on the floor.
+  // MAPED, Strokes, and CSIM2, Combatants on the Map view: the pointer is read on the floor.
   let editing = false;
+  let acting = false;
+  /** Whether the primary mouse button is reported instead of turning the camera. */
+  const reporting = (): boolean => editing || acting;
   let stroking = false;
   const report = (
     kind: MapPointerEvent['kind'],
@@ -406,26 +594,27 @@ export async function mountMapScene(
 
   // CSIM2, Camera: the primary mouse button, or the middle one, turns the camera, and the secondary one moves it.
   // MAPED, Opening the Map editor: while the Map editor is open, the primary one makes Strokes instead.
+  // CSIM2, Combatants on the Map view: while a Tactical combat is acted on, it selects and acts instead.
   let drag: { readonly kind: 'turn' | 'move'; x: number; y: number } | null = null;
   const onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) {
       return;
     }
     canvas.setPointerCapture(event.pointerId);
-    if (editing && event.button === 0) {
+    if (reporting() && event.button === 0) {
       stroking = true;
       report('press', event);
       return;
     }
     drag = { kind: event.button === 2 ? 'move' : 'turn', x: event.clientX, y: event.clientY };
-    if (editing && !stroking) {
+    if (reporting() && !stroking) {
       // The floor moves under the pointer while the camera does, so nothing is highlighted until it rests.
       report('leave', null);
     }
   };
   const onPointerMove = (event: PointerEvent): void => {
     if (drag === null) {
-      if (editing) {
+      if (reporting()) {
         report('move', event);
       }
       return;
@@ -444,7 +633,7 @@ export async function mountMapScene(
     if (stroking && drag === null) {
       stroking = false;
       report(event.type === 'pointercancel' ? 'cancel' : 'release', event);
-    } else if (editing && drag !== null) {
+    } else if (reporting() && drag !== null) {
       report('move', event);
     }
     drag = null;
@@ -453,7 +642,7 @@ export async function mountMapScene(
     }
   };
   const onPointerLeave = (): void => {
-    if (editing && !stroking) {
+    if (reporting() && !stroking) {
       report('leave', null);
     }
   };
@@ -470,7 +659,7 @@ export async function mountMapScene(
     event.preventDefault();
     if (event.deltaY !== 0) {
       setView(zoomed(view, event.deltaY < 0 ? 1 : -1, map, aspect()));
-      if (editing) {
+      if (reporting()) {
         report('move', event);
       }
     }
@@ -511,7 +700,16 @@ export async function mountMapScene(
     setEditing(on) {
       editing = on;
       stroking = false;
-      canvas.style.cursor = on ? 'crosshair' : '';
+      canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
+    },
+    setActing(on) {
+      acting = on;
+      stroking = false;
+      canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
+    },
+    setOverlay(overlay) {
+      buildOverlay(overlay);
+      requestDraw();
     },
     setHighlight(cover) {
       buildHighlight(cover);
@@ -549,7 +747,10 @@ export async function mountMapScene(
       emptyGroup(pieces, false);
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
+      emptyGroup(combat, false);
+      emptyGroup(wedge, true);
       emptyGroup(ground, true);
+      ringGeometry.dispose();
       unitBox.dispose();
       unitTile.dispose();
       floorMaterial.dispose();
@@ -559,6 +760,13 @@ export async function mountMapScene(
         ...Object.values(tintMaterials),
         ...Object.values(highlightMaterials),
         markMaterial,
+        ...Object.values(figureMaterials).flatMap((sides) => Object.values(sides)),
+        combatMaterials.ring,
+        combatMaterials.path,
+        combatMaterials.sight,
+        combatMaterials.cover,
+        combatMaterials.cone,
+        ...combatMaterials.reach,
       ]) {
         material.dispose();
       }

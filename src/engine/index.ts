@@ -51,7 +51,14 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { CombatMap } from './mechanics/combat-v2/map.ts';
+import type { CombatMap, Side, TilePosition } from './mechanics/combat-v2/map.ts';
+import type {
+  TacticalAction,
+  TacticalCombatSetup,
+  TacticalCombatState,
+  TacticalOptions,
+  TacticalOutlook,
+} from './mechanics/combat-v2/tactical-combat.ts';
 
 export type * from './player-api.ts';
 export {
@@ -87,6 +94,28 @@ export {
   type Side,
   type TilePosition,
 } from './mechanics/combat-v2/map.ts';
+export {
+  FACINGS,
+  FACING_NAMES,
+  facingStep,
+  rotatedFacing,
+  type Facing,
+} from './mechanics/combat-v2/geometry.ts';
+export {
+  TACTICAL_SPEED_MAX,
+  groundOf,
+  timeUnitsText,
+  type TacticalAction,
+  type TacticalCombatSetup,
+  type TacticalCombatState,
+  type TacticalCombatant,
+  type TacticalCombatantSetup,
+  type TacticalMoveOption,
+  type TacticalOptions,
+  type TacticalOutlook,
+  type TacticalRotationOption,
+  type TacticalSighting,
+} from './mechanics/combat-v2/tactical-combat.ts';
 export {
   LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
@@ -240,6 +269,14 @@ export interface Engine {
       rateSides(setup: DetachedCombatSetup): Result<DetachedCombatRatings>;
       /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
       getCombatMaps(): Result<readonly CombatMap[]>;
+      /** TCOMBAT, Tactical combat in the Session API: the state of a new Tactical combat at the start of Placement. */
+      startTacticalCombat(setup: TacticalCombatSetup): Result<TacticalCombatState>;
+      /** The state that a Tactical action leaves, or a rejection that says why the rules do not allow it. */
+      applyTacticalAction(state: TacticalCombatState, action: TacticalAction): Result<TacticalCombatState>;
+      /** What a Combatant can do with the Time Units it has: where a Move can end, and its Rotations. */
+      getTacticalOptions(state: TacticalCombatState, combatant: string): Result<TacticalOptions>;
+      /** What would hold for a Combatant of a side standing on a Tile: the cover of its sides, and whom it sees. */
+      getTacticalOutlook(state: TacticalCombatState, side: Side, tile: TilePosition): Result<TacticalOutlook>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -447,6 +484,24 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<DetachedCombatRatings>,
         getCombatMaps: () =>
           core.combatSimulatorTool(CONTROLLER, 'getCombatMaps', null) as Result<readonly CombatMap[]>,
+        startTacticalCombat: (setup) =>
+          core.combatSimulatorTool(CONTROLLER, 'startTacticalCombat', setup) as Result<TacticalCombatState>,
+        applyTacticalAction: (state, action) =>
+          core.combatSimulatorTool(CONTROLLER, 'applyTacticalAction', {
+            state,
+            action,
+          }) as Result<TacticalCombatState>,
+        getTacticalOptions: (state, combatant) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalOptions', {
+            state,
+            combatant,
+          }) as Result<TacticalOptions>,
+        getTacticalOutlook: (state, side, tile) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalOutlook', {
+            state,
+            side,
+            tile,
+          }) as Result<TacticalOutlook>,
       },
     },
     player: playerApi(core, CONTROLLER),

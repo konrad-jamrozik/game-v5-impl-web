@@ -31827,6 +31827,25 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-combat/tactical_combat_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "tactical_combat_parameters",
+        "type": "TacticalCombatParameters",
+        "time_units_base": 40,
+        "time_units_per_speed": {
+          "$decimal": "0.25"
+        },
+        "step_cost": 4,
+        "diagonal_step_cost": {
+          "$decimal": "5.7"
+        },
+        "door_opening_cost": 4,
+        "rotation_cost": 1
+      }
+    ]
+  },
+  {
     "path": "turn-summary/special_events.yaml",
     "gdrs": [
       {

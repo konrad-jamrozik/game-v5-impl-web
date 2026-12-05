@@ -18,6 +18,23 @@ export interface MapPalette {
   readonly highlight: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
   readonly mark: string;
+  /** CSIM2, Combatants on the Map view and Tactical rounds: what the Map view draws of a Tactical combat. */
+  readonly combat: {
+    /** The head of a figure and the bar that points along its Facing: Text. Its body has the colour of its side. */
+    readonly head: string;
+    readonly bar: string;
+    /** The ring of the selected Combatant, and the line of the Path: Accent. */
+    readonly ring: string;
+    readonly path: string;
+    /** The tint of each Tile on which a Move can end. */
+    readonly reach: string;
+    /** The line to each Combatant of the other side in Line of sight: Warning. */
+    readonly sight: string;
+    /** The wedge of a Cone: Text. */
+    readonly cone: string;
+    /** The bar along each side of a Tile that has cover. */
+    readonly cover: string;
+  };
 }
 
 export const MAP_PALETTE: MapPalette = {
@@ -38,4 +55,14 @@ export const MAP_PALETTE: MapPalette = {
   },
   highlight: '#e8e4d8',
   mark: '#e3c14b',
+  combat: {
+    head: '#e8e4d8',
+    bar: '#e8e4d8',
+    ring: '#ff7a1a',
+    path: '#ff7a1a',
+    reach: '#8fb8d6',
+    sight: '#e3c14b',
+    cone: '#e8e4d8',
+    cover: '#5fe08a',
+  },
 };

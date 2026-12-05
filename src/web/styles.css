@@ -5252,6 +5252,133 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 8px 0 0;
 }
 
+/* CSIM2, Combat panel: the panel at the right side of the Map view: its parts from top to bottom, each under a
+   divider. */
+.combat-panel {
+  flex: none;
+  width: 340px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.combat-panel-part {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.combat-panel-part .label {
+  margin: 0;
+}
+
+.combat-panel-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.combat-panel-line {
+  margin: 0;
+}
+
+.combat-panel-phase {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* CSIM2, Setup: a row holds the Name field, the Tactical speed field, and the Remove button. */
+.combat-setup-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px max-content;
+  align-items: center;
+  gap: 8px;
+}
+
+.combat-setup-row input {
+  width: 100%;
+  min-width: 0;
+}
+
+.combat-setup-heads {
+  grid-template-columns: minmax(0, 1fr) 72px 92px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* CSIM2, Tactical rounds, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its
+   side on the Map view. */
+.combat-side {
+  display: grid;
+  gap: 2px;
+}
+
+.combat-side + .combat-side {
+  margin-top: 6px;
+}
+
+.combat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--text-muted);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combat-row-agents {
+  border-left-color: var(--positive);
+}
+
+.combat-row-enemies {
+  border-left-color: var(--danger);
+}
+
+.combat-row:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.combat-row.selected {
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--raised);
+}
+
+.combat-row:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.combat-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combat-row-units {
+  flex: none;
+}
+
+.combat-outlook {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* CSIM, Layout: the Teams pane alone; the Combat replay covers it once a Combat has been fought. */
 .simulator-columns {
   display: grid;

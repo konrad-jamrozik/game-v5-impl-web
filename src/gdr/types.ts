@@ -562,7 +562,28 @@ export type AnyGdr =
   | RankGdr
   | NameListGdr
   | DetachedCombatTeamGdr
-  | CombatMapGdr;
+  | CombatMapGdr
+  | TacticalCombatParametersGdr;
+
+/**
+ * TCOMBAT, TacticalCombatParameters: what a Tactical action costs. Every value is in hundredths: a number of Time
+ * Units, a whole multiple of 0.1, or for `timeUnitsPerSpeed` what one point of Tactical speed adds before rounding.
+ */
+export interface TacticalCombatParametersGdr {
+  readonly type: 'TacticalCombatParameters';
+  readonly id: string;
+  /** The Maximum Time Units of a Combatant with a Tactical speed of 0. */
+  readonly timeUnitsBase: number;
+  readonly timeUnitsPerSpeed: number;
+  /** The cost of a straight Step. */
+  readonly stepCost: number;
+  /** The cost of a diagonal Step. */
+  readonly diagonalStepCost: number;
+  /** What opening a Door adds to the cost of its Step. */
+  readonly doorOpeningCost: number;
+  /** The cost of 45° of a Rotation. */
+  readonly rotationCost: number;
+}
 
 /**
  * A Compendium article as the catalog holds it: with its displayed title, the Type of its subject, and every
@@ -636,4 +657,5 @@ export interface GdrCatalog {
   readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
   /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
   readonly combatMaps: readonly CombatMapGdr[];
+  readonly tacticalCombatParameters: TacticalCombatParametersGdr;
 }

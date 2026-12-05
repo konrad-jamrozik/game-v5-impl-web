@@ -9,7 +9,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
-import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
+import {
+  FACING_NAMES,
+  MemoryStorage,
+  createEngine,
+  rotatedFacing,
+  timeUnitsText,
+  type Engine,
+  type TacticalCombatState,
+} from '../src/engine/index.ts';
 
 const SEED = 'equivalence';
 
@@ -85,6 +93,36 @@ async function viaCli(): Promise<unknown> {
 }
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
+
+/**
+ * The Global configuration text that Game storage holds in the browser, or an empty text while it holds none. The GUI
+ * shows a setting at once and stores it a moment later, so a test that reloads the page waits for the text first.
+ */
+const storedConfiguration = (page: Page): Promise<string> =>
+  page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const opening = indexedDB.open('game-v5-impl-web');
+        opening.onerror = () => {
+          reject(new Error('Game storage cannot be opened'));
+        };
+        opening.onsuccess = () => {
+          const database = opening.result;
+          const reading = database
+            .transaction('configuration', 'readonly')
+            .objectStore('configuration')
+            .get('global');
+          reading.onerror = () => {
+            database.close();
+            reject(new Error('Global configuration cannot be read'));
+          };
+          reading.onsuccess = () => {
+            database.close();
+            resolve(typeof reading.result === 'string' ? reading.result : '');
+          };
+        };
+      }),
+  );
 
 /**
  * Waits for the Turn an Advance turn requested through the GUI ends in, and dismisses its Turn summary when the
@@ -938,6 +976,7 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   ]);
 
   // The Custom Combat maps are a Global configuration setting, so they outlast the Session.
+  await expect.poll(() => storedConfiguration(page)).toContain('Custom map');
   await page.reload();
   await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot', 'Custom map']);
 
@@ -1003,6 +1042,218 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   await id(page, 'open-settings').click();
   await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText('Custom Combat maps: 1 Combat map (default none)');
+});
+
+test('CSIM2, Combat panel: a Tactical combat is set up, placed, and played by hand through its Tactical phases', async ({
+  page,
+}) => {
+  // What the panel must read comes from the engine API, on the same Combat map and Combatants.
+  const tools = (await startEngine()).session.combatSimulator;
+  const maps = tools.getCombatMaps();
+  if (!maps.ok) {
+    throw new Error(maps.error.message);
+  }
+  const map = maps.value[0]!;
+  const stateOf = (result: ReturnType<typeof tools.applyTacticalAction>): TacticalCombatState => {
+    if (!result.ok) {
+      throw new Error(result.error.message);
+    }
+    return result.value;
+  };
+  const four = (noun: string) => [1, 2, 3, 4].map((place) => ({ name: `${noun} ${place}`, speed: 60 }));
+  const placing = stateOf(
+    tools.startTacticalCombat({
+      map,
+      agents: [{ name: 'Sable', speed: 61 }, ...four('Agent').slice(1)],
+      enemies: four('Enemy').slice(0, 1),
+    }),
+  );
+  const sable = placing.combatants[0]!;
+  const units = (left: number, max: number) => `${timeUnitsText(left)} / ${timeUnitsText(max)} TU`;
+  const { rotationCost } = placing.rules;
+
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(map.name);
+  // Layout, Combat: the button reads what pressing it does, and the C key presses it.
+  await expect(id(page, 'sim2-combat')).toContainText('Set up combat');
+  await expect(id(page, 'combat-panel')).toHaveCount(0);
+  await page.keyboard.press('c');
+  await expect(id(page, 'sim2-combat')).toContainText('Close combat');
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  // MAPED, Opening the Map editor: its button is disabled while the Combat panel is open.
+  await expect(id(page, 'sim2-edit-map')).toBeDisabled();
+  await page.keyboard.press('m');
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+
+  // Setup: 4 Combatants on each side, each with a Tactical speed of 60.
+  for (const side of ['agents', 'enemies']) {
+    await expect(id(page, `combat-setup-row-${side}-4`)).toBeVisible();
+    await expect(id(page, `combat-setup-row-${side}-5`)).toHaveCount(0);
+    await expect(id(page, `combat-speed-${side}-2`)).toHaveValue('60');
+  }
+  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Agent 1');
+  await expect(id(page, 'combat-name-enemies-4')).toHaveValue('Enemy 4');
+  // Add appends a row named after its side and its place, with the Tactical speed of the row above it.
+  await id(page, 'combat-speed-agents-4').fill('85');
+  await id(page, 'combat-add-agents').click();
+  await expect(id(page, 'combat-name-agents-5')).toHaveValue('Agent 5');
+  await expect(id(page, 'combat-speed-agents-5')).toHaveValue('85');
+  await id(page, 'combat-remove-agents-5').click();
+  await expect(id(page, 'combat-setup-row-agents-5')).toHaveCount(0);
+  await id(page, 'combat-speed-agents-4').fill('60');
+  // Remove is disabled on the only row of a side.
+  for (const place of [4, 3, 2]) {
+    await id(page, `combat-remove-enemies-${place}`).click();
+  }
+  await expect(id(page, 'combat-setup-row-enemies-2')).toHaveCount(0);
+  await expect(id(page, 'combat-remove-enemies-1')).toBeDisabled();
+  await id(page, 'combat-name-agents-1').fill('Sable');
+  // A field has its keys to itself: typing the key of a button presses none.
+  await expect(id(page, 'combat-panel')).toBeVisible();
+  // A setup the operation rejects: its message stands above Place, and the setup stays.
+  await id(page, 'combat-speed-agents-1').fill('');
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-setup-message')).toContainText(
+    "Combatant 1 of the Agents' side: the Tactical speed must be a whole number from 0 to 200.",
+  );
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  await id(page, 'combat-speed-agents-1').fill(String(sable.speed));
+  await expect(id(page, 'combat-setup-message')).toHaveCount(0);
+
+  // Place starts the Tactical combat and shows Placement. The Combat map select is disabled while it is under way.
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-placement')).toBeVisible();
+  await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  await expect(id(page, 'sim2-map')).toBeDisabled();
+  await expect(id(page, 'combat-side-agents').locator('.combat-row-name')).toHaveText([
+    'Sable',
+    'Agent 2',
+    'Agent 3',
+    'Agent 4',
+  ]);
+  await expect(id(page, 'combat-side-enemies').locator('.combat-row-name')).toHaveText(['Enemy 1']);
+  // Maximum Time Units follow from the Tactical speed.
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
+  const second = placing.combatants[1]!;
+  await expect(id(page, 'combat-row-agents-2')).toContainText(
+    units(second.maxTimeUnits, second.maxTimeUnits),
+  );
+  // With no Combatant selected, neither Rotate button can be pressed.
+  await expect(id(page, 'combat-rotate-left')).toBeDisabled();
+  // Pressing a row selects its Combatant; in Placement, one of either side.
+  await id(page, 'combat-row-enemies-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Enemy 1');
+  await id(page, 'combat-row-agents-1').click();
+  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'combat-row-enemies-1')).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Sable');
+  const facing = (eighths: number) => `· Facing ${FACING_NAMES[rotatedFacing(sable.facing, eighths)]}`;
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(0));
+  // Rotate left and Rotate right: the Facing 45° to that side, which the arrow keys press; in Placement at no cost.
+  await expect(id(page, 'combat-rotate-right')).toHaveText('Rotate right');
+  await id(page, 'combat-rotate-right').click();
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(1));
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(-1));
+  await page.keyboard.press('ArrowRight');
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(0));
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
+  // The Escape key deselects while a Combatant is selected, and leaves the screen open.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+
+  // Back to setup drops the Tactical combat and shows the setup with its rows as they were.
+  await id(page, 'combat-back-to-setup').click();
+  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Sable');
+  await expect(id(page, 'combat-setup-row-enemies-2')).toHaveCount(0);
+  await expect(id(page, 'sim2-map')).toBeEnabled();
+  await id(page, 'combat-place').click();
+
+  // Begin shows the Tactical rounds, which start with the Tactical phase of the Agents' side.
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-rounds')).toBeVisible();
+  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Agents' side");
+  // Only the side whose Tactical phase it is can be selected.
+  await expect(id(page, 'combat-row-enemies-1')).toBeDisabled();
+  await expect(id(page, 'combat-rotate-right')).toBeDisabled();
+  await id(page, 'combat-row-agents-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Sable');
+  // The Rotate buttons read the cost of their Rotation, which the Combatant then pays.
+  await expect(id(page, 'combat-rotate-left')).toHaveText(`Rotate left (${timeUnitsText(rotationCost)} TU)`);
+  await id(page, 'combat-rotate-left').click();
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(-1));
+  await expect(id(page, 'combat-row-agents-1')).toContainText(
+    units(sable.maxTimeUnits - rotationCost, sable.maxTimeUnits),
+  );
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(id(page, 'combat-selected-facing')).toHaveText(facing(1));
+  const left = sable.maxTimeUnits - 3 * rotationCost;
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
+  // The readouts of a selected Combatant: no Enemy stands in Line of sight of a Starting area.
+  await expect(id(page, 'combat-outlook-readout')).toHaveText(
+    "No Combatant of the Enemies' side in Line of sight.",
+  );
+
+  // End phase, which the N key presses, makes the End phase action and deselects.
+  await page.keyboard.press('n');
+  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Enemies' side");
+  await expect(id(page, 'combat-row-agents-1')).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'combat-row-agents-1')).toBeDisabled();
+  // What a Combatant had left stands until the next Tactical phase of its side.
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
+  await id(page, 'combat-row-enemies-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Enemy 1');
+
+  // Closing the Combat panel loses nothing: the Tactical combat stands as it was when the panel opens again.
+  await page.keyboard.press('c');
+  await expect(id(page, 'combat-panel')).toHaveCount(0);
+  await expect(id(page, 'sim2-map')).toBeDisabled();
+  await id(page, 'sim2-combat').click();
+  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 1 · Enemies' side");
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(left, sable.maxTimeUnits));
+
+  await id(page, 'combat-end-phase').click();
+  await expect(id(page, 'combat-phase')).toHaveText("Tactical round 2 · Agents' side");
+  await expect(id(page, 'combat-row-agents-1')).toContainText(units(sable.maxTimeUnits, sable.maxTimeUnits));
+
+  // End combat: after a confirmation, the Tactical combat is dropped and the setup shows.
+  await id(page, 'combat-end').click();
+  await id(page, 'confirm-cancel').click();
+  await expect(id(page, 'combat-rounds')).toBeVisible();
+  await id(page, 'combat-end').click();
+  await id(page, 'confirm-ok').click();
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  await expect(id(page, 'combat-name-agents-1')).toHaveValue('Sable');
+  await expect(id(page, 'sim2-map')).toBeEnabled();
+  // With the setup showing, the Escape key shows the Main menu again.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'new-campaign')).toBeVisible();
+});
+
+test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  const first = (await id(page, 'sim2-map').locator('option').allTextContents())[0]!;
+  // MAPED, Map controls, New: a new Custom Combat map holds nothing, so neither side has room to stand.
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-new').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  // Opening the Combat panel closes the Map editor.
+  await id(page, 'sim2-combat').click();
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'sim2-edit-map')).toContainText('Edit map');
+  await expect(id(page, 'combat-setup-message')).toHaveText(
+    'This Combat map is not valid, so no Tactical combat is fought on it.',
+  );
+  await expect(id(page, 'combat-place')).toBeDisabled();
+  // A Custom Combat map is chosen in the same select, and a valid Combat map can be fought on.
+  await id(page, 'sim2-map').selectOption({ label: first });
+  await expect(id(page, 'combat-setup-message')).toHaveCount(0);
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-placement')).toBeVisible();
 });
 
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({
