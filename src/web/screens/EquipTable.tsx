@@ -227,7 +227,13 @@ export function EquipTable(props: {
                   />
                 </td>
                 <td>
-                  <AssignmentCell agent={agent} state={state} retired={retired} onShow={props.onShow} />
+                  <AssignmentCell
+                    agent={agent}
+                    state={state}
+                    retired={retired}
+                    onShow={props.onShow}
+                    picker={{ locked }}
+                  />
                 </td>
               </tr>
             );

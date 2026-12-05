@@ -587,6 +587,28 @@ test('AVIEW, Buy missing Ammo: the button stands in the Equip title row, disable
   await expect(whole.getByTestId('buy-missing-ammo-summary')).toHaveCount(0);
 });
 
+test('AVIEW, Assignment picker: an Assignment cell assigns its Agent alone, in the Agent table and the Equip table', async ({
+  page,
+}) => {
+  await newCampaign(page, 'assignment-picker');
+  await openAgents(page);
+  await selectOnly(page, ['agent-1']);
+  await id(page, 'assignment-picker-agent-2').click();
+  // The current Assignment is marked and cannot be chosen; Contracting is not shown before its Lead unlocks it.
+  await expect(id(page, 'assign-agent-2-standby')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'assign-agent-2-standby')).toHaveAttribute('aria-disabled', 'true');
+  await expect(id(page, 'assign-agent-2-contracting')).toHaveCount(0);
+  await id(page, 'assign-agent-2-training').click();
+  await expect(id(page, 'agent-agent-2')).toContainText('Training');
+  // Which Agents are selected does not change.
+  await expect(id(page, 'select-agent-1')).toBeChecked();
+  await id(page, 'open-equip').click();
+  const whole = page.locator('.whole-screen');
+  await whole.getByTestId('assignment-picker-agent-3').click();
+  await id(page, 'assign-agent-3-training').click();
+  await expect(whole.getByTestId('assignment-picker-agent-3')).toContainText('Training');
+});
+
 test('VIS, Dialogs: Dismiss asks in the game’s own dialog, naming each Agent with its number, and Escape cancels', async ({
   page,
 }) => {

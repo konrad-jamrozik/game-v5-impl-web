@@ -4665,6 +4665,36 @@ label:has(> input[type='checkbox']:disabled) {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
+/* AVIEW, Assignment picker: an Assignment and, beside it, "current" or the reason it cannot be chosen; a row that cannot
+   be chosen is in Text muted. */
+.assignment-options {
+  min-width: 0;
+  grid-template-columns: max-content minmax(0, 320px);
+}
+
+.assignment-options > button > span:last-child {
+  white-space: normal;
+}
+
+.equipment-options > button.unavailable {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.equipment-options > button.unavailable:hover {
+  background: none;
+}
+
+.assignment-picker-opener {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.assignment-picker-opener .caret {
+  margin-left: 0;
+}
+
 /* STVIEW and ACQVIEW: the totals, the grouped table, the steppers, and the bar that sums a sale or a purchase. */
 .equipment-totals {
   width: auto;

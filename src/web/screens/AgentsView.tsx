@@ -398,6 +398,7 @@ export function AgentsView(props: {
             state={state}
             retired={snapshot.retired}
             onShow={onShow}
+            picker={{ locked }}
           />
         ),
       }),
@@ -405,7 +406,7 @@ export function AgentsView(props: {
       // the Agents that can be selected, whose `blockedBy` is empty, first.
       helper.accessor((agent) => (agent.blockedBy === '' ? 0 : 1), { id: SELECTABLE_FIRST }),
     ],
-    [state, snapshot.retired, levels, ranks, onShow],
+    [state, snapshot.retired, levels, ranks, onShow, locked],
   );
 
   const columnVisibility = useMemo(() => ({ [SELECTABLE_FIRST]: false }), []);
@@ -1245,7 +1246,13 @@ function AgentDetails(props: {
         )}
         <dt>Assignment</dt>
         <dd>
-          <AssignmentCell agent={agent} state={state} retired={snapshot.retired} onShow={props.onShow} />
+          <AssignmentCell
+            agent={agent}
+            state={state}
+            retired={snapshot.retired}
+            onShow={props.onShow}
+            picker={terminated ? undefined : { locked: props.locked }}
+          />
         </dd>
       </dl>
       {/* AVIEW, Agent details: the Combat rating, its Rested Combat rating, and its Equipment Combat rating, in the

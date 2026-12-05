@@ -1,0 +1,66 @@
+/**
+ * AVIEW, Equipment picker and Assignment picker: a dropdown whose list hangs in a layer over the whole window, so that
+ * a table's scroll box, e.g. the Agents table's, never clips it. It opens below the cell it hangs from, or above it when
+ * there is more room there, and closes on a press outside it and when what it hangs from moves.
+ */
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { currentScreenSpan } from '../screen-limit.ts';
+
+export function useDropdown() {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const open = anchor !== null;
+  const root = useRef<HTMLSpanElement>(null);
+  const list = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (root.current?.contains(target) !== true && list.current?.contains(target) !== true) {
+        setAnchor(null);
+      }
+    };
+    // The list is fixed to the window, so it closes when what it hangs from moves.
+    const dismiss = (event: Event) => {
+      if (list.current?.contains(event.target as Node) !== true) {
+        setAnchor(null);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [open]);
+  // VIS, Screen limit: the room is that of the area the screen is drawn in.
+  const span = currentScreenSpan();
+  const below = anchor === null || span.bottom - anchor.bottom >= Math.min(anchor.top - span.top, 260);
+  const placement: CSSProperties =
+    anchor === null
+      ? {}
+      : below
+        ? {
+            position: 'fixed',
+            top: anchor.bottom + 4,
+            left: anchor.left,
+            maxWidth: window.innerWidth - anchor.left - 8,
+          }
+        : {
+            position: 'fixed',
+            bottom: window.innerHeight - anchor.top + 4,
+            left: anchor.left,
+            top: 'auto',
+            maxWidth: window.innerWidth - anchor.left - 8,
+          };
+  const toggle = (element: Element) => {
+    setAnchor(open ? null : element.getBoundingClientRect());
+  };
+  const close = () => {
+    setAnchor(null);
+  };
+  return { open, root, list, placement, toggle, close };
+}

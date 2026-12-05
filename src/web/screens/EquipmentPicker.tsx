@@ -3,13 +3,12 @@
  * then every Item of that kind with at least one in Storage, from the highest number down, and last the Fallback
  * Weapon or Fallback Armor. Choosing another row equips the Agent with it in one Player action, without confirmation.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, EquipmentItemView } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
-import { currentScreenSpan } from '../screen-limit.ts';
 import { actAfterPaint, theEngine } from '../store.ts';
 import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
+import { useDropdown } from './use-dropdown.ts';
 
 interface Option {
   readonly id: string;
@@ -84,47 +83,8 @@ export function EquipmentPicker(props: {
   testId?: string;
 }) {
   const { player } = theEngine();
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const open = anchor !== null;
-  const root = useRef<HTMLSpanElement>(null);
-  const list = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-    const close = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (root.current?.contains(target) !== true && list.current?.contains(target) !== true) {
-        setAnchor(null);
-      }
-    };
-    // The list is fixed to the window, so it closes when what it hangs from moves.
-    const dismiss = (event: Event) => {
-      if (list.current?.contains(event.target as Node) !== true) {
-        setAnchor(null);
-      }
-    };
-    document.addEventListener('mousedown', close);
-    window.addEventListener('scroll', dismiss, true);
-    window.addEventListener('resize', dismiss);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      window.removeEventListener('scroll', dismiss, true);
-      window.removeEventListener('resize', dismiss);
-    };
-  }, [open]);
+  const { open, root, list, placement, toggle, close } = useDropdown();
   const options = open ? optionsOf(props.agent, props.kind, props.state) : [];
-  // The list hangs in a layer over the whole window, so that a table's scroll box, e.g. the Agents table's, never clips
-  // it. It opens below the cell, or above it when there is more room there.
-  // VIS, Screen limit: the room is that of the area the screen is drawn in.
-  const span = currentScreenSpan();
-  const below = anchor === null || span.bottom - anchor.bottom >= Math.min(anchor.top - span.top, 260);
-  const placement: CSSProperties =
-    anchor === null
-      ? {}
-      : below
-        ? { position: 'fixed', top: anchor.bottom + 4, left: anchor.left }
-        : { position: 'fixed', bottom: window.innerHeight - anchor.top + 4, left: anchor.left, top: 'auto' };
   return (
     <span className="equipment-picker" ref={root}>
       <button
@@ -137,7 +97,7 @@ export function EquipmentPicker(props: {
         data-testid={props.testId}
         onClick={(event) => {
           event.stopPropagation();
-          setAnchor(open ? null : event.currentTarget.getBoundingClientRect());
+          toggle(event.currentTarget);
         }}
       >
         <EquipmentText agent={props.agent} kind={props.kind} />
@@ -165,7 +125,7 @@ export function EquipmentPicker(props: {
                   onClick={(event) => {
                     event.stopPropagation();
                     // The picker closes in a frame of its own; the Player action starts once that frame is painted.
-                    setAnchor(null);
+                    close();
                     if (!option.worn) {
                       actAfterPaint(() => player.actions.equipAgent(props.agent.id, option.id));
                     }
