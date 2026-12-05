@@ -9,6 +9,7 @@ import {
 } from '../../engine/index.ts';
 import { buildCommitUrl, buildLabel } from '../build-label.ts';
 import { newCampaignName } from '../campaign-name.ts';
+import { combatSimulatorV2ButtonShown } from '../combat-simulator-v2.ts';
 import { groupDigits } from '../format.ts';
 import { orderSaveRows } from '../save-rows.ts';
 
@@ -90,7 +91,15 @@ function resume(group: CampaignGroup): void {
   }
 }
 
-export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; onOpenSimulator: () => void }) {
+export function MainMenu({
+  snapshot,
+  onOpenSimulator,
+  onOpenSimulatorV2,
+}: {
+  snapshot: Snapshot;
+  onOpenSimulator: () => void;
+  onOpenSimulatorV2: () => void;
+}) {
   // CSIM, Opening the Combat simulator: its button is shown while the Combat simulator shown setting is on.
   const simulatorShown =
     snapshot.configuration.settings.find((setting) => setting.setting === 'combatSimulatorShown')
@@ -177,6 +186,12 @@ export function MainMenu({ snapshot, onOpenSimulator }: { snapshot: Snapshot; on
             {simulatorShown ? (
               <Button testId="open-combat-simulator" onClick={onOpenSimulator}>
                 Combat simulator
+              </Button>
+            ) : null}
+            {/* CSIM2, Opening the Combat simulator V2: its button stands after it, while it is shown. */}
+            {combatSimulatorV2ButtonShown(snapshot.configuration) ? (
+              <Button testId="open-combat-simulator-v2" onClick={onOpenSimulatorV2}>
+                Combat simulator V2
               </Button>
             ) : null}
             <button

@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
 import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
+import { CombatSimulatorV2 } from './screens/CombatSimulatorV2.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
 import { musicSettings } from './screens/MusicControl.tsx';
 import { useBlockedKeys, useWindowCheck, WindowCheckDialog } from './screens/WindowCheck.tsx';
@@ -19,6 +21,9 @@ export function App() {
   const [simulator, setSimulator] = useState(() =>
     new URLSearchParams(window.location.search).has('combat-simulator'),
   );
+  // CSIM2, Opening the Combat simulator V2: so too an address whose query holds `combat-simulator-v2`, with neither
+  // of the settings its button waits for.
+  const [simulatorV2, setSimulatorV2] = useState(() => opensAtCombatSimulatorV2(window.location.search));
 
   // MUSIC, Playback: one player for the whole page, so changing screen never restarts the Current Track; Start: the
   // first Track starts when the GUI opens, or at the first click or key press where the browser blocks sound until then.
@@ -57,6 +62,12 @@ export function App() {
       >
         {snapshot.status.hasCurrentCampaign && snapshot.state !== null ? (
           <Campaign snapshot={snapshot} state={snapshot.state} />
+        ) : simulatorV2 ? (
+          <CombatSimulatorV2
+            onClose={() => {
+              setSimulatorV2(false);
+            }}
+          />
         ) : simulator ? (
           <CombatSimulator
             onClose={() => {
@@ -68,6 +79,9 @@ export function App() {
             snapshot={snapshot}
             onOpenSimulator={() => {
               setSimulator(true);
+            }}
+            onOpenSimulatorV2={() => {
+              setSimulatorV2(true);
             }}
           />
         )}

@@ -34,6 +34,7 @@ const SET_ELSEWHERE = new Set([
   'devModeOn',
   'revealHiddenContentOn',
   'combatSimulatorSetup',
+  'combatSimulatorV2Shown',
   'sidePanelHidden',
   'globeDevastationControlsShown',
   'lastTurnsCharts',

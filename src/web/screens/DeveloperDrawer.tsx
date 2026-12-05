@@ -179,6 +179,19 @@ export function DeveloperDrawer({ snapshot, onClose }: { snapshot: Snapshot; onC
         />
         Show Globe devastation controls
       </label>
+      {/* CSIM2, Opening the Combat simulator V2: the checkbox that sets Combat simulator V2 shown; Dev mode gates it. */}
+      <label className="inline" title={gate ?? undefined}>
+        <input
+          type="checkbox"
+          data-testid="dev-show-combat-simulator-v2"
+          disabled={gate !== null}
+          checked={settingValue(snapshot.configuration, 'combatSimulatorV2Shown') === true}
+          onChange={(event) => {
+            act(() => session.globalConfiguration.set('combatSimulatorV2Shown', event.target.checked));
+          }}
+        />
+        Show Combat simulator V2 on the Main menu
+      </label>
 
       <Section title="Cheats">
         <label className="inline">

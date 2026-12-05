@@ -32,6 +32,9 @@ describe('GUI: Changed settings', () => {
       'Autopilot Autosave limit: 0 (default 5)',
     );
     expect(changedSettingLine(stored('screenLimit', true))).toBe('Screen limit: on (default off)');
+    expect(changedSettingLine(stored('combatSimulatorV2Shown', true))).toBe(
+      'Combat simulator V2: shown (default hidden)',
+    );
   });
 
   it('lists only stored values, in the order of the Global configuration table', () => {
@@ -57,6 +60,7 @@ describe('GUI: Changed settings', () => {
       'revealHiddenContentOn',
       'combatSimulatorShown',
       'combatSimulatorSetup',
+      'combatSimulatorV2Shown',
       'screenLimit',
       'sidePanelHidden',
       'globeDevastationControlsShown',

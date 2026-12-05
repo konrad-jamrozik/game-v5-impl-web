@@ -1,0 +1,51 @@
+/**
+ * CSIM2: what the Combat simulator V2 decides without drawing: when the Main menu shows its button, which address
+ * opens the game at it, and what its legend names. Nothing here reads a browser.
+ */
+import { PIECE_KINDS, SIDES, SIDE_NAMES, type GlobalConfigurationReport } from '../engine/index.ts';
+import type { MapPalette } from './combat-v2/palette.ts';
+
+const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
+  configuration.settings.find((item) => item.setting === setting)?.effectiveValue === true;
+
+/**
+ * CSIM2, Opening the Combat simulator V2: the Main menu shows its button while the Global configuration setting
+ * Combat simulator V2 shown is on and the setting Dev mode on is on.
+ */
+export function combatSimulatorV2ButtonShown(configuration: GlobalConfigurationReport): boolean {
+  return settingOn(configuration, 'combatSimulatorV2Shown') && settingOn(configuration, 'devModeOn');
+}
+
+/** CSIM2, Opening the Combat simulator V2: the key of an address's query that opens the game at the screen. */
+export const COMBAT_SIMULATOR_V2_QUERY = 'combat-simulator-v2';
+
+/** Whether `search`, the query of an address with its question mark, opens the game at the Combat simulator V2. */
+export function opensAtCombatSimulatorV2(search: string): boolean {
+  return new URLSearchParams(search).has(COMBAT_SIMULATOR_V2_QUERY);
+}
+
+/** CSIM2, Map view: what stands in its place where the browser offers no WebGL 2. */
+export const NO_WEBGL2_MESSAGE = 'The Map view needs WebGL 2, which this browser does not offer.';
+
+/** One line of the legend: what it names and the colour beside it. */
+export interface LegendEntry {
+  readonly key: string;
+  readonly name: string;
+  readonly colour: string;
+}
+
+/** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
+export function legendEntries(palette: MapPalette): LegendEntry[] {
+  return [
+    ...PIECE_KINDS.map((kind) => ({
+      key: kind.id,
+      name: kind.name,
+      colour: palette.pieces[kind.id],
+    })),
+    ...SIDES.map((side) => ({
+      key: side,
+      name: `Starting area of the ${SIDE_NAMES[side]}`,
+      colour: palette.areas[side],
+    })),
+  ];
+}

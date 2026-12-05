@@ -628,6 +628,70 @@ test('STVIEW, Trading: the Storage View buys through its trade panel, on the rig
   await expect(ammo.locator('td').nth(2)).toHaveText((ownedBefore + 10).toLocaleString('en-US'));
 });
 
+test('CSIM2, Opening the Combat simulator V2: its address shows the screen, which closes to the Main menu', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Combat simulator V2' })).toBeVisible();
+  // CSIM2, Layout: the select holds every CombatMap by its name, and the screen opens with the first.
+  const maps = await id(page, 'sim2-map').locator('option').allTextContents();
+  expect(maps.length).toBeGreaterThan(0);
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(maps[0]!);
+  await expect(id(page, 'sim2-cut-walls')).toBeChecked();
+  await expect(id(page, 'sim2-reset-view')).toBeEnabled();
+  await expect(id(page, 'map-legend')).toContainText('Wall with window');
+  await expect(id(page, 'map-legend')).toContainText("Starting area of the Enemies' side");
+  // CSIM2, Map view: the browser of the tests offers no WebGL 2, so the message stands in its place, and the rest of
+  // the screen works.
+  await expect(id(page, 'map-view-message')).toHaveText(
+    'The Map view needs WebGL 2, which this browser does not offer.',
+  );
+  await id(page, 'sim2-cut-walls').click();
+  await expect(id(page, 'sim2-cut-walls')).not.toBeChecked();
+  await id(page, 'sim2-reset-view').click();
+  await page.keyboard.press('q');
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+  // The Escape key shows the Main menu again, without the button, which waits for its two settings.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'new-campaign')).toBeVisible();
+  await expect(id(page, 'combat-simulator-v2')).toHaveCount(0);
+  await expect(id(page, 'open-combat-simulator-v2')).toHaveCount(0);
+});
+
+test('CSIM2, Opening the Combat simulator V2: the developer tools show its button on the Main menu', async ({
+  page,
+}) => {
+  await newCampaign(page, 'combat-simulator-v2');
+  await id(page, 'open-settings').click();
+  await id(page, 'open-developer').click();
+  // Dev mode gates the checkbox.
+  await expect(id(page, 'dev-show-combat-simulator-v2')).toBeDisabled();
+  await id(page, 'dev-mode').check();
+  await expect(id(page, 'dev-show-combat-simulator-v2')).not.toBeChecked();
+  await id(page, 'dev-show-combat-simulator-v2').click();
+  await expect(id(page, 'dev-show-combat-simulator-v2')).toBeChecked();
+  await id(page, 'close-developer').click();
+  await id(page, 'to-menu').click();
+  // The close control joins the header's buttons once the Campaign saves are listed, and moves them.
+  await expect(id(page, 'menu-close')).toBeVisible();
+  // MENU, Layout: it stands after the Combat simulator button, and the header's buttons keep their one row, to the
+  // right of the title.
+  const title = await page.getByRole('heading', { name: 'Continuity – Demo' }).boundingBox();
+  const first = await id(page, 'open-combat-simulator').boundingBox();
+  const second = await id(page, 'open-combat-simulator-v2').boundingBox();
+  const close = await id(page, 'menu-close').boundingBox();
+  expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
+  expect(second!.y).toBe(first!.y);
+  expect(close!.y).toBe(first!.y);
+  expect(first!.y).toBeLessThan(title!.y + title!.height);
+  await expect(id(page, 'open-combat-simulator-v2')).toHaveText('Combat simulator V2');
+  await id(page, 'open-combat-simulator-v2').click();
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+  await id(page, 'simulator-v2-close').click();
+  await expect(id(page, 'open-combat-simulator-v2')).toBeVisible();
+});
+
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({
   page,
 }) => {

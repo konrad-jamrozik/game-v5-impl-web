@@ -51,8 +51,39 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
+import type { CombatMap } from './mechanics/combat-v2/map.ts';
 
 export type * from './player-api.ts';
+export {
+  COMBAT_MAP_FORMAT,
+  COMBAT_MAP_MAX_SIZE,
+  DIRECTIONS,
+  SIDES,
+  SIDE_NAMES,
+  STARTING_AREA_MIN_TILES,
+  allTiles,
+  boundaryPieceAt,
+  combatMapProblems,
+  neighbourTile,
+  startingAreaAt,
+  startingAreaTiles,
+  tileObjectAt,
+  type CombatMap,
+  type CombatMapProblem,
+  type Direction,
+  type Side,
+  type TilePosition,
+} from './mechanics/combat-v2/map.ts';
+export {
+  LOW_PIECE_HEIGHT_METRES,
+  PIECE_KINDS,
+  TILE_SIZE_METRES,
+  pieceKind,
+  type Cover,
+  type Passage,
+  type PieceKind,
+  type PieceKindId,
+} from './mechanics/combat-v2/pieces.ts';
 export type {
   DetachedAgentEntry,
   DetachedCombatBatchResult,
@@ -194,6 +225,8 @@ export interface Engine {
       getContent(): Result<CombatSimulatorContent>;
       fightCombat(setup: DetachedCombatSetup): Result<DetachedCombatResult>;
       rateSides(setup: DetachedCombatSetup): Result<DetachedCombatRatings>;
+      /** TCOMBAT, CombatMap: every CombatMap of the Game build, in the order of their identifiers. */
+      getCombatMaps(): Result<readonly CombatMap[]>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -399,6 +432,8 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'fightCombat', setup) as Result<DetachedCombatResult>,
         rateSides: (setup) =>
           core.combatSimulatorTool(CONTROLLER, 'rateSides', setup) as Result<DetachedCombatRatings>,
+        getCombatMaps: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getCombatMaps', null) as Result<readonly CombatMap[]>,
       },
     },
     player: playerApi(core, CONTROLLER),

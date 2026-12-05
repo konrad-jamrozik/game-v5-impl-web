@@ -168,7 +168,9 @@ export function articleVisible(
     // No Player API value includes a Campaign configuration preset or the default-preset choice. FACTION,
     // Player-visible information: no FactionActivityLevel is Player-visible.
     // No Player API value includes a DetachedCombatTeam either: `session.combatSimulator.getContent()` returns them.
+    // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them.
     case 'DetachedCombatTeam':
+    case 'CombatMap':
     case 'FactionActivityLevel':
     case 'CampaignConfiguration':
     case 'ConfigurationParameters':

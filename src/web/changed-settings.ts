@@ -47,6 +47,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Combat simulator setup',
     words: (value) => (value === '' ? 'first team and site' : 'as last left'),
   },
+  combatSimulatorV2Shown: {
+    name: 'Combat simulator V2',
+    words: (value) => (value === true ? 'shown' : 'hidden'),
+  },
   screenLimit: { name: 'Screen limit', words: onOff },
   sidePanelHidden: { name: 'Side panel', words: (value) => (value === true ? 'hidden' : 'shown') },
   globeDevastationControlsShown: {

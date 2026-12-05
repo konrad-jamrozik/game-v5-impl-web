@@ -12,6 +12,7 @@ import type {
   AgentParametersGdr,
   AnyGdr,
   BackgroundArtworkGdr,
+  CombatMapGdr,
   DetachedCombatTeamGdr,
   CombatParametersGdr,
   CompendiumArticleGdr,
@@ -790,6 +791,29 @@ const schemas = {
         armor: group.armor,
       })),
     })),
+  // TCOMBAT, CombatMap: the exhaustive properties of a CombatMap. What its texts must hold to draw a valid Combat map
+  // is checked by the engine, which owns the Pieces and their Letters.
+  CombatMap: z
+    .strictObject({
+      id,
+      type: z.literal('CombatMap'),
+      name,
+      width: z.int(),
+      height: z.int(),
+      north_boundaries: z.array(z.string()),
+      west_boundaries: z.array(z.string()),
+      tiles: z.array(z.string()),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      width: g.width,
+      height: g.height,
+      northBoundaries: g.north_boundaries,
+      westBoundaries: g.west_boundaries,
+      tiles: g.tiles,
+    })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
     .strictObject({
@@ -1189,6 +1213,10 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const specialEvents = all<SpecialEventGdr>('SpecialEvent');
   const bubbles = all<TutorialBubbleGdr>('TutorialBubble');
   const detachedCombatTeams = all<DetachedCombatTeamGdr>('DetachedCombatTeam');
+  // TCOMBAT, CombatMap: in the order of their identifiers, which are ASCII, so code units compare as code points.
+  const combatMaps = [...all<CombatMapGdr>('CombatMap')].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -1542,6 +1570,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     ranks,
     nameLists,
     detachedCombatTeams,
+    combatMaps,
   };
 }
 

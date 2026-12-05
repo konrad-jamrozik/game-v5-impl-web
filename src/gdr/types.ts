@@ -489,6 +489,27 @@ export interface RankGdr {
   readonly count: 1 | 2 | 3 | null;
 }
 
+/**
+ * TCOMBAT, CombatMap: a Combat map the Game build offers, drawn as text with one character for each Tile or Boundary;
+ * Display content, read by no rule of a Campaign. Whether its texts draw a valid Combat map is checked where the
+ * Combat map is built from it, in the engine.
+ */
+export interface CombatMapGdr {
+  readonly type: 'CombatMap';
+  readonly id: string;
+  readonly name: string;
+  /** The number of Tiles from west to east. */
+  readonly width: number;
+  /** The number of Tiles from north to south. */
+  readonly height: number;
+  /** `height` + 1 texts of `width` characters: the north Boundaries of each row, and last the south ones of the last row. */
+  readonly northBoundaries: readonly string[];
+  /** `height` texts of `width` + 1 characters: the west Boundaries of each row, and last its east Boundary. */
+  readonly westBoundaries: readonly string[];
+  /** `height` texts of `width` characters: what each Tile holds. */
+  readonly tiles: readonly string[];
+}
+
 /** COMBAT, DetachedCombatTeam: a ready-made team of Agents for a Detached Combat; Display content, read by no rule. */
 export interface DetachedCombatTeamGdr {
   readonly type: 'DetachedCombatTeam';
@@ -540,7 +561,8 @@ export type AnyGdr =
   | TutorialBubbleGdr
   | RankGdr
   | NameListGdr
-  | DetachedCombatTeamGdr;
+  | DetachedCombatTeamGdr
+  | CombatMapGdr;
 
 /**
  * A Compendium article as the catalog holds it: with its displayed title, the Type of its subject, and every
@@ -612,4 +634,6 @@ export interface GdrCatalog {
   readonly nameLists: readonly NameListGdr[];
   /** COMBAT, DetachedCombatTeam: every DetachedCombatTeam, in Game build order. */
   readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
+  /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
+  readonly combatMaps: readonly CombatMapGdr[];
 }

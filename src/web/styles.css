@@ -805,8 +805,10 @@ input::placeholder {
   border-bottom: 1px solid var(--divider);
 }
 
+/* It takes all the width the title and the subtitle leave, and holds what it shows at its right. */
 .menu-head-side {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: flex-end;
   gap: 12px;
@@ -817,18 +819,28 @@ input::placeholder {
   margin-top: 12px;
 }
 
-/* MENU, Layout: the header's buttons in one row, with the close control at its right end. */
+/*
+ * MENU, Layout: the header's buttons in one row, with the close control at its right end. The row adds nothing to the
+ * width the header needs, so that a row wider than what the subtitle leaves, e.g. with the Combat simulator V2 button
+ * and the close control, reaches left beside the title, which is shorter than the subtitle, and the header keeps its
+ * one row.
+ */
 .menu-head-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
+  width: 0;
+  min-width: 100%;
+}
+
+.menu-head-controls > * {
+  flex: none;
 }
 
 .menu-head-controls > .close-control {
   position: static;
-  flex: none;
 }
 
 .menu-settings-button {
@@ -4909,6 +4921,72 @@ label:has(> input[type='checkbox']:disabled) {
 
 .simulator-head h1 {
   font-size: 32px;
+}
+
+/* CSIM2, Layout: one row of controls, and under it the Map view, which takes all the height left. */
+.simulator-v2-head {
+  align-items: center;
+}
+
+.simulator-v2-head .inline {
+  margin: 0;
+}
+
+.map-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.map-view-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+
+.map-view-canvas:active {
+  cursor: grabbing;
+}
+
+.map-view-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+}
+
+/* CSIM2, Layout: the legend stands at the left edge of the Map view, over it, and takes no click from it. */
+.map-legend {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-legend-colour {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 /* CSIM, Layout: the Teams pane alone; the Combat replay covers it once a Combat has been fought. */

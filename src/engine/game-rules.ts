@@ -9,6 +9,7 @@ import {
   detachedCombatBatch,
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
+import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
@@ -76,6 +77,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
+  // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
+  const combatMaps = builtInCombatMaps(gdrs);
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -211,6 +214,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'rateSides') {
         return detachedCombatRatings(gdrs, args);
+      }
+      if (tool === 'getCombatMaps') {
+        return combatMaps;
       }
       throw new Error(`There is no Combat simulator operation ${tool}`);
     },

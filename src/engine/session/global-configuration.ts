@@ -161,6 +161,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
       'A JSON object of the rows, the presets, and the Detached seed, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonSetup(value),
   },
+  // CSIM2, Opening the Combat simulator V2: whether the Main menu shows the Combat simulator V2 button, while the
+  // setting Dev mode on is on.
+  {
+    setting: 'combatSimulatorV2Shown',
+    name: 'Combat simulator V2 shown',
+    gameBuildDefault: false,
+    permitted: 'true or false',
+    isPermitted: (value): value is SettingValue => typeof value === 'boolean',
+  },
   // VIS, Screen limit: whether every screen is drawn at the size of the Reference window, centred in the window.
   {
     setting: 'screenLimit',
