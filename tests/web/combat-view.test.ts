@@ -1,32 +1,29 @@
 /**
- * Tests of CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat as plain values: the solids
- * of a figure in its pose, its muzzle and its aim line, the picture of the Tile tints, the outline and the mark of a
- * Tile, and the stretches of a line, on the module that decides them without a browser.
+ * Tests of CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat as plain values: the turn
+ * of a figure, how far it has fallen and how dark it is for it, its aim line, the picture of the Tile tints, the
+ * outline and the mark of a Tile, and the stretches of a line, on the module that decides them without a browser. The
+ * figure itself, its parts and its poses, is tested in `figure.test.ts`.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { FACINGS, facingStep, type TilePosition } from '../../src/engine/index.ts';
-import type { ShotKind } from '../../src/web/combat-replay.ts';
 import {
   COVER_BAR_HEIGHTS,
   DASH_GAP,
   DASH_LENGTH,
-  FIGURE,
+  FALLEN_SHADE,
   LINE_LOOKS,
   MARK_INSET,
   OUTLINE_INSET,
   TINT_OPACITY_MAX,
   TINT_OPACITY_MIN,
   TOPPLE_TIME,
-  WEAPON_LENGTHS,
   aimLine,
-  chestPoint,
   coverBars,
   destinationMark,
   facingTurn,
-  figureSolids,
+  figureShade,
   lineStretches,
   movedPose,
-  muzzlePoint,
   pathSegments,
   segmentBetween,
   tileOutline,
@@ -34,22 +31,17 @@ import {
   tintTexels,
   toppled,
   turnBetween,
-  weaponLength,
   type FigurePose,
-  type FigureSolid,
   type FloorBar,
   type ScenePoint,
   type TileTint,
   type TintColour,
 } from '../../src/web/combat-v2/combat-view.ts';
-import { EDGE_THICKNESS } from '../../src/web/combat-v2/map-model.ts';
+import { muzzlePoint } from '../../src/web/combat-v2/figure-rig.ts';
 
 const at = (x: number, y: number): TilePosition => ({ x, y });
 
-const SHOTS = Object.keys(WEAPON_LENGTHS) as ShotKind[];
-const LENGTH = weaponLength('rifle');
-
-/** A fixture figure: it stands on the Tile (3, 4), faces south, and holds a rifle level. */
+/** A fixture figure: it stands on the Tile (3, 4), faces south, wears a vest, and holds a rifle level. */
 const poseOf = (values: Partial<FigurePose> = {}): FigurePose => ({
   id: 'figure',
   side: 'agents',
@@ -57,10 +49,12 @@ const poseOf = (values: Partial<FigurePose> = {}): FigurePose => ({
   y: 4,
   facing: 0,
   selected: false,
+  build: 'vest',
+  shot: 'rifle',
+  stride: null,
   raised: 1,
   kick: 0,
   fallen: 0,
-  weaponLength: LENGTH,
   aim: null,
   ...values,
 });
@@ -72,22 +66,6 @@ function seenBy(figure: FigurePose, point: ScenePoint): { ahead: number; left: n
   const sin = Math.sin(figure.facing);
   const cos = Math.cos(figure.facing);
   return { ahead: dx * sin + dz * cos, left: dx * cos - dz * sin, up: point.y };
-}
-
-const partOf = (figure: FigurePose, part: FigureSolid['part']): FigureSolid | undefined =>
-  figureSolids(figure).find((solid) => solid.part === part);
-
-/** The hinge of the weapon of a standing figure, as the figure has it. */
-const HINGE = { ahead: FIGURE.weapon.ahead, up: FIGURE.weapon.shoulder };
-
-/** The end of a weapon at the shoulder, as the figure has it: half its length back along itself from its middle. */
-function weaponStart(figure: FigurePose): { ahead: number; up: number } {
-  const weapon = partOf(figure, 'weapon')!;
-  const middle = seenBy(figure, weapon);
-  return {
-    ahead: middle.ahead - (Math.cos(weapon.pitch) * weapon.sizeZ) / 2,
-    up: middle.up + (Math.sin(weapon.pitch) * weapon.sizeZ) / 2,
-  };
 }
 
 function expectPoint(point: ScenePoint, expected: ScenePoint): void {
@@ -130,131 +108,6 @@ describe('CSIM2: Combatants on the Map view, figures', () => {
     }
   });
 
-  it('a figure stands on the middle of its place, whichever its Facing, with its weapon at its right shoulder', () => {
-    for (const facing of FACINGS) {
-      // A place between two Tiles, as during a Step.
-      const figure = poseOf({ x: 2.5, y: 7, facing: facingTurn(facing), side: 'enemies' });
-      const solids = figureSolids(figure);
-      expect(solids.map((solid) => solid.part)).toEqual(['body', 'head', 'weapon']);
-      for (const solid of solids) {
-        expect(solid).toMatchObject({ side: 'enemies', shade: 0, turn: figure.facing });
-      }
-      const [body, head, weapon] = solids.map((solid) => seenBy(figure, solid));
-      // The body stands on the floor, and the head on the body.
-      expect(body!.ahead).toBeCloseTo(0);
-      expect(body!.left).toBeCloseTo(0);
-      expect(body!.up).toBeCloseTo(FIGURE.body.height / 2);
-      expect(head!.ahead).toBeCloseTo(0);
-      expect(head!.up).toBeCloseTo(FIGURE.body.height + FIGURE.head.size / 2);
-      // The weapon is level at the shoulder of its right side, and points along the Facing.
-      expect(weapon!.left).toBeCloseTo(-FIGURE.weapon.side);
-      expect(weapon!.up).toBeCloseTo(FIGURE.weapon.shoulder);
-      expect(weapon!.ahead).toBeCloseTo(FIGURE.weapon.ahead + LENGTH / 2);
-      expect(solids[2]!.sizeZ).toBeCloseTo(LENGTH);
-    }
-    // A figure that faces south has its right side to the west.
-    expect(partOf(poseOf(), 'weapon')!.x).toBeLessThan(partOf(poseOf(), 'body')!.x);
-  });
-
-  it('Weapon: the weapon swings around its hinge at the shoulder, from hanging low to level', () => {
-    const heights: number[] = [];
-    for (const raised of [0, 0.25, 0.5, 0.75, 1]) {
-      const figure = poseOf({ raised, facing: facingTurn('northEast') });
-      const muzzle = seenBy(figure, muzzlePoint(figure));
-      // Its muzzle stays one length of the weapon from the hinge, and its other end at the hinge.
-      expect(Math.hypot(muzzle.ahead - HINGE.ahead, muzzle.up - HINGE.up)).toBeCloseTo(LENGTH);
-      expect(muzzle.left).toBeCloseTo(-FIGURE.weapon.side);
-      const start = weaponStart(figure);
-      expect(start.ahead).toBeCloseTo(HINGE.ahead);
-      expect(start.up).toBeCloseTo(HINGE.up);
-      heights.push(muzzle.up);
-    }
-    // The muzzle rises as the weapon is raised: from below the shoulder to level with it.
-    expect(heights.toSorted((a, b) => a - b)).toEqual(heights);
-    expect(new Set(heights).size).toBe(heights.length);
-    expect(heights[0]).toBeCloseTo(HINGE.up - Math.sin(FIGURE.weapon.loweredPitch) * LENGTH);
-    expect(heights.at(-1)).toBeCloseTo(HINGE.up);
-    // A weapon is no more than raised, and no less than lowered.
-    expect(figureSolids(poseOf({ raised: 3 }))).toEqual(figureSolids(poseOf({ raised: 1 })));
-    expect(figureSolids(poseOf({ raised: -1 }))).toEqual(figureSolids(poseOf({ raised: 0 })));
-  });
-
-  it('Weapon: a pistol is shorter than a rifle, and no raised weapon reaches through the Edge piece ahead', () => {
-    expect(weaponLength('light_pistol')).toBeLessThan(weaponLength('rifle'));
-    expect(weaponLength('laser_pistol')).toBeLessThan(weaponLength('laser_rifle'));
-    const lengths = SHOTS.map(weaponLength);
-    for (const shot of SHOTS) {
-      const figure = poseOf({ weaponLength: weaponLength(shot) });
-      // The far side of an Edge piece on the Edge ahead is half its thickness beyond the Edge.
-      expect(seenBy(figure, muzzlePoint(figure)).ahead).toBeLessThan(0.5 + EDGE_THICKNESS / 2);
-    }
-    // A weapon whose shot is not known is as long as some weapon.
-    expect(weaponLength(null)).toBeGreaterThanOrEqual(Math.min(...lengths));
-    expect(weaponLength(null)).toBeLessThanOrEqual(Math.max(...lengths));
-  });
-
-  it('Recover: a kicked weapon is back along itself with its muzzle up, the more the harder the kick', () => {
-    const muzzles = [0, 0.5, 1].map((kick) => {
-      const figure = poseOf({ kick });
-      // It keeps its length.
-      expect(partOf(figure, 'weapon')!.sizeZ).toBeCloseTo(LENGTH);
-      return seenBy(figure, muzzlePoint(figure));
-    });
-    expect(muzzles.map((muzzle) => muzzle.up).toSorted((a, b) => a - b)).toEqual(
-      muzzles.map((muzzle) => muzzle.up),
-    );
-    expect(muzzles.map((muzzle) => muzzle.ahead).toSorted((a, b) => b - a)).toEqual(
-      muzzles.map((muzzle) => muzzle.ahead),
-    );
-    expect(muzzles[2]!.up).toBeGreaterThan(muzzles[0]!.up);
-    expect(muzzles[2]!.ahead).toBeLessThan(muzzles[0]!.ahead);
-    // At the Fire its end at the shoulder is the whole kick behind the hinge, and its muzzle the whole angle up.
-    const fired = poseOf({ kick: 1 });
-    const start = weaponStart(fired);
-    expect(Math.hypot(start.ahead - HINGE.ahead, start.up - HINGE.up)).toBeCloseTo(FIGURE.weapon.kickBack);
-    expect(start.ahead).toBeLessThan(HINGE.ahead);
-    expect(partOf(fired, 'weapon')!.pitch).toBeCloseTo(-FIGURE.weapon.kickPitch);
-    // A weapon that is not kicked points where it is aimed.
-    expect(partOf(poseOf(), 'weapon')!.pitch).toBeCloseTo(0);
-  });
-
-  it('Fallen: a figure topples forward until it lies along its Facing on its Tile, darkened and without a weapon', () => {
-    for (const facing of FACINGS) {
-      const lying = poseOf({ fallen: 1, facing: facingTurn(facing) });
-      const solids = figureSolids(lying);
-      expect(solids.map((solid) => solid.part)).toEqual(['body', 'head']);
-      for (const solid of solids) {
-        expect(solid.shade).toBe(1);
-        expect(solid.pitch).toBeCloseTo(Math.PI / 2);
-        // What was its height lies along its Facing, within half a Tile of the middle of its Tile, on the floor.
-        const middle = seenBy(lying, solid);
-        expect(middle.ahead + solid.sizeY / 2).toBeLessThanOrEqual(0.5);
-        expect(middle.ahead - solid.sizeY / 2).toBeGreaterThanOrEqual(-0.5);
-        expect(middle.left).toBeCloseTo(0);
-        expect(middle.up - solid.sizeZ / 2).toBeCloseTo(0);
-      }
-      // Its head lies ahead of its body, against it.
-      const [body, head] = solids.map((solid) => ({ solid, middle: seenBy(lying, solid) }));
-      expect(head!.middle.ahead - head!.solid.sizeY / 2).toBeCloseTo(
-        body!.middle.ahead + body!.solid.sizeY / 2,
-      );
-    }
-    // On its way down its body keeps a corner on the floor, it darkens, and its weapon shortens.
-    const pitches: number[] = [];
-    for (const fallen of [0.25, 0.5, 0.75]) {
-      const figure = poseOf({ fallen });
-      const body = partOf(figure, 'body')!;
-      const lowest =
-        body.y - ((body.sizeY / 2) * Math.cos(body.pitch) + (body.sizeZ / 2) * Math.sin(body.pitch));
-      expect(lowest).toBeCloseTo(0);
-      expect(body.shade).toBe(fallen);
-      expect(partOf(figure, 'weapon')!.sizeZ).toBeCloseTo(LENGTH * (1 - fallen));
-      pitches.push(body.pitch);
-    }
-    expect(pitches.toSorted((a, b) => a - b)).toEqual(pitches);
-    expect(pitches[0]).toBeGreaterThan(0);
-  });
-
   it('Fallen: a figure topples in a fixed number of Time Units, slowly at first', () => {
     expect(toppled(0)).toBe(0);
     expect(toppled(-3)).toBe(0);
@@ -266,29 +119,29 @@ describe('CSIM2: Combatants on the Map view, figures', () => {
     expect(shares.toSorted((a, b) => a - b)).toEqual(shares);
   });
 
-  it('Fire: a shot at a figure lands on its chest, and on its body where it lies', () => {
-    const standing = poseOf({ facing: facingTurn('west') });
-    expect(seenBy(standing, chestPoint(standing))).toMatchObject({ up: FIGURE.chest });
-    expect(seenBy(standing, chestPoint(standing)).ahead).toBeCloseTo(0);
-    expect(seenBy(standing, chestPoint(standing)).left).toBeCloseTo(0);
-    expect(FIGURE.chest).toBeLessThan(FIGURE.body.height);
-    const lying = poseOf({ fallen: 1 });
-    const body = partOf(lying, 'body')!;
-    const chest = seenBy(lying, chestPoint(lying));
-    expect(chest.up).toBeCloseTo(body.y);
-    expect(Math.abs(chest.ahead - seenBy(lying, body).ahead)).toBeLessThan(body.sizeY / 2);
+  it('Fallen: a figure darkens as it falls, and one that lies is still seen', () => {
+    expect(figureShade(poseOf())).toBe(1);
+    expect(figureShade(poseOf({ fallen: 1 }))).toBeCloseTo(FALLEN_SHADE, 9);
+    expect(FALLEN_SHADE).toBeGreaterThan(0);
+    expect(FALLEN_SHADE).toBeLessThan(0.5);
+    const shades = [0, 0.25, 0.5, 0.75, 1].map((fallen) => figureShade(poseOf({ fallen })));
+    expect(shades.toSorted((a, b) => b - a)).toEqual(shades);
+    expect(new Set(shades).size).toBe(shades.length);
+    // It is no darker than one that lies, and no lighter than one that stands.
+    expect(figureShade(poseOf({ fallen: 3 }))).toBeCloseTo(FALLEN_SHADE, 9);
+    expect(figureShade(poseOf({ fallen: -1 }))).toBe(1);
   });
 
   it('Aim: the aim line runs from the muzzle toward the target, as far as the Aim has come', () => {
-    const target: ScenePoint = { x: 9.5, y: FIGURE.chest, z: 12.5 };
+    const target: ScenePoint = { x: 9.5, y: 1.32, z: 12.5 };
     expect(aimLine(poseOf())).toBeNull();
     expect(aimLine(poseOf({ aim: { target, strength: 0 } }))).toBeNull();
     const muzzle = muzzlePoint(poseOf());
     const whole = aimLine(poseOf({ aim: { target, strength: 1 } }))!;
-    expect(whole.from).toEqual(muzzle);
+    expectPoint(whole.from, muzzle);
     expectPoint(whole.to, target);
     const half = aimLine(poseOf({ aim: { target, strength: 0.5 } }))!;
-    expect(half.from).toEqual(muzzle);
+    expectPoint(half.from, muzzle);
     expectPoint(half.to, {
       x: (muzzle.x + target.x) / 2,
       y: (muzzle.y + target.y) / 2,
@@ -298,7 +151,8 @@ describe('CSIM2: Combatants on the Map view, figures', () => {
     expectPoint(aimLine(poseOf({ aim: { target, strength: 7 } }))!.to, target);
     // It starts at the muzzle wherever the weapon is, e.g. while it is kicked.
     const kicked = poseOf({ kick: 1, aim: { target, strength: 1 } });
-    expect(aimLine(kicked)!.from).toEqual(muzzlePoint(kicked));
+    expectPoint(aimLine(kicked)!.from, muzzlePoint(kicked));
+    expect(muzzlePoint(kicked)).not.toEqual(muzzle);
   });
 
   it('moves a figure over the floor and leaves the rest of it, e.g. for the shake of a hit', () => {

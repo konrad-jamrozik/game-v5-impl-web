@@ -16,6 +16,8 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
+import type { FigureBuild } from './figure-parts.ts';
+import { muzzlePoint } from './figure-rig.ts';
 import type { ShotEffect } from './shot-effects.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -59,55 +61,6 @@ export function turnBetween(from: number, to: number, share: number): number {
 // ---------------------------------------------------------------------------------------------------------------
 // Figures
 
-/**
- * CSIM2, Combatants on the Map view: a figure is a body, a head, and its weapon, a bar hinged at the shoulder of its
- * right side that points along its Facing.
- */
-export const FIGURE = {
-  body: { width: 0.46, height: 1.4, depth: 0.3 },
-  head: { size: 0.3 },
-  weapon: {
-    thickness: 0.1,
-    /** The hinge: this high on a standing figure, this far to its right of its middle, and this far ahead of it. */
-    shoulder: 1.25,
-    side: 0.28,
-    ahead: 0.06,
-    /** Weapon: while lowered the weapon hangs this far below level, in radians. */
-    loweredPitch: (48 * Math.PI) / 180,
-    /** Recover: at the Fire the weapon is this far back along itself, and its muzzle this far above where it aimed. */
-    kickBack: 0.12,
-    kickPitch: (9 * Math.PI) / 180,
-  },
-  /** Fallen: the body lies along the Facing, this much shorter than it stood, so that it stays on its Tile. */
-  fallenLength: 0.62,
-  /** Where a shot lands on a figure that stands: this high above the middle of its place. */
-  chest: 1.05,
-} as const;
-
-/**
- * CSIM2, Combatants on the Map view, Weapon: how long the bar of each Weapon is, by the `shot` of the Weapon, in metres:
- * the arm and what it holds, so that a pistol is shorter than a rifle, and none reaches through an Edge piece on the
- * Edge ahead of its Tile when raised.
- */
-export const WEAPON_LENGTHS: Readonly<Record<ShotKind, number>> = {
-  blade: 0.3,
-  light_pistol: 0.3,
-  heavy_pistol: 0.34,
-  laser_pistol: 0.32,
-  rifle: 0.42,
-  laser_rifle: 0.42,
-  machine_gun: 0.46,
-  sighted_rifle: 0.48,
-  focused_laser_rifle: 0.48,
-};
-
-/** The length of the bar of a weapon whose `shot` is not known. */
-export const WEAPON_LENGTH = 0.4;
-
-export function weaponLength(shot: ShotKind | null): number {
-  return shot === null ? WEAPON_LENGTH : WEAPON_LENGTHS[shot];
-}
-
 /** CSIM2, Combatants on the Map view, Aim: the line from the weapon of a figure toward what it aims at. */
 export interface FigureAim {
   readonly target: ScenePoint;
@@ -115,8 +68,21 @@ export interface FigureAim {
   readonly strength: number;
 }
 
+/** CSIM2, Combatants on the Map view, Step: how far a figure has come over a Step, by which its legs stride. */
+export interface FigureStride {
+  /** How far the Step has come, from 0 to 1. */
+  readonly share: number;
+  /** How far the Step goes, in Tiles: 1 for a straight Step, and more for a diagonal one. */
+  readonly length: number;
+  /** Whether it stood before this Step, so that it comes into its stride, and not out of another Step. */
+  readonly fromRest: boolean;
+  /** Whether it stands after this Step, so that it comes out of its stride, and does not go on to another Step. */
+  readonly toRest: boolean;
+}
+
 /**
- * CSIM2, Combatants on the Map view: one figure as it is drawn at one moment.
+ * CSIM2, Combatants on the Map view: one figure as it is drawn at one moment. `figure-rig.ts` says where each part of
+ * it is.
  *
  * `x` and `y` say where it stands in Tiles, as a Tile position does: whole numbers on a Tile, and fractions between
  * two Tiles during a Step. `facing` is the angle `facingTurn` gives, or one between two during a Rotation.
@@ -130,16 +96,28 @@ export interface FigurePose {
   readonly facing: number;
   /** The selected Combatant stands in a ring on the floor. */
   readonly selected: boolean;
-  /** Weapon: 0 while the weapon hangs low at the side of the figure, 1 while it is level at the shoulder. */
+  /** Armor: what the figure wears, by its effective armor. */
+  readonly build: FigureBuild;
+  /** Weapon shape: the `shot` of its Weapon, by which its weapon is shaped and held. */
+  readonly shot: ShotKind;
+  /** Step: how its legs stride; null while it makes no Step. */
+  readonly stride: FigureStride | null;
+  /** Weapon: 0 while the figure holds its weapon low, 1 while it holds it level at the height of its shoulders. */
   readonly raised: number;
   /** Recover: 1 at the Fire, when the weapon is kicked back, falling to 0 as it comes forward again. */
   readonly kick: number;
-  /** Fallen: 0 while it stands, rising to 1 as it topples, and 1 while it lies on the floor, darkened. */
+  /** Fallen: 0 while it stands, rising to 1 as it collapses, and 1 while it lies on the floor, darkened. */
   readonly fallen: number;
-  /** The length of its weapon, in metres, e.g. from `weaponLength`. */
-  readonly weaponLength: number;
   /** Aim: the line from its weapon to its target, or null while it aims at nothing. */
   readonly aim: FigureAim | null;
+}
+
+/** Fallen: a figure that lies is this dark: each of its colours is this share of what it is on one that stands. */
+export const FALLEN_SHADE = 0.2;
+
+/** How dark a figure is: 1 while it stands, and darker the further it has fallen. */
+export function figureShade(pose: FigurePose): number {
+  return lerp(1, FALLEN_SHADE, clamp01(pose.fallen));
 }
 
 /** One solid: a box by its centre and its size, turned around the upright axis and then tipped. */
@@ -159,160 +137,12 @@ export interface Solid {
   readonly pitch: number;
 }
 
-/** One solid of a figure. */
-export interface FigureSolid extends Solid {
-  readonly part: 'body' | 'head' | 'weapon';
-  readonly side: Side;
-  /** Fallen: how far the figure is darkened, from 0 as it stands to 1 as it lies. */
-  readonly shade: number;
-}
-
-/** A point of a figure, given ahead of, above, and to the left of the middle of its place, as a point of the scene. */
-function placed(pose: FigurePose, left: number, up: number, ahead: number): ScenePoint {
-  const sin = Math.sin(pose.facing);
-  const cos = Math.cos(pose.facing);
-  return {
-    x: pose.x + 0.5 + left * cos + ahead * sin,
-    y: up,
-    z: pose.y + 0.5 - left * sin + ahead * cos,
-  };
-}
-
-/** How a figure leans as it topples: forward around its feet, which slide back so that it ends on its Tile. */
-function lean(pose: FigurePose) {
-  const fallen = clamp01(pose.fallen);
-  const angle = (fallen * Math.PI) / 2;
-  return {
-    fallen,
-    angle,
-    sin: Math.sin(angle),
-    cos: Math.cos(angle),
-    /** The length of the body, which shortens as it falls. */
-    length: lerp(FIGURE.body.height, FIGURE.fallenLength, fallen),
-    /** How far ahead of the middle of its place its feet are: a figure that lies has its body and head across it. */
-    feet: (-fallen * (FIGURE.fallenLength + FIGURE.head.size)) / 2,
-  };
-}
-
-/** Where the weapon of a figure starts, which way it points, and how long it is; null once the figure lies. */
-function weaponOf(pose: FigurePose): {
-  readonly start: { readonly up: number; readonly ahead: number };
-  readonly pitch: number;
-  readonly length: number;
-} | null {
-  const { body, weapon } = FIGURE;
-  const leaning = lean(pose);
-  const length = pose.weaponLength * (1 - leaning.fallen);
-  if (length <= 0) {
-    return null;
-  }
-  const kick = clamp01(pose.kick);
-  // The hinge keeps its place on the body as the body leans.
-  const along = (weapon.shoulder * leaning.length) / body.height;
-  const hingeUp = along * leaning.cos + (body.depth / 2) * leaning.sin - weapon.ahead * leaning.sin;
-  const hingeAhead = leaning.feet + along * leaning.sin + weapon.ahead * leaning.cos;
-  const pitch = weapon.loweredPitch * (1 - clamp01(pose.raised)) - weapon.kickPitch * kick + leaning.angle;
-  const back = weapon.kickBack * kick;
-  return {
-    start: { up: hingeUp + Math.sin(pitch) * back, ahead: hingeAhead - Math.cos(pitch) * back },
-    pitch,
-    length,
-  };
-}
-
-/**
- * CSIM2, Combatants on the Map view: the solids of a figure: its body, its head, and its weapon. The weapon swings
- * around its hinge from hanging low to level as it is raised, and is back along itself with its muzzle up while it is
- * kicked. A figure that topples leans forward around its feet until it lies along its Facing on the floor of its Tile;
- * its weapon shortens as it falls, and a figure that lies has none.
- */
-export function figureSolids(pose: FigurePose): FigureSolid[] {
-  const { body, head, weapon } = FIGURE;
-  const leaning = lean(pose);
-  const common = { side: pose.side, shade: leaning.fallen, turn: pose.facing };
-  const solid = (
-    part: FigureSolid['part'],
-    at: { left: number; up: number; ahead: number },
-    size: { x: number; y: number; z: number },
-    pitch: number,
-  ): FigureSolid => ({
-    part,
-    ...common,
-    ...placed(pose, at.left, at.up, at.ahead),
-    sizeX: size.x,
-    sizeY: size.y,
-    sizeZ: size.z,
-    pitch,
-  });
-  // Each stands on the floor however far it leans: its lowest corner touches it.
-  const solids: FigureSolid[] = [
-    solid(
-      'body',
-      {
-        left: 0,
-        up: (leaning.length / 2) * leaning.cos + (body.depth / 2) * leaning.sin,
-        ahead: leaning.feet + (leaning.length / 2) * leaning.sin,
-      },
-      { x: body.width, y: leaning.length, z: body.depth },
-      leaning.angle,
-    ),
-    solid(
-      'head',
-      {
-        left: 0,
-        up: (leaning.length + head.size / 2) * leaning.cos + (head.size / 2) * leaning.sin,
-        ahead: leaning.feet + (leaning.length + head.size / 2) * leaning.sin,
-      },
-      { x: head.size, y: head.size, z: head.size },
-      leaning.angle,
-    ),
-  ];
-  const held = weaponOf(pose);
-  if (held !== null) {
-    solids.push(
-      solid(
-        'weapon',
-        {
-          left: -weapon.side,
-          up: held.start.up - (Math.sin(held.pitch) * held.length) / 2,
-          ahead: held.start.ahead + (Math.cos(held.pitch) * held.length) / 2,
-        },
-        { x: weapon.thickness, y: weapon.thickness, z: held.length },
-        held.pitch,
-      ),
-    );
-  }
-  return solids;
-}
-
-/**
- * CSIM2, Combatants on the Map view, Fire: the muzzle of the weapon of a figure, where its shot leaves it and its aim
- * line starts. A figure that lies has no weapon, and its muzzle is where its shoulder was.
- */
-export function muzzlePoint(pose: FigurePose): ScenePoint {
-  const held = weaponOf(pose);
-  if (held === null) {
-    return placed(pose, -FIGURE.weapon.side, FIGURE.body.depth / 2, 0);
-  }
-  return placed(
-    pose,
-    -FIGURE.weapon.side,
-    held.start.up - Math.sin(held.pitch) * held.length,
-    held.start.ahead + Math.cos(held.pitch) * held.length,
-  );
-}
-
-/** CSIM2, Combatants on the Map view, Fire: where a shot at a figure is aimed and lands: the middle of its chest. */
-export function chestPoint(pose: FigurePose): ScenePoint {
-  return placed(pose, 0, lerp(FIGURE.chest, FIGURE.body.depth / 2, clamp01(pose.fallen)), 0);
-}
-
 /** The middle of the place of a figure on the floor, where its ring lies. */
 export function standingPoint(pose: FigurePose): FloorPoint {
   return { x: pose.x + 0.5, z: pose.y + 0.5 };
 }
 
-/** CSIM2, Combatants on the Map view, Fallen: a figure takes this many Time Units to topple. */
+/** CSIM2, Combatants on the Map view, Fallen: a figure takes this many Time Units to collapse. */
 export const TOPPLE_TIME = 5;
 
 /**

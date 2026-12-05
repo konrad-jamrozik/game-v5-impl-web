@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
 import { shotGain, shotLook } from '../../src/web/combat-replay-shots.ts';
-import { WEAPON_LENGTHS, type ScenePoint } from '../../src/web/combat-v2/combat-view.ts';
+import type { ScenePoint } from '../../src/web/combat-v2/combat-view.ts';
+import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
 import {
   MISS_ASIDE,
   MISS_PAST,
@@ -24,7 +25,7 @@ import {
   type ShotEffect,
 } from '../../src/web/combat-v2/shot-effects.ts';
 
-const SHOTS = Object.keys(WEAPON_LENGTHS) as ShotKind[];
+const SHOTS: readonly ShotKind[] = SHOT_KINDS;
 const KINETIC = SHOTS.filter((shot) => shotFamily(shot) === 'kinetic');
 const ENERGY = SHOTS.filter((shot) => shotFamily(shot) === 'energy');
 

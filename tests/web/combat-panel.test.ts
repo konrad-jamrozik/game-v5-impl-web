@@ -60,6 +60,7 @@ import {
   sightMapLines,
   sightingLine,
   stanceLine,
+  strideOf,
   tacticalSetupOf,
   ticksOver,
   tileScoreLine,
@@ -73,11 +74,12 @@ import {
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
   TOPPLE_TIME,
-  chestPoint,
   facingTurn,
   standingPoint,
   type TileTint,
 } from '../../src/web/combat-v2/combat-view.ts';
+import { BUILD_ARMOR } from '../../src/web/combat-v2/figure-parts.ts';
+import { chestPoint } from '../../src/web/combat-v2/figure-rig.ts';
 import { SHOT_EFFECT_TIME } from '../../src/web/combat-v2/shot-effects.ts';
 import { enemyRowsOfSite, numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -419,6 +421,93 @@ describe('CSIM2: Combatants on the Map view', () => {
       x: (walker.tile.x + step.to.x) / 2,
       y: (walker.tile.y + step.to.y) / 2,
     });
+  });
+
+  it('Step: the figure strides over the time of each Step, out of rest at the first and to rest at the last', () => {
+    // Three Steps east in a row, each from when the one before took effect.
+    const steps: TacticalCombatState[] = [];
+    let now = ordered(fight(), 'agents-1', goTo(at(5, 2)));
+    expect(strideOf(combatant(now, 'agents-1'), now.time)).toBeNull();
+    for (let tick = 0; tick < 600 && combatant(now, 'agents-1').order !== null; tick += 1) {
+      const { action } = combatant(now, 'agents-1');
+      const last = steps.at(-1);
+      if (
+        action?.kind === 'step' &&
+        (last === undefined || actionOf(last, 'agents-1').started !== action.started)
+      ) {
+        steps.push(now);
+      }
+      now = after(now, TICK);
+    }
+    expect(steps).toHaveLength(3);
+    expect(combatant(now, 'agents-1').tile).toEqual(at(5, 2));
+    const strides = steps.map((state) => {
+      const walker = combatant(state, 'agents-1');
+      const step = actionOf(state, 'agents-1');
+      return {
+        start: strideOf(walker, step.started),
+        middle: strideOf(walker, (step.started + step.ends) / 2),
+        end: strideOf(walker, step.ends),
+      };
+    });
+    expect(strides.map((stride) => stride.start)).toEqual([
+      { share: 0, length: 1, fromRest: true, toRest: false },
+      { share: 0, length: 1, fromRest: false, toRest: false },
+      { share: 0, length: 1, fromRest: false, toRest: true },
+    ]);
+    for (const stride of strides) {
+      expect(stride.middle?.share).toBeCloseTo(0.5, 9);
+      expect(stride.end?.share).toBe(1);
+    }
+    // The figure has the stride of its Combatant, and none once it stands.
+    const second = steps[1]!;
+    const secondStarted = actionOf(second, 'agents-1').started;
+    expect(poseOf(second, secondStarted, 'agents-1').stride).toEqual(strides[1]!.start);
+    expect(poseOf(second, secondStarted, 'agents-2').stride).toBeNull();
+    expect(poseOf(now, now.time, 'agents-1').stride).toBeNull();
+
+    // One Step to a Tile that touches at a corner is longer, and it both starts and ends at rest.
+    const across = doing(ordered(fight(), 'agents-1', goTo(at(3, 3))), 'agents-1', 'step');
+    const stride = strideOf(combatant(across, 'agents-1'), across.time);
+    expect(stride?.length).toBeCloseTo(Math.SQRT2, 9);
+    expect(stride).toMatchObject({ fromRest: true, toRest: true });
+
+    // A Step that opens a Door strides from when the Door is open, out of rest.
+    const map = withPiece(walled(3), at(3, 1), 'east', 'door');
+    const door = doing(
+      ordered(
+        begunByHand(scene(map, [{ tile: at(3, 1), values: { facing: 'east' } }], [{ tile: at(10, 6) }])),
+        'agents-1',
+        goTo(at(5, 1)),
+      ),
+      'agents-1',
+      'step',
+    );
+    const opening = actionOf(door, 'agents-1');
+    if (opening.kind !== 'step' || opening.doorOpensAt === null) {
+      throw new Error('No Step that opens a Door.');
+    }
+    const opener = combatant(door, 'agents-1');
+    expect(strideOf(opener, opening.started)).toMatchObject({ share: 0, fromRest: true });
+    expect(strideOf(opener, opening.doorOpensAt)).toMatchObject({ share: 0, fromRest: true });
+    expect(strideOf(opener, (opening.doorOpensAt + opening.ends) / 2)?.share).toBeCloseTo(0.5, 9);
+  });
+
+  it('Armor and Weapon shape: the figure wears what its effective armor says and holds the weapon of its `shot`', () => {
+    const state = withValues(
+      withValues(withValues(fight(), 'agents-1', { armor: 0 }), 'agents-2', { armor: BUILD_ARMOR.plates }),
+      'enemies-1',
+      { armor: BUILD_ARMOR.full + 20, weapon: 'beam' },
+    );
+    const shotOf = (weapon: string) => (weapon === 'beam' ? ('laser_pistol' as const) : null);
+    const poses = figurePoses(state, state.time, null, shotOf);
+    const pose = (id: string) => poses.find((item) => item.id === id);
+    expect(pose('agents-1')?.build).toBe('uniform');
+    expect(pose('agents-2')?.build).toBe('plates');
+    expect(pose('enemies-1')?.build).toBe('full');
+    expect(pose('enemies-1')?.shot).toBe('laser_pistol');
+    // A weapon that the Game build does not have is drawn as a rifle.
+    expect(pose('agents-1')?.shot).toBe('rifle');
   });
 
   it('Rotation: the figure turns from its Facing to the next over the Rotation', () => {

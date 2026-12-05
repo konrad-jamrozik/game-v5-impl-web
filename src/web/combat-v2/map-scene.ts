@@ -22,24 +22,24 @@ import {
   type MouseButton,
 } from './camera.ts';
 import {
-  FIGURE,
   LINE_LOOKS,
   aimLine,
   destinationMark,
-  figureSolids,
+  figureShade,
   lineStretches,
   movedPose,
   standingPoint,
   tileOutline,
   tintTexels,
   type CombatView,
-  type FigureSolid,
   type FloorBar,
   type ScenePoint,
   type Solid,
   type TileTint,
   type TintColour,
 } from './combat-view.ts';
+import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts.ts';
+import { SHOULDER_HEIGHT, figureParts } from './figure-rig.ts';
 import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
@@ -277,7 +277,8 @@ export async function mountMapScene(
       depthWrite: false,
     });
   const combatMaterials = {
-    figure: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
+    /** Each corner of a part of a figure has the colour of what it is made of. */
+    figure: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     over: overAll(OVER_OPACITY),
     faint: overAll(FAINT_OPACITY),
     ring: overAll(1),
@@ -290,15 +291,14 @@ export async function mountMapScene(
     }),
   };
   const colourOf = (colour: string): Three.Color => new THREE.Color(colour);
+  /** What each part of a figure of a side is made of, as its colour, in the order of the materials. */
+  const figureColours = (side: Side): Three.Color[] =>
+    FIGURE_MATERIALS.map((material) => {
+      const colour = palette.combat.figure[material];
+      return colourOf(typeof colour === 'string' ? colour : colour[side]);
+    });
   const combatColours = {
-    body: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
-    fallenBody: {
-      agents: colourOf(palette.combat.fallen.agents),
-      enemies: colourOf(palette.combat.fallen.enemies),
-    },
-    head: colourOf(palette.combat.head),
-    weapon: colourOf(palette.combat.weapon),
-    fallenHead: colourOf(palette.combat.fallenHead),
+    figure: { agents: figureColours('agents'), enemies: figureColours('enemies') },
     ring: colourOf(palette.combat.ring),
     path: colourOf(palette.combat.path),
     destination: colourOf(palette.combat.destination),
@@ -394,8 +394,34 @@ export async function mountMapScene(
       },
     };
   };
+  /**
+   * CSIM2, Combatants on the Map view: the parts of the figures, each mesh of each side in a pool of its own, made
+   * when a figure first needs it, so that only what stands on the Combat map is modelled.
+   */
+  const figurePools = new Map<string, { readonly pool: Pool; readonly geometry: Three.BufferGeometry }>();
+  const figurePool = (key: FigureMeshKey, side: Side): Pool => {
+    const id = `${side}/${key}`;
+    let made = figurePools.get(id);
+    if (made === undefined) {
+      const mesh = figureMesh(key);
+      const colours = new Float32Array(mesh.materials.length * 3);
+      mesh.materials.forEach((material, corner) => {
+        const colour = combatColours.figure[side][material];
+        if (colour !== undefined) {
+          colours.set([colour.r, colour.g, colour.b], corner * 3);
+        }
+      });
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(mesh.normals, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+      geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+      made = { pool: poolOf(geometry, combatMaterials.figure, { shadows: true }), geometry };
+      figurePools.set(id, made);
+    }
+    return made.pool;
+  };
   const pools = {
-    figures: poolOf(unitBox, combatMaterials.figure, { shadows: true }),
     // Over everything, so that no wall hides it: the bars of cover, the marks of Tiles, the Path, and the lines.
     over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
@@ -697,22 +723,6 @@ export async function mountMapScene(
       colour,
     );
   };
-  /** Fallen: a figure darkens from the colours it stands in to those it lies in. */
-  const figureColour = (solid: FigureSolid): Three.Color => {
-    const { colour } = drawn;
-    if (solid.part === 'body') {
-      return colour.lerpColors(
-        combatColours.body[solid.side],
-        combatColours.fallenBody[solid.side],
-        solid.shade,
-      );
-    }
-    return colour.lerpColors(
-      solid.part === 'head' ? combatColours.head : combatColours.weapon,
-      combatColours.fallenHead,
-      solid.shade,
-    );
-  };
 
   /**
    * CSIM2, Combatants on the Map view: the Tactical combat as it is at one moment, drawn anew whenever it is told:
@@ -723,6 +733,9 @@ export async function mountMapScene(
     for (const pool of Object.values(pools)) {
       pool.begin();
     }
+    for (const { pool } of figurePools.values()) {
+      pool.begin();
+    }
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
@@ -730,8 +743,10 @@ export async function mountMapScene(
       for (const figure of view.figures) {
         // Fire: a hit shakes the figure of its target.
         const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
-        for (const solid of figureSolids(pose)) {
-          putSolid(pools.figures, solid, figureColour(solid));
+        // Fallen: a figure darkens as it falls.
+        const shade = drawn.colour.setScalar(figureShade(pose));
+        for (const part of figureParts(pose)) {
+          figurePool(part.mesh, pose.side).put(drawn.matrix.fromArray(part.matrix), shade);
         }
         if (figure.selected) {
           const ring = standingPoint(figure);
@@ -784,7 +799,7 @@ export async function mountMapScene(
             pools.over,
             {
               x: stretch.x,
-              y: FIGURE.weapon.shoulder,
+              y: SHOULDER_HEIGHT,
               z: stretch.z,
               sizeX: width,
               sizeY: width,
@@ -850,6 +865,9 @@ export async function mountMapScene(
     }
 
     for (const pool of Object.values(pools)) {
+      pool.end();
+    }
+    for (const { pool } of figurePools.values()) {
       pool.end();
     }
   };
@@ -1157,6 +1175,11 @@ export async function mountMapScene(
       for (const pool of Object.values(pools)) {
         pool.dispose();
       }
+      for (const { pool, geometry } of figurePools.values()) {
+        pool.dispose();
+        geometry.dispose();
+      }
+      figurePools.clear();
       for (const light of shotLights) {
         scene.remove(light);
         light.dispose();

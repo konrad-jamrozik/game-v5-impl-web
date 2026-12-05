@@ -53,20 +53,20 @@ import {
   type EnemyRow,
 } from '../combat-simulator.ts';
 import {
-  chestPoint,
   coverBars,
   facingTurn,
-  muzzlePoint,
   pathSegments,
   standingPoint,
   toppled,
   turnBetween,
-  weaponLength,
   type CombatView,
   type FigurePose,
+  type FigureStride,
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
+import { figureBuildOf } from './figure-parts.ts';
+import { chestPoint, muzzlePoint } from './figure-rig.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
@@ -788,8 +788,30 @@ export function placeOf(
   return { x: lerp(tile.x, action.to.x, share), y: lerp(tile.y, action.to.y, share) };
 }
 
+/**
+ * CSIM2, Combatants on the Map view, Step: how the legs of the figure of a Combatant stride at a time: over its Step,
+ * from when it starts to glide. It comes into its stride unless this Step follows another at once, and out of it
+ * unless its Go to names a Tile farther than this Step goes. Null while it makes no Step.
+ */
+export function strideOf(combatant: TacticalCombatant, time: number): FigureStride | null {
+  const { action, tile, left, order } = combatant;
+  if (action?.kind !== 'step') {
+    return null;
+  }
+  const started = action.doorOpensAt ?? action.started;
+  return {
+    share: actionShare({ started, ends: action.ends }, time),
+    length: Math.hypot(action.to.x - tile.x, action.to.y - tile.y),
+    fromRest: action.doorOpensAt !== null || left === null || action.started - left.at > TICK,
+    toRest: order?.kind !== 'goTo' || sameTile(order.tile, action.to),
+  };
+}
+
 /** What the weapons of the Combatants shoot like: the `shot` of a Weapon, or null for one the Game build has not. */
 export type ShotOf = (weapon: string) => ShotKind | null;
+
+/** The `shot` a weapon is drawn and heard with when the Game build has not the Weapon. */
+const UNKNOWN_SHOT: ShotKind = 'rifle';
 
 /** The time at which a Combatant that is not Able to fight ceased to be, by the Fire that felled it; null if none did. */
 function fellAt(state: TacticalCombatState, id: string): number | null {
@@ -855,11 +877,13 @@ export function figurePoses(
       y: place.y,
       facing: turn,
       selected: combatant.id === selected,
+      build: figureBuildOf(combatant.armor),
+      shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
+      stride: strideOf(combatant, time),
       raised:
         action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
       kick: action?.kind === 'recover' ? 1 - share : 0,
       fallen,
-      weaponLength: weaponLength(shotOf(combatant.weapon)),
       aim: null,
     };
   });
@@ -876,9 +900,6 @@ export function figurePoses(
 // ---------------------------------------------------------------------------------------------------------------
 // Shots
 
-/** The `shot` a Fire is drawn and heard with when the Game build has not the Weapon of its shooter. */
-const UNKNOWN_SHOT: ShotKind = 'rifle';
-
 /** A figure that stands on a Tile, turned toward another, with its weapon raised. */
 const standingPose = (
   combatant: TacticalCombatant,
@@ -894,10 +915,12 @@ const standingPose = (
     ? facingTurn(combatant.facing)
     : Math.atan2(toward.x - tile.x, toward.y - tile.y),
   selected: false,
+  build: figureBuildOf(combatant.armor),
+  shot,
+  stride: null,
   raised: 1,
   kick: 0,
   fallen: 0,
-  weaponLength: weaponLength(shot),
   aim: null,
 });
 

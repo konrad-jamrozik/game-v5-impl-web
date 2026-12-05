@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
-import { WEAPON_LENGTHS } from '../../src/web/combat-v2/combat-view.ts';
+import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
 import { landsAfter, type ShotEffect } from '../../src/web/combat-v2/shot-effects.ts';
 import {
   fireMoments,
@@ -20,7 +20,7 @@ import {
   replaySoundRate,
 } from '../../src/web/sounds.ts';
 
-const SHOTS = Object.keys(WEAPON_LENGTHS) as ShotKind[];
+const SHOTS: readonly ShotKind[] = SHOT_KINDS;
 const KINETIC = SHOTS.filter((shot) => shotFamily(shot) === 'kinetic');
 const ENERGY = SHOTS.filter((shot) => shotFamily(shot) === 'energy');
 

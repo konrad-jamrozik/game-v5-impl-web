@@ -5,6 +5,7 @@
  */
 import type { PieceKindId, Side } from '../../engine/index.ts';
 import type { LineLook, TintColour } from './combat-view.ts';
+import type { FigureMaterial } from './figure-parts.ts';
 import type { EffectColour } from './shot-effects.ts';
 
 export interface MapPalette {
@@ -22,12 +23,12 @@ export interface MapPalette {
   readonly mark: string;
   /** CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat. */
   readonly combat: {
-    /** The head of a figure and its weapon: Text. Its body has the colour of the Starting area of its side. */
-    readonly head: string;
-    readonly weapon: string;
-    /** Fallen: the body of a Combatant that is not Able to fight, the colour of its side darkened, and its head. */
-    readonly fallen: Readonly<Record<Side, string>>;
-    readonly fallenHead: string;
+    /**
+     * The colour of what each part of a figure is made of. Its clothes, its vest, and its armor have the colour of
+     * the Starting area of its side, the armor in full and the others darker, so that the side reads off the whole
+     * figure. The energy parts of a weapon have the colour of its beam. The rest is the same on both sides.
+     */
+    readonly figure: Readonly<Record<FigureMaterial, string | Readonly<Record<Side, string>>>>;
     /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
     readonly ring: string;
     readonly path: string;
@@ -74,10 +75,19 @@ export const MAP_PALETTE: MapPalette = {
   highlight: '#e8e4d8',
   mark: '#e3c14b',
   combat: {
-    head: '#e8e4d8',
-    weapon: '#e8e4d8',
-    fallen: { agents: '#525a37', enemies: '#733a37' },
-    fallenHead: '#6b6960',
+    figure: {
+      cloth: { agents: '#7f8b55', enemies: '#b35954' },
+      vest: { agents: '#9ba968', enemies: '#d96c66' },
+      armor: { agents: '#b7c77a', enemies: '#ff7f78' },
+      gear: '#38362f',
+      skin: '#d6a47c',
+      hair: '#3a2e25',
+      visor: '#1d2428',
+      metal: '#b9b6ab',
+      furniture: '#6f6c64',
+      energy: '#7fd8f0',
+      steel: '#e8e4d8',
+    },
     ring: '#ff7a1a',
     path: '#ff7a1a',
     destination: '#ff7a1a',
