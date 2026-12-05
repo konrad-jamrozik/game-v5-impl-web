@@ -54,7 +54,9 @@ export type ReportTarget =
   /** TRVIEW, Sections, New acquisitions: the Storage View, where they can be bought. */
   | { readonly kind: 'storage' }
   /** MVIEW, Deployment: the Agents View. */
-  | { readonly kind: 'agents' };
+  | { readonly kind: 'agents' }
+  /** STVIEW, Equip button: the Equip table of the Agents View. */
+  | { readonly kind: 'equip' };
 
 function Section(props: { title: string; count: number; testId: string; children: ReactNode }) {
   return props.count === 0 ? null : (

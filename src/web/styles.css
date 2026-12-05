@@ -3786,6 +3786,11 @@ label:has(> input[type='checkbox']:disabled) {
   height: 36px;
 }
 
+/* AVIEW, Equip table, and STVIEW, Equip button: the link to the other place stands level with the Back control. */
+.detail-actions:has(> .title-row-link) {
+  align-self: flex-start;
+}
+
 .detail-body {
   flex: 1;
   min-height: 0;

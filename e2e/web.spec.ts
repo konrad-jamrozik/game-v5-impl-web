@@ -543,6 +543,32 @@ test('AVIEW, Equip table and Memorial: each covers the whole screen, and Escape 
   await expect(id(page, 'filter-inBase')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('AVIEW, Equip table, and STVIEW, Equip button: each opens the other as a Follow, and Back returns', async ({
+  page,
+}) => {
+  await newCampaign(page, 'equip-and-storage');
+  await openAgents(page);
+  await id(page, 'open-equip').click();
+  await id(page, 'equip-to-storage').click();
+  await expect(id(page, 'view-storage')).toBeVisible();
+  // The Back control already returns to the Equip table, so the Equip button is not shown beside it.
+  await expect(id(page, 'view-back')).toHaveText('‹ Equip');
+  await expect(id(page, 'storage-to-equip')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'equip-view')).toBeVisible();
+  await expect(id(page, 'view-back')).toHaveText('‹ Agents');
+  // From the Storage View opened from the Side panel, the Equip button leads to the Equip table and Back returns.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await id(page, 'nav-storage').click();
+  await id(page, 'storage-to-equip').click();
+  await expect(id(page, 'equip-view')).toBeVisible();
+  await expect(id(page, 'view-back')).toHaveText('‹ Storage');
+  await expect(id(page, 'equip-to-storage')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'view-storage')).toBeVisible();
+});
+
 test('AVIEW, Buy missing Ammo: the button stands in the Equip title row, disabled while no Ammo is missing', async ({
   page,
 }) => {

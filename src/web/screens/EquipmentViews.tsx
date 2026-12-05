@@ -5,10 +5,12 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { CurrentLiveWorldStateView, EquipmentItemView, EquipmentView } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
+import { usePlace } from '../place.tsx';
 import { stepOf } from '../stepper.ts';
 import { run, theEngine } from '../store.ts';
 import { Button, Grid } from '../ui.tsx';
 import { DetailView } from './DetailView.tsx';
+import type { ReportTarget } from './TurnReportView.tsx';
 import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 
 const GROUPS: readonly { readonly kind: EquipmentItemView['kind']; readonly name: string }[] = [
@@ -275,9 +277,12 @@ function TradeControl(props: {
 export function StorageView(props: {
   state: CurrentLiveWorldStateView;
   locked: string | null;
+  /** STVIEW, Equip button: opens the Equip table as a Follow. */
+  onShow: (target: ReportTarget) => void;
   onClose: () => void;
 }) {
   const { player } = theEngine();
+  const place = usePlace();
   const view = props.state.agency.equipment;
   // STVIEW, Trade count: one signed count per row, below 0 selling and above 0 buying.
   const [trades, setTrades] = useState<Record<string, number>>({});
@@ -324,6 +329,22 @@ export function StorageView(props: {
     <DetailView
       id="storage"
       title="Storage"
+      actions={
+        // STVIEW, Equip button: at the right end of the title row, before the Back control; not shown while the Back
+        // control already returns to the Equip table.
+        place.back?.label === '‹ Equip' ? undefined : (
+          <Button
+            kind="plain"
+            className="title-row-link"
+            testId="storage-to-equip"
+            onClick={() => {
+              props.onShow({ kind: 'equip' });
+            }}
+          >
+            Equip
+          </Button>
+        )
+      }
       aside={
         <>
           Money {groupDigits(money)}

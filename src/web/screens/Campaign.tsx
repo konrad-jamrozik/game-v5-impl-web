@@ -353,7 +353,8 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const followTo = (target: ReportTarget) => {
     const to = placeOf(target);
     followFrom();
-    openPlace(to.id, to.item);
+    // STVIEW, Equip button: the Agents View opens with its Equip table shown one step away.
+    openPlace(to.id, to.item, target.kind === 'equip' ? { equip: true } : NOTHING_RESTORED);
   };
 
   /**
@@ -1063,7 +1064,7 @@ function OpenDetailView(props: {
         />
       );
     case 'storage':
-      return <StorageView state={state} locked={locked} onClose={onClose} />;
+      return <StorageView state={state} locked={locked} onShow={props.onShow} onClose={onClose} />;
     case 'upgrades':
       return <UpgradesView snapshot={snapshot} state={state} locked={locked} onClose={onClose} />;
     case 'report':

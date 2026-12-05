@@ -591,6 +591,22 @@ export function AgentsView(props: {
         <DetailView
           id="agents"
           title="Equip"
+          actions={
+            // AVIEW, Equip table: the Storage button, at the right end of the title row, before the Back control;
+            // not shown while the Back control already returns to the Storage View.
+            place.back?.label === '‹ Storage' ? undefined : (
+              <Button
+                kind="plain"
+                className="title-row-link"
+                testId="equip-to-storage"
+                onClick={() => {
+                  onShow({ kind: 'storage' });
+                }}
+              >
+                Storage
+              </Button>
+            )
+          }
           lead={
             <>
               {rosterFilters}
