@@ -27,6 +27,7 @@ import {
   ASSIGNMENTS,
   blockedBy,
   fitToStartWorkNow,
+  hideExhaustedTooltip,
   hiddenByChecks,
   type HideChecks,
   type OrderAssignment,
@@ -515,7 +516,10 @@ export function AgentsView(props: {
     selectionPreview !== null && selectionPreview.ok ? selectionPreview.value.teamCombatRating : null;
 
   const hideCheck = (key: keyof HideChecks, label: string) => (
-    <label className="inline hide-check">
+    <label
+      className="inline hide-check"
+      title={key === 'hideExhausted' ? hideExhaustedTooltip(workStartMax) : undefined}
+    >
       <input
         type="checkbox"
         data-testid={`hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}

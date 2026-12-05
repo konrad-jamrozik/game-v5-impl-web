@@ -78,6 +78,11 @@ export interface HideChecks {
  * Recovering or In transit, and Hide exhausted every Agent whose exhaustion is above
  * `exhaustion_work_start_max` of AgentParameters.
  */
+/** AVIEW, Row filters, Hide exhausted: the tooltip that states the rule its short label leaves unsaid. */
+export function hideExhaustedTooltip(workStartMax: number): string {
+  return `Hides every Agent whose exhaustion is above ${workStartMax}, i.e. too exhausted to start work`;
+}
+
 export function hiddenByChecks(
   agent: { readonly assignment: { readonly kind: string } | null; readonly exhaustion: number },
   checks: HideChecks,

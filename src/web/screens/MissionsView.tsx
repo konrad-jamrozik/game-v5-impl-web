@@ -5,7 +5,7 @@
 import { AGENT_COLUMN_WIDTH } from '../table-widths.ts';
 import { type ReactNode } from 'react';
 import type { AgentView } from '../../engine/index.ts';
-import { hiddenByChecks, type HideChecks } from '../agent-selection.ts';
+import { hiddenByChecks, hideExhaustedTooltip, type HideChecks } from '../agent-selection.ts';
 import { compareValues } from '../table-sort.ts';
 import type {
   ConsequenceView,
@@ -335,7 +335,10 @@ function DeployTable(props: {
               : (preview.value.message ?? 'The deployment would be refused.'));
   const title = missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName);
   const hideCheck = (key: keyof HideChecks, label: string) => (
-    <label className="inline hide-check">
+    <label
+      className="inline hide-check"
+      title={key === 'hideExhausted' ? hideExhaustedTooltip(workStartMax) : undefined}
+    >
       <input
         type="checkbox"
         data-testid={`deploy-hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}

@@ -875,6 +875,13 @@ test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is
   await openAgents(page);
   const all = (await id(page, 'filter-all').innerText()).replace(/\D/g, '');
   await expect(id(page, 'filter-rested')).toHaveText(`Fully rested ${all}`);
+  // AVIEW, Row filters, Hide exhausted: its tooltip states the exhaustion above which it hides Agents.
+  await expect(
+    page.locator('label.hide-check').filter({ hasText: 'Hide exhausted' }).first(),
+  ).toHaveAttribute(
+    'title',
+    'Hides every Agent whose exhaustion is above 30, i.e. too exhausted to start work',
+  );
   await id(page, 'filter-rested').click();
   await expect(id(page, 'filter-rested')).toHaveAttribute('aria-pressed', 'true');
   await expect(id(page, 'agents-grid').locator('tbody tr')).toHaveCount(Number(all));
