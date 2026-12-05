@@ -1006,6 +1006,14 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   // The W key presses the button.
   await page.keyboard.press('w');
   await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
+  // Layout, Legend: the legend is shown when the screen opens, and the button and the L key hide and show it.
+  await expect(id(page, 'sim2-legend')).toContainText('Hide legend');
+  await id(page, 'sim2-legend').click();
+  await expect(id(page, 'map-legend')).toHaveCount(0);
+  await expect(id(page, 'sim2-legend')).toContainText('Show legend');
+  await page.keyboard.press('l');
+  await expect(id(page, 'map-legend')).toBeVisible();
+  await expect(id(page, 'sim2-legend')).toContainText('Hide legend');
   await id(page, 'sim2-reset-view').click();
   await page.keyboard.press('q');
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();

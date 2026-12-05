@@ -40,6 +40,14 @@ export function wallsButtonLabel(cutWalls: boolean): string {
 /** CSIM2, Layout, Walls: the key that presses the button. */
 export const WALLS_KEY = 'W';
 
+/** CSIM2, Layout, Legend: what the button reads, which is what pressing it does. */
+export function legendButtonLabel(legendShown: boolean): string {
+  return legendShown ? 'Hide legend' : 'Show legend';
+}
+
+/** CSIM2, Layout, Legend: the key that presses the button. */
+export const LEGEND_KEY = 'L';
+
 /** MAPED, Opening the Map editor: what its button reads, which is what pressing it does. */
 export function editMapButtonLabel(editing: boolean): string {
   return editing ? 'Close editor' : 'Edit map';

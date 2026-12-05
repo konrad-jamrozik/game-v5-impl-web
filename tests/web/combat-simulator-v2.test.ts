@@ -19,7 +19,9 @@ import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   COMBAT_SIMULATOR_V2_QUERY,
   combatSimulatorV2ButtonShown,
+  LEGEND_KEY,
   WALLS_KEY,
+  legendButtonLabel,
   legendEntries,
   musicPlaysAt,
   opensAtCombatSimulatorV2,
@@ -29,7 +31,9 @@ import {
   CLICK_TRAVEL_PIXELS,
   CLOSEST_VIEW_TILES,
   ELEVATION,
-  KEY_TURN,
+  KEY_TURN_RATE,
+  keyTurn,
+  keyTurnDirection,
   OPENING_AZIMUTH,
   ZOOM_STEP,
   cameraDragOf,
@@ -204,6 +208,12 @@ describe('CSIM2: Layout', () => {
     expect(wallsButtonLabel(true)).toBe('Show all walls');
     expect(wallsButtonLabel(false)).toBe('Cut walls');
     expect(WALLS_KEY).toBe('W');
+  });
+
+  it('Legend: the button reads what pressing it does, and the L key presses it', () => {
+    expect(legendButtonLabel(true)).toBe('Hide legend');
+    expect(legendButtonLabel(false)).toBe('Show legend');
+    expect(LEGEND_KEY).toBe('L');
   });
 
   it('names each kind of Piece and each Starting area in the legend, each beside a colour of its own', () => {
@@ -532,7 +542,7 @@ describe('CSIM2: Camera', () => {
     for (const ratio of [aspect, 1, 0.5]) {
       const view = openingView(size, ratio);
       for (let turn = 0; turn < 8; turn += 1) {
-        const camera = turned(view, turn * KEY_TURN);
+        const camera = turned(view, (turn * Math.PI) / 4);
         const ahead = viewDirection(camera);
         const right = { x: Math.sin(camera.azimuth), z: -Math.cos(camera.azimuth) };
         for (const corner of [
@@ -554,8 +564,30 @@ describe('CSIM2: Camera', () => {
     }
   });
 
-  it('turns by 45° for the Q key and the E key, around the point it looks at', () => {
-    expect(KEY_TURN).toBeCloseTo(Math.PI / 4);
+  it('turns at a steady 90° a second while the Q key or the E key is held, and not while both are', () => {
+    expect(KEY_TURN_RATE).toBeCloseTo(Math.PI / 2);
+    // Q turns it to the left, E to the right, and both or none not at all.
+    expect(keyTurnDirection({ left: true, right: false })).toBe(1);
+    expect(keyTurnDirection({ left: false, right: true })).toBe(-1);
+    expect(keyTurnDirection({ left: true, right: true })).toBe(0);
+    expect(keyTurnDirection({ left: false, right: false })).toBe(0);
+    // 90° a second: half a second is 45°, and one frame of a 60 Hz display 1.5°.
+    expect(keyTurn(1, 0.5)).toBeCloseTo(Math.PI / 4);
+    expect(keyTurn(-1, 0.5)).toBeCloseTo(-Math.PI / 4);
+    expect(keyTurn(1, 1 / 60)).toBeCloseTo((1.5 * Math.PI) / 180);
+    expect(keyTurn(0, 3)).toBeCloseTo(0);
+    // By time, not by frame: thirty frames of a sixtieth of a second turn as far as one step of half a second.
+    let frames = 0;
+    for (let frame = 0; frame < 30; frame += 1) {
+      frames += keyTurn(1, 1 / 60);
+    }
+    expect(frames).toBeCloseTo(keyTurn(1, 0.5));
+    // A clock that steps back turns nothing.
+    expect(keyTurn(1, -1)).toBeCloseTo(0);
+  });
+
+  it('turns around the point it looks at', () => {
+    const KEY_TURN = Math.PI / 4;
     const view = openingView(size, aspect);
     const left = turned(view, KEY_TURN);
     expect([left.targetX, left.targetZ, left.viewHeight]).toEqual([

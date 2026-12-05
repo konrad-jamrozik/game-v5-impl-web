@@ -28,8 +28,24 @@ export const ELEVATION = Math.atan(1 / Math.SQRT2);
 /** CSIM2, Camera: in the opening view it looks from the south-east. */
 export const OPENING_AZIMUTH = Math.PI / 4;
 
-/** CSIM2, Camera, Turn: the Q key and the E key turn it by 45°. */
-export const KEY_TURN = Math.PI / 4;
+/** CSIM2, Camera, Turn: while the Q key or the E key is held it turns at a steady 90° a second, in radians. */
+export const KEY_TURN_RATE = Math.PI / 2;
+
+/** Which of the two keys that turn the camera are held: Q turns it to the left, E to the right. */
+export interface TurnKeys {
+  readonly left: boolean;
+  readonly right: boolean;
+}
+
+/** CSIM2, Camera, Turn: to which side the held keys turn the camera: 1 to the left, -1 to the right, 0 for both or none. */
+export function keyTurnDirection(keys: TurnKeys): -1 | 0 | 1 {
+  return keys.left === keys.right ? 0 : keys.left ? 1 : -1;
+}
+
+/** CSIM2, Camera, Turn: the angle the camera turns in `seconds` while it turns to `direction`; positive is to the left. */
+export function keyTurn(direction: -1 | 0 | 1, seconds: number): number {
+  return direction * KEY_TURN_RATE * Math.max(0, seconds);
+}
 
 /** CSIM2, Camera, Zoom: the closest view shows 6 Tiles across the height of the Map view. */
 export const CLOSEST_VIEW_TILES = 6;

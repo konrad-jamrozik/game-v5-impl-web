@@ -11,7 +11,7 @@
  * its state, which the operations of `session.combatSimulator` turn into the next one, turns what the pointer does on
  * the Map view into Tactical actions, and hands the panel in `CombatPanel.tsx` what it shows.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   groundOf,
   resizedCombatMap,
@@ -24,12 +24,15 @@ import {
 } from '../../engine/index.ts';
 import {
   EDIT_MAP_KEY,
+  LEGEND_KEY,
   NO_WEBGL2_MESSAGE,
   WALLS_KEY,
   editMapButtonLabel,
+  legendButtonLabel,
   legendEntries,
   wallsButtonLabel,
 } from '../combat-simulator-v2.ts';
+import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
   COMBAT_KEY,
   END_PHASE_KEY,
@@ -227,6 +230,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // CSIM2, Layout: the screen opens with the first Combat map, and with walls cut down.
   const [mapId, setMapId] = useState(builtIn[0]?.id ?? '');
   const [cutWalls, setCutWalls] = useState(true);
+  // Layout, Legend: shown when the screen opens; the choice lasts while the screen is open.
+  const [legendShown, setLegendShown] = useState(true);
   const [editing, setEditing] = useState(false);
   const [brushId, setBrushId] = useState<BrushId>(OPENING_BRUSH);
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null);
@@ -661,6 +666,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // Standard shot and the Aimed shot at the picked target, and the Escape key deselects first. Once it has ended, the
   // Left arrow key and the Right arrow key press Back and Forward of the replay.
   // A field or the select has its keys to itself.
+  const turnKeys = useRef<TurnKeys>({ left: false, right: false });
+  const holdTurnKey = useCallback((side: keyof TurnKeys, held: boolean) => {
+    turnKeys.current = { ...turnKeys.current, [side]: held };
+    scene.current?.setKeyTurn(keyTurnDirection(turnKeys.current));
+  }, []);
   const keys = useRef<(event: KeyboardEvent) => void>(() => undefined);
   keys.current = (event) => {
     if (typingIn(event.target) || event.altKey) {
@@ -691,12 +701,14 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       }
       playSound(SOUND.back);
       onClose();
-    } else if (key === 'Q') {
+    } else if (key === 'Q' || key === 'E') {
+      // Camera, Turn: the camera turns while the key is held; the key repeating adds nothing.
       event.preventDefault();
-      scene.current?.turnStep('left');
-    } else if (key === 'E') {
+      holdTurnKey(key === 'Q' ? 'left' : 'right', true);
+    } else if (key === LEGEND_KEY) {
       event.preventDefault();
-      scene.current?.turnStep('right');
+      playSound(SOUND.select);
+      setLegendShown((shown) => !shown);
     } else if (key === WALLS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -745,11 +757,27 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const onKey = (event: KeyboardEvent) => {
       keys.current(event);
     };
+    // Camera, Turn: the turn stops when the key is released, wherever the keys go then, and when the window loses them.
+    const onKeyUp = (event: KeyboardEvent) => {
+      const key = event.key.toUpperCase();
+      if (key === 'Q' || key === 'E') {
+        holdTurnKey(key === 'Q' ? 'left' : 'right', false);
+      }
+    };
+    const onBlur = () => {
+      holdTurnKey('left', false);
+      holdTurnKey('right', false);
+    };
     window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     return () => {
       window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      onBlur();
     };
-  }, []);
+  }, [holdTurnKey]);
 
   return (
     <main className="simulator simulator-v2" data-testid="combat-simulator-v2">
@@ -817,6 +845,16 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           {combatButtonLabel(combatOpen)}
         </Button>
         <Button
+          testId="sim2-legend"
+          sound="select"
+          shortcut={LEGEND_KEY}
+          onClick={() => {
+            setLegendShown((shown) => !shown);
+          }}
+        >
+          {legendButtonLabel(legendShown)}
+        </Button>
+        <Button
           testId="sim2-reset-view"
           sound="select"
           onClick={() => {
@@ -846,15 +884,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               onPointer={onPointer}
             />
           )}
-          {/* CSIM2, Layout: the legend, at the left side of the Map view. */}
-          <ul className="map-legend" data-testid="map-legend" aria-label="Legend">
-            {LEGEND.map((entry) => (
-              <li key={entry.key}>
-                <span className="map-legend-colour" style={{ background: entry.colour }} />
-                {entry.name}
-              </li>
-            ))}
-          </ul>
+          {/* CSIM2, Layout: the legend, at the left side of the Map view, while it is shown. */}
+          {legendShown ? (
+            <ul className="map-legend" data-testid="map-legend" aria-label="Legend">
+              {LEGEND.map((entry) => (
+                <li key={entry.key}>
+                  <span className="map-legend-colour" style={{ background: entry.colour }} />
+                  {entry.name}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
 
         {/* MAPED, Opening the Map editor: while it is open, its panel stands at the right side of the Map view. */}

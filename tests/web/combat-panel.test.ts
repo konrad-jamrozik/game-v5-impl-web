@@ -83,7 +83,7 @@ import {
   tileUnder,
   timeUnitsLine,
 } from '../../src/web/combat-v2/combat-model.ts';
-import { EDIT_MAP_KEY, WALLS_KEY } from '../../src/web/combat-simulator-v2.ts';
+import { EDIT_MAP_KEY, LEGEND_KEY, WALLS_KEY } from '../../src/web/combat-simulator-v2.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 const at = (x: number, y: number): TilePosition => ({ x, y });
@@ -189,9 +189,17 @@ describe('CSIM2: Layout, Combat', () => {
     expect(COMBAT_KEY).toBe('C');
     expect(SHOT_KEYS).toEqual({ standard: 'S', aimed: 'A' });
     expect(
-      new Set([COMBAT_KEY, END_PHASE_KEY, WALLS_KEY, EDIT_MAP_KEY, 'Q', 'E', ...Object.values(SHOT_KEYS)])
-        .size,
-    ).toBe(8);
+      new Set([
+        COMBAT_KEY,
+        END_PHASE_KEY,
+        WALLS_KEY,
+        LEGEND_KEY,
+        EDIT_MAP_KEY,
+        'Q',
+        'E',
+        ...Object.values(SHOT_KEYS),
+      ]).size,
+    ).toBe(9);
   });
 });
 

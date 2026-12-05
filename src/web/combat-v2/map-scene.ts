@@ -6,7 +6,7 @@
 import type * as Three from 'three';
 import type { CombatMap, PieceKindId, Side, TilePosition } from '../../engine/index.ts';
 import {
-  KEY_TURN,
+  keyTurn,
   TURN_PER_PIXEL,
   cameraDragOf,
   cameraPosition,
@@ -74,7 +74,8 @@ export interface MapSceneHandle {
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
   resetView(): void;
   /** CSIM2, Camera, Turn: the Q key turns it one step to the left, and the E key one step to the right. */
-  turnStep(direction: 'left' | 'right'): void;
+  /** CSIM2, Camera, Turn: turns the camera steadily to the left (1) or to the right (-1) until told 0. */
+  setKeyTurn(direction: -1 | 0 | 1): void;
   dispose(): void;
 }
 
@@ -784,6 +785,23 @@ export async function mountMapScene(
   const observer = new ResizeObserver(fitHost);
   observer.observe(host);
 
+  // CSIM2, Camera, Turn: frames run only while a key turns the camera, and each turns it by the time that passed, so
+  // that the rate is the same on every display.
+  let keyTurning: -1 | 0 | 1 = 0;
+  let turnFrame = 0;
+  let turnedAt = 0;
+  const turnOn = (): void => {
+    turnFrame = 0;
+    if (disposed || keyTurning === 0) {
+      return;
+    }
+    // One clock for the frames and for the press and the release of a key.
+    const now = performance.now();
+    setView(turned(view, keyTurn(keyTurning, (now - turnedAt) / 1000)));
+    turnedAt = now;
+    turnFrame = requestAnimationFrame(turnOn);
+  };
+
   const showMap = (): void => {
     buildGround();
     quarter = '';
@@ -835,11 +853,31 @@ export async function mountMapScene(
     resetView() {
       setView(openingView(map, aspect()));
     },
-    turnStep(direction) {
-      setView(turned(view, direction === 'left' ? KEY_TURN : -KEY_TURN));
+    setKeyTurn(direction) {
+      // The time since the last frame is turned first, so that a key turns for exactly as long as it is held.
+      if (turnFrame !== 0 && keyTurning !== 0 && !disposed) {
+        const now = performance.now();
+        setView(turned(view, keyTurn(keyTurning, (now - turnedAt) / 1000)));
+        turnedAt = now;
+      }
+      keyTurning = direction;
+      if (direction === 0) {
+        if (turnFrame !== 0) {
+          cancelAnimationFrame(turnFrame);
+          turnFrame = 0;
+        }
+        return;
+      }
+      if (turnFrame === 0 && !disposed) {
+        turnedAt = performance.now();
+        turnFrame = requestAnimationFrame(turnOn);
+      }
     },
     dispose() {
       disposed = true;
+      if (turnFrame !== 0) {
+        cancelAnimationFrame(turnFrame);
+      }
       if (frame !== 0) {
         cancelAnimationFrame(frame);
       }
