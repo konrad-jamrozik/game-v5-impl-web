@@ -426,7 +426,8 @@ function DeployTable(props: {
             ranks={snapshot.gameData?.ranks ?? []}
             levels={exhaustionLevels(snapshot.gameData)}
             locked={locked}
-            team={team}
+            // MVIEW, Deploy table: only the Items of the Agents it does not show count as available.
+            shown={agents.map((agent) => agent.id)}
             pick={{
               selected: team,
               blockedBy: (agent) =>

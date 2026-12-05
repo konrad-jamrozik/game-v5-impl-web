@@ -2,7 +2,7 @@
  * AVIEW, Equipment picker: a dropdown of what an Agent can wear in place of its Weapon or Armor: the one it wears,
  * then every Item of that kind with at least one in Storage, from the highest number down, and last the Fallback
  * Weapon or Fallback Armor. Choosing another row equips the Agent with it in one Player action, without confirmation.
- * MVIEW, Equipping the team: with a team, an Item that an Agent outside the team wears counts as available too.
+ * MVIEW, Deploy table: an Item that an Agent the Deploy table does not show wears counts as available too.
  */
 import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, EquipmentItemView } from '../../engine/index.ts';
@@ -18,7 +18,7 @@ interface Option {
   readonly stat: number;
   readonly worn: boolean;
   readonly available: number | null;
-  /** MVIEW, Equipping the team: how many Agents outside the team wear it; null without a team. */
+  /** MVIEW, Deploy table: how many Agents the Deploy table does not show wear it; null outside it. */
   readonly onOthers: number | null;
   readonly ammo: EquipmentItemView | null;
 }
@@ -28,40 +28,40 @@ const wornOf = (agent: AgentView, kind: 'weapon' | 'armor') =>
   kind === 'weapon' ? agent.weapon : agent.armor;
 
 /**
- * MVIEW, Equipping the team: the Serving Agents outside the team that wear the Item, In base before Away and then by
- * Instance ID; none without a team.
+ * MVIEW, Deploy table: the Serving Agents the Deploy table does not show that wear the Item, In base before Away and
+ * then by Instance ID; none outside the Deploy table. An Agent it shows never gives up its Item unasked.
  */
 function donorsOf(
   id: string,
   kind: 'weapon' | 'armor',
   state: CurrentLiveWorldStateView,
-  team: readonly string[] | undefined,
+  shown: readonly string[] | undefined,
 ): AgentView[] {
-  if (team === undefined) {
+  if (shown === undefined) {
     return [];
   }
   return state.agents
-    .filter((agent) => !team.includes(agent.id) && wornOf(agent, kind) === id)
+    .filter((agent) => !shown.includes(agent.id) && wornOf(agent, kind) === id)
     .sort((x, y) => Number(y.inBase) - Number(x.inBase) || compareValues(x.id, y.id));
 }
 
 /**
- * AVIEW, Equipment picker: the Player action that equips the Agent with the Item. MVIEW, Equipping the team: when
- * Storage holds none, it takes the Item off the first Agent outside the team that wears it, in one equipAgents, and
- * that Agent wears the Item the team member took off, or the Fallback Weapon or Fallback Armor.
+ * AVIEW, Equipment picker: the Player action that equips the Agent with the Item. MVIEW, Deploy table: when
+ * Storage holds none, it takes the Item off the first Agent the Deploy table does not show that wears it, in one
+ * equipAgents, and that Agent wears the Item the shown Agent took off, or the Fallback Weapon or Fallback Armor.
  */
 function equipWith(
   agent: AgentView,
   kind: 'weapon' | 'armor',
   id: string,
   state: CurrentLiveWorldStateView,
-  team: readonly string[] | undefined,
+  shown: readonly string[] | undefined,
 ) {
   const { player } = theEngine();
   const view = state.agency.equipment;
   const fallback = kind === 'weapon' ? view.fallbackWeapon : view.fallbackArmor;
   const stored = view.items.find((item) => item.id === id)?.available ?? 0;
-  const donor = donorsOf(id, kind, state, team)[0];
+  const donor = donorsOf(id, kind, state, shown)[0];
   if (id === fallback || stored > 0 || donor === undefined) {
     return () => player.actions.equipAgent(agent.id, id);
   }
@@ -78,7 +78,7 @@ function optionsOf(
   agent: AgentView,
   kind: 'weapon' | 'armor',
   state: CurrentLiveWorldStateView,
-  team: readonly string[] | undefined,
+  shown: readonly string[] | undefined,
 ): Option[] {
   const view = state.agency.equipment;
   const ammoOf = (id: string | null) =>
@@ -98,7 +98,7 @@ function optionsOf(
       (item) =>
         item.kind === kind &&
         item.id !== wornId &&
-        (item.available > 0 || donorsOf(item.id, kind, state, team).length > 0),
+        (item.available > 0 || donorsOf(item.id, kind, state, shown).length > 0),
     )
     .sort((x, y) => (y.stat ?? 0) - (x.stat ?? 0))
     .map((item) => ({
@@ -107,7 +107,7 @@ function optionsOf(
       stat: item.stat ?? 0,
       worn: false,
       available: item.available,
-      onOthers: team === undefined ? null : donorsOf(item.id, kind, state, team).length,
+      onOthers: shown === undefined ? null : donorsOf(item.id, kind, state, shown).length,
       ammo: ammoOf(item.ammoType),
     }));
   const fallbackId = kind === 'weapon' ? view.fallbackWeapon : view.fallbackArmor;
@@ -157,12 +157,12 @@ export function EquipmentPicker(props: {
   kind: 'weapon' | 'armor';
   state: CurrentLiveWorldStateView;
   locked: string | null;
-  /** MVIEW, Equipping the team: the Agents of the team being equipped, whose picker counts others' Items as available. */
-  team?: readonly string[] | undefined;
+  /** MVIEW, Deploy table: the Agents it shows, whose pickers count the Items of the Agents it does not show as available. */
+  shown?: readonly string[] | undefined;
   testId?: string;
 }) {
   const { open, root, list, placement, toggle, close } = useDropdown();
-  const options = open ? optionsOf(props.agent, props.kind, props.state, props.team) : [];
+  const options = open ? optionsOf(props.agent, props.kind, props.state, props.shown) : [];
   const repeat = lastChosen[props.kind];
   return (
     <span className="equipment-picker" ref={root}>
@@ -192,7 +192,7 @@ export function EquipmentPicker(props: {
             );
             return;
           }
-          actAfterPaint(equipWith(props.agent, props.kind, choice.id, props.state, props.team));
+          actAfterPaint(equipWith(props.agent, props.kind, choice.id, props.state, props.shown));
         }}
       >
         <EquipmentText agent={props.agent} kind={props.kind} />
@@ -223,7 +223,7 @@ export function EquipmentPicker(props: {
                     close();
                     if (!option.worn) {
                       lastChosen[props.kind] = { id: option.id, name: option.name };
-                      actAfterPaint(equipWith(props.agent, props.kind, option.id, props.state, props.team));
+                      actAfterPaint(equipWith(props.agent, props.kind, option.id, props.state, props.shown));
                     }
                   }}
                 >

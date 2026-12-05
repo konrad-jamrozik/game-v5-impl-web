@@ -699,7 +699,7 @@ test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a 
   await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
 });
 
-test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn outside the team is available to it', async ({
+test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by an Agent it does not show is available', async ({
   page,
 }) => {
   // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents wearing Weapons of several kinds.
@@ -723,20 +723,25 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn ou
   }
   await id(page, 'view-back').click();
   // The team member takes the Fallback Weapon, the row of its picker without a Storage count, in place of a Weapon that
-  // another Agent wears too; Storage then sells every one of that Weapon, so that only Agents outside the team wear it.
-  // An Agent that already wears the Fallback Weapon has no such row.
+  // an Agent Away wears too; Storage then sells every one of that Weapon, so that only other Agents wear it. An Agent
+  // that already wears the Fallback Weapon has no such row.
   await openAgents(page);
   await id(page, 'open-equip').click();
   const whole = page.locator('.whole-screen');
+  const weaponCells = whole.locator('[data-testid^="weapon-agent-"]');
+  await whole.getByTestId('filter-away').click();
+  const awayWeapons = await weaponCells.allInnerTexts();
+  await whole.getByTestId('filter-all').click();
   let agent = '';
   let name = '';
+  let awayWearers = 0;
   for (const candidate of deployable) {
     await whole.getByTestId(`weapon-${candidate}`).click();
     const options = page.locator('.equipment-options > button');
     const worn = (await page.locator('.equipment-options > button.worn > span').first().innerText()).trim();
     const fallback = options.filter({ hasNotText: /in store|worn/ });
-    const wearers = await whole.locator('[data-testid^="weapon-agent-"]').filter({ hasText: worn }).count();
-    if ((await fallback.count()) === 1 && wearers >= 2) {
+    awayWearers = awayWeapons.filter((cell) => cell.includes(worn)).length;
+    if ((await fallback.count()) === 1 && awayWearers > 0) {
       await fallback.click();
       agent = candidate;
       name = worn;
@@ -744,7 +749,7 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn ou
     }
     await whole.getByTestId(`weapon-${candidate}`).click();
   }
-  expect(agent, 'a deployable Agent that wears a Weapon another Agent wears').not.toBe('');
+  expect(agent, 'a deployable Agent that wears a Weapon an Agent Away wears').not.toBe('');
   await expect(whole.getByTestId(`weapon-${agent}`)).not.toContainText(name);
   await page.keyboard.press('Escape');
   await id(page, 'nav-storage').click();
@@ -781,12 +786,17 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn ou
   const deployTop = (await id(page, 'team-deploy').boundingBox())?.y ?? -1;
   const backTop = (await id(page, 'view-back').boundingBox())?.y ?? -2;
   expect(Math.round(deployTop), 'the top of the Deploy button').toBe(Math.round(backTop));
-  // Storage holds none of the Weapon, yet the picker offers it, taken off an Agent outside the team.
+  // Storage holds none of the Weapon, yet the picker offers it, counting only the Agents the Deploy table does not
+  // show, and takes it off one of them: every Agent it shows keeps what it wears.
+  const shownWearers = await team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name }).count();
   await team.getByTestId(`weapon-${agent}`).click();
   const offered = page.locator('.equipment-options > button').filter({ hasText: name });
-  await expect(offered).toContainText(/0 in store · [1-9]\d* on others/);
+  await expect(offered).toContainText(`0 in store · ${awayWearers} on others`);
   await offered.click();
   await expect(team.getByTestId(`weapon-${agent}`)).toContainText(name);
+  await expect(team.locator('[data-testid^="weapon-agent-"]').filter({ hasText: name })).toHaveCount(
+    shownWearers + 1,
+  );
   await expect(id(page, 'notice-error')).toHaveCount(0);
   await id(page, 'team-deploy').click();
   if (await id(page, 'confirm').isVisible()) {

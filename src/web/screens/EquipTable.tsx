@@ -111,8 +111,8 @@ export function EquipTable(props: {
   ranks: readonly RankThreshold[];
   levels: ExhaustionLevels;
   locked: string | null;
-  /** MVIEW, Deploy table: the team being equipped, whose pickers count others' Items as available. */
-  team?: readonly string[];
+  /** MVIEW, Deploy table: the Agents it shows, whose pickers count the Items of the Agents it does not show as available. */
+  shown?: readonly string[];
   /**
    * MVIEW, Deploy table: the selection checkboxes that pick the team, in the order the Agents were checked; `blockedBy`
    * is why an Agent cannot be checked, or null when it can.
@@ -305,7 +305,7 @@ export function EquipTable(props: {
                     kind="weapon"
                     state={state}
                     locked={locked}
-                    team={props.team}
+                    shown={props.shown}
                     testId={`weapon-${agent.id}`}
                   />
                 </td>
@@ -315,7 +315,7 @@ export function EquipTable(props: {
                     kind="armor"
                     state={state}
                     locked={locked}
-                    team={props.team}
+                    shown={props.shown}
                     testId={`armor-${agent.id}`}
                   />
                 </td>
