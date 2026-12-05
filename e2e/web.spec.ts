@@ -845,6 +845,30 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   }
   expect(checked.length, 'views with a table long enough to scroll').toBeGreaterThan(0);
 
+  // VIS, Tables; MVIEW, Concluded Mission site: a table in a pane that scrolls keeps its header row at the pane's top
+  // edge, with nothing of its rows showing above it.
+  await id(page, 'nav-missions').click();
+  await id(page, 'missions-concluded').click();
+  const details = page.locator('[data-testid^="site-details-"]');
+  await expect(details.getByTestId('concluded-enemies')).toBeVisible();
+  const headerGap = await details.evaluate((pane) => {
+    const table = pane.querySelector('[data-testid="concluded-enemies"] table.grid');
+    const header = table?.querySelector('thead th');
+    if (table === null || table === undefined || header === null || header === undefined) {
+      return null;
+    }
+    pane.scrollTop += table.getBoundingClientRect().top - pane.getBoundingClientRect().top + 30;
+    return Math.round(header.getBoundingClientRect().top - pane.getBoundingClientRect().top);
+  });
+  expect(headerGap, 'the header row of the Enemies table of a Concluded Mission site').toBe(0);
+  // MVIEW, Selected Mission site and Concluded Mission site: the Turn its Mission was deployed, and under the tables
+  // the Equipment its Combat spent, as the Turn Report View shows it.
+  await expect(details.getByTestId('site-turn-deployed')).toHaveText(/^\d+$/);
+  await expect(details.getByTestId('concluded-equipment').getByTestId('equipment-spent')).toContainText(
+    /worth \d/,
+  );
+  await page.keyboard.press('Escape');
+
   // VIS, Alignment, Controls stay still: expanding Archived in the Leads View makes its pane scroll, yet no count of
   // the Lead list moves sideways.
   await id(page, 'nav-leads').click();

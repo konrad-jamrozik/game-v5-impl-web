@@ -4010,6 +4010,12 @@ label:has(> input[type='checkbox']:disabled) {
     scrollbar-gutter: stable;
   }
 
+  /* VIS, Tables: a table's header row stays at the very top of the pane it scrolls in, over the pane's padding, so that
+     none of its rows shows above it, e.g. in the tables of a Concluded Mission site. */
+  .detail-body > .panes > .pane .grid thead th {
+    top: -12px;
+  }
+
   /* COMPV, Panes: the Articles pane is as wide as its longest title, so, like the table pane, it keeps the room of its
      scrollbar whether or not its list scrolls; otherwise the browser leaves that room out of its max-content width
      after some changes of the article shown, and the pane narrows by it and wraps its longest titles. */

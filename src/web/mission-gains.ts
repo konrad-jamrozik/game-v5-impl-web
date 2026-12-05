@@ -150,6 +150,21 @@ export function siteConsequenceLines(
 }
 
 /** The Items and AmmoTypes of the Game build in authored order, with their `name` and `price`, and the sale share. */
+/** EQUIP, Sale value: what the lists need from the game data, and the sale price fraction of the Agency. */
+export function equipmentCatalog(
+  gameData: Pick<EquipmentCatalog, 'weapons' | 'armors' | 'ammoTypes'> | null | undefined,
+  salePriceFraction: EquipmentCatalog['salePriceFraction'],
+): EquipmentCatalog | null {
+  return gameData == null
+    ? null
+    : {
+        weapons: gameData.weapons,
+        armors: gameData.armors,
+        ammoTypes: gameData.ammoTypes,
+        salePriceFraction,
+      };
+}
+
 export interface EquipmentCatalog {
   readonly weapons: readonly { readonly id: string; readonly name: string; readonly price: number | null }[];
   readonly armors: readonly { readonly id: string; readonly name: string; readonly price: number | null }[];
@@ -220,11 +235,12 @@ function equipmentList(counts: Map<string, number>, catalog: EquipmentCatalog | 
 
 /**
  * TRVIEW, Sections, Equipment: Recovered is the Spoils of war and the Recovered Items; Spent is the rounds its Combat
- * spent and the Items lost.
+ * spent and the Items lost. MVIEW, Concluded Mission site: the same, from the History entry's record of the Mission,
+ * which holds both.
  */
 export function missionEquipment(
-  mission: MissionResult,
-  combat: CombatReport | undefined,
+  mission: { readonly equipment: MissionResult['equipment'] },
+  combat: { readonly ammo: CombatReport['ammo'] } | undefined,
   catalog: EquipmentCatalog | null,
 ): MissionEquipment {
   const recovered = new Map<string, number>();

@@ -40,7 +40,14 @@ import { instanceNumber } from '../memorial.ts';
 import type { ReportTarget } from './TurnReportView.tsx';
 import { combatShare } from '../combat-share.ts';
 import { usePlace, usePlaceName, usePlaceState } from '../place.tsx';
-import { missionSiteTitle, missionSiteTitleText } from '../mission-gains.ts';
+import {
+  equipmentCatalog,
+  missionEquipment,
+  missionSiteTitle,
+  missionSiteTitleText,
+  type EquipmentCatalog,
+} from '../mission-gains.ts';
+import { EquipmentLists } from './EquipmentLists.tsx';
 import { BuyMissingAmmo } from './BuyMissingAmmo.tsx';
 import { WholeScreen } from './ChartFullScreen.tsx';
 import { EquipTable } from './EquipTable.tsx';
@@ -463,6 +470,9 @@ function SiteDetails(props: {
       ? `Lead: ${snapshot.retired?.leads.find((lead) => lead.id === site.lead)?.name ?? site.lead ?? '-'}`
       : `Faction operation: ${site.operationLevel?.name ?? '-'}`;
   const mission = state.missions.find((item) => item.id === site.mission);
+  // MVIEW, Selected Mission site: the Turn its Mission was deployed, which a Concluded Mission keeps among the Retired.
+  const deployedIn = (mission ?? snapshot.retired?.missions.find((item) => item.id === site.mission))
+    ?.turnDeployed;
   const record = historyMission(entries, site.id);
   const reached = finalState(site.lifecycle, record);
   const won = consequenceParts(site.rewards, target);
@@ -483,6 +493,14 @@ function SiteDetails(props: {
         <dd data-testid="site-faction">{target}</dd>
         <dt>Turn created</dt>
         <dd className="figure">{groupDigits(site.turnCreated)}</dd>
+        {deployedIn === undefined ? null : (
+          <>
+            <dt>Turn deployed</dt>
+            <dd className="figure" data-testid="site-turn-deployed">
+              {groupDigits(deployedIn)}
+            </dd>
+          </>
+        )}
         {site.lifecycle === 'Active' ? (
           <>
             <dt>Expires in</dt>
@@ -515,12 +533,18 @@ function SiteDetails(props: {
         </div>
       )}
       {site.lifecycle === 'Concluded' && record !== null ? (
-        <Participants
-          site={site}
-          record={record}
-          agentNames={agentNames(state.agents, snapshot.retired?.agents)}
-          onShow={props.onShow}
-        />
+        <>
+          <Participants
+            site={site}
+            record={record}
+            agentNames={agentNames(state.agents, snapshot.retired?.agents)}
+            onShow={props.onShow}
+          />
+          <ConcludedEquipment
+            record={record}
+            catalog={equipmentCatalog(snapshot.gameData, state.agency.equipment.salePriceFraction)}
+          />
+        </>
       ) : (
         /* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
            right edge of the Enemies lines. */
@@ -551,6 +575,23 @@ function SiteDetails(props: {
           </div>
         </>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * MVIEW, Concluded Mission site: under the tables, the Recovered and Spent lists of its Mission from the History entry,
+ * as the Turn Report View shows them; the heading is left out when both lists are.
+ */
+function ConcludedEquipment(props: { record: HistoryMission; catalog: EquipmentCatalog | null }) {
+  const lists = missionEquipment(props.record, props.record, props.catalog);
+  if (lists.recovered.entries.length + lists.spent.entries.length === 0) {
+    return null;
+  }
+  return (
+    <div data-testid="concluded-equipment">
+      <div className="label pane-sub">Equipment</div>
+      <EquipmentLists lists={lists} />
     </div>
   );
 }

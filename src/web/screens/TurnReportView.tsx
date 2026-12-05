@@ -19,13 +19,12 @@ import { enemyLabels, shortEnemyLabels } from '../enemy-labels.ts';
 import { groupDigits, hitChanceText, progressGain, progressPoints, wholeText } from '../format.ts';
 import { Exhaustion, exhaustionLevels, healthColor, type ExhaustionLevels } from '../condition.tsx';
 import {
+  equipmentCatalog,
   joinedLines,
   missionConsequenceLines,
   missionEquipment,
   missionSiteTitle,
   missionSiteTitleText,
-  type EquipmentCatalog,
-  type EquipmentList,
   type GainLine,
   type MissionSiteTitle,
 } from '../mission-gains.ts';
@@ -38,6 +37,7 @@ import { backLabel, turnSummaryPlace } from '../view-trail.ts';
 import { Button, Grid } from '../ui.tsx';
 import { CopySetupSeedButton } from '../copy-setup-seed.tsx';
 import { TableLink } from '../table-link.tsx';
+import { EquipmentLists } from './EquipmentLists.tsx';
 import { PARTICIPANT_COLUMN_WIDTH } from '../table-widths.ts';
 import { CombatReplay } from './CombatReplay.tsx';
 import { DetailView } from './DetailView.tsx';
@@ -371,15 +371,7 @@ function Sections(props: {
     gameData?.armors.find((item) => item.id === id)?.name ??
     gameData?.ammoTypes.find((item) => item.id === id)?.name ??
     id;
-  const catalog: EquipmentCatalog | null =
-    gameData === null
-      ? null
-      : {
-          weapons: gameData.weapons,
-          armors: gameData.armors,
-          ammoTypes: gameData.ammoTypes,
-          salePriceFraction: state.agency.equipment.salePriceFraction,
-        };
+  const catalog = equipmentCatalog(gameData, state.agency.equipment.salePriceFraction);
   const missionTitle = (mission: (typeof report.missions)[number]) =>
     titleOf(mission.missionSite, mission.missionSiteArchetype, mission.kind);
   const combatOf = (mission: string) => report.combatReports.find((item) => item.mission === mission);
@@ -433,21 +425,6 @@ function Sections(props: {
         <GainLineText line={line} />
       </div>
     ));
-  const equipmentList = (label: string, list: EquipmentList, tone: string) =>
-    list.entries.length === 0 ? null : (
-      <div className="report-item" data-testid={`equipment-${label.toLowerCase()}`}>
-        <div className="report-equipment-head">
-          {label} <span className="muted small">· worth {groupDigits(list.value)}</span>
-        </div>
-        <ul className={`report-equipment-entries ${tone}`}>
-          {list.entries.map((entry) => (
-            <li key={entry.id}>
-              <span className="figure">{groupDigits(entry.count)}</span> {entry.name}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
   const siteCount =
     report.createdMissionSites.length +
     report.expiredMissionSites.length +
@@ -590,8 +567,7 @@ function Sections(props: {
             title={missionTitle(mission)}
             testId={`equipment-${mission.mission}`}
           >
-            {equipmentList('Recovered', lists.recovered, 'tone-good')}
-            {equipmentList('Spent', lists.spent, 'tone-bad')}
+            <EquipmentLists lists={lists} />
           </SourceBlock>
         ))}
       </Section>
