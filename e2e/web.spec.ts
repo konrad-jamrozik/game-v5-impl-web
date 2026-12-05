@@ -872,6 +872,24 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
     await page.keyboard.press('Escape');
   }
   expect(checked.length, 'views with a table long enough to scroll').toBeGreaterThan(0);
+
+  // VIS, Alignment, Controls stay still: expanding Archived in the Leads View makes its pane scroll, yet no count of
+  // the Lead list moves sideways.
+  await id(page, 'nav-leads').click();
+  const toggle = id(page, 'leads-archived-toggle');
+  await expect(toggle).toBeVisible();
+  const counts = page.locator('.pane-list .sit-group-head .figure');
+  const rightEdges = async () =>
+    (await counts.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().right))).map(
+      Math.round,
+    );
+  const before = await rightEdges();
+  await toggle.click();
+  await expect(toggle).toContainText('▾');
+  expect(await rightEdges(), 'the right edges of the counts').toEqual(before);
+  // Whether or not the list scrolls, its pane keeps the room of the scrollbar.
+  const gutter = await page.locator('.pane-list').evaluate((pane) => pane.offsetWidth - pane.clientWidth);
+  expect(gutter, 'the room of the scrollbar of the Lead list').toBeGreaterThan(0);
 });
 
 test('VIS, Tooltips: a cell of the Agent table under the pointer stays the same element, so its tooltip stays', async ({

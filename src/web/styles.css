@@ -4002,10 +4002,11 @@ label:has(> input[type='checkbox']:disabled) {
     scrollbar-width: thin;
   }
 
-  /* The table pane keeps the room of its scrollbar whether or not it scrolls, so that its max-content width, and with
-     it the width of every pane, stays the same when another item is selected. The other panes take a share of the
-     width, which their scrollbar never changes, so they keep all of it for their content. */
-  .detail-body > .panes > .pane:nth-child(3) {
+  /* VIS, Alignment, Controls stay still: every pane keeps the room of its scrollbar whether or not it scrolls, so that
+     nothing in it moves sideways when the scrollbar appears, e.g. on expanding the Archived group of the Leads View;
+     for the table pane, its max-content width, and with it the width of every pane, also stays the same when another
+     item is selected. */
+  .detail-body > .panes > .pane {
     scrollbar-gutter: stable;
   }
 
@@ -5982,6 +5983,20 @@ label:has(> input[type='checkbox']:disabled) {
 
 .window-check-legend .legend-reference {
   color: var(--accent);
+}
+
+/* VIS, Alignment, Controls stay still: what scrolls up and down keeps the room of its scrollbar whether or not it
+   scrolls, so that nothing in it moves sideways when the scrollbar appears or goes. */
+.situation,
+.table-scroll,
+.equip-scroll,
+.dialog-body,
+.summary-details,
+.special-event-details,
+.combat-log,
+.replay-log,
+.simulator-rows {
+  scrollbar-gutter: stable;
 }
 
 /* VIS, Window check, Blocking: the screen beneath is disabled as a whole, so it takes no part in the layout. */

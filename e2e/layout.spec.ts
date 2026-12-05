@@ -478,8 +478,11 @@ test('the tables of Agents stand centred only on a screen wider than the Referen
   ).toBeLessThan(40);
   await id(page, 'open-memorial').click();
   await expect(id(page, 'memorial-grid')).toBeVisible();
+  // It fills its frame, less the room of the scrollbar, which the frame keeps whether or not it scrolls.
+  const frameWidth = await page.locator('.whole-screen .table-scroll').evaluate((frame) => frame.clientWidth);
   expect(
     (await boxOf(page, '[data-testid="memorial-grid"]'))?.width,
     'the Memorial under the Screen limit',
-  ).toBeGreaterThan(1368);
+  ).toBeCloseTo(frameWidth, 0);
+  expect(frameWidth, 'the frame of the Memorial under the Screen limit').toBeGreaterThan(1340);
 });
