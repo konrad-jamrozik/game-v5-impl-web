@@ -609,6 +609,30 @@ test('AVIEW, Assignment picker: an Assignment cell assigns its Agent alone, in t
   await expect(whole.getByTestId('assignment-picker-agent-3')).toContainText('Training');
 });
 
+test('AVIEW, Equipment picker: a right-click equips the Item last chosen, and a rejection shows its reason', async ({
+  page,
+}) => {
+  await newCampaign(page, 'repeat-equip');
+  await openAgents(page);
+  await id(page, 'open-equip').click();
+  const whole = page.locator('.whole-screen');
+  // Before any Weapon was chosen, a right-click says to choose one first.
+  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
+  await expect(id(page, 'notice-info')).toContainText('Choose a Weapon in the picker first');
+  // Choosing the last row of agent-1's picker, the Fallback Weapon, makes it the Item a right-click repeats.
+  await whole.getByTestId('weapon-agent-1').click();
+  const fallback = page.locator('.equipment-options > button').last();
+  const name = (await fallback.locator('span').first().innerText()).trim();
+  await fallback.click();
+  await expect(whole.getByTestId('weapon-agent-1')).toContainText(name);
+  await expect(whole.getByTestId('weapon-agent-2')).toHaveAttribute('title', `Right-click: equip ${name}`);
+  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
+  await expect(whole.getByTestId('weapon-agent-2')).toContainText(name);
+  // agent-2 already wears it, so the engine rejects the repeat, and the GUI shows its reason.
+  await whole.getByTestId('weapon-agent-2').click({ button: 'right' });
+  await expect(id(page, 'notice-error')).toContainText(`already wears the ${name}`);
+});
+
 test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
   // A new Campaign's Agents start Fully rested, so the filter shows every one of them, as All does.
   await newCampaign(page, 'fully-rested');

@@ -6,7 +6,7 @@
 import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, EquipmentItemView } from '../../engine/index.ts';
 import { groupDigits } from '../format.ts';
-import { actAfterPaint, theEngine } from '../store.ts';
+import { actAfterPaint, notify, theEngine } from '../store.ts';
 import { AmmoWarning, ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 import { useDropdown } from './use-dropdown.ts';
 
@@ -75,6 +75,15 @@ export function EquipmentText(props: { agent: AgentView; kind: 'weapon' | 'armor
   );
 }
 
+/**
+ * AVIEW, Equipment picker: the Item last chosen in an Equipment picker of each kind in the Session, which a right-click
+ * on a Weapon or Armor cell equips; null before any was chosen.
+ */
+const lastChosen: Record<'weapon' | 'armor', { readonly id: string; readonly name: string } | null> = {
+  weapon: null,
+  armor: null,
+};
+
 export function EquipmentPicker(props: {
   agent: AgentView;
   kind: 'weapon' | 'armor';
@@ -85,6 +94,7 @@ export function EquipmentPicker(props: {
   const { player } = theEngine();
   const { open, root, list, placement, toggle, close } = useDropdown();
   const options = open ? optionsOf(props.agent, props.kind, props.state) : [];
+  const repeat = lastChosen[props.kind];
   return (
     <span className="equipment-picker" ref={root}>
       <button
@@ -93,11 +103,27 @@ export function EquipmentPicker(props: {
         aria-haspopup="listbox"
         aria-expanded={open}
         disabled={props.locked !== null}
-        title={props.locked ?? undefined}
+        title={props.locked ?? (repeat === null ? undefined : `Right-click: equip ${repeat.name}`)}
         data-testid={props.testId}
         onClick={(event) => {
           event.stopPropagation();
           toggle(event.currentTarget);
+        }}
+        onContextMenu={(event) => {
+          // AVIEW, Equipment picker: a right-click equips the Agent with the Item last chosen in a picker of this kind;
+          // a rejected Player action shows the reason the engine reports.
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+          const choice = lastChosen[props.kind];
+          if (choice === null) {
+            notify(
+              'info',
+              `Choose ${props.kind === 'weapon' ? 'a Weapon' : 'an Armor'} in the picker first; a right-click then equips it again.`,
+            );
+            return;
+          }
+          actAfterPaint(() => player.actions.equipAgent(props.agent.id, choice.id));
         }}
       >
         <EquipmentText agent={props.agent} kind={props.kind} />
@@ -127,6 +153,7 @@ export function EquipmentPicker(props: {
                     // The picker closes in a frame of its own; the Player action starts once that frame is painted.
                     close();
                     if (!option.worn) {
+                      lastChosen[props.kind] = { id: option.id, name: option.name };
                       actAfterPaint(() => player.actions.equipAgent(props.agent.id, option.id));
                     }
                   }}
