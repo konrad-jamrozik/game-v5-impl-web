@@ -74,15 +74,31 @@ export interface HideChecks {
 }
 
 /**
- * AVIEW, Row filters: whether the checkboxes hide an Agent: Hide recovering every Agent whose Assignment is Recovery,
- * Recovering or In transit, and Hide exhausted every Agent whose exhaustion is above
- * `exhaustion_work_start_max` of AgentParameters.
+ * AVIEW, Assignment picker: why one Agent cannot take orders, by what keeps it from them, e.g. "In transit Agent
+ * cannot be ordered.", rather than Action preview's reason, which is worded for a list of Agents.
  */
+export function cannotBeOrdered(agent: Pick<AgentView, 'agentStatus' | 'assignment'>): string {
+  const what =
+    agent.agentStatus === 'InTransit'
+      ? 'In transit'
+      : agent.agentStatus === 'Recovering'
+        ? 'Recovering'
+        : agent.assignment?.kind === 'Deployed'
+          ? 'Deployed'
+          : 'This';
+  return `${what} Agent cannot be ordered.`;
+}
+
 /** AVIEW, Row filters, Hide exhausted: the tooltip that states the rule its short label leaves unsaid. */
 export function hideExhaustedTooltip(workStartMax: number): string {
   return `Hides every Agent whose exhaustion is above ${workStartMax}, i.e. too exhausted to start work`;
 }
 
+/**
+ * AVIEW, Row filters: whether the checkboxes hide an Agent: Hide recovering every Agent whose Assignment is Recovery,
+ * Recovering or In transit, and Hide exhausted every Agent whose exhaustion is above
+ * `exhaustion_work_start_max` of AgentParameters.
+ */
 export function hiddenByChecks(
   agent: { readonly assignment: { readonly kind: string } | null; readonly exhaustion: number },
   checks: HideChecks,

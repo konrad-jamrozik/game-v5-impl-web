@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentView, CurrentLiveWorldStateView, CurrentRetiredWorldStateView } from '../engine/index.ts';
-import { ASSIGNMENTS, type OrderAssignment } from './agent-selection.ts';
+import { ASSIGNMENTS, cannotBeOrdered, type OrderAssignment } from './agent-selection.ts';
 import { assignmentParts, assignmentTone, IN_TRANSIT_NAME, type AssignmentTarget } from './assignment.ts';
 import { useDropdown } from './screens/use-dropdown.ts';
 import { actAfterPaint, theEngine } from './store.ts';
@@ -34,6 +34,8 @@ function pickerRows(
   state: CurrentLiveWorldStateView,
 ): { readonly assignment: OrderAssignment; readonly reason: string | null }[] {
   const { player } = theEngine();
+  // AVIEW, Assignment picker: an Agent that cannot take orders has every row say why, for this Agent alone.
+  const noOrders = agent.canTakeOrders ? null : cannotBeOrdered(agent);
   return ASSIGNMENTS.filter(
     (assignment) => assignment !== 'Contracting' || state.agency.contractingCap >= 1,
   ).map((assignment) => {
@@ -41,11 +43,13 @@ function pickerRows(
       name: 'assignAgents',
       args: { agents: [agent.id], assignment },
     });
-    const reason = !preview.ok
-      ? preview.error.message
-      : preview.value.available
-        ? null
-        : (preview.value.message ?? 'Unavailable.');
+    const reason = noOrders
+      ? noOrders
+      : !preview.ok
+        ? preview.error.message
+        : preview.value.available
+          ? null
+          : (preview.value.message ?? 'Unavailable.');
     // The reason names the Agents it is about after a colon; with one Agent, the row already says which.
     const named = reason === null ? -1 : reason.lastIndexOf(`: ${agent.name}`);
     return { assignment, reason: reason === null || named < 0 ? reason : `${reason.slice(0, named)}.` };
