@@ -749,6 +749,26 @@ test("MVIEW, Equipping the team: Deploy opens the team's Equip table, where an I
   await expect(id(page, `deploy-pick-${agent}`)).toHaveCount(0);
 });
 
+test('VIS, Tooltips: a cell of the Agent table under the pointer stays the same element, so its tooltip stays', async ({
+  page,
+}) => {
+  // The Window check measures the window every 500 ms; neither that nor a re-render may replace the cell's elements.
+  await newCampaign(page, 'steady-cells');
+  await openAgents(page);
+  const cell = id(page, 'assignment-picker-agent-1');
+  await cell.hover();
+  await cell.evaluate((element) => {
+    element.setAttribute('data-probe', '');
+  });
+  await page.waitForTimeout(1_500);
+  await expect(page.locator('[data-probe]')).toHaveCount(1);
+  // A Player action changes the state, which makes the columns again; the other rows' cells stay.
+  await id(page, 'assignment-picker-agent-2').click();
+  await id(page, 'assign-agent-2-training').click();
+  await expect(id(page, 'agent-agent-2')).toContainText('Training');
+  await expect(page.locator('[data-probe]')).toHaveCount(1);
+});
+
 test('AVIEW, Row filters: Fully rested shows only the Agents whose exhaustion is 0', async ({ page }) => {
   // A new Campaign's Agents start Fully rested, so the filter shows every one of them, as All does.
   await newCampaign(page, 'fully-rested');

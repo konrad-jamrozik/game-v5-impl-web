@@ -31,7 +31,9 @@ export function useWindowCheck(): {
   useEffect(() => {
     const update = (): void => {
       const next = measureWindow();
-      setMeasure(next);
+      // An unchanged measure keeps its object, so that the poll re-renders nothing: a re-render under the pointer would
+      // close the tooltip it shows.
+      setMeasure((previous) => (JSON.stringify(previous) === JSON.stringify(next) ? previous : next));
       const largeEnough = assessWindow(next).largeEnough;
       setState((previous) => (!largeEnough ? 'small' : previous === 'small' ? 'fixed' : previous));
     };

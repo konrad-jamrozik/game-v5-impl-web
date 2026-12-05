@@ -15,7 +15,7 @@ import {
   useReactTable,
   type SortingState,
 } from '@tanstack/react-table';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type {
   AgentView,
   CurrentLiveWorldStateView,
@@ -184,6 +184,15 @@ export function memorialNumbers(agent: AgentView): { missions: number; turns: nu
 }
 
 const helper = createColumnHelper<AgentView & { blockedBy: string }>();
+
+/**
+ * Renders a cell by calling its function. flexRender would render the function as a component, and the columns are
+ * made again whenever the state changes, so every cell would mount again: the element under the pointer would be
+ * replaced, closing its tooltip, and an open picker would close.
+ */
+function renderCell<P>(render: ((props: P) => ReactNode) | ReactNode, props: P): ReactNode {
+  return typeof render === 'function' ? (render as (props: P) => ReactNode)(props) : render;
+}
 
 function FunnelIcon() {
   return (
@@ -871,7 +880,7 @@ export function AgentsView(props: {
                   </td>
                   {row.getVisibleCells().map((cell) => (
                     <td key={cell.id} className={NUMERIC.has(cell.column.id) ? 'num' : undefined}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {renderCell(cell.column.columnDef.cell, cell.getContext())}
                     </td>
                   ))}
                 </tr>
