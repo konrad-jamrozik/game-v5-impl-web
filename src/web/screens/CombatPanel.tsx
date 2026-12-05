@@ -45,6 +45,8 @@ import {
   replayTimeLine,
   sideShotsLine,
   speedLabel,
+  panelWidthButtonLabel,
+  sideStanceButtonMarked,
   stanceButtonMarked,
   stanceLine,
   timeLine,
@@ -149,6 +151,8 @@ function Combatants(props: {
   selected: string | null;
   /** Whether a row reads what its Combatant does and its Stance, as it does from the fight on. */
   doing: boolean;
+  /** CSIM2, Fight, Panel width: in a narrow Combat panel a row holds only the name, the health, and the Task. */
+  narrow?: boolean;
   onSelect: (id: string) => void;
 }) {
   const { state } = props;
@@ -186,12 +190,16 @@ function Combatants(props: {
                   </span>
                 ) : props.doing ? (
                   <>
-                    <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
-                      {doingLine(state, combatant)}
-                    </span>
-                    <span className="combat-row-stance" data-testid={`combat-stance-${combatant.id}`}>
-                      {stanceLine(combatant)}
-                    </span>
+                    {props.narrow === true ? null : (
+                      <>
+                        <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
+                          {doingLine(state, combatant)}
+                        </span>
+                        <span className="combat-row-stance" data-testid={`combat-stance-${combatant.id}`}>
+                          {stanceLine(combatant)}
+                        </span>
+                      </>
+                    )}
                     {/* Its Task follows, in Accent for a Combatant that has yet to go, and "Pathfinder" marks the
                         Pathfinder of its side. */}
                     <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
@@ -334,10 +342,12 @@ export interface SightControls {
   readonly scoreReadout: string | null;
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
+  readonly aimLinesOn: boolean;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
   readonly onWatched: (choice: WatchedChoice) => void;
   readonly onSightLines: (on: boolean) => void;
+  readonly onAimLines: (on: boolean) => void;
 }
 
 /** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
@@ -430,6 +440,18 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Sight lines</span>
             <kbd>{SIGHT_LINES_KEY}</kbd>
           </label>
+          <label className="inline" title="Draw the line of each Aim">
+            <input
+              type="checkbox"
+              data-testid="combat-aim-lines"
+              checked={sight.aimLinesOn}
+              onChange={(event) => {
+                sight.onAimLines(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Aim lines</span>
+          </label>
         </div>
       </section>
     </>
@@ -442,6 +464,9 @@ function PlayAndSpeed(props: {
   speed: number;
   onPlay: () => void;
   onSpeed: (speed: number) => void;
+  /** CSIM2, Fight, Panel width: whether the Combat panel is narrow, and what the button asks for. */
+  narrow: boolean;
+  onNarrow: (narrow: boolean) => void;
   children?: ReactNode;
 }) {
   return (
@@ -467,6 +492,15 @@ function PlayAndSpeed(props: {
         </select>
       </label>
       {props.children}
+      <Button
+        testId="combat-panel-width"
+        sound="select"
+        onClick={() => {
+          props.onNarrow(!props.narrow);
+        }}
+      >
+        {panelWidthButtonLabel(props.narrow)}
+      </Button>
     </div>
   );
 }
@@ -541,6 +575,8 @@ export function CombatPanel(props: {
   outlookReadout: readonly string[] | null;
   running: boolean;
   speed: number;
+  narrow: boolean;
+  onNarrow: (narrow: boolean) => void;
   sight: SightControls;
   onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
@@ -564,7 +600,9 @@ export function CombatPanel(props: {
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
   return (
     <aside
-      className={`combat-panel${state === null ? ' combat-panel-setup' : ''}`}
+      className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
+        props.narrow && state !== null && state.stage !== 'placement' ? ' combat-panel-narrow' : ''
+      }`}
       data-testid="combat-panel"
       aria-label="Combat panel"
     >
@@ -651,6 +689,8 @@ export function CombatPanel(props: {
               speed={props.speed}
               onPlay={props.onPlay}
               onSpeed={props.onSpeed}
+              narrow={props.narrow}
+              onNarrow={props.onNarrow}
             >
               <Button
                 testId="combat-step"
@@ -685,7 +725,7 @@ export function CombatPanel(props: {
                   <StanceButtons
                     testId={`combat-side-stance-${side}`}
                     disabledReason={null}
-                    marked={() => false}
+                    marked={(stance) => sideStanceButtonMarked(state, side, stance)}
                     onStance={(stance) => {
                       props.onInput({ kind: 'setStance', side, stance });
                     }}
@@ -704,7 +744,13 @@ export function CombatPanel(props: {
               </div>
             ))}
           </section>
-          <Combatants state={state} selected={props.selected} doing onSelect={props.onSelect} />
+          <Combatants
+            state={state}
+            selected={props.selected}
+            doing
+            narrow={props.narrow}
+            onSelect={props.onSelect}
+          />
           <section
             className="combat-panel-part"
             aria-label="Selected Combatant"
@@ -816,9 +862,17 @@ export function CombatPanel(props: {
               speed={props.speed}
               onPlay={props.onPlay}
               onSpeed={props.onSpeed}
+              narrow={props.narrow}
+              onNarrow={props.onNarrow}
             />
           </section>
-          <Combatants state={shown} selected={props.selected} doing onSelect={props.onSelect} />
+          <Combatants
+            state={shown}
+            selected={props.selected}
+            doing
+            narrow={props.narrow}
+            onSelect={props.onSelect}
+          />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
           <Readouts
             combatant={combatant}

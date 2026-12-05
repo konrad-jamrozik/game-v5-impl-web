@@ -48,7 +48,12 @@ import {
   openingTeams,
   orderLine,
   outcomeLine,
+  PLAY_ON_TIME,
+  SPEEDS,
+  combatViewAt,
+  panelWidthButtonLabel,
   placeOf,
+  sideStanceButtonMarked,
   primaryClick,
   replayMoved,
   replayTimeLine,
@@ -193,6 +198,45 @@ describe('CSIM2: Fight', () => {
     expect(ticksOver(0, 1000, 1)).toEqual({ ticks: ticksASecond, leftover: 0 });
     expect(ticksOver(0, 1000, 4).ticks).toBe(4 * ticksASecond);
     expect(ticksOver(0, 1000, 0.25).ticks).toBe(ticksASecond / 4);
+  });
+
+  it('Run controls: the Speed select offers 0.1× to 4×, and the Map view plays on for 10 Time Units past the end', () => {
+    expect(SPEEDS).toEqual([0.1, 0.25, 0.5, 1, 2, 4]);
+    expect(PLAY_ON_TIME).toBe(1000);
+  });
+
+  it('Panel width: the button reads what pressing it does', () => {
+    expect(panelWidthButtonLabel(false)).toBe('Narrow panel');
+    expect(panelWidthButtonLabel(true)).toBe('Wide panel');
+  });
+
+  it('Sides: the line of a side marks the Stance that all its Combatants Able to fight have, and AI while it is left to the Tactical AI', () => {
+    const state = fight();
+    const all = (stance: 'advance' | 'holdPosition' | 'fallBack', choice: boolean): TacticalCombatState => ({
+      ...state,
+      combatants: state.combatants.map((item) =>
+        item.side === 'agents' ? { ...item, stance, stanceChoice: choice ? stance : null } : item,
+      ),
+    });
+    // Left to the Tactical AI, which chose Advance: AI and Advance are marked.
+    const byAi = all('advance', false);
+    expect(sideStanceButtonMarked(byAi, 'agents', null)).toBe(true);
+    expect(sideStanceButtonMarked(byAi, 'agents', 'advance')).toBe(true);
+    expect(sideStanceButtonMarked(byAi, 'agents', 'holdPosition')).toBe(false);
+    // Set by hand: the Stance is marked, and AI is not.
+    const set = all('fallBack', true);
+    expect(sideStanceButtonMarked(set, 'agents', null)).toBe(false);
+    expect(sideStanceButtonMarked(set, 'agents', 'fallBack')).toBe(true);
+    // Combatants of the side with different Stances mark no Stance.
+    const mixed: TacticalCombatState = {
+      ...byAi,
+      combatants: byAi.combatants.map((item) =>
+        item.id === 'agents-2' ? { ...item, stance: 'holdPosition', stanceChoice: 'holdPosition' } : item,
+      ),
+    };
+    expect(sideStanceButtonMarked(mixed, 'agents', 'advance')).toBe(false);
+    expect(sideStanceButtonMarked(mixed, 'agents', 'holdPosition')).toBe(false);
+    expect(sideStanceButtonMarked(mixed, 'agents', null)).toBe(false);
   });
 
   it('loses no time between two frames: what is left over of a frame counts toward the next Tick', () => {
@@ -579,6 +623,12 @@ describe('CSIM2: Combatants on the Map view', () => {
     );
     // A Combatant that aims at nothing has no aim line.
     expect(poseOf(aiming, middle, 'agents-2').aim).toBeNull();
+    // Sight, Aim lines: while they are off, the Map view draws no line of an Aim.
+    const readings = { tints: [], chosenTile: null, sightLines: [], path: null, outlook: null };
+    const view = (aimLines: boolean) =>
+      combatViewAt({ state: aiming, time: middle, selected: null, shotOf: noShot, readings, aimLines });
+    expect(view(true).figures.some((pose) => pose.aim !== null)).toBe(true);
+    expect(view(false).figures.every((pose) => pose.aim === null)).toBe(true);
   });
 
   it('Fire and Recover: the figure points at its target, its weapon kicks back, and it turns back to its Facing', () => {

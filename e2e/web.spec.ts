@@ -998,14 +998,23 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   // The W key presses the button.
   await page.keyboard.press('w');
   await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
-  // Layout, Legend: the legend is shown when the screen opens, and the button and the L key hide and show it.
-  await expect(id(page, 'sim2-legend')).toContainText('Hide legend');
-  await id(page, 'sim2-legend').click();
-  await expect(id(page, 'map-legend')).toHaveCount(0);
-  await expect(id(page, 'sim2-legend')).toContainText('Show legend');
+  // Layout: the legend opens expanded, and its heading and the L key collapse and expand it.
+  await expect(id(page, 'map-legend-heading')).toHaveText('▾ Legend');
+  await id(page, 'map-legend-heading').click();
+  await expect(id(page, 'map-legend-entries')).toHaveCount(0);
+  await expect(id(page, 'map-legend-heading')).toHaveText('▸ Legend');
+  // View options: the screen opens as it was last left.
+  await page.reload();
+  await expect(id(page, 'map-legend-heading')).toHaveText('▸ Legend');
   await page.keyboard.press('l');
-  await expect(id(page, 'map-legend')).toBeVisible();
-  await expect(id(page, 'sim2-legend')).toContainText('Hide legend');
+  await expect(id(page, 'map-legend-entries')).toBeVisible();
+  await expect(id(page, 'map-legend-heading')).toHaveText('▾ Legend');
+  // Layout, Screen limit: the checkbox sets the Screen limit.
+  await expect(id(page, 'sim2-screen-limit')).not.toBeChecked();
+  await id(page, 'sim2-screen-limit').check();
+  await expect(page.locator('.screen-limited')).toHaveCount(1);
+  await id(page, 'sim2-screen-limit').uncheck();
+  await expect(page.locator('.screen-limited')).toHaveCount(0);
   await id(page, 'sim2-reset-view').click();
   await page.keyboard.press('q');
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
@@ -1094,16 +1103,16 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   await id(page, 'maped-name').fill(first);
   await id(page, 'maped-name').press('Enter');
   await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
-  await id(page, 'maped-name').fill('Depot');
+  await id(page, 'maped-name').fill('Yard');
   await id(page, 'maped-name').press('Enter');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Depot');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
   // Undo and redo: a new name is one step, which Ctrl+Z takes back and Ctrl+Y makes again.
   await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
   await page.keyboard.press('Control+z');
   await expect(id(page, 'maped-name')).toHaveValue(`${first} copy`);
   await expect(id(page, 'maped-undo')).toBeDisabled();
   await page.keyboard.press('Control+y');
-  await expect(id(page, 'maped-name')).toHaveValue('Depot');
+  await expect(id(page, 'maped-name')).toHaveValue('Yard');
 
   // Size: the north-west corner stays; a Combat map too small for its Starting areas fails Room to stand.
   await id(page, 'maped-width').fill('1');
@@ -1130,7 +1139,7 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   // The Custom Combat maps are a Global configuration setting, so they outlast the Session.
   await expect.poll(() => storedConfiguration(page)).toContain('Custom map');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot', 'Custom map']);
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard', 'Custom map']);
 
   // Delete: after a confirmation, the Custom Combat map is gone and the select shows its first Combat map.
   await id(page, 'sim2-map').selectOption({ label: 'Custom map' });
@@ -1142,11 +1151,11 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   await id(page, 'maped-delete').click();
   await id(page, 'confirm-ok').click();
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(first);
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot']);
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard']);
   // Closing the Map editor loses nothing.
   await page.keyboard.press('m');
   await expect(id(page, 'map-editor')).toHaveCount(0);
-  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Depot']);
+  await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard']);
 });
 
 test('MAPED, Export and import: a Combat map leaves and enters as the text of a CombatMap GDR file', async ({
@@ -1251,6 +1260,17 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     /^(Keeps its Tile|(Advancing: )?\d+ Candidate Tiles?)$/,
   );
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
+  // Sides: the line of a side marks AI while the Stances of its Combatants are left to the Tactical AI.
+  await expect(id(page, 'combat-side-stance-agents-ai')).toHaveClass(/combat-marked/);
+  // Panel width: a narrow Combat panel holds only the name, the health, and the Task in a row.
+  await expect(id(page, 'combat-panel-width')).toHaveText('Narrow panel');
+  await id(page, 'combat-panel-width').click();
+  await expect(id(page, 'combat-panel-width')).toHaveText('Wide panel');
+  await expect(id(page, 'combat-doing-agents-1')).toHaveCount(0);
+  await id(page, 'combat-panel-width').click();
+  await expect(id(page, 'combat-doing-agents-1')).toBeVisible();
+  // Sight, Aim lines: the checkbox opens on.
+  await expect(id(page, 'combat-aim-lines')).toBeChecked();
   // Run controls: Play lets the Tactical combat run, and reads Pause meanwhile; Pause stops it.
   await id(page, 'combat-speed').selectOption('4');
   await id(page, 'combat-play').click();

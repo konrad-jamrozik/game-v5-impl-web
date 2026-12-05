@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { changedSettingLine, changedSettings } from '../changed-settings.ts';
 import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
-import { REFERENCE_WINDOW } from '../screen-limit.ts';
+import { SCREEN_LIMIT_LABEL } from '../screen-limit.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND, soundSettings } from '../sounds.ts';
 import { act, resetAllSettings, resetSetting, theEngine, type Snapshot } from '../store.ts';
@@ -35,6 +35,7 @@ const SET_ELSEWHERE = new Set([
   'revealHiddenContentOn',
   'combatSimulatorSetup',
   'combatSimulatorV2Shown',
+  'combatSimulatorV2ViewOptions',
   'customCombatMaps',
   'sidePanelHidden',
   'globeDevastationControlsShown',
@@ -53,7 +54,7 @@ const SET_ELSEWHERE = new Set([
 
 /** The label of the checkbox of a setting that is on or off; VIS, Screen limit names the Screen limit's. */
 const CHECKBOX_LABELS: Readonly<Record<string, string>> = {
-  screenLimit: `Limit the screen to ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`,
+  screenLimit: SCREEN_LIMIT_LABEL,
   // CSCR, Autopilot settings, and CSIM, Opening the Combat simulator: the checkboxes their Set by columns name.
   autopilotControlsShown: 'Show Autopilot controls',
   combatSimulatorShown: 'Show Combat simulator on the Main menu',

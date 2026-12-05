@@ -30,7 +30,7 @@ import {
   NO_WEBGL2_MESSAGE,
   WALLS_KEY,
   editMapButtonLabel,
-  legendButtonLabel,
+  legendHeading,
   legendEntries,
   sightLineLegendEntries,
   wallsButtonLabel,
@@ -41,9 +41,8 @@ import {
   COMBAT_KEY,
   NO_READINGS,
   OPENING_SEED,
-  OPENING_SPEED,
-  OPENING_WATCHED_CHOICE,
   PLAY_KEY,
+  PLAY_ON_TIME,
   SIGHT_LINES_KEY,
   STEP_KEY,
   STEP_TICKS,
@@ -81,11 +80,9 @@ import {
   withKeyframe,
   type LogLine,
   type RotateSide,
-  type ScoreTerm,
   type ShotOf,
   type TeamsSetup,
   type ViewReadings,
-  type WatchedChoice,
 } from '../combat-v2/combat-model.ts';
 import type { CombatView, TileTint } from '../combat-v2/combat-view.ts';
 import { askToConfirm } from '../confirm.ts';
@@ -130,7 +127,14 @@ import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
+import { SCREEN_LIMIT_LABEL, SCREEN_LIMIT_SETTING } from '../screen-limit.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
+import {
+  VIEW_OPTIONS_SETTING,
+  viewOptionsOf,
+  viewOptionsText,
+  type ViewOptions,
+} from '../combat-v2/view-options.ts';
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
@@ -274,15 +278,28 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
   }, [tools]);
+  const configuration = useSnapshot().configuration;
   // MAPED, Custom Combat maps: a Global configuration setting, which every change the Map editor makes sets.
-  const customsValue = settingValue(useSnapshot().configuration, CUSTOM_MAPS_SETTING);
+  const customsValue = settingValue(configuration, CUSTOM_MAPS_SETTING);
   const customs = useMemo(() => customMapsOf(customsValue), [customsValue]);
+  // CSIM2, View options: the screen opens as it was last left, by the Global configuration setting that holds what
+  // each of these controls was last set to.
+  const optionsValue = settingValue(configuration, VIEW_OPTIONS_SETTING);
+  const options = useMemo(() => viewOptionsOf(optionsValue), [optionsValue]);
+  const optionsNow = useRef(options);
+  optionsNow.current = options;
+  const setOptions = (change: Partial<ViewOptions>) => {
+    const next = { ...optionsNow.current, ...change };
+    optionsNow.current = next;
+    void setSetting(VIEW_OPTIONS_SETTING, viewOptionsText(next));
+  };
+  const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
+    options;
+  /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
+  const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
-  // CSIM2, Layout: the screen opens with the first Combat map, and with walls cut down.
+  // CSIM2, Layout: the screen opens with the first Combat map.
   const [mapId, setMapId] = useState(builtIn[0]?.id ?? '');
-  const [cutWalls, setCutWalls] = useState(true);
-  // Layout, Legend: shown when the screen opens; the choice lasts while the screen is open.
-  const [legendShown, setLegendShown] = useState(true);
   const [editing, setEditing] = useState(false);
   const [brushId, setBrushId] = useState<BrushId>(OPENING_BRUSH);
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null);
@@ -336,7 +353,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const fights = useRef(0);
   /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
   const [running, setRunning] = useState(false);
-  const [speed, setSpeed] = useState(OPENING_SPEED);
   const [selected, setSelected] = useState<string | null>(null);
   /** The Tile under the pointer, while the pointer is read on the floor. */
   const [hover, setHover] = useState<TilePosition | null>(null);
@@ -347,11 +363,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    * input or another selection.
    */
   const [rejection, setRejection] = useState<string | null>(null);
-  // CSIM2, Tile scores, and Sight: the checkbox opens off, the select at Selected Combatant, and Sight lines on.
-  const [tileScoresOn, setTileScoresOn] = useState(false);
-  const [scoreTerm, setScoreTerm] = useState<ScoreTerm>('score');
-  const [watched, setWatched] = useState<WatchedChoice>(OPENING_WATCHED_CHOICE);
-  const [sightLinesOn, setSightLinesOn] = useState(true);
 
   const map = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null;
   const custom = map !== null && customs.some((item) => item.id === map.id);
@@ -528,6 +539,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           selected,
           shotOf,
           readings,
+          aimLines: aimLinesOn,
         });
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
   // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
@@ -716,7 +728,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         combat = result.value;
         keyframes.current = withKeyframe(keyframes.current, combat);
       }
+      // End and replay: the end does not cut the fight off; the Map view plays on from it.
       next = { ...now, combat, replay: null, extra: combat.stage === 'ended' ? 0 : over.leftover };
+    } else if (now.replay === null) {
+      // End and replay: at the end, the Map view plays on for 10 Time Units, and then stops.
+      next = { ...now, extra: Math.min(PLAY_ON_TIME, over.ticks * TICK + over.leftover) };
     } else {
       const target = Math.min(now.combat.time, from.time + over.ticks * TICK);
       const replay =
@@ -726,12 +742,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         return;
       }
       const atEnd = replay.time >= now.combat.time;
-      next = { ...now, replay: atEnd ? null : replay, extra: atEnd ? 0 : over.leftover };
+      // What of the frame is left once the end is reached counts toward the time the Map view plays on.
+      const past = Math.max(0, from.time + over.ticks * TICK + over.leftover - now.combat.time);
+      next = {
+        ...now,
+        replay: atEnd ? null : replay,
+        extra: atEnd ? Math.min(PLAY_ON_TIME, past) : over.leftover,
+      };
     }
     const shown = shownOf(next);
     playShotSounds(heardShotsFrom(shown, before, shotOf), before / 100, (shown.time + next.extra) / 100);
     showFight(next);
-    if (shown.stage === 'ended') {
+    if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
       setRunning(false);
     }
   };
@@ -927,11 +949,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     } else if (key === LEGEND_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setLegendShown((shown) => !shown);
+      setOptions({ legendExpanded: !legendExpanded });
     } else if (key === WALLS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setCutWalls((cut) => !cut);
+      setOptions({ cutWalls: !cutWalls });
     } else if (key === EDIT_MAP_KEY) {
       event.preventDefault();
       // MAPED, Opening the Map editor: its button is disabled while the Combat panel is open.
@@ -969,15 +991,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     } else if (reading && key === TILE_SCORES_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setTileScoresOn((on) => !on);
+      setOptions({ tileScoresOn: !tileScoresOn });
     } else if (reading && key === WATCHED_TILES_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setWatched(nextWatchedChoice);
+      setOptions({ watched: nextWatchedChoice(watched) });
     } else if (reading && key === SIGHT_LINES_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setSightLinesOn((on) => !on);
+      setOptions({ sightLinesOn: !sightLinesOn });
     }
   };
   useEffect(() => {
@@ -1060,7 +1082,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           sound="select"
           shortcut={WALLS_KEY}
           onClick={() => {
-            setCutWalls((cut) => !cut);
+            setOptions({ cutWalls: !cutWalls });
           }}
         >
           {wallsButtonLabel(cutWalls)}
@@ -1087,16 +1109,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           {combatButtonLabel(combatOpen)}
         </Button>
         <Button
-          testId="sim2-legend"
-          sound="select"
-          shortcut={LEGEND_KEY}
-          onClick={() => {
-            setLegendShown((shown) => !shown);
-          }}
-        >
-          {legendButtonLabel(legendShown)}
-        </Button>
-        <Button
           testId="sim2-reset-view"
           sound="select"
           onClick={() => {
@@ -1105,6 +1117,19 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         >
           Reset view
         </Button>
+        {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
+        <label className="inline">
+          <input
+            type="checkbox"
+            data-testid="sim2-screen-limit"
+            checked={screenLimited}
+            onChange={(event) => {
+              void setSetting(SCREEN_LIMIT_SETTING, event.target.checked);
+              event.currentTarget.blur();
+            }}
+          />
+          <span>{SCREEN_LIMIT_LABEL}</span>
+        </label>
       </header>
 
       <div className="simulator-v2-body">
@@ -1125,20 +1150,36 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               onPointer={onPointer}
             />
           )}
-          {/* CSIM2, Layout: the legend, at the left side of the Map view, while it is shown. */}
-          {legendShown ? (
-            <ul className="map-legend" data-testid="map-legend" aria-label="Legend">
-              {legend.map((entry) => (
-                <li key={entry.key}>
-                  <span
-                    className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
-                    style={{ color: entry.colour, opacity: entry.opacity }}
-                  />
-                  {entry.name}
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
+          <div className="map-legend" data-testid="map-legend">
+            <button
+              type="button"
+              className="map-legend-heading"
+              data-testid="map-legend-heading"
+              data-sound="select"
+              aria-expanded={legendExpanded}
+              title={`${legendExpanded ? 'Collapse' : 'Expand'} the legend (${LEGEND_KEY})`}
+              onClick={(event) => {
+                setOptions({ legendExpanded: !legendExpanded });
+                event.currentTarget.blur();
+              }}
+            >
+              {legendHeading(legendExpanded)}
+            </button>
+            {legendExpanded ? (
+              <ul data-testid="map-legend-entries" aria-label="Legend">
+                {legend.map((entry) => (
+                  <li key={entry.key}>
+                    <span
+                      className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                      style={{ color: entry.colour, opacity: entry.opacity }}
+                    />
+                    {entry.name}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </section>
 
         {/* MAPED, Opening the Map editor: while it is open, its panel stands at the right side of the Map view. */}
@@ -1222,6 +1263,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             }
             running={running}
             speed={speed}
+            narrow={options.panelNarrow}
+            onNarrow={(panelNarrow) => {
+              setOptions({ panelNarrow });
+            }}
             sight={{
               tileScoresOn,
               scoreTerm,
@@ -1229,10 +1274,22 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               scoreReadout,
               watched,
               sightLinesOn,
-              onTileScores: setTileScoresOn,
-              onScoreTerm: setScoreTerm,
-              onWatched: setWatched,
-              onSightLines: setSightLinesOn,
+              aimLinesOn,
+              onTileScores: (on) => {
+                setOptions({ tileScoresOn: on });
+              },
+              onScoreTerm: (term) => {
+                setOptions({ scoreTerm: term });
+              },
+              onWatched: (choice) => {
+                setOptions({ watched: choice });
+              },
+              onSightLines: (on) => {
+                setOptions({ sightLinesOn: on });
+              },
+              onAimLines: (on) => {
+                setOptions({ aimLinesOn: on });
+              },
             }}
             onTeams={(next) => {
               setTeams(next);
@@ -1248,7 +1305,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             onBegin={begin}
             onBackToSetup={drop}
             onPlay={togglePlay}
-            onSpeed={setSpeed}
+            onSpeed={(next) => {
+              setOptions({ speed: next });
+            }}
             onStep={stepOnce}
             onInput={(input) => {
               act(input, true);

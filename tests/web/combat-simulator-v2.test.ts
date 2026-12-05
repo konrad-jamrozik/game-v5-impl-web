@@ -21,7 +21,7 @@ import {
   combatSimulatorV2ButtonShown,
   LEGEND_KEY,
   WALLS_KEY,
-  legendButtonLabel,
+  legendHeading,
   legendEntries,
   musicPlaysAt,
   opensAtCombatSimulatorV2,
@@ -210,9 +210,9 @@ describe('CSIM2: Layout', () => {
     expect(WALLS_KEY).toBe('W');
   });
 
-  it('Legend: the button reads what pressing it does, and the L key presses it', () => {
-    expect(legendButtonLabel(true)).toBe('Hide legend');
-    expect(legendButtonLabel(false)).toBe('Show legend');
+  it('the heading of the legend has an arrow that says whether it is expanded, and the L key presses it', () => {
+    expect(legendHeading(true)).toBe('▾ Legend');
+    expect(legendHeading(false)).toBe('▸ Legend');
     expect(LEGEND_KEY).toBe('L');
   });
 

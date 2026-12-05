@@ -48,12 +48,12 @@ export function wallsButtonLabel(cutWalls: boolean): string {
 /** CSIM2, Layout, Walls: the key that presses the button. */
 export const WALLS_KEY = 'W';
 
-/** CSIM2, Layout, Legend: what the button reads, which is what pressing it does. */
-export function legendButtonLabel(legendShown: boolean): string {
-  return legendShown ? 'Hide legend' : 'Show legend';
+/** CSIM2, Layout: the heading of the legend, with the arrow that says whether it is expanded. */
+export function legendHeading(expanded: boolean): string {
+  return `${expanded ? '▾' : '▸'} Legend`;
 }
 
-/** CSIM2, Layout, Legend: the key that presses the button. */
+/** CSIM2, Layout: the key that presses the heading of the legend. */
 export const LEGEND_KEY = 'L';
 
 /** MAPED, Opening the Map editor: what its button reads, which is what pressing it does. */

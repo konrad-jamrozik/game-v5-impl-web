@@ -61,6 +61,7 @@ describe('GUI: Changed settings', () => {
       'combatSimulatorShown',
       'combatSimulatorSetup',
       'combatSimulatorV2Shown',
+      'combatSimulatorV2ViewOptions',
       'customCombatMaps',
       'screenLimit',
       'sidePanelHidden',

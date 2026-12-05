@@ -100,11 +100,22 @@ export const SIGHT_LINES_KEY = 'G';
 export const TIME_UNITS_A_SECOND = 10;
 
 /** CSIM2, Fight, Run controls: the Speeds of the select, and the one it opens at. */
-export const SPEEDS: readonly number[] = [0.25, 0.5, 1, 2, 4];
+export const SPEEDS: readonly number[] = [0.1, 0.25, 0.5, 1, 2, 4];
 export const OPENING_SPEED = 1;
 
 export function speedLabel(speed: number): string {
   return `${speed}×`;
+}
+
+/**
+ * CSIM2, End and replay: when the Tactical combat ends while it runs, and when the replay comes to the end, the Map
+ * view plays on for 10 Time Units, here in hundredths of a Time Unit.
+ */
+export const PLAY_ON_TIME = 1000;
+
+/** CSIM2, Fight, Panel width: what the button reads, which is what pressing it does. */
+export function panelWidthButtonLabel(narrow: boolean): string {
+  return narrow ? 'Wide panel' : 'Narrow panel';
 }
 
 /** CSIM2, Fight, Run controls: "+1 TU" lets 1 Time Unit pass, which is this many Ticks. */
@@ -382,6 +393,24 @@ export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly
   { stance: 'holdPosition', label: STANCE_NAMES.holdPosition },
   { stance: 'fallBack', label: STANCE_NAMES.fallBack },
 ];
+
+/**
+ * CSIM2, Fight, Sides: whether a Stance button of a side is marked: that of the Stance that every Combatant of the
+ * side Able to fight has, and AI while the Stance of each of them is left to the Tactical AI.
+ */
+export function sideStanceButtonMarked(
+  state: TacticalCombatState,
+  side: Side,
+  stance: Stance | null,
+): boolean {
+  const own = state.combatants.filter((combatant) => combatant.side === side && ableToFight(combatant));
+  return (
+    own.length > 0 &&
+    own.every((combatant) =>
+      stance === null ? combatant.stanceChoice === null : combatant.stance === stance,
+    )
+  );
+}
 
 /**
  * CSIM2, Fight, Selected Combatant: whether a Stance button is marked: that of the Stance in force, and AI while the
@@ -1207,9 +1236,15 @@ export function combatViewAt(input: {
   readonly selected: string | null;
   readonly shotOf: ShotOf;
   readonly readings: ViewReadings;
+  /** CSIM2, Sight: whether Aim lines are on; while they are off, no line of an Aim is drawn. */
+  readonly aimLines?: boolean;
 }): CombatView {
   const { state, time, readings } = input;
-  const figures = figurePoses(state, time, input.selected, input.shotOf);
+  const posed = figurePoses(state, time, input.selected, input.shotOf);
+  const figures =
+    input.aimLines === false
+      ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))
+      : posed;
   const selected = state.combatants.find((combatant) => combatant.id === input.selected) ?? null;
   const order = selected?.order ?? null;
   return {

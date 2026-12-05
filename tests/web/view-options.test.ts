@@ -1,0 +1,57 @@
+/**
+ * Tests of CSIM2, View options: what the Global configuration setting Combat simulator V2 view options holds, and what
+ * the screen opens with.
+ */
+import { describe, expect, it } from 'vite-plus/test';
+import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
+import {
+  OPENING_VIEW_OPTIONS,
+  VIEW_OPTIONS_SETTING,
+  viewOptionsOf,
+  viewOptionsText,
+} from '../../src/web/combat-v2/view-options.ts';
+
+describe('CSIM2: View options', () => {
+  it('the Game build default is what each control is said to open at', () => {
+    const setting = SETTINGS.find((item) => item.setting === VIEW_OPTIONS_SETTING);
+    expect(setting?.name).toBe('Combat simulator V2 view options');
+    expect(viewOptionsOf(setting?.gameBuildDefault)).toEqual(OPENING_VIEW_OPTIONS);
+    expect(OPENING_VIEW_OPTIONS).toEqual({
+      cutWalls: true,
+      legendExpanded: true,
+      panelNarrow: false,
+      speed: 1,
+      tileScoresOn: false,
+      scoreTerm: 'score',
+      watched: 'selected',
+      sightLinesOn: true,
+      aimLinesOn: true,
+    });
+  });
+
+  it('the setting holds what each control was last set to, and permits it', () => {
+    const left = {
+      ...OPENING_VIEW_OPTIONS,
+      legendExpanded: false,
+      panelNarrow: true,
+      speed: 0.1,
+      aimLinesOn: false,
+    };
+    const text = viewOptionsText(left);
+    expect(viewOptionsOf(text)).toEqual(left);
+    const setting = SETTINGS.find((item) => item.setting === VIEW_OPTIONS_SETTING)!;
+    expect(setting.isPermitted(text)).toBe(true);
+    expect(setting.isPermitted('')).toBe(true);
+    expect(setting.isPermitted('[]')).toBe(false);
+    expect(setting.isPermitted(true)).toBe(false);
+  });
+
+  it('an option the setting does not hold, or holds a value for that its control does not offer, opens as it does', () => {
+    expect(viewOptionsOf('{"speed":3,"watched":"nobody","cutWalls":"no","legendExpanded":false}')).toEqual({
+      ...OPENING_VIEW_OPTIONS,
+      legendExpanded: false,
+    });
+    expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
+    expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
+  });
+});

@@ -57,6 +57,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Combat simulator V2',
     words: (value) => (value === true ? 'shown' : 'hidden'),
   },
+  combatSimulatorV2ViewOptions: {
+    name: 'Combat simulator V2 view options',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
   customCombatMaps: { name: 'Custom Combat maps', words: (value) => customMapCount(value) },
   screenLimit: { name: 'Screen limit', words: onOff },
   sidePanelHidden: { name: 'Side panel', words: (value) => (value === true ? 'hidden' : 'shown') },

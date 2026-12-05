@@ -172,6 +172,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
+  // CSIM2, View options: what the controls of the Combat simulator V2 were last set to, as a JSON object, or empty
+  // text for the Game build default. What each option may be is checked where the options are read.
+  {
+    setting: 'combatSimulatorV2ViewOptions',
+    name: 'Combat simulator V2 view options',
+    gameBuildDefault: '',
+    permitted: 'A JSON object of the view options, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // MAPED, Custom Combat maps: the Combat maps the Game designer made in the Map editor, as a JSON list.
   {
     setting: 'customCombatMaps',
@@ -298,6 +307,11 @@ function isJsonProgress(value: unknown): boolean {
       (count) => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0,
     )
   );
+}
+
+function isJsonObject(value: unknown): boolean {
+  const parsed = parsedJson(value);
+  return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
 }
 
 function isJsonSetup(value: unknown): boolean {

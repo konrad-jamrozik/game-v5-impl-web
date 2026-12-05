@@ -5,9 +5,16 @@
  * module sets that class and tells scripts where the area is.
  */
 import type { SettingReport } from '../engine/index.ts';
+import { groupDigits } from './format.ts';
 
 /** VIS, Reference window: the window size every screen is designed for. */
 export const REFERENCE_WINDOW = { width: 1408, height: 784 } as const;
+
+/** VIS, Screen limit: the label of the checkbox that sets the Screen limit, wherever it stands. */
+export const SCREEN_LIMIT_LABEL = `Limit the screen to ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`;
+
+/** The Global configuration setting Screen limit. */
+export const SCREEN_LIMIT_SETTING = 'screenLimit';
 
 const LIMITED = 'screen-limited';
 

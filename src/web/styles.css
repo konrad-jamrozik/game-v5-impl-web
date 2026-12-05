@@ -5205,13 +5205,38 @@ label:has(> input[type='checkbox']:disabled) {
   left: 12px;
   display: grid;
   gap: 4px;
-  margin: 0;
-  padding: 8px 12px;
-  list-style: none;
+  padding: 6px 12px 8px;
   border: 1px solid var(--border);
   background: var(--raised);
   font-size: 13px;
   pointer-events: none;
+}
+
+.map-legend ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* CSIM2, Layout: the heading of the legend is a button with an arrow, which collapses and expands it. */
+.map-legend-heading {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-family: var(--font-heading);
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.map-legend-heading:hover {
+  color: var(--text);
 }
 
 .map-legend li {
@@ -5381,6 +5406,21 @@ label:has(> input[type='checkbox']:disabled) {
 /* CSIM2, Setup: while it shows the setup, the Combat panel is wider, so that a row stays one line. */
 .combat-panel-setup {
   width: 760px;
+}
+
+/* CSIM2, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
+   name, the health, and the Task of its Combatant. */
+.combat-panel-narrow {
+  width: 300px;
+}
+
+.combat-panel-narrow .combat-run {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.combat-panel-narrow .combat-row:has(.combat-row-tactician) {
+  grid-template-columns: minmax(0, 1fr) max-content 108px;
 }
 
 /* CSIM2, Setup, Sides: the Agents' side stands above the Enemies' side, and the panel scrolls, not each side. */

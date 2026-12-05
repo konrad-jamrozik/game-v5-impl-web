@@ -9,12 +9,19 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
-import { edgeOf, startingAreaAt, withTileObject } from '../../src/engine/mechanics/combat-v2/map.ts';
+import {
+  edgeOf,
+  startingAreaAt,
+  startingAreaTiles,
+  withStartingArea,
+  withTileObject,
+} from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   ADVANCE_MAX_TICKS,
   advanceTacticalCombat,
   startTacticalCombat,
+  startingLocations,
   tacticalPath,
   tacticalStateAt,
   type TacticalPath,
@@ -115,6 +122,53 @@ describe('TCOMBAT: Combatants', () => {
       // The first two were put down with room.
       expect(tileDistance(tiles[0]!, tiles[1]!)).toBeGreaterThan(1);
     }
+  });
+
+  it('Starting locations: a Starting area is made of its groups of Tiles joined Edge to Edge', () => {
+    // The Starting area of a field is one Starting location; a Tile that meets it only at a corner is another.
+    const map = withStartingArea(field(), at(2, 4), 'agents');
+    const locations = startingLocations(startingAreaTiles(map, 'agents'));
+    expect(locations.map((location) => location.length)).toEqual([8, 1]);
+    expect(locations[1]).toEqual([at(2, 4)]);
+    expect(startingLocations(startingAreaTiles(map, 'enemies'))).toHaveLength(1);
+  });
+
+  it('start together in one Starting location of their side that the seed draws', () => {
+    // The Agents' side has a second Starting location of 2 by 2 Tiles in the south, and a third of one Tile.
+    let map = withStartingArea(field(), at(5, 7), 'agents');
+    for (const tile of [at(0, 6), at(1, 6), at(0, 7), at(1, 7)]) {
+      map = withStartingArea(map, tile, 'agents');
+    }
+    const locations = startingLocations(startingAreaTiles(map, 'agents'));
+    expect(locations.map((location) => location.length)).toEqual([8, 4, 1]);
+    const locationOf = (state: TacticalCombatState): number[] => [
+      ...new Set(
+        state.combatants
+          .filter((item) => item.side === 'agents')
+          .map((item) =>
+            locations.findIndex((location) =>
+              location.some((tile) => tile.x === item.tile.x && tile.y === item.tile.y),
+            ),
+          ),
+      ),
+    ];
+    const seeds = Array.from({ length: 30 }, (_, index) => `location-${index}`);
+    // Two Combatants fit the first two Starting locations, and never the third; the seed draws between the two.
+    const two = seeds.map((seed) => locationOf(startedAsDrawn(map, combatants(2), combatants(2), seed)));
+    expect(two.every((drawn) => drawn.length === 1)).toBe(true);
+    expect([...new Set(two.flat())].sort()).toEqual([0, 1]);
+    // Five Combatants fit only the first.
+    const five = seeds.map((seed) => locationOf(startedAsDrawn(map, combatants(5), combatants(2), seed)));
+    expect(five.every((drawn) => drawn.length === 1 && drawn[0] === 0)).toBe(true);
+    // Nine fit none, so they start on the whole Starting area.
+    const nine = locationOf(startedAsDrawn(map, combatants(9), combatants(2)));
+    expect(nine.length).toBeGreaterThan(1);
+    // Each faces from the middle of the Starting location of its side to that of the other side.
+    const south = seeds
+      .map((seed) => startedAsDrawn(map, combatants(2), combatants(2), seed))
+      .find((state) => locationOf(state)[0] === 1)!;
+    expect(combatant(south, A1).facing).toBe('northEast');
+    expect(combatant(south, E1).facing).toBe('southWest');
   });
 
   it('have the values of a Combatant of a Combat, by the rules of Combat', () => {
@@ -622,5 +676,30 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     ]);
     const malformed = simulator.advanceTacticalCombat(state, -1);
     expect(malformed.ok ? null : malformed.error.code).toBe('invalid_input');
+  });
+
+  it('fights a Tactical combat on every Combat map of the Game build, from a Starting location of each side', async () => {
+    const { engine } = await startEngine();
+    const simulator = engine.session.combatSimulator;
+    const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
+    for (const map of ok(simulator.getCombatMaps())) {
+      // Each side has more than one Starting location, each with room for a side of 4.
+      for (const side of ['agents', 'enemies'] as const) {
+        const locations = startingLocations(startingAreaTiles(map, side));
+        expect(locations.length, `${map.name}, ${side}`).toBeGreaterThan(1);
+        expect(Math.min(...locations.map((location) => location.length))).toBeGreaterThanOrEqual(4);
+      }
+      const setup = {
+        map,
+        agents: combatants(4, { weapon }),
+        enemies: combatants(4, { weapon }),
+        seed: SEED,
+      };
+      const start = ok(
+        simulator.applyTacticalInput(ok(simulator.startTacticalCombat(setup)), { kind: 'begin' }),
+      );
+      const state = ok(simulator.advanceTacticalCombat(start, 200));
+      expect(state.stage === 'ended' || state.time === 200 * TICK, map.name).toBe(true);
+    }
   });
 });

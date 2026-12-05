@@ -232,12 +232,42 @@ const sumOf = (tiles: readonly TilePosition[]): TilePosition =>
   tiles.reduce((sum, tile) => ({ x: sum.x + tile.x, y: sum.y + tile.y }), { x: 0, y: 0 });
 
 /**
- * Placement, Start: each Combatant stands on a Tile of the Starting area of its side that the seed draws. The
- * Combatants are put down one after another, the Agents' side first and each side in its order. The Tile of each is a
- * random outcome whose possible values are the Tiles of the Starting area of its side that leave it room, i.e. those
- * on which no Combatant stands and around which none stands on any of the eight Tiles, each with the same Probability;
- * when no Tile leaves it room, they are the Tiles on which no Combatant stands. Each has the Facing nearest to the
- * direction from the middle of the Starting area of its side to the middle of the other, its weapon lowered.
+ * Starting areas: the Starting locations of a Starting area, each a group of its Tiles that are joined Edge to Edge,
+ * in the order of their first Tiles.
+ */
+export function startingLocations(area: readonly TilePosition[]): TilePosition[][] {
+  const left = new Map(area.map((tile) => [`${tile.x},${tile.y}`, tile]));
+  const locations: TilePosition[][] = [];
+  for (const start of area) {
+    if (!left.delete(`${start.x},${start.y}`)) {
+      continue;
+    }
+    const location = [start];
+    for (let next = 0; next < location.length; next += 1) {
+      const { x, y } = location[next] as TilePosition;
+      for (const key of [`${x},${y - 1}`, `${x - 1},${y}`, `${x + 1},${y}`, `${x},${y + 1}`]) {
+        const tile = left.get(key);
+        if (tile !== undefined) {
+          left.delete(key);
+          location.push(tile);
+        }
+      }
+    }
+    locations.push(location);
+  }
+  return locations;
+}
+
+/**
+ * Placement, Start: the seed draws where each side starts. First each side, the Agents' side before the Enemies'
+ * side, comes to have one Starting location: a random outcome whose possible values are the Starting locations of its
+ * Starting area that have at least as many Tiles as the side has Combatants, each with the same Probability; a side
+ * for which none has as many starts on its whole Starting area. Then the Combatants are put down one after another,
+ * the Agents' side first and each side in its order. The Tile of each is a random outcome whose possible values are
+ * the Tiles of the Starting location of its side that leave it room, i.e. those on which no Combatant stands and
+ * around which none stands on any of the eight Tiles, each with the same Probability; when no Tile leaves it room,
+ * they are the Tiles on which no Combatant stands. Each has the Facing nearest to the direction from the middle of the
+ * Starting location of its side to the middle of that of the other side, its weapon lowered.
  *
  * TAI, Fire teams: the Combatants of a side belong to its two Fire teams alternately, in the order of the side, the
  * first of them to the first Fire team.
@@ -248,10 +278,23 @@ function combatantsAtStart(
   build: TacticalBuild,
   seed: string,
 ): TacticalCombatant[] {
-  const areas = { agents: startingAreaTiles(map, 'agents'), enemies: startingAreaTiles(map, 'enemies') };
   const combatants: TacticalCombatant[] = [];
-  // The Tiles are drawn from one source, in the order in which the Combatants are put down.
+  // The Starting locations and the Tiles are drawn from one source: the Starting location of each side, and then the
+  // Tiles in the order in which the Combatants are put down. A random outcome with one possible value needs no draw.
   const roll = seededRandom(seedRng(`${seed}#placement`), []);
+  const startOf = (side: Side): readonly TilePosition[] => {
+    const area = startingAreaTiles(map, side);
+    const possible = startingLocations(area).filter((location) => location.length >= supplied[side].length);
+    if (possible.length === 0) {
+      return area;
+    }
+    const drawn =
+      possible.length === 1 ? 0 : roll.uniform('tcombat.startingLocation', 0, possible.length - 1);
+    // Its Tiles in the order of the Starting area, i.e. row by row.
+    const location = must(possible[drawn], 'a Starting location');
+    return area.filter((tile) => location.some((other) => sameTile(other, tile)));
+  };
+  const areas = { agents: startOf('agents'), enemies: startOf('enemies') };
   const taken: TilePosition[] = [];
   const free = (tile: TilePosition): boolean => !taken.some((other) => sameTile(other, tile));
   const hasRoom = (tile: TilePosition): boolean =>
