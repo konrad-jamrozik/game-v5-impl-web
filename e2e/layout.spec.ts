@@ -375,14 +375,25 @@ test('the Screen limit draws every screen at the size of the Reference window, c
 const centreOf = (box: { x: number; width: number } | null): number =>
   box === null ? NaN : box.x + box.width / 2;
 
-/** Runs in the page: how many lines the Agents View's toolbar takes, by the distinct tops of its controls. */
-function toolbarLines(): number {
-  const toolbar = document.querySelector('.agents-toolbar');
-  const tops = new Set<number>();
-  for (const child of Array.from(toolbar?.children ?? [])) {
-    tops.add(Math.round(child.getBoundingClientRect().top));
+/**
+ * Runs in the page: whether every control of the Agents View's column of controls stands right of the Agent table, and
+ * the Detail view does not scroll down.
+ */
+function controlsBesideTable(): string[] {
+  const problems: string[] = [];
+  const grid = document.querySelector('[data-testid="agents-grid"]')?.getBoundingClientRect();
+  const controls = document.querySelector('.agents-controls');
+  for (const child of Array.from(controls?.querySelectorAll('button, input, .label') ?? [])) {
+    const box = child.getBoundingClientRect();
+    if (grid === undefined || box.left < grid.right) {
+      problems.push(`${child.textContent ?? ''} is not right of the table`);
+    }
   }
-  return tops.size;
+  const body = document.querySelector('.detail-body');
+  if (body !== null && body.scrollHeight > body.clientHeight) {
+    problems.push('the Detail view scrolls down');
+  }
+  return problems;
 }
 
 test('the tables of Agents stand centred only on a screen wider than the Reference window', async ({
@@ -399,14 +410,14 @@ test('the tables of Agents stand centred only on a screen wider than the Referen
   await id(page, 'special-event-continue').click();
   await open(page, 'agents');
 
-  // AVIEW, Agent table: in the Reference window, with the Side panel shown, the toolbar keeps one line while Agents
-  // are selected, and nothing scrolls sideways.
+  // AVIEW, Agent table: in the Reference window, with the Side panel shown, the controls stand in one column at the
+  // right of the table while Agents are selected, and nothing scrolls sideways.
   const boxes = page.locator('[data-testid^="select-"]');
   for (let index = 0; index < 3; index += 1) {
     await boxes.nth(index).check();
   }
   await expect(id(page, 'selection-combat-rating')).toBeVisible();
-  expect(await page.evaluate(toolbarLines), 'the toolbar in the Reference window').toBe(1);
+  expect(await page.evaluate(controlsBesideTable), 'the controls in the Reference window').toEqual([]);
   await expectFits(page, 'the Agents View with Agents selected');
   // AVIEW, Agent table: on a screen no wider than the Reference window, the table stands at the Detail view's left.
   expect(
@@ -415,24 +426,22 @@ test('the tables of Agents stand centred only on a screen wider than the Referen
     'the Agent table in the Reference window',
   ).toBeLessThan(40);
 
-  // AVIEW, Agent table: in a wide window with the Side panel hidden, the table stands centred, within the room of a
-  // scrollbar; the rows of controls start at its left edge, and the Equip and Memorial buttons end at its right edge.
+  // AVIEW, Agent table: in a wide window with the Side panel hidden, the table stands centred together with its
+  // column of controls, whose top is the table's top.
   await page.setViewportSize({ width: 2400, height: 1000 });
   await id(page, 'hide-side-panel').click();
   const grid = await boxOf(page, '[data-testid="agents-grid"]');
   const controls = await boxOf(page, '.agents-controls');
-  const memorialButton = await boxOf(page, '[data-testid="open-memorial"]');
+  const together = {
+    x: grid?.x ?? 0,
+    width: (controls?.x ?? 0) + (controls?.width ?? 0) - (grid?.x ?? 0),
+  };
   expect(
-    Math.abs(centreOf(grid) - centreOf(await boxOf(page, '.detail-body'))),
-    'the Agent table',
+    Math.abs(centreOf(together) - centreOf(await boxOf(page, '.detail-body'))),
+    'the Agent table with its column of controls',
   ).toBeLessThan(12);
-  expect(controls?.x, 'the left edge of the rows of controls').toBe(grid?.x);
-  expect(controls?.width, 'the width of the rows of controls').toBe(grid?.width);
-  expect(
-    Math.abs((memorialButton?.x ?? 0) + (memorialButton?.width ?? 0) - ((grid?.x ?? 0) + (grid?.width ?? 0))),
-    'the right edge of the Memorial button',
-  ).toBeLessThan(16);
-  expect(await page.evaluate(toolbarLines), 'the toolbar in a wide window').toBe(1);
+  expect(controls?.y, 'the top of the column of controls').toBe(grid?.y);
+  expect(await page.evaluate(controlsBesideTable), 'the controls in a wide window').toEqual([]);
 
   // AVIEW, Equip table, and Memorial: each stands centred in the whole screen it covers, within the room of a
   // scrollbar.

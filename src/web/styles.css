@@ -594,24 +594,98 @@ input::placeholder {
   margin-bottom: 8px;
 }
 
-/* AVIEW, Agent table: the Agent table stands in a column as wide as it, with the rows of controls under the title row
-   above it from its left edge; the column stands at the Detail view's left edge, and is centred only on a screen
-   wider than the Reference window (see below). */
+/* AVIEW, Agent table: the Detail view does not scroll down; the table takes the whole height under the title row and
+   scrolls on its own, so that its header row, sticky at its top, stays in view. */
+.detail-body:has(> .agents-column) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+
+/* AVIEW, Agent table: the Agent table and, at its right, the column of controls, top to bottom; together they stand
+   at the Detail view's left edge, and are centred only on a screen wider than the Reference window (see below). */
 .agents-column {
   display: flex;
   flex: 1;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 16px;
   width: fit-content;
   min-height: 0;
 }
 
+.agents-column > .agents-scroll {
+  flex: none;
+}
+
+/* The column of controls follows the table on screen; it comes first in the document, so that the keyboard reaches
+   the controls before the rows. */
+.agents-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  order: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.agents-controls .agents-second-row {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-bottom: 0;
+}
+
+.agents-controls .agents-filters {
+  width: auto;
+  margin-bottom: 0;
+}
+
+.agents-controls .hide-checks {
+  flex-direction: column;
+  gap: 6px;
+  margin-left: 0;
+}
+
+.agents-controls .toolbar.agents-toolbar {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-bottom: 0;
+}
+
+.agents-controls .control-group.control-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* The buttons of Assign to share one width, so that their Assignment filters stand one under another. */
+.agents-controls .control-group .actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.agents-controls .button-pair {
+  display: flex;
+}
+
+.agents-controls .button-pair > .btn:first-child {
+  flex: 1;
+}
+
+.agents-controls .selection-figures {
+  flex-direction: column;
+  gap: 0;
+}
+
 /* AVIEW, Agent table: only on a screen wider than the Reference window, i.e. a window wider than 1,408 px with the
-   Screen limit off, the tables of Agents stand centred. */
+   Screen limit off, the tables of Agents stand centred, the Agent table together with its column of controls. */
 @media (min-width: 1409px) {
-  /* Centred, except that the toolbar, which runs past the table's right edge into the spare width, never leaves the
-     Detail view: with Agents selected it is at most about 1,040 px wide. */
   html:not(.screen-limited) .agents-column {
-    margin-left: max(0px, min((100% - 830px) / 2, 100% - 1040px));
+    margin-inline: auto;
   }
 
   html:not(.screen-limited) .equip-grid,

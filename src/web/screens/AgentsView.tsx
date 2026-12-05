@@ -103,8 +103,6 @@ const SERVING_WIDTHS = [
   '72px',
   ASSIGNMENT_COLUMN_WIDTH,
 ];
-/** AVIEW, Agent table: the width of the table of Serving Agents, which the rows of controls above it share. */
-const SERVING_TABLE_WIDTH = SERVING_WIDTHS.reduce((sum, width) => sum + Number.parseInt(width, 10), 0);
 /**
  * VIS, Tables: the fixed widths of the Memorial table, 1182 px in all. AVIEW, Memorial: Rank follows the Agent name as
  * in the Agent table, and Cause holds "Killed by" and
@@ -688,13 +686,13 @@ export function AgentsView(props: {
       lead={rosterFilters}
       onClose={props.onClose}
     >
-      {/* AVIEW, Agent table: in a Detail view wider than the table, the table stands centred in a column as wide as
-          it, and the two rows of controls under the title row stand in that column above it. */}
+      {/* AVIEW, Agent table: the controls below the title row stand in one column at the right of the table, top to
+          bottom, so that the table takes the whole height under the title row; on a screen wider than the Reference
+          window, the table stands centred together with that column. */}
       <div className="agents-column">
-        <div className="agents-controls" style={{ width: SERVING_TABLE_WIDTH }}>
-          {/* VIS, Detail views and navigation, Rows of controls: the row under the title's row holds the two Hide
-          checkboxes at its left, on a Control backdrop (VIS, Colours), and the Equip and Memorial buttons at its
-          right; the buttons take the next row. */}
+        <div className="agents-controls">
+          {/* VIS, Detail views and navigation, Rows of controls: the two Hide checkboxes, one above the other, on a
+          Control backdrop (VIS, Colours), and under them the Equip and Memorial buttons. */}
           <div className="agents-second-row">
             {hideChecksGroup}
             <div className="chips agents-row-filters control-backdrop">
@@ -753,8 +751,11 @@ export function AgentsView(props: {
                         testId={`order-${assignment.toLowerCase()}`}
                         disabledReason={orderReason(assignment)}
                         onClick={() => {
-                          // AVIEW, Header: at once and without a confirmation, because Undo Action takes it back.
+                          // AVIEW, Header: at once and without a confirmation, because Undo Action takes it back; the
+                          // assigned Agents are no longer selected, so that the next order starts from no selection.
                           const agents = [...selected];
+                          setSelectAll(false);
+                          onSelect([]);
                           act(() => player.actions.assignAgents(agents, assignment));
                         }}
                       >

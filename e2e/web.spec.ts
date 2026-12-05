@@ -368,6 +368,9 @@ test('a reload continues the Campaign from its Current Autosave, with its Undone
   await selectOnly(page, ['agent-1']);
   await id(page, 'order-training').click();
   await expect(id(page, 'agent-agent-1')).toContainText('Training');
+  // AVIEW, Header: after an Assign to button acts, no Agent is selected.
+  await expect(id(page, 'agents-selected')).toHaveText('0 selected');
+  await expect(id(page, 'select-agent-1')).not.toBeChecked();
   await selectOnly(page, ['agent-2']);
   await id(page, 'order-training').click();
   await expect(id(page, 'agent-agent-2')).toContainText('Training');
