@@ -105,8 +105,9 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
 /**
  * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
  * Fall back, or when no Set Stance input gave it its Stance and its current health is at most
- * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Covering when its
- * side goes by Fire teams and its Fire team is not the one that goes; Advancing otherwise.
+ * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Overwatching when its
+ * side is in Bounding overwatch and its Fire team is not the one that makes the Bound; Bounding when its side is in Bounding overwatch; Advancing
+ * otherwise.
  */
 export function taskOf(sim: Sim, unit: Unit): Task {
   const c = unit.c;
@@ -120,16 +121,20 @@ export function taskOf(sim: Sim, unit: Unit): Task {
   if (stance === 'holdPosition') {
     return 'holding';
   }
-  const going = sim.tacticians[c.side].going;
-  return going !== null && c.fireTeam !== going ? 'covering' : 'advancing';
+  const bounding = sim.tacticians[c.side].bounding;
+  if (bounding === null) {
+    return 'advancing';
+  }
+  return c.fireTeam === bounding ? 'bounding' : 'overwatching';
 }
 
-/** Whether a Task is one of the two that the Combatants of a side that goes by Fire teams swap. */
-export const goesForward = (task: Task): boolean => task === 'advancing' || task === 'covering';
+/** Whether a Task is Advancing, Bounding, or Overwatching, i.e. one that the Tactician of a side gives. */
+export const goesForward = (task: Task): boolean =>
+  task === 'advancing' || task === 'bounding' || task === 'overwatching';
 
 /**
  * TAI, Stance and Task: gives every Combatant Able to fight the Stance it has by `stanceOf` and the Task it has by
- * `taskOf`. One whose Task changes, other than between Advancing and Covering, comes to have it on the Tile it stands
+ * `taskOf`. One whose Task changes, other than among Advancing, Bounding, and Overwatching, comes to have it on the Tile it stands
  * on, and a decision falls due for it after its reaction delay. Such a change that no Set Stance input made is to or
  * from Falling back, and is entered in the Tactical log.
  */
@@ -145,9 +150,9 @@ export function updateTasks(sim: Sim, bySetStance = false): void {
       continue;
     }
     unit.c.task = task;
-    if (task !== 'advancing') {
-      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until its Task is no longer Advancing.
-      unit.c.advanceFrom = null;
+    if (task !== 'bounding') {
+      // TAI, Bounding overwatch: only a Bounding Combatant has a move of the Bound to make.
+      unit.c.boundFrom = null;
     }
     if (goesForward(task) && goesForward(before)) {
       continue;
@@ -238,9 +243,9 @@ function decideAll(sim: Sim): void {
   for (const [unit, { order: request, keepsTile }] of decisions) {
     unit.c.ai = { decided: sim.time, decideAt: null };
     if (keepsTile) {
-      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until a decision has it keep the Tile it
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it
       // stands on.
-      unit.c.advanceFrom = null;
+      unit.c.boundFrom = null;
     }
     if (request !== null) {
       giveOrder(sim, unit, request, 'ai');
@@ -270,8 +275,8 @@ function startActions(sim: Sim): void {
       starts.push({ unit, next });
     } else if (next.kind !== 'wait') {
       if (next.kind === 'done' && unit.c.order.kind === 'goTo') {
-        // TAI, Advancing and Covering, Yet to go: its Go to ends on the Tile it names.
-        unit.c.advanceFrom = null;
+        // TAI, Bounding overwatch, Move of the Bound: its Go to ends on the Tile it names.
+        unit.c.boundFrom = null;
       }
       loseOrder(unit, sim.time);
     }
@@ -334,8 +339,8 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
         : order.fired && recovered;
   if (done) {
     if (order.kind === 'goTo') {
-      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until its Go to ends on the Tile it names.
-      unit.c.advanceFrom = null;
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once its Go to ends on the Tile it names.
+      unit.c.boundFrom = null;
     }
     loseOrder(unit, sim.time + TICK);
   }
@@ -584,7 +589,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     fell = true;
     unit.c.action = null;
     unit.c.order = null;
-    unit.c.advanceFrom = null;
+    unit.c.boundFrom = null;
     unit.c.ai = { decided: unit.c.ai.decided, decideAt: null };
     // TAI, Decisions: one of the others of its side ceases to be Able to fight.
     for (const other of sim.units) {

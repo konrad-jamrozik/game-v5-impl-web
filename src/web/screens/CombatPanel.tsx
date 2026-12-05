@@ -200,11 +200,11 @@ function Combatants(props: {
                         </span>
                       </>
                     )}
-                    {/* Its Task follows, in Accent for a Combatant that has yet to go, and "Pathfinder" marks the
+                    {/* Its Task follows, in Accent for a Combatant that has not made its move of the Bound, and "Pathfinder" marks the
                         Pathfinder of its side. */}
                     <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
                       {tag === null ? null : (
-                        <span className={tag.yetToGo ? 'combat-yet-to-go' : undefined}>{tag.text}</span>
+                        <span className={tag.moveToMake ? 'combat-move-to-make' : undefined}>{tag.text}</span>
                       )}
                       {tag !== null && pathfinder ? ' · ' : null}
                       {pathfinder ? 'Pathfinder' : null}
@@ -336,8 +336,8 @@ const TacticalLog = memo(function TacticalLog(props: {
 export interface SightControls {
   readonly tileScoresOn: boolean;
   readonly scoreTerm: ScoreTerm;
-  /** CSIM2, Tile scores, Advancing: why the selected Combatant weighs the Tiles it does; null while none are shown. */
-  readonly advancingReadout: string | null;
+  /** CSIM2, Tile scores, Bounding: why the selected Combatant weighs the Tiles it does; null while none are shown. */
+  readonly boundingReadout: string | null;
   /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
   readonly scoreReadout: string | null;
   readonly watched: WatchedChoice;
@@ -389,9 +389,9 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             ))}
           </select>
         </div>
-        {!sight.tileScoresOn || sight.advancingReadout === null ? null : (
-          <p className="combat-panel-line secondary" data-testid="combat-score-advancing">
-            {sight.advancingReadout}
+        {!sight.tileScoresOn || sight.boundingReadout === null ? null : (
+          <p className="combat-panel-line secondary" data-testid="combat-score-bounding">
+            {sight.boundingReadout}
           </p>
         )}
         {!sight.tileScoresOn ? null : (

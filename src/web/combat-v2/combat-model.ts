@@ -342,16 +342,16 @@ export function stanceLine(combatant: TacticalCombatant): string {
 /** CSIM2, Fight, Combatants: the Task of a Combatant, which follows its Stance. */
 export interface TaskTag {
   readonly text: string;
-  /** Whether the Combatant has yet to go, for which the Task stands in Accent. */
-  readonly yetToGo: boolean;
+  /** Whether the Combatant has not made its move of the Bound, for which the Task stands in Accent. */
+  readonly moveToMake: boolean;
 }
 
-/** CSIM2, Fight, Combatants: the Task of a Combatant Able to fight, e.g. "Covering"; null for any other Combatant. */
+/** CSIM2, Fight, Combatants: the Task of a Combatant Able to fight, e.g. "Overwatching"; null for any other Combatant. */
 export function taskTag(combatant: TacticalCombatant): TaskTag | null {
   if (!ableToFight(combatant)) {
     return null;
   }
-  return { text: TASK_NAMES[combatant.task], yetToGo: combatant.advanceFrom !== null };
+  return { text: TASK_NAMES[combatant.task], moveToMake: combatant.boundFrom !== null };
 }
 
 /** CSIM2, Fight, Combatants: whether "Pathfinder" marks a Combatant, i.e. it is the Pathfinder of its side. */
@@ -1071,17 +1071,17 @@ export function tileScoreLine(score: TileScore, caution: number): string {
 }
 
 /**
- * CSIM2, Tile scores, Advancing: why the Combatant weighs the Tiles it does, with their number: "Advancing: 4 Candidate
- * Tiles" for one that has yet to go, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
+ * CSIM2, Tile scores, Bounding: why the Combatant weighs the Tiles it does, with their number: "Bounding: 4 Candidate
+ * Tiles" for one that has not made its move of the Bound, "Keeps its Tile" for one that keeps its Tile, and e.g. "86 Candidate
  * Tiles" for any other.
  */
-export function advancingLine(scores: TileScores): string {
-  if (scores.go === 'keepsTile') {
+export function boundingLine(scores: TileScores): string {
+  if (scores.bound === 'keepsTile') {
     return 'Keeps its Tile';
   }
   const count = scores.tiles.length;
   const tiles = `${count} Candidate ${count === 1 ? 'Tile' : 'Tiles'}`;
-  return scores.go === 'yetToGo' ? `Advancing: ${tiles}` : tiles;
+  return scores.bound === 'moveToMake' ? `Bounding: ${tiles}` : tiles;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

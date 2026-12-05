@@ -31722,9 +31722,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "rethink_time": 20,
         "reach_time": 60,
         "hold_radius": 3,
-        "advance_distance": 25,
-        "advance_time": 32,
-        "advance_pause": 10,
+        "bounding_overwatch_distance": 25,
+        "bound_reach": 32,
+        "bound_pause": 10,
         "commitment_margin": {
           "$decimal": "0.2"
         },

@@ -1,9 +1,10 @@
 /**
  * TAI, Tactician of a side: what makes the Combatants of one side fight together. The Tactician of a side gives no
- * Tactical order. It settles who goes with whom, by which way, and which Fire team goes: it divides the side into two
- * Fire teams, draws its Pathfinder, and, once the side is near an opponent, has the Fire teams go in turn, the
- * Combatants of one Advancing while those of the other are Covering. What it settles only changes whether a Combatant
- * is Advancing or Covering, which Candidate Tiles it has, and where it is drawn, which `tactical-ai.ts` reads.
+ * Tactical order. It settles who goes with whom, by which way, and whose Bound it is: it divides the side into two
+ * Fire teams, draws its Pathfinder, and, once the side is near an opponent, has it go forward by Bounding overwatch,
+ * one Fire team making a Bound while the Combatants of the other are Overwatching. What it settles only changes which
+ * of the Tasks Advancing, Bounding, and Overwatching a Combatant has, which Candidate Tiles it has, and where it is
+ * drawn, which `tactical-ai.ts` reads.
  */
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
@@ -19,42 +20,44 @@ import type { FireTeam } from './tactical-state.ts';
  */
 const decidedByAi = (unit: Unit): boolean => unit.c.order === null || unit.c.order.by !== 'input';
 
-/** Whether a Combatant takes part when its side goes by Fire teams, i.e. it is Advancing or Covering. */
-const takesPart = (unit: Unit): boolean => unit.c.task === 'advancing' || unit.c.task === 'covering';
+/** Whether a Combatant has one of the Tasks the Tactician gives, i.e. it is Advancing, Bounding, or Overwatching. */
+const takesPart = (unit: Unit): boolean =>
+  unit.c.task === 'advancing' || unit.c.task === 'bounding' || unit.c.task === 'overwatching';
 
 /**
- * TAI, Stance and Task: of the Combatants of a side that take part, each of the Fire team that goes is Advancing and
- * each of the other is Covering, and all are Advancing while the side does not go by Fire teams. A Combatant has yet
- * to go only while it is Advancing.
+ * TAI, Stance and Task: of the Combatants of a side that take part, each of the Fire team that makes the Bound is
+ * Bounding and each of the other is Overwatching, and all are Advancing while the side is not in Bounding overwatch.
+ * Only a Bounding Combatant has a move of the Bound to make.
  */
-function giveTasks(own: readonly Unit[], going: FireTeam | null): void {
+function giveTasks(own: readonly Unit[], bounding: FireTeam | null): void {
   for (const unit of own) {
     if (!takesPart(unit)) {
       continue;
     }
-    unit.c.task = going === null || unit.c.fireTeam === going ? 'advancing' : 'covering';
-    if (unit.c.task === 'covering') {
-      unit.c.advanceFrom = null;
+    unit.c.task =
+      bounding === null ? 'advancing' : unit.c.fireTeam === bounding ? 'bounding' : 'overwatching';
+    if (unit.c.task !== 'bounding') {
+      unit.c.boundFrom = null;
     }
   }
 }
 
 /**
- * TAI, Advancing and Covering, Starting to go: when a Fire team starts to go, each Advancing Combatant of it has yet
- * to go, from the Tile on which it then stands, and a decision falls due for it at once. When a side starts to go by
- * Fire teams, a decision falls due at once for each Covering Combatant of it too, so that it stops where it is. A
- * Combatant that is Holding or Falling back takes no part.
+ * TAI, Bounding overwatch, Start of a Bound: when a Fire team starts its Bound, each Bounding Combatant of it has not
+ * made its move of the Bound, which starts from the Tile on which it then stands, and a decision falls due for it at
+ * once. When a side starts Bounding overwatch, a decision falls due at once for each Overwatching Combatant of it too,
+ * so that it stops where it is. A Combatant that is Holding or Falling back takes no part.
  */
-function startToGo(sim: Sim, side: Side, own: readonly Unit[], team: FireTeam, first: boolean): void {
+function startBound(sim: Sim, side: Side, own: readonly Unit[], team: FireTeam, first: boolean): void {
   const tactician = sim.tacticians[side];
-  tactician.going = team;
-  tactician.goingSince = sim.time;
+  tactician.bounding = team;
+  tactician.boundSince = sim.time;
   giveTasks(own, team);
   for (const unit of own) {
-    if (unit.c.task === 'advancing') {
-      unit.c.advanceFrom = unit.c.tile;
+    if (unit.c.task === 'bounding') {
+      unit.c.boundFrom = unit.c.tile;
       decideBy(unit, sim.time);
-    } else if (first && unit.c.task === 'covering') {
+    } else if (first && unit.c.task === 'overwatching') {
       decideBy(unit, sim.time);
     }
   }
@@ -75,12 +78,12 @@ function commandSide(sim: Sim, side: Side): void {
     own.forEach((unit, place) => {
       unit.c.fireTeam = place % 2 === 0 ? 0 : 1;
     });
-    giveTasks(own, tactician.going);
+    giveTasks(own, tactician.bounding);
   }
 
   // Pathfinder: a random outcome whose possible values are the Combatants of the side that are Able to fight and have
-  // the Task Advancing or Covering, each with the same Probability. It is drawn whenever the side has no Pathfinder or
-  // its Pathfinder is no longer one of those Combatants, and a side with no such Combatant has none.
+  // the Task Advancing, Bounding, or Overwatching, each with the same Probability. It is drawn whenever the side has
+  // no Pathfinder or its Pathfinder is no longer one of those Combatants, and a side with no such Combatant has none.
   const eligible = own.filter(takesPart);
   if (!eligible.some((unit) => unit.c.id === tactician.pathfinder)) {
     const roll = seededRandom(seedRng(`${sim.from.seed}#pathfinder#${side}#${sim.time}`), []);
@@ -90,32 +93,32 @@ function commandSide(sim: Sim, side: Side): void {
         : (eligible[roll.uniform('tai.pathfinder', 0, eligible.length - 1)]?.c.id ?? null);
   }
 
-  if (tactician.going === null) {
-    // Advancing and Covering: a side starts to go by Fire teams once one of its Combatants Able to fight stands at a
-    // distance of at most advance_distance from an opponent, whether or not it sees it. The first Fire team goes
-    // first, or the second while no Combatant of the first is Able to fight.
+  if (tactician.bounding === null) {
+    // Bounding overwatch: a side starts Bounding overwatch once one of its Combatants Able to fight stands at a
+    // distance of at most bounding_overwatch_distance from an opponent, whether or not it sees it. The first Fire
+    // team makes the first Bound, or the second while no Combatant of the first is Able to fight.
     const foes = sim.units.filter((unit) => unit.able && unit.c.side !== side);
     const near = own.some((unit) =>
-      foes.some((foe) => tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.advanceDistance),
+      foes.some((foe) => tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.boundingOverwatchDistance),
     );
     if (near) {
-      startToGo(sim, side, own, inTeam(0) ? 0 : 1, true);
+      startBound(sim, side, own, inTeam(0) ? 0 : 1, true);
     }
     return;
   }
 
-  // Advancing and Covering, Changing over: the other Fire team starts to go once advance_pause has passed since the
-  // Fire team that goes started to and, of the Advancing Combatants for which the Tactical AI decides, none has yet
-  // to go and each has its weapon raised. While no Combatant of the other Fire team is Able to fight, the same Fire
-  // team starts to go again instead.
-  const going = tactician.going;
-  const there = own.every(
+  // Bounding overwatch, End of a Bound: the Bound ends, and the other Fire team starts its Bound, once bound_pause
+  // has passed since the Bound started and, of the Bounding Combatants for which the Tactical AI decides, each has
+  // made its move of the Bound and has its weapon raised. While no Combatant of the other Fire team is Able to fight,
+  // the same Fire team starts its next Bound instead.
+  const bounding = tactician.bounding;
+  const made = own.every(
     (unit) =>
-      unit.c.task !== 'advancing' || !decidedByAi(unit) || (unit.c.advanceFrom === null && unit.c.raised),
+      unit.c.task !== 'bounding' || !decidedByAi(unit) || (unit.c.boundFrom === null && unit.c.raised),
   );
-  if (there && sim.time >= tactician.goingSince + sim.ai.advancePause) {
-    const other: FireTeam = going === 0 ? 1 : 0;
-    startToGo(sim, side, own, inTeam(other) ? other : going, false);
+  if (made && sim.time >= tactician.boundSince + sim.ai.boundPause) {
+    const other: FireTeam = bounding === 0 ? 1 : 0;
+    startBound(sim, side, own, inTeam(other) ? other : bounding, false);
   }
 }
 

@@ -93,8 +93,8 @@ const FIRST_FIRE = TEST_RIFLE.raise + STANDARD.aim + TICK;
 
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
-/** Fixture values with which no side goes by Fire teams, so that each Combatant decides by its Tile scores alone. */
-const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, advanceDistance: 0 } };
+/** Fixture values with which no side is in Bounding overwatch, so that each Combatant decides by its Tile scores alone. */
+const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingOverwatchDistance: 0 } };
 
 const squaresOf = (a: number, d: number): { attacker: number; both: number } => ({
   attacker: a * a,
@@ -139,12 +139,12 @@ describe('TAI: Stance', () => {
       ),
     );
     expect(stances(fight, [A1, A2, E1])).toEqual(['advance', 'advance', 'advance']);
-    // The two sides begin near each other, so each goes by Fire teams, and the second Agent, of the second Fire team,
-    // is Covering.
-    expect(tasks(fight, [A1, A2, E1])).toEqual(['fallingBack', 'covering', 'advancing']);
+    // The two sides begin near each other, so each is in Bounding overwatch, and the second Agent, of the second Fire team,
+    // is Overwatching, while the Enemy, of the first Fire team of its side, is Bounding.
+    expect(tasks(fight, [A1, A2, E1])).toEqual(['fallingBack', 'overwatching', 'bounding']);
     // A Stance that was set keeps a wounded Combatant in the fight.
     expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'advance' }), [A1])).toEqual([
-      'advancing',
+      'bounding',
     ]);
     expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'holdPosition' }), [A1])).toEqual(
       ['holding'],
@@ -196,7 +196,7 @@ describe('TAI: Stance', () => {
     // With a fraction of 0.99, any hit on a Combatant at its effective max health does.
     const content = { ...CONTENT, ai: { ...AI, fallBackHealthFraction: 99 } };
     const fight = begunByHand(startedWith(field(), combatants(1), combatants(1), SEED, content));
-    expect(combatant(fight, A1)).toMatchObject({ stance: 'advance', task: 'advancing' });
+    expect(combatant(fight, A1)).toMatchObject({ stance: 'advance', task: 'bounding' });
     const hit = after(ordered(fight, E1, shootAt(A1)), FIRST_FIRE, HITS);
     expect(combatant(hit, A1)).toMatchObject({
       stance: 'advance',
@@ -300,7 +300,7 @@ describe('TAI: Tile score', () => {
       for (const { id } of state.combatants) {
         const scores = scoresOf(state, id);
         // A Combatant that keeps its Tile weighs only the Tile it stands on.
-        expect(scores.tiles.length).toBeGreaterThan(scores.go === 'keepsTile' ? 0 : 1);
+        expect(scores.tiles.length).toBeGreaterThan(scores.bound === 'keepsTile' ? 0 : 1);
         for (const tile of scores.tiles) {
           const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {
@@ -389,12 +389,12 @@ describe('TAI: Tile score', () => {
 
   it('Pull: Advance draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {
     // The Enemy stands at (10,0), and the range of the Standard shot of the Test carbine is 3 Tiles, so the nearest
-    // such Tile of the row is (7,0). No side goes by Fire teams, so the Agent weighs every Tile it reaches.
+    // such Tile of the row is (7,0). No side is in Bounding overwatch, so the Agent weighs every Tile it reaches.
     const state = begun(
       startedWith(field(), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1), SEED, UNBOUND),
     );
     const scores = scoresOf(state, A1);
-    expect(scores.go).toBeNull();
+    expect(scores.bound).toBeNull();
     const wayLeft = (x: number): number =>
       Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {

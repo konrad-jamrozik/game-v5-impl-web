@@ -1,5 +1,5 @@
 /**
- * Tests of TAI, Tactician of a side: the Fire teams, the Pathfinder, Advancing and Covering, the Sheltered Tiles, and the
+ * Tests of TAI, Tactician of a side: the Fire teams, the Pathfinder, Bounding overwatch, the Sheltered Tiles, and the
  * decisions of one Tick, which are made one after another.
  *
  * Every number the Tactician settles by is a Retunable value, so the tests set them as Fixture values and derive each
@@ -50,8 +50,8 @@ const MISSES = fixedShots(false);
 
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
-/** Fixture values with which no side goes by Fire teams, so that each Combatant decides by its Tile scores alone. */
-const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, advanceDistance: 0 } };
+/** Fixture values with which no side is in Bounding overwatch, so that each Combatant decides by its Tile scores alone. */
+const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingOverwatchDistance: 0 } };
 
 const scoresOf = (state: TacticalCombatState, id: string): TileScores =>
   tileScores(CONTENT, state, id) as TileScores;
@@ -135,7 +135,7 @@ describe('TAI: Pathfinder', () => {
 
   it('Pull: Advance draws every Combatant of a side the way its Pathfinder would go', () => {
     // A line of Walls with a Doorway in row 1 and one in row 6 hides the Enemy from every Agent. The first Agent stands
-    // near the northern Doorway, the second near the southern one, and the third between them. No side goes by Fire teams.
+    // near the northern Doorway, the second near the southern one, and the third between them. No side is in Bounding overwatch.
     let map = field();
     for (let y = 0; y < map.height; y += 1) {
       map = withPiece(map, at(5, y), 'east', y === 1 || y === 6 ? 'doorway' : 'wall');
@@ -173,65 +173,71 @@ const nearest = (state: TacticalCombatState): number =>
     ),
   );
 
-describe('TAI: Advancing and Covering', () => {
+describe('TAI: Bounding overwatch', () => {
   /** 4 Agents and 2 Enemies that stand still, 29 Tiles apart on an open field, as each Tick of 200 Time Units left it. */
   const states = ticked(applied(begun(started(field(32), 4, 2)), ENEMIES_BY_HAND), 2000);
-  const first = states.findIndex((state) => state.tacticians.agents.going !== null);
+  const first = states.findIndex((state) => state.tacticians.agents.bounding !== null);
 
   it('a side goes forward by the decisions of each Combatant until one of them is near an opponent', () => {
     expect(first).toBeGreaterThan(0);
     const before = states[first - 1]!;
     const going = states[first]!;
-    expect(nearest(before)).toBeGreaterThan(AI.advanceDistance);
-    expect(nearest(going)).toBeLessThanOrEqual(AI.advanceDistance);
-    // Until then no Combatant has yet to go or keeps its Tile.
+    expect(nearest(before)).toBeGreaterThan(AI.boundingOverwatchDistance);
+    expect(nearest(going)).toBeLessThanOrEqual(AI.boundingOverwatchDistance);
+    // Until then every Combatant is Advancing, and none has a move of a Bound to make or keeps its Tile.
     for (const state of states.slice(0, first)) {
-      expect(agentsOf(state).every((item) => item.advanceFrom === null)).toBe(true);
+      expect(agentsOf(state).every((item) => item.task === 'advancing')).toBe(true);
+      expect(agentsOf(state).every((item) => item.boundFrom === null)).toBe(true);
     }
-    expect(scoresOf(before, A1).go).toBeNull();
-    // The first Fire team goes first, and a decision falls due at once for every Combatant.
-    expect(going.tacticians.agents).toMatchObject({ going: 0, goingSince: going.time });
+    expect(scoresOf(before, A1).bound).toBeNull();
+    // The first Fire team makes the first Bound: its Combatants are Bounding and those of the second are Overwatching,
+    // and a decision falls due at once for every Combatant.
+    expect(going.tacticians.agents).toMatchObject({ bounding: 0, boundSince: going.time });
     for (const item of agentsOf(going)) {
-      expect(item.advanceFrom).toEqual(item.fireTeam === 0 ? item.tile : null);
+      expect(item.task).toBe(item.fireTeam === 0 ? 'bounding' : 'overwatching');
+      expect(item.boundFrom).toEqual(item.fireTeam === 0 ? item.tile : null);
       expect(item.ai.decideAt).not.toBeNull();
       expect(item.ai.decideAt).toBeLessThanOrEqual(going.time);
     }
-    // It goes by Fire teams from then until the Tactical combat ends.
-    expect(states.slice(first).every((state) => state.tacticians.agents.going !== null)).toBe(true);
+    // It is in Bounding overwatch from then until the Tactical combat ends.
+    expect(states.slice(first).every((state) => state.tacticians.agents.bounding !== null)).toBe(true);
     // The Tactician of a side acts only while the Tactical AI of its side is on.
-    expect(states.every((state) => state.tacticians.enemies.going === null)).toBe(true);
+    expect(states.every((state) => state.tacticians.enemies.bounding === null)).toBe(true);
   });
 
-  it('the Fire teams go in turn, and only a Combatant that has yet to go sets off', () => {
+  it('the Fire teams make Bounds in turn, and only a Bounding Combatant that has not made its move of the Bound sets off', () => {
     const going = states.slice(first);
     const starts = going.filter(
       (state, place) =>
-        place === 0 || state.tacticians.agents.goingSince !== going[place - 1]!.tacticians.agents.goingSince,
+        place === 0 || state.tacticians.agents.boundSince !== going[place - 1]!.tacticians.agents.boundSince,
     );
     expect(starts.length).toBeGreaterThan(4);
     starts.forEach((state, place) => {
       const team = place % 2;
-      expect(state.tacticians.agents).toMatchObject({ going: team, goingSince: state.time });
+      expect(state.tacticians.agents).toMatchObject({ bounding: team, boundSince: state.time });
       for (const item of agentsOf(state)) {
-        // Each Combatant of the Fire team that starts to go has yet to go from the Tile it stands on.
-        expect(item.advanceFrom).toEqual(item.fireTeam === team ? item.tile : null);
-        // Changing over: each Combatant of the Fire team that went has its weapon raised.
+        // Each Combatant of the Fire team that starts its Bound is Bounding, and has not made its move of the Bound,
+        // which starts from the Tile it stands on; each of the other is Overwatching.
+        expect(item.task).toBe(item.fireTeam === team ? 'bounding' : 'overwatching');
+        expect(item.boundFrom).toEqual(item.fireTeam === team ? item.tile : null);
+        // End of a Bound: each Combatant of the Fire team that made the last Bound has its weapon raised.
         if (place > 0 && item.fireTeam !== team) {
           expect(item.raised).toBe(true);
         }
       }
       if (place > 0) {
-        expect(state.time - starts[place - 1]!.time).toBeGreaterThanOrEqual(AI.advancePause);
+        expect(state.time - starts[place - 1]!.time).toBeGreaterThanOrEqual(AI.boundPause);
       }
     });
-    // Every Step that starts once the side goes by Fire teams is that of an Advancing Combatant that has yet to go.
+    // Every Step that starts once the side is in Bounding overwatch is that of a Bounding Combatant that has not made
+    // its move of the Bound.
     let steps = 0;
     for (const state of going) {
       for (const item of agentsOf(state)) {
         if (item.action?.kind === 'step' && item.action.started > going[0]!.time) {
           steps += 1;
-          expect(item.fireTeam).toBe(state.tacticians.agents.going);
-          expect(item.advanceFrom).not.toBeNull();
+          expect(item.fireTeam).toBe(state.tacticians.agents.bounding);
+          expect(item.boundFrom).not.toBeNull();
         }
       }
     }
@@ -239,8 +245,8 @@ describe('TAI: Advancing and Covering', () => {
   });
 
   /**
-   * Two Agents, of which the first has yet to go, 24 Tiles from an Enemy that stands still: within
-   * advance_distance, and beyond the range of 20 of the Standard shot of the Test rifle.
+   * Two Agents, of which the first has not made its move of the Bound, 24 Tiles from an Enemy that stands still: within
+   * bounding_overwatch_distance, and beyond the range of 20 of the Standard shot of the Test rifle.
    */
   const FROM = at(5, 3);
   const COVERING = at(5, 6);
@@ -250,21 +256,21 @@ describe('TAI: Advancing and Covering', () => {
       ENEMIES_BY_HAND,
     );
 
-  it('Candidate Tiles of a Combatant that has yet to go: within advance_time of where it started, and nearer to where it is drawn', () => {
+  it('Candidate Tiles of a Combatant that has not made its move of the Bound: within bound_reach of where it started, and nearer to where it is drawn', () => {
     const state = going();
-    expect(state.tacticians.agents).toMatchObject({ going: 0, goingSince: 0 });
-    expect(combatant(state, A1).advanceFrom).toEqual(FROM);
+    expect(state.tacticians.agents).toMatchObject({ bounding: 0, boundSince: 0 });
+    expect(combatant(state, A1).boundFrom).toEqual(FROM);
     const scores = scoresOf(state, A1);
-    expect(scores.go).toBe('yetToGo');
+    expect(scores.bound).toBe('moveToMake');
     // On an open field the way between two Tiles is that of the diagonal Steps and then the straight ones.
     const way = (tile: TilePosition): number => {
       const [dx, dy] = [Math.abs(tile.x - FROM.x), Math.abs(tile.y - FROM.y)];
       return Math.min(dx, dy) * RULES.diagonalStepTime + Math.abs(dx - dy) * RULES.stepTime;
     };
-    expect(scores.tiles.every((item) => way(item.tile) <= AI.advanceTime)).toBe(true);
-    const steps = AI.advanceTime / RULES.stepTime;
+    expect(scores.tiles.every((item) => way(item.tile) <= AI.boundReach)).toBe(true);
+    const steps = AI.boundReach / RULES.stepTime;
     expect(isCandidate(scores, at(FROM.x + steps, FROM.y))).toBe(true);
-    // A Path of at most reach_time leads one Step further, and advance_time does not.
+    // A Path of at most reach_time leads one Step further, and bound_reach does not.
     expect((steps + 1) * RULES.stepTime).toBeLessThanOrEqual(AI.reachTime);
     expect(isCandidate(scores, at(FROM.x + steps + 1, FROM.y))).toBe(false);
     // With Advance and a way left of more than 0, it weighs only Tiles from which the way left is less, so
@@ -278,116 +284,116 @@ describe('TAI: Advancing and Covering', () => {
     expect(sameTile(scores.chosen, FROM)).toBe(false);
   });
 
-  it('Keeping its Tile: a Combatant that does not have yet to go weighs only the Tile it stands on', () => {
+  it('Keeping its Tile: an Overwatching Combatant weighs only the Tile it stands on', () => {
     const state = going();
     const scores = scoresOf(state, A2);
-    expect(scores.go).toBe('keepsTile');
+    expect(scores.bound).toBe('keepsTile');
     expect(scores.tiles.map((item) => item.tile)).toEqual([COVERING]);
     expect(scores.chosen).toEqual(COVERING);
-    // It stands there with its weapon raised while the other Fire team goes.
+    // It stands there with its weapon raised while the other Fire team makes its Bound.
     const later = after(state, TEST_RIFLE.raise + 2 * TICK, MISSES);
     expect(combatant(later, A2)).toMatchObject({ tile: COVERING, raised: true });
     expect(combatant(later, A1).action).toMatchObject({ kind: 'step' });
   });
 
-  it('a Combatant has yet to go until the Go to of the Combatant ends, or an Order input gives it a Tactical order', () => {
+  it('a Bounding Combatant has made its move of the Bound once its Go to ends, or once an Order input gives it a Tactical order', () => {
     const state = going();
     const walking = after(state, TICK, MISSES);
     const order = combatant(walking, A1).order!;
     expect(order).toMatchObject({ kind: 'goTo', by: 'ai' });
-    expect(combatant(walking, A1).advanceFrom).toEqual(FROM);
-    // Until it stands on the Tile that its Go to names, it has yet to go, from the Tile it started on.
-    const walk = ticked(walking, AI.advanceTime / TICK + 100);
-    const there = walk.findIndex((item) => combatant(item, A1).advanceFrom === null);
+    expect(combatant(walking, A1).boundFrom).toEqual(FROM);
+    // Until it stands on the Tile that its Go to names, it has not made its move of the Bound, from the Tile it started on.
+    const walk = ticked(walking, AI.boundReach / TICK + 100);
+    const there = walk.findIndex((item) => combatant(item, A1).boundFrom === null);
     expect(there).toBeGreaterThan(0);
     expect(order.kind === 'goTo' && sameTile(combatant(walk[there]!, A1).tile, order.tile)).toBe(true);
     for (const item of walk.slice(0, there)) {
-      expect(combatant(item, A1).advanceFrom).toEqual(FROM);
+      expect(combatant(item, A1).boundFrom).toEqual(FROM);
     }
     // An Order input ends it at once.
-    expect(combatant(ordered(state, A1, goTo(at(6, 3))), A1).advanceFrom).toBeNull();
+    expect(combatant(ordered(state, A1, goTo(at(6, 3))), A1).boundFrom).toBeNull();
   });
 
-  it('a Combatant no longer has yet to go when a decision has it keep the Tile it stands on', () => {
+  it('a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it stands on', () => {
     // In the open, in range of the Enemy, no Tile is better by commitment_margin, so the Agent stays and shoots.
     const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
-    expect(combatant(state, A1).advanceFrom).toEqual(at(0, 0));
+    expect(combatant(state, A1).boundFrom).toEqual(at(0, 0));
     expect(scoresOf(state, A1).chosen).toEqual(at(0, 0));
     expect(combatant(after(state, TICK, MISSES), A1)).toMatchObject({
-      advanceFrom: null,
+      boundFrom: null,
       order: { kind: 'shoot', target: E1 },
     });
   });
 
-  it('Changing over: the next Fire team starts to go once advance_pause has passed and each Advancing Combatant has raised its weapon', () => {
-    // One Agent makes up the only Fire team of its side that has a Combatant, so that Fire team starts to go every time.
+  it('End of a Bound: the next Fire team starts its Bound once bound_pause has passed and each Bounding Combatant has raised its weapon', () => {
+    // One Agent makes up the only Fire team of its side that has a Combatant, so that Fire team starts its Bound every time.
     const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
-    // It keeps its Tile in the first Tick, and has its weapon raised long before advance_pause has passed.
-    expect(TEST_RIFLE.raise).toBeLessThan(AI.advancePause);
-    expect(after(state, AI.advancePause - TICK, MISSES).tacticians.agents).toMatchObject({
-      going: 0,
-      goingSince: 0,
+    // It keeps its Tile in the first Tick, and has its weapon raised long before bound_pause has passed.
+    expect(TEST_RIFLE.raise).toBeLessThan(AI.boundPause);
+    expect(after(state, AI.boundPause - TICK, MISSES).tacticians.agents).toMatchObject({
+      bounding: 0,
+      boundSince: 0,
     });
-    const next = after(state, AI.advancePause, MISSES);
-    expect(next.tacticians.agents).toMatchObject({ going: 0, goingSince: AI.advancePause });
-    expect(combatant(next, A1).advanceFrom).toEqual(at(0, 0));
-    // With an advance_pause of one Tick, the change-over waits for the Raise.
-    const content = { ...CONTENT, ai: { ...AI, advancePause: TICK } };
+    const next = after(state, AI.boundPause, MISSES);
+    expect(next.tacticians.agents).toMatchObject({ bounding: 0, boundSince: AI.boundPause });
+    expect(combatant(next, A1).boundFrom).toEqual(at(0, 0));
+    // With an bound_pause of one Tick, the change-over waits for the Raise.
+    const content = { ...CONTENT, ai: { ...AI, boundPause: TICK } };
     const quick = applied(
       begun(startedWith(field(), combatants(1), combatants(1), SEED, content), content),
       ENEMIES_BY_HAND,
       content,
     );
     const raising = after(quick, TEST_RIFLE.raise - TICK, MISSES, content);
-    expect(combatant(raising, A1)).toMatchObject({ raised: false, advanceFrom: null });
-    expect(raising.tacticians.agents.goingSince).toBe(0);
+    expect(combatant(raising, A1)).toMatchObject({ raised: false, boundFrom: null });
+    expect(raising.tacticians.agents.boundSince).toBe(0);
     const raised = after(quick, TEST_RIFLE.raise, MISSES, content);
     expect(combatant(raised, A1).raised).toBe(true);
-    expect(raised.tacticians.agents.goingSince).toBe(TEST_RIFLE.raise);
+    expect(raised.tacticians.agents.boundSince).toBe(TEST_RIFLE.raise);
   });
 
-  it('a Falling back Combatant takes no part when its side goes by Fire teams', () => {
+  it('a Falling back Combatant takes no part when its side is in Bounding overwatch', () => {
     const state = going();
-    // The Advancing Agent no longer has yet to go, and the Covering Agent does not keep its Tile.
+    // The Bounding Agent no longer has a move of the Bound to make, and the Overwatching Agent does not keep its Tile.
     const back = withStance(state, A1, 'fallBack');
-    expect(combatant(back, A1).advanceFrom).toBeNull();
-    expect(scoresOf(back, A1).go).toBeNull();
+    expect(combatant(back, A1).boundFrom).toBeNull();
+    expect(scoresOf(back, A1).bound).toBeNull();
     const covering = scoresOf(withStance(state, A2, 'fallBack'), A2);
-    expect(covering.go).toBeNull();
+    expect(covering.bound).toBeNull();
     expect(covering.tiles.length).toBeGreaterThan(1);
-    // No Fire team waits for it: the other Fire team starts to go once advance_pause has passed.
-    expect(after(back, AI.advancePause - TICK, MISSES).tacticians.agents).toMatchObject({
-      going: 0,
-      goingSince: 0,
+    // No Fire team waits for it: the other Fire team starts its Bound once bound_pause has passed.
+    expect(after(back, AI.boundPause - TICK, MISSES).tacticians.agents).toMatchObject({
+      bounding: 0,
+      boundSince: 0,
     });
-    const next = after(back, AI.advancePause, MISSES);
-    expect(next.tacticians.agents).toMatchObject({ going: 1, goingSince: AI.advancePause });
-    expect(combatant(next, A2).advanceFrom).toEqual(COVERING);
-    expect(combatant(next, A1).advanceFrom).toBeNull();
+    const next = after(back, AI.boundPause, MISSES);
+    expect(next.tacticians.agents).toMatchObject({ bounding: 1, boundSince: AI.boundPause });
+    expect(combatant(next, A2).boundFrom).toEqual(COVERING);
+    expect(combatant(next, A1).boundFrom).toBeNull();
   });
 
-  it('a Holding Combatant takes no part either, and the other Fire team is Advancing once it goes', () => {
+  it('a Holding Combatant takes no part either, and the other Fire team is Bounding once its Bound starts', () => {
     const state = going();
-    expect([combatant(state, A1).task, combatant(state, A2).task]).toEqual(['advancing', 'covering']);
-    // The Advancing Agent no longer has yet to go, and the Covering Agent does not keep its Tile.
+    expect([combatant(state, A1).task, combatant(state, A2).task]).toEqual(['bounding', 'overwatching']);
+    // The Bounding Agent no longer has a move of the Bound to make, and the Overwatching Agent does not keep its Tile.
     const held = withStance(state, A1, 'holdPosition');
-    expect(combatant(held, A1)).toMatchObject({ task: 'holding', advanceFrom: null });
-    expect(scoresOf(held, A1).go).toBeNull();
+    expect(combatant(held, A1)).toMatchObject({ task: 'holding', boundFrom: null });
+    expect(scoresOf(held, A1).bound).toBeNull();
     const covering = scoresOf(withStance(state, A2, 'holdPosition'), A2);
-    expect(covering.go).toBeNull();
+    expect(covering.bound).toBeNull();
     expect(covering.tiles.length).toBeGreaterThan(1);
-    // No Fire team waits for it: the other Fire team starts to go once advance_pause has passed.
-    const next = after(held, AI.advancePause, MISSES);
-    expect(next.tacticians.agents).toMatchObject({ going: 1, goingSince: AI.advancePause });
-    expect([combatant(next, A1).task, combatant(next, A2).task]).toEqual(['holding', 'advancing']);
-    expect(combatant(next, A2).advanceFrom).toEqual(COVERING);
+    // No Fire team waits for it: the other Fire team starts its Bound once bound_pause has passed.
+    const next = after(held, AI.boundPause, MISSES);
+    expect(next.tacticians.agents).toMatchObject({ bounding: 1, boundSince: AI.boundPause });
+    expect([combatant(next, A1).task, combatant(next, A2).task]).toEqual(['holding', 'bounding']);
+    expect(combatant(next, A2).boundFrom).toEqual(COVERING);
   });
 });
 
 describe('TAI: Sheltered Tiles', () => {
   const FROM = at(5, 3);
   const BEHIND = at(8, 3);
-  /** One Agent that has yet to go, in range of every Enemy, none of which does anything. */
+  /** One Agent that has not made its move of the Bound, in range of every Enemy, none of which does anything. */
   const fight = (map: ReturnType<typeof field>, enemies: readonly TilePosition[]): TacticalCombatState =>
     applied(
       begun(
@@ -408,7 +414,7 @@ describe('TAI: Sheltered Tiles', () => {
     // Its only opponent stands 10 columns east of the Tile.
     const one = fight(map, [at(18, 3)]);
     const scores = scoresOf(one, A1);
-    expect(scores.go).toBe('yetToGo');
+    expect(scores.bound).toBe('moveToMake');
     expect(scores.tiles[0]!.tile).toEqual(FROM);
     expect(coverOn(one, BEHIND)).toEqual(['half']);
     expect(isCandidate(scores, BEHIND)).toBe(true);
@@ -432,7 +438,7 @@ describe('TAI: Sheltered Tiles', () => {
   it('where no Tile it could go to is a Sheltered Tile, it weighs them all', () => {
     const open = fight(field(24), [at(18, 3)]);
     const scores = scoresOf(open, A1);
-    expect(scores.go).toBe('yetToGo');
+    expect(scores.bound).toBe('moveToMake');
     expect(isCandidate(scores, BEHIND)).toBe(true);
     expect(isCandidate(scores, at(7, 3))).toBe(true);
   });
@@ -444,7 +450,7 @@ describe('TAI: Sheltered Tiles', () => {
     const map = withPiece(field(24), hidden, 'east', 'wall');
     const state = fight(map, [at(18, 3)]);
     const scores = scoresOf(state, A1);
-    expect(scores.go).toBe('yetToGo');
+    expect(scores.bound).toBe('moveToMake');
     expect([coverOn(state, hidden), coverOn(state, at(7, 4))]).toEqual([[], []]);
     // Behind the Wall it has Full cover against the Enemy, and one Tile further west it has none.
     expect(isCandidate(scores, hidden)).toBe(true);
@@ -455,7 +461,7 @@ describe('TAI: Sheltered Tiles', () => {
 describe('TAI: Decisions of one Tick', () => {
   it('are made one after another, each counting the Tactical orders that those before it gave', () => {
     // Two Agents stand north and south of a Tile with a Half-wall on its east side, in view of an Enemy whose Weapon
-    // does so much damage that the cover is worth the Step. No side goes by Fire teams, and with no spacing_penalty each of them
+    // does so much damage that the cover is worth the Step. No side is in Bounding overwatch, and with no spacing_penalty each of them
     // alone would take that Tile.
     const content = { ...CONTENT, ai: { ...UNBOUND.ai, spacingPenalty: 0 } };
     const cover = at(2, 3);
@@ -484,16 +490,16 @@ describe('TAI: Decisions of one Tick', () => {
 describe('TAI: the state of a Tactical combat', () => {
   it('holds what the Tactician of each side has settled, and is no state where that is malformed', () => {
     const state = begun(started(field(), 2, 2));
-    expect(state.tacticians.agents).toMatchObject({ going: 0, goingSince: 0 });
+    expect(state.tacticians.agents).toMatchObject({ bounding: 0, boundSince: 0 });
     for (const broken of [
       { ...state, tacticians: { agents: state.tacticians.agents } },
-      { ...state, tacticians: { ...state.tacticians, agents: { ...state.tacticians.agents, going: 2 } } },
+      { ...state, tacticians: { ...state.tacticians, agents: { ...state.tacticians.agents, bounding: 2 } } },
       {
         ...state,
         tacticians: { ...state.tacticians, agents: { ...state.tacticians.agents, pathfinder: 7 } },
       },
       withValues(state, A1, { fireTeam: 2 as 0 }),
-      withValues(state, A1, { advanceFrom: at(99, 99) }),
+      withValues(state, A1, { boundFrom: at(99, 99) }),
     ]) {
       expect(reasonOf(tileScores(CONTENT, broken, A1))).toBe('malformed_input');
     }

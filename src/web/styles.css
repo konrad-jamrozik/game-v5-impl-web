@@ -5649,8 +5649,8 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
-/* CSIM2, Fight, Combatants: the Task stands in Accent for a Combatant that has yet to go. */
-.combat-yet-to-go {
+/* CSIM2, Fight, Combatants: the Task stands in Accent for a Combatant that has not made its move of the Bound. */
+.combat-move-to-make {
   color: var(--accent-text);
 }
 

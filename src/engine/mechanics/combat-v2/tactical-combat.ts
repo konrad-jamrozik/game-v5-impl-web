@@ -328,7 +328,7 @@ function combatantsAtStart(
         task: 'advancing',
         taskTile: tile,
         fireTeam: index % 2 === 0 ? 0 : 1,
-        advanceFrom: null,
+        boundFrom: null,
         ai: { decided: 0, decideAt: null },
       });
     });
@@ -513,8 +513,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         }
       }
       giveOrder(sim, unit, order, 'input');
-      // TAI, Advancing and Covering, Yet to go: a Combatant has yet to go until an Order input gives it a Tactical order.
-      unit.c.advanceFrom = null;
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once an Order input gives it a Tactical order.
+      unit.c.boundFrom = null;
       return { kind: 'order', combatant: unit.c.id, order };
     }
     case 'setStance': {

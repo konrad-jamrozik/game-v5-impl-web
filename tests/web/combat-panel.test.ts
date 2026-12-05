@@ -25,7 +25,7 @@ import {
   TIME_UNITS_A_SECOND,
   WATCHED_STEPS,
   armorLine,
-  advancingLine,
+  boundingLine,
   taskTag,
   combatantNames,
   combatantOn,
@@ -281,45 +281,50 @@ describe('CSIM2: Fight', () => {
     expect(stanceLine(combatant(set, 'agents-1'))).toBe('Hold position set');
   });
 
-  it('tells the Task of a Combatant, whether it has yet to go, and which Combatant is the Pathfinder', () => {
+  it('tells the Task of a Combatant, whether it has not made its move of the Bound, and which Combatant is the Pathfinder', () => {
     const state = fight();
+    // Neither side is in Bounding overwatch yet, so every Combatant is Advancing.
     const still: TacticalCombatState = {
       ...state,
+      combatants: state.combatants.map((item) => ({ ...item, task: 'advancing', boundFrom: null })),
       tacticians: {
-        agents: { pathfinder: null, going: null, goingSince: 0 },
-        enemies: { pathfinder: null, going: null, goingSince: 0 },
+        agents: { pathfinder: null, bounding: null, boundSince: 0 },
+        enemies: { pathfinder: null, bounding: null, boundSince: 0 },
       },
     };
     const tagOf = (of: TacticalCombatState, id: string) => taskTag(combatant(of, id));
     expect(tagOf(still, 'agents-1')?.text).toBe('Advancing');
     expect(isPathfinder(still, combatant(still, 'agents-1'))).toBe(false);
-    // The Agents' side goes by Fire teams: its first Fire team, of Agent 1 and Agent 3, goes, and of the two only
-    // Agent 1 still has yet to go. Agent 2 is Covering, and is its Pathfinder.
+    // The Agents' side is in Bounding overwatch: its first Fire team, of Agent 1 and Agent 3, makes the Bound, and of the two only
+    // Agent 1 still has not made its move of the Bound. Agent 2 is Overwatching, and is its Pathfinder.
     const going = withValues(
       withValues(
         withValues(
           {
             ...still,
-            tacticians: { ...still.tacticians, agents: { pathfinder: 'agents-2', going: 0, goingSince: 0 } },
+            tacticians: {
+              ...still.tacticians,
+              agents: { pathfinder: 'agents-2', bounding: 0, boundSince: 0 },
+            },
           },
           'agents-1',
-          { advanceFrom: at(2, 2) },
+          { task: 'bounding', boundFrom: at(2, 2) },
         ),
         'agents-2',
-        { task: 'covering', advanceFrom: null },
+        { task: 'overwatching', boundFrom: null },
       ),
       'agents-3',
-      { advanceFrom: null },
+      { task: 'bounding', boundFrom: null },
     );
     expect(going.combatants.slice(0, 3).map((item) => item.fireTeam)).toEqual([0, 1, 0]);
-    expect(tagOf(going, 'agents-1')).toEqual({ text: 'Advancing', yetToGo: true });
-    expect(tagOf(going, 'agents-2')).toEqual({ text: 'Covering', yetToGo: false });
-    expect(tagOf(going, 'agents-3')).toEqual({ text: 'Advancing', yetToGo: false });
+    expect(tagOf(going, 'agents-1')).toEqual({ text: 'Bounding', moveToMake: true });
+    expect(tagOf(going, 'agents-2')).toEqual({ text: 'Overwatching', moveToMake: false });
+    expect(tagOf(going, 'agents-3')).toEqual({ text: 'Bounding', moveToMake: false });
     expect(tagOf(going, 'enemies-1')?.text).toBe('Advancing');
     // Every Task reads as the Glossary names it, and a Combatant that is not Able to fight has none.
     expect(tagOf(withValues(going, 'agents-3', { task: 'fallingBack' }), 'agents-3')).toEqual({
       text: 'Falling back',
-      yetToGo: false,
+      moveToMake: false,
     });
     expect(tagOf(withValues(going, 'agents-3', { task: 'holding' }), 'agents-3')?.text).toBe('Holding');
     const fallen = withValues(going, 'agents-2', { condition: 'dead' });
@@ -895,7 +900,7 @@ describe('CSIM2: Tile scores', () => {
     stance: 'advance',
     task: 'advancing',
     caution: 120,
-    go: null,
+    bound: null,
     chosen: at(1, 0),
     tiles: [
       tile(0, { score: 80, exposure: 40 }),
@@ -933,13 +938,13 @@ describe('CSIM2: Tile scores', () => {
     expect(tileScoreOn(null, at(1, 0))).toBeNull();
   });
 
-  it('Advancing: the line says why the Combatant weighs the Tiles it does, with their number', () => {
-    expect(advancingLine(scores)).toBe('4 Candidate Tiles');
-    expect(advancingLine({ ...scores, go: 'yetToGo' })).toBe('Advancing: 4 Candidate Tiles');
+  it('Bounding: the line says why the Combatant weighs the Tiles it does, with their number', () => {
+    expect(boundingLine(scores)).toBe('4 Candidate Tiles');
+    expect(boundingLine({ ...scores, bound: 'moveToMake' })).toBe('Bounding: 4 Candidate Tiles');
     const one = scores.tiles.slice(0, 1);
-    expect(advancingLine({ ...scores, go: 'yetToGo', tiles: one })).toBe('Advancing: 1 Candidate Tile');
-    expect(advancingLine({ ...scores, tiles: one })).toBe('1 Candidate Tile');
-    expect(advancingLine({ ...scores, go: 'keepsTile', tiles: one })).toBe('Keeps its Tile');
+    expect(boundingLine({ ...scores, bound: 'moveToMake', tiles: one })).toBe('Bounding: 1 Candidate Tile');
+    expect(boundingLine({ ...scores, tiles: one })).toBe('1 Candidate Tile');
+    expect(boundingLine({ ...scores, bound: 'keepsTile', tiles: one })).toBe('Keeps its Tile');
   });
 });
 
@@ -986,7 +991,7 @@ describe('CSIM2: Sight', () => {
       stance: 'advance',
       task: 'advancing',
       caution: 100,
-      go: null,
+      bound: null,
       chosen: at(0, 0),
       tiles: [{ tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0 }],
     };

@@ -888,7 +888,7 @@ const schemas = {
       movingTargetFactor: g.moving_target_factor,
       timeLimit: g.time_limit,
     })),
-  // TAI, TacticalAiParameters: each value but `hold_radius`, `advance_distance`, and `focus_bonus` is read into its
+  // TAI, TacticalAiParameters: each value but `hold_radius`, `bounding_overwatch_distance`, and `focus_bonus` is read into its
   // whole number of hundredths. Each time is at least 1 Tick.
   TacticalAiParameters: z
     .strictObject({
@@ -899,9 +899,9 @@ const schemas = {
       rethink_time: hundredths(10),
       reach_time: hundredths(10),
       hold_radius: whole(0),
-      advance_distance: whole(0),
-      advance_time: hundredths(10),
-      advance_pause: hundredths(10),
+      bounding_overwatch_distance: whole(0),
+      bound_reach: hundredths(10),
+      bound_pause: hundredths(10),
       commitment_margin: hundredths(0),
       fall_back_health_fraction: hundredths(0),
       caution: hundredths(0),
@@ -923,9 +923,9 @@ const schemas = {
       rethinkTime: g.rethink_time,
       reachTime: g.reach_time,
       holdRadius: g.hold_radius,
-      advanceDistance: g.advance_distance,
-      advanceTime: g.advance_time,
-      advancePause: g.advance_pause,
+      boundingOverwatchDistance: g.bounding_overwatch_distance,
+      boundReach: g.bound_reach,
+      boundPause: g.bound_pause,
       commitmentMargin: g.commitment_margin,
       fallBackHealthFraction: g.fall_back_health_fraction,
       caution: g.caution,
@@ -1143,8 +1143,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
     ['reach_time', parameters.reachTime],
-    ['advance_time', parameters.advanceTime],
-    ['advance_pause', parameters.advancePause],
+    ['bound_reach', parameters.boundReach],
+    ['bound_pause', parameters.boundPause],
   ];
   const problems = tickProblems(owner, times);
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1174,9 +1174,13 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
       problems.push(`${owner}: ${property} must be at most 100`);
     }
   }
-  if (parameters.holdRadius > 1000 || parameters.advanceDistance > 1000 || parameters.focusBonus > 10_000) {
+  if (
+    parameters.holdRadius > 1000 ||
+    parameters.boundingOverwatchDistance > 1000 ||
+    parameters.focusBonus > 10_000
+  ) {
     problems.push(
-      `${owner}: hold_radius and advance_distance must be at most 1000 and focus_bonus at most 10000`,
+      `${owner}: hold_radius and bounding_overwatch_distance must be at most 1000 and focus_bonus at most 10000`,
     );
   }
   return problems;

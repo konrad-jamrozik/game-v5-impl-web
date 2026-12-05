@@ -66,7 +66,7 @@ export interface TacticalRules extends StepTimes, ShotRules {
 
 /**
  * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each is in hundredths, a
- * time in Time Units or a weight or factor, but for `holdRadius` and `advanceDistance`, each a whole number of
+ * time in Time Units or a weight or factor, but for `holdRadius` and `boundingOverwatchDistance`, each a whole number of
  * Tiles, and `focusBonus`, a whole number of percent.
  */
 export interface TacticalAiRules {
@@ -75,9 +75,9 @@ export interface TacticalAiRules {
   readonly rethinkTime: number;
   readonly reachTime: number;
   readonly holdRadius: number;
-  readonly advanceDistance: number;
-  readonly advanceTime: number;
-  readonly advancePause: number;
+  readonly boundingOverwatchDistance: number;
+  readonly boundReach: number;
+  readonly boundPause: number;
   readonly commitmentMargin: number;
   readonly fallBackHealthFraction: number;
   readonly caution: number;
@@ -105,14 +105,15 @@ export const STANCE_NAMES: Readonly<Record<Stance, string>> = {
 };
 
 /** TAI, Glossary: the Tasks. */
-export type Task = 'advancing' | 'covering' | 'holding' | 'fallingBack';
+export type Task = 'advancing' | 'bounding' | 'overwatching' | 'holding' | 'fallingBack';
 
-export const TASKS: readonly Task[] = ['advancing', 'covering', 'holding', 'fallingBack'];
+export const TASKS: readonly Task[] = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'];
 
 /** The Tasks as the Glossary names them. */
 export const TASK_NAMES: Readonly<Record<Task, string>> = {
   advancing: 'Advancing',
-  covering: 'Covering',
+  bounding: 'Bounding',
+  overwatching: 'Overwatching',
   holding: 'Holding',
   fallingBack: 'Falling back',
 };
@@ -124,14 +125,14 @@ export type FireTeam = 0 | 1;
 export interface TacticalTactician {
   /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
   readonly pathfinder: string | null;
-  /** TAI, Advancing and Covering: the Fire team that goes; null until the side goes by Fire teams. */
-  readonly going: FireTeam | null;
-  /** When that Fire team started to go; 0 until the side goes by Fire teams. */
-  readonly goingSince: number;
+  /** TAI, Bounding overwatch: the Fire team that makes the Bound; null until the side is in Bounding overwatch. */
+  readonly bounding: FireTeam | null;
+  /** When that Fire team started its Bound; 0 until the side is in Bounding overwatch. */
+  readonly boundSince: number;
 }
 
 /** The Tactician of a side before the fight. */
-export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, going: null, goingSince: 0 };
+export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, bounding: null, boundSince: 0 };
 
 /** Whether a Combatant is Able to fight, and what it is when it is not. */
 export type TacticalCondition = 'ableToFight' | 'incapacitated' | 'dead';
@@ -247,17 +248,17 @@ export interface TacticalCombatant {
   /** TAI, Glossary: the Task it has. */
   readonly task: Task;
   /**
-   * The Tile it stood on when it last came to have its Task, near which Holding keeps it. A change between Advancing
-   * and Covering leaves it.
+   * The Tile it stood on when it last came to have its Task, near which Holding keeps it. A change among Advancing,
+   * Bounding, and Overwatching leaves it.
    */
   readonly taskTile: TilePosition;
   /** TAI, Fire teams: the Fire team it belongs to. */
   readonly fireTeam: FireTeam;
   /**
-   * TAI, Advancing and Covering: the Tile on which it stood when its Fire team started to go, while it has yet to go;
+   * TAI, Bounding overwatch: the Tile on which it stood when the Bound started, while it has not made its move of the Bound;
    * null otherwise.
    */
-  readonly advanceFrom: TilePosition | null;
+  readonly boundFrom: TilePosition | null;
   /**
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
@@ -411,9 +412,9 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     rethinkTime: parameters.rethinkTime,
     reachTime: parameters.reachTime,
     holdRadius: parameters.holdRadius,
-    advanceDistance: parameters.advanceDistance,
-    advanceTime: parameters.advanceTime,
-    advancePause: parameters.advancePause,
+    boundingOverwatchDistance: parameters.boundingOverwatchDistance,
+    boundReach: parameters.boundReach,
+    boundPause: parameters.boundPause,
     commitmentMargin: parameters.commitmentMargin,
     fallBackHealthFraction: parameters.fallBackHealthFraction,
     caution: parameters.caution,
@@ -575,7 +576,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     return null;
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
-  const { fallBackHealthFraction, focusBonus, advanceDistance, advanceTime, advancePause } = value;
+  const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
   if (
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 1_000_000) ||
@@ -583,10 +584,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(rethinkTime, TICK, 1_000_000) ||
     !isTime(reachTime, TICK, 1_000_000) ||
     !isWhole(holdRadius, 0, 1000) ||
-    !isWhole(advanceDistance, 0, 1000) ||
-    !isTime(advanceTime, TICK, 1_000_000) ||
-    // With no pause a side would have a Fire team start to go in every Tick.
-    !isTime(advancePause, TICK, 1_000_000) ||
+    !isWhole(boundingOverwatchDistance, 0, 1000) ||
+    !isTime(boundReach, TICK, 1_000_000) ||
+    // With no pause a side would have a Fire team start its Bound in every Tick.
+    !isTime(boundPause, TICK, 1_000_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
     !isWhole(focusBonus, 0, 10_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
@@ -599,9 +600,9 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     rethinkTime,
     reachTime,
     holdRadius,
-    advanceDistance,
-    advanceTime,
-    advancePause,
+    boundingOverwatchDistance,
+    boundReach,
+    boundPause,
     fallBackHealthFraction,
     focusBonus,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
@@ -741,12 +742,12 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
   const { currentArmor, fireTeam } = entry;
-  const advanceFrom = entry['advanceFrom'] === null ? null : tileOf(entry['advanceFrom'], map);
+  const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
   if (
     tile === null ||
     taskTile === null ||
     (fireTeam !== 0 && fireTeam !== 1) ||
-    (entry['advanceFrom'] !== null && advanceFrom === null) ||
+    (entry['boundFrom'] !== null && boundFrom === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -798,7 +799,7 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     task,
     taskTile,
     fireTeam,
-    advanceFrom,
+    boundFrom,
     ai: { decided: ai['decided'], decideAt: ai['decideAt'] },
   };
 }
@@ -808,15 +809,15 @@ function tacticianOfValue(value: unknown): TacticalTactician | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { pathfinder, going, goingSince } = value;
+  const { pathfinder, bounding, boundSince } = value;
   if (
     (pathfinder !== null && typeof pathfinder !== 'string') ||
-    (going !== null && going !== 0 && going !== 1) ||
-    !isTime(goingSince, 0)
+    (bounding !== null && bounding !== 0 && bounding !== 1) ||
+    !isTime(boundSince, 0)
   ) {
     return null;
   }
-  return { pathfinder, going, goingSince };
+  return { pathfinder, bounding, boundSince };
 }
 
 function combatantsOfValue(value: unknown, map: CombatMap, build: TacticalBuild): TacticalCombatant[] | null {
