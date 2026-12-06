@@ -81,6 +81,7 @@ import {
   combatViewAt,
   combatantOn,
   facingToThe,
+  floorDots,
   floorTints,
   goToLine,
   heardShotsFrom,
@@ -103,6 +104,7 @@ import {
   tacticalSetupOf,
   ticksOver,
   tileScoreLine,
+  pointedTile,
   tileUnder,
   watchedOf,
   withKeyframe,
@@ -410,6 +412,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const [hover, setHover] = useState<TilePosition | null>(null);
   /** CSIM2, Placement, Drag: the Combatant being dragged. */
   const [dragged, setDragged] = useState<string | null>(null);
+  /** Placement, Drag: where on the floor the pointer was pressed, from the middle of the Tile of the dragged one. */
+  const grab = useRef({ x: 0, z: 0 });
   /**
    * CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands until the next Tactical
    * input or another selection.
@@ -499,9 +503,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getTileScores(shownState, actorId);
     return result.ok ? result.value : null;
   }, [tools, reading, tileScoresOn, actorId, actorAble, shownState]);
-  // CSIM2, Sight: whose Watched Tiles are tinted, which are none while the Map view tints Tile scores.
+  // CSIM2, Sight: whose Watched Tiles are tinted, or marked by dots while the Map view tints Tile scores.
   const hovered = reading ? combatantOn(shownState, hover) : null;
-  const watching = reading && scores === null ? watchedOf(watched, actor, hovered) : null;
+  const watching = reading ? watchedOf(watched, actor, hovered) : null;
   const watchingSide = watching?.side ?? null;
   const watchingOne = watching !== null && 'combatant' in watching.who ? watching.who.combatant : null;
   const watchedTiles = useMemo(() => {
@@ -617,10 +621,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     tintsKept.current,
     floorTints(scores === null ? null : { scores, term: scoreTerm }, watchedTiles),
   );
+  // Sight: while the Tile scores are tinted, each Watched Tile is marked by a dot.
+  const dotsKept = useRef<readonly TileTint[]>([]);
+  dotsKept.current = keptTints(
+    dotsKept.current,
+    floorDots(scores === null ? null : { scores, term: scoreTerm }, watchedTiles),
+  );
   const readings: ViewReadings = !reading
     ? NO_READINGS
     : {
         tints: tintsKept.current,
+        dots: dotsKept.current,
         chosenTile: scores?.chosen ?? null,
         sightLines,
         path: path === null || path.tiles.length === 0 ? null : path.tiles,
@@ -917,7 +928,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       setHover(null);
       return false;
     }
-    const tile = tileUnder(state.map, event.point);
+    // Combatants on the Map view: the pointer over the figure of a Combatant is on the Tile of that Combatant.
+    // A dragged Combatant keeps under the pointer the part of its figure it was pressed at.
+    const tile =
+      dragged !== null && event.point !== null
+        ? tileUnder(state.map, { x: event.point.x - grab.current.x, z: event.point.z - grab.current.z })
+        : pointedTile(state, event.point, event.lean);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
     if (event.kind === 'press') {
       // Placement, Drag: pressing the primary mouse button on a Combatant selects it and starts dragging it. A drag
@@ -929,6 +945,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       playSound(SOUND.select);
       select(on.id);
       setDragged(on.id);
+      grab.current =
+        event.point === null || tile === null
+          ? { x: 0, z: 0 }
+          : { x: event.point.x - (tile.x + 0.5), z: event.point.z - (tile.y + 0.5) };
       return true;
     }
     if (event.kind === 'release' && dragged !== null) {
@@ -1206,7 +1226,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // tint, and while it draws Sight lines, their three looks.
   const legend = [
     ...LEGEND,
-    ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
+    ...(watching !== null && watchingOne === null && scores === null
+      ? watchedLegendEntries(MAP_PALETTE, watching.side)
+      : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
   // CSIM2, Layout, View switches: what each button switches, what that is set to, and its key.

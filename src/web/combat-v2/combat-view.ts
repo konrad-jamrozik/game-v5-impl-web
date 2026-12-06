@@ -233,6 +233,51 @@ export function tintTexels(
   return texels;
 }
 
+/** CSIM2, Sight: the dot of a Watched Tile is drawn in a square of this many points for each Tile. */
+export const DOT_POINTS = 16;
+/** The dot is this wide, as a share of its Tile, and this opaque at the weakest and at the strongest step. */
+const DOT_WIDTH = 0.3;
+const DOT_OPACITY_MIN = 0.35;
+const DOT_OPACITY_MAX = 0.9;
+
+/**
+ * CSIM2, Sight: the dots of the Watched Tiles of a Combat map `width` Tiles wide and `height` high as one picture,
+ * `DOT_POINTS` points for each Tile each way, in the order of `tintTexels`: a round dot in one colour in the middle
+ * of each Tile, the more opaque the greater its strength. A Tile that is not on the Combat map is left out.
+ */
+export function dotTexels(
+  width: number,
+  height: number,
+  dots: readonly TileTint[],
+  colour: readonly [number, number, number],
+): Uint8Array {
+  const across = width * DOT_POINTS;
+  const texels = new Uint8Array(across * height * DOT_POINTS * 4);
+  const middle = DOT_POINTS / 2;
+  const radius = (DOT_POINTS * DOT_WIDTH) / 2;
+  for (const dot of dots) {
+    const { x, y } = dot.tile;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) {
+      continue;
+    }
+    const strength = Math.min(1, Math.max(0, dot.strength));
+    const opacity = Math.round((DOT_OPACITY_MIN + (DOT_OPACITY_MAX - DOT_OPACITY_MIN) * strength) * 255);
+    for (let row = 0; row < DOT_POINTS; row += 1) {
+      for (let column = 0; column < DOT_POINTS; column += 1) {
+        if (Math.hypot(column + 0.5 - middle, row + 0.5 - middle) > radius) {
+          continue;
+        }
+        const at = ((y * DOT_POINTS + row) * across + x * DOT_POINTS + column) * 4;
+        texels[at] = colour[0];
+        texels[at + 1] = colour[1];
+        texels[at + 2] = colour[2];
+        texels[at + 3] = opacity;
+      }
+    }
+  }
+  return texels;
+}
+
 /** A flat bar on the floor, by its middle and its size. */
 export interface FloorBar {
   readonly x: number;
@@ -434,6 +479,8 @@ export interface CombatView {
   readonly shots: readonly ShotEffect[];
   /** The tinted Tiles. The scene writes them anew only when given another list, so a list that changes is replaced. */
   readonly tints: readonly TileTint[];
+  /** Sight: the Watched Tiles marked by a dot, while the tints are those of the Tile scores; their colour is not read. */
+  readonly dots: readonly TileTint[];
   /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
   readonly chosenTile: TilePosition | null;
   /** Orders by pointer, Order: the Tile marked on the floor in Accent, or none. */
@@ -459,6 +506,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     figures,
     shots: [],
     tints: [],
+    dots: [],
     chosenTile: null,
     destinationTile: null,
     lines: [],

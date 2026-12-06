@@ -30,10 +30,13 @@ import {
   taskTag,
   combatantNames,
   combatantOn,
+  pointedTile,
+  tileUnder,
   conditionLine,
   doingLine,
   figurePoses,
   figureTile,
+  floorDots,
   floorTints,
   goToLine,
   healthLine,
@@ -532,6 +535,40 @@ describe('CSIM2: Combatants on the Map view', () => {
     const threeQuarters = after(stepping, (3 * length) / 4);
     expect(combatantOn(threeQuarters, step.to)?.id).toBe('agents-1');
     expect(combatantOn(threeQuarters, from)).toBeNull();
+  });
+
+  it('takes the pointer over the figure of a Combatant to be on the Tile of that Combatant', () => {
+    const state = fight();
+    const tile = combatant(state, 'agents-1').tile;
+    const feet = { x: tile.x + 0.5, z: tile.y + 0.5 };
+    // The way the camera looks, among the four ways, in which no other Combatant stands behind this one.
+    const leans = [
+      { x: 0, z: -1.2 },
+      { x: 0, z: 1.2 },
+      { x: -1.2, z: 0 },
+      { x: 1.2, z: 0 },
+    ];
+    const lean = leans.find((way) =>
+      [1, 2, 3].every(
+        (steps) =>
+          combatantOn(state, at(tile.x + Math.sign(way.x) * steps, tile.y + Math.sign(way.z) * steps)) ===
+          null,
+      ),
+    );
+    if (lean === undefined) {
+      throw new Error('No free way.');
+    }
+    // On the floor under the feet, and over the body 1 metre up, which is seen on the Tile behind.
+    expect(pointedTile(state, feet, lean)).toEqual(tile);
+    const body = { x: feet.x + lean.x, z: feet.z + lean.z };
+    expect(tileUnder(state.map, body)).not.toEqual(tile);
+    expect(pointedTile(state, body, lean)).toEqual(tile);
+    // Beside the figure, and over its head, the pointer is on the floor.
+    const beside = { x: body.x + Math.sign(lean.z) * 0.45, z: body.z + Math.sign(lean.x) * 0.45 };
+    expect(pointedTile(state, beside, lean)).toEqual(tileUnder(state.map, beside));
+    const over = { x: feet.x + lean.x * 2.4, z: feet.z + lean.z * 2.4 };
+    expect(pointedTile(state, over, lean)).toEqual(tileUnder(state.map, over));
+    expect(pointedTile(state, null, lean)).toBeNull();
   });
 
   it('Step: a Step that opens a Door stands until the Door is open, and glides from then on', () => {
@@ -1174,7 +1211,7 @@ describe('CSIM2: Sight', () => {
     expect(WATCHED_STEPS).toBe(4);
   });
 
-  it('carries one tint at a time on the floor: the Tile scores shown take it from the Watched Tiles', () => {
+  it('marks each Watched Tile by a dot while the Tile scores are tinted, and tints it otherwise', () => {
     const scores: TileScores = {
       combatant: 'agents-1',
       stance: 'advance',
@@ -1191,6 +1228,9 @@ describe('CSIM2: Sight', () => {
     expect(floorTints({ scores, term: 'score' }, sight)).toEqual(tileScoreTints(scores, 'score'));
     expect(floorTints({ scores, term: 'score' }, null)).toEqual(tileScoreTints(scores, 'score'));
     expect(floorTints(null, null)).toEqual([]);
+    expect(floorDots({ scores, term: 'score' }, sight)).toEqual(watchedTints(watched, 'agents'));
+    expect(floorDots(null, sight)).toEqual([]);
+    expect(floorDots({ scores, term: 'score' }, null)).toEqual([]);
   });
 
   it('keeps the list of tints the Map view has while the next holds the same, so that it is written anew only on a change', () => {

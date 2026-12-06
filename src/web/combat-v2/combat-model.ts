@@ -987,6 +987,45 @@ export function tileUnder(
  * The Tile the figure of a Combatant is on: the one it stands on, or during a Step the one it goes to from half of
  * the way there on.
  */
+/** CSIM2, Combatants on the Map view: the figure of a Combatant is taken to be this high and half this wide, in metres. */
+const PICK_HEIGHT = 1.85;
+const PICK_HALF_WIDTH = 0.32;
+
+/**
+ * CSIM2, Combatants on the Map view: the Tile the pointer is taken to be on. It is the Tile whose floor the pointer
+ * is over, unless the pointer is over the figure of a Combatant Able to fight that stands on another Tile: then it is
+ * the Tile of that Combatant, the one nearest to the camera where figures stand behind each other. `lean` says how
+ * far, on the floor, a point 1 metre over the floor is seen from where it stands, as the camera looks.
+ */
+export function pointedTile(
+  state: TacticalCombatState,
+  point: { readonly x: number; readonly z: number } | null,
+  lean: { readonly x: number; readonly z: number },
+): TilePosition | null {
+  const tile = tileUnder(state.map, point);
+  const length = Math.hypot(lean.x, lean.z);
+  if (point === null || length <= 0 || combatantOn(state, tile) !== null) {
+    return tile;
+  }
+  let found: TilePosition | null = null;
+  let nearest = -1;
+  for (const combatant of state.combatants) {
+    if (!ableToFight(combatant)) {
+      continue;
+    }
+    const at = figureTile(combatant, state.time);
+    const dx = point.x - (at.x + 0.5);
+    const dz = point.z - (at.y + 0.5);
+    const along = (dx * lean.x + dz * lean.z) / length;
+    const across = Math.abs(dx * lean.z - dz * lean.x) / length;
+    if (across <= PICK_HALF_WIDTH && along >= 0 && along <= PICK_HEIGHT * length && along > nearest) {
+      nearest = along;
+      found = at;
+    }
+  }
+  return found ?? tile;
+}
+
 export function figureTile(combatant: TacticalCombatant, time: number): TilePosition {
   const place = placeOf(combatant, time);
   return { x: Math.round(place.x), y: Math.round(place.y) };
@@ -1577,8 +1616,21 @@ export function watchedTints(tiles: readonly WatchedTile[], side: Side): TileTin
 }
 
 /**
- * CSIM2, Sight: while the Map view tints the Tile scores of a Combatant, it tints no Watched Tile, so that the floor
- * carries one tint at a time. `scores` are the Tile scores shown, and `watched` the Watched Tiles asked for.
+ * CSIM2, Sight: while the Map view tints the Tile scores of a Combatant, each Watched Tile is marked by a dot instead
+ * of a tint, so that both are read at once: the dots of the Watched Tiles asked for, or none while no Tile scores
+ * are shown. The strength of a dot is that of the tint it stands for.
+ */
+export function floorDots(
+  scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
+  watched: { readonly tiles: readonly WatchedTile[]; readonly side: Side } | null,
+): TileTint[] {
+  return scores === null || watched === null ? [] : watchedTints(watched.tiles, watched.side);
+}
+
+/**
+ * CSIM2, Sight: the tints of the floor: those of the Tile scores shown, and otherwise those of the Watched Tiles
+ * asked for, which `floorDots` marks while Tile scores are shown. `scores` are the Tile scores shown, and `watched`
+ * the Watched Tiles asked for.
  */
 export function floorTints(
   scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
@@ -1640,6 +1692,8 @@ export function sightMapLines(
 export interface ViewReadings {
   /** The tinted Tiles: the Tile scores of the selected Combatant, or the Watched Tiles the Sight part asks for. */
   readonly tints: readonly TileTint[];
+  /** Sight: the Watched Tiles marked by a dot, while the tints are those of the Tile scores. */
+  readonly dots: readonly TileTint[];
   /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */
   readonly chosenTile: TilePosition | null;
   /** Sight: the Sight lines of the selected Combatant, while they are drawn. */
@@ -1832,6 +1886,7 @@ function goToMarks(
 
 export const NO_READINGS: ViewReadings = {
   tints: [],
+  dots: [],
   chosenTile: null,
   sightLines: [],
   path: null,
@@ -1876,6 +1931,7 @@ export function combatViewAt(input: {
     figures,
     shots: shotEffectsAt(state, time, input.shotOf),
     tints: readings.tints,
+    dots: readings.dots,
     chosenTile: readings.chosenTile,
     destinationTile: order !== null && order.kind === 'goTo' ? order.tile : null,
     lines: sightMapLines(readings.sightLines, input.selected, figures),
