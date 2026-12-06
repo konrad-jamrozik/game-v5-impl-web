@@ -1606,12 +1606,12 @@ export function watchedOf(
   return whose === null ? null : { who: { combatant: whose.id }, side: whose.side };
 }
 
-/** CSIM2, Sight: the tint of the Watched Tiles of a side has this many steps. */
+/** CSIM2, Sight: the hatch of the Watched Tiles of a side has this many steps. */
 export const WATCHED_STEPS = 4;
 
 /**
- * CSIM2, Sight: the tint of each Watched Tile, in the colour of the Starting area of a side: the stronger the more
- * Combatants watch it, one step for each up to 4, and the fourth step for more. The Watched Tiles of one Combatant
+ * CSIM2, Sight: the hatch of each Watched Tile of a side: the stronger the more Combatants watch it, one step for
+ * each up to 4, and the fourth step for more. The Watched Tiles of one Combatant
  * have one watcher each, and so one strength.
  */
 export function watchedTints(tiles: readonly WatchedTile[], side: Side): TileTint[] {
@@ -1623,30 +1623,20 @@ export function watchedTints(tiles: readonly WatchedTile[], side: Side): TileTin
 }
 
 /**
- * CSIM2, Sight: while the Map view tints the Tile scores of a Combatant, each Watched Tile is marked by a dot instead
- * of a tint, so that both are read at once: the dots of the Watched Tiles asked for, or none while no Tile scores
- * are shown. The strength of a dot is that of the tint it stands for.
+ * CSIM2, Sight: a Watched Tile is never tinted. It is hatched, and looks the same whatever else the Map view shows:
+ * the hatch of the Watched Tiles asked for.
  */
-export function floorDots(
-  scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
+export function watchedHatch(
   watched: { readonly tiles: readonly WatchedTile[]; readonly side: Side } | null,
 ): TileTint[] {
-  return scores === null || watched === null ? [] : watchedTints(watched.tiles, watched.side);
+  return watched === null ? [] : watchedTints(watched.tiles, watched.side);
 }
 
-/**
- * CSIM2, Sight: the tints of the floor: those of the Tile scores shown, and otherwise those of the Watched Tiles
- * asked for, which `floorDots` marks while Tile scores are shown. `scores` are the Tile scores shown, and `watched`
- * the Watched Tiles asked for.
- */
+/** CSIM2, Tile scores, Tint: the tints of the floor, which are those of the Tile scores shown. */
 export function floorTints(
   scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
-  watched: { readonly tiles: readonly WatchedTile[]; readonly side: Side } | null,
 ): TileTint[] {
-  if (scores !== null) {
-    return tileScoreTints(scores.scores, scores.term);
-  }
-  return watched === null ? [] : watchedTints(watched.tiles, watched.side);
+  return scores === null ? [] : tileScoreTints(scores.scores, scores.term);
 }
 
 /** The same list of tints when it holds what another holds, so that the Map view writes its tints anew only on a change. */
@@ -1699,8 +1689,8 @@ export function sightMapLines(
 export interface ViewReadings {
   /** The tinted Tiles: the Tile scores of the selected Combatant, or the Watched Tiles the Sight part asks for. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Watched Tiles marked by a dot, while the tints are those of the Tile scores. */
-  readonly dots: readonly TileTint[];
+  /** Sight: the Watched Tiles, which are hatched. */
+  readonly hatch: readonly TileTint[];
   /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */
   readonly chosenTile: TilePosition | null;
   /** Sight: the Sight lines of the selected Combatant, while they are drawn. */
@@ -1893,7 +1883,7 @@ function goToMarks(
 
 export const NO_READINGS: ViewReadings = {
   tints: [],
-  dots: [],
+  hatch: [],
   chosenTile: null,
   sightLines: [],
   path: null,
@@ -1938,7 +1928,7 @@ export function combatViewAt(input: {
     figures,
     shots: shotEffectsAt(state, time, input.shotOf),
     tints: readings.tints,
-    dots: readings.dots,
+    hatch: readings.hatch,
     chosenTile: readings.chosenTile,
     destinationTile: order !== null && order.kind === 'goTo' ? order.tile : null,
     lines: sightMapLines(readings.sightLines, input.selected, figures),

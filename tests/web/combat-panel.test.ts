@@ -36,7 +36,7 @@ import {
   doingLine,
   figurePoses,
   figureTile,
-  floorDots,
+  watchedHatch,
   floorTints,
   goToLine,
   healthLine,
@@ -96,6 +96,7 @@ import {
 import {
   TOPPLE_TIME,
   facingTurn,
+  hatchTexels,
   standingPoint,
   type TileTint,
 } from '../../src/web/combat-v2/combat-view.ts';
@@ -1217,7 +1218,7 @@ describe('CSIM2: Sight', () => {
     expect(WATCHED_STEPS).toBe(4);
   });
 
-  it('marks each Watched Tile by a dot while the Tile scores are tinted, and tints it otherwise', () => {
+  it('hatches each Watched Tile and never tints it, whatever else the Map view shows', () => {
     const scores: TileScores = {
       combatant: 'agents-1',
       stance: 'advance',
@@ -1230,13 +1231,16 @@ describe('CSIM2: Sight', () => {
       ],
     };
     const sight = { tiles: watched, side: 'agents' as const };
-    expect(floorTints(null, sight)).toEqual(watchedTints(watched, 'agents'));
-    expect(floorTints({ scores, term: 'score' }, sight)).toEqual(tileScoreTints(scores, 'score'));
-    expect(floorTints({ scores, term: 'score' }, null)).toEqual(tileScoreTints(scores, 'score'));
-    expect(floorTints(null, null)).toEqual([]);
-    expect(floorDots({ scores, term: 'score' }, sight)).toEqual(watchedTints(watched, 'agents'));
-    expect(floorDots(null, sight)).toEqual([]);
-    expect(floorDots({ scores, term: 'score' }, null)).toEqual([]);
+    expect(floorTints({ scores, term: 'score' })).toEqual(tileScoreTints(scores, 'score'));
+    expect(floorTints(null)).toEqual([]);
+    expect(watchedHatch(sight)).toEqual(watchedTints(watched, 'agents'));
+    expect(watchedHatch(null)).toEqual([]);
+    // One point for each Tile: the strength of its hatch out of 255, and nothing off the Combat map.
+    const texels = hatchTexels(6, 1, [
+      ...watchedHatch(sight),
+      { tile: at(9, 9), colour: 'agents', strength: 1 },
+    ]);
+    expect([0, 1, 2, 3, 4, 5].map((x) => texels[x * 4])).toEqual([64, 128, 191, 255, 255, 0]);
   });
 
   it('keeps the list of tints the Map view has while the next holds the same, so that it is written anew only on a change', () => {

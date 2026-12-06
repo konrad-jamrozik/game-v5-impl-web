@@ -5547,6 +5547,42 @@ label:has(> input[type='checkbox']:disabled) {
   background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
 }
 
+/* CSIM2, Sight: the hatch of a Watched Tile is shown as it is drawn, with one line for each step. */
+.map-legend-colour.map-legend-hatched {
+  outline: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.map-legend-colour.map-legend-hatched-1 {
+  background: linear-gradient(45deg, transparent 0 44%, currentColor 44% 56%, transparent 56%);
+}
+
+.map-legend-colour.map-legend-hatched-2 {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 1.6px,
+    currentColor 1.6px 2.8px,
+    transparent 2.8px 4.2px
+  );
+}
+
+.map-legend-colour.map-legend-hatched-3 {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 0.9px,
+    currentColor 0.9px 1.9px,
+    transparent 1.9px 2.8px
+  );
+}
+
+.map-legend-colour.map-legend-hatched-4 {
+  background: repeating-linear-gradient(
+    45deg,
+    transparent 0 0.6px,
+    currentColor 0.6px 1.5px,
+    transparent 1.5px 2.1px
+  );
+}
+
 /* CSIM2, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */
 .map-legend-line {
   width: 24px;

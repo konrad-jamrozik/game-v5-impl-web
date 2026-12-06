@@ -81,7 +81,7 @@ import {
   combatViewAt,
   combatantOn,
   facingToThe,
-  floorDots,
+  watchedHatch,
   floorTints,
   goToLine,
   heardShotsFrom,
@@ -503,7 +503,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getTileScores(shownState, actorId);
     return result.ok ? result.value : null;
   }, [tools, reading, tileScoresOn, actorId, actorAble, shownState]);
-  // CSIM2, Sight: whose Watched Tiles are tinted, or marked by dots while the Map view tints Tile scores.
+  // CSIM2, Sight: whose Watched Tiles are hatched.
   const hovered = reading ? combatantOn(shownState, hover) : null;
   const watching = reading ? watchedOf(watched, actor, hovered) : null;
   const watchingSide = watching?.side ?? null;
@@ -619,19 +619,16 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const tintsKept = useRef<readonly TileTint[]>([]);
   tintsKept.current = keptTints(
     tintsKept.current,
-    floorTints(scores === null ? null : { scores, term: scoreTerm }, watchedTiles),
+    floorTints(scores === null ? null : { scores, term: scoreTerm }),
   );
-  // Sight: while the Tile scores are tinted, each Watched Tile is marked by a dot.
-  const dotsKept = useRef<readonly TileTint[]>([]);
-  dotsKept.current = keptTints(
-    dotsKept.current,
-    floorDots(scores === null ? null : { scores, term: scoreTerm }, watchedTiles),
-  );
+  // Sight: each Watched Tile is hatched, whatever else the Map view shows.
+  const hatchKept = useRef<readonly TileTint[]>([]);
+  hatchKept.current = keptTints(hatchKept.current, watchedHatch(watchedTiles));
   const readings: ViewReadings = !reading
     ? NO_READINGS
     : {
         tints: tintsKept.current,
-        dots: dotsKept.current,
+        hatch: hatchKept.current,
         chosenTile: scores?.chosen ?? null,
         sightLines,
         path: path === null || path.tiles.length === 0 ? null : path.tiles,
@@ -1227,13 +1224,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     };
   }, [holdTurnKey]);
 
-  // CSIM2, Layout: while the Sight part tints the Watched Tiles of a side, the legend also shows the four steps of that
-  // tint, and while it draws Sight lines, their three looks.
+  // CSIM2, Layout: while the Sight part hatches the Watched Tiles of a side, the legend also shows the four steps of
+  // that hatch, and while it draws Sight lines, their three looks.
   const legend = [
     ...LEGEND,
-    ...(watching !== null && watchingOne === null && scores === null
-      ? watchedLegendEntries(MAP_PALETTE, watching.side)
-      : []),
+    ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
   // CSIM2, Layout, View switches: what each button switches, what that is set to, and its key.
@@ -1625,7 +1620,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   {legend.map((entry) => (
                     <li key={entry.key}>
                       <span
-                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.hatched === undefined ? '' : ` map-legend-hatched map-legend-hatched-${String(entry.hatched)}`}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
                         style={{ color: entry.colour, opacity: entry.opacity }}
                       />
                       {entry.name}

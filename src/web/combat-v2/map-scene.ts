@@ -31,8 +31,8 @@ import {
   standingPoint,
   tileOutline,
   tintTexels,
-  dotTexels,
-  DOT_POINTS,
+  hatchTexels,
+  HATCH_LINES,
   type CombatView,
   type FloorBar,
   type FloorPoint,
@@ -142,6 +142,37 @@ const HIGHLIGHT_HEIGHT = 0.08;
  * the grid, so that the lines of the grid part one tinted Tile from the next.
  */
 const TILE_TINT_LIFT = 0.006;
+/** CSIM2, Sight: a line of the hatch of a Watched Tile is this wide, as a share of the side of a Tile, and this opaque. */
+const HATCH_WIDTH = 0.08;
+const HATCH_OPACITY = 0.6;
+const HATCH_VERTEX = `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+const HATCH_FRAGMENT = `
+uniform sampler2D strengths;
+uniform vec2 tiles;
+uniform vec3 colour;
+uniform float most;
+varying vec2 vUv;
+void main() {
+  float lines = floor(texture2D(strengths, vUv).r * most + 0.5);
+  if (lines < 0.5) {
+    discard;
+  }
+  vec2 at = vUv * tiles;
+  float along = (at.x - at.y) * lines * 0.5;
+  float off = abs(fract(along) - 0.5);
+  float reach = ${String(HATCH_WIDTH)} * 1.4142 * lines * 0.25;
+  float soft = fwidth(along);
+  float line = 1.0 - smoothstep(reach - soft, reach + soft, off);
+  gl_FragColor = vec4(colour, line * ${String(HATCH_OPACITY)});
+  #include <colorspace_fragment>
+}
+`;
 const RING_LIFT = 0.03;
 const FLOOR_MARK_LIFT = 0.04;
 const PATH_LIFT = 0.05;
@@ -383,8 +414,8 @@ export async function mountMapScene(
       beamFringe: colourOf(palette.combat.shots.beamFringe),
     } satisfies Record<EffectColour, Three.Color>,
   };
-  /** CSIM2, Sight: the dot of a Watched Tile is in Text. */
-  const dotColour = rgbOf(palette.highlight);
+  /** CSIM2, Sight: the hatch of a Watched Tile is in Text. */
+  const hatchColour = new THREE.Color(palette.highlight);
   const tintColours: Record<TintColour, readonly [number, number, number]> = {
     agents: rgbOf(palette.combat.tints.agents),
     enemies: rgbOf(palette.combat.tints.enemies),
@@ -553,12 +584,12 @@ export async function mountMapScene(
     readonly height: number;
   } | null = null;
   let tinted: readonly TileTint[] = [];
-  /** CSIM2, Sight: the dots of Watched Tiles: one picture with a square of points for each Tile, over the tints. */
-  let tileDots: {
-    readonly mesh: Three.Mesh<Three.BufferGeometry, Three.MeshBasicMaterial>;
+  /** CSIM2, Sight: the hatch of Watched Tiles: one picture with a point for each Tile, drawn as lines over the tints. */
+  let tileHatch: {
+    readonly mesh: Three.Mesh<Three.BufferGeometry, Three.ShaderMaterial>;
     readonly texture: Three.DataTexture;
   } | null = null;
-  let dotted: readonly TileTint[] = [];
+  let hatched: readonly TileTint[] = [];
 
   let view: CameraState = openingView(map, 1);
   let quarter = '';
@@ -758,26 +789,38 @@ export async function mountMapScene(
     scene.add(mesh);
     tileTints = { mesh, texture, width: map.width, height: map.height };
     tinted = [];
-    const dotTexture = new THREE.DataTexture(
-      new Uint8Array(map.width * DOT_POINTS * map.height * DOT_POINTS * 4),
-      map.width * DOT_POINTS,
-      map.height * DOT_POINTS,
+    const hatchTexture = new THREE.DataTexture(
+      new Uint8Array(map.width * map.height * 4),
+      map.width,
+      map.height,
       THREE.RGBAFormat,
     );
-    dotTexture.colorSpace = THREE.SRGBColorSpace;
-    dotTexture.magFilter = THREE.LinearFilter;
-    dotTexture.minFilter = THREE.LinearFilter;
-    dotTexture.needsUpdate = true;
-    const dotMesh = new THREE.Mesh(
+    hatchTexture.magFilter = THREE.NearestFilter;
+    hatchTexture.minFilter = THREE.NearestFilter;
+    hatchTexture.needsUpdate = true;
+    // The lines run across the diagonal that the stripes of a Starting area do not run along, and on from one Tile
+    // to the next: as many across a Tile as the strength of its hatch has steps.
+    const hatchMesh = new THREE.Mesh(
       geometry.clone(),
-      new THREE.MeshBasicMaterial({ map: dotTexture, transparent: true, depthWrite: false }),
+      new THREE.ShaderMaterial({
+        uniforms: {
+          strengths: { value: hatchTexture },
+          tiles: { value: new THREE.Vector2(map.width, map.height) },
+          colour: { value: hatchColour },
+          most: { value: HATCH_LINES },
+        },
+        vertexShader: HATCH_VERTEX,
+        fragmentShader: HATCH_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+      }),
     );
-    dotMesh.position.y = TILE_TINT_LIFT * 1.5;
-    dotMesh.renderOrder = 2;
-    dotMesh.visible = false;
-    scene.add(dotMesh);
-    tileDots = { mesh: dotMesh, texture: dotTexture };
-    dotted = [];
+    hatchMesh.position.y = TILE_TINT_LIFT * 1.5;
+    hatchMesh.renderOrder = 2;
+    hatchMesh.visible = false;
+    scene.add(hatchMesh);
+    tileHatch = { mesh: hatchMesh, texture: hatchTexture };
+    hatched = [];
   };
   const dropTileTints = (): void => {
     if (tileTints !== null) {
@@ -787,12 +830,12 @@ export async function mountMapScene(
       tileTints.texture.dispose();
       tileTints = null;
     }
-    if (tileDots !== null) {
-      scene.remove(tileDots.mesh);
-      tileDots.mesh.geometry.dispose();
-      tileDots.mesh.material.dispose();
-      tileDots.texture.dispose();
-      tileDots = null;
+    if (tileHatch !== null) {
+      scene.remove(tileHatch.mesh);
+      tileHatch.mesh.geometry.dispose();
+      tileHatch.mesh.material.dispose();
+      tileHatch.texture.dispose();
+      tileHatch = null;
     }
   };
   const drawTileTints = (tints: readonly TileTint[]): void => {
@@ -806,19 +849,19 @@ export async function mountMapScene(
     tileTints.texture.needsUpdate = true;
   };
 
-  const drawTileDots = (dots: readonly TileTint[]): void => {
+  const drawTileHatch = (hatch: readonly TileTint[]): void => {
     if (
-      tileDots === null ||
+      tileHatch === null ||
       tileTints === null ||
-      dots === dotted ||
-      (dots.length === 0 && dotted.length === 0)
+      hatch === hatched ||
+      (hatch.length === 0 && hatched.length === 0)
     ) {
       return;
     }
-    dotted = dots;
-    tileDots.mesh.visible = dots.length > 0;
-    tileDots.texture.image.data.set(dotTexels(tileTints.width, tileTints.height, dots, dotColour));
-    tileDots.texture.needsUpdate = true;
+    hatched = hatch;
+    tileHatch.mesh.visible = hatch.length > 0;
+    tileHatch.texture.image.data.set(hatchTexels(tileTints.width, tileTints.height, hatch));
+    tileHatch.texture.needsUpdate = true;
   };
 
   /** The last Tactical combat drawn, which is drawn again on the Combat map as a change left it. */
@@ -1211,7 +1254,7 @@ export async function mountMapScene(
     namesPut = 0;
     framesPut = 0;
     drawTileTints(view?.tints ?? []);
-    drawTileDots(view?.dots ?? []);
+    drawTileHatch(view?.hatch ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
     if (view !== null) {
@@ -1664,7 +1707,7 @@ export async function mountMapScene(
     buildGround();
     buildTileTints();
     drawTileTints(combatView?.tints ?? []);
-    drawTileDots(combatView?.dots ?? []);
+    drawTileHatch(combatView?.hatch ?? []);
   };
   const showMap = (): void => {
     showGround();
