@@ -55,6 +55,7 @@ import {
   HELP_PARTS,
   HELP_SYMBOLS,
   nextPanelChoice,
+  outlookHeading,
   panelButtonLabel,
   riskOf,
   scoreBars,
@@ -264,6 +265,11 @@ describe('CSIM2: Fight', () => {
     expect(steps.map((step) => step.label)).toEqual(['0%', '25%', '50%', '75%', '100%']);
     expect(steps.map((step) => step.opacity)).toEqual([0, 25, 50, 75, 100].map(exposureOpacity));
     expect(new Set(steps.map((step) => step.colour)).size).toBe(5);
+  });
+
+  it('Outlook: the heading over the readout names the other side and the Tile', () => {
+    expect(outlookHeading('agents', at(12, 30))).toBe("Enemies' side in Line of sight of Tile (12, 30)");
+    expect(outlookHeading('enemies', at(0, 4))).toBe("Agents' side in Line of sight of Tile (0, 4)");
   });
 
   it('Combatants: the heading of a side folds its rows, and reads how many are Able to fight while folded', () => {

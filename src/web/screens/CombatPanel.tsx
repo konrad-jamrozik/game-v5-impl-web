@@ -21,6 +21,7 @@ import {
 import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
   INVALID_MAP_LINE,
+  OUTLOOK_HELP,
   SCORE_TERMS,
   SIGHT_LINES_KEY,
   STANCE_BUTTONS,
@@ -566,10 +567,10 @@ function Readouts(props: {
   combatant: TacticalCombatant | null;
   goTo: string | null;
   outlook: readonly string[] | null;
+  outlookHeading: string | null;
   rejection: string | null;
 }) {
   const { combatant } = props;
-  const other: Side = combatant?.side === 'agents' ? 'enemies' : 'agents';
   return (
     <section className="combat-panel-part" aria-label="Readouts" data-testid="combat-readouts">
       {combatant === null ? null : (
@@ -579,14 +580,27 @@ function Readouts(props: {
               {props.goTo}
             </p>
           )}
-          <ul className="combat-outlook" data-testid="combat-outlook-readout">
-            {props.outlook === null || props.outlook.length === 0 ? (
-              <li className="muted">No Combatant of the {SIDE_NAMES[other]} in Line of sight.</li>
-            ) : (
-              // Two Combatants may bear one name, so a line is told from the next by its place.
-              props.outlook.map((line, index) => <li key={`${index} ${line}`}>{line}</li>)
-            )}
-          </ul>
+          {/* Outlook: shown while the selected Combatant is Able to fight, under a heading that names the side and
+              the Tile. */}
+          {props.outlook === null || props.outlookHeading === null ? null : (
+            <>
+              <p
+                className="combat-panel-line combat-outlook-heading"
+                title={OUTLOOK_HELP}
+                data-testid="combat-outlook-heading"
+              >
+                {props.outlookHeading}
+              </p>
+              <ul className="combat-outlook" data-testid="combat-outlook-readout">
+                {props.outlook.length === 0 ? (
+                  <li className="muted">None</li>
+                ) : (
+                  // Two Combatants may bear one name, so a line is told from the next by its place.
+                  props.outlook.map((line, index) => <li key={`${index} ${line}`}>{line}</li>)
+                )}
+              </ul>
+            </>
+          )}
         </>
       )}
       {/* The message of a rejection stands whoever the Tactical input was for, e.g. a side. */}
@@ -621,6 +635,7 @@ export function CombatPanel(props: {
   rejection: string | null;
   goToReadout: string | null;
   outlookReadout: readonly string[] | null;
+  outlookHeading: string | null;
   narrow: boolean;
   sight: SightControls;
   onTeams: (teams: TeamsSetup) => void;
@@ -855,6 +870,7 @@ export function CombatPanel(props: {
             combatant={combatant}
             goTo={props.goToReadout}
             outlook={props.outlookReadout}
+            outlookHeading={props.outlookHeading}
             rejection={props.rejection}
           />
           <TacticalLog lines={props.logLines} marked={null} onShow={null} />
@@ -907,7 +923,13 @@ export function CombatPanel(props: {
             onSelect={props.onSelect}
           />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
-          <Readouts combatant={combatant} goTo={null} outlook={props.outlookReadout} rejection={null} />
+          <Readouts
+            combatant={combatant}
+            goTo={null}
+            outlook={props.outlookReadout}
+            outlookHeading={props.outlookHeading}
+            rejection={null}
+          />
           <TacticalLog
             lines={props.logLines}
             marked={markedLine(props.logLines, shown.time)}

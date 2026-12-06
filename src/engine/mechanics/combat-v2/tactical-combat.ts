@@ -234,10 +234,14 @@ const sumOf = (tiles: readonly TilePosition[]): TilePosition =>
 /** Starting areas: how many columns and rows a Starting location reaches from its Tile, before it reaches further. */
 export const STARTING_LOCATION_REACH = 6;
 
+/** Starting areas: a Starting location has at least this many Tiles for each Combatant of the side. */
+export const STARTING_LOCATION_TILES_EACH = 4;
+
 /**
  * Starting areas: the Starting location around a Tile of a Starting area, i.e. every Tile of that Starting area at
- * most 6 columns and at most 6 rows away from it, in the order of the Starting area. Where those are fewer Tiles than
- * the side has Combatants, it reaches further, by the least whole number of columns and rows at which they are not.
+ * most 6 columns and at most 6 rows away from it, in the order of the Starting area. Where those are fewer than 4
+ * Tiles for each Combatant of the side, it reaches further, by the least whole number of columns and rows at which
+ * they are not, and no further than the whole Starting area.
  */
 export function startingLocation(
   area: readonly TilePosition[],
@@ -248,7 +252,7 @@ export function startingLocation(
     const location = area.filter(
       (tile) => Math.abs(tile.x - around.x) <= reach && Math.abs(tile.y - around.y) <= reach,
     );
-    if (location.length >= combatants || location.length === area.length) {
+    if (location.length >= combatants * STARTING_LOCATION_TILES_EACH || location.length === area.length) {
       return location;
     }
   }

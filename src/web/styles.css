@@ -5710,6 +5710,12 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* CSIM2, Orders by pointer, Outlook: the heading over the readout; its tooltip says what a line holds. */
+.combat-outlook-heading {
+  font-weight: 600;
+  cursor: help;
+}
+
 .combat-panel-phase {
   margin: 0;
   font-family: var(--font-heading);

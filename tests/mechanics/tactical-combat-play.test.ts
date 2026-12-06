@@ -147,9 +147,12 @@ describe('TCOMBAT: Combatants', () => {
     expect(middle.every((tile) => tile.y >= 4 && tile.y <= 16)).toBe(true);
     // Around a Tile at the end of the strip, the Combat map cuts it off.
     expect(startingLocation(area, at(1, 0), 4)).toHaveLength(21);
-    // Where those are fewer Tiles than the side has Combatants, it reaches further by the least that gives room.
-    expect(startingLocation(area, at(0, 10), 40)).toHaveLength(45);
-    expect(startingLocation(area, at(0, 10), 60)).toEqual(area);
+    // Where those are fewer than 4 Tiles for each Combatant, it reaches further by the least that gives them: 12
+    // Combatants need 48 Tiles, which 8 rows either way give and 7 do not.
+    expect(startingLocation(area, at(0, 10), 9)).toHaveLength(39);
+    expect(startingLocation(area, at(0, 10), 12)).toHaveLength(51);
+    // It reaches no further than the whole Starting area.
+    expect(startingLocation(area, at(0, 10), 40)).toEqual(area);
     // Start: the Tiles nearest to the middle of the Starting area are the nearest half of them, here 10 of 20 rows.
     const nearest = middleTiles(area);
     expect(nearest).toHaveLength(30);
@@ -699,13 +702,15 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const simulator = engine.session.combatSimulator;
     const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
     for (const map of ok(simulator.getCombatMaps())) {
-      // The Starting area of each side is 3 Tiles deep along the whole west or east side of the Combat map.
+      // The Starting area of each side is 4 Tiles deep along the whole west or east side of the Combat map, less
+      // the Tiles that hold a Tile object.
       const depth = (tile: { readonly x: number }, side: 'agents' | 'enemies'): number =>
         side === 'agents' ? tile.x : map.width - 1 - tile.x;
       for (const side of ['agents', 'enemies'] as const) {
         const area = startingAreaTiles(map, side);
-        expect(area.length, `${map.name}, ${side}`).toBe(3 * map.height);
-        expect(area.every((tile) => depth(tile, side) < 3)).toBe(true);
+        expect(area.length, `${map.name}, ${side}`).toBeGreaterThan(4 * map.height - 4);
+        expect(area.length, `${map.name}, ${side}`).toBeLessThanOrEqual(4 * map.height);
+        expect(area.every((tile) => depth(tile, side) < 4)).toBe(true);
       }
       const setup = {
         map,

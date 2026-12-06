@@ -565,6 +565,18 @@ export function sightingLine(
 }
 
 /** The lines of the outlook of a Tile: one for each Combatant of the other side in Line of sight of it. */
+/**
+ * CSIM2, Orders by pointer, Outlook: the heading over the readout names the other side and the Tile, e.g. "Enemies'
+ * side in Line of sight of Tile (12, 30)".
+ */
+export function outlookHeading(side: Side, tile: TilePosition): string {
+  return `${SIDE_NAMES[side === 'agents' ? 'enemies' : 'agents']} in Line of sight of Tile (${tile.x}, ${tile.y})`;
+}
+
+/** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
+export const OUTLOOK_HELP =
+  'Each Combatant of the other side that has Line of sight to this Tile: the cover the Tile has against it, whether the Tile lies outside its Cone, and the Hit chance of each shot the selected Combatant would have at it from the Tile. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
+
 export function outlookLines(
   state: TacticalCombatState,
   outlook: TacticalOutlook,

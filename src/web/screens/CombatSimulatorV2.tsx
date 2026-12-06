@@ -84,6 +84,7 @@ import {
   offeredEnemyArchetypes,
   offeredWeapons,
   openingTeams,
+  outlookHeading,
   outlookLines,
   primaryClick,
   replayMoved,
@@ -1573,7 +1574,14 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             rejection={rejection}
             goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time)}
             outlookReadout={
-              shownState === null || outlook === null ? null : outlookLines(shownState, outlook, outlookShots)
+              shownState === null || outlook === null || !actorAble
+                ? null
+                : outlookLines(shownState, outlook, outlookShots)
+            }
+            outlookHeading={
+              actorSide === null || outlookX === null || outlookY === null
+                ? null
+                : outlookHeading(actorSide, { x: outlookX, y: outlookY })
             }
             narrow={options.panel === 'narrow'}
             sight={{
