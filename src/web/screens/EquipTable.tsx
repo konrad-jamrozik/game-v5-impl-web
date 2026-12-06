@@ -27,6 +27,7 @@ import { EquipmentPicker } from './EquipmentPicker.tsx';
 import type { ReportTarget } from './TurnReportView.tsx';
 
 type EquipKey =
+  | 'picked'
   | 'id'
   | 'combatRating'
   | 'equipmentCombatRating'
@@ -64,13 +65,14 @@ const EQUIP_WIDTHS = [
 ];
 
 /**
- * MVIEW, Deploy table: the widths with the selection checkbox first; the Agent column gives up the checkbox's width, so
- * that the table still fits the Reference window.
+ * MVIEW, Deploy table: the widths with the selection checkbox and its sort arrow first; the Agent column gives up the
+ * checkbox's 30 px and the Armor column the arrow's 12 px, so that the table still fits the Reference window.
  */
-const PICK_WIDTHS = ['30px', '216px', ...EQUIP_WIDTHS.slice(1)];
+const PICK_WIDTHS = ['42px', '216px', ...EQUIP_WIDTHS.slice(1, 10), '198px', ...EQUIP_WIDTHS.slice(11)];
 
 /** VIS, Tables: the columns that sort descending first, because they sort by a number. */
 const DESCENDING_FIRST: ReadonlySet<EquipKey> = new Set([
+  'picked',
   'combatRating',
   'equipmentCombatRating',
   'rank',
@@ -134,6 +136,8 @@ export function EquipTable(props: {
   ]);
   const value = (agent: AgentView, key: EquipKey): number | string => {
     switch (key) {
+      case 'picked':
+        return props.pick?.selected.includes(agent.id) === true ? 1 : 0;
       case 'id':
         return agent.name;
       case 'combatRating':
@@ -215,7 +219,19 @@ export function EquipTable(props: {
         <thead>
           <tr>
             {pick === undefined ? null : (
-              <th className="check">
+              // MVIEW, Deploy table: the selection column sorts too, the checked Agents first, by a click beside Select
+              // all, so that the team stands together however long the table is.
+              <th
+                className="check sortable"
+                title="Order by checked: the checked Agents first"
+                aria-sort={ariaSort(tiers, 'picked')}
+                data-testid="equip-sort-picked"
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).tagName !== 'INPUT') {
+                    setTiers(pressHeader(tiers, 'picked', DESCENDING_FIRST.has('picked')));
+                  }
+                }}
+              >
                 <input
                   type="checkbox"
                   aria-label="Select all"
@@ -230,6 +246,7 @@ export function EquipTable(props: {
                     pick.onChange(selectAll ? [] : selectableIds);
                   }}
                 />
+                <SortMark tiers={tiers} column="picked" />
               </th>
             )}
             {header('id', 'Agent')}

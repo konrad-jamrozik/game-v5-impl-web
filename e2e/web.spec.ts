@@ -802,6 +802,12 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
   await expect(id(page, 'team-combat-rating')).toBeVisible();
   await expect(id(page, 'transport')).toHaveText(/^Transport \d+ \/ \d+$/);
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+  // MVIEW, Deploy table: a click beside Select all sorts by the selection column, the checked Agent first, and leaves
+  // Select all as it was.
+  await id(page, 'equip-sort-picked').click({ position: { x: 34, y: 10 } });
+  await expect(id(page, 'equip-sort-picked')).toHaveAttribute('aria-sort', 'descending');
+  await expect(team.locator('tbody tr').first().getByTestId(`deploy-pick-${agent}`)).toBeChecked();
+  await expect(id(page, 'equip-select-all')).not.toBeChecked();
   // MVIEW, Deploy table: Hide exhausted hides only Agents above the exhaustion that work may start at.
   await id(page, 'deploy-hide-exhausted').check();
   await expect(id(page, 'deploy-hide-exhausted')).toBeChecked();

@@ -542,6 +542,11 @@ input::placeholder {
   width: 28px;
 }
 
+/* MVIEW, Deploy table: the sortable selection column keeps Select all and its sort arrow on one line. */
+th.check.sortable {
+  white-space: nowrap;
+}
+
 /* VIS, Tables: rows with selection checkboxes are selected by click, Shift-click, and drag, never by text selection. */
 .agents-grid tbody tr,
 .pick-grid tbody tr {
