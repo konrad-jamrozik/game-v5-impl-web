@@ -11,6 +11,10 @@ import { groupDigits } from './format.ts';
 export const REFERENCE_WINDOW = { width: 1408, height: 784 } as const;
 
 /** VIS, Screen limit: the label of the checkbox that sets the Screen limit, wherever it stands. */
+/** CSIM2, Layout, Screen limit: the checkbox reads "Min res", and its tooltip says what it limits the screen to. */
+export const SCREEN_LIMIT_SHORT_LABEL = 'Min res';
+export const SCREEN_LIMIT_TOOLTIP = `Limit the screen to the minimal resolution, ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`;
+
 export const SCREEN_LIMIT_LABEL = `Limit the screen to ${groupDigits(REFERENCE_WINDOW.width)} × ${groupDigits(REFERENCE_WINDOW.height)}`;
 
 /** The Global configuration setting Screen limit. */

@@ -68,6 +68,7 @@ import {
   type TileTint,
 } from './combat-view.ts';
 import { dangerScaleColor } from '../condition-scale.ts';
+import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
   STANCE_SYMBOLS,
@@ -324,9 +325,12 @@ export const nameOf = (state: TacticalCombatState, id: string): string =>
 
 export const ableToFight = (combatant: TacticalCombatant): boolean => combatant.condition === 'ableToFight';
 
-/** CSIM2, Fight, Time line: the time of the Tactical combat, e.g. "Time 123.4 TU". */
+/** A time in whole Time Units, rounded down, e.g. "123" for 123.4 Time Units. */
+export const wholeTimeUnits = (time: number): string => groupDigits(Math.floor(time / 100));
+
+/** CSIM2, Layout, Run controls, Time line: the time of the Tactical combat in whole Time Units, e.g. "123 TU". */
 export function timeLine(time: number): string {
-  return `Time ${timeUnitsText(time)} TU`;
+  return `${wholeTimeUnits(time)} TU`;
 }
 
 /** CSIM2, Fight, Combatants: current health over effective max health, e.g. "24 / 30". */
@@ -637,7 +641,7 @@ export function sightingLine(
  * side in Line of sight of Tile (12, 30)".
  */
 export function outlookHeading(side: Side, tile: TilePosition): string {
-  return `${SIDE_NAMES[side === 'agents' ? 'enemies' : 'agents']} in Line of sight of Tile (${tile.x}, ${tile.y})`;
+  return `${SIDE_NAMES[side === 'agents' ? 'enemies' : 'agents']} in Line of sight of Tile ${tileName(tile)}`;
 }
 
 /** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
@@ -771,9 +775,9 @@ export function sideShotsLine(state: TacticalCombatState, side: Side): string {
   return `${SIDE_NAMES[side]}: ${counted(shots.length, 'shot')}, ${counted(hits.length, 'hit')}`;
 }
 
-/** CSIM2, End and replay, Replay: the time of the slider and the time of the end, e.g. "Time 123.4 of 412.5 TU". */
+/** CSIM2, Layout, Run controls, Time line: the time of the replay over the time of the end, e.g. "123/412 TU". */
 export function replayTimeLine(time: number, end: number): string {
-  return `Time ${timeUnitsText(time)} of ${timeUnitsText(end)} TU`;
+  return `${wholeTimeUnits(time)}/${wholeTimeUnits(end)} TU`;
 }
 
 /**

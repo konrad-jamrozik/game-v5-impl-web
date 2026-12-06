@@ -270,8 +270,8 @@ describe('CSIM2: Fight', () => {
   });
 
   it('Outlook: the heading over the readout names the other side and the Tile', () => {
-    expect(outlookHeading('agents', at(12, 30))).toBe("Enemies' side in Line of sight of Tile (12, 30)");
-    expect(outlookHeading('enemies', at(0, 4))).toBe("Agents' side in Line of sight of Tile (0, 4)");
+    expect(outlookHeading('agents', at(11, 29))).toBe("Enemies' side in Line of sight of Tile (12, 30)");
+    expect(outlookHeading('enemies', at(0, 4))).toBe("Agents' side in Line of sight of Tile (1, 5)");
   });
 
   it('Combatants: the heading of a side folds its rows, and reads how many are Able to fight while folded', () => {
@@ -337,7 +337,7 @@ describe('CSIM2: Fight', () => {
 
   it('reads what a Combatant does, its Stance, and its Tactical order, with who gave each', () => {
     const state = fight();
-    expect(timeLine(12_340)).toBe('Time 123.4 TU');
+    expect(timeLine(12_340)).toBe('123 TU');
     expect(doingLine(state, combatant(state, 'agents-1'))).toBe('Waits');
     expect(orderLine(state, combatant(state, 'agents-1'))).toBe('No Tactical order');
     const sent = ordered(state, 'agents-1', goTo(at(11, 6)));
@@ -1183,7 +1183,7 @@ describe('CSIM2: End and replay', () => {
     expect(outcomeLine(ended)).toBe('Won after 412.5 TU');
     expect(sideShotsLine(ended, 'agents')).toBe(`${SIDE_NAMES.agents}: 14 shots, 6 hits`);
     expect(sideShotsLine(ended, 'enemies')).toBe(`${SIDE_NAMES.enemies}: 1 shot, 1 hit`);
-    expect(replayTimeLine(12_340, 41_250)).toBe('Time 123.4 of 412.5 TU');
+    expect(replayTimeLine(12_340, 41_250)).toBe('123/412 TU');
   });
 
   it('marks the last line at or before the time of the slider, and moves the slider by 1 Time Unit within the replay', () => {

@@ -1264,7 +1264,7 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
 /** CSIM2, Fight, Time line: the time the Combat panel reads, in Time Units. */
 async function combatTime(page: Page): Promise<number> {
   const line = (await id(page, 'combat-time').textContent()) ?? '';
-  return Number(/Time ([\d.]+) TU/.exec(line)?.[1] ?? 'NaN');
+  return Number(/^(\d+) TU/.exec(line)?.[1] ?? 'NaN');
 }
 
 /** Moves a slider to a value as a drag of its thumb does: the value is set, and the page hears of it. */
@@ -1331,16 +1331,16 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-selected-facing')).toHaveText(facing);
   await id(page, 'combat-begin').click();
   // CSIM2, Fight: the fight opens paused at the time 0, and "+1 TU" lets 1 Time Unit pass.
-  await expect(id(page, 'combat-time')).toHaveText('Time 0.0 TU');
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   await expect(id(page, 'combat-log')).toContainText('0.0 · The fight begins');
   await id(page, 'combat-step').click();
-  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Layout, Run controls, Restart combat: the Tactical combat again as it stood right after Begin.
   await id(page, 'combat-restart').click();
-  await expect(id(page, 'combat-time')).toHaveText('Time 0.0 TU');
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
   await id(page, 'combat-step').click();
-  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
   await expect(
     page.locator('[data-testid^="combat-tactician-agents-"]', { hasText: 'Pathfinder' }),
@@ -1387,7 +1387,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await page.keyboard.press('p');
   await expect(id(page, 'sim2-panel')).toContainText('Panel «');
   await expect(id(page, 'combat-panel')).toHaveCount(0);
-  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  await expect(id(page, 'combat-time')).toHaveText('1 TU');
   await expect(id(page, 'combat-play')).toBeVisible();
   await id(page, 'sim2-panel').click();
   await expect(id(page, 'sim2-panel')).toContainText('Panel ›');
@@ -1472,7 +1472,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-shots-of-agents')).toHaveText(/^Agents' side: \d+ shots?, \d+ hits?$/);
   const end = Number(await id(page, 'combat-replay-slider').getAttribute('max'));
   await slide(page, 'combat-replay-slider', 0);
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 0\.0 of /);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
   // The time before the Set Stance input: Agent 1 has the Stance it had then, and the one it was set at the end.
   await slide(page, 'combat-replay-slider', paused * 100);
@@ -1481,13 +1481,13 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);
   // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
   await id(page, 'combat-log-line-0').click();
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 0\.0 of /);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
   await page.keyboard.press('ArrowRight');
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^Time 1\.0 of /);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\//);
   // Play plays the Tactical combat again from the time of the slider.
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
-  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^Time 1\.0 of /);
+  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^1\//);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number after the

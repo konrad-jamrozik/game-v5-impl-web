@@ -150,7 +150,7 @@ import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { SCREEN_LIMIT_LABEL, SCREEN_LIMIT_SETTING } from '../screen-limit.ts';
+import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
   VIEW_OPTIONS_SETTING,
@@ -1242,176 +1242,192 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           testId="sim2-help"
         />
       </div>
-      <header className="simulator-head simulator-v2-head">
-        <h1>Combat simulator V2</h1>
-        <label className="inline">
-          <span>Combat map</span>
-          <select
-            data-testid="sim2-map"
-            value={map?.id ?? ''}
-            // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
-            disabled={tactical !== null}
-            title={tactical === null ? undefined : 'A Tactical combat is under way on this Combat map'}
-            onChange={(event) => {
-              show(event.target.value);
-            }}
-          >
-            {builtIn.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-            {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
-            {customs.length === 0 ? null : (
-              <optgroup label="Custom">
-                {customs.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-        <Button
-          testId="sim2-walls"
-          sound="select"
-          shortcut={WALLS_KEY}
-          onClick={() => {
-            setOptions({ cutWalls: !cutWalls });
-          }}
-        >
-          {wallsButtonLabel(cutWalls)}
-        </Button>
-        <Button
-          testId="sim2-edit-map"
-          sound="select"
-          shortcut={EDIT_MAP_KEY}
-          disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-          onClick={() => {
-            setEditing((on) => !on);
-          }}
-        >
-          {editMapButtonLabel(editing)}
-        </Button>
-        <Button
-          testId="sim2-reset-view"
-          sound="select"
-          onClick={() => {
-            scene.current?.resetView();
-          }}
-        >
-          Reset view
-        </Button>
-        {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
-        <label className="inline">
-          <input
-            type="checkbox"
-            data-testid="sim2-screen-limit"
-            checked={screenLimited}
-            onChange={(event) => {
-              void setSetting(SCREEN_LIMIT_SETTING, event.target.checked);
-              event.currentTarget.blur();
-            }}
-          />
-          <span>{SCREEN_LIMIT_LABEL}</span>
-        </label>
-      </header>
-      {/* CSIM2, Layout: the second line of the row of controls: the Run controls at its left end, and the View
-          switches and the Panel button at its right end, above the Combat panel. */}
-      <div className="sim2-line2">
+      {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
+      <div className="sim2-bar">
+        <div className="sim2-stack">
+          <h1>Combat simulator V2</h1>
+          {/* Run controls, Time line: under the title. */}
+          {reading && tactical !== null && shownState !== null ? (
+            <>
+              {ended ? (
+                <span className="sim2-time" data-testid="combat-replay-time">
+                  {replayTimeLine(shownState.time, tactical.time)}
+                </span>
+              ) : (
+                <span className="sim2-time" data-testid="combat-time">
+                  {timeLine(tactical.time)}
+                  {tactical.retreating ? (
+                    <span className="tone-warning" data-testid="combat-retreating">
+                      {' '}
+                      Retreating
+                    </span>
+                  ) : null}
+                </span>
+              )}
+            </>
+          ) : null}
+        </div>
         {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
         {reading && tactical !== null && shownState !== null ? (
-          <div className="sim2-run" data-testid="sim2-run">
-            {ended ? (
-              <span className="sim2-time" data-testid="combat-replay-time">
-                {replayTimeLine(shownState.time, tactical.time)}
-              </span>
-            ) : (
-              <span className="sim2-time" data-testid="combat-time">
-                {timeLine(tactical.time)}
-                {tactical.retreating ? (
-                  <span className="tone-warning" data-testid="combat-retreating">
-                    {' '}
-                    Retreating
-                  </span>
-                ) : null}
-              </span>
-            )}
-            <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
-              {running ? 'Pause' : 'Play'}
-            </Button>
-            <label className="inline">
-              <span>Speed</span>
-              <select
-                data-testid="combat-speed"
-                value={speed}
-                onChange={(event) => {
-                  setOptions({ speed: Number(event.target.value) });
-                  event.currentTarget.blur();
-                }}
-              >
-                {SPEEDS.map((item) => (
-                  <option key={item} value={item}>
-                    {speedLabel(item)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {ended ? null : (
-              <Button
-                testId="combat-step"
-                sound="select"
-                shortcut={STEP_KEY}
-                disabledReason={running ? 'The Tactical combat runs' : null}
-                onClick={stepOnce}
-              >
-                +1 TU
+          <div className="sim2-stack sim2-run" data-testid="sim2-run">
+            <div className="sim2-stack-row">
+              <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
+                {running ? 'Pause' : 'Play'}
               </Button>
-            )}
-            {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
-            <Button testId="combat-restart" sound="select" onClick={restart}>
-              Restart combat
-            </Button>
-          </div>
-        ) : null}
-        <div className="sim2-line2-right">
-          {/* CSIM2, Layout, View switches: five small buttons, each one symbol, that press what the Combat panel
-                holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
-          {reading ? (
-            <div className="sim2-switches" data-testid="sim2-switches">
-              {viewSwitches.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`btn btn-plain sim2-switch${item.on ? ' combat-marked' : ''}`}
-                  data-testid={`sim2-switch-${item.id}`}
-                  data-sound="select"
-                  aria-pressed={item.on}
-                  aria-label={item.title}
-                  title={item.title}
-                  onClick={(event) => {
-                    item.press();
+              <label className="inline">
+                <span>Speed</span>
+                <select
+                  data-testid="combat-speed"
+                  value={speed}
+                  onChange={(event) => {
+                    setOptions({ speed: Number(event.target.value) });
                     event.currentTarget.blur();
                   }}
                 >
-                  <SymbolIcon symbol={item.symbol} />
-                </button>
-              ))}
+                  {SPEEDS.map((item) => (
+                    <option key={item} value={item}>
+                      {speedLabel(item)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-          ) : null}
-          {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
+            <div className="sim2-stack-row">
+              {ended ? null : (
+                <Button
+                  testId="combat-step"
+                  sound="select"
+                  shortcut={STEP_KEY}
+                  disabledReason={running ? 'The Tactical combat runs' : null}
+                  onClick={stepOnce}
+                >
+                  +1 TU
+                </Button>
+              )}
+              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
+              <Button testId="combat-restart" sound="select" onClick={restart}>
+                Restart combat
+              </Button>
+            </div>
+          </div>
+        ) : null}
+        <div className="sim2-stack">
+          <label className="inline">
+            <span>Combat map</span>
+            <select
+              data-testid="sim2-map"
+              value={map?.id ?? ''}
+              // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
+              disabled={tactical !== null}
+              title={tactical === null ? undefined : 'A Tactical combat is under way on this Combat map'}
+              onChange={(event) => {
+                show(event.target.value);
+              }}
+            >
+              {builtIn.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
+              {customs.length === 0 ? null : (
+                <optgroup label="Custom">
+                  {customs.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
           <Button
-            testId="sim2-panel"
+            testId="sim2-edit-map"
             sound="select"
-            shortcut={PANEL_KEY}
-            disabledReason={combatOpen ? null : 'The Map editor is open'}
+            shortcut={EDIT_MAP_KEY}
+            disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
             onClick={() => {
-              setOptions({ panel: nextPanelChoice(options.panel) });
+              setEditing((on) => !on);
             }}
           >
-            {panelButtonLabel(options.panel)}
+            {editMapButtonLabel(editing)}
           </Button>
+        </div>
+        <div className="sim2-stack">
+          <Button
+            testId="sim2-walls"
+            sound="select"
+            shortcut={WALLS_KEY}
+            onClick={() => {
+              setOptions({ cutWalls: !cutWalls });
+            }}
+          >
+            {wallsButtonLabel(cutWalls)}
+          </Button>
+          <Button
+            testId="sim2-reset-view"
+            sound="select"
+            onClick={() => {
+              scene.current?.resetView();
+            }}
+          >
+            Reset view
+          </Button>
+        </div>
+        <div className="sim2-stack sim2-stack-right">
+          <div className="sim2-stack-row sim2-corner">
+            {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
+            <label className="inline" title={SCREEN_LIMIT_TOOLTIP}>
+              <input
+                type="checkbox"
+                data-testid="sim2-screen-limit"
+                checked={screenLimited}
+                onChange={(event) => {
+                  void setSetting(SCREEN_LIMIT_SETTING, event.target.checked);
+                  event.currentTarget.blur();
+                }}
+              />
+              <span>{SCREEN_LIMIT_SHORT_LABEL}</span>
+            </label>
+          </div>
+          <div className="sim2-stack-row">
+            {/* CSIM2, Layout, View switches: five small buttons, each one symbol, that press what the Combat panel
+                holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
+            {reading ? (
+              <div className="sim2-switches" data-testid="sim2-switches">
+                {viewSwitches.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`btn btn-plain sim2-switch${item.on ? ' combat-marked' : ''}`}
+                    data-testid={`sim2-switch-${item.id}`}
+                    data-sound="select"
+                    aria-pressed={item.on}
+                    aria-label={item.title}
+                    title={item.title}
+                    onClick={(event) => {
+                      item.press();
+                      event.currentTarget.blur();
+                    }}
+                  >
+                    <SymbolIcon symbol={item.symbol} />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
+            <Button
+              testId="sim2-panel"
+              sound="select"
+              shortcut={PANEL_KEY}
+              disabledReason={combatOpen ? null : 'The Map editor is open'}
+              onClick={() => {
+                setOptions({ panel: nextPanelChoice(options.panel) });
+              }}
+            >
+              {panelButtonLabel(options.panel)}
+            </Button>
+          </div>
         </div>
       </div>
 

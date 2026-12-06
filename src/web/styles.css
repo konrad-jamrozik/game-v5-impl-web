@@ -5175,24 +5175,63 @@ label:has(> input[type='checkbox']:disabled) {
 
 /* CSIM2, Layout: the second line of the row of controls: the Run controls at its left end, and the View switches and
    the Panel button at its right end, above the Combat panel. */
-.sim2-line2 {
+.sim2-bar {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
   gap: 4px 24px;
-  margin-top: -8px;
 }
 
-.sim2-line2 .inline {
+.sim2-bar h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  white-space: nowrap;
+}
+
+.sim2-bar .inline {
   margin: 0;
 }
 
-.sim2-line2-right {
+/* Its controls are lower than those of other screens, so that two of them stand in the height of the row. */
+.sim2-bar .btn,
+.sim2-bar select {
+  height: 30px;
+}
+
+.sim2-bar .btn {
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* A stack of two: each line is as high as a control. */
+.sim2-stack {
+  display: grid;
+  grid-auto-rows: 30px;
+  align-items: center;
+  justify-items: start;
+  gap: 4px;
+}
+
+.sim2-stack-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+}
+
+/* The right end of the row: the Screen limit beside Help and the close control, over the View switches and Panel. */
+.sim2-stack-right {
   margin-left: auto;
+  justify-items: end;
+}
+
+.sim2-stack-right .sim2-stack-row {
+  gap: 16px;
+}
+
+.sim2-corner {
+  /* Room for Help and the close control. */
+  padding-right: 88px;
 }
 
 /* CSIM2, Layout, View switches: small square buttons, each one symbol. */
@@ -5311,14 +5350,8 @@ label:has(> input[type='checkbox']:disabled) {
 
 /* CSIM2, Layout, Run controls: the Time line, Play, the Speed select, and "+1 TU", in the row of controls. The Time
    line keeps its width as its digits change. */
-.sim2-run {
-  display: flex;
-  align-items: center;
-  gap: 4px 12px;
-}
 
 .sim2-time {
-  min-width: 132px;
   font-family: var(--font-heading);
   font-weight: 700;
   font-size: 19px;
