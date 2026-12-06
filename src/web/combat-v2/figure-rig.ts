@@ -3,14 +3,18 @@
  * hips, knees, ankles, shoulders, and elbows. A pose says what the figure does, and the rig says where its feet and
  * its hands are for it, bends each leg and each arm to reach there, and gives each part its place in the scene:
  *
- * - **Step:** its feet stride, two paces to a Step, each planted on the floor while the other swings ahead.
- * - **Weapon:** its hands hold its weapon, low while it is lowered and level at the shoulder while it is raised.
+ * - **Step:** it goes in the gait of the Step type: it walks with bent knees in a Cautious step, jogs in a Standard
+ *   step, and runs in a Sprint step. Its legs follow the ground it has covered since it stood, each foot planted on
+ *   the floor while the figure passes over it and swinging ahead after.
+ * - **Weapon:** its hands hold its weapon, low while it is lowered and level at the shoulder while it is raised. In a
+ *   Sprint step one hand carries it, and both arms pump.
  * - **Recover:** its weapon is kicked back along itself with its muzzle up, and its arms give with it.
  * - **Fallen:** it sinks onto its left side and curls up, lets go of its weapon, and lies on the floor of its Tile.
  *
  * The rig works in centimetres in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
  * `figure-parts.ts` models the parts, and gives each part to the scene in metres. Nothing here reads the page.
  */
+import type { StepType } from '../../engine/index.ts';
 import type { FigurePose, ScenePoint } from './combat-view.ts';
 import {
   IDENTITY,
@@ -38,6 +42,7 @@ import {
 import {
   SIDES,
   bodyMeshKey,
+  signOf,
   skeletonOf,
   weaponHold,
   weaponMeshKey,
@@ -127,9 +132,16 @@ interface Reach {
   readonly elbow: Sided<Vec3>;
   /** How far each foot follows its shin, from 0, where it stays level, to 1. */
   readonly loose: number;
+  /** How far each foot is pitched, its heel up, in degrees. */
+  readonly pitch: Sided<number>;
+  /** How far the upper body leans forward on the pelvis, in degrees. */
+  readonly lean: number;
   /** How far the head is bowed, in degrees. */
   readonly bowed: number;
 }
+
+/** A figure that leans keeps its head up: the neck takes back this share of the lean. */
+const HEAD_UP = 0.6;
 
 /** The parts of a figure around the middle of its pelvis, and the points of it that may touch the floor. */
 interface Body {
@@ -145,16 +157,20 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
   const name = <Limb extends string>(limb: Limb, side: BodySide): `${Limb}${'Left' | 'Right'}` =>
     `${limb}${side === 'left' ? 'Left' : 'Right'}`;
 
-  parts.torso = { turn: IDENTITY, at: ORIGIN };
-  const neck = local(skeleton.neck);
-  const head = { turn: turnX(reach.bowed), at: neck };
+  // The upper body leans on the pelvis, and the hips stay where they are: they lie on the axis it leans on.
+  const torso: Frame = { turn: reach.lean === 0 ? IDENTITY : turnX(reach.lean), at: ORIGIN };
+  parts.torso = torso;
+  const head = {
+    turn: turnX(reach.lean * (1 - HEAD_UP) + reach.bowed),
+    at: inFrame(torso, local(skeleton.neck)),
+  };
   parts.head = head;
   extent.push(
     [inFrame(head, [0, 13.5, 0.5]), skeleton.reach.head],
     [inFrame(head, [0, skeleton.crown - CROWN, 0]), CROWN],
-    [[0, -3, 0], 6],
-    [[0, 41, 11 + skeleton.girth + skeleton.vest], 1],
-    [[0, 41, -(10.5 + skeleton.girth)], 1],
+    [inFrame(torso, [0, -3, 0]), 6],
+    [inFrame(torso, [0, 41, 11 + skeleton.girth + skeleton.vest]), 1],
+    [inFrame(torso, [0, 41, -(10.5 + skeleton.girth)]), 1],
   );
 
   for (const side of SIDES) {
@@ -169,7 +185,9 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
       reach.knee[side],
     );
     const shin = turnFromTo(unit(sub(restAnkle, restKnee)), unit(sub(leg.end, leg.joint)));
-    const foot = { turn: partTurn(shin, reach.loose), at: leg.end };
+    const follows = partTurn(shin, reach.loose);
+    const pitch = reach.pitch[side];
+    const foot = { turn: pitch === 0 ? follows : after(follows, turnX(pitch)), at: leg.end };
     parts[name('thigh', side)] = {
       turn: turnFromTo(unit(sub(restKnee, hip)), unit(sub(leg.joint, hip))),
       at: hip,
@@ -181,7 +199,7 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
       extent.push([inFrame(foot, corner), 0]);
     }
 
-    const shoulder = local(skeleton.shoulder[side]);
+    const shoulder = inFrame(torso, local(skeleton.shoulder[side]));
     const arm = bend(shoulder, reach.hand[side], skeleton.upperArm, skeleton.forearm, reach.elbow[side]);
     parts[name('upperArm', side)] = { turn: turnFromTo(DOWN, unit(sub(arm.joint, shoulder))), at: shoulder };
     parts[name('forearm', side)] = { turn: turnFromTo(DOWN, unit(sub(arm.end, arm.joint))), at: arm.joint };
@@ -197,58 +215,232 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
 // ---------------------------------------------------------------------------------------------------------------
 // Step
 
-/** CSIM2, Combatants on the Map view, Step: how the legs of a figure stride over a Step. */
-export const STRIDE = {
-  /** A foot that swings ahead is lifted this high, in centimetres. */
-  lift: 9,
-  /** A figure that walks sets its feet this share of the way from where they stand to under its hips. */
-  narrow: 0.85,
-  /** It walks upright: its hips sink no more than this, in centimetres, and its rear heel lifts for the rest. */
-  sink: 4.5,
-  /** It comes into its stride and out of it over this share of a Step. */
-  ramp: 0.25,
-  /** A hand that holds nothing swings this share as far as the foot of its side, the other way. */
-  swing: 0.5,
+/**
+ * CSIM2, Combatants on the Map view, Step: the gait of a Step type. Two paces make one cycle of the legs, in which
+ * each foot is planted once, and each length is in centimetres.
+ */
+export interface Gait {
+  /** The length of one pace. */
+  readonly pace: number;
+  /** The share of a cycle over which a foot is planted. */
+  readonly planted: number;
+  /** The share of the floor a planted foot passes under the figure that lies ahead of the hips. */
+  readonly front: number;
+  /** How high a foot rises as it swings ahead. */
+  readonly lift: number;
+  /** How far a foot that swings ahead reaches past an even glide. */
+  readonly reach: number;
+  /** How far a foot pitches, its heel up, as it swings ahead, in degrees. */
+  readonly kick: number;
+  /** How far the upper body leans forward, in degrees. */
+  readonly lean: number;
+  /** How far the hips are lowered, for bent knees. */
+  readonly sink: number;
+  /** How far the hips rise and fall with the paces. */
+  readonly bob: number;
+  /**
+   * Whether both feet are off the floor between two paces. The hips of a figure that walks are highest over a
+   * planted foot, and those of one that runs are lowest there.
+   */
+  readonly runs: boolean;
+  /** How far a hand that holds nothing swings ahead and back, against the foot of its side. */
+  readonly swing: number;
+  /** How far a lowered weapon rises and falls against the bounce of the hips. */
+  readonly ride: number;
+  /** Whether the hand that fires the weapon carries it alone, so that both arms pump. */
+  readonly pumps: boolean;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Step: the gait that tells each Step type. In a Cautious step a figure walks with
+ * its knees bent and its upper body still, in a Standard step it jogs, leaning forward, and in a Sprint step it runs,
+ * leaning far forward, with its arms pumping. One pace of a Standard step is as long as a Tile is wide.
+ */
+export const GAITS: Readonly<Record<StepType, Gait>> = {
+  cautious: {
+    pace: 200 / 3,
+    planted: 0.62,
+    front: 0.5,
+    lift: 7,
+    reach: 0,
+    kick: 11.5,
+    lean: 5,
+    sink: 8,
+    bob: 1.5,
+    runs: false,
+    swing: 5,
+    ride: 0,
+    pumps: false,
+  },
+  standard: {
+    pace: 100,
+    planted: 0.38,
+    front: 0.42,
+    lift: 19,
+    reach: 9,
+    kick: 46,
+    lean: 9,
+    sink: 7,
+    bob: 3,
+    runs: true,
+    swing: 16,
+    ride: 2.5,
+    pumps: false,
+  },
+  sprint: {
+    pace: 400 / 3,
+    planted: 0.3,
+    front: 0.38,
+    lift: 31,
+    reach: 20,
+    kick: 69,
+    lean: 20,
+    sink: 8,
+    bob: 3.5,
+    runs: true,
+    swing: 23,
+    ride: 0,
+    pumps: true,
+  },
+};
+
+/** A figure comes into its gait over this much ground from where it stood, and out of it over as much, in Tiles. */
+export const GAIT_RAMP = 0.25;
+
+/** How wide a Tile is, in centimetres. */
+const TILE = 100;
+/** A figure that goes sets each foot this far outside its hip, where one that stands has its feet farther apart. */
+const TRACK = 1.5;
+/** A leg reaches this share of its length, so that its knee stays bent. */
+const LEG_REACH = 0.998;
+/** A heel lifts no farther than this, in degrees. */
+const HEEL_MOST = 80;
+
+/** Sprint step: where the hands of a figure whose arms pump are, around the middle of its pelvis. */
+const PUMP = {
+  /** Each hand is this far outside its shoulder, this high, and this far ahead, in the middle of its swing. */
+  out: 2.5,
+  up: 12,
+  ahead: 5,
+  /** A hand rises this far as it swings ahead, and falls as far as it swings back. */
+  rise: 10,
+  /** Both elbows bend back. */
+  poles: { right: [-0.35, -0.3, -1], left: [0.35, -0.3, -1] },
 } as const;
 
-/** Where each foot is, ahead of and above where it stands at rest, and how far the hips sink for it. */
-function strideOf(
-  pose: FigurePose,
-  skeleton: Skeleton,
-): { readonly feet: Sided<Vec3>; readonly sink: number } {
+/** A foot in a gait: where its ankle is, from where it is at rest, and how far the foot is pitched, its heel up. */
+interface Footing {
+  readonly at: Vec3;
+  readonly pitch: number;
+}
+
+/** How a figure goes: where its gait has its feet and its hips, and what its upper body does for it. */
+interface Going {
+  readonly gait: Gait;
+  /** How far it is in its gait: 0 while it stands, and 1 in the whole of it. */
+  readonly strength: number;
+  readonly feet: Sided<Footing>;
+  /** How high the middle of its pelvis is. */
+  readonly hips: number;
+  /** How far its upper body leans forward, in degrees. */
+  readonly lean: number;
+  /** 1 as its left foot is set down ahead, and -1 as its right foot is, with what lies between. */
+  readonly beat: number;
+  /** 1 as it passes over a planted foot, and -1 halfway between two of them: the hips rise and fall with it. */
+  readonly wave: number;
+}
+
+const FLAT: Footing = { at: ORIGIN, pitch: 0 };
+
+/**
+ * CSIM2, Combatants on the Map view, Step: how a figure goes, by the gait of its Step type and the ground it has
+ * covered since it stood. A planted foot stays where it is on the floor while the figure passes over it, so the legs
+ * follow the ground and no pace need end with a Step.
+ */
+function goingOf(pose: FigurePose, skeleton: Skeleton): Going {
   const { stride } = pose;
-  if (stride === null) {
-    return { feet: { left: ORIGIN, right: ORIGIN }, sink: 0 };
+  const rest = skeleton.root[1];
+  // A figure that falls makes no Step.
+  if (stride === null || pose.fallen > 0) {
+    return {
+      gait: GAITS.standard,
+      strength: 0,
+      feet: { left: FLAT, right: FLAT },
+      hips: rest,
+      lean: 0,
+      beat: 0,
+      wave: 0,
+    };
   }
-  const share = clamp01(stride.share);
+  const gait = GAITS[stride.stepType];
+  const covered = Math.max(0, stride.covered);
   const strength =
-    (stride.fromRest ? eased(clamp01(share / STRIDE.ramp)) : 1) *
-    (stride.toRest ? eased(clamp01((1 - share) / STRIDE.ramp)) : 1);
-  // Two paces to a Step: each foot is planted for half of it, a quarter of its length ahead to a quarter behind.
-  const far = ((stride.length * 100) / 4) * strength;
-  // A figure that walks sets its feet under its hips, where one that stands has them apart.
-  const apart = skeleton.ankle.left[0] - skeleton.hip.left[0];
-  const foot = (side: BodySide): Vec3 => {
-    const inward = (side === 'left' ? -1 : 1) * apart * STRIDE.narrow * strength;
-    const phase = (share + (side === 'left' ? 0.25 : 0.75)) % 1;
-    if (phase < 0.5) {
-      return [inward, 0, far * (1 - 4 * phase)];
+    eased(clamp01(covered / GAIT_RAMP)) *
+    (stride.ahead === null ? 1 : eased(clamp01(stride.ahead / GAIT_RAMP)));
+  const phase = ((covered * TILE) / (2 * gait.pace)) % 1;
+  // The floor a planted foot passes under the figure: from this far ahead of the hips to this far behind them.
+  const sweep = 2 * gait.pace * gait.planted;
+  const front = sweep * gait.front;
+  const back = front - sweep;
+  // The hips: lowered for bent knees, and rising and falling with the paces in one smooth wave. Nothing limits them
+  // by how far a leg reaches, which would move them at once as a foot leaves the floor: a leg that is too short
+  // lifts its heel.
+  const wave = Math.cos(4 * Math.PI * (phase - gait.planted / 2));
+  const hips = rest - strength * (gait.sink + (gait.runs ? gait.bob : -gait.bob) * wave);
+  const thigh = lengthOf(sub(skeleton.knee.left, skeleton.hip.left));
+  const shin = lengthOf(sub(skeleton.ankle.left, skeleton.knee.left));
+  const leg = (thigh + shin) * LEG_REACH;
+  const foot = (side: BodySide): Footing => {
+    const at = (phase + (side === 'left' ? 0 : 0.5)) % 1;
+    const inward = skeleton.hip[side][0] + signOf(side) * TRACK - skeleton.ankle[side][0];
+    let level: Vec3;
+    let kicked = 0;
+    if (at < gait.planted) {
+      // It is planted: the figure passes over it.
+      level = [inward, 0, front + (back - front) * (at / gait.planted)];
+    } else {
+      // It swings ahead: lifted, a little late at first and past an even glide after, with its heel up.
+      const swung = (at - gait.planted) / (1 - gait.planted);
+      const risen = Math.sin(Math.PI * swung ** 0.75);
+      const along =
+        back +
+        (front - back) * (0.5 - 0.5 * Math.cos(Math.PI * swung)) -
+        gait.reach * Math.sin(2 * Math.PI * swung);
+      level = [inward, gait.lift * risen, along];
+      kicked = gait.kick * risen * (1 - swung);
     }
-    const swung = (phase - 0.5) * 2;
-    return [inward, STRIDE.lift * strength * Math.sin(Math.PI * swung), -far * Math.cos(Math.PI * swung)];
+    const hip: Vec3 = [skeleton.hip[side][0], hips, skeleton.hip[side][2]];
+    const ankle = add(skeleton.ankle[side], times(level, strength));
+    const pitch = kicked * strength;
+    if (lengthOf(sub(ankle, hip)) <= leg) {
+      return { at: sub(ankle, skeleton.ankle[side]), pitch };
+    }
+    // Its leg is too short for it: its heel lifts, the foot turning on its toe, until the ankle is within reach. A
+    // foot that has just left the floor does the same, so that it leaves it as it stood on it.
+    const toe = Math.max(...skeleton.sole[side].map((corner) => corner[2]));
+    const fromToe: Vec3 = [0, skeleton.ankle[side][1], -toe];
+    const lifted = (by: number): Vec3 => add(sub(ankle, fromToe), turned(turnX(by), fromToe));
+    let low = 0;
+    let high = HEEL_MOST;
+    for (let step = 0; step < 24; step += 1) {
+      const middle = (low + high) / 2;
+      if (lengthOf(sub(lifted(middle), hip)) <= leg) {
+        high = middle;
+      } else {
+        low = middle;
+      }
+    }
+    return { at: sub(lifted(high), skeleton.ankle[side]), pitch: Math.max(pitch, high) };
   };
-  // The hips sink until the foot farthest from under them is within the reach of its leg, so they rise and sink
-  // with each pace.
-  const feet = sided(foot);
-  const hip = skeleton.hip.left;
-  const knee = skeleton.knee.left;
-  const ankle = skeleton.ankle.left;
-  const leg = (lengthOf(sub(knee, hip)) + lengthOf(sub(ankle, knee))) * 0.997;
-  const behind = Math.max(Math.abs(feet.left[2]), Math.abs(feet.right[2])) + (hip[2] - ankle[2]);
-  const high = hip[1] - ankle[1];
-  const aside = apart * (1 - STRIDE.narrow * strength);
-  const within = Math.sqrt(Math.max(0, leg * leg - aside * aside - behind * behind));
-  return { feet, sink: Math.min(STRIDE.sink, Math.max(0, high - within)) };
+  return {
+    gait,
+    strength,
+    feet: sided(foot),
+    hips,
+    lean: gait.lean * strength,
+    beat: Math.cos(2 * Math.PI * phase),
+    wave,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -322,6 +514,8 @@ function lyingReach(skeleton: Skeleton): Reach {
     hand: { left: [26 + skeleton.girth, 60, 36], right: [10, 40, 36] },
     elbow: { left: [0, -1, -0.2], right: [0.3, -1, 0.2] },
     loose: 1,
+    pitch: { left: 0, right: 0 },
+    lean: 0,
     bowed: LYING.bowed,
   };
 }
@@ -396,17 +590,50 @@ function posedOf(pose: FigurePose): Posed {
   const kick = clamp01(pose.kick);
   const fallen = clamp01(pose.fallen);
 
-  // As it stands: its feet where its stride has them, and its hands on its weapon.
-  const stride = strideOf(pose, skeleton);
-  const standing: Vec3 = [0, skeleton.root[1] - stride.sink, 0];
+  // As it stands or goes: its feet and its hips where its gait has them, and its hands on its weapon.
+  const going = goingOf(pose, skeleton);
+  const { gait, strength, beat } = going;
+  const standing: Vec3 = [0, going.hips, 0];
   const local = (point: Vec3): Vec3 => sub(point, standing);
-  const held = carriedBy(hold, raised, kick);
+  // Where a point of the upper body is, given as it is on a figure that stands at rest: it leans on the pelvis.
+  const lean = turnX(going.lean);
+  const atRest = going.lean === 0 && going.hips === skeleton.root[1];
+  const borne = (point: Vec3): Vec3 =>
+    atRest ? point : add(standing, turned(lean, sub(point, skeleton.root)));
+  // Its weapon goes with its upper body, and a lowered one rides against the bounce of its hips.
+  const stood = carriedBy(hold, raised, kick);
+  const ridden: Carried = {
+    ...stood,
+    at: add(borne(stood.at), [0, strength * (1 - raised) * gait.ride * going.wave, 0]),
+  };
+  // Sprint step: its arms pump, each hand against the foot of its side, and the one that fires its weapon carries it.
+  const pumps = gait.pumps ? strength * (1 - raised) : 0;
+  const pumped = (side: BodySide): Vec3 =>
+    borne(
+      add(skeleton.root, [
+        signOf(side) * (skeleton.shoulder.left[0] + PUMP.out),
+        PUMP.up - signOf(side) * PUMP.rise * beat,
+        PUMP.ahead - signOf(side) * gait.swing * beat,
+      ]),
+    );
+  let held = ridden;
+  if (pumps > 0) {
+    const yaw = hold.trail.yaw;
+    const pitch = hold.trail.pitch + hold.trail.swing * beat;
+    const trailed = sub(pumped('right'), turned(after(turnY(yaw), turnX(pitch)), hold.grip));
+    held = {
+      at: mix(ridden.at, trailed, pumps),
+      yaw: lerp(ridden.yaw, yaw, pumps),
+      pitch: lerp(ridden.pitch, pitch, pumps),
+      roll: 0,
+    };
+  }
   const grip = frameOf(held);
   const free = mix(hold.idle.lowered, hold.idle.raised, raised);
   // A hand that holds nothing swings against the foot of its side.
-  const swung = add(free, [0, 0, -STRIDE.swing * stride.feet.left[2]]);
+  const swung = add(borne(free), [0, 0, -strength * gait.swing * beat]);
   // The other hand holds the weapon where its arm reaches: no farther along it than that.
-  const shoulder = sub(skeleton.shoulder.left, [0, stride.sink, 0]);
+  const shoulder = borne(skeleton.shoulder.left);
   const arm = (skeleton.upperArm + skeleton.forearm) * ARM_REACH;
   const along = turned(grip.turn, Z);
   const supported = (point: Vec3 | null): Vec3 => {
@@ -425,8 +652,9 @@ function posedOf(pose: FigurePose): Posed {
   };
   const low = supported(hold.support.lowered);
   const high = supported(hold.support.raised);
+  const other = mix(low, high, raised);
   const upright: Reach = {
-    ankle: sided((side) => local(add(skeleton.ankle[side], stride.feet[side]))),
+    ankle: sided((side) => local(add(skeleton.ankle[side], going.feet[side].at))),
     knee: sided((side) => {
       // A knee bends the way it is bent at rest.
       const hip = skeleton.hip[side];
@@ -434,9 +662,17 @@ function posedOf(pose: FigurePose): Posed {
       const knee = sub(skeleton.knee[side], hip);
       return sub(knee, times(leg, dot(knee, leg)));
     }),
-    hand: { left: local(mix(low, high, raised)), right: local(inFrame(grip, hold.grip)) },
-    elbow: sided((side) => mix(hold.poles.lowered[side], hold.poles.raised[side], raised)),
+    hand: {
+      left: local(pumps > 0 ? mix(other, pumped('left'), pumps) : other),
+      right: local(inFrame(grip, hold.grip)),
+    },
+    elbow: sided((side) => {
+      const pole = mix(hold.poles.lowered[side], hold.poles.raised[side], raised);
+      return pumps > 0 ? mix(pole, PUMP.poles[side], pumps) : pole;
+    }),
     loose: 0,
+    pitch: sided((side) => going.feet[side].pitch),
+    lean: going.lean,
     bowed: 0,
   };
 
@@ -453,6 +689,8 @@ function posedOf(pose: FigurePose): Posed {
           hand: sided((side) => mix(upright.hand[side], lying.reach.hand[side], loosed)),
           elbow: sided((side) => mix(unit(upright.elbow[side]), lying.reach.elbow[side], loosed)),
           loose: curled,
+          pitch: upright.pitch,
+          lean: upright.lean,
           bowed: LYING.bowed * curled,
         };
   // It lies at the turn nearest to its Facing of those at which it takes the least room.
@@ -462,11 +700,15 @@ function posedOf(pose: FigurePose): Posed {
   const rest = turned(turnY(settled), times(lying.middle, -1));
   const body = bodyOf(skeleton, reach);
 
-  // It stays on the floor: the lowest point of it touches the floor.
+  // A figure that stands or goes is where its feet and its hips have it, and one that runs leaves the floor between
+  // two paces. One that falls stays on the floor: the lowest point of it touches the floor.
   const loose: Frame = { turn, at: mix(standing, rest, fallen) };
-  let lowest = Infinity;
-  for (const [point, around] of body.extent) {
-    lowest = Math.min(lowest, inFrame(loose, point)[1] - around);
+  let lowest = 0;
+  if (fallen > 0) {
+    lowest = Infinity;
+    for (const [point, around] of body.extent) {
+      lowest = Math.min(lowest, inFrame(loose, point)[1] - around);
+    }
   }
   const root: Frame = { turn, at: [loose.at[0], loose.at[1] - lowest, loose.at[2]] };
   const placed = (frame: Frame): Frame => ({

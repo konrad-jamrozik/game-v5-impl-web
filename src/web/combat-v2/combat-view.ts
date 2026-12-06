@@ -13,6 +13,7 @@ import {
   type Direction,
   type Facing,
   type Side,
+  type StepType,
   type TilePosition,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
@@ -69,16 +70,20 @@ export interface FigureAim {
   readonly strength: number;
 }
 
-/** CSIM2, Combatants on the Map view, Step: how far a figure has come over a Step, by which its legs stride. */
+/**
+ * CSIM2, Combatants on the Map view, Step: how a figure goes over its Steps. Its gait tells the Step type, and its
+ * legs follow the ground it has covered since it stood, so that a pace need not end with a Step.
+ */
 export interface FigureStride {
-  /** How far the Step has come, from 0 to 1. */
-  readonly share: number;
-  /** How far the Step goes, in Tiles: 1 for a straight Step, and more for a diagonal one. */
-  readonly length: number;
-  /** Whether it stood before this Step, so that it comes into its stride, and not out of another Step. */
-  readonly fromRest: boolean;
-  /** Whether it stands after this Step, so that it comes out of its stride, and does not go on to another Step. */
-  readonly toRest: boolean;
+  /** The Step type of the Step it makes. */
+  readonly stepType: StepType;
+  /** The ground it has covered since it stood, in Tiles: it comes into its gait over the first of it. */
+  readonly covered: number;
+  /**
+   * The ground it still covers before it stands, in Tiles, over the last of which it comes out of its gait; null
+   * while it goes on to another Step.
+   */
+  readonly ahead: number | null;
 }
 
 /**
@@ -101,7 +106,7 @@ export interface FigurePose {
   readonly build: FigureBuild;
   /** Weapon shape: the `shot` of its Weapon, by which its weapon is shaped and held. */
   readonly shot: ShotKind;
-  /** Step: how its legs stride; null while it makes no Step. */
+  /** Step: how it goes; null while it makes no Step. */
   readonly stride: FigureStride | null;
   /** Weapon: 0 while the figure holds its weapon low, 1 while it holds it level at the height of its shoulders. */
   readonly raised: number;

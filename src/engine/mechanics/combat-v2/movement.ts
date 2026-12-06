@@ -1,6 +1,7 @@
 /**
- * TCOMBAT, Step: the Steps the ground allows and how long each lasts. A Combat map handed in is the ground as it
- * stands: an Open Door is a Doorway on it, so every Door on it is still closed. Times are in hundredths of a Time Unit.
+ * TCOMBAT, Step: the Steps the ground allows, the Step types a Step is made by, and how long each Step lasts. A Combat
+ * map handed in is the ground as it stands: an Open Door is a Doorway on it, so every Door on it is still closed.
+ * Times are in hundredths of a Time Unit.
  */
 import { facingOfStep } from './geometry.ts';
 import {
@@ -12,14 +13,56 @@ import {
   type TilePosition,
 } from './map.ts';
 
-/** TCOMBAT, TacticalCombatParameters: how long the Steps last, in hundredths of a Time Unit. */
-export interface StepTimes {
+/** TCOMBAT, Glossary, Step type: the three ways a Step is made, from the slowest to the fastest. */
+export const STEP_TYPES = ['cautious', 'standard', 'sprint'] as const;
+
+export type StepType = (typeof STEP_TYPES)[number];
+
+/** The Step types as the Glossary names them. */
+export const STEP_TYPE_NAMES: Readonly<Record<StepType, string>> = {
+  cautious: 'Cautious step',
+  standard: 'Standard step',
+  sprint: 'Sprint step',
+};
+
+/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last. */
+export interface StepTypeTimes {
+  /** The time of a straight Step of the Step type. */
   readonly stepTime: number;
+  /** The time of a diagonal Step of the Step type. */
   readonly diagonalStepTime: number;
+}
+
+/** TCOMBAT, TacticalCombatParameters: how long the Steps last, by their Step type, in hundredths of a Time Unit. */
+export interface StepRules {
+  readonly cautiousStep: StepTypeTimes;
+  readonly standardStep: StepTypeTimes;
+  readonly sprintStep: StepTypeTimes;
   readonly doorOpeningTime: number;
 }
 
-/** One Step as the ground allows it: how long it lasts, and the Edge of the Door it opens, if any. */
+/** The times of the Steps of a Step type. */
+export const stepTypeTimes = (rules: StepRules, stepType: StepType): StepTypeTimes =>
+  stepType === 'cautious'
+    ? rules.cautiousStep
+    : stepType === 'standard'
+      ? rules.standardStep
+      : rules.sprintStep;
+
+/**
+ * TCOMBAT, Step, Step type: whether a Combatant holds its weapon raised throughout a Step of the Step type: raised
+ * for a Cautious step, and lowered for a Standard step and a Sprint step.
+ */
+export const madeRaised = (stepType: StepType): boolean => stepType === 'cautious';
+
+/** One Step as the ground allows it, whatever its Step type: whether it is diagonal, and the Door it opens, if any. */
+export interface AllowedStep {
+  readonly diagonal: boolean;
+  /** The Edge of the Door it opens, which only a straight Step does. */
+  readonly opens: EdgePosition | null;
+}
+
+/** One Step of a Step type as the ground allows it: how long it lasts, and the Edge of the Door it opens, if any. */
 export interface GroundStep {
   readonly time: number;
   readonly opens: EdgePosition | null;
@@ -27,20 +70,16 @@ export interface GroundStep {
 
 /**
  * TCOMBAT, Step: the Step from a Tile to one of the eight Tiles around it, as far as the ground decides it, or null
- * when the ground does not allow it. Which Combatants stand where is for the caller.
+ * when the ground does not allow it. Which Combatants stand where is for the caller, and the Step type changes
+ * nothing of it.
  *
  * - Where a Step goes: to a Tile of the Combat map that holds no Tile object.
  * - Straight Step: across an Edge that holds no Edge piece or one whose Movement is Open.
  * - Diagonal Step: none of the Edges that meet at the corner holds an Edge piece, and neither of the two other Tiles
  *   at the corner holds a Tile object.
- * - Doors: a straight Step across an Edge with a Door opens it, and lasts `doorOpeningTime` longer.
+ * - Doors: a straight Step across an Edge with a Door opens it.
  */
-export function groundStep(
-  map: CombatMap,
-  from: TilePosition,
-  to: TilePosition,
-  times: StepTimes,
-): GroundStep | null {
+export function allowedStep(map: CombatMap, from: TilePosition, to: TilePosition): AllowedStep | null {
   if (facingOfStep(from, to) === null || !hasTile(map, from) || !hasTile(map, to)) {
     return null;
   }
@@ -56,9 +95,7 @@ export function groundStep(
     if (piece !== null && piece.movement === 'blocked') {
       return null;
     }
-    return piece?.id === 'door'
-      ? { time: times.stepTime + times.doorOpeningTime, opens: edge }
-      : { time: times.stepTime, opens: null };
+    return { diagonal: false, opens: piece?.id === 'door' ? edge : null };
   }
   // The corner the two Tiles share, as a point of the grid, and the four Edges that meet there.
   const cornerX = Math.max(from.x, to.x);
@@ -79,5 +116,32 @@ export function groundStep(
   if (others.some((tile) => tileObjectAt(map, tile) !== null)) {
     return null;
   }
-  return { time: times.diagonalStepTime, opens: null };
+  return { diagonal: true, opens: null };
+}
+
+/**
+ * TCOMBAT, Step, Time: the `stepTime` of its Step type for a straight Step and its `diagonalStepTime` for a diagonal
+ * Step, plus `doorOpeningTime` when the Step opens a Door.
+ */
+export function stepTimeOf(rules: StepRules, stepType: StepType, step: AllowedStep): number {
+  const times = stepTypeTimes(rules, stepType);
+  return (
+    (step.diagonal ? times.diagonalStepTime : times.stepTime) +
+    (step.opens === null ? 0 : rules.doorOpeningTime)
+  );
+}
+
+/**
+ * TCOMBAT, Step: the Step of a Step type from a Tile to one of the eight Tiles around it, as far as the ground
+ * decides it, with its time, or null when the ground does not allow it; see `allowedStep`.
+ */
+export function groundStep(
+  map: CombatMap,
+  from: TilePosition,
+  to: TilePosition,
+  rules: StepRules,
+  stepType: StepType,
+): GroundStep | null {
+  const step = allowedStep(map, from, to);
+  return step === null ? null : { time: stepTimeOf(rules, stepType, step), opens: step.opens };
 }

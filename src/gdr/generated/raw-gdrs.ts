@@ -32045,8 +32045,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_combat_parameters",
         "type": "TacticalCombatParameters",
-        "step_time": 40,
-        "diagonal_step_time": 57,
+        "cautious_step": {
+          "$entries": [
+            [
+              "step_time",
+              60
+            ],
+            [
+              "diagonal_step_time",
+              85
+            ]
+          ]
+        },
+        "standard_step": {
+          "$entries": [
+            [
+              "step_time",
+              40
+            ],
+            [
+              "diagonal_step_time",
+              57
+            ]
+          ]
+        },
+        "sprint_step": {
+          "$entries": [
+            [
+              "step_time",
+              26
+            ],
+            [
+              "diagonal_step_time",
+              37
+            ]
+          ]
+        },
         "door_opening_time": 40,
         "rotation_time": 10,
         "settle_time": 80,

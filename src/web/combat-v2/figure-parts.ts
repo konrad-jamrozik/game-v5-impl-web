@@ -664,6 +664,11 @@ export interface WeaponHold {
   readonly middle: number;
   readonly lowered: Carry;
   readonly raised: Carry;
+  /**
+   * Sprint step: how a figure that runs with its arms pumping holds it, in the hand that fires it alone: its turn to
+   * the left and its pitch down, in degrees, and how many degrees farther down it pitches while that hand is ahead.
+   */
+  readonly trail: { readonly yaw: number; readonly pitch: number; readonly swing: number };
   /** Recover: at the Fire it is this far back along itself, with its muzzle this many degrees up. */
   readonly kickBack: number;
   readonly kickPitch: number;
@@ -934,7 +939,8 @@ const holds = new Map<string, WeaponHold>();
  * CSIM2, Combatants on the Map view, Weapon: how a figure of a build holds a weapon. While it is lowered a long one
  * is held low across the body in both hands, and a short one or a blade low at the right side in one hand. While it
  * is raised it is level and points along the Facing: a long one with its butt against the right shoulder, and a short
- * one in both hands ahead of the chest. A blade is held out ahead, its point up.
+ * one in both hands ahead of the chest. A blade is held out ahead, its point up. In a Sprint step the hand that fires
+ * it carries it alone, so that both arms pump.
  */
 export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
   const key = `${shot}/${build}`;
@@ -961,6 +967,8 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
         },
         lowered: { at: [-2, 114, 19 + girth + vest * 0.6], yaw: 68, pitch: 26 },
         raised: { at: [-(12 + 0.6 * girth), 150.5, 8 + weapon.butt + girth + vest], yaw: 0, pitch: 0 },
+        // It trails ahead of the hand, its muzzle a little down and toward the middle.
+        trail: { yaw: 6, pitch: 11, swing: 6.5 },
         kickBack: 6,
         kickPitch: 7,
       };
@@ -974,6 +982,8 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
         },
         lowered: { at: [-(25.5 + girth), 88, 8], yaw: 0, pitch: 72 },
         raised: { at: [-3, 149, 46 + girth * 0.5], yaw: 0, pitch: 0 },
+        // It goes with the forearm: nearly level while the hand is ahead, and down while it is back.
+        trail: { yaw: 0, pitch: 30, swing: -25 },
         kickBack: 4,
         kickPitch: 16,
       };
@@ -988,6 +998,7 @@ export function weaponHold(shot: ShotKind, build: FigureBuild): WeaponHold {
         },
         lowered: { at: [-(26 + girth), 86, 6], yaw: 0, pitch: 55 },
         raised: { at: [-16, 122, 36 + girth * 0.5], yaw: 12, pitch: -25 },
+        trail: { yaw: 0, pitch: 35, swing: -20 },
         kickBack: 10,
         kickPitch: 20,
       };

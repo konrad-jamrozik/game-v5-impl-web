@@ -5,6 +5,7 @@
  */
 import { FACINGS, facingNearest, facingOfStep, inCone, type Facing } from './geometry.ts';
 import { hasSight, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
+import { madeRaised, type StepType } from './movement.ts';
 import { shotHandling } from './shots.ts';
 import { neverBrokenOff, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalAction, TacticalOrderRequest, TacticalSource } from './tactical-state.ts';
@@ -45,33 +46,42 @@ const raise = (sim: Sim, unit: Unit): Next => ({
   facing: null,
 });
 
+const lower = (sim: Sim, unit: Unit): Next => ({
+  kind: 'start',
+  action: { kind: 'lower', ...times(sim, unit.c.handling.lower) },
+  facing: null,
+});
+
 /**
- * TCOMBAT, Tactical orders, Go to: the Tiles of the Path of the least time from the Tile of a Combatant to a Tile, in
- * order, with the time of the Path; null when no Path leads there. `closed` is that of `tilesInUse` for the other
- * Combatants.
+ * TCOMBAT, Tactical orders, Go to: the Tiles of the Path of a Step type and of the least time from the Tile of a
+ * Combatant to a Tile, in order, with the time of the Path; null when no Path leads there. `closed` is that of
+ * `tilesInUse` for the other Combatants.
  */
 export function pathOfGoTo(
   sim: Sim,
   unit: Unit,
   target: number,
+  stepType: StepType,
   closed: Uint8Array,
 ): { readonly tiles: readonly number[]; readonly time: number } | null {
   if (unit.at === target) {
     return { tiles: [], time: 0 };
   }
-  const field = pathField(sim.ground, unit.at, closed, undefined, target);
+  const field = pathField(sim.ground, stepType, unit.at, closed, undefined, target);
   const tiles = pathTo(field, target);
   return tiles.length === 0 ? null : { tiles, time: field.time[target] as number };
 }
 
 /**
- * TCOMBAT, Tactical orders, Go to: a Lower when the weapon is raised, then the next Step of a Path of the least time,
- * found again before each Step. `held` and `closed` are those of `tilesInUse` for every Combatant.
+ * TCOMBAT, Tactical orders, Go to: a Raise when the weapon is lowered and the Step type is the Cautious step, or a
+ * Lower when it is raised and the Step type is another, then the next Step of a Path of that Step type and of the
+ * least time, found again before each Step. `held` and `closed` are those of `tilesInUse` for every Combatant.
  */
 function nextOfGoTo(
   sim: Sim,
   unit: Unit,
   target: number,
+  stepType: StepType,
   byAi: boolean,
   held: Uint8Array,
   closed: Uint8Array,
@@ -79,8 +89,9 @@ function nextOfGoTo(
   if (unit.at === target) {
     return DONE;
   }
-  if (unit.c.raised) {
-    return { kind: 'start', action: { kind: 'lower', ...times(sim, unit.c.handling.lower) }, facing: null };
+  // Step type: a Step is made with the weapon raised for a Cautious step, and lowered for any other.
+  if (unit.c.raised !== madeRaised(stepType)) {
+    return unit.c.raised ? lower(sim, unit) : raise(sim, unit);
   }
   const ground = sim.ground;
   // A Go to that the Tactical AI gave enters the Tile the Combatant last left no sooner than a decision would.
@@ -89,7 +100,7 @@ function nextOfGoTo(
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const next = pathOfGoTo(sim, unit, target, closed)?.tiles[0];
+  const next = pathOfGoTo(sim, unit, target, stepType, closed)?.tiles[0];
   if (behind >= 0) {
     closed[behind] = wasClosed;
   }
@@ -120,7 +131,8 @@ function nextOfGoTo(
     kind: 'start',
     action: {
       kind: 'step',
-      ...times(sim, ground.stepTime[place] as number),
+      ...times(sim, ground.stepTime[stepType][place] as number),
+      stepType,
       to,
       door,
       doorOpensAt: door === null ? null : sim.time + sim.rules.doorOpeningTime,
@@ -140,7 +152,15 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
   }
   switch (order.kind) {
     case 'goTo':
-      return nextOfGoTo(sim, unit, tileIndex(sim.ground, order.tile), order.by === 'ai', held, closed);
+      return nextOfGoTo(
+        sim,
+        unit,
+        tileIndex(sim.ground, order.tile),
+        order.stepType,
+        order.by === 'ai',
+        held,
+        closed,
+      );
     case 'face':
       // Face: Rotations until it has the Facing, then a Raise when its weapon is lowered.
       if (unit.c.facing !== order.facing) {
@@ -202,8 +222,9 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
 
 /**
  * TCOMBAT, Tactical orders: whether the Tactical action a Combatant is making is the one its new Tactical order would
- * have it start, so that it goes on: a Raise for a Shoot whose target lies in its Cone or for a Face with the Facing
- * it has, a Lower for a Go to, and an Aim for a Shoot at the same target by the same Shot type.
+ * have it start, so that it goes on: a Raise for a Shoot whose target lies in its Cone, for a Face with the Facing
+ * it has, or for a Go to another Tile by Cautious steps; a Lower for a Go to another Tile by Steps of another Step
+ * type; and an Aim for a Shoot at the same target by the same Shot type.
  */
 function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: TacticalAction): boolean {
   switch (action.kind) {
@@ -211,11 +232,16 @@ function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: Tacti
       if (order.kind === 'face') {
         return unit.c.facing === order.facing;
       }
-      const target = order.kind === 'shoot' ? sim.byId.get(order.target) : undefined;
+      if (order.kind === 'goTo') {
+        return madeRaised(order.stepType) && tileIndex(sim.ground, order.tile) !== unit.at;
+      }
+      const target = sim.byId.get(order.target);
       return target !== undefined && target.able && inCone(unit.c.tile, unit.c.facing, target.c.tile);
     }
     case 'lower':
-      return order.kind === 'goTo' && tileIndex(sim.ground, order.tile) !== unit.at;
+      return (
+        order.kind === 'goTo' && !madeRaised(order.stepType) && tileIndex(sim.ground, order.tile) !== unit.at
+      );
     case 'aim':
       return order.kind === 'shoot' && order.target === action.target && order.shotType === action.shotType;
     default:

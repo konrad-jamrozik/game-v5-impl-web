@@ -13,6 +13,7 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
+import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { TICK, type ShotType, type WeaponHandling } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
@@ -36,12 +37,17 @@ import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import type { TacticalAiParametersGdr, TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
 import { gdrs } from './game.ts';
 
-/** The values of the worked examples of TCOMBAT: times in Ticks, and the other values in hundredths. */
+/**
+ * The values of the worked examples of TCOMBAT: times in Ticks, and the other values in hundredths. The Standard step
+ * has the times of the worked example of a Path. The Cautious step and the Sprint step have Fixture values of their
+ * own, which no other time here equals, so that a test tells the Step types apart by their times.
+ */
 export const PARAMETERS: TacticalCombatParametersGdr = {
   type: 'TacticalCombatParameters',
   id: 'tactical_combat_parameters',
-  stepTime: 40,
-  diagonalStepTime: 57,
+  cautiousStep: { stepTime: 70, diagonalStepTime: 99 },
+  standardStep: { stepTime: 40, diagonalStepTime: 57 },
+  sprintStep: { stepTime: 22, diagonalStepTime: 31 },
   doorOpeningTime: 40,
   rotationTime: 10,
   settleTime: 80,
@@ -265,7 +271,12 @@ export const shootAt = (target: string, shotType: ShotType = 'standard'): Tactic
   shotType,
 });
 
-export const goTo = (tile: TilePosition): TacticalOrderRequest => ({ kind: 'goTo', tile });
+/** A Go to a Tile by Standard steps, unless another Step type is named. */
+export const goTo = (tile: TilePosition, stepType: StepType = 'standard'): TacticalOrderRequest => ({
+  kind: 'goTo',
+  tile,
+  stepType,
+});
 
 export const begun = (state: TacticalCombatState, content: TacticalContent = CONTENT): TacticalCombatState =>
   applied(state, { kind: 'begin' }, content);

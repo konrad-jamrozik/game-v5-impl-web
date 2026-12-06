@@ -34,7 +34,12 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
+import {
+  STEP_TYPES,
+  groundStep,
+  madeRaised,
+  stepTypeTimes,
+} from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { gdrs } from '../helpers/game.ts';
 import { RULES, at, open, withPiece } from '../helpers/tactical-combat.ts';
@@ -62,47 +67,87 @@ describe('TCOMBAT: Glossary, Facing', () => {
 describe('TCOMBAT: Step, as far as the ground decides it', () => {
   const map = open(6, 6);
 
-  it('Time: a straight Step and a diagonal Step each have their time', () => {
-    expect(groundStep(map, at(2, 2), at(3, 2), RULES)).toEqual({ time: RULES.stepTime, opens: null });
-    expect(groundStep(map, at(2, 2), at(3, 3), RULES)).toEqual({ time: RULES.diagonalStepTime, opens: null });
-    // What is no Step: the Tile itself, a Tile two away, and a Tile off the Combat map.
-    expect(groundStep(map, at(2, 2), at(2, 2), RULES)).toBeNull();
-    expect(groundStep(map, at(2, 2), at(4, 2), RULES)).toBeNull();
-    expect(groundStep(map, at(0, 0), at(-1, 0), RULES)).toBeNull();
+  it('Time: a straight Step and a diagonal Step each have the time of their Step type', () => {
+    for (const stepType of STEP_TYPES) {
+      const times = stepTypeTimes(RULES, stepType);
+      expect(groundStep(map, at(2, 2), at(3, 2), RULES, stepType)).toEqual({
+        time: times.stepTime,
+        opens: null,
+      });
+      expect(groundStep(map, at(2, 2), at(3, 3), RULES, stepType)).toEqual({
+        time: times.diagonalStepTime,
+        opens: null,
+      });
+      // What is no Step: the Tile itself, a Tile two away, and a Tile off the Combat map.
+      expect(groundStep(map, at(2, 2), at(2, 2), RULES, stepType)).toBeNull();
+      expect(groundStep(map, at(2, 2), at(4, 2), RULES, stepType)).toBeNull();
+      expect(groundStep(map, at(0, 0), at(-1, 0), RULES, stepType)).toBeNull();
+    }
+    // The three Step types are those of the Glossary, each with the times TacticalCombatParameters gives it.
+    expect(STEP_TYPES).toEqual(['cautious', 'standard', 'sprint']);
+    expect(stepTypeTimes(RULES, 'cautious')).toBe(RULES.cautiousStep);
+    expect(stepTypeTimes(RULES, 'standard')).toBe(RULES.standardStep);
+    expect(stepTypeTimes(RULES, 'sprint')).toBe(RULES.sprintStep);
+    // The Fixture values tell the three apart.
+    expect(RULES.cautiousStep.stepTime).toBeGreaterThan(RULES.standardStep.stepTime);
+    expect(RULES.standardStep.stepTime).toBeGreaterThan(RULES.sprintStep.stepTime);
+  });
+
+  it('Step type: a Cautious step is made with the weapon raised, and any other with it lowered', () => {
+    expect(STEP_TYPES.map((stepType) => madeRaised(stepType))).toEqual([true, false, false]);
   });
 
   it('Where a Step goes: to a Tile that holds no Tile object', () => {
-    expect(groundStep(withTileObject(map, at(3, 2), 'sandbags'), at(2, 2), at(3, 2), RULES)).toBeNull();
+    for (const stepType of STEP_TYPES) {
+      expect(
+        groundStep(withTileObject(map, at(3, 2), 'sandbags'), at(2, 2), at(3, 2), RULES, stepType),
+      ).toBeNull();
+    }
   });
 
   it('Straight Step: across an Edge that holds no Edge piece or one whose Movement is Open', () => {
-    for (const piece of ['wall', 'wallWithWindow', 'halfWall'] as const) {
-      expect(groundStep(withPiece(map, at(2, 2), 'east', piece), at(2, 2), at(3, 2), RULES)).toBeNull();
+    for (const stepType of STEP_TYPES) {
+      for (const piece of ['wall', 'wallWithWindow', 'halfWall'] as const) {
+        expect(
+          groundStep(withPiece(map, at(2, 2), 'east', piece), at(2, 2), at(3, 2), RULES, stepType),
+        ).toBeNull();
+      }
+      const doorway = withPiece(map, at(2, 2), 'east', 'doorway');
+      expect(groundStep(doorway, at(2, 2), at(3, 2), RULES, stepType)).toEqual({
+        time: stepTypeTimes(RULES, stepType).stepTime,
+        opens: null,
+      });
     }
-    const doorway = withPiece(map, at(2, 2), 'east', 'doorway');
-    expect(groundStep(doorway, at(2, 2), at(3, 2), RULES)).toEqual({ time: RULES.stepTime, opens: null });
   });
 
   it('Doors: a straight Step across a Door opens it, and lasts door_opening_time longer', () => {
     const door = withPiece(map, at(2, 2), 'east', 'door');
     const edge = edgeOf(at(2, 2), 'east');
-    const time = RULES.stepTime + RULES.doorOpeningTime;
-    expect(groundStep(door, at(2, 2), at(3, 2), RULES)).toEqual({ time, opens: edge });
-    expect(groundStep(door, at(3, 2), at(2, 2), RULES)).toEqual({ time, opens: edge });
+    for (const stepType of STEP_TYPES) {
+      const time = stepTypeTimes(RULES, stepType).stepTime + RULES.doorOpeningTime;
+      expect(groundStep(door, at(2, 2), at(3, 2), RULES, stepType)).toEqual({ time, opens: edge });
+      expect(groundStep(door, at(3, 2), at(2, 2), RULES, stepType)).toEqual({ time, opens: edge });
+    }
   });
 
   it('Diagonal Step: no Edge piece at the corner, and no Tile object on the two other Tiles there', () => {
-    // Each of the four Edges that meet at the corner between (2,2) and (3,3) forbids it, whatever the Edge piece.
-    for (const [tile, side] of [
-      [at(2, 2), 'east'],
-      [at(2, 2), 'south'],
-      [at(3, 3), 'north'],
-      [at(3, 3), 'west'],
-    ] as const) {
-      expect(groundStep(withPiece(map, tile, side, 'doorway'), at(2, 2), at(3, 3), RULES)).toBeNull();
-    }
-    for (const other of [at(3, 2), at(2, 3)]) {
-      expect(groundStep(withTileObject(map, other, 'sandbags'), at(2, 2), at(3, 3), RULES)).toBeNull();
+    for (const stepType of STEP_TYPES) {
+      // Each of the four Edges that meet at the corner between (2,2) and (3,3) forbids it, whatever the Edge piece.
+      for (const [tile, side] of [
+        [at(2, 2), 'east'],
+        [at(2, 2), 'south'],
+        [at(3, 3), 'north'],
+        [at(3, 3), 'west'],
+      ] as const) {
+        expect(
+          groundStep(withPiece(map, tile, side, 'doorway'), at(2, 2), at(3, 3), RULES, stepType),
+        ).toBeNull();
+      }
+      for (const other of [at(3, 2), at(2, 3)]) {
+        expect(
+          groundStep(withTileObject(map, other, 'sandbags'), at(2, 2), at(3, 3), RULES, stepType),
+        ).toBeNull();
+      }
     }
   });
 });
@@ -111,10 +156,26 @@ describe('TCOMBAT: Path', () => {
   it('has the time of its Steps: the worked example of 3 straight Steps and 2 diagonal Steps', () => {
     // From (0,0) to (5,2): the least time is that of 2 diagonal Steps and 3 straight Steps, 23.4 Time Units.
     const ground = groundOf(open(8, 8), [], RULES);
-    const field = pathField(ground, tileIndex(ground, at(0, 0)), null);
+    const field = pathField(ground, 'standard', tileIndex(ground, at(0, 0)), null);
     const target = tileIndex(ground, at(5, 2));
-    expect(field.time[target]).toBe(3 * RULES.stepTime + 2 * RULES.diagonalStepTime);
+    expect(field.time[target]).toBe(
+      3 * RULES.standardStep.stepTime + 2 * RULES.standardStep.diagonalStepTime,
+    );
     expect(pathTo(field, target)).toHaveLength(5);
+  });
+
+  it('is of one Step type, by whose times it is the least and has its time', () => {
+    const ground = groundOf(open(8, 8), [], RULES);
+    const target = tileIndex(ground, at(5, 2));
+    for (const stepType of STEP_TYPES) {
+      const times = stepTypeTimes(RULES, stepType);
+      const field = pathField(ground, stepType, tileIndex(ground, at(0, 0)), null);
+      // 5 Tiles east and 2 south: 2 diagonal Steps and 3 straight Steps, as a diagonal Step lasts less than two
+      // straight ones.
+      expect(times.diagonalStepTime).toBeLessThan(2 * times.stepTime);
+      expect(field.time[target], stepType).toBe(3 * times.stepTime + 2 * times.diagonalStepTime);
+      expect(pathTo(field, target), stepType).toHaveLength(5);
+    }
   });
 
   it('goes around a Wall by the least time, through a Door when that is sooner, and enters no closed Tile', () => {
@@ -127,16 +188,19 @@ describe('TCOMBAT: Path', () => {
     const ground = groundOf(map, [], RULES);
     const start = tileIndex(ground, at(2, 0));
     const beyond = tileIndex(ground, at(3, 0));
-    expect(pathField(ground, start, null).time[beyond]).toBe(RULES.stepTime + RULES.doorOpeningTime);
-    // With the Door an Open Door, the Step lasts no longer than any other.
     const opened = groundOf(map, [edgeOf(at(2, 0), 'east')], RULES);
-    expect(pathField(opened, start, null).time[beyond]).toBe(RULES.stepTime);
-    // A Path enters no Tile that is closed to it, so none leads past a closed Tile in the only passage.
-    const closed = new Uint8Array(ground.size);
-    closed[beyond] = 1;
-    expect(pathTo(pathField(ground, start, closed), tileIndex(ground, at(4, 0)))).toEqual([]);
-    // No Path is later than its limit.
-    expect(pathTo(pathField(ground, start, null, RULES.stepTime), beyond)).toEqual([]);
+    for (const stepType of STEP_TYPES) {
+      const { stepTime } = stepTypeTimes(RULES, stepType);
+      expect(pathField(ground, stepType, start, null).time[beyond]).toBe(stepTime + RULES.doorOpeningTime);
+      // With the Door an Open Door, the Step lasts no longer than any other.
+      expect(pathField(opened, stepType, start, null).time[beyond]).toBe(stepTime);
+      // A Path enters no Tile that is closed to it, so none leads past a closed Tile in the only passage.
+      const closed = new Uint8Array(ground.size);
+      closed[beyond] = 1;
+      expect(pathTo(pathField(ground, stepType, start, closed), tileIndex(ground, at(4, 0)))).toEqual([]);
+      // No Path is later than its limit.
+      expect(pathTo(pathField(ground, stepType, start, null, stepTime), beyond)).toEqual([]);
+    }
   });
 });
 

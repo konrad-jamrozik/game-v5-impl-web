@@ -52,6 +52,7 @@ import type {
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
 import type { CombatMap, Side, TilePosition } from './mechanics/combat-v2/map.ts';
+import type { StepType } from './mechanics/combat-v2/movement.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
@@ -119,6 +120,7 @@ export {
   type ShotType,
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
+export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
 export {
   STANCES,
   STANCE_NAMES,
@@ -353,13 +355,14 @@ export interface Engine {
       /** What would hold for a Combatant of a side standing on a Tile: the cover of its sides, and whom it sees. */
       getTacticalOutlook(state: TacticalCombatState, side: Side, tile: TilePosition): Result<TacticalOutlook>;
       /**
-       * The Path of the least time that a Go to of the Combatant to the Tile would start along, with its time; null
-       * when none leads there.
+       * The Path of the least time that a Go to of the Combatant to the Tile with the Step type would start along,
+       * with its time; null when none leads there.
        */
       getTacticalPath(
         state: TacticalCombatState,
         combatant: string,
         tile: TilePosition,
+        stepType: StepType,
       ): Result<TacticalPath | null>;
       /** The state the Tactical combat had at a time from 0 to the time of the state, played again from its start. */
       getTacticalStateAt(state: TacticalCombatState, time: number): Result<TacticalCombatState>;
@@ -612,11 +615,12 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getExposures', {
             state,
           }) as Result<readonly CombatantExposure[]>,
-        getTacticalPath: (state, combatant, tile) =>
+        getTacticalPath: (state, combatant, tile, stepType) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalPath', {
             state,
             combatant,
             tile,
+            stepType,
           }) as Result<TacticalPath | null>,
         getTacticalShots: (state, combatant, tile) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalShots', {

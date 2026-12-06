@@ -21,6 +21,7 @@ import {
   type Ground,
 } from './ground.ts';
 import type { TilePosition } from './map.ts';
+import type { StepType } from './movement.ts';
 import {
   EXACT,
   TIME_UNIT,
@@ -36,6 +37,12 @@ import {
 } from './shots.ts';
 import { orderOf, orderedTo, skillOf, tileBehind, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import type { Stance, TacticalAiRules, TacticalOrderRequest, Task } from './tactical-state.ts';
+
+/**
+ * TAI: every Path and every way of these rules is made of Standard steps, and every Go to that a decision gives names
+ * the Standard step.
+ */
+const STEP_TYPE: StepType = 'standard';
 
 /** TAI, Tile score: one Candidate Tile with its Tile score and each term of it, each in hundredths. */
 export interface TileScore {
@@ -378,7 +385,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
       tilesWithinReach(ground, foeTiles, range),
     );
     const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
-    const from = distanceField(ground, [
+    const from = distanceField(ground, STEP_TYPE, [
       pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
     ]);
     let drawnTo = -1;
@@ -391,7 +398,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
       }
     }
     if (drawnTo >= 0) {
-      ways = distanceField(ground, [drawnTo]);
+      ways = distanceField(ground, STEP_TYPE, [drawnTo]);
       inRange = new Uint8Array(size);
       for (const tile of seeing) {
         inRange[tile] = 1;
@@ -399,7 +406,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     }
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
-    ways = distanceField(ground, areaTiles(ground, c.side));
+    ways = distanceField(ground, STEP_TYPE, areaTiles(ground, c.side));
   }
   const wayLeft = (tile: number): number => {
     if (inRange !== null && inRange[tile] === 1) {
@@ -423,7 +430,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Candidate Tiles, move of the Bound: the way to the Tile from the Tile on which it stood when the Bound started
   // is at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the
   // Tile is less than that.
-  const boundWays = bound === 'moveToMake' ? distanceField(ground, [boundFrom]) : null;
+  const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
 
   /**
@@ -511,7 +518,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const limit = bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
   // `wide`, when at least 0, asks for every Tile to which a Path of at most that time leads, which changes no
   // Candidate Tile and no Tile score of one.
-  const field = pathField(ground, unit.at, closed, wide < 0 ? limit : Math.max(limit, wide));
+  const field = pathField(ground, STEP_TYPE, unit.at, closed, wide < 0 ? limit : Math.max(limit, wide));
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
     if (named[tile] === 1 || time > limit) {
@@ -770,7 +777,10 @@ export interface Decision {
 export function decide(sim: Sim, unit: Unit): Decision {
   const scoring = scoreTiles(sim, unit);
   if (scoring.chosen !== unit.at) {
-    return { order: { kind: 'goTo', tile: tileAt(sim.ground, scoring.chosen) }, keepsTile: false };
+    return {
+      order: { kind: 'goTo', tile: tileAt(sim.ground, scoring.chosen), stepType: STEP_TYPE },
+      keepsTile: false,
+    };
   }
   return { order: stayingOrder(sim, unit, scoring.opponents), keepsTile: true };
 }

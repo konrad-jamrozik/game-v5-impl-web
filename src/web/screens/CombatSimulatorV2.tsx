@@ -22,6 +22,7 @@ import {
   type CombatSimulatorContent,
   SIDES,
   TASK_NAMES,
+  type StepType,
   type TacticalCombatState,
   type TacticalInput,
   type TilePosition,
@@ -86,6 +87,7 @@ import {
   isCandidateTile,
   floorTints,
   goToLine,
+  groundCovered,
   heardShotsFrom,
   keptTeams,
   keptTints,
@@ -110,6 +112,8 @@ import {
   tileUnder,
   watchedOf,
   withKeyframe,
+  OPENING_STEP_TYPE,
+  type GroundCovered,
   type LogLine,
   type RotateSide,
   type ShotOf,
@@ -422,6 +426,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    * input or another selection.
    */
   const [rejection, setRejection] = useState<string | null>(null);
+  /**
+   * CSIM2, Fight, Selected Combatant: the Step type that a Go to by pointer names: the Standard step when the screen
+   * opens. It is no View option, so the screen does not keep it.
+   */
+  const [stepType, setStepType] = useState<StepType>(OPENING_STEP_TYPE);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
   const [pressedLine, setPressedLine] = useState<{ number: number; index: number } | null>(null);
 
@@ -553,7 +562,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     for (const combatant of plannedState.combatants) {
       const { order } = combatant;
       if (ableToFight(combatant) && order !== null && order.kind === 'goTo') {
-        const result = tools.getTacticalPath(plannedState, combatant.id, order.tile);
+        const result = tools.getTacticalPath(plannedState, combatant.id, order.tile, order.stepType);
         if (result.ok && result.value !== null) {
           paths.set(combatant.id, result.value.tiles);
         }
@@ -580,7 +589,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getTacticalShots(shownState, actorId, { x: outlookX, y: outlookY });
     return result.ok ? result.value : [];
   }, [tools, shownState, actorId, actorAble, outlookX, outlookY]);
-  // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer, while a Go to can be given.
+  // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer for the marked Step type, while a Go to
+  // can be given.
   const path = useMemo(() => {
     // Orders by pointer: while the checkbox is off, no Path is shown for the Tile under the pointer.
     if (
@@ -593,9 +603,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     ) {
       return null;
     }
-    const result = tools.getTacticalPath(tactical, actorId, { x: hoverX, y: hoverY });
+    const result = tools.getTacticalPath(tactical, actorId, { x: hoverX, y: hoverY }, stepType);
     return result.ok ? result.value : null;
-  }, [tools, fighting, ordersByPointerOn, tactical, actorId, actorAble, hoverX, hoverY]);
+  }, [tools, fighting, ordersByPointerOn, tactical, actorId, actorAble, hoverX, hoverY, stepType]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);
@@ -664,6 +674,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const markedCombatants =
     pressed === null ? NO_COMBATANTS : (logKept.current?.lines[pressed]?.combatants ?? NO_COMBATANTS);
   const drawnState = preview ?? shownState;
+  // CSIM2, Combatants on the Map view, Step: the legs of a figure follow the ground it has covered since it stood,
+  // which is kept from each state drawn to the next, for one Tactical combat.
+  const coveredKept = useRef<{ number: number; covered: GroundCovered } | null>(null);
+  if (!showing || drawnState === null || fight === null) {
+    coveredKept.current = null;
+  } else {
+    const kept = coveredKept.current?.number === fight.number ? coveredKept.current.covered : null;
+    coveredKept.current = { number: fight.number, covered: groundCovered(kept, drawnState) };
+  }
   const drawnCombat =
     !showing || drawnState === null || fight === null
       ? null
@@ -676,6 +695,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           aimLines: aimLinesOn,
           hovered: hovered?.id ?? null,
           marked: markedCombatants,
+          covered: coveredKept.current?.covered ?? null,
         });
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
   // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
@@ -972,7 +992,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         return false;
       }
       // Orders by pointer, Select and Go to.
-      const click = primaryClick(state, selected, tile);
+      const click = primaryClick(state, selected, tile, stepType);
       if (click?.kind === 'select') {
         playSound(SOUND.select);
         select(click.combatant);
@@ -1813,6 +1833,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               onOrdersByPointer: (on) => {
                 setOptions({ ordersByPointerOn: on });
               },
+              stepType,
+              onStepType: setStepType,
               folded: { agents: options.agentsFolded, enemies: options.enemiesFolded },
               partsFolded: { sides: options.sidesFolded, selected: options.selectedFolded },
               onPartFold: (part, folded) => {

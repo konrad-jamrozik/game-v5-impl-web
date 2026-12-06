@@ -596,6 +596,14 @@ export interface WeaponHandlingGdr {
   readonly aimedShot: ShotHandlingGdr | null;
 }
 
+/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last. */
+export interface StepTypeTimesGdr {
+  /** How long a straight Step of the Step type lasts. */
+  readonly stepTime: number;
+  /** How long a diagonal Step of the Step type lasts. */
+  readonly diagonalStepTime: number;
+}
+
 /**
  * TCOMBAT, TacticalCombatParameters: how long a Tactical action lasts and what the Hit chance of a shot reads. Every
  * value is in hundredths: a time in Time Units, a whole number of Ticks, or a factor.
@@ -603,10 +611,10 @@ export interface WeaponHandlingGdr {
 export interface TacticalCombatParametersGdr {
   readonly type: 'TacticalCombatParameters';
   readonly id: string;
-  /** How long a straight Step lasts. */
-  readonly stepTime: number;
-  /** How long a diagonal Step lasts. */
-  readonly diagonalStepTime: number;
+  /** The Cautious step, the Standard step, and the Sprint step. */
+  readonly cautiousStep: StepTypeTimesGdr;
+  readonly standardStep: StepTypeTimesGdr;
+  readonly sprintStep: StepTypeTimesGdr;
   /** What opening a Door adds to its Step. */
   readonly doorOpeningTime: number;
   /** How long 45° of a Rotation last. */

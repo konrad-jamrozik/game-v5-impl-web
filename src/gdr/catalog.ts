@@ -247,6 +247,15 @@ const shotHandling = entries(z.unknown())
   )
   .transform((g) => ({ aim: g.aim, aimAgain: g.aim_again, accuracy: g.accuracy, range: g.range }));
 
+/**
+ * TCOMBAT, TacticalCombatParameters, Step type: the properties of `cautious_step`, `standard_step`, and
+ * `sprint_step`; a Step lasts at least 1 Tick.
+ */
+const stepTypeTimes = entries(z.unknown())
+  .transform((stepType) => Object.fromEntries(stepType))
+  .pipe(z.strictObject({ step_time: whole(1), diagonal_step_time: whole(1) }))
+  .transform((g) => ({ stepTime: g.step_time, diagonalStepTime: g.diagonal_step_time }));
+
 const schemas = {
   AgentArchetype: z
     .strictObject({
@@ -859,8 +868,9 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalCombatParameters'),
-      step_time: whole(1),
-      diagonal_step_time: whole(1),
+      cautious_step: stepTypeTimes,
+      standard_step: stepTypeTimes,
+      sprint_step: stepTypeTimes,
       door_opening_time: whole(0),
       rotation_time: whole(1),
       settle_time: whole(0),
@@ -876,8 +886,9 @@ const schemas = {
     .transform((g) => ({
       type: g.type,
       id: g.id,
-      stepTime: g.step_time,
-      diagonalStepTime: g.diagonal_step_time,
+      cautiousStep: g.cautious_step,
+      standardStep: g.standard_step,
+      sprintStep: g.sprint_step,
       doorOpeningTime: g.door_opening_time,
       rotationTime: g.rotation_time,
       settleTime: g.settle_time,
@@ -1096,21 +1107,48 @@ function longTimeProblems(owner: string, values: readonly (readonly [string, num
 
 /**
  * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
- * a diagonal Step lasts at least as long as a straight one, and no factor but that of the Unseen attacker
+ * a diagonal Step of a Step type lasts at least as long as a straight one, each time of the Standard step is at most
+ * that of the Cautious step and at least that of the Sprint step, and no factor but that of the Unseen attacker
  * raises a Hit chance.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
   const owner = 'TacticalCombatParameters';
+  const stepTypes = [
+    ['cautious_step', parameters.cautiousStep],
+    ['standard_step', parameters.standardStep],
+    ['sprint_step', parameters.sprintStep],
+  ] as const;
   const times: (readonly [string, number])[] = [
-    ['step_time', parameters.stepTime],
-    ['diagonal_step_time', parameters.diagonalStepTime],
+    ...stepTypes.flatMap(([property, stepType]): (readonly [string, number])[] => [
+      [`${property}.step_time`, stepType.stepTime],
+      [`${property}.diagonal_step_time`, stepType.diagonalStepTime],
+    ]),
     ['door_opening_time', parameters.doorOpeningTime],
     ['rotation_time', parameters.rotationTime],
     ['settle_time', parameters.settleTime],
   ];
   const problems = longTimeProblems(owner, times);
-  if (parameters.diagonalStepTime < parameters.stepTime) {
-    problems.push(`${owner}: diagonal_step_time must be at least step_time`);
+  for (const [property, stepType] of stepTypes) {
+    if (stepType.diagonalStepTime < stepType.stepTime) {
+      problems.push(`${owner}: ${property}.diagonal_step_time must be at least ${property}.step_time`);
+    }
+  }
+  const { cautiousStep, standardStep, sprintStep } = parameters;
+  for (const [time, cautious, standard, sprint] of [
+    ['step_time', cautiousStep.stepTime, standardStep.stepTime, sprintStep.stepTime],
+    [
+      'diagonal_step_time',
+      cautiousStep.diagonalStepTime,
+      standardStep.diagonalStepTime,
+      sprintStep.diagonalStepTime,
+    ],
+  ] as const) {
+    if (standard > cautious) {
+      problems.push(`${owner}: standard_step.${time} must be at most cautious_step.${time}`);
+    }
+    if (standard < sprint) {
+      problems.push(`${owner}: standard_step.${time} must be at least sprint_step.${time}`);
+    }
   }
   if (parameters.fullCover > 100) {
     problems.push(`${owner}: full_cover must be from 0 to 1`);

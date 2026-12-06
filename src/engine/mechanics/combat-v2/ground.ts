@@ -28,7 +28,14 @@ import {
   type Side,
   type TilePosition,
 } from './map.ts';
-import { groundStep, type StepTimes } from './movement.ts';
+import {
+  STEP_TYPES,
+  allowedStep,
+  stepTimeOf,
+  stepTypeTimes,
+  type StepRules,
+  type StepType,
+} from './movement.ts';
 import type { Cover } from './pieces.ts';
 
 /** The covers in rising order, so that the greater cover has the greater place. */
@@ -44,8 +51,11 @@ export interface Ground {
   readonly height: number;
   /** The number of Tiles. */
   readonly size: number;
-  /** At `8 × tile + facing`: how long the Step toward that Facing lasts, or 0 where the ground allows none. */
-  readonly stepTime: Int32Array;
+  /**
+   * For each Step type, at `8 × tile + facing`: how long the Step of that Step type toward that Facing lasts, or 0
+   * where the ground allows none.
+   */
+  readonly stepTime: Readonly<Record<StepType, Int32Array>>;
   /** At the same place: the Tile the Step goes to. */
   readonly stepTo: Int32Array;
   /** At the same place: 1 where the Step opens a Door. */
@@ -65,7 +75,7 @@ export interface Ground {
    * other Tile, 0 while unknown, and 1 + what `coverOnLine` returns otherwise.
    */
   readonly coverKept: { counts: CoverCounts | null; rows: (Uint8Array | undefined)[] };
-  /** The least times kept by `distanceField`, by their sources. */
+  /** The least times kept by `distanceField`, by their Step type and their sources. */
   readonly fields: Map<string, Int32Array>;
 }
 
@@ -86,9 +96,13 @@ function remember<T>(kept: Map<string, T>, key: string, value: T, limit: number)
   return value;
 }
 
-function build(map: CombatMap, times: StepTimes): Ground {
+function build(map: CombatMap, rules: StepRules): Ground {
   const size = map.width * map.height;
-  const stepTime = new Int32Array(size * 8);
+  const stepTime: Record<StepType, Int32Array> = {
+    cautious: new Int32Array(size * 8),
+    standard: new Int32Array(size * 8),
+    sprint: new Int32Array(size * 8),
+  };
   const stepTo = new Int32Array(size * 8).fill(-1);
   const stepOpens = new Uint8Array(size * 8);
   const coverFromMap = coverGroundOf(map);
@@ -118,9 +132,11 @@ function build(map: CombatMap, times: StepTimes): Ground {
       FACINGS.forEach((facing, place) => {
         const toward = facingStep(facing);
         const to = { x: x + toward.x, y: y + toward.y };
-        const step = groundStep(map, tile, to, times);
+        const step = allowedStep(map, tile, to);
         if (step !== null) {
-          stepTime[index * 8 + place] = step.time;
+          for (const stepType of STEP_TYPES) {
+            stepTime[stepType][index * 8 + place] = stepTimeOf(rules, stepType, step);
+          }
           stepTo[index * 8 + place] = to.y * map.width + to.x;
           stepOpens[index * 8 + place] = step.opens === null ? 0 : 1;
         }
@@ -159,19 +175,21 @@ function build(map: CombatMap, times: StepTimes): Ground {
  * TCOMBAT, Step, Doors: the ground as it stands for a Combat map and its Open Doors, on which an Open Door acts as a
  * Doorway in every rule.
  */
-export function groundOf(map: CombatMap, openDoors: readonly EdgePosition[], times: StepTimes): Ground {
+export function groundOf(map: CombatMap, openDoors: readonly EdgePosition[], rules: StepRules): Ground {
   const standing = openDoors.reduce((ground, edge) => withEdgePiece(ground, edge, 'doorway'), map);
   const key = [
     standing.width,
     standing.height,
-    times.stepTime,
-    times.diagonalStepTime,
-    times.doorOpeningTime,
+    ...STEP_TYPES.flatMap((stepType) => {
+      const times = stepTypeTimes(rules, stepType);
+      return [times.stepTime, times.diagonalStepTime];
+    }),
+    rules.doorOpeningTime,
     standing.northEdges.join('/'),
     standing.westEdges.join('/'),
     standing.tiles.join('/'),
   ].join('|');
-  return remember(grounds, key, grounds.get(key) ?? build(standing, times), GROUNDS_KEPT);
+  return remember(grounds, key, grounds.get(key) ?? build(standing, rules), GROUNDS_KEPT);
 }
 
 export const tileIndex = (ground: Ground, tile: TilePosition): number => tile.y * ground.width + tile.x;
@@ -292,13 +310,14 @@ function pop(heap: number[]): number {
 }
 
 /**
- * TCOMBAT, Path: the least time of a Path from each of `starts` to every Tile, over the Steps the ground allows.
- * A Path enters no Tile marked in `blocked`, reaches no Tile later than `limit`, and the search ends once `target`
- * is reached. Among Paths of the same time the one found first stays, and Tiles are taken in the order of their
- * times and then of their indices, so the answer is the same every time.
+ * TCOMBAT, Path: the least time of a Path of a Step type from each of `starts` to every Tile, over the Steps the
+ * ground allows. A Path enters no Tile marked in `blocked`, reaches no Tile later than `limit`, and the search ends
+ * once `target` is reached. Among Paths of the same time the one found first stays, and Tiles are taken in the order
+ * of their times and then of their indices, so the answer is the same every time.
  */
 function search(
   ground: Ground,
+  stepType: StepType,
   starts: readonly number[],
   blocked: Uint8Array | null,
   limit: number,
@@ -314,7 +333,8 @@ function search(
       push(heap, start);
     }
   }
-  const { stepTime, stepTo } = ground;
+  const stepTime = ground.stepTime[stepType];
+  const { stepTo } = ground;
   while (heap.length > 0) {
     const key = pop(heap);
     const tile = key % KEY;
@@ -349,17 +369,18 @@ function search(
 }
 
 /**
- * TCOMBAT, Path: the least times from one Tile; see `search`. `limit` is the latest time a Tile is reached at, and
- * `target`, when given, the Tile at which the search ends.
+ * TCOMBAT, Path: the least times of the Paths of a Step type from one Tile; see `search`. `limit` is the latest time
+ * a Tile is reached at, and `target`, when given, the Tile at which the search ends.
  */
 export function pathField(
   ground: Ground,
+  stepType: StepType,
   start: number,
   blocked: Uint8Array | null,
   limit = UNREACHED - 1,
   target = -1,
 ): PathField {
-  return search(ground, [start], blocked, limit, target);
+  return search(ground, stepType, [start], blocked, limit, target);
 }
 
 /** The Tiles of the Path a field found to a Tile, in order, without the start; empty when it reached none. */
@@ -375,22 +396,28 @@ export function pathTo(field: PathField, target: number): number[] {
 }
 
 /**
- * The least time of a Path between each Tile and the nearest of `sources`, whoever stands where. A Step lasts as long
- * one way as the other, so the times from the sources are the times to them.
+ * The least time of a Path of a Step type between each Tile and the nearest of `sources`, whoever stands where. A
+ * Step lasts as long one way as the other, so the times from the sources are the times to them.
  */
-export function distanceField(ground: Ground, sources: readonly number[]): Int32Array {
-  return distanceFieldOf(ground, sources.join(','), () => sources);
+export function distanceField(ground: Ground, stepType: StepType, sources: readonly number[]): Int32Array {
+  return distanceFieldOf(ground, stepType, sources.join(','), () => sources);
 }
 
 /**
  * The field of `distanceField` for sources that are costly to list: `key` names them, and `sources` lists them only
- * when the field for that key is not kept. Two lists of sources must never share a key.
+ * when the field for that Step type and that key is not kept. Two lists of sources must never share a key.
  */
-export function distanceFieldOf(ground: Ground, key: string, sources: () => readonly number[]): Int32Array {
+export function distanceFieldOf(
+  ground: Ground,
+  stepType: StepType,
+  key: string,
+  sources: () => readonly number[],
+): Int32Array {
+  const kept = `${stepType} ${key}`;
   return remember(
     ground.fields,
-    key,
-    ground.fields.get(key) ?? search(ground, sources(), null, UNREACHED - 1, -1).time,
+    kept,
+    ground.fields.get(kept) ?? search(ground, stepType, sources(), null, UNREACHED - 1, -1).time,
     FIELDS_KEPT,
   );
 }

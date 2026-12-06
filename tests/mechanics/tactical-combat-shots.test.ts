@@ -243,7 +243,7 @@ describe('TCOMBAT: Hit chance of a shot', () => {
 
     it('Shooter factor and target factor: where the shooter or the target is Moving', () => {
       // The Agent makes a Step, and is Moving until settle_time after the Step took effect.
-      const stepped = after(ordered(state, A1, goTo(at(1, 0))), RULES.stepTime);
+      const stepped = after(ordered(state, A1, goTo(at(1, 0))), RULES.standardStep.stepTime);
       expect(shotsOf(stepped)[0]).toMatchObject({
         shooterMoving: true,
         hitChance: chance(STANDARD, 9, [RULES.movingShooterFactor]),
@@ -252,7 +252,7 @@ describe('TCOMBAT: Hit chance of a shot', () => {
       expect(shotsOf(stepped, at(2, 0))[0]!.shooterMoving).toBe(false);
       expect(shotsOf(after(stepped, RULES.settleTime - TICK))[0]!.shooterMoving).toBe(true);
       expect(shotsOf(after(stepped, RULES.settleTime))[0]!.shooterMoving).toBe(false);
-      const targetStepped = after(ordered(state, E1, goTo(at(9, 0))), RULES.stepTime);
+      const targetStepped = after(ordered(state, E1, goTo(at(9, 0))), RULES.standardStep.stepTime);
       expect(shotsOf(targetStepped)[0]).toMatchObject({
         targetMoving: true,
         hitChance: chance(STANDARD, 9, [RULES.movingTargetFactor]),
@@ -334,7 +334,7 @@ describe('TCOMBAT: Shots', () => {
     expect(starts(ordered(done, A1, shootAt(E1, 'aimed')))).toEqual(['aim', AIMED.aimAgain]);
     expect(starts(ordered(done, A1, shootAt(E2)))).toEqual(['aim', STANDARD.aim]);
     // A Go to has it make a Lower, after which its next Aim at the same target is a new one.
-    const lowered = after(ordered(done, A1, goTo(at(1, 0))), TEST_RIFLE.lower + RULES.stepTime);
+    const lowered = after(ordered(done, A1, goTo(at(1, 0))), TEST_RIFLE.lower + RULES.standardStep.stepTime);
     expect(combatant(lowered, A1)).toMatchObject({ tile: at(1, 0), raised: false, aimedAt: null });
     const up = after(ordered(lowered, A1, shootAt(E1)), TEST_RIFLE.raise);
     expect(starts(up)).toEqual(['aim', STANDARD.aim]);
@@ -376,17 +376,20 @@ describe('TCOMBAT: Shots', () => {
     const doorway = begunByHand(
       scene(walled(), [{ tile: at(1, 1), values: { raised: true } }], [{ tile: at(4, 0) }]),
     );
-    const stepped = after(ordered(doorway, E1, goTo(at(4, 1))), RULES.stepTime);
+    const stepped = after(ordered(doorway, E1, goTo(at(4, 1))), RULES.standardStep.stepTime);
 
     it('a Combatant with its weapon raised needs only the Aim, and one that made a Step a Raise and an Aim', () => {
       expect(combatant(stepped, E1)).toMatchObject({ tile: at(4, 1), facing: 'south', raised: false });
       const both = ordered(ordered(stepped, A1, shootAt(E1)), E1, shootAt(A1));
       expect(
-        firesOf(after(both, 20 * RULES.stepTime, MISSES)).map((fire) => [fire.shooter, fire.time]),
+        firesOf(after(both, 20 * RULES.standardStep.stepTime, MISSES)).map((fire) => [
+          fire.shooter,
+          fire.time,
+        ]),
       ).toEqual([
-        [A1, RULES.stepTime + STANDARD.aim + TICK],
+        [A1, RULES.standardStep.stepTime + STANDARD.aim + TICK],
         // The Enemy faces south after its Step, so it also needs a Rotation until the Agent lies in its Cone.
-        [E1, RULES.stepTime + RULES.rotationTime + raised + STANDARD.aim + TICK],
+        [E1, RULES.standardStep.stepTime + RULES.rotationTime + raised + STANDARD.aim + TICK],
       ]);
     });
 
@@ -395,10 +398,10 @@ describe('TCOMBAT: Shots', () => {
       const leaving = after(ordered(stepped, E1, goTo(at(4, 0))), TICK);
       const aiming = after(ordered(leaving, A1, shootAt(E1)), TICK);
       expect(combatant(aiming, A1).action).toMatchObject({ kind: 'aim', target: E1 });
-      const gone = after(aiming, RULES.stepTime - 2 * TICK, MISSES);
+      const gone = after(aiming, RULES.standardStep.stepTime - 2 * TICK, MISSES);
       expect(combatant(gone, E1).tile).toEqual(at(4, 0));
       expect(combatant(gone, A1)).toMatchObject({ action: null, order: null, raised: true, aimedAt: null });
-      expect(firesOf(after(gone, 20 * RULES.stepTime, MISSES))).toEqual([]);
+      expect(firesOf(after(gone, 20 * RULES.standardStep.stepTime, MISSES))).toEqual([]);
     });
 
     it('Time, One state for all: a Fire is made at the target as the Tick finds it, though it then leaves', () => {
@@ -408,7 +411,7 @@ describe('TCOMBAT: Shots', () => {
       const fired = after(leaving, STANDARD.aim, MISSES);
       expect(combatant(fired, E1).tile).toEqual(at(4, 0));
       expect(firesOf(fired).map((fire) => [fire.shooter, fire.to, fire.time])).toEqual([
-        [A1, at(4, 1), RULES.stepTime + STANDARD.aim + TICK],
+        [A1, at(4, 1), RULES.standardStep.stepTime + STANDARD.aim + TICK],
       ]);
     });
   });
@@ -484,7 +487,7 @@ describe('TCOMBAT: Effects of a shot', () => {
     expect(hit.stage).toBe('fight');
     // Another Combatant goes to the Tile it lies on.
     const fallenOn = combatant(hit, E1).tile;
-    const over = after(ordered(hit, E2, goTo(fallenOn)), 20 * RULES.stepTime, MISSES);
+    const over = after(ordered(hit, E2, goTo(fallenOn)), 20 * RULES.standardStep.stepTime, MISSES);
     expect(combatant(over, E2).tile).toEqual(fallenOn);
   });
 

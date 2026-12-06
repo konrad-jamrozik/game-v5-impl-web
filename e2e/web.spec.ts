@@ -1668,6 +1668,68 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
   await expect(id(page, 'combat-placement')).toBeVisible();
 });
 
+test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-row-agents-1').click();
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  // Three buttons, each named by its Step type, and the Standard step is in force when the screen opens.
+  const labels = { cautious: 'Cautious step', standard: 'Standard step', sprint: 'Sprint step' } as const;
+  const stepTypes = Object.keys(labels) as (keyof typeof labels)[];
+  const expectMarked = async (marked: keyof typeof labels): Promise<void> => {
+    for (const stepType of stepTypes) {
+      const button = id(page, `combat-step-type-${stepType}`);
+      await (stepType === marked
+        ? expect(button).toHaveClass(/combat-marked/)
+        : expect(button).not.toHaveClass(/combat-marked/));
+    }
+  };
+  for (const stepType of stepTypes) {
+    await expect(id(page, `combat-step-type-${stepType}`)).toHaveText(labels[stepType]);
+    await expect(id(page, `combat-step-type-${stepType}`)).toBeEnabled();
+  }
+  await expectMarked('standard');
+  // They stand under the Stance buttons and Cancel order, in the Selected Combatant part.
+  const cancel = (await id(page, 'combat-cancel-order').boundingBox())!;
+  for (const stepType of stepTypes) {
+    const box = (await id(page, `combat-step-type-${stepType}`).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(cancel.y + cancel.height);
+  }
+  // A button puts its Step type in force for the next Go to by pointer, and gives no Tactical order itself: the
+  // Tactical AI gave Agent 1 the one it has, and the Tactical log holds no Order input.
+  await id(page, 'combat-step').click();
+  await expect(id(page, 'combat-time')).toHaveText('1 TU');
+  const order = (await id(page, 'combat-selected-order').textContent()) ?? '';
+  expect(order).not.toMatch(/by hand$/);
+  for (const stepType of ['sprint', 'cautious', 'standard', 'sprint'] as const) {
+    await id(page, `combat-step-type-${stepType}`).click();
+    await expectMarked(stepType);
+  }
+  await expect(id(page, 'combat-selected-order')).toHaveText(order);
+  await expect(id(page, 'combat-log')).not.toContainText('is ordered');
+  // The Step type in force is that of the screen, whichever Combatant is selected.
+  await id(page, 'combat-row-agents-2').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  await expectMarked('sprint');
+  // The heading of the part folds the buttons away with it.
+  await id(page, 'combat-fold-selected').click();
+  await expect(id(page, 'combat-step-type-sprint')).toHaveCount(0);
+  await id(page, 'combat-fold-selected').click();
+  await expectMarked('sprint');
+  // It is the Standard step again when the screen opens again.
+  await page.reload();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-begin').click();
+  await expectMarked('standard');
+});
+
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({
   page,
 }) => {

@@ -259,7 +259,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return exposures(tactical, given['state']);
       }
       if (tool === 'getTacticalPath') {
-        return tacticalPath(tactical, given['state'], given['combatant'], given['tile']);
+        return tacticalPath(tactical, given['state'], given['combatant'], given['tile'], given['stepType']);
       }
       if (tool === 'getTacticalShots') {
         return tacticalShots(tactical, given['state'], given['combatant'], given['tile']);

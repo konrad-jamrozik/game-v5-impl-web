@@ -358,8 +358,9 @@ describe('TAI: Tile score', () => {
     // Travel: travel_weight × the time of the Path and of the Raise, and route_exposure_weight × Caution × the
     // Exposure of each Step for its time. The Path is 2 straight Steps, of which the second ends behind the
     // Half-wall.
-    const time = 2 * RULES.stepTime + TEST_RIFLE.raise;
-    const underFire = taken(100) * RULES.stepTime + behind.exposure * RULES.stepTime;
+    const time = 2 * RULES.standardStep.stepTime + TEST_RIFLE.raise;
+    const underFire =
+      taken(100) * RULES.standardStep.stepTime + behind.exposure * RULES.standardStep.stepTime;
     expect(behind.travel).toBe(
       Math.floor(
         (AI.travelWeight * time * 10_000 + AI.routeExposureWeight * scores.caution * underFire) /
@@ -378,7 +379,7 @@ describe('TAI: Tile score', () => {
   });
 
   it('Candidate Tiles: the Tile it stands on, and each other Tile to which a Path of at most reach_time leads', () => {
-    const content = { ...CONTENT, ai: { ...AI, reachTime: RULES.stepTime } };
+    const content = { ...CONTENT, ai: { ...AI, reachTime: RULES.standardStep.stepTime } };
     const state = begun(startedWith(field(), combatants(1), combatants(1), SEED, content));
     const tiles = scoresOf(state, A1).tiles.map((item) => item.tile);
     // A diagonal Step lasts longer than step_time.
@@ -439,7 +440,7 @@ describe('TAI: Tile score', () => {
     const scores = scoresOf(state, A1);
     expect(scores.bound).toBeNull();
     const wayLeft = (x: number): number =>
-      Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.stepTime;
+      Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.standardStep.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {
       expect(scoreAt(scores, at(x, 0)).pull).toBe(
         Math.floor((AI.pullWeight * (wayLeft(0) - wayLeft(x))) / TIME_UNIT),
@@ -452,7 +453,7 @@ describe('TAI: Tile score', () => {
     const out = withStance(begun(scene(map, [{ tile: at(5, 0) }], [{ tile: at(10, 0) }])), 'fallBack');
     const scores = scoresOf(out, A1);
     const pullOf = (steps: number): number =>
-      Math.floor((AI.pullWeight * steps * RULES.stepTime) / TIME_UNIT);
+      Math.floor((AI.pullWeight * steps * RULES.standardStep.stepTime) / TIME_UNIT);
     expect(scoreAt(scores, at(4, 0)).pull).toBe(pullOf(1));
     expect(scoreAt(scores, at(1, 0)).pull).toBe(pullOf(4));
     // Neither the Tile it stands on nor a Tile further from the Starting area is weighed.
@@ -497,21 +498,23 @@ describe('TAI: Tactical order of a decision', () => {
       AI.commitmentMargin,
     );
     expect(scores.chosen).toEqual(HALF_WALL);
+    // Each Go to the Tactical AI gives names the Standard step.
     expect(combatant(after(state, TICK), A1).order).toEqual({
       kind: 'goTo',
       tile: HALF_WALL,
+      stepType: 'standard',
       by: 'ai',
       given: 0,
       fired: false,
     });
     // There it keeps its Tile, and shoots at the Enemy from behind the Half-wall.
-    const there = after(state, 2 * RULES.stepTime + 2 * TICK, MISSES);
+    const there = after(state, 2 * RULES.standardStep.stepTime + 2 * TICK, MISSES);
     expect(combatant(there, A1)).toMatchObject({
       tile: HALF_WALL,
       order: { kind: 'shoot', target: E1, by: 'ai' },
     });
     expect(scoresOf(there, A1).chosen).toEqual(HALF_WALL);
-    expect(combatant(after(there, 20 * RULES.stepTime, MISSES), A1).tile).toEqual(HALF_WALL);
+    expect(combatant(after(there, 20 * RULES.standardStep.stepTime, MISSES), A1).tile).toEqual(HALF_WALL);
   });
 
   it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on', () => {
@@ -650,7 +653,7 @@ describe('TAI: Decisions', () => {
     expect(combatant(state, A1).order).toMatchObject({ kind: 'shoot', by: 'ai' });
     const target = at(4, 6);
     const going = ordered(state, A1, goTo(target));
-    const time = (tacticalPath(CONTENT, going, A1, target) as TacticalPath).time;
+    const time = (tacticalPath(CONTENT, going, A1, target, 'standard') as TacticalPath).time;
     for (let passed = TICK; passed < time; passed += 25 * TICK) {
       expect(combatant(after(going, passed), A1).order).toMatchObject({
         kind: 'goTo',
@@ -696,7 +699,7 @@ describe('TAI: Decisions', () => {
     );
     const decided = after(withStance(applied(begun(placed), ENEMIES_BY_HAND), 'holdPosition'), TICK);
     const byHand = applied(decided, { kind: 'setTacticalAi', side: 'agents', on: false });
-    return after(ordered(byHand, E1, goTo(at(7, 1))), RULES.stepTime);
+    return after(ordered(byHand, E1, goTo(at(7, 1))), RULES.standardStep.stepTime);
   };
 
   it('fall due reaction_delay after an opponent comes into view, and unseen_reaction_delay outside its Cone', () => {
@@ -735,7 +738,7 @@ describe('TAI: Decisions', () => {
     // The Tactical AI decides for the Agent; the Enemy steps into the Doorway and is at once told to shoot.
     const placed = scene(walled(6), [{ tile: at(2, 1), values: { raised: true } }], [{ tile: at(7, 0) }]);
     const state = withStance(applied(begun(placed), ENEMIES_BY_HAND), 'holdPosition');
-    const stepped = after(ordered(state, E1, goTo(at(7, 1))), RULES.stepTime);
+    const stepped = after(ordered(state, E1, goTo(at(7, 1))), RULES.standardStep.stepTime);
     // Until then the Agent stood as it was, facing the Doorway.
     expect(combatant(stepped, A1)).toMatchObject({
       tile: at(2, 1),
@@ -743,12 +746,12 @@ describe('TAI: Decisions', () => {
       raised: true,
       order: null,
     });
-    const fires = firesOf(after(ordered(stepped, E1, shootAt(A1)), 30 * RULES.stepTime, MISSES));
+    const fires = firesOf(after(ordered(stepped, E1, shootAt(A1)), 30 * RULES.standardStep.stepTime, MISSES));
     expect(fires.slice(0, 2).map((fire) => [fire.shooter, fire.time])).toEqual([
       // The Agent reacts, and needs only the Aim.
-      [A1, RULES.stepTime + AI.reactionDelay + STANDARD.aim + TICK],
+      [A1, RULES.standardStep.stepTime + AI.reactionDelay + STANDARD.aim + TICK],
       // The Enemy needs a Rotation until the Agent lies in its Cone, the Raise, and the Aim.
-      [E1, RULES.stepTime + RULES.rotationTime + TEST_RIFLE.raise + STANDARD.aim + TICK],
+      [E1, RULES.standardStep.stepTime + RULES.rotationTime + TEST_RIFLE.raise + STANDARD.aim + TICK],
     ]);
   });
 });
@@ -768,8 +771,8 @@ describe('TAI: Stance Fall back', () => {
     // It never steps away from its Starting area.
     let last = wayHome(at(7, 5));
     let fight = state;
-    for (let passed = 0; passed < 40 * RULES.stepTime; passed += RULES.stepTime) {
-      fight = after(fight, RULES.stepTime, MISSES);
+    for (let passed = 0; passed < 40 * RULES.standardStep.stepTime; passed += RULES.standardStep.stepTime) {
+      fight = after(fight, RULES.standardStep.stepTime, MISSES);
       const now = wayHome(combatant(fight, A1).tile);
       expect(now).toBeLessThanOrEqual(last);
       last = now;
@@ -827,7 +830,7 @@ describe('TAI: Retreat of the Agents side', () => {
       { time: TICK, kind: 'task', combatant: A1, task: 'fallingBack' },
     ]);
     // The Agent that is left goes back to the Starting area of its side, and the Combat outcome is Retreated.
-    const ended = next(retreating, 100 * RULES.stepTime);
+    const ended = next(retreating, 100 * RULES.standardStep.stepTime);
     expect(ended).toMatchObject({ stage: 'ended', outcome: 'Retreated' });
     expect(startingAreaAt(ended.map, combatant(ended, A1).tile)).toBe('agents');
   });

@@ -49,6 +49,7 @@ import {
   isRecord,
   isSide,
   isStance,
+  isStepType,
   isTime,
   isWhole,
   orderRequestOf,
@@ -512,7 +513,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const order = orderRequestOf(input['order'], sim.from.map);
       if (order === null) {
         return malformed(
-          'A Tactical order is a Go to with a Tile, a Shoot with a target and a Shot type, or a Face with a Facing.',
+          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, or a Face with a Facing.',
         );
       }
       if (order.kind === 'goTo' && !isOpenTile(sim.from.map, order.tile)) {
@@ -815,13 +816,15 @@ export function exposures(
 
 /**
  * TCOMBAT, Tactical combat in the Session API: the Path of the least time that a Go to of the Combatant to `tile`
- * would start along, with its time, or null when none leads there. A Combatant that is not Able to fight has none.
+ * with the Step type would start along, with its time, or null when none leads there. A Combatant that is not Able
+ * to fight has none.
  */
 export function tacticalPath(
   build: TacticalBuild,
   stateValue: unknown,
   id: unknown,
   tileValue: unknown,
+  stepType: unknown,
 ): TacticalPath | null | Rejection {
   const state = tacticalCombatStateOf(stateValue, build);
   if (state === null) {
@@ -836,10 +839,13 @@ export function tacticalPath(
   if (tile === null) {
     return malformed('A Path is asked for a Tile of the Combat map.');
   }
+  if (!isStepType(stepType)) {
+    return malformed('A Path is asked for a Step type.');
+  }
   if (!unit.able || !isOpenTile(state.map, tile)) {
     return null;
   }
-  const path = pathOfGoTo(sim, unit, tileIndex(sim.ground, tile), tilesInUse(sim, unit).closed);
+  const path = pathOfGoTo(sim, unit, tileIndex(sim.ground, tile), stepType, tilesInUse(sim, unit).closed);
   return path === null
     ? null
     : { tiles: path.tiles.map((index) => tileAt(sim.ground, index)), time: path.time };

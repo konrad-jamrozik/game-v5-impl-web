@@ -425,17 +425,44 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
     return buildGdrCatalog(files);
   };
 
-  it('a time of a Tactical action of 10,000 Ticks builds, and a longer one is a defect of the Game build', () => {
-    expect(
-      buildWith('TacticalCombatParameters', { step_time: 10_000, diagonal_step_time: 10_000 }),
-    ).not.toThrow();
-    expect(buildWith('TacticalCombatParameters', { step_time: 10_000, diagonal_step_time: 10_001 })).toThrow(
-      /TacticalCombatParameters: diagonal_step_time must be at most 10000/,
+  /** The times of the Steps of a Step type, as a GDR file holds a nested mapping. */
+  const stepTimes = (stepTime: number, diagonalStepTime: number) => ({
+    $entries: [
+      ['step_time', stepTime],
+      ['diagonal_step_time', diagonalStepTime],
+    ],
+  });
+  const STEP_TYPE_PROPERTIES = ['cautious_step', 'standard_step', 'sprint_step'] as const;
+  /** The three Step types, each with the same times. */
+  const stepTypes = (stepTime: number, diagonalStepTime: number) =>
+    Object.fromEntries(
+      STEP_TYPE_PROPERTIES.map((property) => [property, stepTimes(stepTime, diagonalStepTime)]),
     );
-    for (const property of ['step_time', 'door_opening_time', 'rotation_time', 'settle_time']) {
-      expect(
-        buildWith('TacticalCombatParameters', { [property]: 10_001, diagonal_step_time: 10_001 }),
-      ).toThrow(new RegExp(`TacticalCombatParameters: ${property} must be at most 10000`));
+  /**
+   * The three Step types with Fixture values: a Cautious step of 60 and 80 Ticks, a Sprint step of 20 and 30 Ticks,
+   * and a Standard step of the times given.
+   */
+  const withStandardStep = (stepTime: number, diagonalStepTime: number) =>
+    buildWith('TacticalCombatParameters', {
+      cautious_step: stepTimes(60, 80),
+      standard_step: stepTimes(stepTime, diagonalStepTime),
+      sprint_step: stepTimes(20, 30),
+    });
+
+  it('a time of a Tactical action of 10,000 Ticks builds, and a longer one is a defect of the Game build', () => {
+    expect(buildWith('TacticalCombatParameters', stepTypes(10_000, 10_000))).not.toThrow();
+    for (const property of STEP_TYPE_PROPERTIES) {
+      expect(buildWith('TacticalCombatParameters', stepTypes(10_000, 10_001))).toThrow(
+        new RegExp(`TacticalCombatParameters: ${property}\\.diagonal_step_time must be at most 10000`),
+      );
+      expect(buildWith('TacticalCombatParameters', stepTypes(10_001, 10_001))).toThrow(
+        new RegExp(`TacticalCombatParameters: ${property}\\.step_time must be at most 10000`),
+      );
+    }
+    for (const property of ['door_opening_time', 'rotation_time', 'settle_time']) {
+      expect(buildWith('TacticalCombatParameters', { [property]: 10_001 })).toThrow(
+        new RegExp(`TacticalCombatParameters: ${property} must be at most 10000`),
+      );
     }
     expect(buildWith('WeaponHandling', { raise: 10_000, lower: 10_000, recover: 10_000 })).not.toThrow();
     for (const property of ['raise', 'lower', 'recover']) {
@@ -447,5 +474,55 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
 
   it('the time limit of a Tactical combat is no time of a Tactical action, and may be longer', () => {
     expect(buildWith('TacticalCombatParameters', { time_limit: 10_001 })).not.toThrow();
+  });
+
+  it('Step types: the Game build holds the times of each of the three, in the order the rules ask for', () => {
+    const { cautiousStep, standardStep, sprintStep } = gdrs.tacticalCombatParameters;
+    for (const stepType of [cautiousStep, standardStep, sprintStep]) {
+      expect(stepType.stepTime).toBeGreaterThanOrEqual(1);
+      expect(stepType.diagonalStepTime).toBeGreaterThanOrEqual(stepType.stepTime);
+    }
+    for (const time of ['stepTime', 'diagonalStepTime'] as const) {
+      expect(standardStep[time]).toBeLessThanOrEqual(cautiousStep[time]);
+      expect(standardStep[time]).toBeGreaterThanOrEqual(sprintStep[time]);
+    }
+  });
+
+  it('Step types: a step_time is at least 1 and a diagonal_step_time at least it, and a Step type holds only the two', () => {
+    for (const property of STEP_TYPE_PROPERTIES) {
+      const one = (value: unknown) => buildWith('TacticalCombatParameters', { [property]: value });
+      expect(buildWith('TacticalCombatParameters', stepTypes(1, 1))).not.toThrow();
+      expect(buildWith('TacticalCombatParameters', stepTypes(0, 1))).toThrow();
+      expect(buildWith('TacticalCombatParameters', stepTypes(2, 1))).toThrow(
+        new RegExp(
+          `TacticalCombatParameters: ${property}\\.diagonal_step_time must be at least ${property}\\.step_time`,
+        ),
+      );
+      expect(one({ $entries: [['step_time', 1]] })).toThrow();
+      expect(one({ $entries: [...stepTimes(1, 1).$entries, ['crawl_time', 1]] })).toThrow();
+      expect(one(1)).toThrow();
+    }
+    // The times of a Step are those of a Step type, and no property of the GDR itself.
+    expect(buildWith('TacticalCombatParameters', { step_time: 40 })).toThrow();
+    expect(buildWith('TacticalCombatParameters', { diagonal_step_time: 57 })).toThrow();
+  });
+
+  it('Step types: each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step', () => {
+    expect(withStandardStep(40, 50)).not.toThrow();
+    // A Standard step may have the times of either of the other two.
+    expect(withStandardStep(60, 80)).not.toThrow();
+    expect(withStandardStep(20, 30)).not.toThrow();
+    expect(withStandardStep(61, 80)).toThrow(
+      /TacticalCombatParameters: standard_step\.step_time must be at most cautious_step\.step_time/,
+    );
+    expect(withStandardStep(60, 81)).toThrow(
+      /TacticalCombatParameters: standard_step\.diagonal_step_time must be at most cautious_step\.diagonal_step_time/,
+    );
+    expect(withStandardStep(19, 30)).toThrow(
+      /TacticalCombatParameters: standard_step\.step_time must be at least sprint_step\.step_time/,
+    );
+    expect(withStandardStep(20, 29)).toThrow(
+      /TacticalCombatParameters: standard_step\.diagonal_step_time must be at least sprint_step\.diagonal_step_time/,
+    );
   });
 });

@@ -4,7 +4,7 @@
  * decide them without a browser.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { FACINGS } from '../../src/engine/index.ts';
+import { FACINGS, STEP_TYPES, type StepType } from '../../src/engine/index.ts';
 import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
 import {
   facingTurn,
@@ -52,8 +52,9 @@ import {
   type FigureMaterial,
 } from '../../src/web/combat-v2/figure-parts.ts';
 import {
+  GAITS,
+  GAIT_RAMP,
   SHOULDER_HEIGHT,
-  STRIDE,
   chestPoint,
   figureParts,
   jointPoint,
@@ -79,14 +80,43 @@ const poseOf = (values: Partial<FigurePose> = {}): FigurePose => ({
   ...values,
 });
 
-/** A Step this far along: one of a row of Steps, unless `values` say that it starts or ends at rest. */
-const strideAt = (share: number, values: Partial<FigureStride> = {}): FigureStride => ({
-  share,
-  length: 1,
-  fromRest: false,
-  toRest: false,
-  ...values,
-});
+/**
+ * A figure that has covered this much ground since it stood, in Tiles, by Steps of a Step type: one that goes on to
+ * another Step, unless `ahead` says how much ground it still covers before it stands.
+ */
+const strideAt = (
+  covered: number,
+  stepType: StepType = 'standard',
+  ahead: number | null = null,
+): FigureStride => ({ stepType, covered, ahead });
+
+/** The ground a figure covers over one cycle of its legs, which is two paces, in Tiles. */
+const cycleOf = (stepType: StepType): number => (2 * GAITS[stepType].pace) / 100;
+
+/** Ground covered at which a figure is in the whole of its gait. */
+const WELL_GOING = 2;
+
+/**
+ * A figure in the whole of its gait at each of a number of moments spread evenly over cycles of its legs. It glides
+ * south over the ground it covers, as the place of a Combatant that makes a Step does, and holds its weapon as its
+ * Step type has it: raised for a Cautious step.
+ */
+function goingOver(
+  stepType: StepType,
+  values: Partial<FigurePose> = {},
+  cycles = 1,
+  moments = 240,
+): FigurePose[] {
+  return Array.from({ length: moments + 1 }, (_, moment) => {
+    const covered = WELL_GOING + (moment / moments) * cycles * cycleOf(stepType);
+    return poseOf({
+      y: 4 + covered,
+      raised: stepType === 'cautious' ? 1 : 0,
+      stride: strideAt(covered, stepType),
+      ...values,
+    });
+  });
+}
 
 /** A point as a figure has it: how far ahead of, to the left of, and above the middle of its place it is. */
 function seenBy(figure: FigurePose, point: ScenePoint): { ahead: number; left: number; up: number } {
@@ -172,6 +202,33 @@ function onWeapon(figure: FigurePose, point: Vec3): ScenePoint {
 }
 
 const apart = (a: ScenePoint, b: ScenePoint): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** The front of the sole of a foot of a figure, under the middle of the foot. */
+function toeOf(figure: FigurePose, side: 'Left' | 'Right'): ScenePoint {
+  const skeleton = skeletonOf(figure.build);
+  const key = side === 'Left' ? 'left' : 'right';
+  const front = most(skeleton.sole[key].map((corner) => corner[2]));
+  return placedPoint(partOf(figure, `foot${side}`), [0, -skeleton.ankle[key][1] / 100, front / 100]);
+}
+
+/** How far ahead of the middle of its pelvis the neck of a figure is: the more, the more it leans forward. */
+const leanOf = (figure: FigurePose): number =>
+  seenBy(figure, jointPoint(figure, 'head')).ahead - seenBy(figure, jointPoint(figure, 'torso')).ahead;
+
+/** The places among a number of values, in order: values no farther apart than a micrometre are one place. */
+function placesOf(values: readonly number[]): number[] {
+  const places: number[] = [];
+  for (const value of values.toSorted((a, b) => a - b)) {
+    if (places.length === 0 || value - places.at(-1)! > 1e-6) {
+      places.push(value);
+    }
+  }
+  return places;
+}
+
+/** Whether a number of values, in the order they are given, never fall. */
+const rising = (values: readonly number[]): boolean =>
+  values.every((value, index) => index === 0 || value >= values[index - 1]!);
 
 function expectVector(vector: Vec3, expected: Vec3): void {
   expect(vector[0]).toBeCloseTo(expected[0], 9);
@@ -471,7 +528,8 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         for (const values of [
           {},
           { raised: 1, kick: 0.5 },
-          { stride: strideAt(0.4) },
+          ...STEP_TYPES.map((stepType) => ({ stride: strideAt(2.3, stepType) })),
+          { raised: 1, stride: strideAt(0.1, 'cautious', 0.4) },
           { fallen: 0.6 },
           { fallen: 1 },
         ]) {
@@ -663,87 +721,176 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
     expectSameParts(poseOf({ raised: 1, kick: -2 }), poseOf({ raised: 1, kick: 0 }));
   });
 
-  it('Step: a figure makes two paces to a Step, each foot planted on the floor while the other swings ahead', () => {
-    const ankle = skeletonOf('vest').ankle.left[1] / 100;
-    // The figure glides one Tile south over the Step, as the place of a Combatant that makes a Step does.
-    const walking = (share: number, values: Partial<FigureStride> = {}): FigurePose =>
-      poseOf({ y: 4 + share, stride: strideAt(share, values) });
-    const shares = Array.from({ length: 41 }, (_, step) => step / 40);
-    for (const side of ['Left', 'Right'] as const) {
-      const foot = `foot${side}` as const;
-      const places = shares.map((share) => jointPoint(walking(share), foot));
-      // Planted, it stays where it is on the floor while the figure moves on; swinging, it is off the floor.
-      const planted = places.filter((place) => place.y < ankle + 1e-6);
-      const swinging = places.filter((place) => place.y >= ankle + 1e-6);
-      expect(planted.length, side).toBeGreaterThanOrEqual(19);
-      expect(swinging.length, side).toBeGreaterThanOrEqual(19);
-      // One stretch on the floor and one off it, so each foot makes one pace, and the two make two.
-      const changes = places.filter(
-        (place, index) => index > 0 && place.y < ankle + 1e-6 !== places[index - 1]!.y < ankle + 1e-6,
-      );
-      expect(changes.length, side).toBeLessThanOrEqual(2);
-      const spots = new Set(planted.map((place) => place.z.toFixed(6)));
-      expect(spots.size, side).toBeLessThanOrEqual(2);
-      expect(most(swinging.map((place) => place.y)) - ankle, side).toBeCloseTo(STRIDE.lift / 100, 2);
-      // It never goes back over the floor.
-      const ahead = places.map((place) => place.z);
-      ahead.slice(1).forEach((z, index) => {
-        expect(z, side).toBeGreaterThanOrEqual(ahead[index]! - 1e-9);
+  it('Step: a foot is planted on the floor while the figure passes over it, and swings ahead off the floor after', () => {
+    for (const stepType of STEP_TYPES) {
+      const gait = GAITS[stepType];
+      // Two cycles of the legs, over which the figure glides south.
+      const figures = goingOver(stepType, {}, 2, 480);
+      const setDown = (side: 'Left' | 'Right'): number[] => {
+        const name = `${side} foot, ${stepType}`;
+        const toes = figures.map((figure) => toeOf(figure, side));
+        const planted = toes.filter((toe) => toe.y < 1e-6);
+        // It is on the floor for the share of a cycle that its gait has it planted for, and never under the floor.
+        expect(Math.abs(planted.length / toes.length - gait.planted), name).toBeLessThan(0.02);
+        expect(least(toes.map((toe) => toe.y)), name).toBeGreaterThan(-1e-6);
+        // Planted, it stays where it is while the figure moves on, and it is set down once a cycle, two paces on.
+        const spots = placesOf(planted.map((toe) => toe.z));
+        expect(spots.length, name).toBeGreaterThanOrEqual(2);
+        expect(spots.length, name).toBeLessThanOrEqual(3);
+        spots.slice(1).forEach((spot, index) => {
+          expect(spot - spots[index]!, name).toBeCloseTo(cycleOf(stepType), 6);
+        });
+        // Swinging, its ankle rises as far as its gait lifts it.
+        const ankle = skeletonOf('vest').ankle.left[1] / 100;
+        const heights = figures.map((figure) => jointPoint(figure, `foot${side}`).y);
+        expect(most(heights) - ankle, name).toBeCloseTo(gait.lift / 100, 2);
+        return spots;
+      };
+      // The two feet are set down in turn, a pace apart.
+      const spots = [...setDown('Left'), ...setDown('Right')].toSorted((a, b) => a - b);
+      spots.slice(1).forEach((spot, index) => {
+        expect(spot - spots[index]!, stepType).toBeCloseTo(gait.pace / 100, 6);
       });
     }
-    // The feet are farthest apart twice: half the length of the Step, once with each foot ahead.
-    const gap = (share: number, length = 1): number => {
-      const figure = poseOf({ stride: strideAt(share, { length }) });
-      return jointPoint(figure, 'footRight').z - jointPoint(figure, 'footLeft').z;
-    };
-    expect(gap(0.25)).toBeCloseTo(0.5, 9);
-    expect(gap(0.75)).toBeCloseTo(-0.5, 9);
-    expect(gap(0)).toBeCloseTo(0, 9);
-    expect(gap(0.5)).toBeCloseTo(0, 9);
-    // A Step to a Tile that touches at a corner is longer, and so are its paces, to within the lift of the rear heel.
-    expect(gap(0.25, Math.SQRT2)).toBeGreaterThan(0.6);
-    expect(Math.abs(gap(0.25, Math.SQRT2) - Math.SQRT2 / 2)).toBeLessThan(0.03);
-    for (const build of FIGURE_BUILDS) {
-      for (const share of shares) {
-        const figure = poseOf({ build, stride: strideAt(share) });
-        // It stays on the floor and walks upright: its hips sink, by no more than a few centimetres.
-        expect(lowestOf(cornersOf(figure, 'body')), `${build} at ${share}`).toBeCloseTo(0, 3);
-        expect(jointPoint(figure, 'torso').y, `${build} at ${share}`).toBeLessThanOrEqual(
-          jointPoint(poseOf({ build }), 'torso').y + 1e-9,
-        );
-        expect(jointPoint(figure, 'torso').y, `${build} at ${share}`).toBeGreaterThanOrEqual(
-          jointPoint(poseOf({ build }), 'torso').y - STRIDE.sink / 100 - 1e-9,
-        );
+  });
+
+  it('Step: a Cautious step keeps a foot on the floor, and a Standard step and a Sprint step leave it between paces', () => {
+    for (const stepType of STEP_TYPES) {
+      const gait = GAITS[stepType];
+      for (const build of FIGURE_BUILDS) {
+        const name = `${stepType} of ${build}`;
+        const moments = 120;
+        const figures = goingOver(stepType, { build }, 1, moments);
+        const lowest = figures.map((figure) => lowestOf(cornersOf(figure, 'body')));
+        // No figure goes under the floor, and each is on it at some time of a cycle.
+        expect(least(lowest), name).toBeCloseTo(0, 3);
+        if (stepType === 'cautious') {
+          expect(most(lowest), name).toBeLessThan(0.002);
+        } else {
+          expect(most(lowest), name).toBeGreaterThan(0.01);
+        }
+        // Its hips are lowered for bent knees, and rise and fall with the paces in one smooth wave.
+        const rest = jointPoint(poseOf({ build }), 'torso').y;
+        const hips = figures.map((figure) => jointPoint(figure, 'torso').y);
+        expect(most(hips), name).toBeLessThanOrEqual(rest - (gait.sink - gait.bob) / 100 + 1e-9);
+        expect(least(hips), name).toBeGreaterThanOrEqual(rest - (gait.sink + gait.bob) / 100 - 1e-9);
+        expect(most(hips) - least(hips), name).toBeCloseTo((2 * gait.bob) / 100, 3);
+        // Between two moments they move no farther than the steepest of such a wave does: nothing jolts them.
+        const steepest = ((gait.bob / 100) * 4 * Math.PI) / moments;
+        hips.slice(1).forEach((height, index) => {
+          expect(Math.abs(height - hips[index]!), name).toBeLessThanOrEqual(steepest + 1e-9);
+        });
       }
     }
   });
 
-  it('Step: a figure comes into its stride from rest and out of it to rest, and keeps it from Step to Step', () => {
-    const standing = poseOf();
-    expectSameParts(poseOf({ stride: strideAt(0, { fromRest: true }) }), standing);
-    expectSameParts(poseOf({ stride: strideAt(1, { toRest: true }) }), standing);
-    expectSameParts(poseOf({ stride: strideAt(0, { fromRest: true, toRest: true }) }), standing);
-    // In the middle of a Step it strides as far whether it started at rest or not.
-    expectSameParts(
-      poseOf({ stride: strideAt(0.5, { fromRest: true, toRest: true }) }),
-      poseOf({ stride: strideAt(0.5) }),
-    );
-    // Between two Steps of a row it does not stand: the end of one is the start of the next.
-    expectSameParts(poseOf({ stride: strideAt(1) }), poseOf({ stride: strideAt(0) }));
-    expect(jointPoint(poseOf({ stride: strideAt(0) }), 'footRight').y).toBeGreaterThan(
-      jointPoint(standing, 'footRight').y + 0.05,
-    );
-    // It comes into its stride gently: its feet are the farther apart the farther into the ramp it is.
-    const gaps = [0, 0.05, 0.1, 0.15, 0.2, 0.25].map((share) => {
-      const figure = poseOf({ stride: strideAt(share, { fromRest: true }) });
-      return Math.abs(jointPoint(figure, 'footRight').z - jointPoint(figure, 'footLeft').z);
+  it('Step: the gait tells the Step type: the figure leans the more the faster it goes, and holds its weapon by it', () => {
+    const going = (stepType: StepType): FigurePose => goingOver(stepType)[0]!;
+    expect(leanOf(poseOf())).toBeCloseTo(0, 9);
+    expect(leanOf(going('cautious'))).toBeGreaterThan(0.02);
+    expect(leanOf(going('standard'))).toBeGreaterThan(leanOf(going('cautious')) + 0.02);
+    expect(leanOf(going('sprint'))).toBeGreaterThan(leanOf(going('standard')) + 0.05);
+
+    for (const shot of SHOT_KINDS) {
+      const hold = weaponHold(shot, 'vest');
+      // Cautious step: its weapon is raised and level and points along its Facing, and its upper body is still: the
+      // weapon rises and falls with its hips alone.
+      const careful = goingOver('cautious', { shot });
+      for (const figure of careful.filter((_, moment) => moment % 20 === 0)) {
+        if (shot !== 'blade') {
+          const barrel = barrelOf(figure);
+          expect(barrel.ahead, shot).toBeCloseTo(1, 9);
+          expect(barrel.up, shot).toBeCloseTo(0, 9);
+        }
+        expect(apart(handOf(figure, 'Right'), onWeapon(figure, hold.grip)), shot).toBeLessThan(0.005);
+      }
+      const muzzles = careful.map((figure) => muzzlePoint(figure).y);
+      expect(most(muzzles) - least(muzzles), shot).toBeLessThanOrEqual((2 * GAITS.cautious.bob) / 100 + 1e-9);
+      // Standard step and Sprint step: its weapon is lowered, and the hand that fires it holds it.
+      for (const stepType of ['standard', 'sprint'] as const) {
+        for (const figure of goingOver(stepType, { shot }).filter((_, moment) => moment % 20 === 0)) {
+          const name = `${shot}, ${stepType}`;
+          expect(muzzlePoint(figure).y, name).toBeLessThan(SHOULDER_HEIGHT - 0.2);
+          expect(barrelOf(figure).up, name).toBeLessThan(0);
+          expect(apart(handOf(figure, 'Right'), onWeapon(figure, hold.grip)), name).toBeLessThan(0.005);
+        }
+      }
+    }
+
+    // Standard step: a long weapon is in both hands.
+    const support = weaponHold('rifle', 'vest').support.lowered!;
+    for (const figure of goingOver('standard').filter((_, moment) => moment % 20 === 0)) {
+      const hand = handOf(figure, 'Left');
+      const [x, y, z] = support;
+      const nearest = Array.from({ length: 161 }, (_, step) =>
+        apart(hand, onWeapon(figure, [x, y, z - step / 10])),
+      );
+      expect(least(nearest)).toBeLessThan(0.005);
+    }
+    // Sprint step: a long weapon is in the right hand alone, and the arms pump, each hand against the foot of its side.
+    const sprinting = goingOver('sprint');
+    const swings = sprinting.map((figure) => {
+      expect(apart(handOf(figure, 'Left'), onWeapon(figure, support))).toBeGreaterThan(0.15);
+      return {
+        handLeft: seenBy(figure, handOf(figure, 'Left')).ahead,
+        handRight: seenBy(figure, handOf(figure, 'Right')).ahead,
+        footLeft: seenBy(figure, jointPoint(figure, 'footLeft')).ahead,
+        footRight: seenBy(figure, jointPoint(figure, 'footRight')).ahead,
+      };
     });
-    expect(gaps.toSorted((a, b) => a - b)).toEqual(gaps);
-    expect(gaps[0]).toBeCloseTo(0, 9);
-    expect(gaps.at(-1)).toBeCloseTo(0.5, 9);
-    // A share out of a Step is the nearest end of it.
-    expectSameParts(poseOf({ stride: strideAt(-0.5, { fromRest: true }) }), standing);
-    expectSameParts(poseOf({ stride: strideAt(1.5, { toRest: true }) }), standing);
+    const farthest = (foot: 'footLeft' | 'footRight') =>
+      swings.reduce((best, swing) => (swing[foot] > best[foot] ? swing : best));
+    expect(farthest('footLeft').handLeft).toBeLessThan(farthest('footLeft').handRight - 0.15);
+    expect(farthest('footRight').handRight).toBeLessThan(farthest('footRight').handLeft - 0.15);
+    for (const hand of ['handLeft', 'handRight'] as const) {
+      const aheads = swings.map((swing) => swing[hand]);
+      expect(most(aheads) - least(aheads), hand).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('Step: a figure comes into its gait from where it stood and out of it to where it stands, and keeps it between', () => {
+    const standing = poseOf();
+    for (const stepType of STEP_TYPES) {
+      const inGait = poseOf({ stride: strideAt(WELL_GOING, stepType) });
+      // It stands as it sets out and as it arrives.
+      expectSameParts(poseOf({ stride: strideAt(0, stepType) }), standing);
+      expectSameParts(poseOf({ stride: strideAt(0, stepType, 3) }), standing);
+      expectSameParts(poseOf({ stride: strideAt(3, stepType, 0) }), standing);
+      expectSameParts(poseOf({ stride: strideAt(-0.5, stepType) }), standing);
+      // Past the ramp it is in the whole of its gait, however far it still goes.
+      expectSameParts(poseOf({ stride: strideAt(WELL_GOING, stepType, GAIT_RAMP) }), inGait);
+      expectSameParts(poseOf({ stride: strideAt(WELL_GOING, stepType, 5) }), inGait);
+      // Its legs follow the ground it has covered: a cycle on, it is as it was.
+      expectSameParts(poseOf({ stride: strideAt(WELL_GOING + cycleOf(stepType), stepType) }), inGait);
+      // It comes into its gait gently, and out of it: it leans the more, the farther into the ramp it is.
+      const ramp = [0, 0.2, 0.4, 0.6, 0.8, 1].map((share) => share * GAIT_RAMP);
+      const into = ramp.map((covered) => leanOf(poseOf({ stride: strideAt(covered, stepType) })));
+      const outOf = ramp.map((ahead) => leanOf(poseOf({ stride: strideAt(WELL_GOING, stepType, ahead) })));
+      for (const leans of [into, outOf]) {
+        expect(rising(leans), stepType).toBe(true);
+        expect(new Set(leans).size, stepType).toBe(leans.length);
+        expect(leans[0], stepType).toBeCloseTo(0, 9);
+        expect(leans.at(-1), stepType).toBeCloseTo(leanOf(inGait), 9);
+      }
+    }
+    // Standard step: one pace to a Tile, so a Tile on its two feet have changed places.
+    const [here, next] = [poseOf({ stride: strideAt(2.3) }), poseOf({ stride: strideAt(3.3) })];
+    for (const [foot, other] of [
+      ['footLeft', 'footRight'],
+      ['footRight', 'footLeft'],
+    ] as const) {
+      expect(seenBy(here, jointPoint(here, foot)).ahead).toBeCloseTo(
+        seenBy(next, jointPoint(next, other)).ahead,
+        9,
+      );
+      expect(jointPoint(here, foot).y).toBeCloseTo(jointPoint(next, other).y, 9);
+    }
+    expect(seenBy(here, jointPoint(here, 'footLeft')).ahead).not.toBeCloseTo(
+      seenBy(here, jointPoint(here, 'footRight')).ahead,
+      2,
+    );
+    // A figure that falls makes no Step.
+    expectSameParts(poseOf({ fallen: 0.5, stride: strideAt(2.3, 'sprint') }), poseOf({ fallen: 0.5 }));
   });
 
   it('Fallen: a figure lies curled on the floor of its Tile, with its weapon beside it', () => {

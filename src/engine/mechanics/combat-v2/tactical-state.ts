@@ -29,7 +29,7 @@ import {
   type Side,
   type TilePosition,
 } from './map.ts';
-import type { StepTimes } from './movement.ts';
+import { STEP_TYPES, type StepRules, type StepType, type StepTypeTimes } from './movement.ts';
 import {
   EXACT,
   SHOT_TYPES,
@@ -44,7 +44,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 5;
+export const TACTICAL_COMBAT_FORMAT = 6;
 
 /** The values of Combat of the Game build that a Tactical combat reads. */
 export interface TacticalBuild {
@@ -56,7 +56,7 @@ export interface TacticalBuild {
  * TCOMBAT, TacticalCombatParameters: the values a Tactical combat started with, each in hundredths: a time in Time
  * Units, or a factor.
  */
-export interface TacticalRules extends StepTimes, ShotRules {
+export interface TacticalRules extends StepRules, ShotRules {
   /** The time of a Rotation. */
   readonly rotationTime: number;
   /** TCOMBAT, Glossary, Moving: how long after a Step a Combatant is still Moving. */
@@ -156,11 +156,13 @@ interface ActionTimes {
  */
 export type TacticalAction =
   /**
-   * The Combatant stands on its Tile until the Step ends, and goes to `to`. A Step that opens a Door spends its first
-   * Ticks, until `doorOpensAt`, on opening it, and goes from then on.
+   * The Combatant stands on its Tile until the Step ends, and goes to `to`. The Step is made by `stepType`, the Step
+   * type of the Go to that started it, whatever Tactical order the Combatant is given before the Step ends. A Step
+   * that opens a Door spends its first Ticks, until `doorOpensAt`, on opening it, and goes from then on.
    */
   | (ActionTimes & {
       readonly kind: 'step';
+      readonly stepType: StepType;
       readonly to: TilePosition;
       readonly door: EdgePosition | null;
       readonly doorOpensAt: number | null;
@@ -185,7 +187,7 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
 
 /** TCOMBAT, Tactical orders: a Tactical order as whoever gives it names it. */
 export type TacticalOrderRequest =
-  | { readonly kind: 'goTo'; readonly tile: TilePosition }
+  | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
   | { readonly kind: 'face'; readonly facing: Facing };
 
@@ -392,9 +394,14 @@ export interface TacticalCombatSetup {
 
 /** The values of TacticalCombatParameters as a state holds them. */
 export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): TacticalRules {
+  const stepTypeOf = (times: StepTypeTimes): StepTypeTimes => ({
+    stepTime: times.stepTime,
+    diagonalStepTime: times.diagonalStepTime,
+  });
   return {
-    stepTime: parameters.stepTime,
-    diagonalStepTime: parameters.diagonalStepTime,
+    cautiousStep: stepTypeOf(parameters.cautiousStep),
+    standardStep: stepTypeOf(parameters.standardStep),
+    sprintStep: stepTypeOf(parameters.sprintStep),
     doorOpeningTime: parameters.doorOpeningTime,
     rotationTime: parameters.rotationTime,
     settleTime: parameters.settleTime,
@@ -488,6 +495,8 @@ export const isSide = (value: unknown): value is Side => SIDES.includes(value as
 
 export const isShotType = (value: unknown): value is ShotType => SHOT_TYPES.includes(value as ShotType);
 
+export const isStepType = (value: unknown): value is StepType => STEP_TYPES.includes(value as StepType);
+
 export const isStance = (value: unknown): value is Stance => STANCES.includes(value as Stance);
 
 export const isTask = (value: unknown): value is Task => TASKS.includes(value as Task);
@@ -525,18 +534,41 @@ function edgeOfValue(value: unknown): EdgePosition | null {
   return { line: value['line'], x: value['x'], y: value['y'] };
 }
 
+/**
+ * TCOMBAT, TacticalCombatParameters, Step type: the times of the Steps of one Step type a value holds, or null. A
+ * Step that lasts no time would let a Combatant act without end in one Tick.
+ */
+function stepTypeTimesOf(value: unknown): StepTypeTimes | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { stepTime, diagonalStepTime } = value;
+  return isTime(stepTime, TICK, SPAN_MAX) && isTime(diagonalStepTime, stepTime, SPAN_MAX)
+    ? { stepTime, diagonalStepTime }
+    : null;
+}
+
 function rulesOf(value: unknown): TacticalRules | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { stepTime, diagonalStepTime, doorOpeningTime, rotationTime, settleTime, timeLimit } = value;
+  const cautiousStep = stepTypeTimesOf(value['cautiousStep']);
+  const standardStep = stepTypeTimesOf(value['standardStep']);
+  const sprintStep = stepTypeTimesOf(value['sprintStep']);
+  const { doorOpeningTime, rotationTime, settleTime, timeLimit } = value;
   const { distancePenalty, halfCover, fullCover, adjacentCoverFactor, unseenAttackerFactor } = value;
   const { movingShooterFactor, movingTargetFactor } = value;
   // Each value is bounded as TacticalCombatParameters bounds it, and so that no product leaves the whole numbers a
-  // rule is computed in. A Step or a Rotation that lasts no time would let a Combatant act without end in one Tick.
+  // rule is computed in. A Rotation that lasts no time would let a Combatant act without end in one Tick.
   if (
-    !isTime(stepTime, TICK, SPAN_MAX) ||
-    !isTime(diagonalStepTime, stepTime, SPAN_MAX) ||
+    cautiousStep === null ||
+    standardStep === null ||
+    sprintStep === null ||
+    // Each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step.
+    standardStep.stepTime > cautiousStep.stepTime ||
+    standardStep.stepTime < sprintStep.stepTime ||
+    standardStep.diagonalStepTime > cautiousStep.diagonalStepTime ||
+    standardStep.diagonalStepTime < sprintStep.diagonalStepTime ||
     !isTime(doorOpeningTime, 0, SPAN_MAX) ||
     !isTime(rotationTime, TICK, SPAN_MAX) ||
     !isTime(settleTime, 0, SPAN_MAX) ||
@@ -552,8 +584,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     return null;
   }
   return {
-    stepTime,
-    diagonalStepTime,
+    cautiousStep,
+    standardStep,
+    sprintStep,
     doorOpeningTime,
     rotationTime,
     settleTime,
@@ -678,15 +711,24 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
     case 'step': {
       const to = tileOf(value['to'], map);
       const door = value['door'] === null ? null : edgeOfValue(value['door']);
-      const { doorOpensAt } = value;
+      const { stepType, doorOpensAt } = value;
       if (
+        !isStepType(stepType) ||
         to === null ||
         (value['door'] !== null && door === null) ||
         (door === null ? doorOpensAt !== null : !isTime(doorOpensAt, started, ends))
       ) {
         return null;
       }
-      return { kind, started, ends, to, door, doorOpensAt: door === null ? null : (doorOpensAt as number) };
+      return {
+        kind,
+        started,
+        ends,
+        stepType,
+        to,
+        door,
+        doorOpensAt: door === null ? null : (doorOpensAt as number),
+      };
     }
     case 'rotation':
       return isFacing(value['to']) ? { kind, started, ends, to: value['to'] } : null;
@@ -714,7 +756,8 @@ export function orderRequestOf(value: unknown, map: CombatMap): TacticalOrderReq
   switch (value['kind']) {
     case 'goTo': {
       const tile = tileOf(value['tile'], map);
-      return tile === null ? null : { kind: 'goTo', tile };
+      const { stepType } = value;
+      return tile === null || !isStepType(stepType) ? null : { kind: 'goTo', tile, stepType };
     }
     case 'shoot': {
       const { target, shotType } = value;

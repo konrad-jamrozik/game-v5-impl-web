@@ -14,6 +14,7 @@ import {
   type CombatSimulatorContent,
   type Side,
   type Stance,
+  type StepType,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalInput,
@@ -30,6 +31,7 @@ import {
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
   STANCE_BUTTONS,
+  STEP_TYPE_BUTTONS,
   TILE_SCORES_KEY,
   WATCHED_CHOICES,
   WATCHED_TILES_KEY,
@@ -436,6 +438,9 @@ export interface SightControls {
   /** CSIM2, Orders by pointer: the checkbox. */
   readonly ordersByPointerOn: boolean;
   readonly onOrdersByPointer: (on: boolean) => void;
+  /** CSIM2, Fight, Selected Combatant: the Step type that a Go to by pointer names, and what its buttons ask for. */
+  readonly stepType: StepType;
+  readonly onStepType: (stepType: StepType) => void;
   /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
   readonly folded: Readonly<Record<Side, boolean>>;
   readonly onFold: (side: Side, folded: boolean) => void;
@@ -1027,6 +1032,23 @@ export function CombatPanel(props: {
                   >
                     Cancel order
                   </Button>
+                </div>
+                {/* The Step type that a Go to by pointer names: the button of the one in force is marked. */}
+                <div className="combat-panel-buttons">
+                  {STEP_TYPE_BUTTONS.map(({ stepType, label }) => (
+                    <Button
+                      key={stepType}
+                      testId={`combat-step-type-${stepType}`}
+                      sound="select"
+                      className={props.sight.stepType === stepType ? 'combat-marked' : ''}
+                      tooltip={`A Go to given by pointer names the ${label}`}
+                      onClick={() => {
+                        props.sight.onStepType(stepType);
+                      }}
+                    >
+                      {label}
+                    </Button>
+                  ))}
                 </div>
               </>
             )}

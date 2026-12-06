@@ -14,6 +14,8 @@ import {
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
+  STEP_TYPES,
+  STEP_TYPE_NAMES,
   TASK_NAMES,
   TICK,
   TIME_UNIT,
@@ -29,6 +31,7 @@ import {
   type Side,
   type SightLine,
   type Stance,
+  type StepType,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
@@ -416,11 +419,14 @@ export function taskTag(combatant: TacticalCombatant): TaskTag | null {
 export const isPathfinder = (state: TacticalCombatState, combatant: TacticalCombatant): boolean =>
   ableToFight(combatant) && state.tacticians[combatant.side].pathfinder === combatant.id;
 
-/** A Tactical order as a line names it, e.g. "Go to (12, 7)", "Shoot at Soldier 2, Aimed shot", or "Face north". */
+/**
+ * A Tactical order as a line names it, e.g. "Go to (12, 7), Standard step", "Shoot at Soldier 2, Aimed shot", or
+ * "Face north".
+ */
 export function orderText(state: TacticalCombatState, order: TacticalOrderRequest): string {
   switch (order.kind) {
     case 'goTo':
-      return `Go to ${tileName(order.tile)}`;
+      return `Go to ${tileName(order.tile)}, ${STEP_TYPE_NAMES[order.stepType]}`;
     case 'shoot':
       return `Shoot at ${nameOf(state, order.target)}, ${SHOT_TYPE_NAMES[order.shotType]}`;
     case 'face':
@@ -596,6 +602,16 @@ export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly
 ];
 
 /**
+ * CSIM2, Fight, Selected Combatant: the three buttons that set the Step type that a Go to by pointer names, each
+ * named as the Glossary names its Step type.
+ */
+export const STEP_TYPE_BUTTONS: readonly { readonly stepType: StepType; readonly label: string }[] =
+  STEP_TYPES.map((stepType) => ({ stepType, label: STEP_TYPE_NAMES[stepType] }));
+
+/** CSIM2, Fight, Selected Combatant: the Step type in force when the screen opens. */
+export const OPENING_STEP_TYPE: StepType = 'standard';
+
+/**
  * CSIM2, Fight, Sides: whether a Stance button of a side is marked: that of the Stance that every Combatant of the
  * side Able to fight has, and AI while the Stance of each of them is left to the Tactical AI.
  */
@@ -682,7 +698,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
+  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
 
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1043,15 +1059,16 @@ export type PrimaryClick =
 
 /**
  * CSIM2, Orders by pointer, Select and Go to: a click of the primary mouse button on the figure of a Combatant
- * selects it, and on any other Tile makes the Order input that gives the selected Combatant the Go to that Tile.
- * Null where the click does nothing: off the Combat map, on another Tile with no Combatant selected, and outside the
- * fight, e.g. during Placement, where a press drags. Whether the rules allow the Tactical input is for the engine to
- * say.
+ * selects it, and on any other Tile makes the Order input that gives the selected Combatant the Go to that Tile with
+ * the Step type in force. Null where the click does nothing: off the Combat map, on another Tile with no Combatant
+ * selected, and outside the fight, e.g. during Placement, where a press drags. Whether the rules allow the Tactical
+ * input is for the engine to say.
  */
 export function primaryClick(
   state: TacticalCombatState,
   selected: string | null,
   tile: TilePosition | null,
+  stepType: StepType,
 ): PrimaryClick | null {
   if (state.stage === 'ended' || tile === null) {
     return null;
@@ -1069,7 +1086,10 @@ export function primaryClick(
   }
   return selected === null
     ? null
-    : { kind: 'input', input: { kind: 'order', combatant: selected, order: { kind: 'goTo', tile } } };
+    : {
+        kind: 'input',
+        input: { kind: 'order', combatant: selected, order: { kind: 'goTo', tile, stepType } },
+      };
 }
 
 /**
@@ -1140,39 +1160,132 @@ export function placeOf(
   return { x: lerp(tile.x, action.to.x, share), y: lerp(tile.y, action.to.y, share) };
 }
 
+/** A Step the figure of a Combatant made or makes, with the ground it had covered since it stood when it started. */
+interface SteppedGround {
+  readonly started: number;
+  readonly ends: number;
+  readonly to: TilePosition;
+  /** How far the Step goes, in Tiles: 1 for a straight Step, and more for a diagonal one. */
+  readonly length: number;
+  /** The ground covered since the figure stood, when the Step started, in Tiles. */
+  readonly before: number;
+}
+
 /**
- * CSIM2, Combatants on the Map view, Step: how the legs of the figure of a Combatant stride at a time: over its Step,
- * from when it starts to glide. It comes into its stride unless this Step follows another at once, and out of it
- * unless its Go to names a Tile farther than this Step goes. Null while it makes no Step.
+ * CSIM2, Combatants on the Map view, Step: for each Combatant, the last Step the Map view showed it making, with the
+ * ground its figure had covered since it stood when that Step started. A Tactical combat state holds only the Step
+ * under way, so whoever shows one state after another keeps this from each to the next; see `groundCovered`.
  */
-export function strideOf(combatant: TacticalCombatant, time: number): FigureStride | null {
+export type GroundCovered = ReadonlyMap<string, SteppedGround>;
+
+const NO_GROUND: GroundCovered = new Map();
+
+/** A Step follows another at once when it starts within a Tick of the end of that one. */
+const followsAt = (ended: number, started: number): boolean => started >= ended && started - ended <= TICK;
+
+/**
+ * The ground the figure of a Combatant had covered since it stood when it started a Step. A Step that opens a Door
+ * starts from rest, and so does one that follows no other at once. Of the Steps before it the state tells only the
+ * last, by the Tile it left, so without `known`, the Step shown before, the figure counts as having stood before that
+ * one.
+ */
+function coveredBefore(
+  combatant: TacticalCombatant,
+  step: { readonly started: number; readonly doorOpensAt: number | null },
+  known: SteppedGround | undefined,
+): number {
+  const { tile, left } = combatant;
+  if (step.doorOpensAt !== null) {
+    return 0;
+  }
+  if (known !== undefined && followsAt(known.ends, step.started) && sameTile(known.to, tile)) {
+    return known.before + known.length;
+  }
+  return left !== null && followsAt(left.at, step.started)
+    ? Math.hypot(tile.x - left.tile.x, tile.y - left.tile.y)
+    : 0;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Step: the ground covered that goes with a state, from the one that went with
+ * the state shown before, or from null where none was. The Step a Combatant makes adds to the ground of the Step it
+ * follows at once, so that the legs of its figure go on from Step to Step. A Step of a time later than that of the
+ * state is dropped, e.g. after the replay went back.
+ */
+export function groundCovered(kept: GroundCovered | null, state: TacticalCombatState): GroundCovered {
+  let next: Map<string, SteppedGround> | null = null;
+  const changed = (): Map<string, SteppedGround> => {
+    next ??= new Map(kept ?? NO_GROUND);
+    return next;
+  };
+  for (const combatant of state.combatants) {
+    const { id, action, tile } = combatant;
+    const shown = kept?.get(id);
+    const known = shown !== undefined && shown.started > state.time ? undefined : shown;
+    if (known !== shown) {
+      changed().delete(id);
+    }
+    if (
+      action?.kind === 'step' &&
+      (known === undefined || known.started !== action.started || !sameTile(known.to, action.to))
+    ) {
+      changed().set(id, {
+        started: action.started,
+        ends: action.ends,
+        to: action.to,
+        length: Math.hypot(action.to.x - tile.x, action.to.y - tile.y),
+        before: coveredBefore(combatant, action, known),
+      });
+    }
+  }
+  return next ?? kept ?? NO_GROUND;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Step: how the figure of a Combatant goes at a time: by the Step type of its
+ * Step, the ground it has covered since it stood, and the ground it still covers before it stands, which is the rest
+ * of this Step unless its Go to names a Tile farther than this Step goes. Over a Step it covers ground from when it
+ * starts to glide. `covered` is the ground covered that goes with the state of the Combatant; without it the figure
+ * counts as having stood before the last Step the state tells of. Null while it makes no Step.
+ */
+export function strideOf(
+  combatant: TacticalCombatant,
+  time: number,
+  covered: GroundCovered | null = null,
+): FigureStride | null {
   const { action, tile, left, order } = combatant;
+  const shown = covered?.get(combatant.id);
   if (action === null) {
-    // Between two Steps of one Go to a Combatant has no Tactical action for a Tick, over which it still strides.
-    const between =
-      left !== null &&
-      time >= left.at &&
-      time - left.at <= TICK &&
-      order?.kind === 'goTo' &&
-      !sameTile(order.tile, tile);
-    return between
-      ? {
-          share: 0,
-          length: Math.hypot(tile.x - left.tile.x, tile.y - left.tile.y),
-          fromRest: false,
-          toRest: false,
-        }
-      : null;
+    // Between two Steps of one Go to a Combatant has no Tactical action for a Tick, over which it still goes.
+    if (
+      left === null ||
+      time < left.at ||
+      time - left.at > TICK ||
+      order?.kind !== 'goTo' ||
+      sameTile(order.tile, tile)
+    ) {
+      return null;
+    }
+    const last = shown !== undefined && shown.ends === left.at && sameTile(shown.to, tile) ? shown : null;
+    return {
+      stepType: order.stepType,
+      covered:
+        last === null ? Math.hypot(tile.x - left.tile.x, tile.y - left.tile.y) : last.before + last.length,
+      ahead: null,
+    };
   }
   if (action.kind !== 'step') {
     return null;
   }
   const started = action.doorOpensAt ?? action.started;
+  const share = actionShare({ started, ends: action.ends }, time);
+  const length = Math.hypot(action.to.x - tile.x, action.to.y - tile.y);
+  const known = shown !== undefined && shown.started === action.started ? shown : undefined;
+  const before = known?.before ?? coveredBefore(combatant, action, shown);
   return {
-    share: actionShare({ started, ends: action.ends }, time),
-    length: Math.hypot(action.to.x - tile.x, action.to.y - tile.y),
-    fromRest: action.doorOpensAt !== null || left === null || action.started - left.at > TICK,
-    toRest: order?.kind !== 'goTo' || sameTile(order.tile, action.to),
+    stepType: action.stepType,
+    covered: before + share * length,
+    ahead: order?.kind !== 'goTo' || sameTile(order.tile, action.to) ? (1 - share) * length : null,
   };
 }
 
@@ -1196,20 +1309,22 @@ function fellAt(state: TacticalCombatState, id: string): number | null {
 /**
  * CSIM2, Combatants on the Map view: the figure of each Combatant at a time, by what it does then.
  *
- * - **Step and Rotation:** it glides over its Step and turns over its Rotation.
+ * - **Step and Rotation:** it glides over its Step, in the gait of the Step type, and turns over its Rotation.
  * - **Weapon:** its weapon swings up over a Raise and down over a Lower.
  * - **Aim:** it turns from its Facing to its target over the Aim, as the line from its weapon to the target grows.
  * - **Recover:** its weapon kicks back at the Fire and comes forward again over the Recover, as it turns back to its
  *   Facing.
  * - **Fallen:** a Combatant that is not Able to fight topples from the Fire that felled it on, and then lies.
  *
- * `time` is the time shown, which is that of the state or less than a Tick after it.
+ * `time` is the time shown, which is that of the state or less than a Tick after it, and `covered` the ground
+ * covered that goes with the state; see `strideOf`.
  */
 export function figurePoses(
   state: TacticalCombatState,
   time: number,
   selected: string | null,
   shotOf: ShotOf,
+  covered: GroundCovered | null = null,
 ): FigurePose[] {
   const places = new Map(state.combatants.map((combatant) => [combatant.id, placeOf(combatant, time)]));
   const toward = (from: string, to: string): number | null => {
@@ -1248,7 +1363,7 @@ export function figurePoses(
       selected: combatant.id === selected,
       build: figureBuildOf(combatant.armor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
-      stride: strideOf(combatant, time),
+      stride: strideOf(combatant, time, covered),
       raised:
         action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
       kick: action?.kind === 'recover' ? 1 - share : 0,
@@ -2052,9 +2167,11 @@ export function combatViewAt(input: {
   readonly hovered?: string | null;
   /** CSIM2, Log lines: the Combatants that the pressed line of the Tactical log names. */
   readonly marked?: readonly string[];
+  /** CSIM2, Combatants on the Map view, Step: the ground covered that goes with the state; see `groundCovered`. */
+  readonly covered?: GroundCovered | null;
 }): CombatView {
   const { state, time, readings } = input;
-  const posed = figurePoses(state, time, input.selected, input.shotOf);
+  const posed = figurePoses(state, time, input.selected, input.shotOf, input.covered ?? null);
   const figures =
     input.aimLines === false
       ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))

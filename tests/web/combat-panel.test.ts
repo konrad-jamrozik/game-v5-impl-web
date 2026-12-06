@@ -8,10 +8,12 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   SIDE_NAMES,
   STANCE_NAMES,
+  STEP_TYPES,
   TICK,
   TIME_UNIT,
   startingAreaTiles,
   type SightLine,
+  type StepType,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalLogEntry,
@@ -23,6 +25,8 @@ import {
 import {
   KEYFRAME_SPACING,
   OPENING_SEED,
+  OPENING_STEP_TYPE,
+  STEP_TYPE_BUTTONS,
   TIME_UNITS_A_SECOND,
   WATCHED_STEPS,
   armorLine,
@@ -41,6 +45,7 @@ import {
   isCandidateTile,
   floorTints,
   goToLine,
+  groundCovered,
   healthLine,
   heardShotsFrom,
   isPathfinder,
@@ -93,6 +98,7 @@ import {
   watchedOf,
   watchedTints,
   withKeyframe,
+  type GroundCovered,
   type WatchedChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
@@ -246,6 +252,10 @@ describe('CSIM2: Fight', () => {
     expect(HELP_PARTS[1]?.text).toContain(
       'With Orders by pointer on: select a Combatant to give it a Tactical order.',
     );
+    // A Go to by pointer names the Step type in force, and the note tells where that is set.
+    expect(HELP_PARTS[1]?.text).toContain(
+      'Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part.',
+    );
     expect(HELP_PARTS[2]?.text).toContain('Backquote: Pause');
     // Its second column explains every symbol: each Task symbol, the Exposure symbol, and what has no symbol.
     expect(HELP_SYMBOLS.map((item) => item.heading)).toEqual([
@@ -352,7 +362,17 @@ describe('CSIM2: Fight', () => {
     expect(doingLine(state, combatant(state, 'agents-1'))).toBe('Waits');
     expect(orderLine(state, combatant(state, 'agents-1'))).toBe('No Tactical order');
     const sent = ordered(state, 'agents-1', goTo(at(11, 6)));
-    expect(orderLine(sent, combatant(sent, 'agents-1'))).toBe('Go to (12, 7) by hand');
+    expect(orderLine(sent, combatant(sent, 'agents-1'))).toBe('Go to (12, 7), Standard step by hand');
+    // A Go to reads the Step type it names.
+    for (const { stepType, label } of STEP_TYPE_BUTTONS) {
+      const named = ordered(state, 'agents-1', goTo(at(11, 6), stepType));
+      expect(orderLine(named, combatant(named, 'agents-1'))).toBe(`Go to (12, 7), ${label} by hand`);
+    }
+    expect(STEP_TYPE_BUTTONS.map((button) => button.label)).toEqual([
+      'Cautious step',
+      'Standard step',
+      'Sprint step',
+    ]);
     const aiming = doing(ordered(state, 'agents-1', shootAt('enemies-2')), 'agents-1', 'aim');
     expect(doingLine(aiming, combatant(aiming, 'agents-1'))).toBe('Aims at Soldier 2');
     // A Stance that no Set Stance input gave reads by its name alone.
@@ -595,66 +615,89 @@ describe('CSIM2: Combatants on the Map view', () => {
     });
   });
 
-  it('Step: the figure strides over the time of each Step, out of rest at the first and to rest at the last', () => {
-    // Three Steps east in a row, each from when the one before took effect.
-    const steps: TacticalCombatState[] = [];
-    let now = ordered(fight(), 'agents-1', goTo(at(5, 2)));
-    expect(strideOf(combatant(now, 'agents-1'), now.time)).toBeNull();
-    for (let tick = 0; tick < 600 && combatant(now, 'agents-1').order !== null; tick += 1) {
+  /**
+   * A Go to of Agent 1 by Steps of a Step type, shown one state after another until it stands on the Tile: the state at
+   * the first Tick of each Step, with the ground covered that goes with it, and the last state with its own.
+   */
+  function walked(
+    start: TacticalCombatState,
+    tile: { x: number; y: number },
+    stepType: StepType = 'standard',
+  ) {
+    const steps: { state: TacticalCombatState; covered: GroundCovered }[] = [];
+    let now = ordered(start, 'agents-1', goTo(tile, stepType));
+    let covered = groundCovered(null, now);
+    for (let tick = 0; tick < 900 && combatant(now, 'agents-1').order !== null; tick += 1) {
       const { action } = combatant(now, 'agents-1');
-      const last = steps.at(-1);
+      const last = steps.at(-1)?.state;
       if (
         action?.kind === 'step' &&
         (last === undefined || actionOf(last, 'agents-1').started !== action.started)
       ) {
-        steps.push(now);
+        steps.push({ state: now, covered });
       }
       now = after(now, TICK);
+      covered = groundCovered(covered, now);
     }
+    return { steps, last: now, covered };
+  }
+
+  it('Step: the figure covers ground over each Step, from when it stood to when it stands again', () => {
+    // Three Steps east in a row, each from when the one before took effect.
+    const start = fight();
+    expect(strideOf(combatant(start, 'agents-1'), start.time)).toBeNull();
+    const { steps, last } = walked(start, at(5, 2));
     expect(steps).toHaveLength(3);
-    expect(combatant(now, 'agents-1').tile).toEqual(at(5, 2));
-    const strides = steps.map((state) => {
+    expect(combatant(last, 'agents-1').tile).toEqual(at(5, 2));
+    const strides = steps.map(({ state, covered }) => {
       const walker = combatant(state, 'agents-1');
       const step = actionOf(state, 'agents-1');
       return {
-        start: strideOf(walker, step.started),
-        middle: strideOf(walker, (step.started + step.ends) / 2),
-        end: strideOf(walker, step.ends),
+        start: strideOf(walker, step.started, covered),
+        middle: strideOf(walker, (step.started + step.ends) / 2, covered),
+        end: strideOf(walker, step.ends, covered),
       };
     });
+    // The ground covered goes on from Step to Step, and only the last Step has the figure stand at its end.
     expect(strides.map((stride) => stride.start)).toEqual([
-      { share: 0, length: 1, fromRest: true, toRest: false },
-      { share: 0, length: 1, fromRest: false, toRest: false },
-      { share: 0, length: 1, fromRest: false, toRest: true },
+      { stepType: 'standard', covered: 0, ahead: null },
+      { stepType: 'standard', covered: 1, ahead: null },
+      { stepType: 'standard', covered: 2, ahead: 1 },
     ]);
-    for (const stride of strides) {
-      expect(stride.middle?.share).toBeCloseTo(0.5, 9);
-      expect(stride.end?.share).toBe(1);
-    }
+    strides.forEach((stride, index) => {
+      expect(stride.middle?.covered).toBeCloseTo(index + 0.5, 9);
+      expect(stride.end?.covered).toBeCloseTo(index + 1, 9);
+    });
+    expect(strides.map((stride) => stride.middle?.ahead)).toEqual([null, null, expect.closeTo(0.5, 9)]);
+    expect(strides[2]!.end?.ahead).toBe(0);
     // The figure has the stride of its Combatant, and none once it stands.
-    const second = steps[1]!;
+    const second = steps[1]!.state;
     const secondStarted = actionOf(second, 'agents-1').started;
     expect(poseOf(second, secondStarted, 'agents-1').stride).toEqual(strides[1]!.start);
     expect(poseOf(second, secondStarted, 'agents-2').stride).toBeNull();
-    expect(poseOf(now, now.time, 'agents-1').stride).toBeNull();
-    // Between two Steps of one Go to it has no Tactical action for a Tick, over which it still strides.
+    expect(poseOf(last, last.time, 'agents-1').stride).toBeNull();
+    // Between two Steps of one Go to it has no Tactical action for a Tick, over which it still goes.
     const walker = combatant(second, 'agents-1');
     const between = {
       ...walker,
       action: null,
       left: { tile: at(walker.tile.x - 1, walker.tile.y), at: 400 },
     };
-    expect(strideOf(between, 400)).toEqual({ share: 0, length: 1, fromRest: false, toRest: false });
+    expect(strideOf(between, 400)).toEqual({ stepType: 'standard', covered: 1, ahead: null });
     expect(strideOf(between, 400 + 2 * TICK)).toBeNull();
     expect(strideOf({ ...between, order: null }, 400)).toBeNull();
+    // There the ground covered that is kept tells of the Steps before the last.
+    const known: GroundCovered = new Map([
+      [walker.id, { started: 360, ends: 400, to: walker.tile, length: 1, before: 3 }],
+    ]);
+    expect(strideOf(between, 400, known)).toEqual({ stepType: 'standard', covered: 4, ahead: null });
 
-    // One Step to a Tile that touches at a corner is longer, and it both starts and ends at rest.
+    // One Step to a Tile that touches at a corner covers more ground, and it both starts and ends at rest.
     const across = doing(ordered(fight(), 'agents-1', goTo(at(3, 3))), 'agents-1', 'step');
-    const stride = strideOf(combatant(across, 'agents-1'), across.time);
-    expect(stride?.length).toBeCloseTo(Math.SQRT2, 9);
-    expect(stride).toMatchObject({ fromRest: true, toRest: true });
+    const stride = strideOf(combatant(across, 'agents-1'), actionOf(across, 'agents-1').started);
+    expect(stride).toEqual({ stepType: 'standard', covered: 0, ahead: expect.closeTo(Math.SQRT2, 9) });
 
-    // A Step that opens a Door strides from when the Door is open, out of rest.
+    // A Step that opens a Door covers ground from when the Door is open, out of rest.
     const map = withPiece(walled(3), at(3, 1), 'east', 'door');
     const door = doing(
       ordered(
@@ -670,9 +713,59 @@ describe('CSIM2: Combatants on the Map view', () => {
       throw new Error('No Step that opens a Door.');
     }
     const opener = combatant(door, 'agents-1');
-    expect(strideOf(opener, opening.started)).toMatchObject({ share: 0, fromRest: true });
-    expect(strideOf(opener, opening.doorOpensAt)).toMatchObject({ share: 0, fromRest: true });
-    expect(strideOf(opener, (opening.doorOpensAt + opening.ends) / 2)?.share).toBeCloseTo(0.5, 9);
+    expect(strideOf(opener, opening.started)).toMatchObject({ covered: 0 });
+    expect(strideOf(opener, opening.doorOpensAt)).toMatchObject({ covered: 0 });
+    expect(strideOf(opener, (opening.doorOpensAt + opening.ends) / 2)?.covered).toBeCloseTo(0.5, 9);
+  });
+
+  it('Step: the figure goes by the Step type of its Step, and between two Steps by that of its Go to', () => {
+    for (const stepType of STEP_TYPES) {
+      const { steps } = walked(fight(), at(5, 2), stepType);
+      expect(steps).toHaveLength(3);
+      for (const { state, covered } of steps) {
+        expect(strideOf(combatant(state, 'agents-1'), state.time, covered)?.stepType).toBe(stepType);
+        expect(poseOf(state, state.time, 'agents-1').stride?.stepType).toBe(stepType);
+      }
+    }
+    // A Step under way keeps its Step type under a Go to that names another, which the Tick between two Steps goes by.
+    const { steps } = walked(fight(), at(5, 2));
+    const stepping = ordered(steps[0]!.state, 'agents-1', goTo(at(5, 2), 'sprint'));
+    const walker = combatant(stepping, 'agents-1');
+    expect(strideOf(walker, stepping.time)?.stepType).toBe('standard');
+    const between = {
+      ...walker,
+      action: null,
+      left: { tile: at(walker.tile.x - 1, walker.tile.y), at: 400 },
+    };
+    expect(strideOf(between, 400)?.stepType).toBe('sprint');
+  });
+
+  it('Step: the ground covered is kept from each state shown to the next, and starts again once the figure has stood', () => {
+    const { steps, last, covered } = walked(fight(), at(5, 2));
+    const [first, second, third] = steps.map(({ state }) => state) as [
+      TacticalCombatState,
+      TacticalCombatState,
+      TacticalCombatState,
+    ];
+    const startOf = (state: TacticalCombatState, kept: GroundCovered | null) =>
+      strideOf(combatant(state, 'agents-1'), actionOf(state, 'agents-1').started, groundCovered(kept, state));
+    // A state that shows the Step already kept changes nothing.
+    expect(groundCovered(steps[2]!.covered, third)).toBe(steps[2]!.covered);
+    expect(groundCovered(null, fight()).size).toBe(0);
+    // With nothing kept, the state tells only of the Step before, by the Tile the Combatant left.
+    expect(startOf(first, null)?.covered).toBe(0);
+    expect(startOf(second, null)?.covered).toBe(1);
+    expect(startOf(third, null)?.covered).toBe(1);
+    expect(strideOf(combatant(third, 'agents-1'), actionOf(third, 'agents-1').started)?.covered).toBe(1);
+    // A state of an earlier time, e.g. where the replay went back, drops the Steps after it.
+    expect(startOf(first, covered)?.covered).toBe(0);
+    expect(startOf(second, groundCovered(covered, first))?.covered).toBe(1);
+    // Once the figure has stood, its next Step starts from rest.
+    const again = walked(after(last, 5 * TICK), at(7, 2));
+    expect(again.steps).toHaveLength(2);
+    expect(startOf(again.steps[0]!.state, covered)?.covered).toBe(0);
+    expect(startOf(again.steps[0]!.state, null)?.covered).toBe(0);
+    expect(startOf(again.steps[1]!.state, again.steps[0]!.covered)?.covered).toBe(1);
   });
 
   it('Armor and Weapon shape: the figure wears what its effective armor says and holds the weapon of its `shot`', () => {
@@ -850,18 +943,28 @@ describe('CSIM2: Combatants on the Map view', () => {
 describe('CSIM2: Orders by pointer', () => {
   it('Select and Go to: a click on a figure selects it, and on any other Tile sends the selected Combatant there', () => {
     const state = fight();
-    expect(primaryClick(state, null, at(2, 2))).toEqual({ kind: 'select', combatant: 'agents-1' });
-    expect(primaryClick(state, 'agents-1', at(8, 3))).toEqual({ kind: 'select', combatant: 'enemies-2' });
-    expect(primaryClick(state, 'agents-1', at(5, 5))).toEqual({
-      kind: 'input',
-      input: { kind: 'order', combatant: 'agents-1', order: { kind: 'goTo', tile: at(5, 5) } },
+    expect(primaryClick(state, null, at(2, 2), OPENING_STEP_TYPE)).toEqual({
+      kind: 'select',
+      combatant: 'agents-1',
     });
+    expect(primaryClick(state, 'agents-1', at(8, 3), OPENING_STEP_TYPE)).toEqual({
+      kind: 'select',
+      combatant: 'enemies-2',
+    });
+    // The Go to names the Step type in force, which is the Standard step when the screen opens.
+    expect(OPENING_STEP_TYPE).toBe('standard');
+    for (const stepType of STEP_TYPES) {
+      expect(primaryClick(state, 'agents-1', at(5, 5), stepType)).toEqual({
+        kind: 'input',
+        input: { kind: 'order', combatant: 'agents-1', order: { kind: 'goTo', tile: at(5, 5), stepType } },
+      });
+    }
     // With no Combatant selected, or off the Combat map, a click does nothing.
-    expect(primaryClick(state, null, at(5, 5))).toBeNull();
-    expect(primaryClick(state, 'agents-1', null)).toBeNull();
+    expect(primaryClick(state, null, at(5, 5), OPENING_STEP_TYPE)).toBeNull();
+    expect(primaryClick(state, 'agents-1', null, OPENING_STEP_TYPE)).toBeNull();
     // A Combatant that is not Able to fight holds its Tile no longer.
     const fallen = withValues(state, 'enemies-2', { condition: 'dead' });
-    expect(primaryClick(fallen, 'agents-1', at(8, 3))).toMatchObject({ kind: 'input' });
+    expect(primaryClick(fallen, 'agents-1', at(8, 3), OPENING_STEP_TYPE)).toMatchObject({ kind: 'input' });
   });
 
   it('Shoot and Face: a click of the secondary mouse button shoots at an opponent, and faces any other Tile', () => {
@@ -900,12 +1003,15 @@ describe('CSIM2: Orders by pointer', () => {
     const placing = scene(field(), [{ tile: at(1, 1) }], [{ tile: at(10, 1) }]);
     const actor = combatant(placing, 'agents-1');
     // Placement, Click: a click on a Tile places the selected Combatant there, and a click on a Combatant selects it.
-    expect(primaryClick(placing, 'agents-1', at(5, 5))).toEqual({
+    expect(primaryClick(placing, 'agents-1', at(5, 5), OPENING_STEP_TYPE)).toEqual({
       kind: 'input',
       input: { kind: 'place', combatant: 'agents-1', tile: at(5, 5), facing: actor.facing },
     });
-    expect(primaryClick(placing, null, at(5, 5))).toBeNull();
-    expect(primaryClick(placing, 'agents-1', at(10, 1))).toEqual({ kind: 'select', combatant: 'enemies-1' });
+    expect(primaryClick(placing, null, at(5, 5), OPENING_STEP_TYPE)).toBeNull();
+    expect(primaryClick(placing, 'agents-1', at(10, 1), OPENING_STEP_TYPE)).toEqual({
+      kind: 'select',
+      combatant: 'enemies-1',
+    });
     expect(secondaryClick(placing, actor, at(1, 3), false)).toEqual({
       kind: 'place',
       combatant: 'agents-1',
@@ -913,7 +1019,7 @@ describe('CSIM2: Orders by pointer', () => {
       facing: 'south',
     });
     const ended: TacticalCombatState = { ...fight(), stage: 'ended', outcome: 'Won' };
-    expect(primaryClick(ended, 'agents-1', at(5, 5))).toBeNull();
+    expect(primaryClick(ended, 'agents-1', at(5, 5), OPENING_STEP_TYPE)).toBeNull();
     expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), false)).toBeNull();
   });
 
@@ -964,8 +1070,14 @@ describe('CSIM2: Log lines', () => {
     const input = (made: Extract<TacticalLogEntry, { kind: 'input' }>['input']): string =>
       line({ time: 120, kind: 'input', input: made });
     expect(line({ time: 0, kind: 'input', input: { kind: 'begin' } })).toBe('0 · The fight begins');
+    expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6), 'sprint') })).toBe(
+      '120 · Agent 1 is ordered: Go to (12, 7), Sprint step',
+    );
+    expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6), 'cautious') })).toBe(
+      '120 · Agent 1 is ordered: Go to (12, 7), Cautious step',
+    );
     expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6)) })).toBe(
-      '120 · Agent 1 is ordered: Go to (12, 7)',
+      '120 · Agent 1 is ordered: Go to (12, 7), Standard step',
     );
     expect(input({ kind: 'order', combatant: 'agents-1', order: shootAt('enemies-2', 'aimed') })).toBe(
       '120 · Agent 1 is ordered: Shoot at Soldier 2, Aimed shot',

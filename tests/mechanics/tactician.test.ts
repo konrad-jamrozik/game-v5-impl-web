@@ -265,13 +265,16 @@ describe('TAI: Bounding overwatch', () => {
     // On an open field the way between two Tiles is that of the diagonal Steps and then the straight ones.
     const way = (tile: TilePosition): number => {
       const [dx, dy] = [Math.abs(tile.x - FROM.x), Math.abs(tile.y - FROM.y)];
-      return Math.min(dx, dy) * RULES.diagonalStepTime + Math.abs(dx - dy) * RULES.stepTime;
+      return (
+        Math.min(dx, dy) * RULES.standardStep.diagonalStepTime +
+        Math.abs(dx - dy) * RULES.standardStep.stepTime
+      );
     };
     expect(scores.tiles.every((item) => way(item.tile) <= AI.boundReach)).toBe(true);
-    const steps = AI.boundReach / RULES.stepTime;
+    const steps = AI.boundReach / RULES.standardStep.stepTime;
     expect(isCandidate(scores, at(FROM.x + steps, FROM.y))).toBe(true);
     // A Path of at most reach_time leads one Step further, and bound_reach does not.
-    expect((steps + 1) * RULES.stepTime).toBeLessThanOrEqual(AI.reachTime);
+    expect((steps + 1) * RULES.standardStep.stepTime).toBeLessThanOrEqual(AI.reachTime);
     expect(isCandidate(scores, at(FROM.x + steps + 1, FROM.y))).toBe(false);
     // With Advance and a way left of more than 0, it weighs only Tiles from which the way left is less, so
     // neither a Tile behind it nor the Tile it stands on.
@@ -305,7 +308,7 @@ describe('TAI: Bounding overwatch', () => {
     // A state holds the values of the fight.
     const withReach = (state: TacticalCombatState): TacticalCombatState => ({
       ...state,
-      ai: { ...state.ai, shelterBonus: 50, shelterReach: 3 * RULES.stepTime },
+      ai: { ...state.ai, shelterBonus: 50, shelterReach: 3 * RULES.standardStep.stepTime },
     });
     const state = fight(COVERING);
     const scores = scoresOf(withReach(state), A2);
