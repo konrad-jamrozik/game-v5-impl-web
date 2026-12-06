@@ -23,6 +23,7 @@ import {
   INVALID_MAP_LINE,
   OUTLOOK_HELP,
   SCORE_TERMS,
+  AIM_LINES_KEY,
   SIGHT_LINES_KEY,
   STANCE_BUTTONS,
   TILE_SCORES_KEY,
@@ -490,7 +491,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Sight lines</span>
             <kbd>{SIGHT_LINES_KEY}</kbd>
           </label>
-          <label className="inline" title="Draw the line of each Aim">
+          <label className="inline" title={`Draw the line of each Aim (${AIM_LINES_KEY})`}>
             <input
               type="checkbox"
               data-testid="combat-aim-lines"
@@ -501,6 +502,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
               }}
             />
             <span>Aim lines</span>
+            <kbd>{AIM_LINES_KEY}</kbd>
           </label>
         </div>
       </section>

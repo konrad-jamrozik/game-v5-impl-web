@@ -53,6 +53,7 @@ import {
   OPENING_SEED,
   PLAY_KEY,
   PLAY_ON_TIME,
+  AIM_LINES_KEY,
   SIGHT_LINES_KEY,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
@@ -1120,6 +1121,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ sightLinesOn: !sightLinesOn });
+    } else if (reading && key === AIM_LINES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ aimLinesOn: !aimLinesOn });
     } else if (reading && key === TASK_SYMBOLS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -1212,6 +1217,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       },
     },
     {
+      id: 'aim-lines',
+      symbol: 'aim',
+      on: aimLinesOn,
+      title: `Aim lines: ${onOrOff(aimLinesOn)} (${AIM_LINES_KEY})`,
+      press: () => {
+        setOptions({ aimLinesOn: !aimLinesOn });
+      },
+    },
+    {
       id: 'task-symbols',
       symbol: TASK_SYMBOLS.bounding,
       on: taskSymbolsOn,
@@ -1252,17 +1266,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
 
   return (
     <main className="simulator simulator-v2" data-testid="combat-simulator-v2">
-      <CloseControl testId="simulator-v2-close" title="Back to the Main menu" onClose={onClose} />
-      {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. */}
-      <div className="sim2-help">
-        <HelpNote
-          title={HELP_TITLE}
-          parts={HELP_PARTS}
-          symbolsTitle={HELP_SYMBOLS_TITLE}
-          symbols={HELP_SYMBOLS}
-          testId="sim2-help"
-        />
-      </div>
       {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
       <div className="sim2-bar">
         <div className="sim2-stack">
@@ -1410,9 +1413,21 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               />
               <span>{SCREEN_LIMIT_SHORT_LABEL}</span>
             </label>
+            {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. Both stand in
+                the first line of the stack, so that the Panel button below ends where the close control does. */}
+            <div className="sim2-help">
+              <HelpNote
+                title={HELP_TITLE}
+                parts={HELP_PARTS}
+                symbolsTitle={HELP_SYMBOLS_TITLE}
+                symbols={HELP_SYMBOLS}
+                testId="sim2-help"
+              />
+            </div>
+            <CloseControl testId="simulator-v2-close" title="Back to the Main menu" onClose={onClose} />
           </div>
           <div className="sim2-stack-row">
-            {/* CSIM2, Layout, View switches: five small buttons, each one symbol, that press what the Combat panel
+            {/* CSIM2, Layout, View switches: seven small buttons, each one symbol, that press what the Combat panel
                 holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
             {reading ? (
               <div className="sim2-switches" data-testid="sim2-switches">

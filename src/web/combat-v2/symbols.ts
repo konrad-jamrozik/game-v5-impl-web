@@ -18,6 +18,7 @@ export type SymbolId =
   | 'grid'
   | 'cone'
   | 'line'
+  | 'aim'
   | 'bar';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
@@ -57,6 +58,11 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   },
   // Health bars: a bar that is partly filled.
   bar: { stroke: 'M3 9H21V15H3Z', fill: 'M3 9H13V15H3Z' },
+  // Aim lines: the sight of a weapon, a ring with four marks.
+  aim: {
+    stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',
+    fill: '',
+  },
   // Sight lines: a line between two Combatants.
   line: {
     stroke: 'M6.5 17.5L17.5 6.5',

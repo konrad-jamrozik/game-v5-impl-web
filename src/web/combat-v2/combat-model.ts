@@ -135,6 +135,7 @@ export const STEP_KEY = '.';
 export const TILE_SCORES_KEY = 'H';
 export const WATCHED_TILES_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
+export const AIM_LINES_KEY = 'A';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Time

@@ -1357,7 +1357,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(6);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(7);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -1367,6 +1367,17 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'sim2-switch-sight-lines').click();
   await expect(id(page, 'combat-sight-lines')).toBeChecked();
   await expect(id(page, 'sim2-switch-sight-lines')).toHaveAttribute('title', 'Sight lines: on (G)');
+  // The button of the Aim lines and the A key press their checkbox, which opens on.
+  await expect(id(page, 'combat-aim-lines')).toBeChecked();
+  await id(page, 'sim2-switch-aim-lines').click();
+  await expect(id(page, 'combat-aim-lines')).not.toBeChecked();
+  await expect(id(page, 'sim2-switch-aim-lines')).toHaveAttribute('title', 'Aim lines: off (A)');
+  await page.keyboard.press('a');
+  await expect(id(page, 'combat-aim-lines')).toBeChecked();
+  // Layout: the close control stands in the first line, and the Panel button below it, so neither covers the other.
+  const closeNow = (await id(page, 'simulator-v2-close').boundingBox())!;
+  const panelBox = (await id(page, 'sim2-panel').boundingBox())!;
+  expect(closeNow.y + closeNow.height).toBeLessThanOrEqual(panelBox.y);
   // The button of the Tile scores sets their select to Tile score when it turns them on.
   await id(page, 'combat-score-term').selectOption('exposure');
   await id(page, 'sim2-switch-tile-scores').click();

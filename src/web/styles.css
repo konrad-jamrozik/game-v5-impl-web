@@ -5209,8 +5209,13 @@ label:has(> input[type='checkbox']:disabled) {
   display: grid;
   grid-auto-rows: 30px;
   align-items: center;
-  justify-items: start;
+  /* The two controls of a stack are as wide as the wider of them, so that the stacks read as columns. */
+  justify-items: stretch;
   gap: 4px;
+}
+
+.sim2-stack > .btn {
+  justify-content: center;
 }
 
 .sim2-stack-row {
@@ -5229,9 +5234,11 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 16px;
 }
 
-.sim2-corner {
-  /* Room for Help and the close control. */
-  padding-right: 88px;
+/* The close control stands in the line, as high as its other controls, so that it never reaches into the line below. */
+.sim2-corner > .close-control {
+  position: static;
+  width: 30px;
+  height: 30px;
 }
 
 /* CSIM2, Layout, View switches: small square buttons, each one symbol. */
@@ -5255,9 +5262,9 @@ label:has(> input[type='checkbox']:disabled) {
 
 /* CSIM2, Layout, Help: the "?" stands beside the close control, at the right end of the row of controls. */
 .sim2-help {
-  position: absolute;
-  top: calc(var(--close-inset-top) + 6px);
-  right: calc(var(--close-inset-right) + 36px + 14px);
+  position: relative;
+  display: flex;
+  align-items: center;
   z-index: 1;
 }
 
