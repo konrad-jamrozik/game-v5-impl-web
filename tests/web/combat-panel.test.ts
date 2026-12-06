@@ -896,7 +896,13 @@ describe('CSIM2: Orders by pointer', () => {
   it('acts by the stage of the Tactical combat: Placement turns a Combatant, and the end gives no Tactical order', () => {
     const placing = scene(field(), [{ tile: at(1, 1) }], [{ tile: at(10, 1) }]);
     const actor = combatant(placing, 'agents-1');
-    expect(primaryClick(placing, 'agents-1', at(5, 5))).toBeNull();
+    // Placement, Click: a click on a Tile places the selected Combatant there, and a click on a Combatant selects it.
+    expect(primaryClick(placing, 'agents-1', at(5, 5))).toEqual({
+      kind: 'input',
+      input: { kind: 'place', combatant: 'agents-1', tile: at(5, 5), facing: actor.facing },
+    });
+    expect(primaryClick(placing, null, at(5, 5))).toBeNull();
+    expect(primaryClick(placing, 'agents-1', at(10, 1))).toEqual({ kind: 'select', combatant: 'enemies-1' });
     expect(secondaryClick(placing, actor, at(1, 3), false)).toEqual({
       kind: 'place',
       combatant: 'agents-1',

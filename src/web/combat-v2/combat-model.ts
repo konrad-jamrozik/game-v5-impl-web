@@ -1057,12 +1057,19 @@ export function primaryClick(
   selected: string | null,
   tile: TilePosition | null,
 ): PrimaryClick | null {
-  if (state.stage !== 'fight' || tile === null) {
+  if (state.stage === 'ended' || tile === null) {
     return null;
   }
   const on = combatantOn(state, tile);
   if (on !== null) {
     return { kind: 'select', combatant: on.id };
+  }
+  if (state.stage === 'placement') {
+    // Placement, Click: on any other Tile it is the Place input there for the selected Combatant, with its Facing.
+    const who = state.combatants.find((item) => item.id === selected);
+    return who === undefined
+      ? null
+      : { kind: 'input', input: { kind: 'place', combatant: who.id, tile, facing: who.facing } };
   }
   return selected === null
     ? null

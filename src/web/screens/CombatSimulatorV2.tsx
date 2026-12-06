@@ -973,8 +973,13 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       if (click?.kind === 'select') {
         playSound(SOUND.select);
         select(click.combatant);
-      } else if (click?.kind === 'input' && ordersByPointerOn && act(click.input, true)) {
-        playSound(SOUND.main);
+      } else if (
+        click?.kind === 'input' &&
+        // Placement, Click: the checkbox "Orders by pointer" is of the fight alone.
+        (state.stage === 'placement' || ordersByPointerOn) &&
+        act(click.input, true)
+      ) {
+        playSound(click.input.kind === 'place' ? SOUND.select : SOUND.main);
       }
     } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
       // Placement, Turn, and Orders by pointer, Shoot and Face: a Tactical input the rules reject shows its message.
