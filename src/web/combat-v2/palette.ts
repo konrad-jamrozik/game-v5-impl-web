@@ -33,6 +33,10 @@ export interface MapPalette {
     readonly figure: Readonly<Record<FigureMaterial, string | Readonly<Record<Side, string>>>>;
     /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
     readonly ring: string;
+    /** Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. */
+    readonly warning: string;
+    /** Fire: the colour the figure of a target flashes in: white where a hit took only armor, Danger where health. */
+    readonly flash: Readonly<Record<'armor' | 'health', string>>;
     readonly path: string;
     readonly destination: string;
     /** Tile scores, Choice: the outline of a Tile: Text. */
@@ -95,6 +99,8 @@ export const MAP_PALETTE: MapPalette = {
       steel: '#e8e4d8',
     },
     ring: '#ff7a1a',
+    warning: '#e3c14b',
+    flash: { armor: '#ffffff', health: '#ff7f78' },
     path: '#ff7a1a',
     destination: '#ff7a1a',
     outline: '#e8e4d8',

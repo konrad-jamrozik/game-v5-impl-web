@@ -1294,7 +1294,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Its second column explains every symbol, and stands beside the first, not under it.
   await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
   // The Exposure symbol is shown at 5 severities beside the 6 symbols of the entries.
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(11);
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(17);
+  await expect(id(page, 'sim2-help-symbols')).toContainText('Yellow: its weapon is raised');
   // Help stands beside the close control, at the right end of the row, and never on a line of its own.
   const helpBox = (await id(page, 'sim2-help').boundingBox())!;
   const closeBox = (await id(page, 'simulator-v2-close').boundingBox())!;
@@ -1333,6 +1334,11 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-time')).toHaveText('Time 0.0 TU');
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   await expect(id(page, 'combat-log')).toContainText('0.0 · The fight begins');
+  await id(page, 'combat-step').click();
+  await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
+  // Layout, Run controls, Restart combat: the Tactical combat again as it stood right after Begin.
+  await id(page, 'combat-restart').click();
+  await expect(id(page, 'combat-time')).toHaveText('Time 0.0 TU');
   await id(page, 'combat-step').click();
   await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
   // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
@@ -1401,6 +1407,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     'Falling back',
   ]);
   await expect(id(page, 'map-legend-exposure').locator('li')).toHaveCount(3);
+  // The legend shows a Task symbol in each of its looks.
+  await expect(id(page, 'map-legend-symbol-looks').locator('li')).toHaveCount(4);
   await page.keyboard.press('t');
   await expect(id(page, 'combat-task-symbols')).not.toBeChecked();
   await expect(id(page, 'map-legend-tasks')).toHaveCount(0);

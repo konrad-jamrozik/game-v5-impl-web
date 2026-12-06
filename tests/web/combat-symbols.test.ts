@@ -7,9 +7,11 @@ import type { TacticalCombatState, TacticalCombatant } from '../../src/engine/in
 import {
   GO_TO_CHOICES,
   NO_READINGS,
+  SYMBOL_LOOKS,
   combatViewAt,
   nextGoToChoice,
   sideCommand,
+  taskSymbolLook,
   type ViewReadings,
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
@@ -127,7 +129,7 @@ describe('CSIM2: Symbols', () => {
     expect(view.symbols[0]).toEqual({
       at: { x: 2.5, z: 2.5 },
       task: TASK_SYMBOLS[agent.task],
-      accent: false,
+      ...taskSymbolLook(agent),
       severity: exposureSeverity(60, agent.healthHundredths),
     });
     // A Combatant with an Exposure of 0 has no triangle.
@@ -136,17 +138,31 @@ describe('CSIM2: Symbols', () => {
     const alone = viewOf(state, { exposures: [{ combatant: agent.id, exposure: 60 }] });
     expect(alone.symbols.every((item) => item.task === null)).toBe(true);
     expect(alone.symbols[0]!.severity).not.toBeNull();
-    // A Bounding Combatant that has not made its move of the Bound has its symbol in Accent.
+    // The symbol of a Bounding Combatant that has made its move of the Bound is faded.
     const bounding = withCombatant(state, agent.id, { task: 'bounding', boundFrom: agent.tile });
     expect(viewOf(bounding, { taskSymbols: true }).symbols[0]).toMatchObject({
       task: 'chevrons',
-      accent: true,
+      faded: false,
     });
     const moved = withCombatant(state, agent.id, { task: 'bounding', boundFrom: null });
     expect(viewOf(moved, { taskSymbols: true }).symbols[0]).toMatchObject({
       task: 'chevrons',
-      accent: false,
+      faded: true,
     });
+    // Its colour tells what the Combatant does with its weapon: lowered, raised, or shooting.
+    const doing = (kind: string) => ({ kind }) as unknown as TacticalCombatant['action'];
+    expect(taskSymbolLook({ ...agent, raised: false, action: null }).colour).toBe('text');
+    expect(taskSymbolLook({ ...agent, raised: true, action: null }).colour).toBe('warning');
+    expect(taskSymbolLook({ ...agent, raised: false, action: doing('raise') }).colour).toBe('text');
+    for (const kind of ['aim', 'fire', 'recover']) {
+      expect(taskSymbolLook({ ...agent, raised: true, action: doing(kind) }).colour).toBe('accent');
+    }
+    expect(SYMBOL_LOOKS.map((look) => look.name)).toEqual([
+      'Weapon lowered',
+      'Weapon raised',
+      'Shoots',
+      'Bounding: move of the Bound made',
+    ]);
   });
 
   it('Go to marks: the Tile that the Go to of each Combatant names, and with Paths the line of the Path to it', () => {

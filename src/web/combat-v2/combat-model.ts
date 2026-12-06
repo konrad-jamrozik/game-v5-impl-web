@@ -69,6 +69,7 @@ import {
 } from './combat-view.ts';
 import { dangerScaleColor } from '../condition-scale.ts';
 import {
+  FADED_SYMBOL,
   STANCE_SYMBOLS,
   TASK_SYMBOLS,
   dangerScaleHex,
@@ -76,11 +77,12 @@ import {
   exposureSeverity,
   type FigureSymbols,
   type GoToMark,
+  type SymbolColour,
   type SymbolId,
 } from './symbols.ts';
 import { figureBuildOf } from './figure-parts.ts';
 import { chestPoint, muzzlePoint } from './figure-rig.ts';
-import { SHOT_EFFECT_TIME, type ShotEffect } from './shot-effects.ts';
+import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -427,6 +429,56 @@ export function weaponStateLine(combatant: TacticalCombatant): string {
  */
 export const HELP_SYMBOLS_TITLE = 'Symbols';
 
+/**
+ * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with its
+ * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant shoots at no one, and Accent
+ * while it shoots, i.e. over its Aim, its Fire, and its Recover. The symbol of a Bounding Combatant that has made its
+ * move of the Bound is faded.
+ */
+export function taskSymbolLook(combatant: TacticalCombatant): {
+  readonly colour: SymbolColour;
+  readonly faded: boolean;
+} {
+  const kind = combatant.action?.kind;
+  const shoots = kind === 'aim' || kind === 'fire' || kind === 'recover';
+  return {
+    colour: shoots ? 'accent' : combatant.raised ? 'warning' : 'text',
+    faded: combatant.task === 'bounding' && combatant.boundFrom === null,
+  };
+}
+
+/** CSIM2, Layout: the legend and the Help note show a Task symbol in each of its looks, and say what each tells. */
+export const SYMBOL_LOOKS: readonly {
+  readonly key: string;
+  readonly symbol: SymbolId;
+  readonly colour: string;
+  readonly opacity: number;
+  readonly name: string;
+}[] = [
+  {
+    key: 'lowered',
+    symbol: TASK_SYMBOLS.advancing,
+    colour: 'var(--text)',
+    opacity: 1,
+    name: 'Weapon lowered',
+  },
+  {
+    key: 'raised',
+    symbol: TASK_SYMBOLS.advancing,
+    colour: 'var(--warning)',
+    opacity: 1,
+    name: 'Weapon raised',
+  },
+  { key: 'shoots', symbol: TASK_SYMBOLS.advancing, colour: 'var(--accent)', opacity: 1, name: 'Shoots' },
+  {
+    key: 'moved',
+    symbol: TASK_SYMBOLS.bounding,
+    colour: 'var(--text)',
+    opacity: FADED_SYMBOL,
+    name: 'Bounding: move of the Bound made',
+  },
+];
+
 /** CSIM2, Layout, Help: a symbol that changes its colour with a value is shown at 5 values, evenly spaced. */
 const HELP_SEVERITIES = [0, 25, 50, 75, 100] as const;
 
@@ -446,9 +498,13 @@ export const HELP_SYMBOLS: readonly {
   },
   {
     symbol: TASK_SYMBOLS.bounding,
-    accent: true,
+    accent: false,
     heading: TASK_NAMES.bounding,
-    text: 'the Fire team of the Combatant makes the Bound. Orange until the Combatant has made its move of the Bound.',
+    text: 'the Fire team of the Combatant makes the Bound. Each of its Combatants makes one move to a Tile and then keeps that Tile until the Bound ends; the symbol is faded once the Combatant has made its move.',
+    steps: [
+      { label: 'Move not made', colour: 'var(--text)', opacity: 1 },
+      { label: 'Move made', colour: 'var(--text)', opacity: FADED_SYMBOL },
+    ],
   },
   {
     symbol: TASK_SYMBOLS.overwatching,
@@ -467,6 +523,17 @@ export const HELP_SYMBOLS: readonly {
     accent: false,
     heading: TASK_NAMES.fallingBack,
     text: 'the Combatant goes toward the Starting area of its side.',
+  },
+  {
+    symbol: TASK_SYMBOLS.advancing,
+    accent: false,
+    heading: 'Colour of a Task symbol',
+    text: 'what the Combatant does with its weapon. White: its weapon is lowered. Yellow: its weapon is raised, and it shoots at no one. Orange: it shoots, i.e. it aims at a target, fires, or recovers from the shot.',
+    steps: SYMBOL_LOOKS.slice(0, 3).map((look) => ({
+      label: look.name,
+      colour: look.colour,
+      opacity: look.opacity,
+    })),
   },
   {
     symbol: 'triangle',
@@ -953,7 +1020,24 @@ export function placeOf(
  */
 export function strideOf(combatant: TacticalCombatant, time: number): FigureStride | null {
   const { action, tile, left, order } = combatant;
-  if (action?.kind !== 'step') {
+  if (action === null) {
+    // Between two Steps of one Go to a Combatant has no Tactical action for a Tick, over which it still strides.
+    const between =
+      left !== null &&
+      time >= left.at &&
+      time - left.at <= TICK &&
+      order?.kind === 'goTo' &&
+      !sameTile(order.tile, tile);
+    return between
+      ? {
+          share: 0,
+          length: Math.hypot(tile.x - left.tile.x, tile.y - left.tile.y),
+          fromRest: false,
+          toRest: false,
+        }
+      : null;
+  }
+  if (action.kind !== 'step') {
     return null;
   }
   const started = action.doorOpensAt ?? action.started;
@@ -1091,14 +1175,33 @@ const standingPose = (
 export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: ShotOf): ShotEffect[] {
   const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
   const shots: ShotEffect[] = [];
+  const had = new Map<string, { armor: number; health: number }>();
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
     if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * 100) {
       break;
     }
-    const shooter = entry.kind === 'fire' ? byId.get(entry.shooter) : undefined;
-    const target = entry.kind === 'fire' ? byId.get(entry.target) : undefined;
-    if (entry.kind !== 'fire' || entry.time > time || shooter === undefined || target === undefined) {
+    if (entry.kind !== 'fire') {
+      continue;
+    }
+    const shooter = byId.get(entry.shooter);
+    const target = byId.get(entry.target);
+    // What the target had before the hit: what it has now, and what this Fire and each later one took of it.
+    let harm: ShotHarm | null = null;
+    if (target !== undefined) {
+      const after = had.get(target.id) ?? { armor: target.currentArmor, health: target.healthHundredths };
+      const before = {
+        armor: after.armor + entry.armorRemoved,
+        health: after.health + entry.healthRemovedHundredths,
+      };
+      had.set(target.id, before);
+      if (entry.healthRemovedHundredths > 0) {
+        harm = { took: 'health', share: entry.healthRemovedHundredths / before.health };
+      } else if (entry.armorRemoved > 0) {
+        harm = { took: 'armor', share: entry.armorRemoved / before.armor };
+      }
+    }
+    if (entry.time > time || shooter === undefined || target === undefined) {
       continue;
     }
     const shot = shotOf(shooter.weapon) ?? UNKNOWN_SHOT;
@@ -1111,6 +1214,7 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
       damage: shooter.weaponDamage,
       index,
       targetId: target.id,
+      harm,
     });
   }
   return shots.reverse();
@@ -1559,7 +1663,7 @@ function figureSymbols(
       {
         at: standingPoint(pose),
         task: readings.taskSymbols ? TASK_SYMBOLS[combatant.task] : null,
-        accent: combatant.task === 'bounding' && combatant.boundFrom !== null,
+        ...taskSymbolLook(combatant),
         severity: exposure > 0 ? exposureSeverity(exposure, combatant.healthHundredths) : null,
       },
     ];

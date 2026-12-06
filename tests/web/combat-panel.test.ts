@@ -245,6 +245,7 @@ describe('CSIM2: Fight', () => {
       'Overwatching',
       'Holding',
       'Falling back',
+      'Colour of a Task symbol',
       'Exposure',
       'Go to marks',
       'Line above the Map view',
@@ -255,6 +256,7 @@ describe('CSIM2: Fight', () => {
       'eye',
       'shield',
       'arrowBack',
+      'arrow',
       'triangle',
       null,
       null,
@@ -590,6 +592,16 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(poseOf(second, secondStarted, 'agents-1').stride).toEqual(strides[1]!.start);
     expect(poseOf(second, secondStarted, 'agents-2').stride).toBeNull();
     expect(poseOf(now, now.time, 'agents-1').stride).toBeNull();
+    // Between two Steps of one Go to it has no Tactical action for a Tick, over which it still strides.
+    const walker = combatant(second, 'agents-1');
+    const between = {
+      ...walker,
+      action: null,
+      left: { tile: at(walker.tile.x - 1, walker.tile.y), at: 400 },
+    };
+    expect(strideOf(between, 400)).toEqual({ share: 0, length: 1, fromRest: false, toRest: false });
+    expect(strideOf(between, 400 + 2 * TICK)).toBeNull();
+    expect(strideOf({ ...between, order: null }, 400)).toBeNull();
 
     // One Step to a Tile that touches at a corner is longer, and it both starts and ends at rest.
     const across = doing(ordered(fight(), 'agents-1', goTo(at(3, 3))), 'agents-1', 'step');

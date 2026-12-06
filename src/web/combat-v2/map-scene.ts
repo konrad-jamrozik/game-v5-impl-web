@@ -44,8 +44,9 @@ import { SHOULDER_HEIGHT, figureParts } from './figure-rig.ts';
 import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
-import { hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
+import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
+  FADED_SYMBOL,
   SYMBOLS,
   SYMBOL_BOX,
   SYMBOL_STROKE,
@@ -348,6 +349,8 @@ export async function mountMapScene(
     ring: colourOf(palette.combat.ring),
     /** Symbols: a Task symbol is in Text, and the Go to of a Combatant in the colour of the Starting area of its side. */
     text: colourOf(palette.highlight),
+    warning: colourOf(palette.combat.warning),
+    flash: { armor: colourOf(palette.combat.flash.armor), health: colourOf(palette.combat.flash.health) },
     areas: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
     path: colourOf(palette.combat.path),
     destination: colourOf(palette.combat.destination),
@@ -469,6 +472,44 @@ export async function mountMapScene(
       figurePools.set(id, made);
     }
     return made.pool;
+  };
+  /**
+   * CSIM2, Combatants on the Map view, Fire: the flash of a hit is the figure of its target drawn once more over
+   * itself in one colour, the more opaque the stronger the flash. A solid has one opacity for all it draws, so each
+   * of some steps of opacity has pools of its own, made when a flash first needs them.
+   */
+  const FLASH_STEPS = 8;
+  const flashMaterials = Array.from(
+    { length: FLASH_STEPS },
+    (_, step) =>
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: (step + 1) / FLASH_STEPS,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        toneMapped: false,
+      }),
+  );
+  const flashGeometries = new Map<FigureMeshKey, Three.BufferGeometry>();
+  const flashPools = new Map<string, Pool>();
+  const flashPool = (key: FigureMeshKey, step: number): Pool => {
+    const id = `${step}/${key}`;
+    let pool = flashPools.get(id);
+    if (pool === undefined) {
+      let geometry = flashGeometries.get(key);
+      if (geometry === undefined) {
+        const mesh = figureMesh(key);
+        geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+        geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+        flashGeometries.set(key, geometry);
+      }
+      pool = poolOf(geometry, flashMaterials[step] as Three.Material, { order: 3 });
+      flashPools.set(id, pool);
+    }
+    return pool;
   };
   const pools = {
     // Over everything, so that no wall hides it: the bars of cover, the marks of Tiles, the Path, and the lines.
@@ -876,6 +917,9 @@ export async function mountMapScene(
     for (const { pool } of figurePools.values()) {
       pool.begin();
     }
+    for (const pool of flashPools.values()) {
+      pool.begin();
+    }
     symbolsPut = 0;
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
@@ -886,8 +930,15 @@ export async function mountMapScene(
         const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
         // Fallen: a figure darkens as it falls.
         const shade = drawn.colour.setScalar(figureShade(pose));
+        // Fire: a hit that took armor or health makes the figure of its target flash.
+        const flash = hitFlash(view.shots, view.time, figure.id);
+        const flashStep =
+          flash === null ? -1 : Math.min(FLASH_STEPS, Math.round(flash.strength * FLASH_STEPS)) - 1;
         for (const part of figureParts(pose)) {
           figurePool(part.mesh, pose.side).put(drawn.matrix.fromArray(part.matrix), shade);
+          if (flash !== null && flashStep >= 0) {
+            flashPool(part.mesh, flashStep).put(drawn.matrix, combatColours.flash[flash.took]);
+          }
         }
         if (figure.selected) {
           const ring = standingPoint(figure);
@@ -941,7 +992,17 @@ export async function mountMapScene(
       // its Exposure stands beside it at the right.
       for (const item of view.symbols) {
         if (item.task !== null) {
-          putSymbol(item.task, item.at, 1.03, item.accent ? combatColours.ring : combatColours.text, 1);
+          putSymbol(
+            item.task,
+            item.at,
+            1.03,
+            item.colour === 'accent'
+              ? combatColours.ring
+              : item.colour === 'warning'
+                ? combatColours.warning
+                : combatColours.text,
+            item.faded ? FADED_SYMBOL : 1,
+          );
         }
         if (item.severity !== null) {
           putSymbol(
@@ -1055,6 +1116,9 @@ export async function mountMapScene(
       pool.end();
     }
     for (const { pool } of figurePools.values()) {
+      pool.end();
+    }
+    for (const pool of flashPools.values()) {
       pool.end();
     }
   };
@@ -1371,6 +1435,17 @@ export async function mountMapScene(
         geometry.dispose();
       }
       figurePools.clear();
+      for (const pool of flashPools.values()) {
+        pool.dispose();
+      }
+      flashPools.clear();
+      for (const geometry of flashGeometries.values()) {
+        geometry.dispose();
+      }
+      flashGeometries.clear();
+      for (const material of flashMaterials) {
+        material.dispose();
+      }
       for (const sprite of symbolSprites) {
         combat.remove(sprite);
         sprite.material.dispose();

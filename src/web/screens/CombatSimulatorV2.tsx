@@ -47,6 +47,7 @@ import {
   PANEL_KEY,
   PAUSE_KEY_CODE,
   SPEEDS,
+  SYMBOL_LOOKS,
   NO_READINGS,
   OPENING_SEED,
   PLAY_KEY,
@@ -759,6 +760,22 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     }
     setRunning(true);
   };
+  /**
+   * CSIM2, Layout, Run controls, Restart combat: shows the Tactical combat again as it stood right after Begin, paused
+   * at the time 0. Every Tactical input made since Begin is lost.
+   */
+  const restart = () => {
+    const now = fightNow.current;
+    const first = keyframes.current[0];
+    if (now === null || first === undefined) {
+      return;
+    }
+    setRunning(false);
+    setRejection(null);
+    setHover(null);
+    keyframes.current = [first];
+    showFight({ number: now.number, combat: first, replay: null, extra: 0 });
+  };
   /** CSIM2, Fight, Run controls, "+1 TU": lets 1 Time Unit pass in a paused Tactical combat. */
   const stepOnce = () => {
     const now = fightNow.current;
@@ -1352,6 +1369,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                 +1 TU
               </Button>
             )}
+            {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
+            <Button testId="combat-restart" sound="select" onClick={restart}>
+              Restart combat
+            </Button>
           </div>
         ) : null}
         <div className="sim2-line2-right">
@@ -1478,6 +1499,20 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                     <li key={task}>
                       <SymbolIcon symbol={TASK_SYMBOLS[task]} />
                       {TASK_NAMES[task]}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
+              {legendExpanded && reading && taskSymbolsOn ? (
+                <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
+                  {SYMBOL_LOOKS.map((look) => (
+                    <li key={look.key}>
+                      <SymbolIcon
+                        symbol={look.symbol}
+                        style={{ color: look.colour, opacity: look.opacity }}
+                      />
+                      {look.name}
                     </li>
                   ))}
                 </ul>

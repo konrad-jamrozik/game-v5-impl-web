@@ -28,6 +28,17 @@ export interface ShotEffect {
   readonly index: number;
   /** The Combatant shot at, whose figure a hit shakes, or null. */
   readonly targetId: string | null;
+  /** What a hit took of its target, by which the figure of the target flashes; null where it took nothing. */
+  readonly harm: ShotHarm | null;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Fire: what a hit took: health, or armor alone, and the share it took of the
+ * health, or of the armor, that its target had before it, from 0 to 1.
+ */
+export interface ShotHarm {
+  readonly took: 'armor' | 'health';
+  readonly share: number;
 }
 
 /** CSIM2, Combatants on the Map view, Fire: how long each part of a shot is seen, in Time Units. */
@@ -40,7 +51,7 @@ export const SHOT_TIMES = {
   /** A round that misses flies on past its target for this long. */
   past: 0.8,
   /** The faint line a round leaves behind, from the Fire on. */
-  trail: 2.4,
+  trail: 0.8,
   /** A beam holds for this long from the Fire, and then fades for this long. */
   beamHold: 0.5,
   beamFade: 1.8,
@@ -49,6 +60,8 @@ export const SHOT_TIMES = {
   sparks: 2.6,
   embers: 3.2,
   shake: 2.4,
+  /** From the moment the shot lands: the flash of its target. */
+  hitFlash: 1.4,
   /** The smoke of a muzzle, from the Fire on. */
   smoke: 6,
 } as const;
@@ -457,6 +470,40 @@ export function shotEffects(shots: readonly ShotEffect[], time: number): EffectP
     addShot(parts, shot, time);
   }
   return parts;
+}
+
+/** Fire: the flash of a hit that took next to nothing is this strong, so that it is still seen. */
+export const FLASH_LEAST = 0.2;
+
+/**
+ * CSIM2, Combatants on the Map view, Fire: how the figure of a Combatant flashes at a time of the Tactical combat: in
+ * which colour, and how strongly, from 0 to 1. A hit flashes from when it lands, the stronger the greater the share it
+ * took, and fades. Of several hits the strongest flash is seen. Null while it does not flash.
+ */
+export function hitFlash(
+  shots: readonly ShotEffect[],
+  time: number,
+  id: string,
+): { readonly took: ShotHarm['took']; readonly strength: number } | null {
+  let flash: { took: ShotHarm['took']; strength: number } | null = null;
+  for (const shot of shots) {
+    const landed = time - shot.firedAt - landsAfter(shot.shot);
+    if (
+      !shot.hit ||
+      shot.harm === null ||
+      shot.targetId !== id ||
+      landed < 0 ||
+      landed >= SHOT_TIMES.hitFlash
+    ) {
+      continue;
+    }
+    const share = Math.min(1, Math.max(0, shot.harm.share));
+    const strength = (FLASH_LEAST + (1 - FLASH_LEAST) * share) * (1 - landed / SHOT_TIMES.hitFlash) ** 2;
+    if (flash === null || strength > flash.strength) {
+      flash = { took: shot.harm.took, strength };
+    }
+  }
+  return flash;
 }
 
 /**

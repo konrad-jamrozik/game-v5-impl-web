@@ -112,6 +112,7 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
       damage: 12,
       index: 9,
       targetId: 'target',
+      harm: null,
     };
     // A beam lands at once, so both of its Sounds start at the Fire.
     expect(shotSoundsBetween([drawn], 2.9, 3)).toEqual([

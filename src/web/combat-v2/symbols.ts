@@ -138,14 +138,25 @@ export function dangerScaleHex(severity: number): string {
     .join('')}`;
 }
 
+/**
+ * CSIM2, Symbols: the colour of a Task symbol: Text while the weapon of its Combatant is lowered, Warning while it is
+ * raised and the Combatant shoots at no one, and Accent while the Combatant shoots.
+ */
+export type SymbolColour = 'text' | 'warning' | 'accent';
+
+/** CSIM2, Symbols: the symbol of a Bounding Combatant that has made its move of the Bound has this opacity. */
+export const FADED_SYMBOL = 0.5;
+
 /** CSIM2, Symbols: what stands over the head of one Combatant on the Map view. */
 export interface FigureSymbols {
   /** Where the Combatant stands on the floor. */
   readonly at: FloorPoint;
   /** The symbol of its Task; null while Task symbols are off. */
   readonly task: SymbolId | null;
-  /** Whether the symbol of its Task is in Accent: it is Bounding and has not made its move of the Bound. */
-  readonly accent: boolean;
+  /** The colour of the symbol of its Task, by what it does with its weapon. */
+  readonly colour: SymbolColour;
+  /** Whether the symbol of its Task is at half its opacity: it is Bounding and has made its move of the Bound. */
+  readonly faded: boolean;
   /** The severity of its Exposure, in percent; null while Exposure symbols are off or its Exposure is 0. */
   readonly severity: number | null;
 }

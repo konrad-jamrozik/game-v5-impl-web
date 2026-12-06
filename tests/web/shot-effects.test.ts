@@ -13,7 +13,9 @@ import {
   MISS_PAST,
   SHAKE_REACH,
   SHOT_EFFECT_TIME,
+  FLASH_LEAST,
   SHOT_TIMES,
+  hitFlash,
   hitShake,
   impactPoint,
   landsAfter,
@@ -42,6 +44,7 @@ const shotOf = (values: Partial<ShotEffect> = {}): ShotEffect => ({
   damage: 10,
   index: 3,
   targetId: 'target',
+  harm: null,
   ...values,
 });
 
@@ -420,6 +423,30 @@ describe('CSIM2: Combatants on the Map view, Fire, the shake of a hit', () => {
     expect(shaken(lands + SHOT_TIMES.shake + JUST)).toEqual({ x: 0, z: 0 });
     // The same at the same time, whenever it is asked for.
     expect(shaken(lands + 0.4)).toEqual(shaken(lands + 0.4));
+  });
+
+  it('a hit that took armor or health makes its target flash, the stronger the greater the share it took', () => {
+    const lands = landsAfter('rifle');
+    const flashOf = (shot: ShotEffect, time = lands) => hitFlash([shot], time, 'target');
+    // A hit that took nothing, a miss, and a shot at another Combatant flash nothing.
+    expect(flashOf(shotOf())).toBeNull();
+    expect(flashOf(shotOf({ hit: false, harm: { took: 'armor', share: 1 } }))).toBeNull();
+    expect(hitFlash([shotOf({ harm: { took: 'armor', share: 1 } })], lands, 'another')).toBeNull();
+    // All the armor: a full flash as the shot lands, and none before.
+    const whole = shotOf({ harm: { took: 'armor', share: 1 } });
+    expect(flashOf(whole)).toEqual({ took: 'armor', strength: 1 });
+    expect(flashOf(whole, lands - JUST)).toBeNull();
+    // A tenth of the armor: a faint one, yet seen.
+    const tenth = flashOf(shotOf({ harm: { took: 'armor', share: 0.1 } }))!;
+    expect(tenth.strength).toBeCloseTo(FLASH_LEAST + (1 - FLASH_LEAST) * 0.1);
+    // It fades, and is gone.
+    expect(flashOf(whole, lands + SHOT_TIMES.hitFlash / 2)!.strength).toBeLessThan(0.5);
+    expect(flashOf(whole, lands + SHOT_TIMES.hitFlash)).toBeNull();
+    // Of several hits the strongest flash is seen.
+    const health = shotOf({ harm: { took: 'health', share: 0.5 } });
+    expect(hitFlash([shotOf({ harm: { took: 'armor', share: 0.1 } }), health], lands, 'target')?.took).toBe(
+      'health',
+    );
   });
 
   it('shakes only the figure a hit landed on, the farther the higher the effective weapon damage', () => {
