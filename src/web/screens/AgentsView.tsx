@@ -858,6 +858,7 @@ export function AgentsView(props: {
               setSelectAll(false);
               onSelect(ids);
             }}
+            onShow={onShow}
           />
         ) : (
           <div className="table-scroll agents-scroll">

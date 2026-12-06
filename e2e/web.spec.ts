@@ -1779,7 +1779,7 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
 /** Drags one Agent badge onto an element, with the pointer, as the Player does. */
 async function dragOnto(page: Page, from: string, onto: string): Promise<void> {
   const start = await id(page, from).boundingBox();
-  const end = await id(page, onto).boundingBox();
+  const end = await id(page, onto).first().boundingBox();
   if (start === null || end === null) {
     throw new Error(`Cannot drag ${from} onto ${onto}`);
   }
@@ -1845,4 +1845,37 @@ test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns,
   await openAgentsGrid(page);
   await id(page, 'layout-table').click();
   await expect(id(page, 'agents-grid')).toBeVisible();
+});
+
+test('AVIEW, Agent grid: a drop on a Free slot of Deployed opens the Deploy table with the dropped Agent checked', async ({
+  page,
+}) => {
+  // The showcase preset plays the Prologue, which leaves Active Mission sites and Agents on Standby.
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill('grid-deploy');
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  while ((await id(page, 'special-event').count()) > 0) {
+    await id(page, 'special-event-continue').click();
+  }
+  await openAgents(page);
+  await id(page, 'layout-grid').click();
+  const agent =
+    (await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent')) ?? '';
+  expect(agent).not.toBe('');
+
+  // AVIEW, Selecting and dragging: the picker names the Mission site; the choice opens the Deploy table as a Follow,
+  // with the Agent checked and nothing deployed yet.
+  await dragOnto(page, `badge-${agent}`, 'slot-deployed');
+  await expect(id(page, 'agent-grid-picker')).toBeVisible();
+  await id(page, 'agent-grid-picker').locator('[data-testid^="pick-choice-"]').first().click();
+  await expect(id(page, 'team-equip')).toBeVisible();
+  await expect(id(page, `deploy-pick-${agent}`)).toBeChecked();
+  await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+
+  // The Back control returns to the Agent grid, the Agent still on Standby.
+  await id(page, 'view-back').click();
+  await expect(id(page, 'group-standby').getByTestId(`badge-${agent}`)).toBeVisible();
 });

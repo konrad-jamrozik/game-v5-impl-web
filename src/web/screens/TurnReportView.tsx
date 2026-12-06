@@ -57,7 +57,9 @@ export type ReportTarget =
   /** MVIEW, Deployment: the Agents View. */
   | { readonly kind: 'agents' }
   /** STVIEW, Equip button: the Equip table of the Agents View. */
-  | { readonly kind: 'equip' };
+  | { readonly kind: 'equip' }
+  /** AVIEW, Selecting and dragging: the Deploy table of a Mission site, with the dropped Agents checked. */
+  | { readonly kind: 'deploy'; readonly missionSite: string; readonly agents: readonly string[] };
 
 function Section(props: { title: string; count: number; testId: string; children: ReactNode }) {
   return props.count === 0 ? null : (

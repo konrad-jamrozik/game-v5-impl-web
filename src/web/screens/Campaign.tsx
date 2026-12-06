@@ -328,7 +328,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
   const placeOf = (target: SituationTarget | ReportTarget): { id: DetailViewId; item: string | null } =>
     target.kind === 'lead'
       ? { id: 'leads', item: target.lead }
-      : target.kind === 'missionSite'
+      : target.kind === 'missionSite' || target.kind === 'deploy'
         ? { id: 'missions', item: target.missionSite }
         : target.kind === 'agent'
           ? { id: 'agents', item: target.agent }
@@ -354,7 +354,17 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
     const to = placeOf(target);
     followFrom();
     // STVIEW, Equip button: the Agents View opens with its Equip table shown one step away.
-    openPlace(to.id, to.item, target.kind === 'equip' ? { equip: true } : NOTHING_RESTORED);
+    // AVIEW, Selecting and dragging: the Missions View opens with its Deploy table shown one step away, the dropped
+    // Agents checked, so that the Player equips the team before deploying it.
+    openPlace(
+      to.id,
+      to.item,
+      target.kind === 'equip'
+        ? { equip: true }
+        : target.kind === 'deploy'
+          ? { prepare: { site: target.missionSite }, deployPicked: target.agents }
+          : NOTHING_RESTORED,
+    );
   };
 
   /**

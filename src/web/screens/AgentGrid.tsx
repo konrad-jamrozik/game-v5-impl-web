@@ -45,7 +45,7 @@ import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, theEngine, type Snapshot } from '../store.ts';
-import { confirmTiredDeployment } from '../tired-deployment.ts';
+import type { ReportTarget } from './TurnReportView.tsx';
 import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
 
 /** AVIEW, Assignment groups: each keeps its order for the Session, whichever view is shown meanwhile. */
@@ -381,6 +381,8 @@ export function AgentGrid(props: {
   selected: readonly string[];
   locked: string | null;
   onSelect: (ids: readonly string[]) => void;
+  /** CSCR, View trail, Follow: opens another Detail view, e.g. the Deploy table of the chosen Mission site. */
+  onShow: (target: ReportTarget) => void;
 }) {
   const { player } = theEngine();
   const { snapshot, state, agents, ranks, levels, selected, locked, onSelect } = props;
@@ -471,12 +473,10 @@ export function AgentGrid(props: {
     } else if (target.kind === 'newInvestigation' && choice !== null) {
       act(() => player.actions.startInvestigation(choice, ids));
     } else if (target.kind === 'newMission' && choice !== null) {
-      // GUI, Warning on deploying tired Agents: as every deployment, it warns before tired Agents are sent.
-      void confirmTiredDeployment(state, ids).then((confirmed) => {
-        if (confirmed) {
-          act(() => player.actions.deployAgents(choice, ids));
-        }
-      });
+      // AVIEW, Selecting and dragging: a deployment opens the Deploy table of the chosen Mission site with the dropped
+      // Agents checked, as the Deploy button of the Missions View does, so that the Player equips them first; its
+      // Deploy button deploys them.
+      props.onShow({ kind: 'deploy', missionSite: choice, agents: ids });
     }
   };
 
