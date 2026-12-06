@@ -39,6 +39,8 @@ describe('CSIM2: View options', () => {
       ordersByPointerOn: false,
       agentsFolded: false,
       enemiesFolded: false,
+      sidesFolded: false,
+      selectedFolded: false,
     });
   });
 

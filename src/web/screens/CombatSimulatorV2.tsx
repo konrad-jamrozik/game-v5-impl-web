@@ -1809,6 +1809,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                 setOptions({ ordersByPointerOn: on });
               },
               folded: { agents: options.agentsFolded, enemies: options.enemiesFolded },
+              partsFolded: { sides: options.sidesFolded, selected: options.selectedFolded },
+              onPartFold: (part, folded) => {
+                setOptions(part === 'sides' ? { sidesFolded: folded } : { selectedFolded: folded });
+              },
               onFold: (side, folded) => {
                 setOptions(side === 'agents' ? { agentsFolded: folded } : { enemiesFolded: folded });
               },

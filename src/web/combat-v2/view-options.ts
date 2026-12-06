@@ -62,6 +62,9 @@ export interface ViewOptions {
   /** Fight, Combatants: whether the rows of each side are folded away. */
   readonly agentsFolded: boolean;
   readonly enemiesFolded: boolean;
+  /** Fight: whether the Sides part and the Selected Combatant part are folded away. */
+  readonly sidesFolded: boolean;
+  readonly selectedFolded: boolean;
 }
 
 /** The Game build default: what each control is said to open at. */
@@ -88,6 +91,8 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   ordersByPointerOn: false,
   agentsFolded: false,
   enemiesFolded: false,
+  sidesFolded: false,
+  selectedFolded: false,
 };
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
@@ -167,6 +172,8 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),
+    sidesFolded: onOff(held['sidesFolded'], opening.sidesFolded),
+    selectedFolded: onOff(held['selectedFolded'], opening.selectedFolded),
   };
 }
 

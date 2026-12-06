@@ -149,6 +149,38 @@ function Setup(props: {
  * health, its current armor while it has any, and, in the fight, what it does and its Stance, or what it is when it
  * is not Able to fight.
  */
+/** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
+export type FoldedPart = 'sides' | 'selected';
+
+/** CSIM2, Fight: the heading of a part, a button with an arrow that folds the part away and shows it again. */
+function PartHeading(props: {
+  part: FoldedPart;
+  name: string;
+  /** What the heading reads after the name while the part is folded away. */
+  note?: string | null;
+  sight: Pick<SightControls, 'partsFolded' | 'onPartFold'>;
+}) {
+  const folded = props.sight.partsFolded[props.part];
+  const note = folded && props.note != null ? ` · ${props.note}` : '';
+  return (
+    <h2 className="label">
+      <button
+        type="button"
+        className="combat-side-fold"
+        data-testid={`combat-fold-${props.part}`}
+        data-sound="select"
+        aria-expanded={!folded}
+        onClick={(event) => {
+          props.sight.onPartFold(props.part, !folded);
+          event.currentTarget.blur();
+        }}
+      >
+        {`${folded ? '▸' : '▾'} ${props.name}${note}`}
+      </button>
+    </h2>
+  );
+}
+
 function Combatants(props: {
   state: TacticalCombatState;
   selected: string | null;
@@ -395,6 +427,9 @@ export interface SightControls {
   /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
   readonly folded: Readonly<Record<Side, boolean>>;
   readonly onFold: (side: Side, folded: boolean) => void;
+  /** CSIM2, Fight: whether the Sides part and the Selected Combatant part are folded away. */
+  readonly partsFolded: Readonly<Record<FoldedPart, boolean>>;
+  readonly onPartFold: (part: FoldedPart, folded: boolean) => void;
   /** CSIM2, Symbols: the two checkboxes and the select. */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
@@ -835,7 +870,8 @@ export function CombatPanel(props: {
       ) : state.stage === 'fight' ? (
         <div className={`combat-fight${expandedClass}`} data-testid="combat-fight">
           <section className="combat-panel-part" aria-label="Sides">
-            {SIDES.map((side) => (
+            <PartHeading part="sides" name="Sides" sight={props.sight} />
+            {(props.sight.partsFolded.sides ? [] : SIDES).map((side) => (
               <div key={side} className="combat-side-line" data-testid={`combat-side-line-${side}`}>
                 <div className="combat-side-head">
                   <h2 className="label">{SIDE_NAMES[side]}</h2>
@@ -889,72 +925,85 @@ export function CombatPanel(props: {
             aria-label="Selected Combatant"
             data-testid="combat-selected"
           >
-            {/* Orders by pointer: while the checkbox is off, a click on the Map view only selects. */}
-            <label
-              className="inline"
-              title="Whether a click on the Map view gives the selected Combatant a Tactical order"
-            >
-              <input
-                type="checkbox"
-                data-testid="combat-orders-by-pointer"
-                checked={props.sight.ordersByPointerOn}
-                onChange={(event) => {
-                  props.sight.onOrdersByPointer(event.target.checked);
-                  letGo(event);
-                }}
-              />
-              <span>Orders by pointer</span>
-            </label>
-            {combatant === null ? (
-              <p className="combat-panel-line muted">No Combatant is selected.</p>
-            ) : (
+            <PartHeading
+              part="selected"
+              name="Selected Combatant"
+              note={combatant === null ? null : combatant.name}
+              sight={props.sight}
+            />
+            {props.sight.partsFolded.selected ? null : (
               <>
-                <p className="combat-panel-line">
-                  <strong data-testid="combat-selected-name">{combatant.name}</strong>
-                  <span data-testid="combat-selected-weapon"> · {props.weaponName(combatant.weapon)}</span>
-                  <span data-testid="combat-selected-raised"> · {weaponStateLine(combatant)}</span>
-                </p>
-                <p className="combat-panel-line" data-testid="combat-selected-order">
-                  {orderLine(state, combatant)}
-                </p>
+                {/* Orders by pointer: while the checkbox is off, a click on the Map view only selects. */}
+                <label
+                  className="inline"
+                  title="Whether a click on the Map view gives the selected Combatant a Tactical order"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="combat-orders-by-pointer"
+                    checked={props.sight.ordersByPointerOn}
+                    onChange={(event) => {
+                      props.sight.onOrdersByPointer(event.target.checked);
+                      letGo(event);
+                    }}
+                  />
+                  <span>Orders by pointer</span>
+                </label>
+                {combatant === null ? (
+                  <p className="combat-panel-line muted">No Combatant is selected.</p>
+                ) : (
+                  <>
+                    <p className="combat-panel-line">
+                      <strong data-testid="combat-selected-name">{combatant.name}</strong>
+                      <span data-testid="combat-selected-weapon">
+                        {' '}
+                        · {props.weaponName(combatant.weapon)}
+                      </span>
+                      <span data-testid="combat-selected-raised"> · {weaponStateLine(combatant)}</span>
+                    </p>
+                    <p className="combat-panel-line" data-testid="combat-selected-order">
+                      {orderLine(state, combatant)}
+                    </p>
+                  </>
+                )}
+                <div className="combat-panel-buttons">
+                  <StanceButtons
+                    testId="combat-stance"
+                    disabledReason={
+                      combatant === null
+                        ? 'No Combatant is selected'
+                        : ableToFight(combatant)
+                          ? null
+                          : `${combatant.name} is not Able to fight`
+                    }
+                    marked={(stance) => combatant !== null && stanceButtonMarked(combatant, stance)}
+                    onStance={(stance) => {
+                      if (combatant !== null) {
+                        props.onInput({ kind: 'setStance', combatant: combatant.id, stance });
+                      }
+                    }}
+                  />
+                  <Button
+                    testId="combat-cancel-order"
+                    sound="select"
+                    disabledReason={
+                      combatant === null
+                        ? 'No Combatant is selected'
+                        : combatant.order === null
+                          ? `${combatant.name} has no Tactical order`
+                          : null
+                    }
+                    onClick={() => {
+                      if (combatant !== null) {
+                        props.onInput({ kind: 'order', combatant: combatant.id, order: null });
+                      }
+                    }}
+                  >
+                    Cancel order
+                  </Button>
+                </div>
               </>
             )}
-            <div className="combat-panel-buttons">
-              <StanceButtons
-                testId="combat-stance"
-                disabledReason={
-                  combatant === null
-                    ? 'No Combatant is selected'
-                    : ableToFight(combatant)
-                      ? null
-                      : `${combatant.name} is not Able to fight`
-                }
-                marked={(stance) => combatant !== null && stanceButtonMarked(combatant, stance)}
-                onStance={(stance) => {
-                  if (combatant !== null) {
-                    props.onInput({ kind: 'setStance', combatant: combatant.id, stance });
-                  }
-                }}
-              />
-              <Button
-                testId="combat-cancel-order"
-                sound="select"
-                disabledReason={
-                  combatant === null
-                    ? 'No Combatant is selected'
-                    : combatant.order === null
-                      ? `${combatant.name} has no Tactical order`
-                      : null
-                }
-                onClick={() => {
-                  if (combatant !== null) {
-                    props.onInput({ kind: 'order', combatant: combatant.id, order: null });
-                  }
-                }}
-              >
-                Cancel order
-              </Button>
-            </div>
           </section>
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
           <Readouts

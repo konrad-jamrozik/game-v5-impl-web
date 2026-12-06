@@ -1466,6 +1466,15 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
   // Combatants: the heading of a side folds its rows away, and reads how many are Able to fight.
+  // Fight: the headings of the Sides part and of the Selected Combatant part fold them away and show them again.
+  await id(page, 'combat-fold-sides').click();
+  await expect(id(page, 'combat-ai-agents')).toHaveCount(0);
+  await id(page, 'combat-fold-sides').click();
+  await expect(id(page, 'combat-ai-agents')).toHaveCount(1);
+  await id(page, 'combat-fold-selected').click();
+  await expect(id(page, 'combat-orders-by-pointer')).toHaveCount(0);
+  await id(page, 'combat-fold-selected').click();
+  await expect(id(page, 'combat-orders-by-pointer')).toHaveCount(1);
   await id(page, 'combat-fold-enemies').click();
   await expect(id(page, 'combat-fold-enemies')).toContainText('Able to fight');
   await expect(id(page, 'combat-row-enemies-1')).toHaveCount(0);
