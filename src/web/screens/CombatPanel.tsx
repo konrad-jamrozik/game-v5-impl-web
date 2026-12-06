@@ -50,6 +50,7 @@ import {
   type TeamsSetup,
   type WatchedChoice,
   EXPOSURE_SYMBOLS_KEY,
+  HEALTH_BARS_KEY,
   GO_TO_CHOICES,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
@@ -374,6 +375,8 @@ export interface SightControls {
   readonly goToMarks: GoToChoice;
   readonly onTaskSymbols: (on: boolean) => void;
   readonly onExposureSymbols: (on: boolean) => void;
+  readonly healthBarsOn: boolean;
+  readonly onHealthBars: (on: boolean) => void;
   readonly onGoToMarks: (choice: GoToChoice) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
@@ -440,7 +443,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
               <div key={bar.key} className="score-bar-row" data-testid={`combat-score-bar-${bar.key}`}>
                 <span className="score-bar-name">{bar.name}</span>
                 <span className="score-bar-value num">{bar.value}</span>
-                <span className={bar.middle ? 'score-bar score-bar-middle' : 'score-bar'}>
+                <span className="score-bar score-bar-middle">
                   <span
                     className="score-bar-fill"
                     style={{ left: `${bar.from}%`, width: `${bar.width}%`, background: bar.colour }}
@@ -534,6 +537,22 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             />
             <span>Exposure symbols</span>
             <kbd>{EXPOSURE_SYMBOLS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Show a bar for the health and the armor of each Combatant (${HEALTH_BARS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-health-bars"
+              checked={sight.healthBarsOn}
+              onChange={(event) => {
+                sight.onHealthBars(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Health bars</span>
+            <kbd>{HEALTH_BARS_KEY}</kbd>
           </label>
           <label
             className="inline"

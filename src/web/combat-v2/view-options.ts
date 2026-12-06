@@ -41,6 +41,7 @@ export interface ViewOptions {
   /** Symbols: the Task symbols checkbox, the Exposure symbols checkbox, and the Go to marks select. */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
+  readonly healthBarsOn: boolean;
   readonly goToMarks: GoToChoice;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
   readonly ordersByPointerOn: boolean;
@@ -62,6 +63,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   aimLinesOn: true,
   taskSymbolsOn: true,
   exposureSymbolsOn: true,
+  healthBarsOn: true,
   goToMarks: OPENING_GO_TO_CHOICE,
   ordersByPointerOn: false,
   agentsFolded: false,
@@ -102,6 +104,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
     taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
     exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
+    healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),
     goToMarks: GO_TO_CHOICES.find((item) => item.choice === held['goToMarks'])?.choice ?? opening.goToMarks,
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),

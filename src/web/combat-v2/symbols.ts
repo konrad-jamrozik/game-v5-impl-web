@@ -17,7 +17,8 @@ export type SymbolId =
   | 'triangle'
   | 'grid'
   | 'cone'
-  | 'line';
+  | 'line'
+  | 'bar';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
 export interface SymbolShape {
@@ -54,6 +55,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
     fill: 'M4 12m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0',
   },
+  // Health bars: a bar that is partly filled.
+  bar: { stroke: 'M3 9H21V15H3Z', fill: 'M3 9H13V15H3Z' },
   // Sight lines: a line between two Combatants.
   line: {
     stroke: 'M6.5 17.5L17.5 6.5',
@@ -115,11 +118,13 @@ const DANGER_SCALE: readonly (readonly [number, readonly [number, number, number
  * VIS, Danger scale: the colour of a severity from 0% to 100% as `#rrggbb`, mixing the two neighbouring stops in sRGB
  * in proportion, for the Map view, which is given no token of the page.
  */
-export function dangerScaleHex(severity: number): string {
+export function dangerScaleHex(severity: number, neutral?: readonly [number, number, number]): string {
   const at = Math.min(100, Math.max(0, severity));
-  let below = DANGER_SCALE[0] as (typeof DANGER_SCALE)[number];
+  // Its 0% stop is the neutral end: Text, unless a use says otherwise.
+  const stops = neutral === undefined ? DANGER_SCALE : [[0, neutral] as const, ...DANGER_SCALE.slice(1)];
+  let below = stops[0] as (typeof DANGER_SCALE)[number];
   let above = below;
-  for (const stop of DANGER_SCALE) {
+  for (const stop of stops) {
     above = stop;
     if (stop[0] >= at) {
       break;
@@ -147,6 +152,25 @@ export type SymbolColour = 'text' | 'warning' | 'accent';
 /** CSIM2, Symbols: the symbol of a Bounding Combatant that has made its move of the Bound has this opacity. */
 export const FADED_SYMBOL = 0.5;
 
+/** VIS, Colours: Positive, the neutral end of the Danger scale of a Health bar. */
+const POSITIVE: readonly [number, number, number] = [0xb7, 0xc7, 0x7a];
+
+/**
+ * CSIM2, Symbols, Health bars: the colour of a Health bar by the share that current health is of effective max
+ * health, from 0 to 1: that of the share it falls short of on the Danger scale, with Positive as the neutral end.
+ */
+export function healthBarHex(share: number): string {
+  return dangerScaleHex((1 - Math.min(1, Math.max(0, share))) * 100, POSITIVE);
+}
+
+/** CSIM2, Symbols, Health bars: how full the Health bar of a Combatant is, each from 0 to 1. */
+export interface HealthBar {
+  /** The share that its current health is of its effective max health. */
+  readonly health: number;
+  /** The share that its current armor is of its armor; null for a Combatant whose armor is 0. */
+  readonly armor: number | null;
+}
+
 /** CSIM2, Symbols: what stands over the head of one Combatant on the Map view. */
 export interface FigureSymbols {
   /** Where the Combatant stands on the floor. */
@@ -159,6 +183,8 @@ export interface FigureSymbols {
   readonly faded: boolean;
   /** The severity of its Exposure, in percent; null while Exposure symbols are off or its Exposure is 0. */
   readonly severity: number | null;
+  /** Its Health bar; null while Health bars are off. */
+  readonly health: HealthBar | null;
 }
 
 /** CSIM2, Symbols, Go to marks: the Go to of one Combatant on the floor. */

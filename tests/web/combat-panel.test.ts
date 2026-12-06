@@ -247,6 +247,7 @@ describe('CSIM2: Fight', () => {
       'Falling back',
       'Colour of a Task symbol',
       'Exposure',
+      'Health bar',
       'Go to marks',
       'Line above the Map view',
     ]);
@@ -258,6 +259,7 @@ describe('CSIM2: Fight', () => {
       'arrowBack',
       'arrow',
       'triangle',
+      'bar',
       null,
       null,
     ]);
@@ -1031,18 +1033,22 @@ describe('CSIM2: Tile scores', () => {
     ]);
     const bar = (key: string) => bars.find((item) => item.key === key)!;
     // The greatest magnitude on any Candidate Tile is the Tile score 0.80, and its bar runs right from the middle.
-    expect(bar('score')).toMatchObject({
-      value: '0.80',
+    // Every bar starts in its middle: to the right for a value above 0, to the left for one below 0.
+    expect(bar('score')).toMatchObject({ value: '0.80', from: 50, width: 50, colour: 'var(--positive)' });
+    // Exposure is a factor of Risk, so its bar is neither Positive nor Danger.
+    expect(bar('exposure')).toMatchObject({
+      value: '0.40',
       from: 50,
-      width: 50,
-      middle: true,
-      colour: 'var(--positive)',
+      width: 25,
+      colour: 'var(--text-secondary)',
     });
-    expect(bar('exposure')).toMatchObject({ value: '0.40', from: 0, width: 50, middle: false });
-    expect(bar('risk')).toMatchObject({ value: '0.48', from: 0 });
-    expect(bar('risk').width).toBeCloseTo(60);
-    expect(bar('risk').colour).not.toBe('var(--positive)');
-    expect(bar('pull')).toMatchObject({ value: '0.00', width: 0, colour: 'var(--positive)' });
+    // Risk takes from the Tile score, so it is shown below 0 and runs to the left.
+    expect(bar('risk')).toMatchObject({ value: '−0.48', colour: 'var(--danger)' });
+    expect(bar('risk').width).toBeCloseTo(30);
+    expect(bar('risk').from).toBeCloseTo(20);
+    // A term of 0 has an empty bar, and is not shown as −0.
+    expect(bar('travel')).toMatchObject({ value: '0.00', from: 50, width: 0 });
+    expect(bar('pull')).toMatchObject({ value: '0.00', width: 0 });
     // Caution is filled by its share of the greatest Caution the TacticalAiParameters allow.
     expect(bar('caution').value).toBe('1.20');
     expect(bar('caution').width).toBeGreaterThan(0);

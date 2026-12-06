@@ -1294,7 +1294,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Its second column explains every symbol, and stands beside the first, not under it.
   await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
   // The Exposure symbol is shown at 5 severities beside the 6 symbols of the entries.
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(17);
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(18);
   await expect(id(page, 'sim2-help-symbols')).toContainText('Yellow: its weapon is raised');
   // Help stands beside the close control, at the right end of the row, and never on a line of its own.
   const helpBox = (await id(page, 'sim2-help').boundingBox())!;
@@ -1357,7 +1357,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(5);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(6);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -1367,6 +1367,17 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'sim2-switch-sight-lines').click();
   await expect(id(page, 'combat-sight-lines')).toBeChecked();
   await expect(id(page, 'sim2-switch-sight-lines')).toHaveAttribute('title', 'Sight lines: on (G)');
+  // The button of the Tile scores sets their select to Tile score when it turns them on.
+  await id(page, 'combat-score-term').selectOption('exposure');
+  await id(page, 'sim2-switch-tile-scores').click();
+  await expect(id(page, 'combat-tile-scores')).toBeChecked();
+  await expect(id(page, 'combat-score-term')).toHaveValue('score');
+  // Symbols, Health bars: the checkbox opens on, and its button and the B key press it.
+  await expect(id(page, 'combat-health-bars')).toBeChecked();
+  await id(page, 'sim2-switch-health-bars').click();
+  await expect(id(page, 'combat-health-bars')).not.toBeChecked();
+  await page.keyboard.press('b');
+  await expect(id(page, 'combat-health-bars')).toBeChecked();
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();

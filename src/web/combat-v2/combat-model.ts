@@ -67,7 +67,6 @@ import {
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
-import { dangerScaleColor } from '../condition-scale.ts';
 import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
@@ -551,6 +550,12 @@ export const HELP_SYMBOLS: readonly {
     })),
   },
   {
+    symbol: 'bar',
+    accent: false,
+    heading: 'Health bar',
+    text: 'how much of its health the Combatant has left, from green at full health to red near none. The thin white bar over it is how much of its armor is left.',
+  },
+  {
     symbol: null,
     accent: false,
     heading: 'Go to marks',
@@ -676,7 +681,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. T: Task symbols. X: Exposure symbols. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
+    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. T: Task symbols. X: Exposure symbols. B: Health bars. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
   },
 ];
 
@@ -1321,8 +1326,6 @@ export interface ScoreBar {
   readonly from: number;
   readonly width: number;
   readonly colour: string;
-  /** Whether the bar starts in the middle, as that of the Tile score does. */
-  readonly middle: boolean;
 }
 
 /** TAI, Glossary: the Risk of a Candidate Tile, Caution × Exposure, rounded down to hundredths, in hundredths. */
@@ -1358,45 +1361,36 @@ export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalComb
       Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution) *
       (100 + ai.woundedCaution)) /
     10_000;
-  const adds = (key: ScoreBar['key'], name: string, value: number): ScoreBar => ({
-    key,
-    name,
-    value: hundredthsText(value),
-    from: 0,
-    width: shareOf(value, greatest) * 100,
-    colour: 'var(--positive)',
-    middle: false,
-  });
-  const takes = (key: ScoreBar['key'], name: string, value: number, of = greatest): ScoreBar => {
-    const share = shareOf(value, of);
+  // What takes from the Tile score is shown below 0, and a term of 0 is not shown as −0.
+  const taken = (value: number): number => (value === 0 ? 0 : -value);
+  const bar = (
+    key: ScoreBar['key'],
+    name: string,
+    value: number,
+    of = greatest,
+    colour?: string,
+  ): ScoreBar => {
+    const half = shareOf(value, of) * 50;
     return {
       key,
       name,
       value: hundredthsText(value),
-      from: 0,
-      width: share * 100,
-      colour: dangerScaleColor(share * 100),
-      middle: false,
+      from: value < 0 ? 50 - half : 50,
+      width: half,
+      colour: colour ?? (value < 0 ? 'var(--danger)' : 'var(--positive)'),
     };
   };
-  const half = shareOf(score.score, greatest) * 50;
+  // Exposure and Caution add nothing to the Tile score themselves: they are the factors of Risk.
+  const factor = 'var(--text-secondary)';
   return [
-    {
-      key: 'score',
-      name: 'Tile score',
-      value: hundredthsText(score.score),
-      from: score.score < 0 ? 50 - half : 50,
-      width: half,
-      colour: score.score < 0 ? 'var(--danger)' : 'var(--positive)',
-      middle: true,
-    },
-    adds('offence', 'Offence', score.offence),
-    takes('exposure', 'Exposure', score.exposure),
-    takes('caution', 'Caution', scores.caution, greatestCaution),
-    takes('risk', 'Risk', riskOf(scores.caution, score)),
-    takes('travel', 'Travel', score.travel),
-    adds('pull', 'Pull', score.pull),
-    takes('spacing', 'Spacing', score.spacing),
+    bar('score', 'Tile score', score.score),
+    bar('offence', 'Offence', score.offence),
+    bar('exposure', 'Exposure', score.exposure, greatest, factor),
+    bar('caution', 'Caution', scores.caution, greatestCaution, factor),
+    bar('risk', 'Risk', taken(riskOf(scores.caution, score))),
+    bar('travel', 'Travel', taken(score.travel)),
+    bar('pull', 'Pull', score.pull),
+    bar('spacing', 'Spacing', taken(score.spacing)),
   ];
 }
 
@@ -1569,6 +1563,8 @@ export interface ViewReadings {
   readonly taskSymbols: boolean;
   /** Symbols: the Exposure of each Combatant, from `getExposures`; null while Exposure symbols are off. */
   readonly exposures: readonly CombatantExposure[] | null;
+  /** Symbols, Health bars: whether a Health bar stands over each Combatant. */
+  readonly healthBars: boolean;
   /** Symbols, Go to marks: what of the Go to of every Combatant the floor shows. */
   readonly goToMarks: GoToChoice;
   /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while Paths are shown. */
@@ -1590,6 +1586,8 @@ export const OPENING_GO_TO_CHOICE: GoToChoice = 'tiles';
 /** CSIM2, Symbols: the keys that press the Task symbols and Exposure symbols checkboxes and step the select. */
 export const TASK_SYMBOLS_KEY = 'T';
 export const EXPOSURE_SYMBOLS_KEY = 'X';
+/** CSIM2, Symbols: the B key presses the Health bars checkbox. */
+export const HEALTH_BARS_KEY = 'B';
 export const GO_TO_MARKS_KEY = 'O';
 
 /** CSIM2, Symbols: the O key steps through the options of the Go to marks select. */
@@ -1653,7 +1651,7 @@ function figureSymbols(
   figures: readonly FigurePose[],
   readings: ViewReadings,
 ): FigureSymbols[] {
-  if (!readings.taskSymbols && readings.exposures === null) {
+  if (!readings.taskSymbols && readings.exposures === null && !readings.healthBars) {
     return [];
   }
   const exposureOf = new Map((readings.exposures ?? []).map((item) => [item.combatant, item.exposure]));
@@ -1669,6 +1667,12 @@ function figureSymbols(
         task: readings.taskSymbols ? TASK_SYMBOLS[combatant.task] : null,
         ...taskSymbolLook(combatant),
         severity: exposure > 0 ? exposureSeverity(exposure, combatant.healthHundredths) : null,
+        health: readings.healthBars
+          ? {
+              health: clamp01(combatant.healthHundredths / (combatant.maxHealth * 100)),
+              armor: combatant.armor > 0 ? clamp01(combatant.currentArmor / combatant.armor) : null,
+            }
+          : null,
       },
     ];
   });
@@ -1711,6 +1715,7 @@ export const NO_READINGS: ViewReadings = {
   outlook: null,
   taskSymbols: false,
   exposures: null,
+  healthBars: false,
   goToMarks: 'off',
   goToPaths: new Map(),
 };

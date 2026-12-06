@@ -52,6 +52,8 @@ import {
   SYMBOL_STROKE,
   dangerScaleHex,
   exposureOpacity,
+  healthBarHex,
+  type HealthBar,
   type SymbolId,
 } from './symbols.ts';
 
@@ -906,6 +908,75 @@ export async function mountMapScene(
   };
 
   /**
+   * CSIM2, Symbols, Health bars: the strips of the Health bars, each a plain rectangle that is turned to the camera
+   * and seen through walls. They are kept from one draw to the next, and those a draw does not need are hidden.
+   */
+  const stripSprites: Three.Sprite[] = [];
+  let stripsPut = 0;
+  const stripColours = { back: new THREE.Color('#14130f'), fill: new THREE.Color() };
+  /**
+   * One strip over a Combatant: `left` and `top` say where its left and its top edge lie, to the right of and below
+   * the point where the symbol of the Task stands, in metres as the camera shows them.
+   */
+  const putStrip = (
+    at: FloorPoint,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    colour: Three.Color,
+    order: number,
+  ): void => {
+    if (width <= 0) {
+      return;
+    }
+    let sprite = stripSprites[stripsPut];
+    if (sprite === undefined) {
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+      );
+      combat.add(sprite);
+      stripSprites.push(sprite);
+    }
+    stripsPut += 1;
+    sprite.renderOrder = order;
+    sprite.material.color.copy(colour);
+    sprite.center.set(-left / width, 1 + top / height);
+    sprite.scale.set(width, height, 1);
+    sprite.position.set(at.x, SYMBOL_HEIGHT, at.z);
+    sprite.visible = true;
+  };
+  /** A Health bar: the strip of the health, and over it the thinner strip of the armor, on a dark ground. */
+  const putHealthBar = (at: FloorPoint, bar: HealthBar): void => {
+    const size = symbolSize();
+    const width = size * 1.5;
+    const high = size * 0.16;
+    const thin = bar.armor === null ? 0 : size * 0.09;
+    const rim = size * 0.035;
+    const top = size * 0.62;
+    putStrip(
+      at,
+      -width / 2 - rim,
+      top - rim,
+      width + 2 * rim,
+      thin + high + 2 * rim + (thin > 0 ? rim : 0),
+      stripColours.back,
+      12,
+    );
+    if (bar.armor !== null) {
+      putStrip(at, -width / 2, top, width * bar.armor, thin, combatColours.flash.armor, 13);
+    }
+    putStrip(
+      at,
+      -width / 2,
+      top + thin + (thin > 0 ? rim : 0),
+      width * bar.health,
+      high,
+      stripColours.fill.set(healthBarHex(bar.health)),
+      13,
+    );
+  };
+  /**
    * CSIM2, Combatants on the Map view: the Tactical combat as it is at one moment, drawn anew whenever it is told:
    * the tints of Tiles, the figures, what is read over them, and each shot as far as it has come at the time given.
    */
@@ -921,6 +992,7 @@ export async function mountMapScene(
       pool.begin();
     }
     symbolsPut = 0;
+    stripsPut = 0;
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
@@ -1004,6 +1076,9 @@ export async function mountMapScene(
             item.faded ? FADED_SYMBOL : 1,
           );
         }
+        if (item.health !== null) {
+          putHealthBar(item.at, item.health);
+        }
         if (item.severity !== null) {
           putSymbol(
             'triangle',
@@ -1059,6 +1134,9 @@ export async function mountMapScene(
 
     for (let index = symbolsPut; index < symbolSprites.length; index += 1) {
       (symbolSprites[index] as Three.Sprite).visible = false;
+    }
+    for (let index = stripsPut; index < stripSprites.length; index += 1) {
+      (stripSprites[index] as Three.Sprite).visible = false;
     }
 
     // Fire: what glows is the darker the less it glows, since its light is added to what lies behind it.
@@ -1445,6 +1523,10 @@ export async function mountMapScene(
       flashGeometries.clear();
       for (const material of flashMaterials) {
         material.dispose();
+      }
+      for (const sprite of stripSprites) {
+        combat.remove(sprite);
+        sprite.material.dispose();
       }
       for (const sprite of symbolSprites) {
         combat.remove(sprite);

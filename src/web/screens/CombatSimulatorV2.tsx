@@ -54,6 +54,7 @@ import {
   PLAY_ON_TIME,
   SIGHT_LINES_KEY,
   EXPOSURE_SYMBOLS_KEY,
+  HEALTH_BARS_KEY,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
   nextGoToChoice,
@@ -326,7 +327,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
-  const { taskSymbolsOn, exposureSymbolsOn, goToMarks, ordersByPointerOn } = options;
+  const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, goToMarks, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -607,6 +608,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             ? null
             : { tile: { x: outlookX, y: outlookY }, cover: outlook.cover },
         taskSymbols: taskSymbolsOn,
+        healthBars: healthBarsOn,
         exposures,
         goToMarks,
         goToPaths,
@@ -1121,6 +1123,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ exposureSymbolsOn: !exposureSymbolsOn });
+    } else if (reading && key === HEALTH_BARS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ healthBarsOn: !healthBarsOn });
     } else if (reading && key === GO_TO_MARKS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -1177,8 +1183,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       symbol: 'grid',
       on: tileScoresOn,
       title: `Tile scores: ${onOrOff(tileScoresOn)} (${TILE_SCORES_KEY})`,
+      // It also sets the select to Tile score when it turns the Tile scores on, so that the whole of it shows first.
       press: () => {
-        setOptions({ tileScoresOn: !tileScoresOn });
+        setOptions(tileScoresOn ? { tileScoresOn: false } : { tileScoresOn: true, scoreTerm: 'score' });
       },
     },
     {
@@ -1215,6 +1222,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       title: `Exposure symbols: ${onOrOff(exposureSymbolsOn)} (${EXPOSURE_SYMBOLS_KEY})`,
       press: () => {
         setOptions({ exposureSymbolsOn: !exposureSymbolsOn });
+      },
+    },
+    {
+      id: 'health-bars',
+      symbol: 'bar',
+      on: healthBarsOn,
+      title: `Health bars: ${onOrOff(healthBarsOn)} (${HEALTH_BARS_KEY})`,
+      press: () => {
+        setOptions({ healthBarsOn: !healthBarsOn });
       },
     },
   ];
@@ -1675,6 +1691,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               },
               onExposureSymbols: (on) => {
                 setOptions({ exposureSymbolsOn: on });
+              },
+              healthBarsOn,
+              onHealthBars: (on) => {
+                setOptions({ healthBarsOn: on });
               },
               onGoToMarks: (choice) => {
                 setOptions({ goToMarks: choice });

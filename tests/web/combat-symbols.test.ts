@@ -21,6 +21,7 @@ import {
   dangerScaleHex,
   exposureOpacity,
   exposureSeverity,
+  healthBarHex,
 } from '../../src/web/combat-v2/symbols.ts';
 import { at, begunByHand, field, goTo, ordered, scene } from '../helpers/tactical-combat.ts';
 
@@ -131,7 +132,27 @@ describe('CSIM2: Symbols', () => {
       task: TASK_SYMBOLS[agent.task],
       ...taskSymbolLook(agent),
       severity: exposureSeverity(60, agent.healthHundredths),
+      health: null,
     });
+    // Health bars: the share of its health and of its armor that a Combatant has left; none for an armor of 0.
+    const hurt = withCombatant(state, agent.id, {
+      healthHundredths: (agent.maxHealth * 100) / 2,
+      armor: 10,
+      currentArmor: 4,
+    });
+    const bars = viewOf(hurt, { healthBars: true }).symbols;
+    expect(bars[0]).toMatchObject({ task: null, severity: null, health: { health: 0.5, armor: 0.4 } });
+    expect(
+      viewOf(withCombatant(state, agent.id, { armor: 0, currentArmor: 0 }), { healthBars: true }).symbols[0]!
+        .health,
+    ).toEqual({
+      health: 1,
+      armor: null,
+    });
+    // Its colour runs from Positive at full health over the Danger scale to Danger deep at none.
+    expect(healthBarHex(1)).toBe('#b7c77a');
+    expect(healthBarHex(0.5)).toBe('#ff8a33');
+    expect(healthBarHex(0)).toBe('#a3271f');
     // A Combatant with an Exposure of 0 has no triangle.
     expect(view.symbols[1]!.severity).toBeNull();
     // Task symbols off: the triangles alone.

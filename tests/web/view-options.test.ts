@@ -28,6 +28,7 @@ describe('CSIM2: View options', () => {
       aimLinesOn: true,
       taskSymbolsOn: true,
       exposureSymbolsOn: true,
+      healthBarsOn: true,
       goToMarks: 'tiles',
       ordersByPointerOn: false,
       agentsFolded: false,
