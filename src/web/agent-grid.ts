@@ -191,14 +191,11 @@ export function sortBadges<T extends Sortable>(agents: readonly T[], sort: Badge
 }
 
 /**
- * AVIEW, Selecting and dragging: a click selects that Agent alone, or clears the selection when it was the one selected
- * Agent; with Shift or Ctrl it adds the Agent to the selection or removes it.
+ * AVIEW, Selecting and dragging: a click adds the Agent to the selection, or removes it when it is selected, so that the
+ * Player picks many Agents without holding a key.
  */
-export function clickSelection(selected: readonly string[], agent: string, additive: boolean): string[] {
-  if (additive) {
-    return selected.includes(agent) ? selected.filter((id) => id !== agent) : [...selected, agent];
-  }
-  return selected.length === 1 && selected[0] === agent ? [] : [agent];
+export function clickSelection(selected: readonly string[], agent: string): string[] {
+  return selected.includes(agent) ? selected.filter((id) => id !== agent) : [...selected, agent];
 }
 
 export interface Box {
@@ -213,7 +210,7 @@ export function rectangleOf(x1: number, y1: number, x2: number, y2: number): Box
   return { left: Math.min(x1, x2), top: Math.min(y1, y2), right: Math.max(x1, x2), bottom: Math.max(y1, y2) };
 }
 
-/** AVIEW, Selecting and dragging: whether a Shift-drag rectangle touches an Agent badge's box. */
+/** AVIEW, Selecting and dragging: whether the rectangle of a drag from the empty grid touches an Agent badge's box. */
 export function touches(rectangle: Box, box: Box): boolean {
   return (
     box.right > rectangle.left &&

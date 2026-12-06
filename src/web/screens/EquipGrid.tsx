@@ -312,7 +312,7 @@ export function EquipViewControls(props: { layout: AgentsViewLayout }) {
 const SHARED_HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Select',
-    text: 'a click on an Equip badge selects its Agent alone; Shift-click or Ctrl-click adds it to the selection or removes it; Shift-drag draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
+    text: 'a click on an Equip badge adds its Agent to the selection, or removes it when it is selected; a drag from the empty Equip grid draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
   },
   { heading: 'Equip one Agent', text: 'drag an Item rack onto its Equip badge.' },
   {
@@ -574,8 +574,11 @@ interface Press {
   readonly agent: string | null;
   readonly x: number;
   readonly y: number;
-  readonly shift: boolean;
-  readonly additive: boolean;
+  /**
+   * Pressed on the empty Equip grid, clear of the Item racks: moving draws the rectangle, and releasing without moving
+   * clears the selection.
+   */
+  readonly empty: boolean;
 }
 
 export function EquipGrid(props: {
@@ -695,7 +698,7 @@ export function EquipGrid(props: {
         setDrag({ kind: 'item', rack: started.rack, x: event.clientX, y: event.clientY, deltas, over: null });
         return;
       }
-      if (started.shift) {
+      if (started.empty) {
         setBand({
           box: rectangleOf(started.x, started.y, event.clientX, event.clientY),
           base: live.current.selected,
@@ -719,7 +722,7 @@ export function EquipGrid(props: {
       }
       press.current = null;
     };
-    const up = (event: PointerEvent) => {
+    const up = () => {
       const started = press.current;
       press.current = null;
       const { drag: current, band: rectangle, selected: chosen } = live.current;
@@ -761,10 +764,10 @@ export function EquipGrid(props: {
       if (started.agent !== null) {
         playSound(SOUND.select);
         setMessage(null);
-        live.current.onSelect(clickSelection(chosen, started.agent, started.additive || event.shiftKey));
+        live.current.onSelect(clickSelection(chosen, started.agent));
         return;
       }
-      if (!started.shift && chosen.length > 0) {
+      if (started.empty && chosen.length > 0) {
         live.current.onSelect([]);
       }
     };
@@ -1100,17 +1103,14 @@ export function EquipGrid(props: {
             ? null
             : ([...props.racks.weapons, ...props.racks.armors].find((item) => item.id === rackId) ?? null);
         const agent = element.closest<HTMLElement>('[data-agent]')?.dataset['agent'] ?? null;
-        if (event.shiftKey || agent !== null || rack !== null) {
-          // No text is selected while a rectangle is drawn, or an Item rack or Equip badges are dragged.
-          event.preventDefault();
-        }
+        // No text is selected while a rectangle is drawn, or an Item rack or Equip badges are dragged.
+        event.preventDefault();
         press.current = {
           rack,
           agent,
           x: event.clientX,
           y: event.clientY,
-          shift: event.shiftKey && rack === null,
-          additive: event.shiftKey || event.ctrlKey || event.metaKey,
+          empty: agent === null && rack === null && element.closest('.item-racks') === null,
         };
       }}
       onPointerOver={(event) => {

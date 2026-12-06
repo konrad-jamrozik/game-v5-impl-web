@@ -260,10 +260,12 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Click',
-    text: 'selects that Agent alone; a click on the one selected Agent clears the selection.',
+    text: 'adds the Agent to the selection; a click on a selected Agent removes it.',
   },
-  { heading: 'Shift-click or Ctrl-click', text: 'adds the Agent to the selection or removes it.' },
-  { heading: 'Shift-drag', text: 'draws a rectangle that adds every Agent badge it touches.' },
+  {
+    heading: 'Drag from the empty grid',
+    text: 'draws a rectangle that adds every Agent badge it touches.',
+  },
   { heading: 'Group name', text: 'selects every Agent of that Assignment group that can take orders.' },
   {
     heading: 'Order',
@@ -423,9 +425,9 @@ interface Press {
   readonly agent: AgentView | null;
   readonly x: number;
   readonly y: number;
-  readonly shift: boolean;
-  readonly additive: boolean;
-  /** Pressed on the empty Agent grid, which clears the selection when released without moving. */
+  /**
+   * Pressed on the empty Agent grid: moving draws the rectangle, and releasing without moving clears the selection.
+   */
   readonly empty: boolean;
 }
 
@@ -600,7 +602,7 @@ export function AgentGrid(props: {
       ) {
         return;
       }
-      if (started.shift) {
+      if (started.empty) {
         setBand({
           box: rectangleOf(started.x, started.y, event.clientX, event.clientY),
           base: live.current.selected,
@@ -622,7 +624,7 @@ export function AgentGrid(props: {
       setHovered(null);
       setDrag({ ids, x: event.clientX, y: event.clientY, verdicts: judgeAll(ids), over: null });
     };
-    const up = (event: PointerEvent) => {
+    const up = () => {
       const started = press.current;
       press.current = null;
       const { drag: current, band: rectangle, selected: chosen } = live.current;
@@ -646,10 +648,10 @@ export function AgentGrid(props: {
         }
         playSound(SOUND.select);
         setMessage(null);
-        live.current.onSelect(clickSelection(chosen, started.agent.id, started.additive || event.shiftKey));
+        live.current.onSelect(clickSelection(chosen, started.agent.id));
         return;
       }
-      if (started.empty && !started.shift && chosen.length > 0) {
+      if (started.empty && chosen.length > 0) {
         live.current.onSelect([]);
       }
     };
@@ -982,18 +984,9 @@ export function AgentGrid(props: {
         }
         const id = element.closest<HTMLElement>('[data-agent]')?.dataset['agent'];
         const agent = id === undefined ? null : (byId.get(id) ?? null);
-        if (event.shiftKey || agent !== null) {
-          // No text is selected while a rectangle is drawn or an Agent badge is dragged.
-          event.preventDefault();
-        }
-        press.current = {
-          agent,
-          x: event.clientX,
-          y: event.clientY,
-          shift: event.shiftKey,
-          additive: event.shiftKey || event.ctrlKey || event.metaKey,
-          empty: agent === null,
-        };
+        // No text is selected while a rectangle is drawn or an Agent badge is dragged.
+        event.preventDefault();
+        press.current = { agent, x: event.clientX, y: event.clientY, empty: agent === null };
       }}
       onPointerOver={(event) => {
         if (drag !== null) {

@@ -123,14 +123,14 @@ describe('AVIEW: Agent badges', () => {
 });
 
 describe('AVIEW: Selecting and dragging', () => {
-  it('selects the clicked Agent alone, clears a sole selection, and toggles with Shift or Ctrl', () => {
-    expect(clickSelection(['agent-1', 'agent-2'], 'agent-3', false)).toEqual(['agent-3']);
-    expect(clickSelection(['agent-3'], 'agent-3', false)).toEqual([]);
-    expect(clickSelection(['agent-1'], 'agent-3', true)).toEqual(['agent-1', 'agent-3']);
-    expect(clickSelection(['agent-1', 'agent-3'], 'agent-3', true)).toEqual(['agent-1']);
+  it('adds the clicked Agent to the selection, or removes it when it is selected, without a held key', () => {
+    expect(clickSelection([], 'agent-3')).toEqual(['agent-3']);
+    expect(clickSelection(['agent-1', 'agent-2'], 'agent-3')).toEqual(['agent-1', 'agent-2', 'agent-3']);
+    expect(clickSelection(['agent-3'], 'agent-3')).toEqual([]);
+    expect(clickSelection(['agent-1', 'agent-3'], 'agent-3')).toEqual(['agent-1']);
   });
 
-  it('adds every Agent badge a Shift-drag rectangle touches, whichever way it is drawn', () => {
+  it('adds every Agent badge the rectangle of a drag from the empty grid touches, whichever way it is drawn', () => {
     const rectangle = rectangleOf(100, 100, 10, 10);
     expect(rectangle).toEqual({ left: 10, top: 10, right: 100, bottom: 100 });
     expect(touches(rectangle, { left: 90, top: 90, right: 126, bottom: 126 })).toBe(true);

@@ -1855,9 +1855,32 @@ test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns,
   await id(page, 'agent-grid-picker').locator('[data-testid^="pick-choice-"]').first().click();
   await expect(id(page, 'group-investigating').getByTestId(`badge-${second ?? ''}`)).toBeVisible();
 
-  // AVIEW, Selecting and dragging: a click selects the Agent alone, and Escape clears the selection.
+  // AVIEW, Selecting and dragging: a click adds the Agent to the selection, without a held key, a click on a selected
+  // Agent removes it, and Escape clears the selection.
   await id(page, `badge-${agent}`).click();
   await expect(id(page, 'agents-selected')).toHaveText('1 selected');
+  const other =
+    (await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent')) ?? '';
+  expect(other).not.toBe('');
+  await id(page, `badge-${other}`).click();
+  await expect(id(page, 'agents-selected')).toHaveText('2 selected');
+  await id(page, `badge-${other}`).click();
+  await expect(id(page, 'agents-selected')).toHaveText('1 selected');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'agents-selected')).toHaveText('0 selected');
+
+  // AVIEW, Selecting and dragging: a drag from the empty Agent grid draws a rectangle that adds the Agent badges it
+  // touches, without a held key.
+  const standbyBox = await id(page, 'group-standby').boundingBox();
+  if (standbyBox === null) {
+    throw new Error('Standby is not shown');
+  }
+  const standbyCount = await id(page, 'group-standby').locator('[data-agent]').count();
+  await page.mouse.move(standbyBox.x + standbyBox.width - 4, standbyBox.y + standbyBox.height - 4);
+  await page.mouse.down();
+  await page.mouse.move(standbyBox.x + 4, standbyBox.y + 30, { steps: 8 });
+  await page.mouse.up();
+  await expect(id(page, 'agents-selected')).toHaveText(`${standbyCount} selected`);
   await page.keyboard.press('Escape');
   await expect(id(page, 'agents-selected')).toHaveText('0 selected');
   await expect(id(page, 'agent-grid')).toBeVisible();
@@ -1983,10 +2006,10 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await id(page, `equip-badge-${first}`).hover();
   await expect(id(page, 'equip-grid-line')).toContainText(fallbackName);
 
-  // AVIEW, Equip grid: a click selects, Ctrl-click adds, and pressing an Item rack equips every selected Agent, in one
-  // Player action.
+  // AVIEW, Equip grid: each click adds an Agent to the selection, without a held key, and pressing an Item rack equips
+  // every selected Agent, in one Player action.
   await id(page, `equip-badge-${second}`).click();
-  await id(page, `equip-badge-${third}`).click({ modifiers: ['Control'] });
+  await id(page, `equip-badge-${third}`).click();
   await expect(id(page, `equip-badge-${third}`)).toHaveClass(/agent-badge-selected/);
   await rack.click();
   await expect(id(page, 'equip-grid-line')).toContainText(`${fallbackName} → 2 Agents`);
