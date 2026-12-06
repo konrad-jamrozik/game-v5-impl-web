@@ -1978,9 +1978,17 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await expect(id(page, 'equip-sort-training-combatRating')).toHaveAttribute('aria-pressed', 'true');
   await crSort.click();
   await expect(crSort.locator('.sort-arrow')).toHaveText('▲');
-  await id(page, 'equip-sort-standby-armor').click();
-  await expect(id(page, 'equip-sort-standby-armor')).toHaveAttribute('aria-pressed', 'true');
-  await expect(id(page, 'equip-sort-training-combatRating')).toHaveAttribute('aria-pressed', 'true');
+  await id(page, 'equip-sort-training-armor').click();
+  await expect(id(page, 'equip-sort-training-armor')).toHaveAttribute('aria-pressed', 'true');
+  await expect(crSort).toHaveAttribute('aria-pressed', 'true');
+  // AVIEW, Equip grid: a third press holds the order under the no-sort icon, so that equipping moves no Equip badge.
+  await crSort.click();
+  await expect(crSort.locator('.sort-held')).toBeVisible();
+  const standbyOrder = async () =>
+    id(page, 'equip-group-standby')
+      .locator('[data-agent]')
+      .evaluateAll((elements) => elements.map((element) => element.getAttribute('data-agent')));
+  const heldOrder = await standbyOrder();
   await expect(id(page, 'equip-to-storage')).toBeVisible();
   await expect(id(page, 'buy-missing-ammo')).toBeVisible();
 
@@ -2013,6 +2021,8 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await expect(id(page, `equip-badge-${third}`)).toHaveClass(/agent-badge-selected/);
   await rack.click();
   await expect(id(page, 'equip-grid-line')).toContainText(`${fallbackName} → 2 Agents`);
+  // The held order of Standby stands, though equipping changed the CR of its Agents.
+  expect(await standbyOrder()).toEqual(heldOrder);
   // Pointer on an Item rack outlines the Equip badges of the Agents that wear its Item.
   await rack.hover();
   for (const agent of [first, second, third]) {

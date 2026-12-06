@@ -82,21 +82,39 @@ describe('AVIEW: Assignment groups', () => {
   it('orders by effective skill highest first by default, reverses on a second press, and ties by Instance ID', () => {
     const agents = [agent('agent-10', 50, 3), agent('agent-2', 80, 9), agent('agent-9', 50, 1)];
     expect(sortBadges(agents, DEFAULT_SORT).map((a) => a.id)).toEqual(['agent-2', 'agent-9', 'agent-10']);
-    const reversed = pressSort(DEFAULT_SORT, 'skill');
-    expect(reversed).toEqual({ key: 'skill', reversed: true });
+    const reversed = pressSort(DEFAULT_SORT, 'skill', []);
+    expect(reversed).toEqual({ key: 'skill', reversed: true, held: null });
     expect(sortBadges(agents, reversed).map((a) => a.id)).toEqual(['agent-9', 'agent-10', 'agent-2']);
-    expect(sortBadges(agents, pressSort(reversed, 'exhaustion')).map((a) => a.id)).toEqual([
+    expect(sortBadges(agents, pressSort(reversed, 'exhaustion', [])).map((a) => a.id)).toEqual([
       'agent-9',
       'agent-10',
       'agent-2',
     ]);
   });
 
+  it('holds the shown order on a third press, puts a joining Agent last, and orders again on a fourth', () => {
+    const agents = [agent('agent-10', 50, 3), agent('agent-2', 80, 9), agent('agent-9', 50, 1)];
+    const reversed = pressSort(DEFAULT_SORT, 'skill', []);
+    const shown = sortBadges(agents, reversed).map((a) => a.id);
+    const held = pressSort(reversed, 'skill', shown);
+    expect(held).toEqual({ key: 'skill', reversed: true, held: ['agent-9', 'agent-10', 'agent-2'] });
+    // The Agents change, e.g. agent-2 loses skill and agent-3 joins, yet the held ones stay where they stood.
+    const changed = [
+      agent('agent-10', 50, 3),
+      agent('agent-2', 1, 9),
+      agent('agent-9', 90, 1),
+      agent('agent-3', 70, 0),
+    ];
+    expect(sortBadges(changed, held).map((a) => a.id)).toEqual(['agent-9', 'agent-10', 'agent-2', 'agent-3']);
+    expect(pressSort(held, 'skill', shown)).toEqual(DEFAULT_SORT);
+    expect(pressSort(held, 'exhaustion', shown)).toEqual({ key: 'exhaustion', reversed: false, held: null });
+  });
+
   it('orders by Recovery turns remaining only in Recovery, fewest first', () => {
     expect(sortKeys('recovery')).toContain('recovery');
     expect(sortKeys('standby')).not.toContain('recovery');
     const agents = [agent('agent-1', 10, 0, 12), agent('agent-2', 10, 0, 3)];
-    expect(sortBadges(agents, { key: 'recovery', reversed: false }).map((a) => a.id)).toEqual([
+    expect(sortBadges(agents, { key: 'recovery', reversed: false, held: null }).map((a) => a.id)).toEqual([
       'agent-2',
       'agent-1',
     ]);

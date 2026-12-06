@@ -1215,7 +1215,19 @@ th.check.sortable {
   line-height: 1.15;
 }
 
-.item-rack-title,
+/* AVIEW, Equip grid: a long Item name wraps onto a second line rather than being cut; its number never breaks. */
+.item-rack-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.item-rack-title .figure {
+  white-space: nowrap;
+}
+
 .item-rack-name small {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4541,9 +4553,19 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* AVIEW, Assignment groups: a sort button keeps its width whether it shows its arrow or not. */
+/* AVIEW, Assignment groups: a sort button keeps its width whether it shows its arrow, the no-sort icon, or neither. */
 .sort-arrow {
+  display: inline-block;
+  width: 0.9em;
   margin-left: 4px;
+  text-align: center;
+}
+
+.sort-held svg {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  vertical-align: -0.05em;
 }
 
 .sort-arrow-off {

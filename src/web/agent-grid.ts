@@ -137,8 +137,10 @@ export type BadgeSortKey = 'skill' | 'exhaustion' | 'recovery';
 export interface BadgeSort {
   readonly key: BadgeSortKey;
   readonly reversed: boolean;
+  /** The held order, by Instance ID, while the sort control holds it; null while it orders. */
+  readonly held: readonly string[] | null;
 }
-export const DEFAULT_SORT: BadgeSort = { key: 'skill', reversed: false };
+export const DEFAULT_SORT: BadgeSort = { key: 'skill', reversed: false, held: null };
 export const SORT_LABELS: Readonly<Record<BadgeSortKey, string>> = {
   skill: 'Skill',
   exhaustion: 'Exh.',
@@ -155,9 +157,39 @@ export function sortKeys(group: GroupId): readonly BadgeSortKey[] {
   return group === 'recovery' ? ['skill', 'exhaustion', 'recovery'] : ['skill', 'exhaustion'];
 }
 
-/** AVIEW, Assignment groups: pressing the chosen order again reverses it; another order starts unreversed. */
-export function pressSort(current: BadgeSort, key: BadgeSortKey): BadgeSort {
-  return key === current.key ? { key, reversed: !current.reversed } : { key, reversed: false };
+/** A sort control's state: its order, whether reversed, and the order it holds, if it holds one. */
+export interface HeldSort<K> {
+  readonly key: K;
+  readonly reversed: boolean;
+  readonly held: readonly string[] | null;
+}
+
+/**
+ * AVIEW, Assignment groups: pressing the chosen order again reverses it, a third press holds `shown`, the order the
+ * Agent badges stand in now, and a fourth orders by it again; another order starts unreversed.
+ */
+export function pressHeldSort<K>(current: HeldSort<K>, key: K, shown: readonly string[]): HeldSort<K> {
+  if (key !== current.key || current.held !== null) {
+    return { key, reversed: false, held: null };
+  }
+  return current.reversed ? { key, reversed: true, held: [...shown] } : { key, reversed: true, held: null };
+}
+
+export function pressSort(current: BadgeSort, key: BadgeSortKey, shown: readonly string[]): BadgeSort {
+  return pressHeldSort(current, key, shown);
+}
+
+/**
+ * AVIEW, Assignment groups: the Agent badges in a held order, those it does not hold, i.e. Agents that joined the group
+ * since, last by Instance ID.
+ */
+export function holdOrder<T extends { readonly id: string }>(
+  agents: readonly T[],
+  held: readonly string[],
+): T[] {
+  const place = new Map(held.map((id, at) => [id, at]));
+  const at = (agent: T) => place.get(agent.id) ?? Number.MAX_SAFE_INTEGER;
+  return [...agents].sort((a, b) => at(a) - at(b) || byInstanceId(a.id, b.id));
 }
 
 /** Instance IDs in their creation order, e.g. agent-9 before agent-10. */
@@ -172,6 +204,9 @@ type Sortable = Pick<AgentView, 'id' | 'effectiveSkill' | 'exhaustion' | 'recove
  * first, an Agent without them last; reversed when pressed again, and ties by Instance ID either way.
  */
 export function sortBadges<T extends Sortable>(agents: readonly T[], sort: BadgeSort): T[] {
+  if (sort.held !== null) {
+    return holdOrder(agents, sort.held);
+  }
   const primary = (a: T, b: T): number => {
     switch (sort.key) {
       case 'skill':

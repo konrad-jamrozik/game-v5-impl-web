@@ -144,7 +144,7 @@ describe('AVIEW, Equip grid: order control and looks', () => {
   ];
   it('orders by CR, Equipment Combat rating, Weapon, or Armor, highest first, ties by Instance ID', () => {
     const ids = (key: EquipOrder, reversed = false) =>
-      orderEquipBadges(agents, { key, reversed }).map((agent) => agent.id);
+      orderEquipBadges(agents, { key, reversed, held: null }).map((agent) => agent.id);
     expect(ids('combatRating')).toEqual(['agent-9', 'agent-2', 'agent-10']);
     expect(ids('equipment')).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('weapon')).toEqual(['agent-2', 'agent-10', 'agent-9']);
@@ -154,15 +154,19 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(ids('armor', true)).toEqual(['agent-10', 'agent-2', 'agent-9']);
   });
 
-  it('reverses the chosen order when pressed again, and starts another order unreversed', () => {
-    expect(pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating')).toEqual({
-      key: 'combatRating',
-      reversed: true,
-    });
-    expect(pressEquipSort({ key: 'combatRating', reversed: true }, 'armor')).toEqual({
-      key: 'armor',
-      reversed: false,
-    });
+  it('reverses the chosen order when pressed again, then holds it, and starts another order unreversed', () => {
+    const reversed = pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating', []);
+    expect(reversed).toEqual({ key: 'combatRating', reversed: true, held: null });
+    const held = pressEquipSort(reversed, 'combatRating', ['agent-10', 'agent-9', 'agent-2']);
+    expect(held.held).toEqual(['agent-10', 'agent-9', 'agent-2']);
+    // A held order stands whatever the CRs now are.
+    expect(orderEquipBadges(agents, held).map((agent) => agent.id)).toEqual([
+      'agent-10',
+      'agent-9',
+      'agent-2',
+    ]);
+    expect(pressEquipSort(held, 'combatRating', [])).toEqual(DEFAULT_EQUIP_SORT);
+    expect(pressEquipSort(reversed, 'armor', [])).toEqual({ key: 'armor', reversed: false, held: null });
   });
 
   it('tints from 0% at CR 0 to the full tint at CR 1,000 and above', () => {

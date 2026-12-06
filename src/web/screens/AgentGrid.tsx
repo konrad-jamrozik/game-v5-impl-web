@@ -194,6 +194,29 @@ export function AgentBadge(props: {
 }
 
 /**
+ * AVIEW, Assignment groups: the mark after the label of a sort control's order: ▼, ▲ when reversed, or the no-sort
+ * icon, three level bars, while it holds the order. The mark always takes its place, hidden on the other orders, so
+ * that the buttons keep one width.
+ */
+export function SortMark(props: { on: boolean; reversed: boolean; held: boolean }) {
+  const className = props.on ? 'sort-arrow' : 'sort-arrow sort-arrow-off';
+  if (props.on && props.held) {
+    return (
+      <span className={`${className} sort-held`} aria-label="Order held" data-held="true">
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M1 2.5h8M1 5h8M1 7.5h8" stroke="currentColor" strokeWidth={1.4} />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span className={className} aria-hidden="true">
+      {props.on && props.reversed ? '▲' : '▼'}
+    </span>
+  );
+}
+
+/**
  * AVIEW, Agent badges, and AVIEW, Equip grid: the exhaustion bar along the bottom edge of a badge, its length the
  * exhaustion as a share of 100 in the colour of its Agent condition, and a second layer above 100.
  */
@@ -269,7 +292,7 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
   { heading: 'Group name', text: 'selects every Agent of that Assignment group that can take orders.' },
   {
     heading: 'Order',
-    text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses.',
+    text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses; a third press holds it under three level bars, so that no badge moves until pressed again.',
   },
   { heading: 'Escape', text: 'or a click on the empty Agent grid clears the selection.' },
   { heading: 'Pointer', text: 'resting on an Agent badge names its Agent in the line under the title row.' },
@@ -876,14 +899,18 @@ export function AgentGrid(props: {
                   data-testid={`sort-${group}-${key}`}
                   data-sound="select"
                   onClick={() => {
-                    setSort(group, pressSort(current, key));
+                    setSort(
+                      group,
+                      pressSort(
+                        current,
+                        key,
+                        members.map((agent) => agent.id),
+                      ),
+                    );
                   }}
                 >
                   {SORT_LABELS[key]}
-                  {/* The arrow always takes its place, hidden on the other sorts, so the buttons keep one width. */}
-                  <span className={on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
-                    {on && current.reversed ? '▲' : '▼'}
-                  </span>
+                  <SortMark on={on} reversed={current.reversed} held={current.held !== null} />
                 </button>
               );
             })}

@@ -51,7 +51,15 @@ import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { act, theEngine } from '../store.ts';
-import { ExhaustionBar, INK, LayoutSwitch, OUTLINE, exhaustionColour, insigniaShapes } from './AgentGrid.tsx';
+import {
+  ExhaustionBar,
+  INK,
+  LayoutSwitch,
+  OUTLINE,
+  SortMark,
+  exhaustionColour,
+  insigniaShapes,
+} from './AgentGrid.tsx';
 import { ArmorIcon, SwordIcon } from './equipment-icons.tsx';
 import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
 
@@ -260,6 +268,8 @@ function EquipSortControl(props: {
   group: string;
   name: string;
   sort: EquipSort;
+  /** The Equip badges of the group in the order they stand in now, which a third press holds. */
+  shown: readonly string[];
   onChange: (sort: EquipSort) => void;
 }) {
   return (
@@ -276,14 +286,11 @@ function EquipSortControl(props: {
             data-testid={`equip-sort-${props.group}-${key}`}
             data-sound="select"
             onClick={() => {
-              props.onChange(pressEquipSort(props.sort, key));
+              props.onChange(pressEquipSort(props.sort, key, props.shown));
             }}
           >
             {EQUIP_ORDER_LABELS[key]}
-            {/* The arrow always takes its place, hidden on the other sorts, so the buttons keep one width. */}
-            <span className={on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
-              {on && props.sort.reversed ? '▲' : '▼'}
-            </span>
+            <SortMark on={on} reversed={props.sort.reversed} held={props.sort.held !== null} />
           </button>
         );
       })}
@@ -329,7 +336,7 @@ const SHARED_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Order',
-    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses.",
+    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses; a third press holds it under three level bars, so that no Equip badge moves while it is equipped.",
   },
 ];
 
@@ -880,6 +887,7 @@ export function EquipGrid(props: {
             group={group.key}
             name={group.name}
             sort={sort}
+            shown={members.map((agent) => agent.id)}
             onChange={(next) => {
               setSort(group.key, next);
             }}

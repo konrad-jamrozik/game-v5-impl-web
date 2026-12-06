@@ -13,8 +13,11 @@ import {
   clusterOf,
   groupCap,
   groupOf,
+  holdOrder,
+  pressHeldSort,
   targetKey,
   type GroupId,
+  type HeldSort,
 } from './agent-grid.ts';
 import type { OrderAssignment } from './agent-selection.ts';
 import { groupDigits } from './format.ts';
@@ -40,16 +43,13 @@ type Orderable = Pick<
   'id' | 'combatRating' | 'equipmentCombatRating' | 'baseWeaponDamage' | 'baseArmor'
 >;
 
-/** AVIEW, Equip grid: the sort control of one group: its order, and whether pressing it again reversed it. */
-export interface EquipSort {
-  readonly key: EquipOrder;
-  readonly reversed: boolean;
-}
-export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'combatRating', reversed: false };
+/** AVIEW, Equip grid: the sort control of one group: its order, whether reversed, and the order it holds, if any. */
+export type EquipSort = HeldSort<EquipOrder>;
+export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'combatRating', reversed: false, held: null };
 
-/** AVIEW, Equip grid: pressing the chosen order again reverses it; another order starts unreversed. */
-export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
-  return key === current.key ? { key, reversed: !current.reversed } : { key, reversed: false };
+/** AVIEW, Equip grid: pressed again, the chosen order reverses, then holds, then orders again, as in the Agent grid. */
+export function pressEquipSort(current: EquipSort, key: EquipOrder, shown: readonly string[]): EquipSort {
+  return pressHeldSort(current, key, shown);
 }
 
 /**
@@ -57,6 +57,9 @@ export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
  * when reversed; ties by Instance ID either way.
  */
 export function orderEquipBadges<T extends Orderable>(agents: readonly T[], sort: EquipSort): T[] {
+  if (sort.held !== null) {
+    return holdOrder(agents, sort.held);
+  }
   const value = (agent: T): number => {
     switch (sort.key) {
       case 'combatRating':
