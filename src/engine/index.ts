@@ -51,7 +51,7 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { CombatMap, Side, TilePosition } from './mechanics/combat-v2/map.ts';
+import type { CombatMap, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
@@ -116,11 +116,12 @@ export {
   SHOT_TYPE_NAMES,
   TICK,
   TIME_UNIT,
-  type ShotHandling,
   type ShotType,
+  type ShotTypeValues,
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
+export { BODY_HEIGHT, TILE_VOXELS, type VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 export {
   STANCES,
   STANCE_NAMES,
@@ -138,9 +139,11 @@ export {
   type TacticalCombatant,
   type TacticalCombatantSetup,
   type TacticalCondition,
+  type TacticalFireRecord,
   type TacticalInput,
   type TacticalInputRecord,
   type TacticalLogEntry,
+  type TacticalShotRecord,
   type TacticalOrder,
   type TacticalOrderRequest,
   type TacticalRules,
@@ -150,7 +153,9 @@ export {
 export {
   ADVANCE_MAX_TICKS,
   type SightLine,
+  type TacticalFireOption,
   type TacticalOutlook,
+  type TacticalOutlookSide,
   type TacticalPath,
   type TacticalShotOption,
   type TacticalSighting,
@@ -168,8 +173,8 @@ export {
   PIECE_KINDS,
   TILE_SIZE_METRES,
   pieceKind,
-  type Cover,
   type Passage,
+  type PieceHeight,
   type PieceKind,
   type PieceKindId,
 } from './mechanics/combat-v2/pieces.ts';
@@ -346,14 +351,30 @@ export interface Engine {
        * stands on, in hundredths.
        */
       getExposures(state: TacticalCombatState): Result<readonly CombatantExposure[]>;
-      /** Each shot a Combatant would have from a Tile, with its Hit chance and what forms it. */
+      /**
+       * Each shot a Combatant would have from a Tile, with both Combatants as they are but the shooter on the Tile:
+       * for each Combatant of the other side that is Able to fight and to which it would have a Line of fire, and each
+       * Shot type its Weapon handling offers, the time of its Aim, the Spread, in degrees, and the Hit chance, in
+       * thousandths, of each of its Fires, the distance, whether the shooter would be an Unseen attacker, and the
+       * least and the greatest damage outcome of a hit.
+       */
       getTacticalShots(
         state: TacticalCombatState,
         combatant: string,
         tile: TilePosition,
       ): Result<readonly TacticalShotOption[]>;
-      /** What would hold for a Combatant of a side standing on a Tile: the cover of its sides, and whom it sees. */
-      getTacticalOutlook(state: TacticalCombatState, side: Side, tile: TilePosition): Result<TacticalOutlook>;
+      /**
+       * What would hold for a Combatant on a Tile, with its body as it is: for each of the four sides of the Tile, the
+       * greater of the Height of the Edge piece on its Edge and the Height of the Tile object on the Tile beyond it,
+       * and whether the rules allow a Lean out across it; and each Combatant of the other side that is Able to fight
+       * and would have a Line of fire to it, with the share of its body that one would see and whether the Tile lies
+       * in the Field of view of that one.
+       */
+      getTacticalOutlook(
+        state: TacticalCombatState,
+        combatant: string,
+        tile: TilePosition,
+      ): Result<TacticalOutlook>;
       /**
        * The Path of the least time that a Go to of the Combatant to the Tile with the Step type would start along,
        * with its time; null when none leads there.
@@ -368,8 +389,8 @@ export interface Engine {
       getTacticalStateAt(state: TacticalCombatState, time: number): Result<TacticalCombatState>;
       /**
        * Every Tile that one Combatant watches, or that at least one Combatant Able to fight of a side watches, each
-       * with how many of them watch it. A Combatant watches a Tile that lies in its Cone and has Line of sight to the
-       * Tile it stands on.
+       * with how many of them watch it. A Combatant watches a Tile that lies in its Field of view and has Line of
+       * sight to the Tile it stands on or, where it has a Lean, to the Tile toward which it leans.
        */
       getWatchedTiles(state: TacticalCombatState, who: WatchedTilesOf): Result<readonly WatchedTile[]>;
       /**
@@ -628,10 +649,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             combatant,
             tile,
           }) as Result<readonly TacticalShotOption[]>,
-        getTacticalOutlook: (state, side, tile) =>
+        getTacticalOutlook: (state, combatant, tile) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalOutlook', {
             state,
-            side,
+            combatant,
             tile,
           }) as Result<TacticalOutlook>,
         getTacticalStateAt: (state, time) =>

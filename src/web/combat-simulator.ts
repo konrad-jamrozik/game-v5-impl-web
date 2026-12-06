@@ -277,10 +277,8 @@ export function replaySourceOf(
       (id.startsWith('agent#') ? agents[positionOf(id) - 1]?.weapon : archetypeOf(id)?.weapon) ?? null,
     shotOfWeapon: (weapon) => content.weapons.find((item) => item.id === weapon)?.shot,
     // An Agent's Ammo runs out only where a Combat setup seed limited the rounds; it then fights with the Fallback
-    // Weapon, the one Weapon with neither a `price` nor an `ammo_type`.
-    fallbackWeapon: limitedAmmo
-      ? (content.weapons.find((item) => item.price === null && item.ammoType === null)?.id ?? null)
-      : null,
+    // Weapon, which is not the only Weapon with neither a `price` nor an `ammo_type`, so the content names it.
+    fallbackWeapon: limitedAmmo ? content.fallbackWeapon : null,
     ranks: content.ranks,
     seed,
   };

@@ -102,6 +102,7 @@ import {
   replayMoved,
   replayedState,
   sameTile,
+  POINTER_SHOT_TYPE,
   secondaryClick,
   seedAfter,
   shownMapOf,
@@ -576,12 +577,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const outlookY = !reading || actor === null ? null : (hoverY ?? actor.tile.y);
   const actorSide = actor?.side ?? null;
   const outlook = useMemo(() => {
-    if (shownState === null || actorSide === null || outlookX === null || outlookY === null) {
+    if (shownState === null || actorId === null || outlookX === null || outlookY === null) {
       return null;
     }
-    const result = tools.getTacticalOutlook(shownState, actorSide, { x: outlookX, y: outlookY });
+    const result = tools.getTacticalOutlook(shownState, actorId, { x: outlookX, y: outlookY });
     return result.ok ? result.value : null;
-  }, [tools, shownState, actorSide, outlookX, outlookY]);
+  }, [tools, shownState, actorId, outlookX, outlookY]);
   const outlookShots = useMemo(() => {
     if (shownState === null || actorId === null || !actorAble || outlookX === null || outlookY === null) {
       return [];
@@ -651,7 +652,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         outlook:
           outlook === null || outlookX === null || outlookY === null
             ? null
-            : { tile: { x: outlookX, y: outlookY }, cover: outlook.cover },
+            : { tile: { x: outlookX, y: outlookY }, sides: outlook.sides },
         taskSymbols: taskSymbolsOn,
         healthBars: healthBarsOn,
         names: namesOn,
@@ -1009,7 +1010,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       const who = state.combatants.find((item) => item.id === selected) ?? null;
       // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order.
       const input =
-        state.stage === 'fight' && !ordersByPointerOn ? null : secondaryClick(state, who, tile, event.shift);
+        state.stage === 'fight' && !ordersByPointerOn
+          ? null
+          : secondaryClick(state, who, tile, POINTER_SHOT_TYPE);
       if (input !== null && act(input, true)) {
         playSound(input.kind === 'place' ? SOUND.select : SOUND.main);
       }
@@ -1791,9 +1794,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             rejection={rejection}
             goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time)}
             outlookReadout={
-              shownState === null || outlook === null || !actorAble
+              shownState === null || outlook === null || actorId === null || !actorAble
                 ? null
-                : outlookLines(shownState, outlook, outlookShots)
+                : outlookLines(shownState, actorId, outlook, outlookShots)
             }
             outlookHeading={
               actorSide === null || outlookX === null || outlookY === null

@@ -490,6 +490,8 @@ describe('CSIM2: Combatants on the Map view, the parts of a figure', () => {
       'rifle',
       'sighted_rifle',
       'machine_gun',
+      'submachine_gun',
+      'shotgun',
       'laser_rifle',
       'focused_laser_rifle',
     ];
@@ -515,9 +517,12 @@ describe('CSIM2: Combatants on the Map view, the parts of a figure', () => {
     }
     expect(weaponLength('light_pistol')).toBeLessThan(weaponLength('heavy_pistol'));
     expect(weaponLength('rifle')).toBeLessThan(weaponLength('sighted_rifle'));
-    // No two weapons have the same shape.
-    const shapes = new Set(SHOT_KINDS.map((shot) => weaponMesh(shot).positions.join(',')));
-    expect(shapes.size).toBe(SHOT_KINDS.length);
+    // No two weapons have the same shape, but that for now the weapon of a `submachine_gun` has the shape of that
+    // of a `machine_gun`, and the weapon of a `shotgun` the shape of that of a `rifle`.
+    const shapeOf = (shot: ShotKind): string => weaponMesh(shot).positions.join(',');
+    expect(shapeOf('submachine_gun')).toBe(shapeOf('machine_gun'));
+    expect(shapeOf('shotgun')).toBe(shapeOf('rifle'));
+    expect(new Set(SHOT_KINDS.map(shapeOf)).size).toBe(SHOT_KINDS.length - 2);
   });
 });
 

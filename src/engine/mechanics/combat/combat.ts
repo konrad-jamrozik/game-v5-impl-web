@@ -412,14 +412,20 @@ export function retreatedCheckHolds(
   );
 }
 
-/** COMBAT, Damage outcome: the inclusive bounds of the damage of a hit by a Combatant with weapon damage w. */
+/**
+ * COMBAT, Damage outcome: the inclusive bounds of the damage of a hit by a Combatant with weapon damage w. With
+ * `shares`, the weapon damage is w divided by that many, as each of the shots of one Fire of a Tactical combat has it
+ * (TCOMBAT, What a shot hits); `lo` may then be greater than `hi`, and the damage outcome is `lo`.
+ */
 export function damageBounds(
   weaponDamage: number,
   combat: Pick<CombatParametersGdr, 'weaponDamageRange'>,
+  shares = 1,
 ): { lo: number; hi: number } {
+  const damage = ratio(weaponDamage, shares);
   return {
-    lo: roundUp(q(weaponDamage).mul(q(1).sub(combat.weaponDamageRange))),
-    hi: roundDown(q(weaponDamage).mul(q(1).add(combat.weaponDamageRange))),
+    lo: roundUp(damage.mul(q(1).sub(combat.weaponDamageRange))),
+    hi: roundDown(damage.mul(q(1).add(combat.weaponDamageRange))),
   };
 }
 
@@ -456,12 +462,47 @@ export interface AttackResolution {
   readonly healthRemovedHundredths: number;
 }
 
+/** COMBAT, Damage outcome, and Effects of an attack, steps 3 and 4: what one hit came to. */
+export interface HitResolution {
+  /** The damage outcome. */
+  readonly damage: number;
+  readonly armorRemoved: number;
+  readonly healthRemovedHundredths: number;
+}
+
 /**
- * The one resolution of an attack, which an attack of a Combat and a shot of a Tactical combat (TCOMBAT, Effects of a
- * shot) both call. It draws the hit outcome with the Probability `hitChance` / 1000, reads the Hit roll when
- * `recordRoll` is set, and on a hit draws the damage outcome from the bounds `damageBounds` gives, of which the
- * defender's current armor absorbs what it can and the rest removes current health. It changes nothing: the caller
+ * The one resolution of a hit, which a hit of an attack of a Combat and a shot of a Tactical combat that hits a
+ * Combatant (TCOMBAT, Effects of a shot) both call, so that a hit means the same in both. It draws the damage outcome
+ * from the bounds `damageBounds` gives, or takes `lo` where they leave no whole number, and the current armor of the
+ * Combatant that is hit absorbs what it can and the rest removes current health. It changes nothing: the caller
  * applies the Armor removed and the Health removed.
+ */
+export function resolveHit(
+  hit: {
+    /** Names the random outcome, `combat.damage.<attacker>`. */
+    readonly attacker: string;
+    readonly damageBounds: { lo: number; hi: number };
+    /** Of the Combatant that is hit. */
+    readonly currentArmor: number;
+    readonly currentHealthHundredths: number;
+  },
+  random: Random,
+): HitResolution {
+  const bounds = hit.damageBounds;
+  const damage =
+    bounds.hi < bounds.lo ? bounds.lo : random.uniform(`combat.damage.${hit.attacker}`, bounds.lo, bounds.hi);
+  // COMBAT, Effects of an attack, step 3: the defender's current armor absorbs what it can.
+  const armorRemoved = Math.min(damage, hit.currentArmor);
+  // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
+  // 5.60 and no current armor removes 5.60.
+  const healthRemovedHundredths = Math.min((damage - armorRemoved) * 100, hit.currentHealthHundredths);
+  return { damage, armorRemoved, healthRemovedHundredths };
+}
+
+/**
+ * The one resolution of an attack of a Combat. It draws the hit outcome with the Probability `hitChance` / 1000, reads
+ * the Hit roll when `recordRoll` is set, and on a hit has `resolveHit` say what the hit came to. It changes nothing:
+ * the caller applies the Armor removed and the Health removed.
  */
 export function resolveAttack(
   attack: {
@@ -487,14 +528,19 @@ export function resolveAttack(
   if (!hit) {
     return { hit, hitRoll, damage: null, armorRemoved: 0, healthRemovedHundredths: 0 };
   }
-  const bounds = attack.damageBounds();
-  const damage = random.uniform(`combat.damage.${attack.attacker}`, bounds.lo, bounds.hi);
-  // COMBAT, Effects of an attack, step 3: the defender's current armor absorbs what it can.
-  const armorRemoved = Math.min(damage, attack.currentArmor);
-  // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
-  // 5.60 and no current armor removes 5.60.
-  const healthRemovedHundredths = Math.min((damage - armorRemoved) * 100, attack.currentHealthHundredths);
-  return { hit, hitRoll, damage, armorRemoved, healthRemovedHundredths };
+  return {
+    hit,
+    hitRoll,
+    ...resolveHit(
+      {
+        attacker: attack.attacker,
+        damageBounds: attack.damageBounds(),
+        currentArmor: attack.currentArmor,
+        currentHealthHundredths: attack.currentHealthHundredths,
+      },
+      random,
+    ),
+  };
 }
 
 interface Fighter {

@@ -64,6 +64,8 @@ export const WEAPON_SHOTS = [
   'rifle',
   'sighted_rifle',
   'machine_gun',
+  'submachine_gun',
+  'shotgun',
   'laser_pistol',
   'laser_rifle',
   'focused_laser_rifle',
@@ -567,21 +569,24 @@ export type AnyGdr =
   | TacticalCombatParametersGdr
   | TacticalAiParametersGdr;
 
-/** TCOMBAT, WeaponHandling: one Shot type of a Weapon handling. */
-export interface ShotHandlingGdr {
-  /** How long the Aim of the first shot at a target lasts, in hundredths of a Time Unit. */
-  readonly aim: number;
-  /** How long the Aim of a further shot at the same target lasts, in hundredths of a Time Unit. */
-  readonly aimAgain: number;
-  /** How accurate the Weapon is in this Shot type, in percent. */
-  readonly accuracy: number;
-  /** The distance in Tiles up to which the shot loses nothing. */
-  readonly range: number;
-}
+/** TCOMBAT, Glossary, Shot type: the six ways a Combatant shoots, in the order the specification lists them. */
+export const SHOT_TYPES = ['hipShot', 'snapShot', 'aimedShot', 'scopedShot', 'burst', 'fullAuto'] as const;
+
+export type ShotType = (typeof SHOT_TYPES)[number];
+
+/** TCOMBAT, WeaponHandling: the value of `shot_types` that names each Shot type. */
+export const SHOT_TYPE_KEYS: Readonly<Record<ShotType, string>> = {
+  hipShot: 'hip_shot',
+  snapShot: 'snap_shot',
+  aimedShot: 'aimed_shot',
+  scopedShot: 'scoped_shot',
+  burst: 'burst',
+  fullAuto: 'full_auto',
+};
 
 /**
- * TCOMBAT, WeaponHandling: what a Tactical combat reads of one Weapon. Each time is in hundredths of a Time Unit and
- * a whole number of Ticks.
+ * TCOMBAT, WeaponHandling: what a Tactical combat reads of one Weapon. Each time is a whole number of Ticks, and each
+ * Spread, the `kick`, and the `tracking` are in hundredths, e.g. a `best_spread` of 1.5 is 150.
  */
 export interface WeaponHandlingGdr {
   readonly type: 'WeaponHandling';
@@ -591,22 +596,47 @@ export interface WeaponHandlingGdr {
   readonly raise: number;
   readonly lower: number;
   readonly recover: number;
-  readonly standardShot: ShotHandlingGdr;
-  /** Null for a Weapon that makes no Aimed shot. */
-  readonly aimedShot: ShotHandlingGdr | null;
+  /** The Spread of the Weapon when it is not settled, in hundredths of a degree. */
+  readonly startSpread: number;
+  /** The Spread below which no Aim brings the Weapon, in hundredths of a degree. */
+  readonly bestSpread: number;
+  /** The time of an Aim in which the part of the Spread above the best halves. */
+  readonly aimHalfTime: number;
+  /** What a Fire widens the Spread by, in hundredths of a degree. */
+  readonly kick: number;
+  /** The crossing at which an Aim narrows the Spread at half its pace, in hundredths of a degree for each Time Unit. */
+  readonly tracking: number;
+  /** The distance within which the Tactical AI brings the Weapon to bear: a whole number of Tiles. */
+  readonly range: number;
+  /** The Shot types the Weapon offers, in the order the specification lists the Shot types. */
+  readonly shotTypes: readonly ShotType[];
+  /** How many shots one Fire of the Weapon makes; null for a Weapon that makes one. */
+  readonly pellets: number | null;
+  /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
+  readonly pelletSpread: number | null;
 }
 
-/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last. */
+/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last, and what they leave. */
 export interface StepTypeTimesGdr {
   /** How long a straight Step of the Step type lasts. */
   readonly stepTime: number;
   /** How long a diagonal Step of the Step type lasts. */
   readonly diagonalStepTime: number;
+  /** The Unsteadiness that a Step of the Step type leaves, in hundredths. */
+  readonly unsteadiness: number;
+}
+
+/** TCOMBAT, TacticalCombatParameters, Shot type: the two numbers in which the Shot types differ. */
+export interface ShotTypeGdr {
+  /** How long the Aim of the Shot type lasts, in `aim_half_time`s of the Weapon handling. */
+  readonly aim: number;
+  /** How many Fires follow that Aim. */
+  readonly fires: number;
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: how long a Tactical action lasts and what the Hit chance of a shot reads. Every
- * value is in hundredths: a time in Time Units, a whole number of Ticks, or a factor.
+ * TCOMBAT, TacticalCombatParameters: how long a Tactical action lasts, and what widens and narrows a Spread whatever
+ * the Weapon. Each time is a whole number of Ticks, and each factor and each angle is in hundredths.
  */
 export interface TacticalCombatParametersGdr {
   readonly type: 'TacticalCombatParameters';
@@ -619,36 +649,41 @@ export interface TacticalCombatParametersGdr {
   readonly doorOpeningTime: number;
   /** How long 45° of a Rotation last. */
   readonly rotationTime: number;
-  /** How long a Combatant is still moving after a Step ends. */
-  readonly settleTime: number;
-  /** The percentage points a shot loses for each Tile of distance beyond its range. */
-  readonly distancePenalty: number;
-  /** The cover value of a Piece with Half cover, and of one with Full cover: what a shot that crosses it loses. */
-  readonly halfCover: number;
-  readonly fullCover: number;
-  /** What the cover value of a Piece beside the target is multiplied by. */
-  readonly adjacentCoverFactor: number;
-  /** What the shot of an Unseen attacker gains. */
-  readonly unseenAttackerFactor: number;
-  /** What a shot keeps when its shooter is moving. */
-  readonly movingShooterFactor: number;
-  /** What a shot keeps when its target is moving. */
-  readonly movingTargetFactor: number;
+  /** How long a Kneel, a Stand up, and a Lean out or a Lean back last. */
+  readonly kneelTime: number;
+  readonly standUpTime: number;
+  readonly leanTime: number;
+  /** The six Shot types. */
+  readonly shotTypes: Readonly<Record<ShotType, ShotTypeGdr>>;
+  /** The time of each Fire of a Shot type after its first. */
+  readonly burstInterval: number;
+  /** The degrees to either side of its target that a shooter sees during the Aim of a Scoped shot, in hundredths. */
+  readonly scopedFieldOfView: number;
+  /** The effective skill at which a shooter has the Spreads and the pace of its Weapon handling as authored. */
+  readonly referenceSkill: number;
+  /** What the pace of the Aim of a Kneeling shooter is multiplied by, in hundredths. */
+  readonly kneelingAimFactor: number;
+  /** What the `kick` of the Fire of a Kneeling shooter is multiplied by, in hundredths. */
+  readonly kneelingKickFactor: number;
+  /** What the Spread of the shot of an Unseen attacker is multiplied by, in hundredths. */
+  readonly unseenAttackerSpread: number;
+  /** The time in which the part of an Unsteadiness above 1 halves. */
+  readonly unsteadinessHalfTime: number;
   /** A Tactical combat that reaches this time ends Retreated. */
   readonly timeLimit: number;
 }
 
 /**
- * TAI, TacticalAiParameters: every number the Tactical AI decides with. Every value but `holdRadius`,
- * `boundingOverwatchDistance`, and `focusBonus` is in hundredths: a time in Time Units, a whole number of Ticks, or a weight
- * or factor.
+ * TAI, TacticalAiParameters: every number the Tactical AI decides with. Each time is a whole number of Ticks, and each
+ * weight and factor is in hundredths; `holdRadius`, `boundingOverwatchDistance`, `spacingDistance`, `focusBonus`, and
+ * `cautiousReach` are whole numbers.
  */
 export interface TacticalAiParametersGdr {
   readonly type: 'TacticalAiParameters';
   readonly id: string;
   /** The time from something happening to the decision it brings. */
   readonly reactionDelay: number;
-  /** That time when the opponent that brought it stands outside the Cone of the Combatant. */
+  /** That time when the opponent that brought it stands outside the Field of view of the Combatant. */
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;
@@ -682,6 +717,10 @@ export interface TacticalAiParametersGdr {
   readonly shelterReach: number;
   /** A whole number of percent. */
   readonly focusBonus: number;
+  /** How much the chance that a shot hits one of the others of its side weighs against its Hit chance. */
+  readonly friendlyFireWeight: number;
+  /** The most Steps of a Path that a Combatant makes as Cautious steps: a whole number. */
+  readonly cautiousReach: number;
 }
 
 /**

@@ -9,8 +9,6 @@ import { shotGain, shotLook } from '../../src/web/combat-replay-shots.ts';
 import type { ScenePoint } from '../../src/web/combat-v2/combat-view.ts';
 import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
 import {
-  MISS_ASIDE,
-  MISS_PAST,
   SHAKE_REACH,
   SHOT_EFFECT_TIME,
   FLASH_LEAST,
@@ -34,7 +32,7 @@ const ENERGY = SHOTS.filter((shot) => shotFamily(shot) === 'energy');
 const MUZZLE: ScenePoint = { x: 2.5, y: 1.25, z: 2.5 };
 const TARGET: ScenePoint = { x: 2.5, y: 1, z: 10.5 };
 
-/** A fixture shot: a rifle fired south at the start of the Tactical combat, which hits. */
+/** A fixture shot: a rifle fired south at the start of the Tactical combat, which hits a Combatant where it ends. */
 const shotOf = (values: Partial<ShotEffect> = {}): ShotEffect => ({
   firedAt: 0,
   muzzle: MUZZLE,
@@ -216,43 +214,30 @@ describe('CSIM2: Combatants on the Map view, Fire', () => {
     }
   });
 
-  it('a kinetic shot that misses flies on beside its target and past it, and neither glows nor sparks', () => {
-    const shot = shotOf({ hit: false });
-    const { flight, past } = SHOT_TIMES;
-    const line = shotLine(shot);
-    // It is aimed at a point about the miss distance beside its target, level with it.
-    const beside = along(MUZZLE, line.toward, line.reach);
-    expect(beside.y).toBeCloseTo(TARGET.y);
-    expect(distance(beside, TARGET)).toBeGreaterThanOrEqual(MISS_ASIDE * 0.8);
-    expect(distance(beside, TARGET)).toBeLessThanOrEqual(MISS_ASIDE * 1.2);
-    expect(line.end).toBeCloseTo(line.reach + MISS_PAST);
-
-    // The round passes that point as its flight ends, and flies on from there, fading.
-    const passing = ballsOf(after(shot, flight), 'round');
-    expect(passing).toHaveLength(1);
-    expectPoint(passing[0]!.at, beside);
-    const beyond = ballsOf(after(shot, flight + past / 2), 'round');
-    expectPoint(beyond[0]!.at, along(MUZZLE, line.toward, line.reach + MISS_PAST / 2));
-    expect(beyond[0]!.glow).toBeLessThan(passing[0]!.glow);
-    expect(drawn(after(shot, flight + past)).has('round')).toBe(false);
+  it('a kinetic shot that hits no Combatant crosses to the point at which it ended, and neither glows nor sparks', () => {
+    const shot = shotOf({ hit: false, targetId: null });
+    const { flight } = SHOT_TIMES;
+    // Its line runs from the muzzle to that point, whatever it hit there, as the line of a hit does.
+    for (const line of [shotLine(shot), shotLine(shotOf())]) {
+      expectPoint(along(MUZZLE, line.toward, line.reach), TARGET);
+    }
+    // The round is halfway there at half its flight, and is gone once it is there.
+    const halfway = ballsOf(after(shot, flight / 2), 'round');
+    expect(halfway).toHaveLength(1);
+    expectPoint(halfway[0]!.at, along(MUZZLE, shotLine(shot).toward, shotLine(shot).reach / 2));
+    expect(drawn(after(shot, flight)).has('round')).toBe(false);
+    // Its trail never runs past that point.
+    for (const age of AGES) {
+      for (const trail of streaksOf(after(shot, age), 'trail')) {
+        expect(distance(MUZZLE, trail.to)).toBeLessThanOrEqual(shotLine(shot).reach + 1e-9);
+      }
+    }
 
     for (const age of AGES) {
       const parts = drawn(after(shot, age));
       expect(parts.has('glow')).toBe(false);
       expect(parts.has('spark')).toBe(false);
     }
-
-    // Which side it passes on follows from the place of the Fire in the Tactical log: both sides occur.
-    const sides = Array.from({ length: 40 }, (_, index) => {
-      const missed = shotLine(shotOf({ hit: false, index }));
-      const point = along(MUZZLE, missed.toward, missed.reach);
-      return Math.sign((point.x - TARGET.x) * missed.aside.x + (point.z - TARGET.z) * missed.aside.z);
-    });
-    expect(new Set(sides)).toEqual(new Set([-1, 1]));
-    // A hit is aimed at its target, and ends there.
-    const hit = shotLine(shotOf());
-    expectPoint(along(MUZZLE, hit.toward, hit.end), TARGET);
-    expect(hit.end).toBeCloseTo(hit.reach);
   });
 
   it('an energy shot: the beam is there at once from the muzzle to its target, holds, and fades', () => {
@@ -284,11 +269,10 @@ describe('CSIM2: Combatants on the Map view, Fire', () => {
       expect(drawn(after(shot, glow)).has('glow')).toBe(false);
       expect(drawn(after(shot, embers)).has('ember')).toBe(false);
 
-      // A beam that misses passes beside its target and ends past it, and nothing of a hit shows.
-      const missed = shotOf({ shot: kind, hit: false });
-      const line = shotLine(missed);
+      // A beam that hits no Combatant ends at the point at which the shot ended, and nothing of a hit shows.
+      const missed = shotOf({ shot: kind, hit: false, targetId: null });
       for (const beam of streaksOf(after(missed, 0), 'beam')) {
-        expect(distance(beam.from, beam.to)).toBeCloseTo(line.reach + MISS_PAST);
+        expectPoint(beam.to, TARGET);
       }
       for (const age of AGES) {
         const parts = drawn(after(missed, age));

@@ -1,7 +1,8 @@
 /**
  * TCOMBAT: what the ground of a Combat map decides between two Tiles: the Facing of a direction, Line of sight, the
- * cover a Tile has against another, and the Cone. Every answer is computed in whole numbers, so that it is the same
- * on every machine. A Combat map handed in is the ground as it stands: an Open Door is a Doorway on it.
+ * Height of the sides of a Tile, where a Lean out is allowed, and the Field of view. Every answer but the Field of
+ * view of a Scoped shot is computed in whole numbers, so that it is the same on every machine. A Combat map handed in
+ * is the ground as it stands: an Open Door is a Doorway on it.
  */
 import { must } from '../../../kernel/index.ts';
 import {
@@ -14,7 +15,7 @@ import {
   type Direction,
   type TilePosition,
 } from './map.ts';
-import type { Cover } from './pieces.ts';
+import { pieceHeightOf, stopsBelow, type PieceHeight } from './pieces.ts';
 
 /** TCOMBAT, Glossary: the direction a Combatant looks toward. */
 export type Facing =
@@ -215,150 +216,151 @@ export function lineOfSight(map: CombatMap, a: TilePosition, b: TilePosition): b
   return hasTile(map, a) && hasTile(map, b) && lineOfSightOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
 }
 
-const COVER_ORDER: readonly Cover[] = ['none', 'half', 'full'];
-
-/** TCOMBAT, Cover: Full cover is greater than Half cover, and Half cover greater than None. */
-export function greaterCover(a: Cover, b: Cover): Cover {
-  return COVER_ORDER.indexOf(a) >= COVER_ORDER.indexOf(b) ? a : b;
+/**
+ * TCOMBAT, Pieces, Height: the greater of two Heights: Full is greater than every number, and every number greater
+ * than None.
+ */
+export function greaterHeight(a: PieceHeight, b: PieceHeight): PieceHeight {
+  return pieceHeightOf(Math.max(stopsBelow({ stops: a }), stopsBelow({ stops: b })));
 }
 
 /**
- * TCOMBAT, Cover, Cover of a side: the greater of the Cover of the Edge piece on the Edge of that side and the Cover
- * of the Tile object on the Tile beyond that Edge; None with neither.
+ * TCOMBAT, Tactical combat in the Session API: the Height of a side of a Tile: the greater of the Height of the Edge
+ * piece on the Edge of that side and the Height of the Tile object on the Tile beyond that Edge; None with neither.
  */
-export function coverOfSide(map: CombatMap, tile: TilePosition, side: Direction): Cover {
+export function heightOfSide(map: CombatMap, tile: TilePosition, side: Direction): PieceHeight {
   const beyond = neighbourTile(map, tile, side);
-  return greaterCover(
-    edgePieceAt(map, tile, side)?.cover ?? 'none',
-    beyond === null ? 'none' : (tileObjectAt(map, beyond)?.cover ?? 'none'),
+  return greaterHeight(
+    edgePieceAt(map, tile, side)?.stops ?? 'none',
+    beyond === null ? 'none' : (tileObjectAt(map, beyond)?.stops ?? 'none'),
   );
 }
 
-/** The cover of each of the four sides of a Tile. */
-export function coverOfSides(map: CombatMap, tile: TilePosition): Record<Direction, Cover> {
+/** The Height of each of the four sides of a Tile. */
+export function heightOfSides(map: CombatMap, tile: TilePosition): Record<Direction, PieceHeight> {
   return {
-    north: coverOfSide(map, tile, 'north'),
-    east: coverOfSide(map, tile, 'east'),
-    south: coverOfSide(map, tile, 'south'),
-    west: coverOfSide(map, tile, 'west'),
+    north: heightOfSide(map, tile, 'north'),
+    east: heightOfSide(map, tile, 'east'),
+    south: heightOfSide(map, tile, 'south'),
+    west: heightOfSide(map, tile, 'west'),
   };
 }
 
 /**
- * TCOMBAT, Cover: where a Piece gives cover on a ground: the place in `COVER_ORDER`, i.e. 0 for None, 1 for Half cover,
- * and 2 for Full cover, of the Cover of the Edge piece on the west Edge and on the north Edge of a Tile, and of the
- * Tile object on it.
+ * TCOMBAT, Kneeling and Lean: whether the ground allows a Lean out from a Tile toward a direction: the Edge that way
+ * holds no Edge piece or one whose Height is None, and the Tile beyond it is a Tile of the Combat map that holds no
+ * Tile object.
  */
-export interface CoverGround {
-  readonly westCover: (x: number, y: number) => number;
-  readonly northCover: (x: number, y: number) => number;
-  readonly tileCover: (x: number, y: number) => number;
+export function leanAllowed(map: CombatMap, tile: TilePosition, direction: Direction): boolean {
+  const beyond = neighbourTile(map, tile, direction);
+  return (
+    beyond !== null &&
+    stopsBelow(edgePieceAt(map, tile, direction)) === 0 &&
+    tileObjectAt(map, beyond) === null
+  );
 }
 
-/** Where a Piece gives cover on a Combat map, read from the Combat map each time. */
-export function coverGroundOf(map: CombatMap): CoverGround {
-  const place = (piece: { readonly cover: Cover } | null | undefined): number =>
-    COVER_ORDER.indexOf(piece?.cover ?? 'none');
+/**
+ * TAI, Body on a Tile: whether a Tile has a Lean past a corner toward a direction: the rules allow a Lean out from it
+ * that way and, for one of the two directions square to that one, a Piece with Sight Blocked stands on that side of
+ * the Tile and none on that side of the Tile toward which the Lean goes. A Piece stands on a side of a Tile when it is
+ * the Edge piece of that Edge or the Tile object of the Tile beyond it.
+ */
+export function leansPastCorner(map: CombatMap, tile: TilePosition, direction: Direction): boolean {
+  const beyond = neighbourTile(map, tile, direction);
+  if (beyond === null || !leanAllowed(map, tile, direction)) {
+    return false;
+  }
+  const blockedOn = (of: TilePosition, side: Direction): boolean => {
+    const next = neighbourTile(map, of, side);
+    return (
+      edgePieceAt(map, of, side)?.sight === 'blocked' ||
+      (next !== null && tileObjectAt(map, next)?.sight === 'blocked')
+    );
+  };
+  const square: readonly Direction[] =
+    direction === 'north' || direction === 'south' ? ['west', 'east'] : ['north', 'south'];
+  // "None" is read as no Piece with Sight Blocked: past a Piece with Sight Open, e.g. a Half-wall, the Lean still
+  // lets the Combatant see and shoot.
+  return square.some((side) => blockedOn(tile, side) && !blockedOn(beyond, side));
+}
+
+/**
+ * TCOMBAT, Pieces, Height: how high the Pieces of a ground stop a shot, in Voxels as `stopsBelow` gives them: of the
+ * Edge piece on the west Edge and on the north Edge of a Tile, and of the Tile object on it.
+ */
+export interface HeightGround {
+  readonly westHeight: (x: number, y: number) => number;
+  readonly northHeight: (x: number, y: number) => number;
+  readonly tileHeight: (x: number, y: number) => number;
+}
+
+/** How high the Pieces of a Combat map stop a shot, read from the Combat map each time. */
+export function heightGroundOf(map: CombatMap): HeightGround {
   return {
-    westCover: (x, y) => place(edgePieceOn(map, { line: 'west', x, y })),
-    northCover: (x, y) => place(edgePieceOn(map, { line: 'north', x, y })),
-    tileCover: (x, y) => place(tileObjectAt(map, { x, y })),
+    westHeight: (x, y) => stopsBelow(edgePieceOn(map, { line: 'west', x, y })),
+    northHeight: (x, y) => stopsBelow(edgePieceOn(map, { line: 'north', x, y })),
+    tileHeight: (x, y) => stopsBelow(tileObjectAt(map, { x, y })),
   };
 }
 
 /**
- * TCOMBAT, Cover: what a Piece on the line counts, in hundredths, by its case: 0 for one that counts nothing, 1 for a
- * Piece with Half cover and 2 for one with Full cover that is beside neither Tile, and 3 and 4 for the same two
- * beside the target.
+ * TAI, Sheltered Tiles: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`: a Piece
+ * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose Height is not None, which is not
+ * beside `from`, and which the straight line between the centres of the two Tiles meets. Where that line passes
+ * exactly through a corner of four Tiles, each of the two ways around the corner must hold such a Piece. The line is
+ * walked as `lineOfSightOn` walks it.
  */
-export type CoverCounts = readonly [number, number, number, number, number];
-
-/** In what `coverOnLine` returns: the case that counts the most, and whether a Piece beside the target counts. */
-export const COVER_CASE = 7;
-export const COVER_BESIDE = 8;
-
-/**
- * TCOMBAT, Cover, Cover against a Tile: the cover the Tile `to` has against the Tile `from`, the Tile a shot would
- * come from: the case, in `counts`, of the Piece or the corner on the line between their centres that counts the
- * most, with `COVER_BESIDE` added where a Piece beside `to` counts. A Piece beside `from` counts nothing, one beside
- * `to` counts more, and a corner counts the lesser of its two ways. The line is walked as `lineOfSightOn` walks it.
- */
-export function coverOnLine(
-  ground: CoverGround,
-  counts: CoverCounts,
+export function shelterOnLine(
+  ground: HeightGround,
   fromX: number,
   fromY: number,
   toX: number,
   toY: number,
-): number {
+): boolean {
   const ax = 2 * fromX + 1;
   const ay = 2 * fromY + 1;
   const dx = 2 * (toX - fromX);
   const dy = 2 * (toY - fromY);
   const isFrom = (x: number, y: number): boolean => x === fromX && y === fromY;
   const isTo = (x: number, y: number): boolean => x === toX && y === toY;
-  const countOf = (found: number): number => counts[found] as number;
-  /** The case of a Piece by the place of its Cover and by whether it is beside the shooter or beside the target. */
-  const caseOf = (place: number, atShooter: boolean, atTarget: boolean): number =>
-    place === 0 || atShooter ? 0 : atTarget ? place + 2 : place;
   // An Edge piece is beside the two Tiles of its Edge.
-  const west = (column: number, row: number): number =>
-    caseOf(
-      ground.westCover(column, row),
-      isFrom(column - 1, row) || isFrom(column, row),
-      isTo(column - 1, row) || isTo(column, row),
-    );
-  const north = (column: number, row: number): number =>
-    caseOf(
-      ground.northCover(column, row),
-      isFrom(column, row - 1) || isFrom(column, row),
-      isTo(column, row - 1) || isTo(column, row),
-    );
+  const west = (column: number, row: number): boolean =>
+    ground.westHeight(column, row) > 0 &&
+    (isTo(column - 1, row) || isTo(column, row)) &&
+    !(isFrom(column - 1, row) || isFrom(column, row));
+  const north = (column: number, row: number): boolean =>
+    ground.northHeight(column, row) > 0 &&
+    (isTo(column, row - 1) || isTo(column, row)) &&
+    !(isFrom(column, row - 1) || isFrom(column, row));
   // A Tile object is beside the four Tiles that share an Edge with its Tile. The two Tiles the line joins hold none.
-  const over = (x: number, y: number): number =>
-    isFrom(x, y) || isTo(x, y)
-      ? 0
-      : caseOf(
-          ground.tileCover(x, y),
-          Math.abs(x - fromX) + Math.abs(y - fromY) === 1,
-          Math.abs(x - toX) + Math.abs(y - toY) === 1,
-        );
-  let best = 0;
-  let beside = 0;
-  const take = (found: number): void => {
-    if (found >= 3 && countOf(found) > 0) {
-      beside = COVER_BESIDE;
-    }
-    if (countOf(found) > countOf(best)) {
-      best = found;
-    }
-  };
-  const greater = (a: number, b: number): number => (countOf(a) >= countOf(b) ? a : b);
+  const over = (x: number, y: number): boolean =>
+    !isFrom(x, y) &&
+    !isTo(x, y) &&
+    ground.tileHeight(x, y) > 0 &&
+    Math.abs(x - toX) + Math.abs(y - toY) === 1 &&
+    Math.abs(x - fromX) + Math.abs(y - fromY) !== 1;
 
   // The grid lines that run from north to south, each between two columns.
   for (let column = Math.min(fromX, toX) + 1; column <= Math.max(fromX, toX); column += 1) {
     const yTimesDx = ay * dx + (2 * column - ax) * dy;
     if (yTimesDx % (2 * dx) === 0) {
-      // Corners: each of the two ways counts the greatest of its Tile object and the Edge pieces on its two Edges,
-      // and the corner counts the lesser of the two ways.
+      // Corners: each of the two ways holds its Tile object and the Edge pieces on its two Edges.
       const row = yTimesDx / (2 * dx);
       const beforeX = dx > 0 ? column - 1 : column;
       const beforeY = dy > 0 ? row - 1 : row;
       const afterX = dx > 0 ? column : column - 1;
       const afterY = dy > 0 ? row : row - 1;
-      const oneWay = [over(beforeX, afterY), north(beforeX, row), west(column, afterY)];
-      const otherWay = [over(afterX, beforeY), west(column, beforeY), north(afterX, row)];
-      const way = countOf(oneWay.reduce(greater)) <= countOf(otherWay.reduce(greater)) ? oneWay : otherWay;
-      for (const found of way) {
-        take(found);
+      const oneWay = over(beforeX, afterY) || north(beforeX, row) || west(column, afterY);
+      const otherWay = over(afterX, beforeY) || west(column, beforeY) || north(afterX, row);
+      if ((oneWay && otherWay) || over(beforeX, beforeY) || over(afterX, afterY)) {
+        return true;
       }
-      take(over(beforeX, beforeY));
-      take(over(afterX, afterY));
     } else {
       const row = floorDiv(yTimesDx, 2 * dx);
-      take(west(column, row));
-      take(over(column - 1, row));
-      take(over(column, row));
+      if (west(column, row) || over(column - 1, row) || over(column, row)) {
+        return true;
+      }
     }
   }
   // The grid lines that run from west to east, each between two rows. A corner was met above.
@@ -368,34 +370,25 @@ export function coverOnLine(
       continue;
     }
     const column = floorDiv(xTimesDy, 2 * dy);
-    take(north(column, row));
-    take(over(column, row - 1));
-    take(over(column, row));
+    if (north(column, row) || over(column, row - 1) || over(column, row)) {
+      return true;
+    }
   }
-  return best | beside;
+  return false;
+}
+
+/** TAI, Sheltered Tiles: whether a Tile of a Combat map shelters a Combatant against one on another; see `shelterOnLine`. */
+export function sheltersAgainst(map: CombatMap, tile: TilePosition, from: TilePosition): boolean {
+  return shelterOnLine(heightGroundOf(map), from.x, from.y, tile.x, tile.y);
 }
 
 /**
- * TCOMBAT, Cover, Cover against a Tile: the cover a Tile of a Combat map has against another, the Tile a shot would
- * come from, in hundredths; see `coverOnLine`.
+ * TCOMBAT, Field of view: whether a Tile lies in the Field of view of a Combatant on `tile` with `facing`: its own
+ * Tile, and every Tile whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one
+ * half, so the angle is at most 60° exactly when the two directions point the same way and
+ * 4 × (d · f)² ≥ |d|² × |f|², which is worked out in whole numbers.
  */
-export function coverAgainst(
-  map: CombatMap,
-  counts: CoverCounts,
-  tile: TilePosition,
-  from: TilePosition,
-): number {
-  return counts[
-    coverOnLine(coverGroundOf(map), counts, from.x, from.y, tile.x, tile.y) & COVER_CASE
-  ] as number;
-}
-
-/**
- * TCOMBAT, Cone: whether a Tile lies in the Cone of a Combatant on `tile` with `facing`: its own Tile, and every Tile
- * whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one half, so the angle is at
- * most 60° exactly when the two directions point the same way and 4 × (d · f)² ≥ |d|² × |f|².
- */
-export function inCone(tile: TilePosition, facing: Facing, other: TilePosition): boolean {
+export function inFieldOfView(tile: TilePosition, facing: Facing, other: TilePosition): boolean {
   const dx = other.x - tile.x;
   const dy = other.y - tile.y;
   if (dx === 0 && dy === 0) {
@@ -404,4 +397,49 @@ export function inCone(tile: TilePosition, facing: Facing, other: TilePosition):
   const step = FACING_STEPS[facing];
   const dot = dx * step.x + dy * step.y;
   return dot > 0 && 4 * dot * dot >= (dx * dx + dy * dy) * (step.x * step.x + step.y * step.y);
+}
+
+/**
+ * TCOMBAT, Field of view, during the Aim of a Scoped shot: whether a Tile lies in the Field of view of a shooter on
+ * `tile` whose target stands on `target`: its own Tile, and every Tile in a direction at most `degrees` away from the
+ * direction to the Tile of its target. The angle is at most `degrees`, which is at most 60, exactly when the two
+ * directions point the same way and (d · t)² ≥ cos²(degrees) × |d|² × |t|².
+ */
+export function inScopedFieldOfView(
+  tile: TilePosition,
+  target: TilePosition,
+  other: TilePosition,
+  degrees: number,
+): boolean {
+  const dx = other.x - tile.x;
+  const dy = other.y - tile.y;
+  if (dx === 0 && dy === 0) {
+    return true;
+  }
+  const tx = target.x - tile.x;
+  const ty = target.y - tile.y;
+  const dot = dx * tx + dy * ty;
+  const cosine = Math.cos((degrees * Math.PI) / 180);
+  // The Tile of the target lies in it whatever a machine number rounds: there the two sides are the same product.
+  return dot > 0 && dot * dot >= cosine * cosine * (dx * dx + dy * dy) * (tx * tx + ty * ty) - 1e-9;
+}
+
+/** The angle, in degrees, between the directions from one point to two others; 0 where one of them is the point. */
+export function angleBetween(
+  fromX: number,
+  fromY: number,
+  aX: number,
+  aY: number,
+  bX: number,
+  bY: number,
+): number {
+  const ux = aX - fromX;
+  const uy = aY - fromY;
+  const vx = bX - fromX;
+  const vy = bY - fromY;
+  const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  if (lengths === 0) {
+    return 0;
+  }
+  return (Math.atan2(Math.abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180) / Math.PI;
 }

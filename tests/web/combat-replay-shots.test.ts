@@ -23,6 +23,8 @@ const SHOTS: readonly ShotKind[] = [
   'rifle',
   'sighted_rifle',
   'machine_gun',
+  'submachine_gun',
+  'shotgun',
   'laser_pistol',
   'laser_rifle',
   'focused_laser_rifle',
@@ -42,6 +44,8 @@ describe('CRPLAY: Shots', () => {
   it('knows the three kinds of shot', () => {
     expect(SHOTS.map(shotFamily)).toEqual([
       'blade',
+      'kinetic',
+      'kinetic',
       'kinetic',
       'kinetic',
       'kinetic',
@@ -97,10 +101,11 @@ describe('CRPLAY: Shots', () => {
 });
 
 describe('SOUNDS: Combat replay Sounds', () => {
-  it('plays the shot Sound each time the Weapon fires: once per round of a machine gun, else once', () => {
+  it('plays the shot Sound each time the Weapon fires: once per round of a machine gun or a submachine gun, else once', () => {
     for (const shot of SHOTS) {
       const fired = shotMoments(shot, true).filter((moment) => moment.sound.startsWith('shot-'));
-      expect(fired).toHaveLength(shot === 'machine_gun' ? 5 : 1);
+      // For now a `submachine_gun` is drawn as a `machine_gun` is, so it fires as many rounds.
+      expect(fired).toHaveLength(shot === 'machine_gun' || shot === 'submachine_gun' ? 5 : 1);
       expect(fired[0]?.sound).toBe(`shot-${shot.replaceAll('_', '-')}`);
     }
   });

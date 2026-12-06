@@ -25,12 +25,14 @@ export const STEP_TYPE_NAMES: Readonly<Record<StepType, string>> = {
   sprint: 'Sprint step',
 };
 
-/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last. */
+/** TCOMBAT, TacticalCombatParameters, Step type: how long the Steps of one Step type last, and what they leave. */
 export interface StepTypeTimes {
   /** The time of a straight Step of the Step type. */
   readonly stepTime: number;
   /** The time of a diagonal Step of the Step type. */
   readonly diagonalStepTime: number;
+  /** The Unsteadiness that a Step of the Step type leaves, in hundredths. */
+  readonly unsteadiness: number;
 }
 
 /** TCOMBAT, TacticalCombatParameters: how long the Steps last, by their Step type, in hundredths of a Time Unit. */

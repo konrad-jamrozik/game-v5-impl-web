@@ -450,7 +450,7 @@ export function equipHelpSymbols(
   levels: ExhaustionLevels,
   ranks: readonly RankThreshold[],
   gameData: GameDataView | null,
-  fallbackArmor: string,
+  { fallbackWeapon, fallbackArmor }: { readonly fallbackWeapon: string; readonly fallbackArmor: string },
 ): HelpSymbol[] {
   const line = (heading: string, text: string, figure: ReactNode): HelpSymbol => ({
     symbol: null,
@@ -470,7 +470,10 @@ export function equipHelpSymbols(
   const insignias = ranks
     .filter((rank) => rank.mark !== null && rank.count !== null)
     .sort((a, b) => a.minBaseSkill - b.minBaseSkill);
-  const weapons = [...(gameData?.weapons ?? [])].sort((a, b) => a.damage - b.damage);
+  // EQUIP, Item: a Weapon without a `price` other than the Fallback Weapon is no Item, so no Agent of a Campaign has it.
+  const weapons = [...(gameData?.weapons ?? [])]
+    .filter((weapon) => weapon.price !== null || weapon.id === fallbackWeapon)
+    .sort((a, b) => a.damage - b.damage);
   const armors = [...(gameData?.armors ?? [])]
     .filter((armor) => armor.price !== null || armor.id === fallbackArmor)
     .sort((a, b) => a.armor - b.armor);

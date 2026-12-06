@@ -23249,6 +23249,27 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         ]
       },
       {
+        "id": "submachine_gun",
+        "type": "Weapon",
+        "name": "Submachine gun",
+        "base_weapon_damage": 9,
+        "shot": "submachine_gun"
+      },
+      {
+        "id": "shotgun",
+        "type": "Weapon",
+        "name": "Shotgun",
+        "base_weapon_damage": 18,
+        "shot": "shotgun"
+      },
+      {
+        "id": "sniper_rifle",
+        "type": "Weapon",
+        "name": "Sniper rifle",
+        "base_weapon_damage": 26,
+        "shot": "sighted_rifle"
+      },
+      {
         "id": "laser_pistol",
         "type": "Weapon",
         "name": "Laser pistol",
@@ -31757,7 +31778,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "spacing_distance": 6,
         "shelter_bonus": 1,
         "shelter_reach": 200,
-        "focus_bonus": 15
+        "focus_bonus": 15,
+        "friendly_fire_weight": 1,
+        "cautious_reach": 2
       }
     ]
   },
@@ -32054,6 +32077,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             [
               "diagonal_step_time",
               85
+            ],
+            [
+              "unsteadiness",
+              1
             ]
           ]
         },
@@ -32066,6 +32093,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             [
               "diagonal_step_time",
               57
+            ],
+            [
+              "unsteadiness",
+              {
+                "$decimal": "1.5"
+              }
             ]
           ]
         },
@@ -32078,31 +32111,103 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             [
               "diagonal_step_time",
               37
+            ],
+            [
+              "unsteadiness",
+              2
             ]
           ]
         },
         "door_opening_time": 40,
         "rotation_time": 10,
-        "settle_time": 80,
-        "distance_penalty": 2,
-        "half_cover": {
-          "$decimal": "0.3"
+        "kneel_time": 15,
+        "stand_up_time": 20,
+        "lean_time": 12,
+        "hip_shot": {
+          "$entries": [
+            [
+              "aim",
+              0
+            ],
+            [
+              "fires",
+              1
+            ]
+          ]
         },
-        "full_cover": {
-          "$decimal": "0.5"
+        "snap_shot": {
+          "$entries": [
+            [
+              "aim",
+              1
+            ],
+            [
+              "fires",
+              1
+            ]
+          ]
         },
-        "adjacent_cover_factor": {
+        "aimed_shot": {
+          "$entries": [
+            [
+              "aim",
+              3
+            ],
+            [
+              "fires",
+              1
+            ]
+          ]
+        },
+        "scoped_shot": {
+          "$entries": [
+            [
+              "aim",
+              6
+            ],
+            [
+              "fires",
+              1
+            ]
+          ]
+        },
+        "burst": {
+          "$entries": [
+            [
+              "aim",
+              1
+            ],
+            [
+              "fires",
+              3
+            ]
+          ]
+        },
+        "full_auto": {
+          "$entries": [
+            [
+              "aim",
+              1
+            ],
+            [
+              "fires",
+              10
+            ]
+          ]
+        },
+        "burst_interval": 3,
+        "scoped_field_of_view": 15,
+        "reference_skill": 100,
+        "kneeling_aim_factor": {
           "$decimal": "1.5"
         },
-        "unseen_attacker_factor": {
-          "$decimal": "1.2"
-        },
-        "moving_shooter_factor": {
+        "kneeling_kick_factor": {
           "$decimal": "0.7"
         },
-        "moving_target_factor": {
-          "$decimal": "0.7"
+        "unseen_attacker_spread": {
+          "$decimal": "0.85"
         },
+        "unsteadiness_half_time": 30,
         "time_limit": 60000
       }
     ]
@@ -32117,46 +32222,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 20,
         "lower": 15,
         "recover": 15,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              30
-            ],
-            [
-              "aim_again",
-              15
-            ],
-            [
-              "accuracy",
-              80
-            ],
-            [
-              "range",
-              12
-            ]
-          ]
+        "start_spread": 10,
+        "best_spread": {
+          "$decimal": "3.2"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              90
-            ],
-            [
-              "aim_again",
-              60
-            ],
-            [
-              "accuracy",
-              100
-            ],
-            [
-              "range",
-              12
-            ]
-          ]
-        }
+        "aim_half_time": 15,
+        "kick": 3,
+        "tracking": 6,
+        "range": 12,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot"
+        ]
       },
       {
         "id": "combat_pistol_handling",
@@ -32165,46 +32243,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 20,
         "lower": 15,
         "recover": 20,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              30
-            ],
-            [
-              "aim_again",
-              15
-            ],
-            [
-              "accuracy",
-              85
-            ],
-            [
-              "range",
-              14
-            ]
-          ]
+        "start_spread": 10,
+        "best_spread": 3,
+        "aim_half_time": 15,
+        "kick": {
+          "$decimal": "3.5"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              90
-            ],
-            [
-              "aim_again",
-              60
-            ],
-            [
-              "accuracy",
-              105
-            ],
-            [
-              "range",
-              14
-            ]
-          ]
-        }
+        "tracking": 6,
+        "range": 14,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot"
+        ]
       },
       {
         "id": "rifle_handling",
@@ -32213,46 +32264,20 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 30,
         "lower": 20,
         "recover": 20,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              40
-            ],
-            [
-              "aim_again",
-              20
-            ],
-            [
-              "accuracy",
-              90
-            ],
-            [
-              "range",
-              22
-            ]
-          ]
+        "start_spread": 14,
+        "best_spread": {
+          "$decimal": "1.5"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              130
-            ],
-            [
-              "aim_again",
-              80
-            ],
-            [
-              "accuracy",
-              125
-            ],
-            [
-              "range",
-              26
-            ]
-          ]
-        }
+        "aim_half_time": 30,
+        "kick": 3,
+        "tracking": 3,
+        "range": 22,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot",
+          "burst"
+        ]
       },
       {
         "id": "augmented_rifle_handling",
@@ -32261,46 +32286,21 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 30,
         "lower": 20,
         "recover": 20,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              35
-            ],
-            [
-              "aim_again",
-              20
-            ],
-            [
-              "accuracy",
-              95
-            ],
-            [
-              "range",
-              24
-            ]
-          ]
+        "start_spread": 13,
+        "best_spread": {
+          "$decimal": "1.2"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              110
-            ],
-            [
-              "aim_again",
-              70
-            ],
-            [
-              "accuracy",
-              135
-            ],
-            [
-              "range",
-              30
-            ]
-          ]
-        }
+        "aim_half_time": 26,
+        "kick": 3,
+        "tracking": 3,
+        "range": 24,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot",
+          "scoped_shot",
+          "burst"
+        ]
       },
       {
         "id": "machine_gun_handling",
@@ -32309,26 +32309,89 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 50,
         "lower": 30,
         "recover": 10,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              50
-            ],
-            [
-              "aim_again",
-              8
-            ],
-            [
-              "accuracy",
-              70
-            ],
-            [
-              "range",
-              20
-            ]
-          ]
-        }
+        "start_spread": 16,
+        "best_spread": {
+          "$decimal": "2.5"
+        },
+        "aim_half_time": 35,
+        "kick": {
+          "$decimal": "1.2"
+        },
+        "tracking": 2,
+        "range": 20,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "burst",
+          "full_auto"
+        ]
+      },
+      {
+        "id": "submachine_gun_handling",
+        "type": "WeaponHandling",
+        "weapon": "submachine_gun",
+        "raise": 20,
+        "lower": 15,
+        "recover": 10,
+        "start_spread": 9,
+        "best_spread": {
+          "$decimal": "3.5"
+        },
+        "aim_half_time": 12,
+        "kick": {
+          "$decimal": "1.5"
+        },
+        "tracking": 6,
+        "range": 12,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot",
+          "burst",
+          "full_auto"
+        ]
+      },
+      {
+        "id": "shotgun_handling",
+        "type": "WeaponHandling",
+        "weapon": "shotgun",
+        "raise": 25,
+        "lower": 20,
+        "recover": 30,
+        "start_spread": 8,
+        "best_spread": 3,
+        "aim_half_time": 12,
+        "kick": 6,
+        "tracking": 8,
+        "range": 8,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot"
+        ],
+        "pellets": 8,
+        "pellet_spread": 4
+      },
+      {
+        "id": "sniper_rifle_handling",
+        "type": "WeaponHandling",
+        "weapon": "sniper_rifle",
+        "raise": 45,
+        "lower": 30,
+        "recover": 40,
+        "start_spread": 20,
+        "best_spread": {
+          "$decimal": "0.4"
+        },
+        "aim_half_time": 35,
+        "kick": 8,
+        "tracking": 1,
+        "range": 40,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot",
+          "scoped_shot"
+        ]
       },
       {
         "id": "laser_pistol_handling",
@@ -32337,46 +32400,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 20,
         "lower": 15,
         "recover": 10,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              30
-            ],
-            [
-              "aim_again",
-              15
-            ],
-            [
-              "accuracy",
-              95
-            ],
-            [
-              "range",
-              16
-            ]
-          ]
+        "start_spread": 9,
+        "best_spread": {
+          "$decimal": "2.6"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              80
-            ],
-            [
-              "aim_again",
-              50
-            ],
-            [
-              "accuracy",
-              115
-            ],
-            [
-              "range",
-              16
-            ]
-          ]
-        }
+        "aim_half_time": 14,
+        "kick": 1,
+        "tracking": 6,
+        "range": 16,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot"
+        ]
       },
       {
         "id": "laser_rifle_handling",
@@ -32385,46 +32421,19 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 30,
         "lower": 20,
         "recover": 15,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              40
-            ],
-            [
-              "aim_again",
-              20
-            ],
-            [
-              "accuracy",
-              100
-            ],
-            [
-              "range",
-              26
-            ]
-          ]
+        "start_spread": 13,
+        "best_spread": {
+          "$decimal": "1.2"
         },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              120
-            ],
-            [
-              "aim_again",
-              70
-            ],
-            [
-              "accuracy",
-              135
-            ],
-            [
-              "range",
-              30
-            ]
-          ]
-        }
+        "aim_half_time": 28,
+        "kick": 1,
+        "tracking": 3,
+        "range": 26,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot"
+        ]
       },
       {
         "id": "augmented_laser_rifle_handling",
@@ -32433,46 +32442,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 30,
         "lower": 20,
         "recover": 15,
-        "standard_shot": {
-          "$entries": [
-            [
-              "aim",
-              35
-            ],
-            [
-              "aim_again",
-              20
-            ],
-            [
-              "accuracy",
-              105
-            ],
-            [
-              "range",
-              28
-            ]
-          ]
-        },
-        "aimed_shot": {
-          "$entries": [
-            [
-              "aim",
-              100
-            ],
-            [
-              "aim_again",
-              60
-            ],
-            [
-              "accuracy",
-              145
-            ],
-            [
-              "range",
-              32
-            ]
-          ]
-        }
+        "start_spread": 12,
+        "best_spread": 1,
+        "aim_half_time": 24,
+        "kick": 1,
+        "tracking": 3,
+        "range": 28,
+        "shot_types": [
+          "hip_shot",
+          "snap_shot",
+          "aimed_shot",
+          "scoped_shot"
+        ]
       }
     ]
   },

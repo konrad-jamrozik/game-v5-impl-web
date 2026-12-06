@@ -9,13 +9,16 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
-import { coverOfSides, facingNearest, inCone, type Facing } from './geometry.ts';
-import { coverBetween, hasSight, tileAt, tileIndex } from './ground.ts';
+import { directionStep, type Body, type Posture } from './bodies.ts';
+import { hitChanceOf, sightOf } from './fire.ts';
+import { facingNearest, heightOfSides, type Facing } from './geometry.ts';
+import { bodyOn, hasSight, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
   SIDES,
   SIDE_NAMES,
   combatMapOfValue,
   combatMapProblems,
+  hasTile,
   isOpenTile,
   startingAreaAt,
   startingAreaTiles,
@@ -24,22 +27,30 @@ import {
   type Side,
   type TilePosition,
 } from './map.ts';
-import type { Cover } from './pieces.ts';
+import type { PieceHeight } from './pieces.ts';
 import {
-  SHOT_TYPES,
   SHOT_TYPE_NAMES,
   TICK,
-  shotHandling,
-  coverCounts,
-  shotHitChance,
+  aimTime,
+  fireSpreads,
   tileDistance,
   weaponHandlingOf,
+  type AimConditions,
   type ShotType,
   type WeaponHandling,
 } from './shots.ts';
 import { exposuresOf, tileScoresOf, type CombatantExposure, type TileScores } from './tactical-ai.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical-orders.ts';
-import { isMoving, simOf, skillOf, stateOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  bodyOfUnit,
+  inViewOf,
+  simOf,
+  stateOf,
+  tilesInUse,
+  weaponOfUnit,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
@@ -97,40 +108,49 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
   };
 }
 
+/** One Fire of a shot a Combatant would have: the Spread of its shot, in degrees, and its Hit chance, in thousandths. */
+export interface TacticalFireOption {
+  readonly spread: number;
+  readonly hitChance: number;
+}
+
 /** TCOMBAT, Tactical combat in the Session API: one shot a Combatant would have from a Tile. */
 export interface TacticalShotOption {
   readonly target: string;
   readonly shotType: ShotType;
-  /** The time of its Aim: the `aim_again` of the Shot type for a further shot from its Tile at the target it aimed at. */
+  /** The time of its Aim. */
   readonly aimTime: number;
-  /** The Hit chance, in thousandths. */
-  readonly hitChance: number;
+  /** Each of its Fires, in their order. */
+  readonly fires: readonly TacticalFireOption[];
   /** The distance to the target, in Tiles. */
   readonly distance: number;
-  /** The cover the Tile of the target has against the Tile the shot is made from, in hundredths. */
-  readonly cover: number;
   /** Whether the shooter would be an Unseen attacker. */
   readonly unseenAttacker: boolean;
-  /** Whether the shooter is Moving, which counts for a shot from the Tile it stands on. */
-  readonly shooterMoving: boolean;
-  readonly targetMoving: boolean;
   /** The least and the greatest damage outcome of a hit. */
   readonly leastDamage: number;
   readonly greatestDamage: number;
 }
 
-/** A Combatant of the other side in Line of sight of a Tile. */
+/** A Combatant of the other side that would have a Line of fire to a Combatant on a Tile. */
 export interface TacticalSighting {
   readonly combatant: string;
-  /** The cover the Tile has against the Tile of that Combatant, in hundredths. */
-  readonly cover: number;
-  /** Whether the Tile lies in the Cone of that Combatant. */
-  readonly inItsCone: boolean;
+  /** The share of the body of the Combatant on the Tile that this one would see, from 0 to 1. */
+  readonly share: number;
+  /** Whether the Tile lies in the Field of view of this one. */
+  readonly inItsFieldOfView: boolean;
 }
 
-/** TCOMBAT, Tactical combat in the Session API: what would hold for a Combatant of a side standing on a Tile. */
+/** One side of a Tile, as an outlook tells it. */
+export interface TacticalOutlookSide {
+  /** The greater of the Height of the Edge piece on its Edge and the Height of the Tile object on the Tile beyond it. */
+  readonly height: PieceHeight;
+  /** Whether the rules allow a Lean out across it. */
+  readonly leanOut: boolean;
+}
+
+/** TCOMBAT, Tactical combat in the Session API: what would hold for a Combatant on a Tile, with its body as it is. */
 export interface TacticalOutlook {
-  readonly cover: Readonly<Record<Direction, Cover>>;
+  readonly sides: Readonly<Record<Direction, TacticalOutlookSide>>;
   readonly sighted: readonly TacticalSighting[];
 }
 
@@ -339,14 +359,16 @@ function combatantsAtStart(
         ...entry,
         // Combatants: the current armor starts at the effective armor.
         currentArmor: entry.armor,
-        ...derivedValues(combatValuesOf(entry), build),
+        ...derivedValues(combatValuesOf(entry), entry.handling, build),
         tile,
         facing,
+        kneeling: false,
+        lean: null,
         raised: false,
         action: null,
-        movingUntil: 0,
+        settled: null,
+        lastStep: null,
         left: null,
-        aimedAt: null,
         order: null,
         stance: 'advance',
         stanceChoice: null,
@@ -398,7 +420,7 @@ export function startTacticalCombat(
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
   const combatants = combatantsAtStart(map, { agents, enemies }, content, seed);
-  if (!weighedExactly(content.ai, combatants)) {
+  if (!weighedExactly(content.rules, content.ai, combatants)) {
     return reject(
       'value_out_of_range',
       'The Combatants are too many or their Weapons too strong for a Tile score to be worked out exactly.',
@@ -457,7 +479,8 @@ function place(state: TacticalCombatState, input: Record<string, unknown>): Tact
 
 /**
  * Placement, Begin: ends Placement and starts the fight at the time 0. Every Combatant then has its weapon lowered,
- * no Tactical order, and the Stance and the Task that are its own at Begin, a decision falls due for each at once, and the Agents'
+ * no Tactical order, is not Kneeling, has no Lean,
+ * and has the Stance and the Task that are its own at Begin, a decision falls due for each at once, and the Agents'
  * side has the Combat rating it starts with. A Tactical combat in which a side has no Combatant Able to fight ends at
  * once, as a Combat does at its start.
  */
@@ -513,7 +536,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const order = orderRequestOf(input['order'], sim.from.map);
       if (order === null) {
         return malformed(
-          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, or a Face with a Facing.',
+          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, or a Face with a Facing, whether to be Kneeling, and a Lean or none.',
         );
       }
       if (order.kind === 'goTo' && !isOpenTile(sim.from.map, order.tile)) {
@@ -530,7 +553,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         if (!target.able) {
           return reject('target_not_able_to_fight', `${target.c.name} is not Able to fight.`);
         }
-        if (shotHandling(unit.c.handling, order.shotType) === null) {
+        if (!unit.c.handling.shotTypes.includes(order.shotType)) {
           return reject(
             'shot_type_not_offered',
             `The Weapon handling of ${unit.c.name} offers no ${SHOT_TYPE_NAMES[order.shotType]}.`,
@@ -852,10 +875,30 @@ export function tacticalPath(
 }
 
 /**
- * TCOMBAT, Shots and Hit chance of a shot: each shot the Combatant would have from `tile`: for each Combatant of the
- * other side that is Able to fight and whose Tile has Line of sight to `tile`, in the order of that side, the Standard
- * shot and then the Aimed shot, where its Weapon handling offers it. A Combatant that is not Able to fight has none.
- * It draws no random outcome.
+ * How a Combatant would hold its body on a Tile: as it does on the Tile it stands on, and elsewhere with its Lean only
+ * where the rules allow a Lean out from that Tile toward it.
+ */
+function postureOn(sim: Sim, unit: Unit, tile: number): Posture {
+  const lean = unit.c.lean;
+  return {
+    kneeling: unit.c.kneeling,
+    lean: lean !== null && (tile === unit.at || leanOutAllowed(sim.ground, tile, lean)) ? lean : null,
+  };
+}
+
+/** The bodies of the Combatants Able to fight other than two of them, which stop a line between those two. */
+const bodiesBut = (sim: Sim, one: Unit, other: Unit): Body[] =>
+  sim.units
+    .filter((unit) => unit.able && unit !== one && unit !== other)
+    .map((unit) => bodyOfUnit(sim, unit));
+
+/**
+ * TCOMBAT, Tactical combat in the Session API: each shot the Combatant would have from `tile`, with both Combatants as
+ * they are but the shooter on `tile`: for each Combatant of the other side that is Able to fight and to which it would
+ * have a Line of fire, in the order of that side, and each Shot type its Weapon handling offers, in the order of the
+ * Shot types. The Spreads are those of an Aim that starts in this Tick at a target that makes no Step, with the weapon
+ * settled as it is where `tile` is the Tile of the Combatant, and settled on no target with an Unsteadiness of 1
+ * elsewhere. A Combatant that is not Able to fight has none. It draws no random outcome.
  */
 export function tacticalShots(
   build: TacticalBuild,
@@ -879,54 +922,70 @@ export function tacticalShots(
   if (!shooter.able) {
     return [];
   }
+  const c = shooter.c;
   const from = tileIndex(sim.ground, tile);
-  // Moving: a shot from another Tile is one the shooter would make once it stands there, after a new Aim.
-  const shooterMoving = from === shooter.at && isMoving(sim, shooter);
+  const here = from === shooter.at;
+  const posture = postureOn(sim, shooter, from);
   const shots: TacticalShotOption[] = [];
   for (const target of sim.units) {
-    if (
-      target.c.side === shooter.c.side ||
-      !target.able ||
-      target.at === from ||
-      !hasSight(sim.ground, target.at, from)
-    ) {
+    if (target.c.side === c.side || !target.able || target.at === from) {
       continue;
     }
-    const conditions = {
-      distance: tileDistance(tile, target.c.tile),
-      cover: coverBetween(sim.ground, coverCounts(sim.rules), target.at, from),
-      unseenAttacker: !inCone(target.c.tile, target.c.facing, tile),
-      shooterMoving,
-      targetMoving: isMoving(sim, target),
+    const facing = facingNearest(target.c.tile.x - tile.x, target.c.tile.y - tile.y);
+    const seen = sightOf(
+      sim.ground.fire,
+      weaponOn(sim.ground, tile, posture, facing),
+      bodyOfUnit(sim, target),
+      bodiesBut(sim, shooter, target),
+    );
+    if (!seen.visible) {
+      continue;
+    }
+    const unseenAttacker = !inViewOf(sim, target, tile);
+    const step = c.action !== null && c.action.kind === 'step' ? c.action : null;
+    const conditions: AimConditions = {
+      skill: c.effectiveSkill,
+      kneeling: posture.kneeling,
+      settled: here && c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null,
+      lastStep: !here
+        ? null
+        : step !== null
+          ? { stepType: step.stepType, since: 0 }
+          : c.lastStep === null
+            ? null
+            : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
+      unseenAttacker,
     };
-    for (const shotType of SHOT_TYPES) {
-      const shot = shotHandling(shooter.c.handling, shotType);
-      if (shot !== null) {
-        shots.push({
-          target: target.c.id,
-          shotType,
-          aimTime: from === shooter.at && shooter.c.aimedAt === target.c.id ? shot.aimAgain : shot.aim,
-          hitChance: shotHitChance(sim.rules, skillOf(sim, shooter, target), shot, conditions),
-          ...conditions,
-          leastDamage: shooter.c.leastDamage,
-          greatestDamage: shooter.c.greatestDamage,
-        });
-      }
+    for (const shotType of c.handling.shotTypes) {
+      shots.push({
+        target: target.c.id,
+        shotType,
+        aimTime: aimTime(sim.rules, c.handling, shotType),
+        fires: fireSpreads(sim.rules, c.handling, shotType, conditions).map((spread) => ({
+          spread,
+          hitChance: hitChanceOf(seen, spread),
+        })),
+        distance: tileDistance(tile, target.c.tile),
+        unseenAttacker,
+        leastDamage: c.leastDamage,
+        greatestDamage: c.greatestDamage,
+      });
     }
   }
   return shots;
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API: what would hold for a Combatant of `side` standing on `tile`: the
- * cover of each of the four sides of the Tile, and each Combatant of the other side that is Able to fight and whose
- * Tile has Line of sight to it, with the cover the Tile has against the Tile of that Combatant and whether the Tile
- * lies in its Cone.
+ * TCOMBAT, Tactical combat in the Session API: what would hold for the Combatant on `tile`, with its body as it is:
+ * for each of the four sides of the Tile, the greater of the Height of the Edge piece on its Edge and the Height of the
+ * Tile object on the Tile beyond it, and whether the rules allow a Lean out across it; and each Combatant of the other
+ * side that is Able to fight and would have a Line of fire to it, in the order of that side, with the share of its
+ * body that one would see and whether the Tile lies in the Field of view of that one.
  */
 export function tacticalOutlook(
   build: TacticalBuild,
   stateValue: unknown,
-  side: unknown,
+  id: unknown,
   tileValue: unknown,
 ): TacticalOutlook | Rejection {
   const state = tacticalCombatStateOf(stateValue, build);
@@ -934,20 +993,38 @@ export function tacticalOutlook(
     return malformed(NOT_A_STATE);
   }
   const tile = tileOf(tileValue, state.map);
-  if (!isSide(side) || tile === null) {
-    return malformed('An outlook is asked for a side and a Tile of the Combat map.');
+  if (tile === null) {
+    return malformed('An outlook is asked for a Combatant and a Tile of the Combat map.');
   }
   const sim = simOf(state, build);
+  const unit = combatantOf(sim, id);
+  if (isRejected(unit)) {
+    return unit;
+  }
   const at = tileIndex(sim.ground, tile);
-  return {
-    cover: coverOfSides(sim.ground.map, tile),
-    sighted: sim.units
-      .filter((other) => other.c.side !== side && other.able && hasSight(sim.ground, other.at, at))
-      .map((other) => ({
+  const heights = heightOfSides(sim.ground.map, tile);
+  const sideOf = (direction: Direction): TacticalOutlookSide => ({
+    height: heights[direction],
+    leanOut: leanOutAllowed(sim.ground, at, direction),
+  });
+  const body = bodyOn(sim.ground, tile, postureOn(sim, unit, at));
+  const sighted: TacticalSighting[] = [];
+  for (const other of sim.units) {
+    if (other.c.side === unit.c.side || !other.able || other.at === at) {
+      continue;
+    }
+    const seen = sightOf(sim.ground.fire, weaponOfUnit(sim, other, tile), body, bodiesBut(sim, unit, other));
+    if (seen.visible) {
+      sighted.push({
         combatant: other.c.id,
-        cover: coverBetween(sim.ground, coverCounts(sim.rules), at, other.at),
-        inItsCone: inCone(other.c.tile, other.c.facing, tile),
-      })),
+        share: seen.share,
+        inItsFieldOfView: inViewOf(sim, other, tile),
+      });
+    }
+  }
+  return {
+    sides: { north: sideOf('north'), east: sideOf('east'), south: sideOf('south'), west: sideOf('west') },
+    sighted,
   };
 }
 
@@ -973,9 +1050,36 @@ export interface SightLine {
   readonly watchedBy: boolean;
 }
 
-/** A Combatant watches a Tile that lies in its Cone and has Line of sight to the Tile it stands on. */
-const watchesTile = (sim: Sim, unit: Unit, tile: number): boolean =>
-  inCone(unit.c.tile, unit.c.facing, tileAt(sim.ground, tile)) && hasSight(sim.ground, unit.at, tile);
+/** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */
+function leanTileOf(sim: Sim, unit: Unit): number {
+  if (unit.c.lean === null) {
+    return -1;
+  }
+  const toward = directionStep(unit.c.lean);
+  const tile = { x: unit.c.tile.x + toward.x, y: unit.c.tile.y + toward.y };
+  return hasTile(sim.ground.map, tile) ? tileIndex(sim.ground, tile) : -1;
+}
+
+/**
+ * TCOMBAT, Field of view: a Combatant watches each Tile that lies in its Field of view and has Line of sight to a
+ * Tile it looks from: the Tile it stands on and, while it has a Lean, also the Tile toward which it leans.
+ */
+function watchesTile(sim: Sim, unit: Unit, tile: number): boolean {
+  if (!inViewOf(sim, unit, tileAt(sim.ground, tile))) {
+    return false;
+  }
+  const leansOver = leanTileOf(sim, unit);
+  return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
+}
+
+/**
+ * TCOMBAT, Field of view: a Combatant watches another when it watches the Tile on which that Combatant stands, or the
+ * Tile toward which that Combatant leans.
+ */
+function watchesUnit(sim: Sim, unit: Unit, other: Unit): boolean {
+  const leansOver = leanTileOf(sim, other);
+  return watchesTile(sim, unit, other.at) || (leansOver >= 0 && watchesTile(sim, unit, leansOver));
+}
 
 /**
  * TCOMBAT, Tactical combat in the Session API: every Tile that one Combatant watches, or that at least one Combatant
@@ -1027,7 +1131,7 @@ export function watchedTiles(
 /**
  * TCOMBAT, Tactical combat in the Session API: each Combatant of the other side that is Able to fight and that the
  * Combatant watches or that watches the Combatant, in the order of that side, with which of the two holds. A Combatant
- * watches another when it watches the Tile that one stands on. A Combatant that is not Able to fight has none.
+ * that is not Able to fight has none.
  */
 export function sightLines(
   build: TacticalBuild,
@@ -1051,8 +1155,8 @@ export function sightLines(
     if (other.c.side === unit.c.side || !other.able) {
       continue;
     }
-    const watches = watchesTile(sim, unit, other.at);
-    const watchedBy = watchesTile(sim, other, unit.at);
+    const watches = watchesUnit(sim, unit, other);
+    const watchedBy = watchesUnit(sim, other, unit);
     if (watches || watchedBy) {
       lines.push({ combatant: other.c.id, watches, watchedBy });
     }

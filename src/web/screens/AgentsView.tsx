@@ -680,12 +680,7 @@ export function AgentsView(props: {
                 title="Equip grid"
                 parts={EQUIP_HELP_PARTS}
                 symbolsTitle="Equip badges"
-                symbols={equipHelpSymbols(
-                  levels,
-                  ranks,
-                  snapshot.gameData,
-                  state.agency.equipment.fallbackArmor,
-                )}
+                symbols={equipHelpSymbols(levels, ranks, snapshot.gameData, state.agency.equipment)}
                 testId="equip-grid-help"
               />
             </div>

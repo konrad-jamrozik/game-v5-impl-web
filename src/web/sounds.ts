@@ -24,6 +24,8 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
   'shot-rifle',
   'shot-sighted-rifle',
   'shot-machine-gun',
+  'shot-submachine-gun',
+  'shot-shotgun',
   'shot-laser-pistol',
   'shot-laser-rifle',
   'shot-focused-laser-rifle',

@@ -538,7 +538,7 @@ function DeployTable(props: {
                   exhaustionLevels(snapshot.gameData),
                   snapshot.gameData?.ranks ?? [],
                   snapshot.gameData,
-                  state.agency.equipment.fallbackArmor,
+                  state.agency.equipment,
                 )}
                 testId="equip-grid-help"
               />

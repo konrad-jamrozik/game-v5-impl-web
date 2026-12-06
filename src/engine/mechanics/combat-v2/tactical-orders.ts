@@ -3,11 +3,11 @@
  * time a Combatant with a Tactical order makes no Tactical action, `nextOf` says what it does next: start a Tactical
  * action, wait, or end the order, carried out or failed.
  */
-import { FACINGS, facingNearest, facingOfStep, inCone, type Facing } from './geometry.ts';
-import { hasSight, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
+import { FACINGS, facingNearest, facingOfStep, inFieldOfView, type Facing } from './geometry.ts';
+import { leanOutAllowed, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
-import { shotHandling } from './shots.ts';
-import { neverBrokenOff, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
+import { TICK, aimTime } from './shots.ts';
+import { lineOfFire, neverBrokenOff, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalAction, TacticalOrderRequest, TacticalSource } from './tactical-state.ts';
 
 /** What a Combatant with a Tactical order does next. */
@@ -29,28 +29,28 @@ const times = (sim: Sim, lasts: number): { started: number; ends: number } => ({
   ends: sim.time + lasts,
 });
 
+const start = (action: TacticalAction, facing: Facing | null = null): Next => ({
+  kind: 'start',
+  action,
+  facing,
+});
+
 /** TCOMBAT, Rotation: a Rotation from a Facing toward another, the shorter way round, and clockwise at 180°. */
 function rotationToward(sim: Sim, from: Facing, to: Facing): Next {
   const apart = (FACINGS.indexOf(to) - FACINGS.indexOf(from) + 8) % 8;
   const next = FACINGS[(FACINGS.indexOf(from) + (apart <= 4 ? 1 : 7)) % 8] ?? to;
-  return {
-    kind: 'start',
-    action: { kind: 'rotation', ...times(sim, sim.rules.rotationTime), to: next },
-    facing: null,
-  };
+  return start({ kind: 'rotation', ...times(sim, sim.rules.rotationTime), to: next });
 }
 
-const raise = (sim: Sim, unit: Unit): Next => ({
-  kind: 'start',
-  action: { kind: 'raise', ...times(sim, unit.c.handling.raise) },
-  facing: null,
-});
+const raise = (sim: Sim, unit: Unit): Next => start({ kind: 'raise', ...times(sim, unit.c.handling.raise) });
 
-const lower = (sim: Sim, unit: Unit): Next => ({
-  kind: 'start',
-  action: { kind: 'lower', ...times(sim, unit.c.handling.lower) },
-  facing: null,
-});
+const lower = (sim: Sim, unit: Unit): Next => start({ kind: 'lower', ...times(sim, unit.c.handling.lower) });
+
+const kneel = (sim: Sim): Next => start({ kind: 'kneel', ...times(sim, sim.rules.kneelTime) });
+
+const standUp = (sim: Sim): Next => start({ kind: 'standUp', ...times(sim, sim.rules.standUpTime) });
+
+const leanBack = (sim: Sim): Next => start({ kind: 'leanBack', ...times(sim, sim.rules.leanTime) });
 
 /**
  * TCOMBAT, Tactical orders, Go to: the Tiles of the Path of a Step type and of the least time from the Tile of a
@@ -73,11 +73,107 @@ export function pathOfGoTo(
 }
 
 /**
- * TCOMBAT, Tactical orders, Go to: a Raise when the weapon is lowered and the Step type is the Cautious step, or a
- * Lower when it is raised and the Step type is another, then the next Step of a Path of that Step type and of the
- * least time, found again before each Step. `held` and `closed` are those of `tilesInUse` for every Combatant.
+ * TCOMBAT, Tactical orders: what a Combatant that makes no Tactical action does next for a Tactical order before the
+ * last part of it, i.e. before the Steps of a Go to: the Tactical action it starts, or that the order ends or fails;
+ * null when only that last part is left. It reads the state as the Tick found it and changes nothing.
+ *
+ * - Go to: a Lean back when it has a Lean, a Stand up when it is Kneeling, a Raise when its weapon is lowered and the
+ *   Step type is the Cautious step, or a Lower when its weapon is raised and the Step type is another.
+ * - Shoot: Rotations the shorter way round until the Tile of the target lies in its Field of view, a Raise when its
+ *   weapon is lowered, then the Aim. Its body stays as it is.
+ * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
+ *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
+ *   a Lean is named that it has not.
  */
-function nextOfGoTo(
+function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolean): Next | null {
+  const c = unit.c;
+  switch (order.kind) {
+    case 'goTo':
+      if (unit.at === tileIndex(sim.ground, order.tile)) {
+        return DONE;
+      }
+      // Kneeling and Lean, No Step: a Combatant that is Kneeling or has a Lean starts no Step.
+      if (c.lean !== null) {
+        return leanBack(sim);
+      }
+      if (c.kneeling) {
+        return standUp(sim);
+      }
+      // Step type: a Step is made with the weapon raised for a Cautious step, and lowered for any other.
+      if (c.raised !== madeRaised(order.stepType)) {
+        return c.raised ? lower(sim, unit) : raise(sim, unit);
+      }
+      return null;
+    case 'face':
+      if (c.lean !== null && c.lean !== order.lean) {
+        return leanBack(sim);
+      }
+      if (c.kneeling !== order.kneeling) {
+        return order.kneeling ? kneel(sim) : standUp(sim);
+      }
+      if (c.facing !== order.facing) {
+        return rotationToward(sim, c.facing, order.facing);
+      }
+      if (!c.raised) {
+        return raise(sim, unit);
+      }
+      if (order.lean !== null && c.lean !== order.lean) {
+        // Face fails when the rules do not allow the Lean out.
+        return leanOutAllowed(sim.ground, unit.at, order.lean)
+          ? start({ kind: 'leanOut', ...times(sim, sim.rules.leanTime), to: order.lean })
+          : FAILED;
+      }
+      return DONE;
+    case 'shoot': {
+      // Shoot ends after the Recover that follows its last Fire.
+      if (fired) {
+        return DONE;
+      }
+      const target = sim.byId.get(order.target);
+      if (
+        target === undefined ||
+        !target.able ||
+        target.c.side === c.side ||
+        !c.handling.shotTypes.includes(order.shotType)
+      ) {
+        return FAILED;
+      }
+      const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
+      if (!inFieldOfView(c.tile, c.facing, target.c.tile)) {
+        return rotationToward(sim, c.facing, toward);
+      }
+      if (!c.raised) {
+        return raise(sim, unit);
+      }
+      // Aim: it starts only while the shooter has a Line of fire to the target; otherwise the Tactical order fails.
+      if (!lineOfFire(sim, unit, target).visible) {
+        return FAILED;
+      }
+      const lasts = aimTime(sim.rules, c.handling, order.shotType);
+      // Aim: in every Tick of it, and of the Fires that follow it, the shooter has the Facing nearest to the
+      // direction from its Tile to the Tile of the target.
+      return lasts === 0
+        ? // An Aim that lasts no time takes effect in the Tick in which it starts, and the first Fire follows at once.
+          start(
+            {
+              kind: 'fire',
+              ...times(sim, TICK),
+              target: target.c.id,
+              shotType: order.shotType,
+              fire: 0,
+            },
+            toward,
+          )
+        : start({ kind: 'aim', ...times(sim, lasts), target: target.c.id, shotType: order.shotType }, toward);
+    }
+  }
+}
+
+/**
+ * TCOMBAT, Tactical orders, Go to: the next Step of a Path of the Step type and of the least time, found again before
+ * each Step. `held` and `closed` are those of `tilesInUse` for every Combatant.
+ */
+function nextStepOf(
   sim: Sim,
   unit: Unit,
   target: number,
@@ -86,13 +182,6 @@ function nextOfGoTo(
   held: Uint8Array,
   closed: Uint8Array,
 ): Next {
-  if (unit.at === target) {
-    return DONE;
-  }
-  // Step type: a Step is made with the weapon raised for a Cautious step, and lowered for any other.
-  if (unit.c.raised !== madeRaised(stepType)) {
-    return unit.c.raised ? lower(sim, unit) : raise(sim, unit);
-  }
   const ground = sim.ground;
   // A Go to that the Tactical AI gave enters the Tile the Combatant last left no sooner than a decision would.
   const behind = byAi ? tileBehind(sim, unit) : -1;
@@ -127,9 +216,8 @@ function nextOfGoTo(
         ? ({ line: 'west', x: Math.max(from.x, to.x), y: from.y } as const)
         : ({ line: 'north', x: from.x, y: Math.max(from.y, to.y) } as const)
       : null;
-  return {
-    kind: 'start',
-    action: {
+  return start(
+    {
       kind: 'step',
       ...times(sim, ground.stepTime[stepType][place] as number),
       stepType,
@@ -138,7 +226,7 @@ function nextOfGoTo(
       doorOpensAt: door === null ? null : sim.time + sim.rules.doorOpeningTime,
     },
     facing,
-  };
+  );
 }
 
 /**
@@ -150,102 +238,57 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
   if (order === null) {
     return WAIT;
   }
-  switch (order.kind) {
-    case 'goTo':
-      return nextOfGoTo(
-        sim,
-        unit,
-        tileIndex(sim.ground, order.tile),
-        order.stepType,
-        order.by === 'ai',
-        held,
-        closed,
-      );
-    case 'face':
-      // Face: Rotations until it has the Facing, then a Raise when its weapon is lowered.
-      if (unit.c.facing !== order.facing) {
-        return rotationToward(sim, unit.c.facing, order.facing);
-      }
-      return unit.c.raised ? DONE : raise(sim, unit);
-    case 'shoot': {
-      // Shoot ends after the Recover that follows its Fire.
-      if (order.fired) {
-        return DONE;
-      }
-      const target = sim.byId.get(order.target);
-      const shot = shotHandling(unit.c.handling, order.shotType);
-      if (target === undefined || !target.able || target.c.side === unit.c.side || shot === null) {
-        return FAILED;
-      }
-      // Rotations until the Tile of the target lies in its Cone, then a Raise when its weapon is lowered.
-      if (!inCone(unit.c.tile, unit.c.facing, target.c.tile)) {
-        const toward = facingNearest(target.c.tile.x - unit.c.tile.x, target.c.tile.y - unit.c.tile.y);
-        return rotationToward(sim, unit.c.facing, toward);
-      }
-      if (!unit.c.raised) {
-        return raise(sim, unit);
-      }
-      // Aim: it starts only while the two Tiles have Line of sight; otherwise the Tactical order fails.
-      if (!hasSight(sim.ground, target.at, unit.at)) {
-        return FAILED;
-      }
-      return {
-        kind: 'start',
-        action: {
-          kind: 'aim',
-          // The `aim_again` when the last Aim it completed was at the same target and its weapon stayed raised since.
-          ...times(sim, unit.c.aimedAt === target.c.id ? shot.aimAgain : shot.aim),
-          target: target.c.id,
-          shotType: order.shotType,
-        },
-        // Aim: in every Tick of it the shooter has the Facing nearest to the direction of its target.
-        facing: facingNearest(target.c.tile.x - unit.c.tile.x, target.c.tile.y - unit.c.tile.y),
-      };
-    }
+  const lead = leadOf(sim, unit, order, order.fired);
+  if (lead !== null) {
+    return lead;
   }
+  if (order.kind !== 'goTo') {
+    return DONE;
+  }
+  return nextStepOf(
+    sim,
+    unit,
+    tileIndex(sim.ground, order.tile),
+    order.stepType,
+    order.by === 'ai',
+    held,
+    closed,
+  );
 }
 
 /**
  * TAI, Tactical order of a decision: whether a decision gives the Tactical order the Combatant already has: a Go to
- * that names the same Tile, a Shoot at the same target, or a Face with the same Facing.
+ * that names the same Tile, a Shoot at the same target by the same Shot type, or a Face that names the same.
  */
 function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
   switch (a.kind) {
     case 'goTo':
       return b.kind === 'goTo' && a.tile.x === b.tile.x && a.tile.y === b.tile.y;
     case 'face':
-      return b.kind === 'face' && a.facing === b.facing;
+      return b.kind === 'face' && a.facing === b.facing && a.kneeling === b.kneeling && a.lean === b.lean;
     case 'shoot':
-      return b.kind === 'shoot' && a.target === b.target;
+      return b.kind === 'shoot' && a.target === b.target && a.shotType === b.shotType;
   }
 }
 
 /**
  * TCOMBAT, Tactical orders: whether the Tactical action a Combatant is making is the one its new Tactical order would
- * have it start, so that it goes on: a Raise for a Shoot whose target lies in its Cone, for a Face with the Facing
- * it has, or for a Go to another Tile by Cautious steps; a Lower for a Go to another Tile by Steps of another Step
- * type; and an Aim for a Shoot at the same target by the same Shot type.
+ * have it start, so that it goes on, e.g. a Raise under way when it is given a Shoot whose target lies in its Field
+ * of view, or an Aim when it is given a Shoot at the same target by the same Shot type.
  */
 function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: TacticalAction): boolean {
+  const lead = leadOf(sim, unit, order, false);
+  if (lead === null || lead.kind !== 'start' || lead.action.kind !== action.kind) {
+    return false;
+  }
+  const would = lead.action;
   switch (action.kind) {
-    case 'raise': {
-      if (order.kind === 'face') {
-        return unit.c.facing === order.facing;
-      }
-      if (order.kind === 'goTo') {
-        return madeRaised(order.stepType) && tileIndex(sim.ground, order.tile) !== unit.at;
-      }
-      const target = sim.byId.get(order.target);
-      return target !== undefined && target.able && inCone(unit.c.tile, unit.c.facing, target.c.tile);
-    }
-    case 'lower':
-      return (
-        order.kind === 'goTo' && !madeRaised(order.stepType) && tileIndex(sim.ground, order.tile) !== unit.at
-      );
+    case 'leanOut':
+      return would.kind === 'leanOut' && would.to === action.to;
     case 'aim':
-      return order.kind === 'shoot' && order.target === action.target && order.shotType === action.shotType;
+      return would.kind === 'aim' && would.target === action.target && would.shotType === action.shotType;
     default:
-      return false;
+      return true;
   }
 }
 

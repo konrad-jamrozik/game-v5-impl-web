@@ -6,8 +6,8 @@
  * state follows from the state, the values of Combat of the Game build, and the next Tactical input, so nothing here
  * keeps anything: the caller holds the state and hands it back.
  *
- * Every time is held in hundredths of a Time Unit, as a Decimal quantity is, and is a whole number of Ticks. The time
- * of a Tactical combat is counted from 0 at Begin.
+ * Every time is a whole number of Ticks. The time of a Tactical combat is counted from 0 at Begin. A Spread and a point
+ * at which a shot ended measure the ground, so they are held as the floating-point numbers they are.
  */
 import type {
   AgentParametersGdr,
@@ -19,32 +19,36 @@ import { isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
+import type { VoxelPoint } from './bodies.ts';
 import { FACINGS, type Facing } from './geometry.ts';
 import {
+  DIRECTIONS,
   SIDES,
   combatMapOfValue,
   hasTile,
   type CombatMap,
+  type Direction,
   type EdgePosition,
   type Side,
   type TilePosition,
 } from './map.ts';
-import { STEP_TYPES, type StepRules, type StepType, type StepTypeTimes } from './movement.ts';
+import { STEP_TYPES, type StepType, type StepTypeTimes } from './movement.ts';
+import { PIECE_KINDS, type PieceKindId } from './pieces.ts';
 import {
   EXACT,
   SHOT_TYPES,
   TICK,
   TIME_UNIT,
   floorDiv,
-  shotCycle,
-  type ShotHandling,
+  shotTime,
   type ShotRules,
   type ShotType,
+  type ShotTypeValues,
   type WeaponHandling,
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 6;
+export const TACTICAL_COMBAT_FORMAT = 7;
 
 /** The values of Combat of the Game build that a Tactical combat reads. */
 export interface TacticalBuild {
@@ -53,22 +57,25 @@ export interface TacticalBuild {
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: the values a Tactical combat started with, each in hundredths: a time in Time
- * Units, or a factor.
+ * TCOMBAT, TacticalCombatParameters: the values a Tactical combat started with: each time a whole number of Ticks, and
+ * each factor and each angle in hundredths.
  */
-export interface TacticalRules extends StepRules, ShotRules {
+export interface TacticalRules extends ShotRules {
   /** The time of a Rotation. */
   readonly rotationTime: number;
-  /** TCOMBAT, Glossary, Moving: how long after a Step a Combatant is still Moving. */
-  readonly settleTime: number;
+  /** The time of a Kneel, of a Stand up, and of a Lean out or a Lean back. */
+  readonly kneelTime: number;
+  readonly standUpTime: number;
+  readonly leanTime: number;
   /** TCOMBAT, End of a Tactical combat: the time at which a Tactical combat ends whatever its state. */
   readonly timeLimit: number;
 }
 
 /**
- * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each is in hundredths, a
- * time in Time Units or a weight or factor, but for `holdRadius` and `boundingOverwatchDistance`, each a whole number of
- * Tiles, and `focusBonus`, a whole number of percent.
+ * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each time is a whole number
+ * of Ticks, and each weight and factor is in hundredths, but for `holdRadius`, `boundingOverwatchDistance`, and
+ * `spacingDistance`, each a whole number of Tiles, `focusBonus`, a whole number of percent, and `cautiousReach`, a
+ * whole number of Steps.
  */
 export interface TacticalAiRules {
   readonly reactionDelay: number;
@@ -94,6 +101,8 @@ export interface TacticalAiRules {
   readonly shelterBonus: number;
   readonly shelterReach: number;
   readonly focusBonus: number;
+  readonly friendlyFireWeight: number;
+  readonly cautiousReach: number;
 }
 
 /** TAI, Glossary: the Stances. */
@@ -169,8 +178,17 @@ export type TacticalAction =
     })
   /** 45° of a Rotation, to the Facing `to`. */
   | (ActionTimes & { readonly kind: 'rotation'; readonly to: Facing })
-  | (ActionTimes & { readonly kind: 'raise' | 'lower' | 'recover' })
-  | (ActionTimes & { readonly kind: 'aim' | 'fire'; readonly target: string; readonly shotType: ShotType });
+  | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'raise' | 'lower' | 'recover' })
+  /** A Lean out toward `to`. */
+  | (ActionTimes & { readonly kind: 'leanOut'; readonly to: Direction })
+  | (ActionTimes & { readonly kind: 'aim'; readonly target: string; readonly shotType: ShotType })
+  /** A Fire of a Shot type: `fire` is its place among the Fires of that Shot type, from 0 for the first. */
+  | (ActionTimes & {
+      readonly kind: 'fire';
+      readonly target: string;
+      readonly shotType: ShotType;
+      readonly fire: number;
+    });
 
 export type TacticalActionKind = TacticalAction['kind'];
 
@@ -178,6 +196,10 @@ export type TacticalActionKind = TacticalAction['kind'];
 export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>> = {
   step: 'Step',
   rotation: 'Rotation',
+  kneel: 'Kneel',
+  standUp: 'Stand up',
+  leanOut: 'Lean out',
+  leanBack: 'Lean back',
   raise: 'Raise',
   aim: 'Aim',
   fire: 'Fire',
@@ -189,14 +211,20 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
 export type TacticalOrderRequest =
   | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
-  | { readonly kind: 'face'; readonly facing: Facing };
+  /** A Face names a Facing, whether to be Kneeling, and a Lean or none. */
+  | {
+      readonly kind: 'face';
+      readonly facing: Facing;
+      readonly kneeling: boolean;
+      readonly lean: Direction | null;
+    };
 
 /** TCOMBAT, Tactical orders: the Tactical order a Combatant carries out, who gave it, and how far it has come. */
 export type TacticalOrder = TacticalOrderRequest & {
   readonly by: TacticalSource;
   /** The time it was given at. */
   readonly given: number;
-  /** Whether the Fire of a Shoot order has been made. */
+  /** Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it. */
   readonly fired: boolean;
 };
 
@@ -227,25 +255,38 @@ export interface TacticalCombatant {
   readonly effectiveSkill: number;
   /** Dead at a current health of 0, Incapacitated by the Incapacitation condition of Combat. It follows too. */
   readonly condition: TacticalCondition;
-  /** The least and the greatest damage outcome of a hit by it. They follow from its effective weapon damage. */
+  /**
+   * The least and the greatest damage outcome of a hit by one of its shots. They follow from its effective weapon
+   * damage, and from the `pellets` of its Weapon handling, among which each Fire shares that damage.
+   */
   readonly leastDamage: number;
   readonly greatestDamage: number;
   /** The Tile it stands on. During a Step that is the Tile it leaves. */
   readonly tile: TilePosition;
   readonly facing: Facing;
+  /** TCOMBAT, Glossary: whether it is Kneeling. */
+  readonly kneeling: boolean;
+  /** TCOMBAT, Glossary: the Lean it has; null while it has none. */
+  readonly lean: Direction | null;
   /** Whether its weapon is raised; otherwise it is lowered. */
   readonly raised: boolean;
   /** The Tactical action it is making; null while it waits. */
   readonly action: TacticalAction | null;
-  /** TCOMBAT, Glossary, Moving: it is Moving while the time is less than this. */
-  readonly movingUntil: number;
+  /**
+   * TCOMBAT, Spread: the target on which its weapon is settled, with the Spread of the weapon, in degrees; null while
+   * it is settled on none.
+   */
+  readonly settled: { readonly target: string; readonly spread: number } | null;
+  /**
+   * TCOMBAT, Unsteadiness: the Step type of its last Step with the time at which that Step took effect; null before
+   * its first Step.
+   */
+  readonly lastStep: { readonly stepType: StepType; readonly at: number } | null;
   /**
    * The Tile its last Step left and the time at which that Step took effect, to which the Tactical AI does not send
    * it straight back; null before its first Step and once its Task changed.
    */
   readonly left: { readonly tile: TilePosition; readonly at: number } | null;
-  /** The target of its last completed Aim, while its weapon has stayed raised since; null otherwise. */
-  readonly aimedAt: string | null;
   readonly order: TacticalOrder | null;
   /** TAI, Glossary: the Stance it has. */
   readonly stance: Stance;
@@ -299,32 +340,52 @@ export interface TacticalInputRecord {
   readonly input: TacticalInput;
 }
 
-/** TCOMBAT, Tactical log: what the entry of a Fire holds. */
+/** TCOMBAT, What a shot hits, What it hits: what a shot hit where it ended. */
+export type TacticalShotHit = 'target' | 'combatant' | 'piece' | 'ground' | 'nothing';
+
+/** TCOMBAT, Tactical log: one shot of a Fire. */
 export interface TacticalShotRecord {
-  readonly shooter: string;
-  readonly target: string;
-  readonly shotType: ShotType;
-  /** The Tiles the shooter and the target stood on. */
-  readonly from: TilePosition;
-  readonly to: TilePosition;
-  /** The Hit chance, in thousandths. */
-  readonly hitChance: number;
-  /** The Hit roll, in thousandths: below the Hit chance for a hit, and at least it for a miss. */
-  readonly hitRoll: number;
-  readonly hit: boolean;
-  /** The damage outcome, null for a miss. */
+  /** The point at which the shot ended, in Voxels; see `bodies.ts`. */
+  readonly at: VoxelPoint;
+  /** What it hit there: its target, another Combatant, a Piece, the ground, or nothing at the rim of the Combat map. */
+  readonly hit: TacticalShotHit;
+  /** The Combatant it hit; null where it hit none. */
+  readonly combatant: string | null;
+  /** The kind of the Piece that stopped it; null where none did. */
+  readonly piece: PieceKindId | null;
+  /** The damage outcome; null where it hit no Combatant. */
   readonly damage: number | null;
   readonly armorRemoved: number;
   readonly healthRemovedHundredths: number;
-  /** What the shot left the target. */
-  readonly left: TacticalCondition;
-  /** Whether the target stopped being Able to fight by this shot. */
+  /** What the shot left the Combatant it hit; null where it hit none. */
+  readonly left: TacticalCondition | null;
+  /** Whether that Combatant stopped being Able to fight by this shot. */
   readonly fell: boolean;
+}
+
+/** TCOMBAT, Tactical log: what the entry of a Fire holds. */
+export interface TacticalFireRecord {
+  readonly shooter: string;
+  readonly target: string;
+  readonly shotType: ShotType;
+  /** The place of the Fire among the Fires of its Shot type, from 0 for the first. */
+  readonly fire: number;
+  /** The Tiles the shooter and the target stood on. */
+  readonly from: TilePosition;
+  readonly to: TilePosition;
+  /** The middle of the Weapon voxel that the shots left, in Voxels; null for a Fire that made no shot. */
+  readonly muzzle: VoxelPoint | null;
+  /** The Spread of the shot, in degrees; null for a Fire that made no shot. */
+  readonly spread: number | null;
+  /** The Hit chance of the shot, in thousandths; null for a Fire that made no shot. */
+  readonly hitChance: number | null;
+  /** Each shot the Fire made: none for a Fire with nothing to shoot at, and several with `pellets`. */
+  readonly shots: readonly TacticalShotRecord[];
 }
 
 /** TCOMBAT, Tactical log, and TAI, Combatants the Tactical AI decides for: one entry, with its time. */
 export type TacticalLogEntry =
-  | ({ readonly time: number; readonly kind: 'fire' } & TacticalShotRecord)
+  | ({ readonly time: number; readonly kind: 'fire' } & TacticalFireRecord)
   /** A Tactical input from Begin on. */
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
   /** A change of the Task of a Combatant to or from Falling back that no Set Stance input made. */
@@ -361,7 +422,7 @@ export interface TacticalCombatState {
   readonly aiMayRetreat: boolean;
   /** The Combat rating the Agents' side had at Begin; 0 during Placement. */
   readonly startRating: number;
-  /** The number of shots made, from which the random outcomes of the next derive. */
+  /** The number of Fires made, from which the random outcomes of the shots of the next derive. */
   readonly shots: number;
   /** The Tactical inputs made after Placement, in order. */
   readonly inputs: readonly TacticalInputRecord[];
@@ -397,22 +458,34 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
   const stepTypeOf = (times: StepTypeTimes): StepTypeTimes => ({
     stepTime: times.stepTime,
     diagonalStepTime: times.diagonalStepTime,
+    unsteadiness: times.unsteadiness,
   });
+  const shotTypeOf = (values: ShotTypeValues): ShotTypeValues => ({ aim: values.aim, fires: values.fires });
   return {
     cautiousStep: stepTypeOf(parameters.cautiousStep),
     standardStep: stepTypeOf(parameters.standardStep),
     sprintStep: stepTypeOf(parameters.sprintStep),
     doorOpeningTime: parameters.doorOpeningTime,
     rotationTime: parameters.rotationTime,
-    settleTime: parameters.settleTime,
+    kneelTime: parameters.kneelTime,
+    standUpTime: parameters.standUpTime,
+    leanTime: parameters.leanTime,
+    shotTypes: {
+      hipShot: shotTypeOf(parameters.shotTypes.hipShot),
+      snapShot: shotTypeOf(parameters.shotTypes.snapShot),
+      aimedShot: shotTypeOf(parameters.shotTypes.aimedShot),
+      scopedShot: shotTypeOf(parameters.shotTypes.scopedShot),
+      burst: shotTypeOf(parameters.shotTypes.burst),
+      fullAuto: shotTypeOf(parameters.shotTypes.fullAuto),
+    },
+    burstInterval: parameters.burstInterval,
+    scopedFieldOfView: parameters.scopedFieldOfView,
+    referenceSkill: parameters.referenceSkill,
+    kneelingAimFactor: parameters.kneelingAimFactor,
+    kneelingKickFactor: parameters.kneelingKickFactor,
+    unseenAttackerSpread: parameters.unseenAttackerSpread,
+    unsteadinessHalfTime: parameters.unsteadinessHalfTime,
     timeLimit: parameters.timeLimit,
-    distancePenalty: parameters.distancePenalty,
-    halfCover: parameters.halfCover,
-    fullCover: parameters.fullCover,
-    adjacentCoverFactor: parameters.adjacentCoverFactor,
-    unseenAttackerFactor: parameters.unseenAttackerFactor,
-    movingShooterFactor: parameters.movingShooterFactor,
-    movingTargetFactor: parameters.movingTargetFactor,
   };
 }
 
@@ -442,6 +515,8 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     shelterBonus: parameters.shelterBonus,
     shelterReach: parameters.shelterReach,
     focusBonus: parameters.focusBonus,
+    friendlyFireWeight: parameters.friendlyFireWeight,
+    cautiousReach: parameters.cautiousReach,
   };
 }
 
@@ -462,12 +537,29 @@ export function combatValuesOf(
   };
 }
 
-/** What follows from the values of a Combatant: its effective skill, its condition, and its damage outcomes. */
+/**
+ * TCOMBAT, What a shot hits: the bounds of the damage outcome of one shot of a Combatant: those of an attack with its
+ * effective weapon damage, divided by the `pellets` of its Weapon handling where it has them. Where that leaves no
+ * whole number from `lo` to `hi`, the damage outcome is `lo`.
+ */
+export function shotDamageBounds(
+  weaponDamage: number,
+  handling: Pick<WeaponHandling, 'pellets'>,
+  build: TacticalBuild,
+): { lo: number; hi: number } {
+  return damageBounds(weaponDamage, build.combatParameters, handling.pellets ?? 1);
+}
+
+/**
+ * What follows from the values of a Combatant and its Weapon handling: its effective skill, its condition, and the
+ * damage outcomes of one of its shots.
+ */
 export function derivedValues(
   values: CombatantState,
+  handling: Pick<WeaponHandling, 'pellets'>,
   build: TacticalBuild,
 ): Pick<TacticalCombatant, 'effectiveSkill' | 'condition' | 'leastDamage' | 'greatestDamage'> {
-  const bounds = damageBounds(values.weaponDamage, build.combatParameters);
+  const bounds = shotDamageBounds(values.weaponDamage, handling, build);
   return {
     effectiveSkill: effectiveSkill(values, build.agentParameters),
     // TCOMBAT, Combatants: dead at a current health of 0, Incapacitated by the Incapacitation condition of Combat.
@@ -479,7 +571,7 @@ export function derivedValues(
           ? 'incapacitated'
           : 'ableToFight',
     leastDamage: bounds.lo,
-    greatestDamage: bounds.hi,
+    greatestDamage: Math.max(bounds.lo, bounds.hi),
   };
 }
 
@@ -490,6 +582,20 @@ export const isWhole = (value: unknown, min: number, max = Number.MAX_SAFE_INTEG
   typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 
 export const isFacing = (value: unknown): value is Facing => FACINGS.includes(value as Facing);
+
+export const isDirection = (value: unknown): value is Direction => DIRECTIONS.includes(value as Direction);
+
+/** A Lean a value names: a direction, or null for none. */
+export const isLean = (value: unknown): value is Direction | null => value === null || isDirection(value);
+
+/** A measure of the ground, e.g. a Spread or a place in Voxels: a floating-point number from `min` to `max`. */
+export const isMeasure = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+
+const PIECE_KIND_IDS: readonly string[] = PIECE_KINDS.map((kind) => kind.id);
+
+export const isPieceKindId = (value: unknown): value is PieceKindId =>
+  PIECE_KIND_IDS.includes(value as string);
 
 export const isSide = (value: unknown): value is Side => SIDES.includes(value as Side);
 
@@ -508,6 +614,9 @@ const TIME_MAX = 1_000_000_000;
 
 /** The greatest time of one Tactical action, so that the time of no Path leaves the whole numbers a search holds. */
 const SPAN_MAX = 10_000;
+
+/** The greatest factor or angle a state holds, in hundredths. */
+const FACTOR_MAX = 1_000_000_000;
 
 /** TCOMBAT, Time: a time, a whole number of Ticks from `min` to `max`. */
 export const isTime = (value: unknown, min: number, max = TIME_MAX): value is number =>
@@ -542,10 +651,21 @@ function stepTypeTimesOf(value: unknown): StepTypeTimes | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { stepTime, diagonalStepTime } = value;
-  return isTime(stepTime, TICK, SPAN_MAX) && isTime(diagonalStepTime, stepTime, SPAN_MAX)
-    ? { stepTime, diagonalStepTime }
+  const { stepTime, diagonalStepTime, unsteadiness } = value;
+  return isTime(stepTime, TICK, SPAN_MAX) &&
+    isTime(diagonalStepTime, stepTime, SPAN_MAX) &&
+    isWhole(unsteadiness, 100, FACTOR_MAX)
+    ? { stepTime, diagonalStepTime, unsteadiness }
     : null;
+}
+
+/** TCOMBAT, TacticalCombatParameters, Shot type: the two numbers of one Shot type a value holds, or null. */
+function shotTypeValuesOf(value: unknown): ShotTypeValues | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { aim, fires } = value;
+  return isWhole(aim, 0, 20) && isWhole(fires, 1, 50) ? { aim, fires } : null;
 }
 
 function rulesOf(value: unknown): TacticalRules | null {
@@ -555,15 +675,28 @@ function rulesOf(value: unknown): TacticalRules | null {
   const cautiousStep = stepTypeTimesOf(value['cautiousStep']);
   const standardStep = stepTypeTimesOf(value['standardStep']);
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
-  const { doorOpeningTime, rotationTime, settleTime, timeLimit } = value;
-  const { distancePenalty, halfCover, fullCover, adjacentCoverFactor, unseenAttackerFactor } = value;
-  const { movingShooterFactor, movingTargetFactor } = value;
-  // Each value is bounded as TacticalCombatParameters bounds it, and so that no product leaves the whole numbers a
-  // rule is computed in. A Rotation that lasts no time would let a Combatant act without end in one Tick.
+  const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
+  const { burstInterval, scopedFieldOfView, referenceSkill, kneelingAimFactor } = value;
+  const { kneelingKickFactor, unseenAttackerSpread, unsteadinessHalfTime } = value;
+  const given = isRecord(value['shotTypes']) ? value['shotTypes'] : {};
+  const hipShot = shotTypeValuesOf(given['hipShot']);
+  const snapShot = shotTypeValuesOf(given['snapShot']);
+  const aimedShot = shotTypeValuesOf(given['aimedShot']);
+  const scopedShot = shotTypeValuesOf(given['scopedShot']);
+  const burst = shotTypeValuesOf(given['burst']);
+  const fullAuto = shotTypeValuesOf(given['fullAuto']);
+  // Each value is bounded as TacticalCombatParameters bounds it. A Tactical action that lasts no time would let a
+  // Combatant act without end in one Tick.
   if (
     cautiousStep === null ||
     standardStep === null ||
     sprintStep === null ||
+    hipShot === null ||
+    snapShot === null ||
+    aimedShot === null ||
+    scopedShot === null ||
+    burst === null ||
+    fullAuto === null ||
     // Each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step.
     standardStep.stepTime > cautiousStep.stepTime ||
     standardStep.stepTime < sprintStep.stepTime ||
@@ -571,15 +704,17 @@ function rulesOf(value: unknown): TacticalRules | null {
     standardStep.diagonalStepTime < sprintStep.diagonalStepTime ||
     !isTime(doorOpeningTime, 0, SPAN_MAX) ||
     !isTime(rotationTime, TICK, SPAN_MAX) ||
-    !isTime(settleTime, 0, SPAN_MAX) ||
+    !isTime(kneelTime, TICK, SPAN_MAX) ||
+    !isTime(standUpTime, TICK, SPAN_MAX) ||
+    !isTime(leanTime, TICK, SPAN_MAX) ||
+    !isTime(burstInterval, TICK, SPAN_MAX) ||
+    !isTime(unsteadinessHalfTime, TICK, SPAN_MAX) ||
     !isTime(timeLimit, TICK) ||
-    !isWhole(distancePenalty, 0, 1_000_000) ||
-    !isWhole(halfCover, 0, 100) ||
-    !isWhole(fullCover, halfCover, 100) ||
-    !isWhole(adjacentCoverFactor, 100, 1000) ||
-    !isWhole(unseenAttackerFactor, 100, 1000) ||
-    !isWhole(movingShooterFactor, 0, 100) ||
-    !isWhole(movingTargetFactor, 0, 100)
+    !isWhole(scopedFieldOfView, 1, 6000) ||
+    !isWhole(referenceSkill, 1, 1_000_000_000) ||
+    !isWhole(kneelingAimFactor, 100, FACTOR_MAX) ||
+    !isWhole(kneelingKickFactor, 0, 100) ||
+    !isWhole(unseenAttackerSpread, 1, 100)
   ) {
     return null;
   }
@@ -589,15 +724,18 @@ function rulesOf(value: unknown): TacticalRules | null {
     sprintStep,
     doorOpeningTime,
     rotationTime,
-    settleTime,
+    kneelTime,
+    standUpTime,
+    leanTime,
+    shotTypes: { hipShot, snapShot, aimedShot, scopedShot, burst, fullAuto },
+    burstInterval,
+    scopedFieldOfView,
+    referenceSkill,
+    kneelingAimFactor,
+    kneelingKickFactor,
+    unseenAttackerSpread,
+    unsteadinessHalfTime,
     timeLimit,
-    distancePenalty,
-    halfCover,
-    fullCover,
-    adjacentCoverFactor,
-    unseenAttackerFactor,
-    movingShooterFactor,
-    movingTargetFactor,
   };
 }
 
@@ -613,6 +751,7 @@ const AI_WEIGHTS = [
   'pullWeight',
   'spacingPenalty',
   'shelterBonus',
+  'friendlyFireWeight',
 ] as const;
 
 function aiRulesOf(value: unknown): TacticalAiRules | null {
@@ -621,8 +760,9 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
-  const { spacingDistance, shelterReach } = value;
+  const { spacingDistance, shelterReach, cautiousReach } = value;
   if (
+    !isWhole(cautiousReach, 0, 100_000) ||
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 100_000) ||
     !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
@@ -654,6 +794,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     shelterReach,
     fallBackHealthFraction,
     focusBonus,
+    cautiousReach,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
       (typeof AI_WEIGHTS)[number],
       number
@@ -661,42 +802,51 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   };
 }
 
-function shotHandlingOfValue(value: unknown): ShotHandling | null {
-  if (
-    !isRecord(value) ||
-    !isTime(value['aim'], TICK, SPAN_MAX) ||
-    !isTime(value['aimAgain'], TICK, value['aim']) ||
-    !isWhole(value['accuracy'], 1, 500) ||
-    !isWhole(value['range'], 1, 100_000)
-  ) {
-    return null;
-  }
-  return {
-    aim: value['aim'],
-    aimAgain: value['aimAgain'],
-    accuracy: value['accuracy'],
-    range: value['range'],
-  };
-}
-
+/** TCOMBAT, WeaponHandling: the Weapon handling a value holds, bounded as a WeaponHandling GDR is, or null. */
 function handlingOfValue(value: unknown): WeaponHandling | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { weapon, raise, lower, recover, aimedShot } = value;
-  const standardShot = shotHandlingOfValue(value['standardShot']);
-  const aimed = aimedShot === null ? null : shotHandlingOfValue(aimedShot);
+  const { weapon, raise, lower, recover, startSpread, bestSpread, aimHalfTime, kick, tracking } = value;
+  const { range, shotTypes, pellets, pelletSpread } = value;
   if (
     typeof weapon !== 'string' ||
     !isTime(raise, TICK, SPAN_MAX) ||
     !isTime(lower, TICK, SPAN_MAX) ||
     !isTime(recover, TICK, SPAN_MAX) ||
-    standardShot === null ||
-    (aimedShot !== null && aimed === null)
+    !isTime(aimHalfTime, TICK, SPAN_MAX) ||
+    !isWhole(startSpread, 1, 9000) ||
+    !isWhole(bestSpread, 1, startSpread) ||
+    !isWhole(kick, 0, FACTOR_MAX) ||
+    !isWhole(tracking, 1, FACTOR_MAX) ||
+    !isWhole(range, 1, 100_000) ||
+    !Array.isArray(shotTypes) ||
+    shotTypes.length === 0 ||
+    // The Shot types it offers stand in the order of the Shot types, each at most once.
+    !(shotTypes as unknown[]).every(
+      (shotType, place, all) =>
+        isShotType(shotType) &&
+        (place === 0 || SHOT_TYPES.indexOf(all[place - 1] as ShotType) < SHOT_TYPES.indexOf(shotType)),
+    ) ||
+    (pellets === null ? pelletSpread !== null : !isWhole(pellets, 2, 30) || !isWhole(pelletSpread, 1, 9000))
   ) {
     return null;
   }
-  return { weapon, raise, lower, recover, standardShot, aimedShot: aimed };
+  return {
+    weapon,
+    raise,
+    lower,
+    recover,
+    startSpread,
+    bestSpread,
+    aimHalfTime,
+    kick,
+    tracking,
+    range,
+    shotTypes: shotTypes as ShotType[],
+    pellets: pellets as number | null,
+    pelletSpread: pelletSpread as number | null,
+  };
 }
 
 function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
@@ -732,15 +882,25 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
     }
     case 'rotation':
       return isFacing(value['to']) ? { kind, started, ends, to: value['to'] } : null;
+    case 'leanOut':
+      return isDirection(value['to']) ? { kind, started, ends, to: value['to'] } : null;
+    case 'kneel':
+    case 'standUp':
+    case 'leanBack':
     case 'raise':
     case 'lower':
     case 'recover':
       return { kind, started, ends };
-    case 'aim':
-    case 'fire': {
+    case 'aim': {
       const { target, shotType } = value;
       return typeof target === 'string' && isShotType(shotType)
         ? { kind, started, ends, target, shotType }
+        : null;
+    }
+    case 'fire': {
+      const { target, shotType, fire } = value;
+      return typeof target === 'string' && isShotType(shotType) && isWhole(fire, 0, 49)
+        ? { kind, started, ends, target, shotType, fire }
         : null;
     }
     default:
@@ -763,8 +923,12 @@ export function orderRequestOf(value: unknown, map: CombatMap): TacticalOrderReq
       const { target, shotType } = value;
       return typeof target === 'string' && isShotType(shotType) ? { kind: 'shoot', target, shotType } : null;
     }
-    case 'face':
-      return isFacing(value['facing']) ? { kind: 'face', facing: value['facing'] } : null;
+    case 'face': {
+      const { facing, kneeling, lean } = value;
+      return isFacing(facing) && typeof kneeling === 'boolean' && isLean(lean)
+        ? { kind: 'face', facing, kneeling, lean }
+        : null;
+    }
     default:
       return null;
   }
@@ -797,11 +961,22 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     isRecord(leftValue) && leftTile !== null && isTime(leftValue['at'], 0)
       ? { tile: leftTile, at: leftValue['at'] }
       : null;
-  const { id, side, name, weapon, facing, raised, movingUntil, aimedAt, stance, stanceChoice, task, ai } =
-    entry;
+  const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
   const { currentArmor, fireTeam } = entry;
   const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
+  const settledValue = entry['settled'];
+  const settled =
+    isRecord(settledValue) &&
+    typeof settledValue['target'] === 'string' &&
+    isMeasure(settledValue['spread'], 0, Number.MAX_VALUE)
+      ? { target: settledValue['target'], spread: settledValue['spread'] }
+      : null;
+  const lastStepValue = entry['lastStep'];
+  const lastStep =
+    isRecord(lastStepValue) && isStepType(lastStepValue['stepType']) && isTime(lastStepValue['at'], 0)
+      ? { stepType: lastStepValue['stepType'], at: lastStepValue['at'] }
+      : null;
   if (
     tile === null ||
     taskTile === null ||
@@ -811,14 +986,16 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
     (leftValue !== null && left === null) ||
+    (settledValue !== null && settled === null) ||
+    (lastStepValue !== null && lastStep === null) ||
     typeof id !== 'string' ||
     typeof name !== 'string' ||
     typeof weapon !== 'string' ||
     !isSide(side) ||
     !isFacing(facing) ||
+    typeof kneeling !== 'boolean' ||
+    !isLean(lean) ||
     typeof raised !== 'boolean' ||
-    !isTime(movingUntil, 0) ||
-    (aimedAt !== null && typeof aimedAt !== 'string') ||
     !isStance(stance) ||
     !isTask(task) ||
     (stanceChoice !== null && !isStance(stanceChoice)) ||
@@ -844,14 +1021,16 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     handling,
     ...values,
     currentArmor,
-    ...derivedValues(combatValuesOf(values), build),
+    ...derivedValues(combatValuesOf(values), handling, build),
     tile,
     facing,
+    kneeling,
+    lean,
     raised,
     action,
-    movingUntil,
+    settled,
+    lastStep,
     left,
-    aimedAt,
     order,
     stance,
     stanceChoice,
@@ -976,8 +1155,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   if (
     combatants === null ||
     (value['begun'] !== null && begun === null) ||
-    !weighedExactly(ai, combatants) ||
-    (begun !== null && !weighedExactly(ai, begun))
+    !weighedExactly(rules, ai, combatants) ||
+    (begun !== null && !weighedExactly(rules, ai, begun))
   ) {
     return null;
   }
@@ -1023,6 +1202,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
  * Tactical combat therefore does not take.
  */
 export function weighedExactly(
+  rules: ShotRules,
   ai: TacticalAiRules,
   combatants: readonly Pick<TacticalCombatant, 'side' | 'handling' | 'weaponDamage'>[],
 ): boolean {
@@ -1030,20 +1210,29 @@ export function weighedExactly(
   // Caution is at most caution × (1 + wounded_caution) × Task factor, here in hundredths and rounded up.
   const caution = floorDiv(ai.caution * taskFactor * (100 + ai.woundedCaution), 10_000) + 1;
   return SIDES.every((side) => {
-    // The Damage rates of a side together, each at the greatest Hit chance, in hundredths and rounded up.
+    // The Damage rates of a side together, each at the greatest Hit chance of every Fire, in hundredths and rounded
+    // up.
     let rates = 0;
     for (const combatant of combatants) {
       if (combatant.side === side) {
-        const { handling } = combatant;
-        const cycle = Math.min(
-          shotCycle(handling, handling.standardShot),
-          handling.aimedShot === null ? Infinity : shotCycle(handling, handling.aimedShot),
-        );
-        rates += floorDiv(999 * combatant.weaponDamage, cycle) + 1;
+        rates += damageRateBound(rules, combatant.handling, combatant.weaponDamage);
       }
     }
     return caution * rates * Math.max(1, ai.routeExposureWeight) * ai.reachTime < EXACT / 4;
   });
+}
+
+/**
+ * TAI, Damage rate: a number that no Damage rate of a Combatant exceeds, in hundredths: the Damage rate of the Shot
+ * type that gives the greatest when every Fire has the greatest Hit chance, rounded up.
+ */
+export function damageRateBound(rules: ShotRules, handling: WeaponHandling, weaponDamage: number): number {
+  let greatest = 0;
+  for (const shotType of handling.shotTypes) {
+    const hits = 1000 * rules.shotTypes[shotType].fires;
+    greatest = Math.max(greatest, floorDiv(hits * weaponDamage, shotTime(rules, handling, shotType)) + 1);
+  }
+  return greatest;
 }
 
 /** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */

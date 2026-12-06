@@ -1,13 +1,17 @@
 /**
- * TCOMBAT, Shots: the Weapon handling a Tactical combat reads of a Weapon, and how likely a shot hits, evaluated
- * exactly in whole numbers from the values a Tactical combat holds and rounded once. Nothing here draws a random
- * outcome: what a shot would do is read before it is made.
+ * TCOMBAT, Shots: the Weapon handling a Tactical combat reads of a Weapon, the Shot types, and how far a shot strays:
+ * the Spread of a weapon as an Aim narrows it and a Fire widens it, and the Unsteadiness a Step leaves. Nothing here
+ * draws a random outcome: what a shot would do is read before it is made.
  *
- * Every time is a whole number of Ticks.
+ * Every time is a whole number of Ticks. A Spread, an Unsteadiness, and what follows from them measure the ground and
+ * not an amount of the game, so they are floating-point numbers that no rule rounds (TCOMBAT, Spread). The values of
+ * the content that they are formed from are held as the content gives them, in whole hundredths.
  */
-import type { ShotHandlingGdr, WeaponHandlingGdr } from '../../../gdr/index.ts';
+import { SHOT_TYPES, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { TilePosition } from './map.ts';
-import type { CoverCounts } from './geometry.ts';
+import { stepTypeTimes, type StepRules, type StepType } from './movement.ts';
+
+export { SHOT_TYPES, type ShotType };
 
 /** TCOMBAT, Glossary: a Tick, the unit in which every time is counted. */
 export const TICK = 1;
@@ -15,48 +19,40 @@ export const TICK = 1;
 /** TCOMBAT, Glossary: a Time Unit, in Ticks. */
 export const TIME_UNIT = 10;
 
-/** TCOMBAT, Glossary: the two Shot types. */
-export type ShotType = 'standard' | 'aimed';
-
-/** The Shot types in the order they are listed: the Standard shot, then the Aimed shot. */
-export const SHOT_TYPES: readonly ShotType[] = ['standard', 'aimed'];
-
 /** The Shot types as the Glossary names them. */
 export const SHOT_TYPE_NAMES: Readonly<Record<ShotType, string>> = {
-  standard: 'Standard shot',
-  aimed: 'Aimed shot',
+  hipShot: 'Hip shot',
+  snapShot: 'Snap shot',
+  aimedShot: 'Aimed shot',
+  scopedShot: 'Scoped shot',
+  burst: 'Burst',
+  fullAuto: 'Full auto',
 };
 
-/** TCOMBAT, WeaponHandling: the properties of one Shot type of a Weapon handling. */
-export interface ShotHandling {
-  /** How long an Aim for the Shot type lasts. */
-  readonly aim: number;
-  /** How long it lasts at the target of the last completed Aim. */
-  readonly aimAgain: number;
-  /** How accurate the Weapon is in this Shot type, in percent. */
-  readonly accuracy: number;
-  /** The distance in Tiles up to which the shot loses nothing. */
-  readonly range: number;
-}
-
-/** TCOMBAT, Glossary: the Weapon handling, i.e. what a Tactical combat reads of one Weapon. */
+/**
+ * TCOMBAT, Glossary: the Weapon handling, i.e. what a Tactical combat reads of one Weapon. Each Spread, the `kick`,
+ * and the `tracking` are in hundredths, e.g. a `bestSpread` of 1.5° is 150.
+ */
 export interface WeaponHandling {
   /** The identifier of the Weapon. */
   readonly weapon: string;
   readonly raise: number;
   readonly lower: number;
   readonly recover: number;
-  readonly standardShot: ShotHandling;
-  /** Null for a Weapon that makes no Aimed shot. */
-  readonly aimedShot: ShotHandling | null;
+  readonly startSpread: number;
+  readonly bestSpread: number;
+  readonly aimHalfTime: number;
+  readonly kick: number;
+  readonly tracking: number;
+  /** The distance, in Tiles, within which the Tactical AI brings the Weapon to bear. No rule of a shot reads it. */
+  readonly range: number;
+  /** The Shot types the Weapon offers, in the order of `SHOT_TYPES`. */
+  readonly shotTypes: readonly ShotType[];
+  /** How many shots one Fire makes; null for a Weapon that makes one. */
+  readonly pellets: number | null;
+  /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
+  readonly pelletSpread: number | null;
 }
-
-const shotHandlingOf = (shot: ShotHandlingGdr): ShotHandling => ({
-  aim: shot.aim,
-  aimAgain: shot.aimAgain,
-  accuracy: shot.accuracy,
-  range: shot.range,
-});
 
 /** A WeaponHandling GDR as a Tactical combat holds it. */
 export function weaponHandlingOf(gdr: WeaponHandlingGdr): WeaponHandling {
@@ -65,50 +61,44 @@ export function weaponHandlingOf(gdr: WeaponHandlingGdr): WeaponHandling {
     raise: gdr.raise,
     lower: gdr.lower,
     recover: gdr.recover,
-    standardShot: shotHandlingOf(gdr.standardShot),
-    aimedShot: gdr.aimedShot === null ? null : shotHandlingOf(gdr.aimedShot),
+    startSpread: gdr.startSpread,
+    bestSpread: gdr.bestSpread,
+    aimHalfTime: gdr.aimHalfTime,
+    kick: gdr.kick,
+    tracking: gdr.tracking,
+    range: gdr.range,
+    shotTypes: SHOT_TYPES.filter((shotType) => gdr.shotTypes.includes(shotType)),
+    pellets: gdr.pellets,
+    pelletSpread: gdr.pelletSpread,
   };
 }
 
-/** The values of a Shot type of a Weapon handling, or null when the Weapon does not make it. */
-export function shotHandling(handling: WeaponHandling, shotType: ShotType): ShotHandling | null {
-  return shotType === 'standard' ? handling.standardShot : handling.aimedShot;
+/** TCOMBAT, TacticalCombatParameters, Shot type: the two numbers in which the Shot types differ. */
+export interface ShotTypeValues {
+  /** How long the Aim lasts, in `aimHalfTime`s of the Weapon handling. */
+  readonly aim: number;
+  /** How many Fires follow that Aim. */
+  readonly fires: number;
 }
 
 /**
- * TCOMBAT, Shots: the time from one shot of a Shot type at a target to the next at the same target: the Aim at it
- * again, the Tick of the Fire, and the Recover.
+ * TCOMBAT, TacticalCombatParameters: the values the shots read. Each factor and each angle is in hundredths, and each
+ * time a whole number of Ticks.
  */
-export function shotCycle(handling: WeaponHandling, shot: ShotHandling): number {
-  return shot.aimAgain + TICK + handling.recover;
-}
-
-/** TCOMBAT, TacticalCombatParameters: the values the Hit chance of a shot reads, each in hundredths. */
-export interface ShotRules {
-  readonly distancePenalty: number;
-  /** The cover value of a Piece with Half cover and of one with Full cover: what a shot that crosses it loses. */
-  readonly halfCover: number;
-  readonly fullCover: number;
-  /** What the cover value of a Piece beside the target is multiplied by. */
-  readonly adjacentCoverFactor: number;
-  readonly unseenAttackerFactor: number;
-  readonly movingShooterFactor: number;
-  readonly movingTargetFactor: number;
+export interface ShotRules extends StepRules {
+  readonly shotTypes: Readonly<Record<ShotType, ShotTypeValues>>;
+  readonly burstInterval: number;
+  readonly scopedFieldOfView: number;
+  readonly referenceSkill: number;
+  readonly kneelingAimFactor: number;
+  readonly kneelingKickFactor: number;
+  readonly unseenAttackerSpread: number;
+  readonly unsteadinessHalfTime: number;
 }
 
 /**
- * COMBAT, Hit outcome: A² and A² + D² for the effective skill A of a shooter and D of its target, as `skillSquares`
- * of Combat gives them. Both are whole numbers a machine holds exactly, because a state holds no base skill above
- * 10,000,000.
- */
-export interface SkillSquares {
-  readonly attacker: number;
-  readonly both: number;
-}
-
-/**
- * TCOMBAT, Hit chance of a shot, Distance: the distance between the centres of two Tiles, in Tiles, rounded down: the
- * greatest whole number whose square is at most Δx² + Δy².
+ * TCOMBAT, Tiles and Edges: the distance between the centres of two Tiles, in Tiles, rounded down: the greatest whole
+ * number whose square is at most Δx² + Δy².
  */
 export function tileDistance(a: TilePosition, b: TilePosition): number {
   return distanceOf(a.x - b.x, a.y - b.y);
@@ -127,31 +117,6 @@ export function distanceOf(dx: number, dy: number): number {
   return distance;
 }
 
-/**
- * TCOMBAT, Cover: what a Piece on the line of a shot counts, in hundredths, by its case: a Piece beside the target
- * counts Round down to hundredths(its cover value × adjacent_cover_factor), and at most 1.
- */
-export function coverCounts(rules: ShotRules): CoverCounts {
-  const beside = (value: number): number => Math.min(100, floorDiv(value * rules.adjacentCoverFactor, 100));
-  return [0, rules.halfCover, rules.fullCover, beside(rules.halfCover), beside(rules.fullCover)];
-}
-
-/** TCOMBAT, Hit chance of a shot, Cover factor: 1 − the cover, both in hundredths. */
-export function coverFactor(cover: number): number {
-  return 100 - cover;
-}
-
-function gcd(a: number, b: number): number {
-  let x = a;
-  let y = b;
-  while (y !== 0) {
-    const rest = x % y;
-    x = y;
-    y = rest;
-  }
-  return x;
-}
-
 /** Below this a whole number, and so a sum or a product of whole numbers that stays below it, is held exactly. */
 export const EXACT = 2 ** 52;
 
@@ -165,84 +130,167 @@ export function floorDiv(value: number, divisor: number): number {
   return (value - rest) / divisor;
 }
 
+/** TCOMBAT, Shot types, Time of the Aim: the `aim` of the Shot type × the `aimHalfTime` of the Weapon handling. */
+export function aimTime(rules: ShotRules, handling: WeaponHandling, shotType: ShotType): number {
+  return rules.shotTypes[shotType].aim * handling.aimHalfTime;
+}
+
+/** TCOMBAT, Shot types, Fires: the first Fire of a Shot type lasts one Tick, and each further one `burstInterval`. */
+export function fireTime(rules: ShotRules, fire: number): number {
+  return fire === 0 ? TICK : rules.burstInterval;
+}
+
 /**
- * TCOMBAT, Hit chance of a shot, in thousandths, evaluated exactly and rounded once:
- *
- *     skill      = 100 × A² / (A² + D²)
- *     base       = skill × accuracy / 100
- *     ranged     = base − distance_penalty × max(0, distance − range)
- *     hit chance = min(999, max(1, Round down(10 × ranged × cover factor × unseen factor × shooter factor
- *                                                × target factor)))
- *
- * With S = A² + D², the `distance_penalty` and each factor in hundredths, and F the product of the four factors,
- * 10 × ranged × the factors is the quotient of the whole numbers (100 × A² × accuracy − distance_penalty × max(0,
- * distance − range) × S) × F and S × 10⁹. It is formed in machine numbers where every product is held exactly, which
- * is so for every value a Game build has, and in whole numbers of any size otherwise; both give the same number.
+ * TAI, Damage rate, Time: the time of the Aim, of the Fires, and of the Recover of a Shot type, i.e. the time from one
+ * such shot to the next.
  */
-export function hitChanceOfShot(
+export function shotTime(rules: ShotRules, handling: WeaponHandling, shotType: ShotType): number {
+  const { fires } = rules.shotTypes[shotType];
+  return aimTime(rules, handling, shotType) + TICK + (fires - 1) * rules.burstInterval + handling.recover;
+}
+
+/**
+ * The effective skill a Spread is formed from. An effective skill of 0, which a Combatant with next to no health may
+ * have, would give a Spread without bound, so a Spread counts it as 1.
+ */
+const skillOfSpread = (skill: number): number => Math.max(1, skill);
+
+/** TCOMBAT, Spread: `start = start_spread × reference_skill / effective skill`, in degrees. */
+export function startSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
+  return ((handling.startSpread / 100) * rules.referenceSkill) / skillOfSpread(skill);
+}
+
+/** TCOMBAT, Spread: `best = best_spread × reference_skill / effective skill`, in degrees. */
+export function bestSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
+  return ((handling.bestSpread / 100) * rules.referenceSkill) / skillOfSpread(skill);
+}
+
+/**
+ * TCOMBAT, Spread: `pace = effective skill / reference_skill × kneeling factor / (1 + crossing / tracking)`, where
+ * `crossing` is how fast the target crosses the view of the shooter, in degrees for each Time Unit.
+ */
+export function aimPace(
   rules: ShotRules,
-  squares: SkillSquares,
-  shot: ShotHandling,
-  distance: number,
-  coverFactorHundredths: number,
-  unseenAttacker: boolean,
-  shooterMoving: boolean,
-  targetMoving: boolean,
+  handling: WeaponHandling,
+  skill: number,
+  kneeling: boolean,
+  crossing: number,
 ): number {
-  const { attacker, both } = squares;
-  const factors =
-    coverFactorHundredths *
-    (unseenAttacker ? rules.unseenAttackerFactor : 100) *
-    (shooterMoving ? rules.movingShooterFactor : 100) *
-    (targetMoving ? rules.movingTargetFactor : 100);
-  const gained = 100 * attacker * shot.accuracy;
-  const lost = rules.distancePenalty * Math.max(0, distance - shot.range) * both;
-  // COMBAT, Hit outcome: two effective skills of 0 give the least hit chance, and so does a shot that keeps nothing.
-  if (both === 0 || factors === 0 || gained <= lost) {
+  const kneelingFactor = kneeling ? rules.kneelingAimFactor / 100 : 1;
+  return (
+    ((skillOfSpread(skill) / rules.referenceSkill) * kneelingFactor) /
+    (1 + crossing / (handling.tracking / 100))
+  );
+}
+
+/**
+ * TCOMBAT, Spread, Narrowing: the Spread one Tick of an Aim gives a weapon:
+ * `spread = best + (spread − best) × 0.5 ^ (pace / aim_half_time)`.
+ */
+export function narrowed(spread: number, best: number, pace: number, handling: WeaponHandling): number {
+  return best + (spread - best) * Math.pow(0.5, pace / handling.aimHalfTime);
+}
+
+/**
+ * TCOMBAT, Spread, Where an Aim starts: an Aim at the target on which the weapon is settled starts from the Spread
+ * the weapon has, and at most from `start`; every other Aim settles the weapon with a Spread of `start`. `settled` is
+ * the Spread the weapon is settled with on the target of the Aim, or null when it is settled on another or on none.
+ */
+export function aimStart(settled: number | null, start: number): number {
+  return settled === null ? start : Math.min(settled, start);
+}
+
+/**
+ * TCOMBAT, Spread, Kick: the Spread a Fire leaves a weapon with, once its shot is made: wider by the `kick` of the
+ * Weapon handling, times `kneeling_kick_factor` for a Kneeling shooter, and at most `start`. A Fire narrows no
+ * Spread.
+ */
+export function kicked(
+  rules: ShotRules,
+  handling: WeaponHandling,
+  spread: number,
+  start: number,
+  kneeling: boolean,
+): number {
+  const kick = (handling.kick / 100) * (kneeling ? rules.kneelingKickFactor / 100 : 1);
+  return Math.max(spread, Math.min(start, spread + kick));
+}
+
+/**
+ * TCOMBAT, Unsteadiness: `1 + (unsteadiness − 1) × 0.5 ^ (time since the Step / unsteadiness_half_time)` for the Step
+ * type of the last Step a Combatant made, `since` Ticks after the Tick in which that Step took effect, and 0 while it
+ * is under way. A Combatant that has made no Step, i.e. a `stepType` of null, has an Unsteadiness of 1.
+ */
+export function unsteadinessOf(rules: ShotRules, stepType: StepType | null, since: number): number {
+  if (stepType === null) {
     return 1;
   }
-  const shared = gcd(factors, 1_000_000_000);
-  const kept = factors / shared;
-  const divisor = 1_000_000_000 / shared;
-  let thousandths: number;
-  if (gained < EXACT && lost < EXACT && gained * kept < EXACT && both * divisor < EXACT) {
-    thousandths = floorDiv((gained - lost) * kept, both * divisor);
-  } else {
-    const exact =
-      (100n * BigInt(attacker) * BigInt(shot.accuracy) -
-        BigInt(rules.distancePenalty) * BigInt(Math.max(0, distance - shot.range)) * BigInt(both)) *
-      BigInt(kept);
-    thousandths = Number(exact / (BigInt(both) * BigInt(divisor)));
-  }
-  return Math.min(999, Math.max(1, thousandths));
+  const left = stepTypeTimes(rules, stepType).unsteadiness / 100 - 1;
+  return 1 + left * Math.pow(0.5, Math.max(0, since) / rules.unsteadinessHalfTime);
 }
 
-/** What a shot is made under, beyond the two Combatants and the Shot type. */
-export interface ShotConditions {
-  /** The distance from the shooter to the target, in Tiles. */
-  readonly distance: number;
-  /** The cover the Tile of the target has against the Tile of the shooter, in hundredths. */
-  readonly cover: number;
-  readonly unseenAttacker: boolean;
-  readonly shooterMoving: boolean;
-  readonly targetMoving: boolean;
-}
-
-/** TCOMBAT, Hit chance of a shot: `hitChanceOfShot` for the conditions of a shot. */
-export function shotHitChance(
+/**
+ * TCOMBAT, Spread, Spread of a shot: the Spread of the weapon, times the Unsteadiness of the shooter, times
+ * `unseen_attacker_spread` where the shooter is an Unseen attacker, and at least the `pellet_spread` of a Weapon
+ * handling that has one.
+ */
+export function shotSpread(
   rules: ShotRules,
-  squares: SkillSquares,
-  shot: ShotHandling,
-  conditions: ShotConditions,
+  handling: WeaponHandling,
+  weaponSpread: number,
+  unsteadiness: number,
+  unseenAttacker: boolean,
 ): number {
-  return hitChanceOfShot(
-    rules,
-    squares,
-    shot,
-    conditions.distance,
-    coverFactor(conditions.cover),
-    conditions.unseenAttacker,
-    conditions.shooterMoving,
-    conditions.targetMoving,
-  );
+  const spread = weaponSpread * unsteadiness * (unseenAttacker ? rules.unseenAttackerSpread / 100 : 1);
+  return handling.pelletSpread === null ? spread : Math.max(spread, handling.pelletSpread / 100);
+}
+
+/** What the Spreads of the shots of a Shot type are worked out from, before its Aim starts. */
+export interface AimConditions {
+  /** The effective skill of the shooter. */
+  readonly skill: number;
+  /** Whether the shooter is Kneeling. */
+  readonly kneeling: boolean;
+  /** The Spread the weapon is settled with on the target; null when it is settled on another or on none. */
+  readonly settled: number | null;
+  /**
+   * The Step type of the last Step of the shooter, with the Ticks from the Tick in which that Step took effect to the
+   * start of the Aim; null for a shooter that has made no Step, or that counts as steady.
+   */
+  readonly lastStep: { readonly stepType: StepType; readonly since: number } | null;
+  /** Whether the shooter is an Unseen attacker. */
+  readonly unseenAttacker: boolean;
+}
+
+/**
+ * TCOMBAT, Spread: the Spread of the shots of each Fire of a Shot type, in degrees, were its Aim to start now at a
+ * target that makes no Step and nothing to disturb it: the Aim narrows the Spread of the weapon Tick by Tick as the
+ * fight would, each Fire has the Unsteadiness of the Tick in which it takes effect, and each Fire but the last is
+ * followed by its kick.
+ */
+export function fireSpreads(
+  rules: ShotRules,
+  handling: WeaponHandling,
+  shotType: ShotType,
+  conditions: AimConditions,
+): number[] {
+  const { skill, kneeling, lastStep } = conditions;
+  const start = startSpread(rules, handling, skill);
+  const best = bestSpread(rules, handling, skill);
+  const pace = aimPace(rules, handling, skill, kneeling, 0);
+  const aim = aimTime(rules, handling, shotType);
+  let spread = aimStart(conditions.settled, start);
+  for (let tick = 0; tick < aim; tick += 1) {
+    spread = narrowed(spread, best, pace, handling);
+  }
+  const spreads: number[] = [];
+  let sinceAim = aim;
+  for (let fire = 0; fire < rules.shotTypes[shotType].fires; fire += 1) {
+    sinceAim += fireTime(rules, fire);
+    const unsteadiness =
+      lastStep === null ? 1 : unsteadinessOf(rules, lastStep.stepType, lastStep.since + sinceAim);
+    spreads.push(shotSpread(rules, handling, spread, unsteadiness, conditions.unseenAttacker));
+    spread = kicked(rules, handling, spread, start, kneeling);
+  }
+  return spreads;
 }

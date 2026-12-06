@@ -731,7 +731,7 @@ const scope = (part: PartBuilder, from: number, to: number, up: number): void =>
 
 const LONG_GRIP: Vec3 = [0, -6.5, -9];
 
-const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
+const MODELLED_WEAPONS: Readonly<Record<Exclude<ShotKind, 'submachine_gun' | 'shotgun'>, WeaponModel>> = {
   blade: {
     carry: 'blade',
     butt: 0,
@@ -918,6 +918,13 @@ const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
       gripOf(part, [0, -6.5, -9.5], [3, 8, 3.6]);
     },
   },
+};
+
+/** For now the weapon of a `submachine_gun` is modelled as that of a `machine_gun`, and that of a `shotgun` as a `rifle`. */
+const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
+  ...MODELLED_WEAPONS,
+  submachine_gun: MODELLED_WEAPONS.machine_gun,
+  shotgun: MODELLED_WEAPONS.rifle,
 };
 
 export const SHOT_KINDS = Object.keys(WEAPONS) as ShotKind[];

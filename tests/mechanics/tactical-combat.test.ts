@@ -110,16 +110,16 @@ describe('TCOMBAT: Pieces', () => {
       kind.standsOn,
       kind.movement,
       kind.sight,
-      kind.cover,
+      kind.stops,
       kind.letter,
     ]);
     expect(table).toEqual([
       ['Wall', 'edge', 'blocked', 'blocked', 'full', 'W'],
-      ['Wall with window', 'edge', 'blocked', 'open', 'half', 'N'],
+      ['Wall with window', 'edge', 'blocked', 'open', 11, 'N'],
       ['Door', 'edge', 'open', 'blocked', 'full', 'D'],
       ['Doorway', 'edge', 'open', 'open', 'none', 'O'],
-      ['Half-wall', 'edge', 'blocked', 'open', 'half', 'H'],
-      ['Sandbags', 'tile', 'blocked', 'open', 'half', 'S'],
+      ['Half-wall', 'edge', 'blocked', 'open', 11, 'H'],
+      ['Sandbags', 'tile', 'blocked', 'open', 7, 'S'],
     ]);
   });
 
@@ -417,19 +417,31 @@ describe('TCOMBAT: a Combat map changed as a value', () => {
 describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
   /** Builds the Game build with some properties of its first GDR of a Type set to other values. */
   const buildWith = (type: string, values: Record<string, unknown>) => () => {
-    const files = structuredClone(RAW_GDR_FILES) as { path: string; gdrs: Record<string, unknown>[] }[];
-    Object.assign(
-      files.flatMap((file) => file.gdrs).find((gdr) => gdr['type'] === type)!,
-      values,
+    // Only the file that holds the GDR is copied: a build reads its files and changes none.
+    const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
+      (file) => (file.gdrs.some((item) => item['type'] === type) ? structuredClone(file) : file),
     );
+    const gdr = files.flatMap((file) => file.gdrs).find((item) => item['type'] === type)!;
+    for (const [property, value] of Object.entries(values)) {
+      if (value === undefined) {
+        delete gdr[property];
+      } else {
+        gdr[property] = value;
+      }
+    }
     return buildGdrCatalog(files);
   };
+  const parametersWith = (values: Record<string, unknown>) => buildWith('TacticalCombatParameters', values);
+  const handlingWith = (values: Record<string, unknown>) => buildWith('WeaponHandling', values);
+  /** A number that is no whole number, as a GDR file holds it. */
+  const decimal = (text: string) => ({ $decimal: text });
 
-  /** The times of the Steps of a Step type, as a GDR file holds a nested mapping. */
-  const stepTimes = (stepTime: number, diagonalStepTime: number) => ({
+  /** The properties of a Step type, as a GDR file holds a nested mapping. */
+  const stepTimes = (stepTime: number, diagonalStepTime: number, unsteadiness: unknown = 1) => ({
     $entries: [
       ['step_time', stepTime],
       ['diagonal_step_time', diagonalStepTime],
+      ['unsteadiness', unsteadiness],
     ],
   });
   const STEP_TYPE_PROPERTIES = ['cautious_step', 'standard_step', 'sprint_step'] as const;
@@ -443,44 +455,90 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
    * and a Standard step of the times given.
    */
   const withStandardStep = (stepTime: number, diagonalStepTime: number) =>
-    buildWith('TacticalCombatParameters', {
+    parametersWith({
       cautious_step: stepTimes(60, 80),
       standard_step: stepTimes(stepTime, diagonalStepTime),
       sprint_step: stepTimes(20, 30),
     });
+  /** The properties of a Shot type, as a GDR file holds a nested mapping. */
+  const shotType = (aim: unknown, fires: unknown) => ({
+    $entries: [
+      ['aim', aim],
+      ['fires', fires],
+    ],
+  });
+  const SHOT_TYPE_PROPERTIES = [
+    'hip_shot',
+    'snap_shot',
+    'aimed_shot',
+    'scoped_shot',
+    'burst',
+    'full_auto',
+  ] as const;
 
   it('a time of a Tactical action of 10,000 Ticks builds, and a longer one is a defect of the Game build', () => {
-    expect(buildWith('TacticalCombatParameters', stepTypes(10_000, 10_000))).not.toThrow();
+    expect(parametersWith(stepTypes(10_000, 10_000))).not.toThrow();
     for (const property of STEP_TYPE_PROPERTIES) {
-      expect(buildWith('TacticalCombatParameters', stepTypes(10_000, 10_001))).toThrow(
+      expect(parametersWith(stepTypes(10_000, 10_001))).toThrow(
         new RegExp(`TacticalCombatParameters: ${property}\\.diagonal_step_time must be at most 10000`),
       );
-      expect(buildWith('TacticalCombatParameters', stepTypes(10_001, 10_001))).toThrow(
+      expect(parametersWith(stepTypes(10_001, 10_001))).toThrow(
         new RegExp(`TacticalCombatParameters: ${property}\\.step_time must be at most 10000`),
       );
     }
-    for (const property of ['door_opening_time', 'rotation_time', 'settle_time']) {
-      expect(buildWith('TacticalCombatParameters', { [property]: 10_001 })).toThrow(
+    for (const property of [
+      'door_opening_time',
+      'rotation_time',
+      'kneel_time',
+      'stand_up_time',
+      'lean_time',
+      'burst_interval',
+      'unsteadiness_half_time',
+    ]) {
+      expect(parametersWith({ [property]: 10_000 })).not.toThrow();
+      expect(parametersWith({ [property]: 10_001 })).toThrow(
         new RegExp(`TacticalCombatParameters: ${property} must be at most 10000`),
       );
     }
-    expect(buildWith('WeaponHandling', { raise: 10_000, lower: 10_000, recover: 10_000 })).not.toThrow();
-    for (const property of ['raise', 'lower', 'recover']) {
-      expect(buildWith('WeaponHandling', { [property]: 10_001 })).toThrow(
+    expect(
+      handlingWith({ raise: 10_000, lower: 10_000, recover: 10_000, aim_half_time: 10_000 }),
+    ).not.toThrow();
+    for (const property of ['raise', 'lower', 'recover', 'aim_half_time']) {
+      expect(handlingWith({ [property]: 10_001 })).toThrow(
         new RegExp(`WeaponHandling \\w+: ${property} must be at most 10000`),
       );
+      expect(handlingWith({ [property]: 0 })).toThrow();
     }
   });
 
   it('the time limit of a Tactical combat is no time of a Tactical action, and may be longer', () => {
-    expect(buildWith('TacticalCombatParameters', { time_limit: 10_001 })).not.toThrow();
+    expect(parametersWith({ time_limit: 10_001 })).not.toThrow();
+    expect(parametersWith({ time_limit: 0 })).toThrow();
   });
 
-  it('Step types: the Game build holds the times of each of the three, in the order the rules ask for', () => {
+  it('each time but that of opening a Door is at least 1 Tick', () => {
+    expect(parametersWith({ door_opening_time: 0 })).not.toThrow();
+    for (const property of [
+      'rotation_time',
+      'kneel_time',
+      'stand_up_time',
+      'lean_time',
+      'burst_interval',
+      'unsteadiness_half_time',
+    ]) {
+      expect(parametersWith({ [property]: 1 })).not.toThrow();
+      expect(parametersWith({ [property]: 0 })).toThrow();
+      expect(parametersWith({ [property]: decimal('1.5') })).toThrow();
+    }
+  });
+
+  it('Step types: the Game build holds the values of each of the three, in the order the rules ask for', () => {
     const { cautiousStep, standardStep, sprintStep } = gdrs.tacticalCombatParameters;
     for (const stepType of [cautiousStep, standardStep, sprintStep]) {
       expect(stepType.stepTime).toBeGreaterThanOrEqual(1);
       expect(stepType.diagonalStepTime).toBeGreaterThanOrEqual(stepType.stepTime);
+      // An Unsteadiness is a factor of at least 1, held in hundredths.
+      expect(stepType.unsteadiness).toBeGreaterThanOrEqual(100);
     }
     for (const time of ['stepTime', 'diagonalStepTime'] as const) {
       expect(standardStep[time]).toBeLessThanOrEqual(cautiousStep[time]);
@@ -488,23 +546,34 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
     }
   });
 
-  it('Step types: a step_time is at least 1 and a diagonal_step_time at least it, and a Step type holds only the two', () => {
+  it('Step types: a step_time is at least 1, a diagonal_step_time at least it, an unsteadiness at least 1, and a Step type holds only the three', () => {
+    expect(parametersWith(stepTypes(1, 1))).not.toThrow();
+    expect(parametersWith(stepTypes(0, 1))).toThrow();
+    // One build names the defect of each of the three Step types.
+    let shorter = '';
+    try {
+      parametersWith(stepTypes(2, 1))();
+    } catch (error) {
+      shorter = (error as Error).message;
+    }
     for (const property of STEP_TYPE_PROPERTIES) {
-      const one = (value: unknown) => buildWith('TacticalCombatParameters', { [property]: value });
-      expect(buildWith('TacticalCombatParameters', stepTypes(1, 1))).not.toThrow();
-      expect(buildWith('TacticalCombatParameters', stepTypes(0, 1))).toThrow();
-      expect(buildWith('TacticalCombatParameters', stepTypes(2, 1))).toThrow(
+      // Each Step type with the same times, so that the order the rules ask for holds whichever is changed.
+      const one = (value: unknown) => parametersWith({ ...stepTypes(60, 80), [property]: value });
+      expect(shorter).toMatch(
         new RegExp(
           `TacticalCombatParameters: ${property}\\.diagonal_step_time must be at least ${property}\\.step_time`,
         ),
       );
-      expect(one({ $entries: [['step_time', 1]] })).toThrow();
+      expect(one(stepTimes(60, 80, decimal('1.25')))).not.toThrow();
+      expect(one(stepTimes(60, 80, decimal('0.99')))).toThrow();
+      expect(one(stepTimes(60, 80, decimal('1.255')))).toThrow();
+      expect(one({ $entries: stepTimes(1, 1).$entries.slice(0, 2) })).toThrow();
       expect(one({ $entries: [...stepTimes(1, 1).$entries, ['crawl_time', 1]] })).toThrow();
       expect(one(1)).toThrow();
     }
     // The times of a Step are those of a Step type, and no property of the GDR itself.
-    expect(buildWith('TacticalCombatParameters', { step_time: 40 })).toThrow();
-    expect(buildWith('TacticalCombatParameters', { diagonal_step_time: 57 })).toThrow();
+    expect(parametersWith({ step_time: 40 })).toThrow();
+    expect(parametersWith({ diagonal_step_time: 57 })).toThrow();
   });
 
   it('Step types: each time of the Standard step is at most that of the Cautious step and at least that of the Sprint step', () => {
@@ -524,5 +593,165 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
     expect(withStandardStep(20, 29)).toThrow(
       /TacticalCombatParameters: standard_step\.diagonal_step_time must be at least sprint_step\.diagonal_step_time/,
     );
+  });
+
+  it('Shot types: the Game build holds an aim and a fires for each of the six', () => {
+    const { shotTypes } = gdrs.tacticalCombatParameters;
+    expect(Object.keys(shotTypes)).toEqual([
+      'hipShot',
+      'snapShot',
+      'aimedShot',
+      'scopedShot',
+      'burst',
+      'fullAuto',
+    ]);
+    for (const values of Object.values(shotTypes)) {
+      expect(Number.isInteger(values.aim) && values.aim >= 0 && values.aim <= 20).toBe(true);
+      expect(Number.isInteger(values.fires) && values.fires >= 1 && values.fires <= 50).toBe(true);
+    }
+  });
+
+  it('Shot types: an aim is a whole number from 0 to 20 and a fires one from 1 to 50, and a Shot type holds only the two', () => {
+    /** The six Shot types, each with the same values. */
+    const all = (aim: unknown, fires: unknown) =>
+      parametersWith(
+        Object.fromEntries(SHOT_TYPE_PROPERTIES.map((property) => [property, shotType(aim, fires)])),
+      );
+    expect(all(0, 1)).not.toThrow();
+    expect(all(20, 50)).not.toThrow();
+    for (const property of SHOT_TYPE_PROPERTIES) {
+      const one = (value: unknown) => parametersWith({ [property]: value });
+      expect(one(shotType(21, 1))).toThrow(new RegExp(property));
+      expect(one(shotType(1, 51))).toThrow(new RegExp(property));
+      expect(one(undefined)).toThrow(new RegExp(property));
+    }
+    // Each of the six is held the same way, so the other limits are tried on two of them.
+    for (const property of ['hip_shot', 'full_auto'] as const) {
+      const one = (value: unknown) => parametersWith({ [property]: value });
+      expect(one(shotType(-1, 1))).toThrow();
+      expect(one(shotType(decimal('1.5'), 1))).toThrow();
+      expect(one(shotType(1, 0))).toThrow();
+      expect(one(shotType(1, decimal('1.5')))).toThrow();
+      expect(one({ $entries: [['aim', 1]] })).toThrow();
+      expect(one({ $entries: [...shotType(1, 1).$entries, ['spread', 1]] })).toThrow();
+    }
+  });
+
+  it('TacticalCombatParameters: each angle and each factor keeps within the limits its property states', () => {
+    const limits: [string, unknown, boolean][] = [
+      ['scoped_field_of_view', 60, true],
+      ['scoped_field_of_view', decimal('0.01'), true],
+      ['scoped_field_of_view', 0, false],
+      ['scoped_field_of_view', decimal('60.01'), false],
+      ['reference_skill', 1, true],
+      ['reference_skill', 0, false],
+      ['reference_skill', decimal('99.5'), false],
+      ['kneeling_aim_factor', 1, true],
+      ['kneeling_aim_factor', decimal('0.99'), false],
+      ['kneeling_kick_factor', 0, true],
+      ['kneeling_kick_factor', 1, true],
+      ['kneeling_kick_factor', decimal('1.01'), false],
+      ['unseen_attacker_spread', 1, true],
+      ['unseen_attacker_spread', decimal('0.01'), true],
+      ['unseen_attacker_spread', 0, false],
+      ['unseen_attacker_spread', decimal('1.01'), false],
+      // No number other than a time has more than two digits after the decimal point.
+      ['kneeling_aim_factor', decimal('1.255'), false],
+    ];
+    for (const [property, value, builds] of limits) {
+      const build = parametersWith({ [property]: value });
+      if (builds) {
+        expect(build, `${property} of ${JSON.stringify(value)}`).not.toThrow();
+      } else {
+        expect(build, `${property} of ${JSON.stringify(value)}`).toThrow(new RegExp(property));
+      }
+    }
+    // The properties of the rules that are gone are no properties of the GDR.
+    for (const property of ['settle_time', 'distance_penalty', 'half_cover', 'full_cover']) {
+      expect(parametersWith({ [property]: 1 })).toThrow();
+    }
+  });
+
+  it('WeaponHandling: each number keeps within the limits its property states', () => {
+    const limits: [Record<string, unknown>, boolean][] = [
+      [{ start_spread: 90, best_spread: 90 }, true],
+      [{ start_spread: decimal('90.01') }, false],
+      [{ start_spread: decimal('0.01'), best_spread: decimal('0.01') }, true],
+      [{ start_spread: 0 }, false],
+      [{ best_spread: 0 }, false],
+      [{ start_spread: 5, best_spread: decimal('5.01') }, false],
+      [{ best_spread: decimal('1.255') }, false],
+      [{ kick: 0 }, true],
+      [{ kick: -1 }, false],
+      [{ tracking: decimal('0.01') }, true],
+      [{ tracking: 0 }, false],
+      [{ range: 1 }, true],
+      [{ range: 0 }, false],
+      [{ range: decimal('2.5') }, false],
+      [{ shot_types: ['hip_shot'] }, true],
+      [{ shot_types: ['hip_shot', 'snap_shot', 'aimed_shot', 'scoped_shot', 'burst', 'full_auto'] }, true],
+      [{ shot_types: [] }, false],
+      [{ shot_types: ['snap_shot', 'snap_shot'] }, false],
+      [{ shot_types: ['standard_shot'] }, false],
+      [{ pellets: 2, pellet_spread: 4 }, true],
+      [{ pellets: 30, pellet_spread: 90 }, true],
+      [{ pellets: 1, pellet_spread: 4 }, false],
+      [{ pellets: 31, pellet_spread: 4 }, false],
+      [{ pellets: 8, pellet_spread: 0 }, false],
+      [{ pellets: 8, pellet_spread: decimal('90.01') }, false],
+      // `pellet_spread` is present exactly when `pellets` is.
+      [{ pellets: 8, pellet_spread: undefined }, false],
+      [{ pellets: undefined, pellet_spread: 4 }, false],
+      [{ pellets: undefined, pellet_spread: undefined }, true],
+      // The properties of the rules that are gone are no properties of the GDR.
+      [{ standard_shot: 1 }, false],
+    ];
+    for (const [values, builds] of limits) {
+      const build = handlingWith(values);
+      if (builds) {
+        expect(build, JSON.stringify(values)).not.toThrow();
+      } else {
+        expect(build, JSON.stringify(values)).toThrow(/WeaponHandling/);
+      }
+    }
+  });
+
+  it('WeaponHandling: no two name the same Weapon, and each names a Weapon', () => {
+    const weapons = gdrs.weaponHandlings.map((handling) => handling.weapon);
+    expect(new Set(weapons).size).toBe(weapons.length);
+    expect(handlingWith({ weapon: weapons[1] })).toThrow(/has a Weapon handling already/);
+    expect(handlingWith({ weapon: 'no_weapon' })).toThrow(/is not a Weapon GDR/);
+  });
+
+  it('getWeaponHandlings returns every WeaponHandling with all its properties, in their authored order', async () => {
+    const { engine } = await startEngine();
+    const handlings = ok(engine.session.combatSimulator.getWeaponHandlings());
+    expect(handlings.map((handling) => handling.weapon)).toEqual(
+      gdrs.weaponHandlings.map((handling) => handling.weapon),
+    );
+    for (const handling of handlings) {
+      expect(Object.keys(handling).sort()).toEqual(
+        [
+          'aimHalfTime',
+          'bestSpread',
+          'kick',
+          'lower',
+          'pelletSpread',
+          'pellets',
+          'raise',
+          'range',
+          'recover',
+          'shotTypes',
+          'startSpread',
+          'tracking',
+          'weapon',
+        ].sort(),
+      );
+    }
+    // A Weapon that throws several shots at once has `pellets`, and each other has none.
+    const shotgun = handlings.find((handling) => handling.weapon === 'shotgun')!;
+    expect(shotgun.pellets).toBeGreaterThanOrEqual(2);
+    expect(shotgun.pelletSpread).toBeGreaterThan(0);
+    expect(handlings.filter((handling) => handling.pellets !== null)).toEqual([shotgun]);
   });
 });

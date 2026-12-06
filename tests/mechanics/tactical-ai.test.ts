@@ -1,6 +1,7 @@
 /**
- * Tests of TAI: Stance, Caution, Damage rate, the Tile score and its terms, the Tactical order of a decision,
- * Decisions, the retreat of the Agents' side, and whole Tactical combats that the Tactical AI plays.
+ * Tests of TAI: Stance, Caution, Body on a Tile, Damage rate, the Tile score and its terms, the Tactical order of a
+ * decision, the Step type of a Go to, Decisions, the retreat of the Agents' side, and whole Tactical combats that the
+ * Tactical AI plays.
  *
  * Every number the Tactical AI decides with is a Retunable value, so the tests set them as Fixture values, those of
  * the worked examples of the specification, and derive each expected value from the rule. A whole Tactical combat is
@@ -8,22 +9,41 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
+import { gridPlace, hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
+import { leansPastCorner } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import {
+  chancesBetween,
+  hasSight,
+  postureIndex,
+  tileIndex,
+} from '../../src/engine/mechanics/combat-v2/ground.ts';
+import {
+  DIRECTIONS,
   allTiles,
   builtInCombatMaps,
   startingAreaAt,
+  withTileObject,
+  type CombatMap,
+  type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
   TICK,
   TIME_UNIT,
-  hitChanceOfShot,
+  aimTime,
+  fireSpreads,
+  shotTime,
   tileDistance,
-  type ShotHandling,
+  type ShotType,
+  type WeaponHandling,
 } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   damageRate,
+  damageRateOf,
+  decide,
   type CombatantExposure,
+  type Decision,
+  type ShotPlan,
   type TileScore,
   type TileScores,
 } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
@@ -35,10 +55,18 @@ import {
   type TacticalContent,
   type TacticalPath,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+import {
+  inViewOf,
+  lineOfFire,
+  simOf,
+  type Sim,
+  type Unit,
+} from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import type {
   Stance,
+  TacticalAiRules,
   TacticalCombatState,
+  TacticalInput,
   Task,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
@@ -80,9 +108,6 @@ const A2 = 'agents-2';
 const E1 = 'enemies-1';
 const E2 = 'enemies-2';
 
-const STANDARD = TEST_RIFLE.standardShot;
-const AIMED = TEST_RIFLE.aimedShot!;
-
 const MISSES = fixedShots(false);
 
 /** Every shot hits, with the least damage outcome of a hit by a Combatant as `combatants` makes them. */
@@ -91,21 +116,26 @@ const HITS = fixedShots(
   damageBounds(combatants(1)[0]!.effectiveWeaponDamage, gdrs.combatParameters).lo,
 );
 
-/** When the first Standard shot of a Shoot given at the time 0 to a Combatant with a lowered Test rifle is made. */
-const FIRST_FIRE = TEST_RIFLE.raise + STANDARD.aim + TICK;
+/** When the first Snap shot of a Shoot given at the time 0 to a Combatant with a lowered Test rifle is made. */
+const FIRST_FIRE = TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK;
 
 const ENEMIES_BY_HAND = { kind: 'setTacticalAi', side: 'enemies', on: false } as const;
 
 /** Fixture values with which no side is in Bounding overwatch, so that each Combatant decides by its Tile scores alone. */
 const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingOverwatchDistance: 0 } };
 
-const squaresOf = (a: number, d: number): { attacker: number; both: number } => ({
-  attacker: a * a,
-  both: a * a + d * d,
-});
+/** The places, among the bodies a Combatant may have, of the one that neither kneels nor leans, and of the Kneeling one with no Lean. */
+const UPRIGHT = postureIndex({ kneeling: false, lean: null });
+const KNEELING = postureIndex({ kneeling: true, lean: null });
 
-const scoresOf = (state: TacticalCombatState, id: string): TileScores =>
-  tileScores(CONTENT, state, id) as TileScores;
+/** The place of the Kneeling body with a Lean. */
+const leaning = (lean: Direction): number => postureIndex({ kneeling: true, lean });
+
+/** What a Combatant that kneels with its weapon raised has. */
+const READY = { kneeling: true, raised: true } as const;
+
+const scoresOf = (state: TacticalCombatState, id: string, content: TacticalContent = CONTENT): TileScores =>
+  tileScores(content, state, id) as TileScores;
 
 const sameTile = (a: TilePosition, b: TilePosition): boolean => a.x === b.x && a.y === b.y;
 
@@ -119,6 +149,86 @@ const isCandidate = (scores: TileScores, tile: TilePosition): boolean =>
 /** A fight in which a Set Stance input gave the first Agent a Stance. */
 const withStance = (state: TacticalCombatState, stance: Stance, id = A1): TacticalCombatState =>
   applied(state, { kind: 'setStance', combatant: id, stance });
+
+const unitOf = (sim: Sim, id: string): Unit => sim.byId.get(id)!;
+
+/** The body a Combatant has, as its place among the bodies. */
+const bodyOf = (unit: Unit): number => postureIndex({ kneeling: unit.c.kneeling, lean: unit.c.lean });
+
+/** The decision the Tactical AI would make for a Combatant on a state, which it leaves as it is. */
+function decisionOf(state: TacticalCombatState, id: string, content: TacticalContent = CONTENT): Decision {
+  const sim = simOf(state, content);
+  return decide(sim, unitOf(sim, id));
+}
+
+/**
+ * A scene as a fight with other values of the Tactical AI than the Fixture values, in which no Tactical AI decides,
+ * with the content that holds those values.
+ */
+function byHandWith(
+  placed: TacticalCombatState,
+  values: Partial<TacticalAiRules>,
+): { readonly state: TacticalCombatState; readonly content: TacticalContent } {
+  const content: TacticalContent = { ...CONTENT, ai: { ...AI, ...values } };
+  const inputs: TacticalInput[] = [
+    { kind: 'begin' },
+    { kind: 'setTacticalAi', side: 'agents', on: false },
+    { kind: 'setTacticalAi', side: 'enemies', on: false },
+  ];
+  const state = inputs.reduce((now, input) => applied(now, input, content), { ...placed, ai: content.ai });
+  return { state, content };
+}
+
+/** The Hit chance, in thousandths, that the Hit chances kept for two bodies give at a Spread. */
+function chanceAt(chances: Uint16Array, spread: number): number {
+  const { place, part } = gridPlace(spread);
+  const low = chances[place]!;
+  return Math.floor(low + (chances[place + 1]! - low) * part);
+}
+
+/** The Spread of each Fire of a Shot type, for a shot of a Combatant that starts anew and that nothing disturbs. */
+const undisturbed = (unit: Unit, shotType: ShotType, kneeling: boolean): number[] =>
+  fireSpreads(RULES, unit.c.handling, shotType, {
+    skill: unit.c.effectiveSkill,
+    kneeling,
+    settled: null,
+    lastStep: null,
+    unseenAttacker: false,
+  });
+
+/**
+ * The Damage rate by its formula, in hundredths, of a Combatant on a Tile with a body against a Combatant on another
+ * Tile with a body: the greatest that a Shot type of its Weapon handling gives.
+ */
+function rateOf(sim: Sim, shooter: Unit, from: number, fromBody: number, to: number, toBody: number): number {
+  const chances = chancesBetween(sim.ground, from, fromBody, to, toBody);
+  if (chances === null) {
+    return 0;
+  }
+  const { handling, weaponDamage } = shooter.c;
+  return Math.max(
+    ...handling.shotTypes.map((shotType) => {
+      const hits = undisturbed(shooter, shotType, fromBody >= KNEELING).reduce(
+        (sum, spread) => sum + chanceAt(chances, spread),
+        0,
+      );
+      return Math.floor((hits * weaponDamage) / shotTime(RULES, handling, shotType));
+    }),
+  );
+}
+
+/**
+ * A field with a line of Walls on the north side of its row 3, from the west rim to the Tile (4,3), south of which
+ * the east end of the line lies.
+ */
+function cornered(): CombatMap {
+  let map = field();
+  for (let x = 0; x <= 4; x += 1) {
+    map = withPiece(map, at(x, 3), 'north', 'wall');
+  }
+  return map;
+}
+const CORNER = at(4, 3);
 
 describe('TAI: Stance', () => {
   const state = begunByHand(started(field(), 2, 2));
@@ -245,37 +355,213 @@ describe('TAI: Caution', () => {
   });
 });
 
-describe('TAI: Damage rate', () => {
-  const squares = squaresOf(100, 100);
-  /** The Damage rate one Shot type of the Test rifle gives, in hundredths, by its formula. */
-  const rate = (shot: ShotHandling, distance: number, cover: number): number =>
-    Math.floor(
-      (hitChanceOfShot(RULES, squares, shot, distance, cover, false, false, false) * 10) /
-        (shot.aimAgain + TEST_RIFLE.recover + TICK),
-    );
+describe('TAI: Body on a Tile', () => {
+  /** A scene as a fight by hand in which the first Agent holds its position, so that it weighs the Tile it stands on first. */
+  const holding = (placed: TacticalCombatState): TacticalCombatState =>
+    withStance(begunByHand(placed), 'holdPosition');
 
-  it('the worked example: 1.53 health per Time Unit', () => {
-    // A Hit chance of 450, an effective weapon damage of 14, an aim_again of 20, and a recover of 20.
-    const handling = {
-      ...TEST_CARBINE,
-      recover: 20,
-      standardShot: { aim: 40, aimAgain: 20, accuracy: 90, range: 20 },
-    };
-    expect(hitChanceOfShot(RULES, squares, handling.standardShot, 5, 100, false, false, false)).toBe(450);
-    expect(damageRate(RULES, handling, 14, squares, 5, 100)).toBe(153);
+  /** The Tile score of the Tile the first Agent stands on. */
+  const own = (state: TacticalCombatState): TileScore => scoresOf(state, A1).tiles[0]!;
+
+  /** The Damage rate of the first Agent from its Tile, with each of some bodies, against the first Enemy as it stands. */
+  const rates = (state: TacticalCombatState, bodies: readonly number[]): number[] => {
+    const sim = simOf(state, CONTENT);
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    return bodies.map((body) => damageRate(sim, agent, agent.at, body, enemy.at, bodyOf(enemy)));
+  };
+
+  it('Kneeling, with no Lean: in the open, and where no body gives an Offence', () => {
+    const open = holding(scene(field(), [{ tile: at(2, 3) }], [{ tile: at(10, 3) }]));
+    // A Kneeling Combatant narrows its Spread faster, so in the open it deals more on its knees than on its feet.
+    const [kneeling, upright] = rates(open, [KNEELING, UPRIGHT]) as [number, number];
+    expect(kneeling).toBeGreaterThan(upright);
+    expect(own(open)).toMatchObject({ tile: at(2, 3), kneeling: true, lean: null, offence: kneeling });
+    // Behind a line of Walls no body gives an Offence, and the first of them is the Kneeling one with no Lean.
+    const hidden = holding(scene(walled(6), [{ tile: at(1, 4) }], [{ tile: at(10, 4) }]));
+    expect(rates(hidden, [KNEELING, UPRIGHT, ...DIRECTIONS.map(leaning)])).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(own(hidden)).toMatchObject({ tile: at(1, 4), kneeling: true, lean: null, offence: 0 });
   });
 
-  it('is the greatest that a Shot type of the Weapon handling gives', () => {
-    for (const distance of [5, 20, 24, 28, 35]) {
-      for (const cover of [100, RULES.halfCover, RULES.fullCover]) {
-        expect(damageRate(RULES, TEST_RIFLE, 10, squares, distance, cover)).toBe(
-          Math.max(rate(STANDARD, distance, cover), rate(AIMED, distance, cover)),
+  it('not Kneeling, with no Lean: where kneeling hides its targets', () => {
+    // A Half-wall stands on the east side of the Tile east of the Agent: on its knees the Agent sees little over it.
+    const map = withPiece(field(), at(3, 3), 'east', 'halfWall');
+    const state = holding(scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }]));
+    const [kneeling, upright] = rates(state, [KNEELING, UPRIGHT]) as [number, number];
+    expect(upright).toBeGreaterThan(kneeling);
+    expect(own(state)).toMatchObject({ tile: at(2, 3), kneeling: false, lean: null, offence: upright });
+    // Beside the Half-wall a Kneeling Combatant kneels up to shoot over it, so there the Tile is weighed Kneeling.
+    const beside = holding(scene(map, [{ tile: at(3, 3) }], [{ tile: at(10, 3) }]));
+    expect(own(beside)).toMatchObject({ tile: at(3, 3), kneeling: true, lean: null });
+  });
+
+  it('Kneeling, with a Lean past a corner of the Tile: where that alone lets it shoot', () => {
+    // The Agent stands south of the east end of the Wall, and the Enemy north of the Wall, a Tile further east.
+    const state = holding(scene(cornered(), [{ tile: CORNER }], [{ tile: at(5, 0) }]));
+    const [kneeling, upright, east] = rates(state, [KNEELING, UPRIGHT, leaning('east')]) as [
+      number,
+      number,
+      number,
+    ];
+    expect([kneeling, upright]).toEqual([0, 0]);
+    expect(east).toBeGreaterThan(0);
+    expect(own(state)).toMatchObject({ tile: CORNER, kneeling: true, lean: 'east', offence: east });
+    // Against an Enemy in view on the other side, the Lean takes its weapon further away: the body with no Lean deals
+    // more, and the Tile is weighed with it.
+    const inView = holding(scene(cornered(), [{ tile: CORNER }], [{ tile: at(0, 6) }]));
+    const [plain, leant] = rates(inView, [KNEELING, leaning('east')]) as [number, number];
+    expect(plain).toBeGreaterThan(leant);
+    expect(own(inView)).toMatchObject({ kneeling: true, lean: null, offence: plain });
+  });
+
+  it('a Tile has a Lean past a corner where a Piece with Sight Blocked stands on a side of it, and none on that side of the Tile toward which the Lean goes', () => {
+    const leans = (map: CombatMap, tile: TilePosition): Direction[] =>
+      DIRECTIONS.filter((direction) => leansPastCorner(map, tile, direction));
+    const map = cornered();
+    // The Tile south of the east end of a Wall has a Lean past a corner toward east: the Wall stands north of it, and
+    // nothing stands north of the Tile east of it.
+    expect(leans(map, CORNER)).toEqual(['east']);
+    // So has the Tile north of that end, south of which the Wall stands.
+    expect(leans(map, at(4, 2))).toEqual(['east']);
+    // Under the middle of the Wall, the Wall stands north of the Tile on either side as well.
+    expect(leans(map, at(3, 3))).toEqual([]);
+    // Past the end of the Wall no Piece stands on a side of the Tile.
+    expect(leans(map, at(5, 3))).toEqual([]);
+    // A Piece with Sight Open hides nothing, so it gives a Tile no Lean past a corner, and takes none from it.
+    const low = withPiece(field(), at(4, 3), 'north', 'halfWall');
+    expect(leans(low, CORNER)).toEqual([]);
+    expect(leans(withPiece(map, at(5, 3), 'north', 'halfWall'), CORNER)).toEqual(['east']);
+    // The rules allow no Lean out toward a Tile that holds a Tile object, or across an Edge piece of a Height.
+    expect(leans(withTileObject(map, at(5, 3), 'sandbags'), CORNER)).toEqual([]);
+    expect(leans(withPiece(map, CORNER, 'east', 'halfWall'), CORNER)).toEqual([]);
+    // The Tile object of the Tile beyond an Edge stands on that side of a Tile as its Edge piece does.
+    expect(leans(withPiece(field(), at(4, 3), 'north', 'door'), CORNER)).toEqual(['east', 'west']);
+  });
+});
+
+describe('TAI: Damage rate', () => {
+  /** One Shot type as a shooter makes it, each of whose Fires has the Hit chance at its place in `chances`. */
+  const plan = (shotType: ShotType): ShotPlan => {
+    const fires = RULES.shotTypes[shotType].fires;
+    return {
+      time: shotTime(RULES, TEST_RIFLE, shotType),
+      places: Uint8Array.from({ length: fires }, (_, fire) => fire),
+      parts: new Float64Array(fires),
+    };
+  };
+  const chances = Uint16Array.of(450, 300, 200, 0);
+
+  it('the worked example: 1.23 health per Time Unit by a Snap shot, and 2.33 by a Burst', () => {
+    // A Snap shot with a Hit chance of 450, an effective weapon damage of 14, an Aim of 30 Ticks, and a recover of
+    // 20: Round down to hundredths(0.45 × 14 × 10 / 51).
+    expect(shotTime(RULES, TEST_RIFLE, 'snapShot')).toBe(30 + TICK + 20);
+    expect(damageRateOf(chances, 0, [plan('snapShot')], 14)).toBe(123);
+    // A Burst of three Fires with Hit chances of 450, 300, and 200, at a burst_interval of 3: Round down to
+    // hundredths(0.95 × 14 × 10 / 57).
+    expect(shotTime(RULES, TEST_RIFLE, 'burst')).toBe(30 + TICK + 2 * RULES.burstInterval + 20);
+    expect(damageRateOf(chances, 0, [plan('burst')], 14)).toBe(233);
+    // It is the greatest that a Shot type gives.
+    expect(damageRateOf(chances, 0, [plan('snapShot'), plan('burst')], 14)).toBe(233);
+    expect(damageRateOf(chances, 0, [plan('burst'), plan('snapShot')], 14)).toBe(233);
+  });
+
+  it('time: aim × aim_half_time + 1 + (fires − 1) × burst_interval + recover', () => {
+    for (const handling of [TEST_RIFLE, TEST_CARBINE]) {
+      for (const shotType of handling.shotTypes) {
+        const { aim, fires } = RULES.shotTypes[shotType];
+        expect(shotTime(RULES, handling, shotType)).toBe(
+          aim * handling.aimHalfTime + TICK + (fires - 1) * RULES.burstInterval + handling.recover,
         );
       }
     }
-    // Near, the Standard shot of the Test rifle gives more, and beyond its range the Aimed shot does.
-    expect(rate(STANDARD, 5, 100)).toBeGreaterThan(rate(AIMED, 5, 100));
-    expect(rate(AIMED, 28, 100)).toBeGreaterThan(rate(STANDARD, 28, 100));
+  });
+
+  /** The Agent with the Test rifle, and the Enemy with the Test carbine and an effective weapon damage of 14. */
+  const fight = (map: CombatMap, agent: TilePosition, enemy: TilePosition): Sim =>
+    simOf(
+      begunByHand(
+        scene(
+          map,
+          [{ tile: agent }],
+          [{ tile: enemy, setup: { weapon: TEST_CARBINE.weapon, effectiveWeaponDamage: 14 } }],
+        ),
+      ),
+      CONTENT,
+    );
+
+  it('is the greatest that a Shot type of the Weapon handling gives, by the Hit chance of each of its Fires for a shot that nothing disturbs', () => {
+    const sim = fight(field(16), at(1, 3), at(13, 5));
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    for (const [shooter, target] of [
+      [agent, enemy],
+      [enemy, agent],
+    ] as const) {
+      for (const from of [UPRIGHT, KNEELING]) {
+        for (const to of [UPRIGHT, KNEELING]) {
+          const expected = rateOf(sim, shooter, shooter.at, from, target.at, to);
+          expect(expected).toBeGreaterThan(0);
+          // The Aim narrows the Spread Tick by Tick in a fight, and at once here, so the two may differ in the last
+          // digit.
+          expect(
+            Math.abs(damageRate(sim, shooter, shooter.at, from, target.at, to) - expected),
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+    }
+    // A Kneeling shooter narrows its Spread faster, and a Kneeling target shows less of itself.
+    const rate = (from: number, to: number): number => damageRate(sim, agent, agent.at, from, enemy.at, to);
+    expect(rate(KNEELING, UPRIGHT)).toBeGreaterThan(rate(UPRIGHT, UPRIGHT));
+    expect(rate(UPRIGHT, KNEELING)).toBeLessThan(rate(UPRIGHT, UPRIGHT));
+    // The effective weapon damage is that of the shooter.
+    const twice = simOf(withValues(sim.from, A1, { weaponDamage: 2 * agent.c.weaponDamage }), CONTENT);
+    const stronger = unitOf(twice, A1);
+    expect(
+      Math.abs(
+        damageRate(twice, stronger, stronger.at, UPRIGHT, enemy.at, UPRIGHT) - 2 * rate(UPRIGHT, UPRIGHT),
+      ),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it('Hit chance: that of a shot that starts anew, at the target as it shows from the Weapon voxel', () => {
+    /** The greatest difference, in thousandths, between the Hit chance a Damage rate reads and that of the shot. */
+    const greatestDifference = (sim: Sim): number => {
+      const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+      const kept = chancesBetween(sim.ground, agent.at, bodyOf(agent), enemy.at, bodyOf(enemy))!;
+      const seen = lineOfFire(sim, agent, enemy);
+      expect(seen.visible).toBe(true);
+      return Math.max(
+        ...TEST_RIFLE.shotTypes.flatMap((shotType) =>
+          undisturbed(agent, shotType, false).map((spread) =>
+            Math.abs(chanceAt(kept, spread) - hitChanceOf(seen, spread)),
+          ),
+        ),
+      );
+    };
+    // In the open the two agree to about a hundredth.
+    expect(greatestDifference(fight(field(), at(2, 3), at(10, 3)))).toBeLessThanOrEqual(10);
+    expect(greatestDifference(fight(field(16), at(1, 1), at(13, 6)))).toBeLessThanOrEqual(10);
+    // Where a Piece hides a part of the target, e.g. the side of a Doorway, a Damage rate measures what shows less
+    // finely than a shot does.
+    expect(greatestDifference(fight(walled(6), at(2, 1), at(9, 2)))).toBeLessThanOrEqual(60);
+  });
+
+  it('counts the body of no third Combatant, and is 0 where the shooter has no Line of fire', () => {
+    // The second Agent stands between the first and the Enemy, and hides the Enemy from it.
+    const state = begunByHand(started(field(), 2, 1));
+    const sim = simOf(state, CONTENT);
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    expect(lineOfFire(sim, agent, enemy).visible).toBe(false);
+    const alone = simOf(begunByHand(started(field(), 1, 1)), CONTENT);
+    expect(damageRate(sim, agent, agent.at, UPRIGHT, enemy.at, UPRIGHT)).toBe(
+      damageRate(alone, unitOf(alone, A1), agent.at, UPRIGHT, enemy.at, UPRIGHT),
+    );
+    expect(damageRate(sim, agent, agent.at, UPRIGHT, enemy.at, UPRIGHT)).toBeGreaterThan(0);
+    // Behind a line of Walls, away from its Doorway, the shooter has no Line of fire.
+    const hidden = fight(walled(6), at(1, 4), at(10, 4));
+    const [from, to] = [unitOf(hidden, A1), unitOf(hidden, E1)];
+    for (const body of [UPRIGHT, KNEELING, ...DIRECTIONS.map(leaning)]) {
+      expect(damageRate(hidden, from, from.at, body, to.at, UPRIGHT)).toBe(0);
+      expect(damageRate(hidden, to, to.at, body, from.at, KNEELING)).toBe(0);
+    }
   });
 });
 
@@ -296,6 +582,24 @@ const inTheOpen = (): TacticalCombatState =>
     ),
     ENEMIES_BY_HAND,
   );
+
+/**
+ * Exposure by its formula, in hundredths, of a Combatant on the Tile it stands on, with the body it has: the sum, over
+ * each opponent, of its Damage rate against the Combatant / (1 + others seen), evaluated exactly and rounded down once.
+ */
+function exposureOf(sim: Sim, unit: Unit): number {
+  const able = sim.units.filter((other) => other.able && other !== unit);
+  const others = able.filter((other) => other.c.side === unit.c.side);
+  let over = 0n;
+  let under = 1n;
+  for (const foe of able.filter((other) => other.c.side !== unit.c.side)) {
+    const shared = BigInt(1 + others.filter((other) => hasSight(sim.ground, foe.at, other.at)).length);
+    const rate = BigInt(damageRate(sim, foe, foe.at, bodyOf(foe), unit.at, bodyOf(unit)));
+    over = over * shared + rate * under;
+    under *= shared;
+  }
+  return Number(over / under);
+}
 
 describe('TAI: Tile score', () => {
   it('is Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter, rounded down once, for each Candidate Tile', () => {
@@ -328,44 +632,56 @@ describe('TAI: Tile score', () => {
     }
   });
 
-  it('Offence and Exposure: the Damage rate of the Combatant, and that of each opponent in view against it', () => {
+  it('Offence and Exposure: the Damage rate of the Combatant with the body of the Tile, and that of each opponent against it', () => {
     const state = inTheOpen();
     const scores = scoresOf(state, A1);
-    const [agent, enemy] = [combatant(state, A1), combatant(state, E1)];
-    const dealt = damageRate(
-      RULES,
-      TEST_RIFLE,
-      10,
-      squaresOf(agent.effectiveSkill, enemy.effectiveSkill),
-      8,
-      100,
-    );
-    const taken = (cover: number): number =>
-      damageRate(RULES, TEST_RIFLE, 20, squaresOf(enemy.effectiveSkill, agent.effectiveSkill), 8, cover);
-    // The Tile it stands on comes first, and it costs no Travel.
+    const sim = simOf(state, CONTENT);
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    const index = (tile: TilePosition): number => tileIndex(sim.ground, tile);
+    /** What the Agent deals from a Tile, Kneeling, to the Enemy on the Tile on which it stands and with the body it has. */
+    const dealt = (tile: TilePosition): number =>
+      damageRate(sim, agent, index(tile), KNEELING, enemy.at, bodyOf(enemy));
+    /** What the Enemy so deals to the Agent on a Tile with a body. */
+    const taken = (tile: TilePosition, body: number): number =>
+      damageRate(sim, enemy, enemy.at, bodyOf(enemy), index(tile), body);
+    // The Tile it stands on comes first, and it costs no Travel. Each Tile is weighed with its body: here Kneeling.
     expect(scores.tiles[0]).toMatchObject({
       tile: at(2, 3),
-      offence: dealt,
-      exposure: taken(100),
+      kneeling: true,
+      lean: null,
+      offence: dealt(at(2, 3)),
+      exposure: taken(at(2, 3), KNEELING),
       travel: 0,
       pull: 0,
       spacing: 0,
     });
-    // Behind the Half-wall it has Half cover against the Enemy, and the Enemy has none against it.
+    expect(scores.tiles[0]!.offence).toBeGreaterThan(0);
+    // Behind the Half-wall the Enemy sees less of it.
     const behind = scoreAt(scores, HALF_WALL);
-    expect(behind).toMatchObject({ offence: dealt, exposure: taken(55) });
-    expect(behind.exposure).toBeLessThan(taken(100));
-    // Travel: travel_weight × the time of the Path and of the Raise, and route_exposure_weight × Caution × the
-    // Exposure of each Step for its time. The Path is 2 straight Steps, of which the second ends behind the
-    // Half-wall.
-    const time = 2 * RULES.standardStep.stepTime + TEST_RIFLE.raise;
-    const underFire =
-      taken(100) * RULES.standardStep.stepTime + behind.exposure * RULES.standardStep.stepTime;
-    expect(behind.travel).toBe(
+    expect(behind).toMatchObject({
+      kneeling: true,
+      lean: null,
+      offence: dealt(HALF_WALL),
+      exposure: taken(HALF_WALL, KNEELING),
+    });
+    expect(behind.exposure).toBeLessThan(scores.tiles[0]!.exposure);
+    // Travel: travel_weight × the time, and route_exposure_weight × Caution × the Exposure of each Step for its time,
+    // where the Combatant is not Kneeling and has no Lean. The Path is 2 straight Steps, of which the second ends
+    // behind the Half-wall, and the time is that of the Path and of the Raise.
+    const stepTime = RULES.standardStep.stepTime;
+    const underFire = (taken(at(2, 2), UPRIGHT) + taken(HALF_WALL, UPRIGHT)) * stepTime;
+    const travelOf = (time: number): number =>
       Math.floor(
         (AI.travelWeight * time * 10_000 + AI.routeExposureWeight * scores.caution * underFire) /
           (10_000 * TIME_UNIT),
-      ),
+      );
+    expect(taken(HALF_WALL, UPRIGHT)).toBeGreaterThan(taken(HALF_WALL, KNEELING));
+    expect(behind.travel).toBe(travelOf(2 * stepTime + TEST_RIFLE.raise));
+    // The time is longer by the Lower of a raised weapon, by stand_up_time for a Kneeling Combatant, and by lean_time
+    // for one that has a Lean.
+    const settled = scoresOf(withValues(state, A1, { ...READY, lean: 'south' }), A1);
+    expect(scoreAt(settled, HALF_WALL).travel).toBe(
+      travelOf(2 * stepTime + TEST_RIFLE.raise + TEST_RIFLE.lower + RULES.standUpTime + RULES.leanTime),
     );
   });
 
@@ -421,26 +737,27 @@ describe('TAI: Tile score', () => {
     expect(scoreAt(going, at(3, 0)).spacing).toBe(22);
   });
 
-  it('Shelter: shelter_bonus × the share of the opponents that count against which the Tile has cover', () => {
+  it('Shelter: shelter_bonus × the share of the opponents that count against which the Tile shelters the Combatant', () => {
     const state = inTheOpen();
     const scores = scoresOf({ ...state, ai: { ...state.ai, shelterBonus: 50 } }, A1);
-    // Behind the Half-wall it has Half cover against its only opponent, and on the Tile it stands on it has none.
+    // The Half-wall beside the Tile shelters it against its only opponent, and no Piece stands beside the Tile it
+    // stands on.
     expect(scoreAt(scores, HALF_WALL).shelter).toBe(50);
     expect(scores.tiles[0]!.shelter).toBe(0);
     const without = scoresOf(state, A1);
     expect(scoreAt(scores, HALF_WALL).score - scoreAt(without, HALF_WALL).score).toBe(50);
   });
 
-  it('Pull: Advance draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {
-    // The Enemy stands at (10,0), and the range of the Standard shot of the Test carbine is 3 Tiles, so the nearest
-    // such Tile of the row is (7,0). No side is in Bounding overwatch, so the Agent weighs every Tile it reaches.
+  it('Pull: Advance draws toward the Tiles from which it would see an opponent within the range of its Weapon handling', () => {
+    // The Enemy stands at (10,0), and the range of the Test carbine is 3 Tiles, so the nearest such Tile of the row
+    // is (7,0). No side is in Bounding overwatch, so the Agent weighs every Tile it reaches.
     const state = begun(
       startedWith(field(), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1), SEED, UNBOUND),
     );
     const scores = scoresOf(state, A1);
     expect(scores.bound).toBeNull();
     const wayLeft = (x: number): number =>
-      Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.standardStep.stepTime;
+      Math.max(0, 10 - TEST_CARBINE.range - x) * RULES.standardStep.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {
       expect(scoreAt(scores, at(x, 0)).pull).toBe(
         Math.floor((AI.pullWeight * (wayLeft(0) - wayLeft(x))) / TIME_UNIT),
@@ -489,6 +806,55 @@ describe('TAI: Tile score', () => {
   });
 });
 
+/**
+ * The Agent kneels in the open at (1,3) with its weapon raised, and the Enemy stands in view of it `distance` Tiles
+ * east of it. The Tactical AI decides for neither, and the Agent holds its position within a hold_radius of 0, so
+ * that a decision has it keep the Tile it stands on.
+ */
+function keeping(
+  distance: number,
+  handling: WeaponHandling = TEST_RIFLE,
+  agents: readonly TilePosition[] = [],
+): { readonly state: TacticalCombatState; readonly content: TacticalContent } {
+  const placed = scene(
+    field(32),
+    [at(1, 3), ...agents].map((tile) => ({ tile, values: { ...READY, handling } })),
+    [{ tile: at(1 + distance, 3) }],
+  );
+  const { state, content } = byHandWith(placed, { holdRadius: 0 });
+  return {
+    state: applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, content),
+    content,
+  };
+}
+
+/**
+ * The shot value of each Shot type the Weapon handling of a Combatant offers against a target, without the effective
+ * weapon damage and with no own side chance: the sum of the Hit chance of each of its Fires, were its Aim to start
+ * now, divided by the time of the Shot type.
+ */
+function shotValues(state: TacticalCombatState, id: string, target: string): [ShotType, number][] {
+  const sim = simOf(state, CONTENT);
+  const [unit, foe] = [unitOf(sim, id), unitOf(sim, target)];
+  const seen = lineOfFire(sim, unit, foe);
+  const { handling, effectiveSkill, kneeling, tile } = unit.c;
+  return handling.shotTypes.map((shotType) => {
+    const spreads = fireSpreads(RULES, handling, shotType, {
+      skill: effectiveSkill,
+      kneeling,
+      settled: null,
+      lastStep: null,
+      unseenAttacker: !inViewOf(sim, foe, tile),
+    });
+    const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0);
+    return [shotType, hits / shotTime(RULES, handling, shotType)];
+  });
+}
+
+/** The Shot type with the greatest shot value, the first of several. */
+const bestOf = (values: readonly [ShotType, number][]): ShotType =>
+  values.reduce((best, value) => (value[1] > best[1] ? value : best))[0];
+
 describe('TAI: Tactical order of a decision', () => {
   it('a Combatant in the open with an opponent in view goes to the Half-wall two Tiles away', () => {
     const state = inTheOpen();
@@ -498,26 +864,35 @@ describe('TAI: Tactical order of a decision', () => {
       AI.commitmentMargin,
     );
     expect(scores.chosen).toEqual(HALF_WALL);
-    // Each Go to the Tactical AI gives names the Standard step.
+    // It is Bounding, so its Go to names the Sprint step.
+    expect(combatant(state, A1).task).toBe('bounding');
     expect(combatant(after(state, TICK), A1).order).toEqual({
       kind: 'goTo',
       tile: HALF_WALL,
-      stepType: 'standard',
+      stepType: 'sprint',
       by: 'ai',
       given: 0,
       fired: false,
     });
-    // There it keeps its Tile, and shoots at the Enemy from behind the Half-wall.
-    const there = after(state, 2 * RULES.standardStep.stepTime + 2 * TICK, MISSES);
+    // There it keeps its Tile: it kneels behind the Half-wall, facing the Enemy, raises its weapon, and shoots.
+    const arrived = 2 * RULES.sprintStep.stepTime;
+    const there = after(state, arrived + 2 * TICK, MISSES);
     expect(combatant(there, A1)).toMatchObject({
       tile: HALF_WALL,
+      order: { kind: 'face', facing: 'east', kneeling: true, lean: null, by: 'ai' },
+    });
+    const ready = arrived + RULES.kneelTime + 2 * RULES.rotationTime + TEST_RIFLE.raise;
+    expect(combatant(after(state, ready + 2 * TICK, MISSES), A1)).toMatchObject({
+      tile: HALF_WALL,
+      kneeling: true,
+      raised: true,
       order: { kind: 'shoot', target: E1, by: 'ai' },
     });
     expect(scoresOf(there, A1).chosen).toEqual(HALF_WALL);
     expect(combatant(after(there, 20 * RULES.standardStep.stepTime, MISSES), A1).tile).toEqual(HALF_WALL);
   });
 
-  it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on', () => {
+  it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on, with the body it has', () => {
     const map = builtInCombatMaps(gdrs)[0]!;
     const placed = startedWith(map, combatants(3), combatants(3));
     // Outside the fight no Combatant has one.
@@ -526,10 +901,20 @@ describe('TAI: Tactical order of a decision', () => {
     const given = exposures(CONTENT, state) as readonly CombatantExposure[];
     const able = state.combatants.filter((item) => item.condition === 'ableToFight');
     expect(given.map((item) => item.combatant)).toEqual(able.map((item) => item.id));
+    const sim = simOf(state, CONTENT);
     for (const { combatant: id, exposure } of given) {
-      // The Tile a Combatant stands on is its first Candidate Tile, so its Exposure there is that of its Tile scores.
-      expect(exposure).toBe(scoresOf(state, id).tiles[0]!.exposure);
+      expect(exposure).toBe(exposureOf(sim, unitOf(sim, id)));
     }
+    // A Combatant in view of an opponent in the open has one: on its knees less than on its feet.
+    const open = begunByHand(started(field(), 1, 1));
+    const [standingUp, onItsKnees] = [open, withValues(open, A1, { kneeling: true })].map(
+      (fight) => (exposures(CONTENT, fight) as readonly CombatantExposure[])[0]!,
+    ) as [CombatantExposure, CombatantExposure];
+    expect(standingUp.combatant).toBe(A1);
+    expect(onItsKnees.exposure).toBeGreaterThan(0);
+    expect(onItsKnees.exposure).toBeLessThan(standingUp.exposure);
+    // The Tile it stands on is weighed Kneeling, so its Exposure there is that of the Kneeling Combatant.
+    expect(scoresOf(open, A1).tiles[0]!.exposure).toBe(onItsKnees.exposure);
   });
 
   it('what getTileScores shows is what the Tactical AI decides with', () => {
@@ -555,7 +940,7 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('keeps its Tile unless another has a Tile score greater by at least commitment_margin', () => {
-    // In the open no Tile is better than the one it stands on, so it stays and shoots.
+    // In the open no Tile is better than the one it stands on, so it stays.
     const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
     const scores = scoresOf(state, A1);
     const best = Math.max(...scores.tiles.map((item) => item.score));
@@ -570,39 +955,126 @@ describe('TAI: Tactical order of a decision', () => {
     expect(moved.chosen).not.toEqual(at(0, 0));
   });
 
-  it('a Combatant that keeps its Tile shoots at the opponent in view: the Aimed shot when none watches it', () => {
-    const watched = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
-    expect(combatant(after(watched, TICK), A1).order).toEqual({
-      kind: 'shoot',
-      target: E1,
-      shotType: 'standard',
-      by: 'ai',
-      given: 0,
-      fired: false,
+  it('the Tile it stands on, with another body: a Face that names the body of the Tile, toward the opponent it deals most to', () => {
+    // In the open the Tile is weighed Kneeling, so a Combatant on its feet is told to kneel, and one that kneels to
+    // shoot.
+    const { state, content } = keeping(9);
+    const onItsFeet = withValues(state, A1, { kneeling: false });
+    expect(decisionOf(onItsFeet, A1, content)).toEqual({
+      order: { kind: 'face', facing: 'east', kneeling: true, lean: null },
+      keepsTile: true,
     });
-    // The Enemy looks away, so the Agent takes the time of the Aimed shot.
-    const unwatched = withValues(watched, E1, { facing: 'east' });
-    expect(combatant(after(unwatched, TICK), A1).order).toMatchObject({ kind: 'shoot', shotType: 'aimed' });
-    // The Weapon handling of the Test carbine offers none.
-    const carbine = applied(
-      begun(startedWith(field(4), combatants(1, { weapon: TEST_CARBINE.weapon }), combatants(1))),
-      ENEMIES_BY_HAND,
+    expect(decisionOf(state, A1, content).order).toMatchObject({ kind: 'shoot', target: E1 });
+    // The Facing is the one nearest to the direction to the Tile of the opponent.
+    const south = withValues(onItsFeet, E1, { tile: at(3, 7) });
+    expect(decisionOf(south, A1, content).order).toEqual({
+      kind: 'face',
+      facing: 'southEast',
+      kneeling: true,
+      lean: null,
+    });
+    // Where kneeling hides its target, a Kneeling Combatant is told to stand up: a Half-wall stands on the east side
+    // of the Tile east of it.
+    const low = withValues({ ...state, map: withPiece(state.map, at(2, 3), 'east', 'halfWall') }, A1, {
+      kneeling: true,
+    });
+    expect(scoresOf(low, A1, content).tiles[0]).toMatchObject({ kneeling: false, lean: null });
+    expect(decisionOf(low, A1, content).order).toEqual({
+      kind: 'face',
+      facing: 'east',
+      kneeling: false,
+      lean: null,
+    });
+    // Where only a Lean past a corner lets it shoot, it is told to lean out: the Agent stands south of the east end
+    // of a Wall, and the Enemy north of the Wall.
+    const corner = byHandWith(scene(cornered(), [{ tile: CORNER, values: READY }], [{ tile: at(5, 0) }]), {
+      holdRadius: 0,
+    });
+    const held = applied(
+      corner.state,
+      { kind: 'setStance', combatant: A1, stance: 'holdPosition' },
+      corner.content,
     );
-    expect(combatant(after(withValues(carbine, E1, { facing: 'east' }), TICK), A1).order).toMatchObject({
-      kind: 'shoot',
-      shotType: 'standard',
+    expect(decisionOf(held, A1, corner.content)).toEqual({
+      order: { kind: 'face', facing: 'north', kneeling: true, lean: 'east' },
+      keepsTile: true,
     });
+    // Once it has that body, it shoots.
+    const leant = withValues(held, A1, { lean: 'east', facing: 'north' });
+    expect(decisionOf(leant, A1, corner.content).order).toMatchObject({ kind: 'shoot', target: E1 });
+  });
+
+  it('the Tile it stands on, with a target: the Shoot with the greatest shot value among the Shot types its Weapon handling offers', () => {
+    // A Weapon handling as that of the Test rifle, which offers no Burst.
+    const single: WeaponHandling = { ...TEST_RIFLE, shotTypes: ['hipShot', 'snapShot', 'aimedShot'] };
+    // Near, a shot from the hip hits often enough, and the further the target, the longer an Aim is worth its time.
+    const chosen = [3, 14, 20].map((distance) => {
+      const { state, content } = keeping(distance, single);
+      const order = decisionOf(state, A1, content).order;
+      expect(order).toEqual({ kind: 'shoot', target: E1, shotType: bestOf(shotValues(state, A1, E1)) });
+      return order?.kind === 'shoot' ? order.shotType : null;
+    });
+    expect(chosen).toEqual(['hipShot', 'snapShot', 'aimedShot']);
+    // The three Fires of a Burst take little more time than one, so the Test rifle fires a Burst.
+    const { state, content } = keeping(9);
+    expect(bestOf(shotValues(state, A1, E1))).toBe('burst');
+    expect(decisionOf(state, A1, content).order).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
+    // The hit chance is that of the shot as things stand: against a target that does not see it, its Spread is less.
+    const unseen = withValues(state, E1, { facing: 'east' });
+    const [seenValue, unseenValue] = [state, unseen].map(
+      (fight) => shotValues(fight, A1, E1).find(([shotType]) => shotType === 'burst')![1],
+    ) as [number, number];
+    expect(unseenValue).toBeGreaterThan(seenValue);
+  });
+
+  it('the Tile it stands on, with a target: friendly_fire_weight × the chance to hit one of the others of its side is taken off', () => {
+    // The second Agent kneels beside the line from the first to the Enemy, 4 Tiles ahead: a wide shot may hit it.
+    const { state, content } = keeping(9, TEST_RIFLE, [at(5, 2)]);
+    const order = (weight: number): unknown =>
+      decisionOf({ ...state, ai: { ...state.ai, friendlyFireWeight: weight } }, A1, {
+        ...content,
+        ai: { ...content.ai, friendlyFireWeight: weight },
+      }).order;
+    // What the first Agent sees of the Enemy is the same with the second Agent there, which hides nothing of it.
+    expect(shotValues(state, A1, E1)).toEqual(shotValues(keeping(9).state, A1, E1));
+    expect(order(0)).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
+    // The more that chance weighs, the narrower the shot it takes: a Snap shot is narrower than the later Fires of
+    // a Burst.
+    expect(order(5000)).toEqual({ kind: 'shoot', target: E1, shotType: 'snapShot' });
+    // Without the second Agent the weight changes nothing.
+    const alone = keeping(9);
+    expect(
+      decisionOf({ ...alone.state, ai: { ...alone.state.ai, friendlyFireWeight: 5000 } }, A1, alone.content)
+        .order,
+    ).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
   });
 
   it('counts focus_bonus percent more against a target that a Shoot of another of its side names', () => {
-    // Two Agents and two Enemies in the open: each Agent has the same Damage rate against either Enemy.
-    const state = applied(begun(started(field(), 2, 2)), ENEMIES_BY_HAND);
-    expect(combatant(after(state, TICK), A2).order).toMatchObject({ kind: 'shoot', target: E1 });
-    const focused = ordered(state, A1, shootAt(E2));
-    expect(combatant(after(focused, TICK), A2).order).toMatchObject({ kind: 'shoot', target: E2 });
+    // The second Agent kneels midway between two Enemies in the open, and has the same shot value against either.
+    const placed = scene(
+      field(),
+      [
+        { tile: at(1, 0), values: READY },
+        { tile: at(1, 3), values: READY },
+      ],
+      [{ tile: at(10, 2) }, { tile: at(10, 4) }],
+    );
+    const { state, content } = byHandWith(placed, { holdRadius: 0 });
+    const held = applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, content);
+    expect(shotValues(held, A2, E1)).toEqual(shotValues(held, A2, E2));
+    // So it shoots at the first of them, unless the Shoot of the first Agent names the other.
+    expect(decisionOf(held, A2, content).order).toMatchObject({ kind: 'shoot', target: E1 });
+    expect(decisionOf(ordered(held, A1, shootAt(E2)), A2, content).order).toMatchObject({
+      kind: 'shoot',
+      target: E2,
+    });
+    expect(decisionOf(ordered(held, A1, shootAt(E1)), A2, content).order).toMatchObject({
+      kind: 'shoot',
+      target: E1,
+    });
   });
 
-  it('with no opponent in view it turns to the nearest, and then is given no Tactical order', () => {
+  it('the Tile it stands on, without a target: it kneels, turns to the nearest opponent, and then is given no Tactical order', () => {
     // A line of Walls with a closed Door stands between the Agent and the Enemy, and the Agent holds its position.
     let map = field();
     for (let y = 0; y < map.height; y += 1) {
@@ -610,9 +1082,133 @@ describe('TAI: Tactical order of a decision', () => {
     }
     const placed = scene(map, [{ tile: at(1, 4), values: { facing: 'north' } }], [{ tile: at(10, 4) }]);
     const state = withStance(applied(begun(placed), ENEMIES_BY_HAND), 'holdPosition');
-    expect(combatant(after(state, TICK), A1).order).toMatchObject({ kind: 'face', facing: 'east', by: 'ai' });
-    const turned = after(state, 2 * RULES.rotationTime + TEST_RIFLE.raise + 10 * TICK);
-    expect(combatant(turned, A1)).toMatchObject({ facing: 'east', raised: true, order: null, action: null });
+    expect(combatant(after(state, TICK), A1).order).toMatchObject({
+      kind: 'face',
+      facing: 'east',
+      kneeling: true,
+      lean: null,
+      by: 'ai',
+    });
+    const turned = after(state, RULES.kneelTime + 2 * RULES.rotationTime + TEST_RIFLE.raise + 10 * TICK);
+    expect(combatant(turned, A1)).toMatchObject({
+      facing: 'east',
+      kneeling: true,
+      lean: null,
+      raised: true,
+      order: null,
+      action: null,
+    });
+    // A Combatant that is so already, with a raised weapon, is given no Tactical order, and waits.
+    expect(decisionOf(turned, A1)).toEqual({ order: null, keepsTile: true });
+  });
+
+  it('the Tile it stands on, without a target: it watches round a corner with the Lean toward the first Step of the way to the nearest opponent', () => {
+    // The Agent stands south of the east end of a Wall, and the Enemy north of the Wall, out of view further west: the
+    // way to it leads east, round the end of the Wall.
+    const { state, content } = byHandWith(scene(cornered(), [{ tile: CORNER }], [{ tile: at(2, 1) }]), {
+      holdRadius: 0,
+    });
+    const held = applied(state, { kind: 'setStance', combatant: A1, stance: 'holdPosition' }, content);
+    expect(scoresOf(held, A1, content).tiles[0]).toMatchObject({ offence: 0, kneeling: true, lean: null });
+    expect(decisionOf(held, A1, content)).toEqual({
+      order: { kind: 'face', facing: 'northWest', kneeling: true, lean: 'east' },
+      keepsTile: true,
+    });
+    const watching = withValues(held, A1, { ...READY, lean: 'east', facing: 'northWest' });
+    expect(decisionOf(watching, A1, content)).toEqual({ order: null, keepsTile: true });
+    // Where the Tile has no Lean past a corner that way, the Face names none: a Tile further west the Wall goes on.
+    const under = withValues(held, A1, { tile: at(3, 3), taskTile: at(3, 3) });
+    expect(decisionOf(under, A1, content).order).toEqual({
+      kind: 'face',
+      facing: 'northWest',
+      kneeling: true,
+      lean: null,
+    });
+  });
+});
+
+describe('TAI: Step type of a Go to', () => {
+  /**
+   * The Agent stands west of a line of Walls with a Doorway, and the Enemy east of it, away from the Doorway, so that
+   * neither is in view of the other on a Tile the Agent reaches: with a reach_time of 3 Standard steps it weighs
+   * only Tiles west of the line. With a pull_weight of 0.1 a Tile nearer to the Doorway is worth its Travel.
+   */
+  const apart = (
+    values: Partial<TacticalAiRules> = {},
+  ): { readonly state: TacticalCombatState; readonly content: TacticalContent } =>
+    byHandWith(scene(walled(6), [{ tile: at(1, 4) }], [{ tile: at(10, 6) }]), {
+      reachTime: 3 * RULES.standardStep.stepTime,
+      pullWeight: 10,
+      ...values,
+    });
+
+  /** The Go to a decision gives the Agent, with the number of Steps of the Path to the Tile it names. */
+  const going = (
+    { state, content }: { readonly state: TacticalCombatState; readonly content: TacticalContent },
+    stance?: Stance,
+  ): { readonly stepType: string; readonly steps: number; readonly task: Task } => {
+    const fight =
+      stance === undefined ? state : applied(state, { kind: 'setStance', combatant: A1, stance }, content);
+    const order = decisionOf(fight, A1, content).order;
+    if (order === null || order.kind !== 'goTo') {
+      throw new Error('The decision gives no Go to.');
+    }
+    const path = tacticalPath(content, fight, A1, order.tile, 'standard') as TacticalPath;
+    return { stepType: order.stepType, steps: path.tiles.length, task: combatant(fight, A1).task };
+  };
+
+  it('Standard step: an Advancing Combatant far from every opponent', () => {
+    const calm = apart({ boundingOverwatchDistance: 0 });
+    // No Tile it weighs lies under the weapon of the Enemy.
+    expect(scoresOf(calm.state, A1, calm.content).tiles.every((tile) => tile.exposure === 0)).toBe(true);
+    expect(going(calm)).toMatchObject({ stepType: 'standard', task: 'advancing' });
+  });
+
+  it('Cautious step: the Path has at most cautious_reach Steps, and the Task is not Falling back', () => {
+    const { steps } = going(apart({ boundingOverwatchDistance: 0 }));
+    expect(steps).toBeGreaterThan(1);
+    expect(going(apart({ boundingOverwatchDistance: 0, cautiousReach: steps }))).toMatchObject({
+      stepType: 'cautious',
+      steps,
+    });
+    expect(going(apart({ boundingOverwatchDistance: 0, cautiousReach: steps - 1 }))).toMatchObject({
+      stepType: 'standard',
+      steps,
+    });
+    // It comes first: a Bounding Combatant that only shifts to a Tile so near keeps its weapon raised.
+    const bounding = going(apart());
+    expect(bounding).toMatchObject({ stepType: 'sprint', task: 'bounding' });
+    expect(going(apart({ cautiousReach: bounding.steps }))).toMatchObject({
+      stepType: 'cautious',
+      task: 'bounding',
+    });
+    // A Falling back Combatant makes no Cautious step.
+    const back = going(apart({ boundingOverwatchDistance: 0, cautiousReach: 20 }), 'fallBack');
+    expect(back).toMatchObject({ stepType: 'sprint', task: 'fallingBack' });
+  });
+
+  it('Sprint step: its Task is Bounding or Falling back, or some Step of the Path goes to a Tile with an Exposure above 0', () => {
+    expect(going(apart())).toMatchObject({ stepType: 'sprint', task: 'bounding' });
+    expect(going(apart({ boundingOverwatchDistance: 0 }), 'fallBack')).toMatchObject({
+      stepType: 'sprint',
+      task: 'fallingBack',
+    });
+    // An Advancing Combatant in the open, in view of an Enemy beyond the range of its Weapon handling, runs toward
+    // it: nobody jogs under fire.
+    const exposed = byHandWith(scene(field(32), [{ tile: at(1, 3) }], [{ tile: at(29, 3) }]), {
+      boundingOverwatchDistance: 0,
+    });
+    expect(combatant(exposed.state, A1).task).toBe('advancing');
+    const order = decisionOf(exposed.state, A1, exposed.content).order;
+    expect(order).toMatchObject({ kind: 'goTo', stepType: 'sprint' });
+    const tile = order?.kind === 'goTo' ? order.tile : at(1, 3);
+    const path = tacticalPath(exposed.content, exposed.state, A1, tile, 'standard') as TacticalPath;
+    const sim = simOf(exposed.state, exposed.content);
+    const enemy = unitOf(sim, E1);
+    const exposureOn = path.tiles.map((step) =>
+      damageRate(sim, enemy, enemy.at, UPRIGHT, tileIndex(sim.ground, step), UPRIGHT),
+    );
+    expect(Math.max(...exposureOn)).toBeGreaterThan(0);
   });
 });
 
@@ -648,9 +1244,9 @@ describe('TAI: Decisions', () => {
   });
 
   it('a Tactical order that an Order input gave is carried out to its end before the Tactical AI decides', () => {
-    // The Tactical AI has the Agent shoot from where it stands, and an Order input sends it across the field.
+    // The Tactical AI has the Agent kneel where it stands, and an Order input sends it across the field.
     const state = after(applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND), TICK);
-    expect(combatant(state, A1).order).toMatchObject({ kind: 'shoot', by: 'ai' });
+    expect(combatant(state, A1).order).toMatchObject({ kind: 'face', kneeling: true, by: 'ai' });
     const target = at(4, 6);
     const going = ordered(state, A1, goTo(target));
     const time = (tacticalPath(CONTENT, going, A1, target, 'standard') as TacticalPath).time;
@@ -670,20 +1266,24 @@ describe('TAI: Decisions', () => {
   });
 
   it('a decision that gives the Tactical order the Combatant already has changes nothing', () => {
-    // With a rethink_time of 1 Time Unit the Agent decides again 10 times before its first shot, each time for the
-    // Shoot it has, which goes on as it was given at the start.
-    const content = { ...CONTENT, ai: { ...AI, rethinkTime: 10 * TICK } };
-    const state = applied(
-      begun(startedWith(field(), combatants(1), combatants(1), SEED, content)),
-      ENEMIES_BY_HAND,
-    );
-    const aiming = combatant(after(state, TEST_RIFLE.raise + 20 * TICK), A1);
+    // The Agent kneels with its weapon raised. With a rethink_time of 1 Time Unit it decides again 3 times before
+    // the first Fire of its Burst, each time for the Shoot it has, which goes on as it was given at the start.
+    const placed = scene(field(), [{ tile: at(0, 0), values: READY }], [{ tile: at(10, 0) }]);
+    const content: TacticalContent = { ...CONTENT, ai: { ...AI, rethinkTime: 10 * TICK } };
+    const state = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
+    const aim = aimTime(RULES, TEST_RIFLE, 'burst');
+    const aiming = combatant(after(state, aim - 5 * TICK, MISSES, content), A1);
     expect(aiming).toMatchObject({
-      order: { kind: 'shoot', target: E1, given: 0 },
-      action: { kind: 'aim', started: TEST_RIFLE.raise },
+      order: { kind: 'shoot', target: E1, shotType: 'burst', given: 0 },
+      action: { kind: 'aim', started: 0 },
     });
     expect(aiming.ai.decided).toBeGreaterThan(0);
-    expect(firesOf(after(state, FIRST_FIRE, MISSES)).map((fire) => fire.time)).toEqual([FIRST_FIRE]);
+    const last = aim + TICK + 2 * RULES.burstInterval;
+    expect(firesOf(after(state, last, MISSES, content)).map((fire) => fire.time)).toEqual([
+      aim + TICK,
+      aim + TICK + RULES.burstInterval,
+      last,
+    ]);
   });
 
   /**
@@ -702,7 +1302,7 @@ describe('TAI: Decisions', () => {
     return after(ordered(byHand, E1, goTo(at(7, 1))), RULES.standardStep.stepTime);
   };
 
-  it('fall due reaction_delay after an opponent comes into view, and unseen_reaction_delay outside its Cone', () => {
+  it('fall due reaction_delay after an opponent comes into view, and unseen_reaction_delay outside its Field of view', () => {
     const seen = atTheDoorway('east');
     expect(combatant(seen, E1).tile).toEqual(at(7, 1));
     expect(combatant(seen, A1).ai.decideAt).toBe(seen.time + AI.reactionDelay);
@@ -713,9 +1313,18 @@ describe('TAI: Decisions', () => {
   });
 
   it('fall due for the target of a Fire, and for the others of the side of a Combatant that falls', () => {
-    // The Tactical AI decides for no one, so no decision that falls due is made.
+    // Two Agents stand in view of the Enemy, apart from each other. The Tactical AI decides for no one, so no
+    // decision that falls due is made.
+    const frail = { currentHealth: 1, effectiveMaxHealth: 1 };
     const state = begunByHand(
-      startedWith(field(), combatants(2, { currentHealth: 1, effectiveMaxHealth: 1 }), combatants(1)),
+      scene(
+        field(),
+        [
+          { tile: at(1, 1), setup: frail },
+          { tile: at(1, 3), setup: frail },
+        ],
+        [{ tile: at(10, 1) }],
+      ),
     );
     const decided = {
       ...state,
@@ -725,7 +1334,8 @@ describe('TAI: Decisions', () => {
     expect(combatant(hit, A1).condition).toBe('dead');
     expect(combatant(hit, A1).ai.decideAt).toBeNull();
     expect(combatant(hit, A2).ai.decideAt).toBe(FIRST_FIRE + AI.reactionDelay);
-    // A miss: the target decides after its reaction delay, the longer one when the shooter is outside its Cone.
+    // A miss: the target decides after its reaction delay, the longer one when the shooter is outside its Field of
+    // view.
     const missed = after(ordered(decided, E1, shootAt(A1)), FIRST_FIRE, MISSES);
     expect(combatant(missed, A1).ai.decideAt).toBe(FIRST_FIRE + AI.reactionDelay);
     const behind = withValues(decided, A1, { facing: 'west' });
@@ -735,24 +1345,39 @@ describe('TAI: Decisions', () => {
   });
 
   it('a Combatant that watches a Doorway with its weapon raised fires before the one that steps into it', () => {
-    // The Tactical AI decides for the Agent; the Enemy steps into the Doorway and is at once told to shoot.
-    const placed = scene(walled(6), [{ tile: at(2, 1), values: { raised: true } }], [{ tile: at(7, 0) }]);
-    const state = withStance(applied(begun(placed), ENEMIES_BY_HAND), 'holdPosition');
-    const stepped = after(ordered(state, E1, goTo(at(7, 1))), RULES.standardStep.stepTime);
-    // Until then the Agent stood as it was, facing the Doorway.
+    // The Tactical AI decides for the Agent, which kneels north of the row of the Doorway, where it sees nothing of
+    // the Enemy behind the Wall, and holds its position within a hold_radius of 0. The Enemy steps into the Doorway
+    // and is at once told to shoot.
+    const content: TacticalContent = { ...CONTENT, ai: { ...AI, holdRadius: 0 } };
+    const placed = scene(walled(6), [{ tile: at(2, 0), values: READY }], [{ tile: at(7, 0) }]);
+    const state = applied(
+      applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content),
+      { kind: 'setStance', combatant: A1, stance: 'holdPosition' },
+      content,
+    );
+    const stepTime = RULES.standardStep.stepTime;
+    const stepped = after(ordered(state, E1, goTo(at(7, 1))), stepTime, MISSES, content);
+    // Until then the Agent knelt as it was, facing east.
     expect(combatant(stepped, A1)).toMatchObject({
-      tile: at(2, 1),
+      tile: at(2, 0),
       facing: 'east',
+      kneeling: true,
       raised: true,
       order: null,
     });
-    const fires = firesOf(after(ordered(stepped, E1, shootAt(A1)), 30 * RULES.standardStep.stepTime, MISSES));
-    expect(fires.slice(0, 2).map((fire) => [fire.shooter, fire.time])).toEqual([
-      // The Agent reacts, and needs only the Aim.
-      [A1, RULES.standardStep.stepTime + AI.reactionDelay + STANDARD.aim + TICK],
-      // The Enemy needs a Rotation until the Agent lies in its Cone, the Raise, and the Aim.
-      [E1, RULES.standardStep.stepTime + RULES.rotationTime + TEST_RIFLE.raise + STANDARD.aim + TICK],
-    ]);
+    const shooting = ordered(stepped, E1, shootAt(A1));
+    // The Agent reacts, and needs only the Aim of the Shot type it takes.
+    const reacted = combatant(after(shooting, AI.reactionDelay + TICK, MISSES, content), A1);
+    expect(reacted.order).toMatchObject({ kind: 'shoot', target: E1, by: 'ai' });
+    const shotType = reacted.order?.kind === 'shoot' ? reacted.order.shotType : 'snapShot';
+    const fires = firesOf(after(shooting, 30 * stepTime, MISSES, content));
+    const firstOf = (id: string): number => fires.find((fire) => fire.shooter === id)!.time;
+    expect(firstOf(A1)).toBe(stepTime + AI.reactionDelay + aimTime(RULES, TEST_RIFLE, shotType) + TICK);
+    // The Enemy needs a Rotation until the Agent lies in its Field of view, the Raise, and the Aim.
+    expect(firstOf(E1)).toBe(
+      stepTime + RULES.rotationTime + TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK,
+    );
+    expect(firstOf(A1)).toBeLessThan(firstOf(E1));
   });
 });
 

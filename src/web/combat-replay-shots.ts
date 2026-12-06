@@ -103,6 +103,43 @@ const PLAIN = {
   tracerAt: null,
 } as const;
 
+const RIFLE: Kinetic = {
+  ...PLAIN,
+  fire: 0.49,
+  flight: 0.06,
+  flash: 16,
+  streak: 46,
+  width: 1.2,
+  head: 1.6,
+  sparks: 6,
+  recoil: 4,
+  casing: true,
+  smoke: 2,
+  trail: true,
+  spall: 5,
+};
+
+const MACHINE_GUN: Kinetic = {
+  ...PLAIN,
+  fire: 0.43,
+  flight: 0.06,
+  rounds: 5,
+  lag: 0.04,
+  flash: 13,
+  streak: 34,
+  width: 1,
+  head: 1.7,
+  sparks: 3,
+  recoil: 2.2,
+  casing: true,
+  smoke: 1,
+  trail: true,
+  spall: 2,
+  spread: 0.6,
+  tracerAt: 2,
+};
+
+/** For now a `submachine_gun` is drawn as a `machine_gun` is, and a `shotgun` as a `rifle` is. */
 const KINETIC: Readonly<Record<string, Kinetic>> = {
   light_pistol: {
     ...PLAIN,
@@ -134,21 +171,8 @@ const KINETIC: Readonly<Record<string, Kinetic>> = {
     trail: false,
     spall: 0,
   },
-  rifle: {
-    ...PLAIN,
-    fire: 0.49,
-    flight: 0.06,
-    flash: 16,
-    streak: 46,
-    width: 1.2,
-    head: 1.6,
-    sparks: 6,
-    recoil: 4,
-    casing: true,
-    smoke: 2,
-    trail: true,
-    spall: 5,
-  },
+  rifle: RIFLE,
+  shotgun: RIFLE,
   sighted_rifle: {
     ...PLAIN,
     fire: 0.49,
@@ -167,25 +191,8 @@ const KINETIC: Readonly<Record<string, Kinetic>> = {
     reticle: true,
     ring: true,
   },
-  machine_gun: {
-    ...PLAIN,
-    fire: 0.43,
-    flight: 0.06,
-    rounds: 5,
-    lag: 0.04,
-    flash: 13,
-    streak: 34,
-    width: 1,
-    head: 1.7,
-    sparks: 3,
-    recoil: 2.2,
-    casing: true,
-    smoke: 1,
-    trail: true,
-    spall: 2,
-    spread: 0.6,
-    tracerAt: 2,
-  },
+  machine_gun: MACHINE_GUN,
+  submachine_gun: MACHINE_GUN,
 };
 
 /** CRPLAY, Energy shots: the values of one energy shot; lengths are in 28ths of a cell. */

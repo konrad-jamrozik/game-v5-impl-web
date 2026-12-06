@@ -53,8 +53,8 @@ export interface MapPalette {
      * selected Combatant alone watches, and Danger where the other one alone does.
      */
     readonly lines: Readonly<Record<LineLook, string>>;
-    /** The bar along each side of a Tile that has cover: Positive bright. */
-    readonly cover: string;
+    /** Outlook: the bar along each side of a Tile on which a Piece stands that stops a shot: Positive bright. */
+    readonly outlookBar: string;
     /** Fire: the colours the shots of the Combat replay have: Muzzle, Tracer, Tracer red, Beam, and Beam fringe. */
     readonly shots: Readonly<Record<EffectColour, string>>;
     /** Fire: the smoke of a muzzle: Text muted. */
@@ -116,7 +116,7 @@ export const MAP_PALETTE: MapPalette = {
       watches: '#b7c77a',
       watched: '#ff7f78',
     },
-    cover: '#5fe08a',
+    outlookBar: '#5fe08a',
     shots: {
       muzzle: '#fffaf0',
       tracer: '#ffe9a8',

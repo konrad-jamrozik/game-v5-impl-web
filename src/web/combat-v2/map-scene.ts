@@ -401,7 +401,7 @@ export async function mountMapScene(
     destination: colourOf(palette.combat.destination),
     outline: colourOf(palette.combat.outline),
     aim: colourOf(palette.combat.aim),
-    cover: colourOf(palette.combat.cover),
+    outlookBar: colourOf(palette.combat.outlookBar),
     lines: {
       each: colourOf(palette.combat.lines.each),
       watches: colourOf(palette.combat.lines.watches),
@@ -559,7 +559,7 @@ export async function mountMapScene(
     return pool;
   };
   const pools = {
-    // Over everything, so that no wall hides it: the bars of cover, the marks of Tiles, the Path, and the lines.
+    // Over everything, so that no wall hides it: the bars of the outlook, the marks of Tiles, the Path, and the lines.
     over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
@@ -1290,8 +1290,8 @@ export async function mountMapScene(
         }
       }
 
-      for (const bar of view.cover) {
-        putSolid(pools.over, { ...bar, y: bar.sizeY / 2, turn: 0, pitch: 0 }, combatColours.cover);
+      for (const bar of view.bars) {
+        putSolid(pools.over, { ...bar, y: bar.sizeY / 2, turn: 0, pitch: 0 }, combatColours.outlookBar);
       }
       if (view.chosenTile !== null) {
         for (const bar of tileOutline(view.chosenTile)) {

@@ -314,7 +314,8 @@ export interface WeaponGlyph {
 /**
  * AVIEW, Equip grid, Weapon glyph: a Weapon's kind as its `shot` draws it in the Combat replay: a blade is a knife, the
  * pistol shots a pistol, the rifle shots a rifle, and the machine gun shot a machine gun; the energy shots are lasers,
- * and the sighted and focused shots augmented.
+ * and the sighted and focused shots augmented. For now a `shotgun` is drawn as a `rifle` is, and a `submachine_gun`
+ * as a `machine_gun` is; no Item of a Campaign has either.
  */
 export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): WeaponGlyph {
   switch (shot) {
@@ -324,10 +325,12 @@ export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): Weap
     case 'heavy_pistol':
       return { shape: 'pistol', laser: false, augmented: false };
     case 'rifle':
+    case 'shotgun':
       return { shape: 'rifle', laser: false, augmented: false };
     case 'sighted_rifle':
       return { shape: 'rifle', laser: false, augmented: true };
     case 'machine_gun':
+    case 'submachine_gun':
       return { shape: 'machineGun', laser: false, augmented: false };
     case 'laser_pistol':
       return { shape: 'pistol', laser: true, augmented: false };

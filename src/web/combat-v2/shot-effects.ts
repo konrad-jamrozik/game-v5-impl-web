@@ -12,23 +12,27 @@ import { hash, shotGain, shotLook, type ShotLook } from '../combat-replay-shots.
 import type { ShotKind } from '../combat-replay.ts';
 import type { FloorPoint, ScenePoint } from './combat-view.ts';
 
-/** One shot as the Map view draws it: one Fire of a Tactical combat. */
+/** One shot as the Map view draws it: one shot of a Fire of a Tactical combat. */
 export interface ShotEffect {
   /** The time of the Fire, in Time Units of the Tactical combat. */
   readonly firedAt: number;
-  /** Where the shot leaves the weapon and where it is aimed, e.g. the muzzle of the shooter and the chest of its target. */
+  /**
+   * Where the shot leaves the weapon, and the point at which it ended, e.g. on the Combatant it hit, on the Piece
+   * that stopped it, or at the rim of the Combat map.
+   */
   readonly muzzle: ScenePoint;
   readonly target: ScenePoint;
   /** The `shot` of the Weapon of the shooter. */
   readonly shot: ShotKind;
+  /** Whether the shot hit a Combatant. */
   readonly hit: boolean;
   /** The effective weapon damage of the shooter: a streak is the longer and a beam the thicker the higher it is. */
   readonly damage: number;
-  /** The place of the Fire in the Tactical log, from which what differs from shot to shot follows. */
+  /** A number of its own for each shot of the Tactical log, from which what differs from shot to shot follows. */
   readonly index: number;
-  /** The Combatant shot at, whose figure a hit shakes, or null. */
+  /** The Combatant the shot hit, whose figure it shakes, or null. */
   readonly targetId: string | null;
-  /** What a hit took of its target, by which the figure of the target flashes; null where it took nothing. */
+  /** What a hit took of the Combatant it hit, by which its figure flashes; null where it took nothing. */
   readonly harm: ShotHarm | null;
 }
 
@@ -46,10 +50,8 @@ export const SHOT_TIMES = {
   /** The flash at the muzzle, and the light it throws on the floor around it. */
   flash: 1,
   light: 1.6,
-  /** A round crosses from the muzzle to its target in this time, however far that is. */
+  /** A round crosses from the muzzle to the point at which it ends in this time, however far that is. */
   flight: 0.6,
-  /** A round that misses flies on past its target for this long. */
-  past: 0.8,
   /** The faint line a round leaves behind, from the Fire on. */
   trail: 0.8,
   /** A beam holds for this long from the Fire, and then fades for this long. */
@@ -66,7 +68,7 @@ export const SHOT_TIMES = {
   smoke: 6,
 } as const;
 
-/** How long after its Fire a shot lands on its target, or passes it: a round crosses, and a beam is there at once. */
+/** How long after its Fire a shot lands where it ends: a round crosses, and a beam is there at once. */
 export function landsAfter(shot: ShotKind): number {
   return shotLook(shot).family === 'kinetic' ? SHOT_TIMES.flight : 0;
 }
@@ -75,17 +77,13 @@ export function landsAfter(shot: ShotKind): number {
 export const SHOT_EFFECT_TIME = Math.max(
   SHOT_TIMES.flash,
   SHOT_TIMES.light,
-  SHOT_TIMES.flight + SHOT_TIMES.past,
+  SHOT_TIMES.flight,
   SHOT_TIMES.trail,
   SHOT_TIMES.beamHold + SHOT_TIMES.beamFade,
   SHOT_TIMES.flight + Math.max(SHOT_TIMES.glow, SHOT_TIMES.sparks, SHOT_TIMES.shake, SHOT_TIMES.hitFlash),
   SHOT_TIMES.embers,
   SHOT_TIMES.smoke,
 );
-
-/** A shot that misses is aimed about this far beside its target, and flies on this far past it, in metres. */
-export const MISS_ASIDE = 0.45;
-export const MISS_PAST = 5;
 
 /**
  * A hit knocks the figure of its target back about this far, in metres, the farther the higher the effective weapon
@@ -155,60 +153,48 @@ function unit(vector: ScenePoint, otherwise: ScenePoint): ScenePoint {
   return length > 0 ? { x: vector.x / length, y: vector.y / length, z: vector.z / length } : otherwise;
 }
 
-/** The straight line a shot is drawn along: from the muzzle toward where it is aimed, and how far it goes. */
+/** The straight line a shot is drawn along: from the muzzle toward the point at which it ended, and how far that is. */
 export interface ShotLine {
   readonly from: ScenePoint;
   readonly toward: ScenePoint;
   /** To its left and right, level with the floor. */
   readonly aside: ScenePoint;
-  /** How far the target, or the point beside it that a miss is aimed at, is from the muzzle. */
+  /** How far the point at which the shot ended is from the muzzle. */
   readonly reach: number;
-  /** How far the shot goes: to its target, or on past it. */
-  readonly end: number;
 }
 
-/**
- * The line of a shot. A hit ends at its target. A miss is aimed at a point beside its target, to the left or to the
- * right as its place in the Tactical log has it, and flies on past it.
- */
+/** The line of a shot, which ends at the point at which the shot ended, whatever it hit there. */
 export function shotLine(shot: ShotEffect): ShotLine {
   const dx = shot.target.x - shot.muzzle.x;
   const dz = shot.target.z - shot.muzzle.z;
   const flat = Math.hypot(dx, dz);
   const aside: ScenePoint = flat > 0 ? { x: -dz / flat, y: 0, z: dx / flat } : { x: 1, y: 0, z: 0 };
-  let aim = shot.target;
-  if (!shot.hit) {
-    const side = hash(shot.index, 1) < 0.5 ? -1 : 1;
-    aim = plus(shot.target, aside, side * MISS_ASIDE * (0.8 + 0.4 * hash(shot.index, 2)));
-  }
-  const way = { x: aim.x - shot.muzzle.x, y: aim.y - shot.muzzle.y, z: aim.z - shot.muzzle.z };
-  const reach = Math.hypot(way.x, way.y, way.z);
+  const way = {
+    x: shot.target.x - shot.muzzle.x,
+    y: shot.target.y - shot.muzzle.y,
+    z: shot.target.z - shot.muzzle.z,
+  };
   return {
     from: shot.muzzle,
     toward: unit(way, { x: 0, y: 0, z: 1 }),
     aside,
-    reach,
-    end: shot.hit ? reach : reach + MISS_PAST,
+    reach: Math.hypot(way.x, way.y, way.z),
   };
 }
 
 /** How far along its line a round is, this long after its Fire. */
 function travelled(line: ShotLine, age: number): number {
-  if (age <= SHOT_TIMES.flight) {
-    return (line.reach * Math.max(0, age)) / SHOT_TIMES.flight;
-  }
-  const on = ((line.end - line.reach) * (age - SHOT_TIMES.flight)) / SHOT_TIMES.past;
-  return Math.min(line.end, line.reach + on);
+  return line.reach * clamp01(age / SHOT_TIMES.flight);
 }
 
 /** The streak of a round and its head are at least this wide, in metres, so that they are seen from afar. */
 const ROUND_WIDTH = 0.05;
 /** A beam is this wide beside the width the Combat replay holds for its shot. */
 const BEAM_WIDTH = 0.6;
-/** A hit shows this far in front of where the shot was aimed, toward the shooter, so that the target does not hide it. */
+/** A hit shows this far in front of where the shot ended, toward the shooter, so that the figure hit does not hide it. */
 const IMPACT_OUT = 0.2;
 
-/** Where a hit shows: on the side of its target that faces the shooter. */
+/** Where a hit shows: on the side of the Combatant it hit that faces the shooter. */
 export function impactPoint(shot: ShotEffect, line: ShotLine = shotLine(shot)): ScenePoint {
   return plus(shot.target, line.toward, -Math.min(IMPACT_OUT, line.reach));
 }
@@ -265,26 +251,23 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
   }
 
   // The round: a bright head with its streak behind it, as far back as the muzzle at most.
-  const flying = shot.hit ? SHOT_TIMES.flight : SHOT_TIMES.flight + SHOT_TIMES.past;
   const gone = travelled(line, age);
-  if (age < flying) {
+  if (age < SHOT_TIMES.flight) {
     const head = plus(muzzle, line.toward, gone);
-    // A round that has missed fades as it flies on.
-    const glow = age <= SHOT_TIMES.flight ? 1 : 1 - (0.8 * (age - SHOT_TIMES.flight)) / SHOT_TIMES.past;
     parts.streaks.push({
       part: 'round',
       from: plus(muzzle, line.toward, Math.max(0, gone - look.streak * gain)),
       to: head,
       width: Math.max(ROUND_WIDTH, look.width * 1.3),
       colour,
-      glow,
+      glow: 1,
     });
     parts.balls.push({
       part: 'round',
       at: head,
       radius: Math.max(ROUND_WIDTH, look.head),
       colour: 'muzzle',
-      glow,
+      glow: 1,
     });
   }
   if (look.trail && age < SHOT_TIMES.trail) {
@@ -370,7 +353,7 @@ function energyParts(parts: EffectParts, shot: ShotEffect, look: Energy, age: nu
   // The beam is there at once, from the muzzle to where the shot ends: a white core in Beam, and a halo for the strongest.
   if (age < SHOT_TIMES.beamHold + SHOT_TIMES.beamFade) {
     const glow = age < SHOT_TIMES.beamHold ? 1 : (1 - (age - SHOT_TIMES.beamHold) / SHOT_TIMES.beamFade) ** 2;
-    const end = plus(muzzle, line.toward, line.end);
+    const end = plus(muzzle, line.toward, line.reach);
     if (look.fringe) {
       parts.streaks.push({
         part: 'beam',

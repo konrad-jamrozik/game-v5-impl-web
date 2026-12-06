@@ -6,17 +6,20 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  BODY_HEIGHT,
   SIDE_NAMES,
   STANCE_NAMES,
   STEP_TYPES,
   TICK,
   TIME_UNIT,
   startingAreaTiles,
+  type ShotType,
   type SightLine,
   type StepType,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalLogEntry,
+  type TacticalOutlook,
   type TacticalShotOption,
   type TileScore,
   type TileScores,
@@ -26,6 +29,7 @@ import {
   KEYFRAME_SPACING,
   OPENING_SEED,
   OPENING_STEP_TYPE,
+  POINTER_SHOT_TYPE,
   STEP_TYPE_BUTTONS,
   TIME_UNITS_A_SECOND,
   WATCHED_STEPS,
@@ -67,6 +71,7 @@ import {
   HELP_SYMBOLS,
   nextPanelChoice,
   outlookHeading,
+  outlookLines,
   panelButtonLabel,
   riskOf,
   scoreBars,
@@ -102,6 +107,7 @@ import {
   type WatchedChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
+  COMBATANT_HEIGHT,
   TOPPLE_TIME,
   facingTurn,
   shadeTexels,
@@ -133,6 +139,7 @@ import {
 
 type ActionKind = NonNullable<TacticalCombatant['action']>['kind'];
 type FireEntry = Extract<TacticalLogEntry, { kind: 'fire' }>;
+type ShotEntry = FireEntry['shots'][number];
 
 /** No Weapon of the Fixture values is one of a Game build, so each shot is drawn as that of an unknown Weapon. */
 const noShot = (): null => null;
@@ -187,24 +194,63 @@ const poseOf = (state: TacticalCombatState, time: number, id: string, selected: 
   return pose;
 };
 
-/** A Fire of the Tactical log with the values of the worked example of CSIM2, Log lines, unless `values` say otherwise. */
-const fire = (time: number, values: Partial<FireEntry> = {}): FireEntry => ({
-  time,
-  kind: 'fire',
-  shooter: 'agents-1',
-  target: 'enemies-2',
-  shotType: 'standard',
-  from: at(2, 2),
-  to: at(8, 3),
-  hitChance: 266,
-  hitRoll: 176,
-  hit: true,
+/**
+ * A shot that hit Soldier 2 on (8, 3), 18 Voxels above the ground, with what the worked example of CSIM2, Log lines,
+ * has it take, unless `values` say otherwise.
+ */
+const shotMade = (values: Partial<ShotEntry> = {}): ShotEntry => ({
+  at: { x: 59.5, y: 24.5, z: 18 },
+  hit: 'target',
+  combatant: 'enemies-2',
+  piece: null,
   damage: 13,
   armorRemoved: 4,
   healthRemovedHundredths: 900,
   left: 'ableToFight',
   fell: false,
   ...values,
+});
+
+/** A shot that hit no Combatant: one that nothing stopped, unless `values` say otherwise. */
+const strayShot = (values: Partial<ShotEntry> = {}): ShotEntry =>
+  shotMade({
+    at: { x: 84, y: 28, z: 18 },
+    hit: 'nothing',
+    combatant: null,
+    damage: null,
+    armorRemoved: 0,
+    healthRemovedHundredths: 0,
+    left: null,
+    ...values,
+  });
+
+/** A Fire of the Tactical log with the values of the worked example of CSIM2, Log lines, unless `values` say otherwise. */
+const fire = (time: number, values: Partial<FireEntry> = {}): FireEntry => ({
+  time,
+  kind: 'fire',
+  shooter: 'agents-1',
+  target: 'enemies-2',
+  shotType: 'snapShot',
+  fire: 0,
+  from: at(2, 2),
+  to: at(8, 3),
+  muzzle: { x: 17.5, y: 17.5, z: 18 },
+  spread: 7.8,
+  hitChance: 266,
+  shots: [shotMade()],
+  ...values,
+});
+
+/** A shot a Combatant would have at another from a Tile, with the Hit chance of each of its Fires. */
+const shotOption = (target: string, shotType: ShotType, ...chances: number[]): TacticalShotOption => ({
+  target,
+  shotType,
+  aimTime: 30,
+  fires: chances.map((hitChance) => ({ spread: 7.8, hitChance })),
+  distance: 6,
+  unseenAttacker: false,
+  leastDamage: 10,
+  greatestDamage: 15,
 });
 
 /** A state with a Tactical log and a time a test names. */
@@ -291,8 +337,8 @@ describe('CSIM2: Fight', () => {
   });
 
   it('Outlook: the heading over the readout names the other side and the Tile', () => {
-    expect(outlookHeading('agents', at(11, 29))).toBe("Enemies' side in Line of sight of Tile (12, 30)");
-    expect(outlookHeading('enemies', at(0, 4))).toBe("Agents' side in Line of sight of Tile (1, 5)");
+    expect(outlookHeading('agents', at(11, 29))).toBe("Enemies' side with a Line of fire at Tile (12, 30)");
+    expect(outlookHeading('enemies', at(0, 4))).toBe("Agents' side with a Line of fire at Tile (1, 5)");
   });
 
   it('Combatants: the heading of a side folds its rows, and reads how many are Able to fight while folded', () => {
@@ -787,7 +833,7 @@ describe('CSIM2: Combatants on the Map view', () => {
 
   it('Rotation: the figure turns from its Facing to the next over the Rotation', () => {
     const turning = doing(
-      ordered(fight(), 'agents-1', { kind: 'face', facing: 'south' }),
+      ordered(fight(), 'agents-1', { kind: 'face', facing: 'south', kneeling: false, lean: null }),
       'agents-1',
       'rotation',
     );
@@ -879,7 +925,7 @@ describe('CSIM2: Combatants on the Map view', () => {
       withValues(withValues(fight(), 'enemies-2', { condition: 'dead' }), 'enemies-1', {
         condition: 'incapacitated',
       }),
-      [fire(felled, { left: 'dead', fell: true })],
+      [fire(felled, { shots: [strayShot(), shotMade({ left: 'dead', fell: true })] })],
       felled,
     );
     expect(poseOf(state, felled, 'enemies-2').fallen).toBe(0);
@@ -914,9 +960,11 @@ describe('CSIM2: Combatants on the Map view', () => {
     const seen = shotEffectsAt(state, made, noShot);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ firedAt: made / TIME_UNIT, index: 1, targetId: 'enemies-2', hit: true });
-    // The shot is aimed at the chest of the target on the Tile the target stood on.
+    // The shot is drawn to the point at which it ended: 7 Voxels are a Tile, and the 22 Voxels of a body the height
+    // of a Combatant.
     expect(seen[0]!.target.x).toBeCloseTo(8.5, 9);
     expect(seen[0]!.target.z).toBeCloseTo(3.5, 9);
+    expect(seen[0]!.target.y).toBeCloseTo((18 / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
     expect(shotEffectsAt(state, over - TICK, noShot)).toEqual(seen);
     expect(shotEffectsAt(state, over, noShot)).toEqual([]);
     // Both Combatants have gone elsewhere since, as they have when the replay shows the shot from a later state.
@@ -927,8 +975,36 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(shotEffectsAt(moved, made, noShot)).toEqual(seen);
   });
 
+  it('Fire: each shot of a Fire of several shots is seen, and one that hit no Combatant shakes none', () => {
+    const several = fire(552, {
+      shots: [
+        shotMade(),
+        strayShot({ at: { x: 49, y: 21, z: 9 }, hit: 'piece', piece: 'halfWall' }),
+        shotMade({ at: { x: 73.5, y: 45.5, z: 12 }, hit: 'combatant', combatant: 'enemies-1' }),
+      ],
+    });
+    const seen = shotEffectsAt(logged(fight(), [several], 552), 552, noShot);
+    expect(seen.map((shot) => shot.targetId)).toEqual(['enemies-2', null, 'enemies-1']);
+    expect(seen.map((shot) => shot.hit)).toEqual([true, false, true]);
+    // Each has a number of its own, and all leave the one muzzle.
+    expect(new Set(seen.map((shot) => shot.index)).size).toBe(3);
+    expect(seen.every((shot) => Math.floor(shot.index) === 0)).toBe(true);
+    expect(new Set(seen.map((shot) => JSON.stringify(shot.muzzle))).size).toBe(1);
+    // The one a Half-wall stopped ends there, and takes nothing of anyone.
+    expect(seen[1]!.target).toEqual({ x: 7, y: (9 / BODY_HEIGHT) * COMBATANT_HEIGHT, z: 3 });
+    expect(seen[1]!.harm).toBeNull();
+    expect(seen[2]!.harm).toMatchObject({ took: 'health' });
+    // A Fire that made no shot shows none.
+    expect(shotEffectsAt(logged(fight(), [fire(552, { shots: [] })], 552), 552, noShot)).toEqual([]);
+  });
+
   it('Sounds: what is heard from a time on is each Fire of which a Sound may still start', () => {
-    const state = logged(fight(), [fire(100), fire(400, { hit: false }), fire(420)], 420);
+    // A Fire is heard as a hit where any of its shots hit a Combatant.
+    const state = logged(
+      fight(),
+      [fire(100), fire(400, { shots: [strayShot()] }), fire(420, { shots: [strayShot(), shotMade()] })],
+      420,
+    );
     const all = heardShotsFrom(state, 0, noShot);
     expect(all.map((shot) => shot.index)).toEqual([0, 1, 2]);
     expect(all.map((shot) => shot.firedAt)).toEqual([10, 40, 42]);
@@ -970,33 +1046,44 @@ describe('CSIM2: Orders by pointer', () => {
   it('Shoot and Face: a click of the secondary mouse button shoots at an opponent, and faces any other Tile', () => {
     const state = fight();
     const actor = combatant(state, 'agents-1');
-    expect(secondaryClick(state, actor, at(8, 3), false)).toEqual({
+    // A Shoot by pointer names the Snap shot.
+    expect(POINTER_SHOT_TYPE).toBe('snapShot');
+    expect(secondaryClick(state, actor, at(8, 3), POINTER_SHOT_TYPE)).toEqual({
       kind: 'order',
       combatant: 'agents-1',
-      order: { kind: 'shoot', target: 'enemies-2', shotType: 'standard' },
+      order: { kind: 'shoot', target: 'enemies-2', shotType: 'snapShot' },
     });
-    expect(secondaryClick(state, actor, at(8, 3), true)).toMatchObject({
-      order: { kind: 'shoot', target: 'enemies-2', shotType: 'aimed' },
+    expect(secondaryClick(state, actor, at(8, 3), 'aimedShot')).toMatchObject({
+      order: { kind: 'shoot', target: 'enemies-2', shotType: 'aimedShot' },
     });
     // Agent 2 is of its side, so its Tile is faced: it stands 2 Tiles west and 3 south, which is nearest south-west.
-    expect(secondaryClick(state, actor, at(0, 5), false)).toEqual({
+    expect(secondaryClick(state, actor, at(0, 5), POINTER_SHOT_TYPE)).toEqual({
       kind: 'order',
       combatant: 'agents-1',
-      order: { kind: 'face', facing: 'southWest' },
+      order: { kind: 'face', facing: 'southWest', kneeling: false, lean: null },
     });
-    expect(secondaryClick(state, actor, at(2, 0), false)).toMatchObject({
+    expect(secondaryClick(state, actor, at(2, 0), POINTER_SHOT_TYPE)).toMatchObject({
       order: { kind: 'face', facing: 'north' },
+    });
+    // The Face leaves the body of the Combatant as it is.
+    const leaning = withValues(state, 'agents-1', { kneeling: true, lean: 'east' });
+    expect(
+      secondaryClick(leaning, combatant(leaning, 'agents-1'), at(2, 0), POINTER_SHOT_TYPE),
+    ).toMatchObject({
+      order: { kind: 'face', facing: 'north', kneeling: true, lean: 'east' },
     });
     // An opponent that is not Able to fight is no target: its Tile is faced.
     const fallen = withValues(state, 'enemies-2', { condition: 'incapacitated' });
-    expect(secondaryClick(fallen, actor, at(8, 2), false)).toMatchObject({
+    expect(secondaryClick(fallen, actor, at(8, 2), POINTER_SHOT_TYPE)).toMatchObject({
       order: { kind: 'face', facing: 'east' },
     });
-    expect(secondaryClick(fallen, actor, at(8, 3), false)).toMatchObject({ order: { kind: 'face' } });
+    expect(secondaryClick(fallen, actor, at(8, 3), POINTER_SHOT_TYPE)).toMatchObject({
+      order: { kind: 'face' },
+    });
     // Its own Tile, no Tile, and no selected Combatant give nothing.
-    expect(secondaryClick(state, actor, at(2, 2), false)).toBeNull();
-    expect(secondaryClick(state, actor, null, false)).toBeNull();
-    expect(secondaryClick(state, null, at(8, 3), false)).toBeNull();
+    expect(secondaryClick(state, actor, at(2, 2), POINTER_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(state, actor, null, POINTER_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(state, null, at(8, 3), POINTER_SHOT_TYPE)).toBeNull();
   });
 
   it('acts by the stage of the Tactical combat: Placement turns a Combatant, and the end gives no Tactical order', () => {
@@ -1012,7 +1099,7 @@ describe('CSIM2: Orders by pointer', () => {
       kind: 'select',
       combatant: 'enemies-1',
     });
-    expect(secondaryClick(placing, actor, at(1, 3), false)).toEqual({
+    expect(secondaryClick(placing, actor, at(1, 3), POINTER_SHOT_TYPE)).toEqual({
       kind: 'place',
       combatant: 'agents-1',
       tile: at(1, 1),
@@ -1020,23 +1107,49 @@ describe('CSIM2: Orders by pointer', () => {
     });
     const ended: TacticalCombatState = { ...fight(), stage: 'ended', outcome: 'Won' };
     expect(primaryClick(ended, 'agents-1', at(5, 5), OPENING_STEP_TYPE)).toBeNull();
-    expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), false)).toBeNull();
+    expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), POINTER_SHOT_TYPE)).toBeNull();
   });
 
   it('reads the time of a Path and the outlook of a Tile as the worked examples do', () => {
     expect(goToLine(137)).toBe('Go to: 137 Ticks');
     const shots = [
-      { target: 'enemies-2', shotType: 'standard', hitChance: 266 },
-      { target: 'enemies-2', shotType: 'aimed', hitChance: 410 },
-      { target: 'enemies-1', shotType: 'standard', hitChance: 999 },
-    ] as TacticalShotOption[];
-    expect(sightingLine('Soldier 2', { combatant: 'enemies-2', cover: 45, inItsCone: false }, shots)).toBe(
-      'Soldier 2: cover 45%, outside its Cone · Standard 26.6% · Aimed 41.0%',
+      shotOption('enemies-2', 'hipShot', 124),
+      shotOption('enemies-2', 'snapShot', 266),
+      shotOption('enemies-2', 'aimedShot', 410),
+      shotOption('enemies-2', 'burst', 266, 170, 91),
+    ];
+    expect(
+      sightingLine(
+        'Soldier 2',
+        'Agent 1',
+        { combatant: 'enemies-2', share: 0.45, inItsFieldOfView: false },
+        shots,
+      ),
+    ).toBe(
+      'Soldier 2: sees 45% of Agent 1, outside its Field of view · Hip 12.4% · Snap 26.6% · Aimed 41.0% · Burst 26.6% to 9.1%',
     );
-    // A Combatant the selected one has no shot at reads its cover alone.
-    expect(sightingLine('Soldier 3', { combatant: 'enemies-3', cover: 0, inItsCone: true }, shots)).toBe(
-      'Soldier 3: no cover',
+    // A Combatant the selected one has no shot at reads what it would see alone.
+    expect(
+      sightingLine('Soldier 3', 'Agent 1', { combatant: 'enemies-3', share: 1, inItsFieldOfView: true }, []),
+    ).toBe('Soldier 3: sees 100% of Agent 1');
+    // One that has no Line of fire to the selected Combatant sees nothing of it.
+    expect(sightingLine('Soldier 1', 'Agent 1', null, shots.slice(1, 2))).toBe(
+      'Soldier 1: sees 0% of Agent 1 · Snap 26.6%',
     );
+  });
+
+  it('Outlook: the readout names each Combatant with a Line of fire to the selected one, and then each it could shoot', () => {
+    const state = fight();
+    const side = { height: 'none', leanOut: false } as const;
+    const outlook: TacticalOutlook = {
+      sides: { north: side, east: side, south: side, west: side },
+      sighted: [{ combatant: 'enemies-2', share: 0.5, inItsFieldOfView: true }],
+    };
+    const shots = [shotOption('enemies-1', 'snapShot', 91), shotOption('enemies-2', 'snapShot', 266)];
+    expect(outlookLines(state, 'agents-1', outlook, shots)).toEqual([
+      'Soldier 2: sees 50% of Agent 1 · Snap 26.6%',
+      'Soldier 1: sees 0% of Agent 1 · Snap 9.1%',
+    ]);
   });
 });
 
@@ -1044,25 +1157,91 @@ describe('CSIM2: Log lines', () => {
   const state = fight();
   const line = (entry: TacticalLogEntry): string => logLine(state, entry);
 
-  it('reads a Fire with its Hit chance, its margin, and what it took, as the worked example does', () => {
-    expect(line(fire(552))).toBe(
-      '552 · Agent 1 → Soldier 2: Standard shot, 26.6%, Hit (by 9.0%): armor −4, health −9',
-    );
-    const miss = fire(552, {
-      hit: false,
-      hitRoll: 318,
-      damage: null,
-      armorRemoved: 0,
-      healthRemovedHundredths: 0,
-    });
-    expect(line(miss)).toBe('552 · Agent 1 → Soldier 2: Standard shot, 26.6%, Miss (by 5.2%)');
+  it('reads a Fire with its Spread, its Hit chance, and what its shot hit, as the worked example does', () => {
+    const head = '552 · Agent 1 → Soldier 2: Snap shot, Spread 7.8°, 26.6%';
+    expect(line(fire(552))).toBe(`${head}, hits: armor −4, health −9`);
     // A hit on a target without armor names no armor, and health that is not whole reads as it is.
-    expect(line(fire(552, { shotType: 'aimed', armorRemoved: 0, healthRemovedHundredths: 850 }))).toBe(
-      '552 · Agent 1 → Soldier 2: Aimed shot, 26.6%, Hit (by 9.0%): health −8.5',
+    expect(
+      line(
+        fire(552, {
+          shotType: 'aimedShot',
+          spread: 2.04,
+          shots: [shotMade({ armorRemoved: 0, healthRemovedHundredths: 850 })],
+        }),
+      ),
+    ).toBe('552 · Agent 1 → Soldier 2: Aimed shot, Spread 2.0°, 26.6%, hits: health −8.5');
+    // A shot that hit another Combatant names it.
+    const other = shotMade({
+      hit: 'combatant',
+      combatant: 'enemies-1',
+      armorRemoved: 2,
+      healthRemovedHundredths: 500,
+    });
+    expect(line(fire(552, { shots: [other] }))).toBe(`${head}, hits Soldier 1: armor −2, health −5`);
+    // A shot that hit no Combatant tells what stopped it, or that nothing did.
+    const stopped = (piece: ShotEntry['piece']) => fire(552, { shots: [strayShot({ hit: 'piece', piece })] });
+    expect(line(stopped('halfWall'))).toBe(`${head}, stopped by a Half-wall`);
+    expect(line(stopped('sandbags'))).toBe(`${head}, stopped by Sandbags`);
+    expect(line(fire(552, { shots: [strayShot({ hit: 'ground' })] }))).toBe(`${head}, into the ground`);
+    expect(line(fire(552, { shots: [strayShot()] }))).toBe(`${head}, flies past`);
+    // A Fire that made no shot has no Spread and no Hit chance.
+    expect(line(fire(552, { muzzle: null, spread: null, hitChance: null, shots: [] }))).toBe(
+      '552 · Agent 1 → Soldier 2: Snap shot, no shot',
     );
-    expect(line(fire(552, { left: 'dead', fell: true }))).toMatch(/health −9, Soldier 2 is dead$/);
-    expect(line(fire(552, { left: 'incapacitated', fell: true }))).toMatch(
+    expect(line(fire(552, { shots: [shotMade({ left: 'dead', fell: true })] }))).toMatch(
+      /health −9, Soldier 2 is dead$/,
+    );
+    expect(line(fire(552, { shots: [shotMade({ left: 'incapacitated', fell: true })] }))).toMatch(
       /health −9, Soldier 2 is Incapacitated$/,
+    );
+    expect(line(fire(552, { shots: [{ ...other, left: 'dead', fell: true }] }))).toMatch(
+      /hits Soldier 1: armor −2, health −5, Soldier 1 is dead$/,
+    );
+  });
+
+  it('reads a Fire of several shots with how many hit, what they took, and each other Combatant hit', () => {
+    const head = '552 · Agent 1 → Soldier 2: Snap shot, Spread 7.8°, 26.6%';
+    const pellet = shotMade({ armorRemoved: 2, healthRemovedHundredths: 300 });
+    const aside = shotMade({
+      hit: 'combatant',
+      combatant: 'enemies-1',
+      armorRemoved: 0,
+      healthRemovedHundredths: 300,
+    });
+    const strays = Array.from({ length: 5 }, () => strayShot());
+    expect(
+      line(
+        fire(552, {
+          shots: [
+            pellet,
+            pellet,
+            strays[0]!,
+            shotMade({ armorRemoved: 0, healthRemovedHundredths: 300 }),
+            ...strays.slice(1),
+          ],
+        }),
+      ),
+    ).toBe(`${head}, 3 of 8 hit: armor −4, health −9`);
+    expect(line(fire(552, { shots: [pellet, aside, ...strays] }))).toBe(
+      `${head}, 1 of 7 hit: armor −2, health −3; 1 hits Soldier 1: health −3`,
+    );
+    expect(line(fire(552, { shots: [aside, aside, ...strays] }))).toBe(
+      `${head}, 0 of 7 hit; 2 hit Soldier 1: health −6`,
+    );
+    expect(line(fire(552, { shots: strays }))).toBe(`${head}, 0 of 5 hit`);
+    // It ends by naming each Combatant it left dead or Incapacitated.
+    expect(
+      line(
+        fire(552, {
+          shots: [
+            pellet,
+            { ...pellet, left: 'incapacitated', fell: true },
+            { ...aside, left: 'dead', fell: true },
+          ],
+        }),
+      ),
+    ).toBe(
+      `${head}, 2 of 3 hit: armor −4, health −6; 1 hits Soldier 1: health −3, Soldier 2 is Incapacitated, Soldier 1 is dead`,
     );
   });
 
@@ -1079,12 +1258,19 @@ describe('CSIM2: Log lines', () => {
     expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6)) })).toBe(
       '120 · Agent 1 is ordered: Go to (12, 7), Standard step',
     );
-    expect(input({ kind: 'order', combatant: 'agents-1', order: shootAt('enemies-2', 'aimed') })).toBe(
+    expect(input({ kind: 'order', combatant: 'agents-1', order: shootAt('enemies-2', 'aimedShot') })).toBe(
       '120 · Agent 1 is ordered: Shoot at Soldier 2, Aimed shot',
     );
-    expect(input({ kind: 'order', combatant: 'agents-1', order: { kind: 'face', facing: 'north' } })).toBe(
-      '120 · Agent 1 is ordered: Face north',
-    );
+    const face = (kneeling: boolean, lean: 'east' | null) =>
+      input({
+        kind: 'order',
+        combatant: 'agents-1',
+        order: { kind: 'face', facing: 'north', kneeling, lean },
+      });
+    expect(face(false, null)).toBe('120 · Agent 1 is ordered: Face north');
+    expect(face(true, null)).toBe('120 · Agent 1 is ordered: Face north, Kneeling');
+    expect(face(false, 'east')).toBe('120 · Agent 1 is ordered: Face north, Lean east');
+    expect(face(true, 'east')).toBe('120 · Agent 1 is ordered: Face north, Kneeling, Lean east');
     expect(input({ kind: 'order', combatant: 'agents-1', order: null })).toBe(
       '120 · Agent 1 is ordered: no order',
     );
@@ -1127,11 +1313,12 @@ describe('CSIM2: Log lines', () => {
   });
 
   it("gives a line the colour of what it tells, as seen from the Agents' side, and the Combatants it names", () => {
-    const miss = { hit: false, hitRoll: 318, damage: null, armorRemoved: 0, healthRemovedHundredths: 0 };
+    const miss = { shots: [strayShot()] };
+    const onAgent = shotMade({ combatant: 'agents-1' });
     const log: TacticalLogEntry[] = [
       { time: 0, kind: 'input', input: { kind: 'begin' } },
       fire(100),
-      fire(200, { shooter: 'enemies-2', target: 'agents-1' }),
+      fire(200, { shooter: 'enemies-2', target: 'agents-1', shots: [onAgent] }),
       fire(300, miss),
       fire(400, { ...miss, shooter: 'enemies-2', target: 'agents-1' }),
       { time: 500, kind: 'task', combatant: 'enemies-2', task: 'fallingBack' },
@@ -1166,6 +1353,26 @@ describe('CSIM2: Log lines', () => {
       [],
       [],
     ]);
+    // A Fire has the colour of whom it hit, whoever made it: an Agent that hits an Agent is Danger, also where the
+    // Fire hit an Enemy as well, and an Enemy that hits an Enemy is Positive. The line names everyone it hit.
+    const own = shotMade({ hit: 'combatant', combatant: 'agents-2' });
+    const mixed = logLines(
+      logged(
+        state,
+        [
+          fire(100, { shots: [own] }),
+          fire(200, { shots: [shotMade(), own] }),
+          fire(300, { shooter: 'enemies-1', target: 'agents-1', shots: [shotMade({ hit: 'combatant' })] }),
+        ],
+        600,
+      ),
+    );
+    expect(mixed.map((item) => item.tone)).toEqual(['danger', 'danger', 'positive']);
+    expect(mixed.map((item) => item.combatants)).toEqual([
+      ['agents-1', 'enemies-2', 'agents-2'],
+      ['agents-1', 'enemies-2', 'agents-2'],
+      ['enemies-1', 'agents-1', 'enemies-2'],
+    ]);
     // The end is Positive for Won, and Danger otherwise.
     for (const outcome of ['Wiped', 'Retreated'] as const) {
       expect(logLines(logged(state, [{ time: 600, kind: 'end', outcome }], 600))[0]!.tone).toBe('danger');
@@ -1183,6 +1390,8 @@ describe('CSIM2: Tile scores', () => {
     pull: 0,
     spacing: 0,
     shelter: 0,
+    kneeling: false,
+    lean: null,
     ...values,
   });
   const scores: TileScores = {
@@ -1343,7 +1552,18 @@ describe('CSIM2: Sight', () => {
       chosen: at(0, 0),
       others: [],
       tiles: [
-        { tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0, shelter: 0 },
+        {
+          tile: at(7, 7),
+          score: 50,
+          offence: 50,
+          exposure: 0,
+          travel: 0,
+          pull: 0,
+          spacing: 0,
+          shelter: 0,
+          kneeling: false,
+          lean: null,
+        },
       ],
     };
     const sight = { tiles: watched, side: 'agents' as const };
@@ -1360,6 +1580,8 @@ describe('CSIM2: Sight', () => {
       pull: 0,
       spacing: 0,
       shelter: 0,
+      kneeling: false,
+      lean: null,
     };
     const wide: TileScores = { ...scores, others: [other] };
     expect(tileScoreTints(wide, 'score').map((tint) => tint.tile)).toEqual([at(7, 7), at(3, 3)]);
@@ -1411,14 +1633,25 @@ describe('CSIM2: Sight', () => {
 
 describe('CSIM2: End and replay', () => {
   it('reads the Combat outcome with its time, and the shots each side made with those that hit', () => {
-    const shots = (count: number, hits: number, values: Partial<FireEntry>): FireEntry[] =>
-      Array.from({ length: count }, (_, index) => fire(100 + index * 10, { ...values, hit: index < hits }));
+    // Each shot of a Fire counts, and a shot that hit counts where it hit a Combatant of the other side.
+    const shots = (count: number, hits: number, values: Partial<FireEntry>, struck: string): FireEntry[] =>
+      Array.from({ length: count }, (_, index) =>
+        fire(100 + index * 10, {
+          ...values,
+          shots: [index < hits ? shotMade({ combatant: struck }) : strayShot()],
+        }),
+      );
+    const pellets = fire(300, {
+      shots: [shotMade(), shotMade({ hit: 'combatant', combatant: 'agents-2' }), strayShot(), strayShot()],
+    });
     const ended: TacticalCombatState = {
       ...logged(
         fight(),
         [
-          ...shots(14, 6, {}),
-          ...shots(1, 1, { shooter: 'enemies-2', target: 'agents-1' }),
+          ...shots(10, 5, {}, 'enemies-2'),
+          pellets,
+          fire(310, { muzzle: null, spread: null, hitChance: null, shots: [] }),
+          ...shots(1, 1, { shooter: 'enemies-2', target: 'agents-1' }, 'agents-1'),
           { time: 4125, kind: 'end', outcome: 'Won' },
         ],
         4125,

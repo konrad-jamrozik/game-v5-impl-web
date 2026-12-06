@@ -3,10 +3,12 @@
  * AI read and change this form, in which each Combatant is found by its place and stands on a Tile named by its index,
  * and `stateOf` turns it back into the state. It holds nothing that the state does not hold or imply.
  */
-import { skillSquares } from '../combat/combat.ts';
-import { groundOf, tileIndex, type Ground } from './ground.ts';
-import type { EdgePosition, Side } from './map.ts';
-import type { SkillSquares } from './shots.ts';
+import type { Body, Posture, VoxelPoint } from './bodies.ts';
+import { sightOf, type Seen } from './fire.ts';
+import { facingNearest, inFieldOfView, inScopedFieldOfView } from './geometry.ts';
+import { bodyOn, groundOf, tileIndex, weaponOn, type Ground } from './ground.ts';
+import type { EdgePosition, Side, TilePosition } from './map.ts';
+import { unsteadinessOf } from './shots.ts';
 import {
   combatValuesOf,
   derivedValues,
@@ -59,8 +61,11 @@ export interface Sim {
   readonly inputs: TacticalInputRecord[];
   outcome: TacticalCombatState['outcome'];
   readonly log: TacticalLogEntry[];
-  /** What `skillOf` worked out so far, by the two effective skills. */
-  readonly skills: Map<number, SkillSquares>;
+  /**
+   * What `lineOfFire` worked out since a body last changed, by the places of the shooter and of the Combatant looked
+   * at. It follows from the state, so the state holds none of it.
+   */
+  readonly lines: Map<number, Seen>;
   /**
    * TAI, Decisions: the Tactical order each decision of the Tick under way gave, or null for none, by the Combatant
    * it was made for. A later decision of that Tick counts it as the Tactical order which that Combatant has. It is
@@ -98,7 +103,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     inputs: [...state.inputs],
     outcome: state.outcome,
     log: [...state.log],
-    skills: new Map(),
+    lines: new Map(),
     decided: new Map(),
   };
 }
@@ -130,17 +135,96 @@ export function stateOf(sim: Sim): TacticalCombatState {
 
 /** Works out again what follows from the values of a Combatant, after a shot changed them. */
 export function refresh(sim: Sim, unit: Unit): void {
-  Object.assign(unit.c, derivedValues(combatValuesOf(unit.c), sim.build));
+  const wasAble = unit.able;
+  Object.assign(unit.c, derivedValues(combatValuesOf(unit.c), unit.c.handling, sim.build));
   unit.able = unit.c.condition === 'ableToFight';
+  if (wasAble !== unit.able) {
+    // Combatants out of the fight: it has no body, so no shot hits it and none is stopped by it.
+    bodiesChanged(sim);
+  }
 }
 
 /** The ground as it stands after a Door opened. */
 export function regrounded(sim: Sim): void {
   sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules);
+  bodiesChanged(sim);
 }
 
-/** TCOMBAT, Glossary, Moving: whether a Combatant is Moving at the time the work has come to. */
-export const isMoving = (sim: Sim, unit: Unit): boolean => sim.time < unit.c.movingUntil;
+/** What `lineOfFire` kept holds no longer: a body moved, rose, sank, or left the fight, or a Door opened. */
+export function bodiesChanged(sim: Sim): void {
+  sim.lines.clear();
+}
+
+/** How a Combatant holds its body: whether it is Kneeling, and its Lean. */
+export const postureOf = (unit: Unit): Posture => ({ kneeling: unit.c.kneeling, lean: unit.c.lean });
+
+/** TCOMBAT, Bodies: the body of a Combatant as it stands. */
+export const bodyOfUnit = (sim: Sim, unit: Unit): Body => bodyOn(sim.ground, unit.c.tile, postureOf(unit));
+
+/**
+ * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a shooter that looks or shoots at a Combatant on
+ * `toward`: in every Tick of an Aim and of its Fires the shooter has the Facing nearest to the direction from its Tile
+ * to the Tile of its target, so its Weapon voxel is where that Facing puts it.
+ */
+export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition): VoxelPoint {
+  const facing = facingNearest(toward.x - unit.c.tile.x, toward.y - unit.c.tile.y);
+  return weaponOn(sim.ground, unit.c.tile, postureOf(unit), facing);
+}
+
+/**
+ * TCOMBAT, Line of fire: what a Combatant sees of another from its Weapon voxel as both stand, with the body of every
+ * other Combatant Able to fight in the way. It has a Line of fire to the other where `visible` holds.
+ */
+export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
+  const key = shooter.place * sim.units.length + target.place;
+  let seen = sim.lines.get(key);
+  if (seen === undefined) {
+    const others: Body[] = [];
+    for (const other of sim.units) {
+      if (other.able && other !== shooter && other !== target) {
+        others.push(bodyOfUnit(sim, other));
+      }
+    }
+    seen = sightOf(
+      sim.ground.fire,
+      weaponOfUnit(sim, shooter, target.c.tile),
+      bodyOfUnit(sim, target),
+      others,
+    );
+    sim.lines.set(key, seen);
+  }
+  return seen;
+}
+
+/**
+ * TCOMBAT, Field of view: whether a Tile lies in the Field of view of a Combatant: its own Tile and every Tile in a
+ * direction at most 60° away from its Facing, and during the Aim of a Scoped shot its own Tile and only the Tiles in a
+ * direction at most `scoped_field_of_view` away from the direction to the Tile of its target.
+ */
+export function inViewOf(sim: Sim, unit: Unit, tile: TilePosition): boolean {
+  const action = unit.c.action;
+  if (action !== null && action.kind === 'aim' && action.shotType === 'scopedShot') {
+    const target = sim.byId.get(action.target);
+    if (target !== undefined) {
+      return inScopedFieldOfView(unit.c.tile, target.c.tile, tile, sim.rules.scopedFieldOfView / 100);
+    }
+  }
+  return inFieldOfView(unit.c.tile, unit.c.facing, tile);
+}
+
+/**
+ * TCOMBAT, Unsteadiness: the Unsteadiness of a Combatant at a time: that of the Step type of its last Step, counted
+ * from the Tick in which that Step took effect, of the Step type of the Step it is making while one is under way, and
+ * 1 for a Combatant that has made no Step.
+ */
+export function unsteadinessAt(sim: Sim, unit: Unit, time: number): number {
+  const action = unit.c.action;
+  if (action !== null && action.kind === 'step') {
+    return unsteadinessOf(sim.rules, action.stepType, 0);
+  }
+  const last = unit.c.lastStep;
+  return last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, time - last.at);
+}
 
 /** The index of the Tile the Step a Combatant is making goes to; -1 when it makes none. */
 export function steppingTo(sim: Sim, unit: Unit): number {
@@ -197,25 +281,6 @@ export function tilesInUse(sim: Sim, unit: Unit | null): { held: Uint8Array; clo
     }
   }
   return { held, closed };
-}
-
-/**
- * TCOMBAT, Hit chance of a shot, Skill: A² and A² + D² for the effective skill A of a shooter and D of a target, by
- * the one implementation of them in Combat, which the Hit chance of a shot starts from.
- */
-export function skillOf(sim: Sim, shooter: Unit, target: Unit): SkillSquares {
-  const a = shooter.c.effectiveSkill;
-  const d = target.c.effectiveSkill;
-  // Both are at most 10,000,000, the greatest base skill a state holds, so the two share one whole number, and their
-  // squares are whole numbers a machine holds exactly.
-  const key = a * 67_108_864 + d;
-  let squares = sim.skills.get(key);
-  if (squares === undefined) {
-    const { attacker, both } = skillSquares(a, d);
-    squares = { attacker: Number(attacker), both: Number(both) };
-    sim.skills.set(key, squares);
-  }
-  return squares;
 }
 
 /** Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, or a Recover. */

@@ -265,7 +265,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return tacticalShots(tactical, given['state'], given['combatant'], given['tile']);
       }
       if (tool === 'getTacticalOutlook') {
-        return tacticalOutlook(tactical, given['state'], given['side'], given['tile']);
+        return tacticalOutlook(tactical, given['state'], given['combatant'], given['tile']);
       }
       if (tool === 'getTacticalStateAt') {
         return tacticalStateAt(tactical, given['state'], given['time']);

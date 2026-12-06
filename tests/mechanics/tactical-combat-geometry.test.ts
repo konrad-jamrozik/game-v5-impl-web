@@ -1,29 +1,56 @@
 /**
- * Tests of TCOMBAT: Facing, Step as far as the ground decides it, Path, Line of sight, Cover, and Cone, i.e. what the
- * ground of a Tactical combat says, whoever stands on it.
+ * Tests of TCOMBAT: Facing, Step and Lean as far as the ground decides them, Path, Line of sight, Field of view,
+ * Bodies, Line of fire, and what a shot hits as far as the ground decides it, i.e. what the ground of a Tactical
+ * combat says, whoever stands on it.
  *
  * How long a Step lasts is a Retunable value, so the tests set the times as Fixture values, those of the worked
  * examples of the specification.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  BODY_PARTS,
+  TILE_VOXELS,
+  UPRIGHT,
+  bodyHeight,
+  bodyOf,
+  frontOf,
+  weaponPoint,
+  type Body,
+  type Posture,
+} from '../../src/engine/mechanics/combat-v2/bodies.ts';
+import {
+  chanceToReach,
+  hitChanceOf,
+  shotLine,
+  sightOf,
+  sightsOf,
+  traceShot,
+  type Seen,
+} from '../../src/engine/mechanics/combat-v2/fire.ts';
+import {
   FACINGS,
-  coverAgainst,
-  coverOfSide,
-  coverOfSides,
+  facingNearest,
   facingOfStep,
-  inCone,
+  heightOfSide,
+  heightOfSides,
+  inFieldOfView,
+  inScopedFieldOfView,
+  leanAllowed,
   lineOfSight,
   rotatedFacing,
   type Facing,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import {
-  coverBetween,
+  bodyOn,
+  chancesBetween,
   groundOf,
   hasSight,
+  leanOutAllowed,
   pathField,
   pathTo,
+  seesInto,
   tileIndex,
+  weaponOn,
 } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import {
   allTiles,
@@ -43,9 +70,6 @@ import {
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { gdrs } from '../helpers/game.ts';
 import { RULES, at, open, withPiece } from '../helpers/tactical-combat.ts';
-
-/** TCOMBAT, Cover: what a Piece counts with a half_cover of 0.3, a full_cover of 0.5, and an adjacent_cover_factor of 1.5. */
-const COUNTS = [0, 30, 50, 45, 75] as const;
 
 describe('TCOMBAT: Glossary, Facing', () => {
   it('has eight Facings, each 45° from the next', () => {
@@ -307,110 +331,92 @@ describe('TCOMBAT: Line of sight', () => {
   });
 });
 
-describe('TCOMBAT: Cover', () => {
-  it('Cover of a side: the greater of the Edge piece on its Edge and the Tile object beyond it', () => {
+describe('TCOMBAT: Pieces, the Height of a side of a Tile', () => {
+  it('is the greater of the Height of the Edge piece on its Edge and of the Tile object beyond it', () => {
     const tile = at(2, 2);
-    const side = (map: CombatMap) => coverOfSide(map, tile, 'north');
+    const side = (map: CombatMap) => heightOfSide(map, tile, 'north');
     expect(side(open(5, 5))).toBe('none');
     expect(side(withPiece(open(5, 5), tile, 'north', 'wall'))).toBe('full');
-    expect(side(withPiece(open(5, 5), tile, 'north', 'wallWithWindow'))).toBe('half');
-    expect(side(withPiece(open(5, 5), tile, 'north', 'halfWall'))).toBe('half');
+    expect(side(withPiece(open(5, 5), tile, 'north', 'wallWithWindow'))).toBe(11);
+    expect(side(withPiece(open(5, 5), tile, 'north', 'halfWall'))).toBe(11);
     expect(side(withPiece(open(5, 5), tile, 'north', 'door'))).toBe('full');
     expect(side(withPiece(open(5, 5), tile, 'north', 'doorway'))).toBe('none');
-    // Sandbags give their cover to the four Tiles that share an Edge with their Tile.
+    // Sandbags are beside the four Tiles that share an Edge with their Tile.
     const sandbags = withTileObject(open(5, 5), at(2, 1), 'sandbags');
-    expect(side(sandbags)).toBe('half');
-    expect(coverOfSides(sandbags, at(2, 2))).toEqual({
-      north: 'half',
+    expect(side(sandbags)).toBe(7);
+    expect(heightOfSides(sandbags, at(2, 2))).toEqual({
+      north: 7,
       east: 'none',
       south: 'none',
       west: 'none',
     });
-    expect(coverOfSide(sandbags, at(1, 1), 'east')).toBe('half');
-    expect(coverOfSide(sandbags, at(1, 0), 'east')).toBe('none');
+    expect(heightOfSide(sandbags, at(1, 1), 'east')).toBe(7);
+    expect(heightOfSide(sandbags, at(1, 0), 'east')).toBe('none');
     // Both on one side: the greater.
     expect(side(withPiece(sandbags, tile, 'north', 'wall'))).toBe('full');
-    expect(side(withPiece(sandbags, tile, 'north', 'doorway'))).toBe('half');
-    // The rim of the Combat map gives none.
-    expect(coverOfSide(open(5, 5), at(0, 0), 'north')).toBe('none');
-  });
-
-  it('Cover against a Tile: the worked example of Sandbags on the line of a shot along a row', () => {
-    const shooter = at(0, 0);
-    const target = at(10, 0);
-    const row = open(11, 1);
-    const besideTarget = withTileObject(row, at(9, 0), 'sandbags');
-    // Beside the target: its cover value times adjacent_cover_factor.
-    expect(coverAgainst(besideTarget, COUNTS, target, shooter)).toBe(45);
-    // Beside the shooter: nothing.
-    expect(coverAgainst(withTileObject(row, at(1, 0), 'sandbags'), COUNTS, target, shooter)).toBe(0);
-    // Elsewhere: its cover value.
-    expect(coverAgainst(withTileObject(row, at(5, 0), 'sandbags'), COUNTS, target, shooter)).toBe(30);
-    // The greatest of what the Pieces on the line count.
-    expect(coverAgainst(withTileObject(besideTarget, at(5, 0), 'sandbags'), COUNTS, target, shooter)).toBe(
-      45,
-    );
-    // The line is the same both ways, and the cover is not: the Sandbags shield the one who stands at them.
-    expect(coverAgainst(besideTarget, COUNTS, shooter, target)).toBe(0);
-    expect(coverAgainst(row, COUNTS, target, shooter)).toBe(0);
-    expect(coverAgainst(row, COUNTS, target, target)).toBe(0);
-  });
-
-  it('Cover against a Tile: an Edge piece counts where the line crosses its Edge, by whom it is beside', () => {
-    const tile = at(4, 4);
-    const map = withPiece(open(12, 9), tile, 'north', 'halfWall');
-    // A shot from straight north crosses the Half-wall, which is beside the target.
-    expect(coverAgainst(map, COUNTS, tile, at(4, 0))).toBe(45);
-    // From the Tile north of it the shooter stands at the Half-wall.
-    expect(coverAgainst(map, COUNTS, tile, at(4, 3))).toBe(0);
-    // A line that does not cross that Edge finds nothing, also from a row further north.
-    expect(coverAgainst(map, COUNTS, tile, at(11, 3))).toBe(0);
-    expect(coverAgainst(map, COUNTS, tile, at(11, 4))).toBe(0);
-    expect(coverAgainst(map, COUNTS, tile, at(4, 8))).toBe(0);
-    // The Half-wall is beside the Tile north of it too, and beside neither Tile of a longer line.
-    expect(coverAgainst(map, COUNTS, at(4, 3), at(4, 8))).toBe(45);
-    expect(coverAgainst(map, COUNTS, at(4, 0), at(4, 8))).toBe(30);
-  });
-
-  it('Corners: a corner counts the lesser of its two ways', () => {
-    // The line from (0, 0) to (3, 3) passes the corner between (1, 1) and (2, 2), around which the ways lead over
-    // (1, 2) and over (2, 1).
-    const oneWay = withTileObject(open(4, 4), at(1, 2), 'sandbags');
-    expect(coverAgainst(oneWay, COUNTS, at(3, 3), at(0, 0))).toBe(0);
-    const bothWays = withTileObject(oneWay, at(2, 1), 'sandbags');
-    expect(coverAgainst(bothWays, COUNTS, at(3, 3), at(0, 0))).toBe(30);
+    expect(side(withPiece(sandbags, tile, 'north', 'halfWall'))).toBe(11);
+    expect(side(withPiece(sandbags, tile, 'north', 'doorway'))).toBe(7);
+    // The rim of the Combat map has none.
+    expect(heightOfSide(open(5, 5), at(0, 0), 'north')).toBe('none');
   });
 });
 
-describe('TCOMBAT: Cone', () => {
+describe('TCOMBAT: Kneeling and Lean, as far as the ground decides it', () => {
+  it('Lean out: across an Edge with no Edge piece or one whose Height is None, toward a Tile that holds no Tile object', () => {
+    const tile = at(2, 2);
+    expect(leanAllowed(open(5, 5), tile, 'north')).toBe(true);
+    expect(leanAllowed(withPiece(open(5, 5), tile, 'north', 'doorway'), tile, 'north')).toBe(true);
+    for (const piece of ['wall', 'wallWithWindow', 'door', 'halfWall'] as const) {
+      expect(leanAllowed(withPiece(open(5, 5), tile, 'north', piece), tile, 'north')).toBe(false);
+      // Each other side of the Tile stays open.
+      expect(leanAllowed(withPiece(open(5, 5), tile, 'north', piece), tile, 'east')).toBe(true);
+    }
+    expect(leanAllowed(withTileObject(open(5, 5), at(2, 1), 'sandbags'), tile, 'north')).toBe(false);
+    // No Lean goes past the rim of the Combat map.
+    expect(leanAllowed(open(5, 5), at(0, 0), 'north')).toBe(false);
+    expect(leanAllowed(open(5, 5), at(0, 0), 'west')).toBe(false);
+    expect(leanAllowed(open(5, 5), at(0, 0), 'east')).toBe(true);
+  });
+
+  it('Doors: an Open Door acts as a Doorway, so a Lean out crosses it', () => {
+    const map = withPiece(open(4, 1), at(1, 0), 'east', 'door');
+    const closed = groundOf(map, [], RULES);
+    const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], RULES);
+    expect(leanOutAllowed(closed, tileIndex(closed, at(1, 0)), 'east')).toBe(false);
+    expect(leanOutAllowed(opened, tileIndex(opened, at(1, 0)), 'east')).toBe(true);
+    expect(leanOutAllowed(opened, tileIndex(opened, at(2, 0)), 'west')).toBe(true);
+  });
+});
+
+describe('TCOMBAT: Field of view', () => {
   const tile = at(10, 10);
   const off = (east: number, south: number): TilePosition => at(tile.x + east, tile.y + south);
 
   it('holds its own Tile and every Tile at most 60° from the Facing: the worked example', () => {
-    expect(inCone(tile, 'north', tile)).toBe(true);
-    expect(inCone(tile, 'north', off(0, -5))).toBe(true);
+    expect(inFieldOfView(tile, 'north', tile)).toBe(true);
+    expect(inFieldOfView(tile, 'north', off(0, -5))).toBe(true);
     // 2 rows to the north and 3 columns to the east lies 56.3° from north.
-    expect(inCone(tile, 'north', off(3, -2))).toBe(true);
-    expect(inCone(tile, 'north', off(-3, -2))).toBe(true);
+    expect(inFieldOfView(tile, 'north', off(3, -2))).toBe(true);
+    expect(inFieldOfView(tile, 'north', off(-3, -2))).toBe(true);
     // 1 row to the north and 2 columns to the east lies 63.4° from it.
-    expect(inCone(tile, 'north', off(2, -1))).toBe(false);
-    expect(inCone(tile, 'north', off(-2, -1))).toBe(false);
+    expect(inFieldOfView(tile, 'north', off(2, -1))).toBe(false);
+    expect(inFieldOfView(tile, 'north', off(-2, -1))).toBe(false);
     // Beside it and behind it.
-    expect(inCone(tile, 'north', off(4, 0))).toBe(false);
-    expect(inCone(tile, 'north', off(0, 3))).toBe(false);
+    expect(inFieldOfView(tile, 'north', off(4, 0))).toBe(false);
+    expect(inFieldOfView(tile, 'north', off(0, 3))).toBe(false);
   });
 
   it('is 120° wide around a diagonal Facing too', () => {
     // East and north each lie 45° from north-east.
-    expect(inCone(tile, 'northEast', off(3, 0))).toBe(true);
-    expect(inCone(tile, 'northEast', off(0, -3))).toBe(true);
-    expect(inCone(tile, 'northEast', off(4, -4))).toBe(true);
+    expect(inFieldOfView(tile, 'northEast', off(3, 0))).toBe(true);
+    expect(inFieldOfView(tile, 'northEast', off(0, -3))).toBe(true);
+    expect(inFieldOfView(tile, 'northEast', off(4, -4))).toBe(true);
     // South-east and north-west lie 90° from it.
-    expect(inCone(tile, 'northEast', off(3, 3))).toBe(false);
-    expect(inCone(tile, 'northEast', off(-3, -3))).toBe(false);
+    expect(inFieldOfView(tile, 'northEast', off(3, 3))).toBe(false);
+    expect(inFieldOfView(tile, 'northEast', off(-3, -3))).toBe(false);
     // 1 column to the east and 4 rows to the south lies 121° from it; 4 to the east and 1 to the south lies 59°.
-    expect(inCone(tile, 'northEast', off(4, 1))).toBe(true);
-    expect(inCone(tile, 'northEast', off(1, 4))).toBe(false);
+    expect(inFieldOfView(tile, 'northEast', off(4, 1))).toBe(true);
+    expect(inFieldOfView(tile, 'northEast', off(1, 4))).toBe(false);
   });
 
   it('turns with the Facing: each Facing holds the Tile it points at and not the one behind', () => {
@@ -423,14 +429,372 @@ describe('TCOMBAT: Cone', () => {
         southWest: off(-2, 2),
         northWest: off(-2, -2),
       };
-      expect(inCone(tile, facing, toward[facing])).toBe(true);
-      expect(inCone(tile, rotatedFacing(facing, 4), toward[facing])).toBe(false);
+      expect(inFieldOfView(tile, facing, toward[facing])).toBe(true);
+      expect(inFieldOfView(tile, rotatedFacing(facing, 4), toward[facing])).toBe(false);
     }
+  });
+
+  it('during the Aim of a Scoped shot holds its own Tile and only the Tiles at most scoped_field_of_view from the direction to the target', () => {
+    const target = off(10, 0);
+    // With a scoped_field_of_view of 15: 2 rows off at 10 columns lies 11.3° away, and 3 rows off 16.7°.
+    expect(inScopedFieldOfView(tile, target, tile, 15)).toBe(true);
+    expect(inScopedFieldOfView(tile, target, target, 15)).toBe(true);
+    expect(inScopedFieldOfView(tile, target, off(10, 2), 15)).toBe(true);
+    expect(inScopedFieldOfView(tile, target, off(10, -2), 15)).toBe(true);
+    expect(inScopedFieldOfView(tile, target, off(10, 3), 15)).toBe(false);
+    expect(inScopedFieldOfView(tile, target, off(10, -3), 15)).toBe(false);
+    // Nearer than the target and beyond it, along the line.
+    expect(inScopedFieldOfView(tile, target, off(3, 0), 15)).toBe(true);
+    expect(inScopedFieldOfView(tile, target, off(15, 0), 15)).toBe(true);
+    // Beside the shooter and behind it.
+    expect(inScopedFieldOfView(tile, target, off(0, 1), 15)).toBe(false);
+    expect(inScopedFieldOfView(tile, target, off(-5, 0), 15)).toBe(false);
+    // The target lies in it wherever it stands, e.g. on a line that is no row, column, or diagonal.
+    for (const there of [off(7, 3), off(-2, 9), off(-6, -1), off(1, -8)]) {
+      expect(inScopedFieldOfView(tile, there, there, 15)).toBe(true);
+      expect(inScopedFieldOfView(tile, there, there, 0.01)).toBe(true);
+    }
+    // At 60° it holds what the Field of view of a Combatant that faces the target holds.
+    expect(inScopedFieldOfView(tile, off(0, -5), off(3, -2), 60)).toBe(true);
+    expect(inScopedFieldOfView(tile, off(0, -5), off(2, -1), 60)).toBe(false);
+  });
+});
+
+describe('TCOMBAT: Bodies', () => {
+  const tile = at(4, 2);
+  const upright: Posture = { kneeling: false, lean: null };
+  const kneeling: Posture = { kneeling: true, lean: null };
+
+  it('Body: an upright column on the middle of its Tile, 7 Voxels across and 22 high', () => {
+    expect(TILE_VOXELS).toBe(7);
+    expect(bodyOf(tile, upright, 0)).toEqual({ x: 4 * 7 + 3.5, y: 2 * 7 + 3.5, height: 22 });
+    // Seen from above: rows of 3, 5, 7, 7, 7, 5, and 3 Voxels, as three rectangles around the middle.
+    const rows = Array.from({ length: 7 }, (_, row) => {
+      const fromMiddle = Math.abs(row + 0.5 - 3.5);
+      return Math.max(...BODY_PARTS.filter(([, halfY]) => fromMiddle < halfY).map(([halfX]) => 2 * halfX));
+    });
+    expect(rows).toEqual([3, 5, 7, 7, 7, 5, 3]);
+  });
+
+  it('Kneeling: 14 Voxels high, and at least 5 Voxels higher than the highest Piece beside its Tile whose Height is a number', () => {
+    expect(bodyHeight(false, 0)).toBe(22);
+    expect(bodyHeight(false, 11)).toBe(22);
+    expect(bodyHeight(true, 0)).toBe(14);
+    // Sandbags, 7 high, hide half of it.
+    expect(bodyHeight(true, 7)).toBe(14);
+    // Beside a Half-wall, 11 high, it is 16 Voxels high.
+    expect(bodyHeight(true, 11)).toBe(16);
+    const on = (map: CombatMap, posture: Posture) => bodyOn(groundOf(map, [], RULES), tile, posture).height;
+    expect(on(open(8, 5), kneeling)).toBe(14);
+    expect(on(withPiece(open(8, 5), tile, 'north', 'halfWall'), kneeling)).toBe(16);
+    expect(on(withPiece(open(8, 5), tile, 'west', 'wallWithWindow'), kneeling)).toBe(16);
+    expect(on(withTileObject(open(8, 5), at(5, 2), 'sandbags'), kneeling)).toBe(14);
+    // A Piece of Full Height is no low Piece, and one that is not beside the Tile does not count.
+    expect(on(withPiece(open(8, 5), tile, 'north', 'wall'), kneeling)).toBe(14);
+    expect(on(withPiece(open(8, 5), at(5, 2), 'east', 'halfWall'), kneeling)).toBe(14);
+    expect(on(withPiece(open(8, 5), tile, 'north', 'halfWall'), upright)).toBe(22);
+  });
+
+  it('Weapon voxel: in the middle of the body, 4 Voxels below its top', () => {
+    // The 18th Voxel from the ground, whose middle lies 17.5 Voxels above it.
+    expect(weaponPoint(tile, upright, 'north', 0)).toEqual({ x: 31.5, y: 17.5, z: 17.5 });
+    // The 10th for a Kneeling Combatant in the open, and the 12th beside a Half-wall.
+    expect(weaponPoint(tile, kneeling, 'east', 0)).toEqual({ x: 31.5, y: 17.5, z: 9.5 });
+    expect(weaponPoint(tile, kneeling, 'east', 11).z).toBe(11.5);
+  });
+
+  it('Lean: moves the body 3 Voxels toward its direction, and the Weapon voxel 2 further and 2 toward the front', () => {
+    expect(bodyOf(tile, { kneeling: false, lean: 'east' }, 0)).toEqual({ x: 34.5, y: 17.5, height: 22 });
+    expect(bodyOf(tile, { kneeling: true, lean: 'north' }, 0)).toEqual({ x: 31.5, y: 14.5, height: 14 });
+    // The worked example: leaning east and facing north-east, the Weapon voxel stands over the Tile to the east, in
+    // the second column of its Voxels from the west, 2 Voxels north of the middle row.
+    const weapon = weaponPoint(tile, { kneeling: false, lean: 'east' }, 'northEast', 0);
+    expect(weapon).toEqual({ x: 5 * 7 + 1.5, y: 2 * 7 + 3.5 - 2, z: 17.5 });
+    // The front: of the two directions square to the Lean, the one nearer to the Facing.
+    expect(frontOf('east', 'northEast')).toBe('north');
+    expect(frontOf('east', 'north')).toBe('north');
+    expect(frontOf('east', 'southWest')).toBe('south');
+    expect(frontOf('north', 'east')).toBe('east');
+    expect(frontOf('south', 'northWest')).toBe('west');
+    // Neither when the Facing lies along the Lean or against it.
+    expect(frontOf('east', 'east')).toBeNull();
+    expect(frontOf('east', 'west')).toBeNull();
+    expect(frontOf('north', 'south')).toBeNull();
+    expect(weaponPoint(tile, { kneeling: false, lean: 'east' }, 'east', 0)).toEqual({
+      x: 5 * 7 + 1.5,
+      y: 2 * 7 + 3.5,
+      z: 17.5,
+    });
+    expect(weaponPoint(tile, { kneeling: true, lean: 'south' }, 'southWest', 0)).toEqual({
+      x: 31.5 - 2,
+      y: 17.5 + 5,
+      z: 9.5,
+    });
+  });
+});
+
+/** What a Combatant on `from` sees of the body of one on `to`, each holding its body as said, facing it. */
+function seenOn(
+  map: CombatMap,
+  from: TilePosition,
+  to: TilePosition,
+  values: { shooter?: Posture; target?: Posture; others?: readonly Body[] } = {},
+): Seen {
+  const ground = groundOf(map, [], RULES);
+  const facing = facingNearest(to.x - from.x, to.y - from.y);
+  return sightOf(
+    ground.fire,
+    weaponOn(ground, from, values.shooter ?? UPRIGHT, facing),
+    bodyOn(ground, to, values.target ?? UPRIGHT),
+    values.others ?? [],
+  );
+}
+
+describe('TCOMBAT: Line of fire', () => {
+  const kneeling: Posture = { kneeling: true, lean: null };
+  const row = open(13, 1);
+
+  it('holds in the open, where a shooter sees the whole of the body', () => {
+    const seen = seenOn(row, at(0, 0), at(10, 0));
+    expect(seen.visible).toBe(true);
+    expect(seen.share).toBeCloseTo(1, 6);
+    expect(seenOn(row, at(0, 0), at(10, 0), { shooter: kneeling, target: kneeling }).share).toBeCloseTo(1, 6);
+  });
+
+  it('Pieces: a Piece of Full Height stops every line, and one whose Height is None stops none', () => {
+    const behind = (piece: PieceKindId) =>
+      seenOn(withPiece(row, at(5, 0), 'east', piece), at(0, 0), at(10, 0));
+    expect(behind('wall').visible).toBe(false);
+    expect(behind('wall').share).toBe(0);
+    expect(behind('door').visible).toBe(false);
+    expect(behind('doorway').share).toBeCloseTo(1, 6);
+  });
+
+  it('Pieces: a Piece stops a line that meets it lower than its Height, so Sandbags hide half of a Kneeling body', () => {
+    const sandbags = withTileObject(row, at(9, 0), 'sandbags');
+    const kneelingBehind = seenOn(sandbags, at(0, 0), at(10, 0), { target: kneeling });
+    expect(kneelingBehind.visible).toBe(true);
+    expect(kneelingBehind.share).toBeGreaterThan(0.45);
+    expect(kneelingBehind.share).toBeLessThan(0.6);
+    // Of a body that is not Kneeling they hide less.
+    const standingBehind = seenOn(sandbags, at(0, 0), at(10, 0));
+    expect(standingBehind.share).toBeGreaterThan(0.65);
+    expect(standingBehind.share).toBeLessThan(0.8);
+    // A Half-wall, 11 Voxels high, hides half of a body that is not Kneeling, and a Wall with window does the same.
+    for (const piece of ['halfWall', 'wallWithWindow'] as const) {
+      const seen = seenOn(withPiece(row, at(10, 0), 'west', piece), at(0, 0), at(10, 0));
+      expect(seen.share).toBeGreaterThan(0.4);
+      expect(seen.share).toBeLessThan(0.6);
+    }
+    // The Aim point is the middle of what shows: higher than that of the whole body.
+    expect(kneelingBehind.aimB).toBeGreaterThan(seenOn(row, at(0, 0), at(10, 0), { target: kneeling }).aimB);
+  });
+
+  it('Pieces: an Edge piece on the Edge that a body touches is met before the body', () => {
+    // The body reaches the rim of its Tile in its middle rows, where it touches the Half-wall on that Edge.
+    const map = withPiece(row, at(10, 0), 'west', 'halfWall');
+    const seen = seenOn(map, at(0, 0), at(10, 0));
+    const middle = Math.floor(seen.lo.length / 2);
+    // In the middle slice the body shows only above the Half-wall, as it does in every other.
+    const lowest = seenOn(row, at(0, 0), at(10, 0)).lo[middle]!;
+    expect(seen.lo[middle]!).toBeGreaterThan(lowest + 0.05);
+    for (let slice = 0; slice < seen.lo.length; slice += 1) {
+      expect(seen.lo[slice]!).toBeGreaterThan(lowest + 0.05);
+    }
+  });
+
+  it('Pieces: a Kneeling Combatant beside a low Piece sees and shoots over it', () => {
+    const map = withPiece(row, at(0, 0), 'east', 'halfWall');
+    // Kneeling in the open, its Weapon voxel is lower than a Half-wall; beside one, it kneels up.
+    expect(weaponOn(groundOf(map, [], RULES), at(0, 0), kneeling, 'east').z).toBe(11.5);
+    const seen = seenOn(map, at(0, 0), at(10, 0), { shooter: kneeling });
+    expect(seen.visible).toBe(true);
+    expect(seen.share).toBeGreaterThan(0.45);
+  });
+
+  it('Bodies: the body of every other Combatant Able to fight stops a line', () => {
+    const ground = groundOf(row, [], RULES);
+    const between = (posture: Posture) =>
+      seenOn(row, at(0, 0), at(10, 0), { others: [bodyOn(ground, at(5, 0), posture)] });
+    // A body that is not Kneeling hides one of its size behind it, and a Kneeling body the lower part of it.
+    expect(between(UPRIGHT).visible).toBe(false);
+    expect(between(kneeling).visible).toBe(true);
+    expect(between(kneeling).share).toBeGreaterThan(0.2);
+    expect(between(kneeling).share).toBeLessThan(0.8);
+    // A body beside the line stops none of it.
+    const beside = sightOf(
+      groundOf(open(13, 5), [], RULES).fire,
+      weaponPoint(at(0, 2), UPRIGHT, 'east', 0),
+      bodyOf(at(10, 2), UPRIGHT, 0),
+      [bodyOf(at(5, 0), UPRIGHT, 0)],
+    );
+    expect(beside.share).toBeCloseTo(1, 6);
+  });
+
+  /**
+   * A Wall from north to south on the east side of column 2, from row 2 to the south rim: the Tile (2, 2) stands
+   * behind its north corner.
+   */
+  const cornered = (): CombatMap => {
+    let map = open(8, 7);
+    for (let y = 2; y < 7; y += 1) {
+      map = withPiece(map, at(2, y), 'east', 'wall');
+    }
+    return map;
+  };
+
+  it('a shooter that leans past a corner reaches what the Tile it stands on does not see', () => {
+    const map = cornered();
+    expect(lineOfSight(map, at(2, 2), at(6, 4))).toBe(false);
+    expect(seenOn(map, at(2, 2), at(6, 4)).visible).toBe(false);
+    expect(seenOn(map, at(2, 2), at(6, 4), { shooter: kneeling }).visible).toBe(false);
+    const leaning = seenOn(map, at(2, 2), at(6, 4), { shooter: { kneeling: false, lean: 'north' } });
+    expect(leaning.visible).toBe(true);
+    expect(leaning.share).toBeGreaterThan(0.5);
+    // A Lean the other way stays behind the Wall.
+    expect(seenOn(map, at(2, 2), at(6, 4), { shooter: { kneeling: false, lean: 'south' } }).visible).toBe(
+      false,
+    );
+    // The one it sees then sees the part of its body that stands over the next Tile.
+    const back = seenOn(map, at(6, 4), at(2, 2), { target: { kneeling: false, lean: 'north' } });
+    expect(back.visible).toBe(true);
+    expect(back.share).toBeLessThan(0.7);
+    expect(seenOn(map, at(6, 4), at(2, 2)).visible).toBe(false);
+  });
+
+  it('runs one way: a shooter may see the side of a Combatant whose own Weapon voxel sees nothing of it', () => {
+    // A Wall from west to east on the north side of row 1, from the west rim to column 5: of a Combatant on (6, 1),
+    // just past its end, a shooter on (0, 0) sees the side that shows past the Wall.
+    let map = open(8, 3);
+    for (let x = 0; x < 6; x += 1) {
+      map = withPiece(map, at(x, 1), 'north', 'wall');
+    }
+    const there = seenOn(map, at(0, 0), at(6, 1));
+    expect(there.visible).toBe(true);
+    expect(there.share).toBeLessThan(0.5);
+    expect(seenOn(map, at(6, 1), at(0, 0)).visible).toBe(false);
+    // The Tiles of the two have Line of sight or have none, the same for both.
+    expect(lineOfSight(map, at(0, 0), at(6, 1))).toBe(lineOfSight(map, at(6, 1), at(0, 0)));
+  });
+
+  it('a Weapon voxel within a body sees that body whole', () => {
+    // A Lean toward the Tile on which another Combatant stands puts the Weapon voxel within its body.
+    const seen = seenOn(row, at(4, 0), at(5, 0), { shooter: { kneeling: false, lean: 'east' } });
+    expect(seen.engulfed).toBe(true);
+    expect(seen.visible).toBe(true);
+    expect(hitChanceOf(seen, 60)).toBe(1000);
+  });
+});
+
+describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
+  const kneeling: Posture = { kneeling: true, lean: null };
+  const DOWN = -Math.PI / 2;
+  const UP = Math.PI / 2;
+
+  it('Aim point: the middle of what the shooter sees of its target', () => {
+    const row = open(13, 1);
+    // Of a whole body, seen from the height of a Weapon voxel: its middle as it appears from there, which lies
+    // below the line of the eye, between the middle of its near side and the middle of the column.
+    const whole = seenOn(row, at(0, 0), at(10, 0));
+    expect(whole.aimA).toBeCloseTo(0, 9);
+    expect(whole.aimB).toBeGreaterThan((11 - 17.5) / 66.5);
+    expect(whole.aimB).toBeLessThan((11 - 17.5) / 70);
+    // A shot along the line to it hits the body.
+    const ground = groundOf(row, [], RULES);
+    const end = traceShot(ground.fire, whole.weapon, shotLine(whole, 5, 0, 0), [
+      bodyOn(ground, at(10, 0), UPRIGHT),
+    ]);
+    expect(end.stop).toEqual({ kind: 'body', body: 0 });
+    // Where it ended: on the near side of the body, at the height of its middle.
+    expect(end.at.x).toBeCloseTo(70, 6);
+    expect(end.at.y).toBeCloseTo(3.5, 6);
+    expect(end.at.z).toBeCloseTo(17.5 + whole.aimB * 66.5, 6);
+  });
+
+  it('What it hits: the worked example of a target that kneels behind Sandbags', () => {
+    const map = withTileObject(open(14, 1), at(9, 0), 'sandbags');
+    const ground = groundOf(map, [], RULES);
+    const seen = seenOn(map, at(0, 0), at(10, 0), { target: kneeling });
+    const bodies = [bodyOn(ground, at(10, 0), kneeling), bodyOn(ground, at(12, 0), UPRIGHT)];
+    const shot = (distance: number, bearing: number) =>
+      traceShot(ground.fire, seen.weapon, shotLine(seen, 4, distance, bearing), bodies).stop;
+    // Aimed at the middle of the half that shows over them, it hits the target.
+    expect(shot(0, 0)).toEqual({ kind: 'body', body: 0 });
+    // One that strays low ends in the Sandbags.
+    expect(shot(1, DOWN)).toEqual({ kind: 'tile', tile: at(9, 0) });
+    // One that strays high flies on, and hits a Combatant that stands behind the target in its way.
+    expect(shot(1, UP)).toEqual({ kind: 'body', body: 1 });
+    // One that strays wide passes both, and ends at the rim of the Combat map or on the ground.
+    expect(['rim', 'ground']).toContain(shot(1, 0).kind);
+  });
+
+  it('What it hits: an Edge piece, the ground, or nothing, i.e. the rim of the Combat map', () => {
+    const map = withPiece(open(13, 3), at(5, 1), 'east', 'halfWall');
+    const ground = groundOf(map, [], RULES);
+    const seen = seenOn(map, at(0, 1), at(10, 1));
+    const bodies = [bodyOn(ground, at(10, 1), UPRIGHT)];
+    const shot = (spread: number, bearing: number) =>
+      traceShot(ground.fire, seen.weapon, shotLine(seen, spread, 1, bearing), bodies);
+    // Low enough to meet the Half-wall below its Height.
+    expect(shot(8, DOWN).stop).toEqual({ kind: 'edge', edge: edgeOf(at(5, 1), 'east') });
+    expect(shot(8, DOWN).at.x).toBeCloseTo(42, 6);
+    expect(shot(8, DOWN).at.z).toBeLessThan(11);
+    // Lower still, it ends on the ground before the Half-wall.
+    const grounded = shot(40, DOWN);
+    expect(grounded.stop).toEqual({ kind: 'ground' });
+    expect(grounded.at.z).toBeCloseTo(0, 6);
+    expect(grounded.at.x).toBeLessThan(42);
+    // High over everything, nothing stops it: it ends at the rim of the Combat map.
+    const flown = shot(20, UP);
+    expect(flown.stop).toEqual({ kind: 'rim' });
+    expect(flown.at.x).toBeCloseTo(13 * 7, 6);
+    // A shot hits a Combatant of either side that stands in its way: the first body on its line.
+    const first = traceShot(ground.fire, seen.weapon, shotLine(seen, 5, 0, 0), [
+      ...bodies,
+      bodyOn(ground, at(8, 1), UPRIGHT),
+    ]);
+    expect(first.stop).toEqual({ kind: 'body', body: 1 });
+  });
+
+  it('Hit chance: a shot that cannot stray hits what it is aimed at, and one that strays far seldom does', () => {
+    const seen = seenOn(open(22, 1), at(0, 0), at(20, 0));
+    expect(hitChanceOf(seen, 0)).toBe(1000);
+    expect(hitChanceOf(seen, 0.5)).toBe(1000);
+    // The wider the Spread, the less the Hit chance.
+    let last = 1000;
+    for (const spread of [1, 2, 4, 8, 16, 32, 64]) {
+      const chance = hitChanceOf(seen, spread);
+      expect(chance).toBeLessThanOrEqual(last);
+      last = chance;
+    }
+    expect(last).toBeLessThan(20);
+    // No Line of fire: no Hit chance.
+    expect(
+      hitChanceOf(seenOn(withPiece(open(22, 1), at(5, 0), 'east', 'wall'), at(0, 0), at(20, 0)), 1),
+    ).toBe(0);
+  });
+
+  it('Hit chance: a shot with a Spread of 9° at a Combatant 20 Tiles away in the open hits nearly one time in five', () => {
+    const chance = hitChanceOf(seenOn(open(22, 1), at(0, 0), at(20, 0)), 9);
+    expect(chance).toBeGreaterThanOrEqual(185);
+    expect(chance).toBeLessThanOrEqual(205);
+  });
+
+  it('Direction: half of all shots go into the middle quarter of what the Spread allows', () => {
+    // A target that fills the inner disc and nothing of the ring around it: a body 2 Tiles away, at a Spread whose
+    // disc is far wider than the body. The Hit chance weighs what the inner disc holds three times as much for its
+    // size as what the ring holds.
+    const seen = seenOn(open(22, 1), at(0, 0), at(20, 0));
+    const whole = chanceToReach(seen, seen.aimA, seen.aimB, 60);
+    const body = (7 * 22) / (140 * 140);
+    const radius = Math.tan((60 * Math.PI) / 180);
+    // The body lies within the inner disc, of half the radius, which half of all shots go into.
+    expect(whole).toBeCloseTo((3 * body) / (1.5 * Math.PI * radius * radius), 3);
   });
 });
 
 describe('TCOMBAT: the ground as it stands', () => {
-  it('gives the Line of sight and the cover of the rules, on every Combat map of the Game build', () => {
+  it('gives the Line of sight of the rules, on every Combat map of the Game build', () => {
     for (const map of builtInCombatMaps(gdrs)) {
       const ground = groundOf(map, [], RULES);
       const tiles = allTiles(map).filter((tile) => tile.x % 4 === 0 && tile.y % 4 === 0);
@@ -439,26 +803,89 @@ describe('TCOMBAT: the ground as it stands', () => {
           if (hasSight(ground, tileIndex(ground, a), tileIndex(ground, b)) !== lineOfSight(map, a, b)) {
             throw new Error(`Line of sight differs between ${a.x},${a.y} and ${b.x},${b.y} of ${map.id}`);
           }
-          if (
-            coverBetween(ground, COUNTS, tileIndex(ground, a), tileIndex(ground, b)) !==
-            coverAgainst(map, COUNTS, a, b)
-          ) {
-            throw new Error(`Cover differs for ${a.x},${a.y} against ${b.x},${b.y} of ${map.id}`);
-          }
         }
       }
       expect(tiles.length).toBeGreaterThan(1);
     }
   });
 
-  it('Doors: an Open Door acts as a Doorway: it is seen through and gives no cover', () => {
+  it('Doors: an Open Door acts as a Doorway: it is seen through and stops no line', () => {
     const map = withPiece(open(4, 1), at(1, 0), 'east', 'door');
     const closed = groundOf(map, [], RULES);
     const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], RULES);
     const [west, east] = [tileIndex(closed, at(0, 0)), tileIndex(closed, at(3, 0))];
     expect(hasSight(closed, west, east)).toBe(false);
     expect(hasSight(opened, west, east)).toBe(true);
-    expect(coverBetween(closed, COUNTS, tileIndex(closed, at(1, 0)), east)).toBe(75);
-    expect(coverBetween(opened, COUNTS, tileIndex(opened, at(1, 0)), east)).toBe(0);
+    const seenThrough = (ground: typeof closed) =>
+      sightOf(
+        ground.fire,
+        weaponOn(ground, at(0, 0), UPRIGHT, 'east'),
+        bodyOn(ground, at(3, 0), UPRIGHT),
+        [],
+      );
+    expect(seenThrough(closed).visible).toBe(false);
+    expect(seenThrough(opened).share).toBeCloseTo(1, 6);
+  });
+
+  it('works out a Kneeling body and one that is not in one walk, each as it is worked out alone', () => {
+    let map = withTileObject(open(12, 6), at(7, 2), 'sandbags');
+    map = withPiece(map, at(4, 3), 'east', 'halfWall');
+    map = withPiece(map, at(4, 1), 'east', 'wall');
+    const ground = groundOf(map, [], RULES);
+    const kneeling: Posture = { kneeling: true, lean: null };
+    for (const [from, to] of [
+      [at(0, 2), at(10, 2)],
+      [at(1, 3), at(9, 3)],
+      [at(0, 1), at(10, 4)],
+      [at(3, 5), at(8, 0)],
+    ] as const) {
+      const facing = facingNearest(to.x - from.x, to.y - from.y);
+      const weapons = [UPRIGHT, kneeling].map((posture) => weaponOn(ground, from, posture, facing));
+      const bodies = [UPRIGHT, kneeling].map((posture) => bodyOn(ground, to, posture));
+      const together = sightsOf(ground.fire, weapons, bodies);
+      weapons.forEach((weapon, w) => {
+        bodies.forEach((body, b) => {
+          const alone = sightOf(ground.fire, weapon, body, []);
+          const found = together[bodies.length * w + b]!;
+          expect(found.visible).toBe(alone.visible);
+          expect(found.share).toBeCloseTo(alone.share, 9);
+          expect(found.aimA).toBeCloseTo(alone.aimA, 9);
+          expect(found.aimB).toBeCloseTo(alone.aimB, 9);
+          expect(hitChanceOf(found, 6)).toBe(hitChanceOf(alone, 6));
+        });
+      });
+    }
+  });
+
+  it('never takes two Tiles to be hidden from each other between which a Line of fire holds', () => {
+    for (const map of builtInCombatMaps(gdrs)) {
+      const ground = groundOf(map, [], RULES);
+      const tiles = allTiles(map)
+        .filter((tile) => tile.x % 5 === 2 && tile.y % 5 === 2)
+        .map((tile) => tileIndex(ground, tile));
+      let held = 0;
+      let hidden = 0;
+      for (const from of tiles) {
+        for (const to of tiles) {
+          if (from === to) {
+            continue;
+          }
+          const into = seesInto(ground, from, to);
+          hidden += into ? 0 : 1;
+          // A body that neither kneels nor leans, and a Kneeling one, each at the other.
+          for (const posture of [0, 5]) {
+            if (chancesBetween(ground, from, posture, to, posture) !== null) {
+              held += 1;
+              if (!into) {
+                throw new Error(`A Line of fire holds between the Tiles ${from} and ${to} of ${map.id}`);
+              }
+            }
+          }
+        }
+      }
+      // A Combat map on which no pair is hidden, or none has a Line of fire, would check nothing.
+      expect(held).toBeGreaterThan(0);
+      expect(hidden).toBeGreaterThan(0);
+    }
   });
 });

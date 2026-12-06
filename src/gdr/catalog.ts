@@ -7,8 +7,9 @@ import { z } from 'zod';
 import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
-import { WEAPON_SHOTS } from './types.ts';
+import { SHOT_TYPES, SHOT_TYPE_KEYS, WEAPON_SHOTS } from './types.ts';
 import type {
+  ShotType,
   AgentParametersGdr,
   AnyGdr,
   BackgroundArtworkGdr,
@@ -234,27 +235,31 @@ const combatAgentParameterFields = {
   experience_per_defense_miss: whole(0),
 };
 
-/** TCOMBAT, WeaponHandling: the properties of `standard_shot` and of `aimed_shot`; an Aim lasts at least 1 Tick. */
-const shotHandling = entries(z.unknown())
-  .transform((shot) => Object.fromEntries(shot))
-  .pipe(
-    z.strictObject({
-      aim: whole(1),
-      aim_again: whole(1),
-      accuracy: z.int().min(1).max(500),
-      range: whole(1),
-    }),
-  )
-  .transform((g) => ({ aim: g.aim, aimAgain: g.aim_again, accuracy: g.accuracy, range: g.range }));
+/**
+ * TCOMBAT, TacticalCombatParameters, Shot type: the properties of `hip_shot`, `snap_shot`, `aimed_shot`,
+ * `scoped_shot`, `burst`, and `full_auto`: an `aim` from 0 to 20 and a `fires` from 1 to 50, both whole numbers.
+ */
+const shotTypeValues = entries(z.unknown())
+  .transform((shotType) => Object.fromEntries(shotType))
+  .pipe(z.strictObject({ aim: z.int().min(0).max(20), fires: z.int().min(1).max(50) }));
 
 /**
  * TCOMBAT, TacticalCombatParameters, Step type: the properties of `cautious_step`, `standard_step`, and
- * `sprint_step`; a Step lasts at least 1 Tick.
+ * `sprint_step`; a Step lasts at least 1 Tick, and leaves an Unsteadiness of at least 1.
  */
 const stepTypeTimes = entries(z.unknown())
   .transform((stepType) => Object.fromEntries(stepType))
-  .pipe(z.strictObject({ step_time: whole(1), diagonal_step_time: whole(1) }))
-  .transform((g) => ({ stepTime: g.step_time, diagonalStepTime: g.diagonal_step_time }));
+  .pipe(z.strictObject({ step_time: whole(1), diagonal_step_time: whole(1), unsteadiness: hundredths(100) }))
+  .transform((g) => ({
+    stepTime: g.step_time,
+    diagonalStepTime: g.diagonal_step_time,
+    unsteadiness: g.unsteadiness,
+  }));
+
+/** TCOMBAT, WeaponHandling: the values of `shot_types`, by the Shot type each names. */
+const SHOT_TYPE_OF_KEY: ReadonlyMap<string, ShotType> = new Map(
+  SHOT_TYPES.map((shotType) => [SHOT_TYPE_KEYS[shotType], shotType]),
+);
 
 const schemas = {
   AgentArchetype: z
@@ -839,8 +844,9 @@ const schemas = {
       westEdges: g.west_edges,
       tiles: g.tiles,
     })),
-  // TCOMBAT, WeaponHandling: a Weapon whose Weapon handling has no `aimed_shot` makes no Aimed shot. A Raise, a
-  // Lower, and a Recover each last at least 1 Tick.
+  // TCOMBAT, WeaponHandling: each time is a whole number of Ticks of at least 1, and each other number that is no
+  // whole number is read into its whole number of hundredths. A Spread and the `tracking` are more than 0, so at
+  // least 1 hundredth.
   WeaponHandling: z
     .strictObject({
       id,
@@ -849,21 +855,53 @@ const schemas = {
       raise: whole(1),
       lower: whole(1),
       recover: whole(1),
-      standard_shot: shotHandling,
-      aimed_shot: shotHandling.optional(),
+      start_spread: hundredths(1),
+      best_spread: hundredths(1),
+      aim_half_time: whole(1),
+      kick: hundredths(0),
+      tracking: hundredths(1),
+      range: whole(1),
+      shot_types: z.array(z.string()).min(1),
+      pellets: z.int().min(2).max(30).optional(),
+      pellet_spread: hundredths(1).optional(),
     })
-    .transform((g) => ({
-      type: g.type,
-      id: g.id,
-      weapon: g.weapon,
-      raise: g.raise,
-      lower: g.lower,
-      recover: g.recover,
-      standardShot: g.standard_shot,
-      aimedShot: g.aimed_shot ?? null,
-    })),
-  // TCOMBAT, TacticalCombatParameters: each value is read into its whole number of hundredths. A Step and 45° of a
-  // Rotation each last at least 1 Tick, and so does a Tactical combat.
+    .transform((g, context) => {
+      const shotTypes: ShotType[] = [];
+      for (const key of g.shot_types) {
+        const shotType = SHOT_TYPE_OF_KEY.get(key);
+        if (shotType === undefined || shotTypes.includes(shotType)) {
+          context.addIssue({
+            code: 'custom',
+            message:
+              shotType === undefined
+                ? `shot_types: ${key} is no Shot type`
+                : `shot_types: ${key} is named more than once`,
+          });
+          return z.NEVER;
+        }
+        shotTypes.push(shotType);
+      }
+      return {
+        type: g.type,
+        id: g.id,
+        weapon: g.weapon,
+        raise: g.raise,
+        lower: g.lower,
+        recover: g.recover,
+        startSpread: g.start_spread,
+        bestSpread: g.best_spread,
+        aimHalfTime: g.aim_half_time,
+        kick: g.kick,
+        tracking: g.tracking,
+        range: g.range,
+        shotTypes,
+        pellets: g.pellets ?? null,
+        pelletSpread: g.pellet_spread ?? null,
+      };
+    }),
+  // TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks, and each factor and each angle is read
+  // into its whole number of hundredths. A Step, 45° of a Rotation, a Kneel, a Stand up, a Lean out, a Fire after the
+  // first, and the half-time of an Unsteadiness each last at least 1 Tick, and so does a Tactical combat.
   TacticalCombatParameters: z
     .strictObject({
       id,
@@ -873,14 +911,22 @@ const schemas = {
       sprint_step: stepTypeTimes,
       door_opening_time: whole(0),
       rotation_time: whole(1),
-      settle_time: whole(0),
-      distance_penalty: hundredths(0),
-      half_cover: hundredths(0),
-      full_cover: hundredths(0),
-      adjacent_cover_factor: hundredths(100),
-      unseen_attacker_factor: hundredths(100),
-      moving_shooter_factor: hundredths(0),
-      moving_target_factor: hundredths(0),
+      kneel_time: whole(1),
+      stand_up_time: whole(1),
+      lean_time: whole(1),
+      hip_shot: shotTypeValues,
+      snap_shot: shotTypeValues,
+      aimed_shot: shotTypeValues,
+      scoped_shot: shotTypeValues,
+      burst: shotTypeValues,
+      full_auto: shotTypeValues,
+      burst_interval: whole(1),
+      scoped_field_of_view: hundredths(1),
+      reference_skill: whole(1),
+      kneeling_aim_factor: hundredths(100),
+      kneeling_kick_factor: hundredths(0),
+      unseen_attacker_spread: hundredths(1),
+      unsteadiness_half_time: whole(1),
       time_limit: whole(1),
     })
     .transform((g) => ({
@@ -891,18 +937,28 @@ const schemas = {
       sprintStep: g.sprint_step,
       doorOpeningTime: g.door_opening_time,
       rotationTime: g.rotation_time,
-      settleTime: g.settle_time,
-      distancePenalty: g.distance_penalty,
-      halfCover: g.half_cover,
-      fullCover: g.full_cover,
-      adjacentCoverFactor: g.adjacent_cover_factor,
-      unseenAttackerFactor: g.unseen_attacker_factor,
-      movingShooterFactor: g.moving_shooter_factor,
-      movingTargetFactor: g.moving_target_factor,
+      kneelTime: g.kneel_time,
+      standUpTime: g.stand_up_time,
+      leanTime: g.lean_time,
+      shotTypes: {
+        hipShot: g.hip_shot,
+        snapShot: g.snap_shot,
+        aimedShot: g.aimed_shot,
+        scopedShot: g.scoped_shot,
+        burst: g.burst,
+        fullAuto: g.full_auto,
+      },
+      burstInterval: g.burst_interval,
+      scopedFieldOfView: g.scoped_field_of_view,
+      referenceSkill: g.reference_skill,
+      kneelingAimFactor: g.kneeling_aim_factor,
+      kneelingKickFactor: g.kneeling_kick_factor,
+      unseenAttackerSpread: g.unseen_attacker_spread,
+      unsteadinessHalfTime: g.unsteadiness_half_time,
       timeLimit: g.time_limit,
     })),
-  // TAI, TacticalAiParameters: each value but `hold_radius`, `bounding_overwatch_distance`, and `focus_bonus` is read into its
-  // whole number of hundredths. Each time is at least 1 Tick.
+  // TAI, TacticalAiParameters: each time is a whole number of Ticks of at least 1, and each weight and factor is read
+  // into its whole number of hundredths.
   TacticalAiParameters: z
     .strictObject({
       id,
@@ -930,6 +986,8 @@ const schemas = {
       shelter_bonus: hundredths(0),
       shelter_reach: whole(1),
       focus_bonus: whole(0),
+      friendly_fire_weight: hundredths(0),
+      cautious_reach: whole(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -957,6 +1015,8 @@ const schemas = {
       shelterBonus: g.shelter_bonus,
       shelterReach: g.shelter_reach,
       focusBonus: g.focus_bonus,
+      friendlyFireWeight: g.friendly_fire_weight,
+      cautiousReach: g.cautious_reach,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1108,8 +1168,9 @@ function longTimeProblems(owner: string, values: readonly (readonly [string, num
 /**
  * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
  * a diagonal Step of a Step type lasts at least as long as a straight one, each time of the Standard step is at most
- * that of the Cautious step and at least that of the Sprint step, and no factor but that of the Unseen attacker
- * raises a Hit chance.
+ * that of the Cautious step and at least that of the Sprint step, the Field of view of a Scoped shot is at most that
+ * of a Combatant, a Kneeling shooter kicks no more than another, and an Unseen attacker strays no further than
+ * another.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
   const owner = 'TacticalCombatParameters';
@@ -1125,7 +1186,11 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ]),
     ['door_opening_time', parameters.doorOpeningTime],
     ['rotation_time', parameters.rotationTime],
-    ['settle_time', parameters.settleTime],
+    ['kneel_time', parameters.kneelTime],
+    ['stand_up_time', parameters.standUpTime],
+    ['lean_time', parameters.leanTime],
+    ['burst_interval', parameters.burstInterval],
+    ['unsteadiness_half_time', parameters.unsteadinessHalfTime],
   ];
   const problems = longTimeProblems(owner, times);
   for (const [property, stepType] of stepTypes) {
@@ -1150,27 +1215,21 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
       problems.push(`${owner}: standard_step.${time} must be at least sprint_step.${time}`);
     }
   }
-  if (parameters.fullCover > 100) {
-    problems.push(`${owner}: full_cover must be from 0 to 1`);
+  if (parameters.scopedFieldOfView > 6000) {
+    problems.push(`${owner}: scoped_field_of_view must be more than 0 and at most 60`);
   }
-  if (parameters.fullCover < parameters.halfCover) {
-    problems.push(`${owner}: full_cover must be at least half_cover`);
+  if (parameters.kneelingKickFactor > 100) {
+    problems.push(`${owner}: kneeling_kick_factor must be from 0 to 1`);
   }
-  if (parameters.adjacentCoverFactor > 1000) {
-    problems.push(`${owner}: adjacent_cover_factor must be from 1 to 10`);
-  }
-  if (parameters.unseenAttackerFactor > 1000) {
-    problems.push(`${owner}: unseen_attacker_factor must be from 1 to 10`);
-  }
-  if (parameters.movingShooterFactor > 100 || parameters.movingTargetFactor > 100) {
-    problems.push(`${owner}: moving_shooter_factor and moving_target_factor must be from 0 to 1`);
+  if (parameters.unseenAttackerSpread > 100) {
+    problems.push(`${owner}: unseen_attacker_spread must be more than 0 and at most 1`);
   }
   return problems;
 }
 
 /**
  * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent outside
- * its Cone than to one in it, and the share of health at which a Combatant falls back is at most all of it. No value
+ * its Field of view than to one in it, and the share of health at which a Combatant falls back is at most all of it. No value
  * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
@@ -1208,6 +1267,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['pull_weight', parameters.pullWeight],
     ['spacing_penalty', parameters.spacingPenalty],
     ['shelter_bonus', parameters.shelterBonus],
+    ['friendly_fire_weight', parameters.friendlyFireWeight],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 100`);
@@ -1227,7 +1287,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
 
 /**
  * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks and at most
- * 1,000 Time Units, and an Aim at the same target again lasts at most as long as the first.
+ * 10,000, a Spread is at most 90°, the best Spread is at most the one the Weapon starts with, and `pellet_spread` is
+ * present exactly when `pellets` is.
  */
 function weaponHandlingProblems(
   handlings: readonly WeaponHandlingGdr[],
@@ -1248,20 +1309,21 @@ function weaponHandlingProblems(
       ['raise', handling.raise],
       ['lower', handling.lower],
       ['recover', handling.recover],
+      ['aim_half_time', handling.aimHalfTime],
     ];
-    for (const [property, shot] of [
-      ['standard_shot', handling.standardShot],
-      ['aimed_shot', handling.aimedShot],
-    ] as const) {
-      if (shot === null) {
-        continue;
-      }
-      times.push([`${property}.aim`, shot.aim], [`${property}.aim_again`, shot.aimAgain]);
-      if (shot.aimAgain > shot.aim) {
-        problems.push(`${owner}: ${property}.aim_again must be at most ${property}.aim`);
-      }
-    }
     problems.push(...longTimeProblems(owner, times));
+    if (handling.startSpread > 9000) {
+      problems.push(`${owner}: start_spread must be more than 0 and at most 90`);
+    }
+    if (handling.bestSpread > handling.startSpread) {
+      problems.push(`${owner}: best_spread must be at most start_spread`);
+    }
+    if ((handling.pellets === null) !== (handling.pelletSpread === null)) {
+      problems.push(`${owner}: pellet_spread must be present exactly when pellets is`);
+    }
+    if (handling.pelletSpread !== null && handling.pelletSpread > 9000) {
+      problems.push(`${owner}: pellet_spread must be more than 0 and at most 90`);
+    }
   }
   return problems;
 }

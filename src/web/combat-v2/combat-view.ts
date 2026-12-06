@@ -8,13 +8,16 @@
  * (x, y) has its centre at (x + 0.5, y + 0.5) on the floor.
  */
 import {
+  BODY_HEIGHT,
+  TILE_VOXELS,
   facingStep,
-  type Cover,
   type Direction,
   type Facing,
+  type PieceHeight,
   type Side,
   type StepType,
   type TilePosition,
+  type VoxelPoint,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import type { FigureBuild } from './figure-parts.ts';
@@ -412,19 +415,32 @@ export function lineStretches(line: MapLine): Segment[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Cover
+// Outlook
 
-/** CSIM2, Orders by pointer, Outlook: a bar is low for Half cover and high for Full cover; None has no bar. */
-export const COVER_BAR_HEIGHTS: Readonly<Record<Exclude<Cover, 'none'>, number>> = { half: 0.5, full: 1.4 };
+/** How high the figure of a Combatant that stands is, in metres: the height its body of `BODY_HEIGHT` Voxels is drawn. */
+export const COMBATANT_HEIGHT = 1.8;
+
+/**
+ * A point given in Voxels, as the rules measure the place at which a shot leaves a weapon or ends, as a point of the
+ * scene. A height in Voxels is drawn beside the height of a Combatant, so that a shot that ends on a body ends on its
+ * figure.
+ */
+export function scenePointOfVoxels(point: VoxelPoint): ScenePoint {
+  return {
+    x: point.x / TILE_VOXELS,
+    y: (point.z / BODY_HEIGHT) * COMBATANT_HEIGHT,
+    z: point.y / TILE_VOXELS,
+  };
+}
+
 /** A bar lies along its Edge, this far inside its Tile, so that it stands clear of the Edge piece. */
-export const COVER_BAR_INSET = 0.12;
-export const COVER_BAR_LENGTH = 0.84;
-export const COVER_BAR_THICKNESS = 0.06;
+export const OUTLOOK_BAR_INSET = 0.12;
+export const OUTLOOK_BAR_LENGTH = 0.84;
+export const OUTLOOK_BAR_THICKNESS = 0.06;
 
 /** One bar of the outlook: a box that stands on the floor, by the middle of its foot and its size. */
-export interface CoverBar {
+export interface OutlookBar {
   readonly side: Direction;
-  readonly cover: Exclude<Cover, 'none'>;
   readonly x: number;
   readonly z: number;
   readonly sizeX: number;
@@ -439,25 +455,34 @@ const BAR_PLACES: Readonly<Record<Direction, { dx: number; dz: number; alongX: b
   west: { dx: -1, dz: 0, alongX: false },
 };
 
-/** CSIM2, Orders by pointer, Outlook: each side of the Tile that has cover is marked by a bar along its Edge. */
-export function coverBars(tile: TilePosition, cover: Readonly<Record<Direction, Cover>>): CoverBar[] {
+/**
+ * CSIM2, Orders by pointer, Outlook: each side of the Tile on which a Piece stands that stops a shot is marked by a
+ * bar along its Edge, as high as the Height of that Piece beside the height of a Combatant, and as high as a
+ * Combatant where the Height is Full.
+ */
+export function outlookBars(
+  tile: TilePosition,
+  sides: Readonly<Record<Direction, { readonly height: PieceHeight }>>,
+): OutlookBar[] {
   const centre = centreOf(tile);
-  const bars: CoverBar[] = [];
+  const bars: OutlookBar[] = [];
   for (const side of ['north', 'east', 'south', 'west'] as const) {
-    const has = cover[side];
-    if (has === 'none') {
+    const { height } = sides[side];
+    if (height === 'none' || height === 0) {
       continue;
     }
     const place = BAR_PLACES[side];
-    const out = 0.5 - COVER_BAR_INSET;
+    const out = 0.5 - OUTLOOK_BAR_INSET;
     bars.push({
       side,
-      cover: has,
       x: centre.x + place.dx * out,
       z: centre.z + place.dz * out,
-      sizeX: place.alongX ? COVER_BAR_LENGTH : COVER_BAR_THICKNESS,
-      sizeY: COVER_BAR_HEIGHTS[has],
-      sizeZ: place.alongX ? COVER_BAR_THICKNESS : COVER_BAR_LENGTH,
+      sizeX: place.alongX ? OUTLOOK_BAR_LENGTH : OUTLOOK_BAR_THICKNESS,
+      sizeY:
+        height === 'full'
+          ? COMBATANT_HEIGHT
+          : (Math.min(height, BODY_HEIGHT) / BODY_HEIGHT) * COMBATANT_HEIGHT,
+      sizeZ: place.alongX ? OUTLOOK_BAR_THICKNESS : OUTLOOK_BAR_LENGTH,
     });
   }
   return bars;
@@ -490,8 +515,8 @@ export interface CombatView {
   readonly lines: readonly MapLine[];
   /** Orders by pointer, Path: the line of the Path on the floor. */
   readonly path: readonly Segment[];
-  /** Orders by pointer, Outlook: the bars of cover of a Tile. */
-  readonly cover: readonly CoverBar[];
+  /** Orders by pointer, Outlook: the bars of the sides of a Tile on which a Piece stands that stops a shot. */
+  readonly bars: readonly OutlookBar[];
   /** Symbols: what stands over the head of each Combatant. */
   readonly symbols: readonly FigureSymbols[];
   /** Symbols, Go to marks: the Go to of each Combatant on the floor. */
@@ -513,7 +538,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     destinationTile: null,
     lines: [],
     path: [],
-    cover: [],
+    bars: [],
     symbols: [],
     goTos: [],
     labels: [],

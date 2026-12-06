@@ -1461,6 +1461,7 @@ export function combatSimulatorContentView(gdrs: GdrCatalog): CombatSimulatorCon
   return deepFreeze<CombatSimulatorContent>({
     agentArchetype: data.agentArchetype,
     weapons: data.weapons,
+    fallbackWeapon: gdrs.combatParameters.fallbackWeapon,
     armors: data.armors,
     ammoTypes: data.ammoTypes,
     enemyArchetypes: data.enemyArchetypes,

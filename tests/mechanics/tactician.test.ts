@@ -6,15 +6,11 @@
  * expected value from the rule. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
+import { lineOfSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { withTileObject, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import type { TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
-import {
-  tacticalOutlook,
-  tileScores,
-  type TacticalContent,
-  type TacticalOutlook,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import { tileScores, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import type { Stance, TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import {
   AI,
@@ -246,7 +242,7 @@ describe('TAI: Bounding overwatch', () => {
 
   /**
    * Two Agents, of which the first has not made its move of the Bound, 24 Tiles from an Enemy that stands still: within
-   * bounding_overwatch_distance, and beyond the range of 20 of the Standard shot of the Test rifle.
+   * bounding_overwatch_distance, and beyond the range of 20 of the Test rifle.
    */
   const FROM = at(5, 3);
   const COVERING = at(5, 6);
@@ -293,14 +289,14 @@ describe('TAI: Bounding overwatch', () => {
     expect(scores.bound).toBe('keepsTile');
     expect(scores.tiles.map((item) => item.tile)).toEqual([COVERING]);
     expect(scores.chosen).toEqual(COVERING);
-    // It stands there with its weapon raised while the other Fire team makes its Bound.
-    const later = after(state, TEST_RIFLE.raise + 2 * TICK, MISSES);
-    expect(combatant(later, A2)).toMatchObject({ tile: COVERING, raised: true });
+    // It kneels there with its weapon raised while the other Fire team makes its Bound.
+    const later = after(state, RULES.kneelTime + TEST_RIFLE.raise + 2 * TICK, MISSES);
+    expect(combatant(later, A2)).toMatchObject({ tile: COVERING, kneeling: true, raised: true });
     expect(combatant(later, A1).action).toMatchObject({ kind: 'step' });
   });
 
   it('Keeping its Tile: in the open, it also weighs the Sheltered Tiles within shelter_reach, and goes to one', () => {
-    // Sandbags two Tiles east of the Overwatching Agent: the Tile between them has Half cover against the Enemy.
+    // Sandbags two Tiles east of the Overwatching Agent: the Tile between them shelters it against the Enemy.
     const BEHIND = at(COVERING.x + 1, COVERING.y);
     const map = withTileObject(field(32), at(COVERING.x + 2, COVERING.y), 'sandbags');
     const fight = (tile: TilePosition): TacticalCombatState =>
@@ -346,12 +342,18 @@ describe('TAI: Bounding overwatch', () => {
   });
 
   it('a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it stands on', () => {
-    // In the open, in range of the Enemy, no Tile is better by commitment_margin, so the Agent stays and shoots.
+    // In the open, in range of the Enemy, no Tile is better by commitment_margin, so the Agent stays: it kneels,
+    // and then it shoots.
     const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
     expect(combatant(state, A1).boundFrom).toEqual(at(0, 0));
     expect(scoresOf(state, A1).chosen).toEqual(at(0, 0));
     expect(combatant(after(state, TICK, MISSES), A1)).toMatchObject({
       boundFrom: null,
+      order: { kind: 'face', kneeling: true, lean: null },
+    });
+    const ready = RULES.kneelTime + TEST_RIFLE.raise;
+    expect(combatant(after(state, ready + TICK, MISSES), A1)).toMatchObject({
+      kneeling: true,
       order: { kind: 'shoot', target: E1 },
     });
   });
@@ -359,8 +361,10 @@ describe('TAI: Bounding overwatch', () => {
   it('End of a Bound: the next Fire team starts its Bound once bound_pause has passed and each Bounding Combatant has raised its weapon', () => {
     // One Agent makes up the only Fire team of its side that has a Combatant, so that Fire team starts its Bound every time.
     const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
-    // It keeps its Tile in the first Tick, and has its weapon raised long before bound_pause has passed.
-    expect(TEST_RIFLE.raise).toBeLessThan(AI.boundPause);
+    // It keeps its Tile in the first Tick, where it kneels, and has its weapon raised long before bound_pause has
+    // passed.
+    const ready = RULES.kneelTime + TEST_RIFLE.raise;
+    expect(ready).toBeLessThan(AI.boundPause);
     expect(after(state, AI.boundPause - TICK, MISSES).tacticians.agents).toMatchObject({
       bounding: 0,
       boundSince: 0,
@@ -375,12 +379,12 @@ describe('TAI: Bounding overwatch', () => {
       ENEMIES_BY_HAND,
       content,
     );
-    const raising = after(quick, TEST_RIFLE.raise - TICK, MISSES, content);
+    const raising = after(quick, ready - TICK, MISSES, content);
     expect(combatant(raising, A1)).toMatchObject({ raised: false, boundFrom: null });
     expect(raising.tacticians.agents.boundSince).toBe(0);
-    const raised = after(quick, TEST_RIFLE.raise, MISSES, content);
+    const raised = after(quick, ready, MISSES, content);
     expect(combatant(raised, A1).raised).toBe(true);
-    expect(raised.tacticians.agents.boundSince).toBe(TEST_RIFLE.raise);
+    expect(raised.tacticians.agents.boundSince).toBe(ready);
   });
 
   it('a Falling back Combatant takes no part when its side is in Bounding overwatch', () => {
@@ -436,9 +440,12 @@ describe('TAI: Sheltered Tiles', () => {
       ),
       ENEMIES_BY_HAND,
     );
-  /** The cover a Tile has against each Enemy whose Tile has Line of sight to it. */
-  const coverOn = (state: TacticalCombatState, tile: TilePosition): number[] =>
-    (tacticalOutlook(CONTENT, state, 'agents', tile) as TacticalOutlook).sighted.map((seen) => seen.cover);
+  /** Whether a Tile shelters a Combatant against the Enemy on each of some Tiles. */
+  const shelteredOn = (
+    state: TacticalCombatState,
+    tile: TilePosition,
+    enemies: readonly TilePosition[],
+  ): boolean[] => enemies.map((from) => sheltersAgainst(state.map, tile, from));
 
   it('the worked example: a Tile west of Sandbags, and a second opponent south of it', () => {
     const map = withTileObject(field(24), at(9, 3), 'sandbags');
@@ -447,18 +454,20 @@ describe('TAI: Sheltered Tiles', () => {
     const scores = scoresOf(one, A1);
     expect(scores.bound).toBe('moveToMake');
     expect(scores.tiles[0]!.tile).toEqual(FROM);
-    expect(coverOn(one, BEHIND)).toEqual([45]);
+    expect(shelteredOn(one, BEHIND, [at(18, 3)])).toEqual([true]);
     expect(isCandidate(scores, BEHIND)).toBe(true);
     // It goes from cover to cover: it weighs no other Tile that no Piece beside it shelters against the Enemy.
     for (const { tile } of scores.tiles.slice(1)) {
-      expect(coverOn(one, tile)).toEqual([45]);
+      expect(shelteredOn(one, tile, [at(18, 3)])).toEqual([true]);
     }
     // One Tile further west the Sandbags are still on the line, and beside it no longer: they shelter nobody there.
-    expect(coverOn(one, at(7, 3))).toEqual([30]);
+    expect(shelteredOn(one, at(7, 3), [at(18, 3)])).toEqual([false]);
     expect(isCandidate(scores, at(7, 3))).toBe(false);
-    // A second opponent has Line of sight to the Tile from 3 Tiles straight south of it, against which it has no cover.
+    // A second opponent has Line of sight to the Tile from 3 Tiles straight south of it, where no Piece stands
+    // between them.
     const two = fight(map, [at(18, 3), at(8, 6)]);
-    expect(coverOn(two, BEHIND)).toEqual([45, 0]);
+    expect(lineOfSight(map, at(8, 6), BEHIND)).toBe(true);
+    expect(shelteredOn(two, BEHIND, [at(18, 3), at(8, 6)])).toEqual([true, false]);
     // It is no Sheltered Tile any more. No Tile in reach is
     // sheltered against both, so the Combatant weighs them all.
     const fewer = scoresOf(two, A1);
@@ -474,7 +483,7 @@ describe('TAI: Sheltered Tiles', () => {
     expect(isCandidate(scores, at(7, 3))).toBe(true);
   });
 
-  it('counts cover against the nearest opponent whether or not that opponent sees the Tile', () => {
+  it('counts the nearest opponent whether or not that opponent sees the Tile', () => {
     // A Wall on the east side of a Tile one row south of the Agent hides that Tile, and the Tile west of it, from the
     // Enemy, which the Agent sees from where it stands.
     const hidden = at(8, 4);
@@ -482,8 +491,13 @@ describe('TAI: Sheltered Tiles', () => {
     const state = fight(map, [at(18, 3)]);
     const scores = scoresOf(state, A1);
     expect(scores.bound).toBe('moveToMake');
-    expect([coverOn(state, hidden), coverOn(state, at(7, 4))]).toEqual([[], []]);
-    // Behind the Wall it has Full cover against the Enemy, and one Tile further west it has none.
+    expect([lineOfSight(map, at(18, 3), hidden), lineOfSight(map, at(18, 3), at(7, 4))]).toEqual([
+      false,
+      false,
+    ]);
+    // The Wall beside the Tile shelters it against the Enemy, and one Tile further west no Piece stands beside it.
+    expect(shelteredOn(state, hidden, [at(18, 3)])).toEqual([true]);
+    expect(shelteredOn(state, at(7, 4), [at(18, 3)])).toEqual([false]);
     expect(isCandidate(scores, hidden)).toBe(true);
     expect(isCandidate(scores, at(7, 4))).toBe(false);
   });

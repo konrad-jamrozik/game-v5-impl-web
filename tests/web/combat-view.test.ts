@@ -5,9 +5,9 @@
  * figure itself, its parts and its poses, is tested in `figure.test.ts`.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { FACINGS, facingStep, type TilePosition } from '../../src/engine/index.ts';
+import { BODY_HEIGHT, FACINGS, facingStep, type TilePosition } from '../../src/engine/index.ts';
 import {
-  COVER_BAR_HEIGHTS,
+  COMBATANT_HEIGHT,
   DASH_GAP,
   DASH_LENGTH,
   FALLEN_SHADE,
@@ -18,13 +18,14 @@ import {
   TINT_OPACITY_MIN,
   TOPPLE_TIME,
   aimLine,
-  coverBars,
   destinationMark,
   facingTurn,
   figureShade,
   lineStretches,
   movedPose,
+  outlookBars,
   pathSegments,
+  scenePointOfVoxels,
   segmentBetween,
   tileOutline,
   tintOpacity,
@@ -338,13 +339,24 @@ describe('CSIM2: Combatants on the Map view, lines', () => {
     expect(lineStretches({ from, to: from, look: 'watched' })).toEqual([]);
   });
 
-  it('Outlook: each side of the Tile that has cover is marked by a bar, low for Half cover and high for Full cover', () => {
-    const bars = coverBars(at(2, 5), { north: 'half', east: 'full', south: 'none', west: 'none' });
+  it('Outlook: each side of the Tile on which a Piece stops a shot is marked by a bar as high as its Height', () => {
+    const side = (height: number | 'full' | 'none') => ({ height, leanOut: false });
+    const bars = outlookBars(at(2, 5), {
+      north: side(11),
+      east: side('full'),
+      south: side('none'),
+      west: side(0),
+    });
     expect(bars.map((bar) => bar.side)).toEqual(['north', 'east']);
     const [north, east] = bars;
-    expect(north!.sizeY).toBe(COVER_BAR_HEIGHTS.half);
-    expect(east!.sizeY).toBe(COVER_BAR_HEIGHTS.full);
-    expect(COVER_BAR_HEIGHTS.half).toBeLessThan(COVER_BAR_HEIGHTS.full);
+    // A Height is drawn beside the height of a Combatant, whose body is 22 Voxels high, and Full as high as one.
+    expect(north!.sizeY).toBeCloseTo(COMBATANT_HEIGHT / 2, 9);
+    expect(east!.sizeY).toBe(COMBATANT_HEIGHT);
+    expect(
+      outlookBars(at(2, 5), { north: side(7), east: side(40), south: side('none'), west: side('none') }).map(
+        (bar) => bar.sizeY,
+      ),
+    ).toEqual([(7 / BODY_HEIGHT) * COMBATANT_HEIGHT, COMBATANT_HEIGHT]);
     // Each lies along its Edge, inside its Tile: the north one runs from west to east near z = 5.
     expect(north!.sizeX).toBeGreaterThan(north!.sizeZ);
     expect(north!.x).toBeCloseTo(2.5);
@@ -354,6 +366,18 @@ describe('CSIM2: Combatants on the Map view, lines', () => {
     expect(east!.z).toBeCloseTo(5.5);
     expect(east!.x).toBeLessThan(3);
     expect(east!.x).toBeGreaterThan(2.75);
-    expect(coverBars(at(2, 5), { north: 'none', east: 'none', south: 'none', west: 'none' })).toEqual([]);
+    expect(
+      outlookBars(at(2, 5), {
+        north: side('none'),
+        east: side('none'),
+        south: side('none'),
+        west: side('none'),
+      }),
+    ).toEqual([]);
+  });
+
+  it('a point in Voxels is a point of the scene: 7 Voxels are a Tile, and 22 the height of a Combatant', () => {
+    expect(scenePointOfVoxels({ x: 59.5, y: 24.5, z: 22 })).toEqual({ x: 8.5, y: COMBATANT_HEIGHT, z: 3.5 });
+    expect(scenePointOfVoxels({ x: 0, y: 7, z: 0 })).toEqual({ x: 0, y: 0, z: 1 });
   });
 });

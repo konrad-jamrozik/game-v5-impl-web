@@ -520,6 +520,8 @@ export interface AvailableActionsView {
 export interface CombatSimulatorContent {
   readonly agentArchetype: GameDataView['agentArchetype'];
   readonly weapons: GameDataView['weapons'];
+  /** COMBAT, Fallback Weapon: the `fallback_weapon` of CombatParameters. */
+  readonly fallbackWeapon: string;
   readonly armors: GameDataView['armors'];
   readonly ammoTypes: GameDataView['ammoTypes'];
   readonly enemyArchetypes: GameDataView['enemyArchetypes'];

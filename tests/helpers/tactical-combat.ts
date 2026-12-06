@@ -13,6 +13,7 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
+import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { TICK, type ShotType, type WeaponHandling } from '../../src/engine/mechanics/combat-v2/shots.ts';
@@ -45,19 +46,29 @@ import { gdrs } from './game.ts';
 export const PARAMETERS: TacticalCombatParametersGdr = {
   type: 'TacticalCombatParameters',
   id: 'tactical_combat_parameters',
-  cautiousStep: { stepTime: 70, diagonalStepTime: 99 },
-  standardStep: { stepTime: 40, diagonalStepTime: 57 },
-  sprintStep: { stepTime: 22, diagonalStepTime: 31 },
+  cautiousStep: { stepTime: 70, diagonalStepTime: 99, unsteadiness: 100 },
+  standardStep: { stepTime: 40, diagonalStepTime: 57, unsteadiness: 150 },
+  sprintStep: { stepTime: 22, diagonalStepTime: 31, unsteadiness: 200 },
   doorOpeningTime: 40,
   rotationTime: 10,
-  settleTime: 80,
-  distancePenalty: 200,
-  halfCover: 30,
-  fullCover: 50,
-  adjacentCoverFactor: 150,
-  unseenAttackerFactor: 120,
-  movingShooterFactor: 70,
-  movingTargetFactor: 70,
+  kneelTime: 15,
+  standUpTime: 20,
+  leanTime: 12,
+  shotTypes: {
+    hipShot: { aim: 0, fires: 1 },
+    snapShot: { aim: 1, fires: 1 },
+    aimedShot: { aim: 3, fires: 1 },
+    scopedShot: { aim: 6, fires: 1 },
+    burst: { aim: 1, fires: 3 },
+    fullAuto: { aim: 1, fires: 10 },
+  },
+  burstInterval: 3,
+  scopedFieldOfView: 1500,
+  referenceSkill: 100,
+  kneelingAimFactor: 150,
+  kneelingKickFactor: 70,
+  unseenAttackerSpread: 85,
+  unsteadinessHalfTime: 30,
   timeLimit: 60000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
@@ -91,29 +102,78 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   shelterBonus: 0,
   shelterReach: 1,
   focusBonus: 15,
+  friendlyFireWeight: 100,
+  // With a cautious_reach of 0 no Go to of a decision is made by Cautious steps, unless a test sets it.
+  cautiousReach: 0,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 
 /**
- * Fixture Weapon handlings. The Test rifle has the times of the worked example of Shots: a Raise of 30, an Aim of 40,
- * an Aim again of 20, and a Recover of 20 Ticks, with the accuracy of 75 and the range of 20 of the worked example
- * of the Hit chance of a shot, and it offers an Aimed shot. The Test carbine offers none.
+ * Fixture Weapon handlings, each Spread, `kick`, and `tracking` in hundredths. The Test rifle has the values of the
+ * worked examples of Shots and of Spread: a Raise of 30 and a Recover of 20 Ticks, a `start_spread` of 14°, a
+ * `best_spread` of 1.5°, an `aim_half_time` of 30 Ticks, a `kick` of 3°, and a `tracking` of 3, and it offers the Hip
+ * shot, the Snap shot, the Aimed shot, and the Burst. The Test carbine offers the Hip shot and the Snap shot and has a
+ * short range. The Test shotgun makes 8 shots with each Fire. The Test scoped rifle offers the Scoped shot too.
  */
 export const TEST_RIFLE: WeaponHandling = {
   weapon: 'test_rifle',
   raise: 30,
   lower: 30,
   recover: 20,
-  standardShot: { aim: 40, aimAgain: 20, accuracy: 75, range: 20 },
-  aimedShot: { aim: 90, aimAgain: 60, accuracy: 125, range: 30 },
+  startSpread: 1400,
+  bestSpread: 150,
+  aimHalfTime: 30,
+  kick: 300,
+  tracking: 300,
+  range: 20,
+  shotTypes: ['hipShot', 'snapShot', 'aimedShot', 'burst'],
+  pellets: null,
+  pelletSpread: null,
 };
 export const TEST_CARBINE: WeaponHandling = {
   weapon: 'test_carbine',
   raise: 20,
   lower: 20,
   recover: 30,
-  standardShot: { aim: 30, aimAgain: 20, accuracy: 65, range: 3 },
-  aimedShot: null,
+  startSpread: 1000,
+  bestSpread: 300,
+  aimHalfTime: 20,
+  kick: 300,
+  tracking: 600,
+  range: 3,
+  shotTypes: ['hipShot', 'snapShot'],
+  pellets: null,
+  pelletSpread: null,
+};
+export const TEST_SHOTGUN: WeaponHandling = {
+  weapon: 'test_shotgun',
+  raise: 25,
+  lower: 20,
+  recover: 30,
+  startSpread: 800,
+  bestSpread: 300,
+  aimHalfTime: 12,
+  kick: 600,
+  tracking: 800,
+  range: 8,
+  shotTypes: ['hipShot', 'snapShot'],
+  pellets: 8,
+  pelletSpread: 400,
+};
+export const TEST_SCOPED_RIFLE: WeaponHandling = {
+  weapon: 'test_scoped_rifle',
+  raise: 45,
+  lower: 30,
+  recover: 40,
+  startSpread: 2000,
+  bestSpread: 40,
+  aimHalfTime: 35,
+  kick: 800,
+  tracking: 100,
+  range: 40,
+  shotTypes: ['hipShot', 'snapShot', 'aimedShot', 'scopedShot'],
+  pellets: null,
+  pelletSpread: null,
 };
 
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
@@ -122,7 +182,7 @@ export const CONTENT: TacticalContent = {
   agentParameters: gdrs.agentParameters,
   rules: RULES,
   ai: AI,
-  handlings: [TEST_RIFLE, TEST_CARBINE],
+  handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
 };
 
 export const at = (x: number, y: number): TilePosition => ({ x, y });
@@ -264,8 +324,15 @@ export const ordered = (
   order: TacticalOrderRequest | null,
 ): TacticalCombatState => applied(state, { kind: 'order', combatant: id, order });
 
-/** A Shoot at a target by the Standard shot, unless another Shot type is named. */
-export const shootAt = (target: string, shotType: ShotType = 'standard'): TacticalOrderRequest => ({
+/** A Face that names a Facing, with a body that is not Kneeling and has no Lean unless it is said otherwise. */
+export const face = (
+  facing: Facing,
+  kneeling = false,
+  lean: Direction | null = null,
+): TacticalOrderRequest => ({ kind: 'face', facing, kneeling, lean });
+
+/** A Shoot at a target by the Snap shot, unless another Shot type is named. */
+export const shootAt = (target: string, shotType: ShotType = 'snapShot'): TacticalOrderRequest => ({
   kind: 'shoot',
   target,
   shotType,
@@ -357,14 +424,23 @@ export function scene(
 }
 
 /**
- * The random outcomes of every shot, fixed: each shot hits or misses as `hit` says, and a hit has the damage outcome
- * `damage`. Such a source gives no Hit roll, which is then the bound its hit outcome allows.
+ * The random outcomes of every shot, fixed. With `hit`, each shot goes along the line to its Aim point, so that it
+ * hits what the shooter sees there, and a hit has the damage outcome `damage`. Without, each shot leaves so far above
+ * its Spread that it meets nothing: such a source is no random source of the game, which draws no shot beyond its
+ * Spread.
  */
 export const fixedShots =
   (hit: boolean, damage?: number): ShotRandom =>
   () => ({
     chance: () => hit,
     uniform: (outcome, lo, hi) => {
+      if (outcome === 'tcombat.shot.distance') {
+        return hit ? 0 : 1e12;
+      }
+      if (outcome === 'tcombat.shot.bearing') {
+        // A quarter of the way round: straight up from the Aim point.
+        return 90_000;
+      }
       if (damage === undefined || damage < lo || damage > hi) {
         throw new Error(`No damage outcome from ${lo} to ${hi} is fixed for ${outcome}.`);
       }
