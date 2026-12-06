@@ -1,0 +1,136 @@
+/**
+ * CSIM2, Symbols: the symbols of the Tasks, of the Stances, and of the Exposure, as plain shapes, so that the Map view
+ * draws them over the Combatants and the screen draws the same ones in its legend and in the line above the Map view.
+ */
+import type { Side, Stance, Task, TilePosition } from '../../engine/index.ts';
+import type { FloorPoint, Segment } from './combat-view.ts';
+
+/** A symbol is drawn in a square box this many units on a side. */
+export const SYMBOL_BOX = 24;
+
+export type SymbolId = 'arrow' | 'chevrons' | 'eye' | 'shield' | 'arrowBack' | 'triangle';
+
+/** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
+export interface SymbolShape {
+  readonly stroke: string;
+  readonly fill: string;
+}
+
+/** A symbol is stroked with a line this wide, in units of the box, with round ends and joins. */
+export const SYMBOL_STROKE = 2.6;
+
+export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
+  // Advancing, and the Stance Advance: an arrow.
+  arrow: { stroke: 'M4 12H20M13.5 5.5L20 12L13.5 18.5', fill: '' },
+  // Bounding: two chevrons.
+  chevrons: { stroke: 'M5 5.5L11.5 12L5 18.5M12.5 5.5L19 12L12.5 18.5', fill: '' },
+  // Overwatching: an eye.
+  eye: {
+    stroke: 'M2.5 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21.5 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 2.5 12Z',
+    fill: 'M12 8.8A3.2 3.2 0 1 0 12 15.2A3.2 3.2 0 1 0 12 8.8Z',
+  },
+  // Holding, and the Stance Hold position: a shield.
+  shield: { stroke: 'M12 3.5L19.5 6.5V12C19.5 16.5 16.5 19.5 12 21C7.5 19.5 4.5 16.5 4.5 12V6.5Z', fill: '' },
+  // Falling back, and the Stance Fall back: an arrow that points back.
+  arrowBack: { stroke: 'M20 12H4M10.5 5.5L4 12L10.5 18.5', fill: '' },
+  // Exposure: a triangle.
+  triangle: { stroke: '', fill: 'M12 3L22 20.5H2Z' },
+};
+
+/** CSIM2, Symbols: the symbol of each Task. */
+export const TASK_SYMBOLS: Readonly<Record<Task, SymbolId>> = {
+  advancing: 'arrow',
+  bounding: 'chevrons',
+  overwatching: 'eye',
+  holding: 'shield',
+  fallingBack: 'arrowBack',
+};
+
+/**
+ * CSIM2, Symbols: the symbol of Advance is that of Advancing, the symbol of Hold position that of Holding, and the
+ * symbol of Fall back that of Falling back.
+ */
+export const STANCE_SYMBOLS: Readonly<Record<Stance, SymbolId>> = {
+  advance: TASK_SYMBOLS.advancing,
+  holdPosition: TASK_SYMBOLS.holding,
+  fallBack: TASK_SYMBOLS.fallingBack,
+};
+
+/** CSIM2, Symbols: the severity of an Exposure counts what it would take in this many Time Units. */
+export const EXPOSURE_TIME = 20;
+
+/**
+ * CSIM2, Symbols: the severity of the Exposure of a Combatant, in percent: the share of its current health that the
+ * Exposure would take in 20 Time Units, at most 100%. Both are given in hundredths.
+ */
+export function exposureSeverity(exposureHundredths: number, healthHundredths: number): number {
+  if (exposureHundredths <= 0) {
+    return 0;
+  }
+  if (healthHundredths <= 0) {
+    return 100;
+  }
+  return Math.min(100, (exposureHundredths * EXPOSURE_TIME * 100) / healthHundredths);
+}
+
+/** CSIM2, Symbols: the opacity of the triangle runs from 40% at a severity of 0% to 100% at a severity of 100%. */
+export function exposureOpacity(severity: number): number {
+  return 0.4 + 0.6 * (Math.min(100, Math.max(0, severity)) / 100);
+}
+
+/** VIS, Danger scale: its stops, as the colours of the tokens Text, Warning, Accent text, Danger, and Danger deep. */
+const DANGER_SCALE: readonly (readonly [number, readonly [number, number, number]])[] = [
+  [0, [0xe8, 0xe4, 0xd8]],
+  [25, [0xe3, 0xc1, 0x4b]],
+  [50, [0xff, 0x8a, 0x33]],
+  [75, [0xff, 0x7f, 0x78]],
+  [100, [0xa3, 0x27, 0x1f]],
+];
+
+/**
+ * VIS, Danger scale: the colour of a severity from 0% to 100% as `#rrggbb`, mixing the two neighbouring stops in sRGB
+ * in proportion, for the Map view, which is given no token of the page.
+ */
+export function dangerScaleHex(severity: number): string {
+  const at = Math.min(100, Math.max(0, severity));
+  let below = DANGER_SCALE[0] as (typeof DANGER_SCALE)[number];
+  let above = below;
+  for (const stop of DANGER_SCALE) {
+    above = stop;
+    if (stop[0] >= at) {
+      break;
+    }
+    below = stop;
+  }
+  const share = above[0] === below[0] ? 0 : (at - below[0]) / (above[0] - below[0]);
+  return `#${[0, 1, 2]
+    .map((part) =>
+      Math.round(
+        (below[1][part] as number) + ((above[1][part] as number) - (below[1][part] as number)) * share,
+      )
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/** CSIM2, Symbols: what stands over the head of one Combatant on the Map view. */
+export interface FigureSymbols {
+  /** Where the Combatant stands on the floor. */
+  readonly at: FloorPoint;
+  /** The symbol of its Task; null while Task symbols are off. */
+  readonly task: SymbolId | null;
+  /** Whether the symbol of its Task is in Accent: it is Bounding and has not made its move of the Bound. */
+  readonly accent: boolean;
+  /** The severity of its Exposure, in percent; null while Exposure symbols are off or its Exposure is 0. */
+  readonly severity: number | null;
+}
+
+/** CSIM2, Symbols, Go to marks: the Go to of one Combatant on the floor. */
+export interface GoToMark {
+  readonly side: Side;
+  /** The Tile its Go to names; null where that Tile is marked in Accent as that of the selected Combatant. */
+  readonly tile: TilePosition | null;
+  /** The Path to that Tile, as a line; empty unless the Paths are shown. */
+  readonly path: readonly Segment[];
+}

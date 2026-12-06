@@ -33,6 +33,7 @@ import {
   tintTexels,
   type CombatView,
   type FloorBar,
+  type FloorPoint,
   type ScenePoint,
   type Solid,
   type TileTint,
@@ -44,6 +45,14 @@ import type { Cover } from './map-editor.ts';
 import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import { hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
+import {
+  SYMBOLS,
+  SYMBOL_BOX,
+  SYMBOL_STROKE,
+  dangerScaleHex,
+  exposureOpacity,
+  type SymbolId,
+} from './symbols.ts';
 
 /**
  * MAPED, Strokes, and CSIM2, Combatants on the Map view: what the pointer does on the Map view while the Map editor is
@@ -132,6 +141,17 @@ const PATH_LIFT = 0.05;
 /** The line of a Path is a strip this wide and this high, and the marks of Tiles are as high. */
 const PATH_WIDTH = 0.12;
 const PATH_HEIGHT = 0.03;
+/** CSIM2, Symbols, Go to marks: the line of the Path of a Go to is thinner than that of the Path under the pointer. */
+const GO_TO_PATH_WIDTH = 0.05;
+/**
+ * CSIM2, Symbols: a symbol over a Combatant is this many metres on a side and stands this high over the floor, clear
+ * of the head of the figure, and its picture is this many points on a side.
+ */
+const SYMBOL_SIZE = 0.62;
+/** A symbol is never smaller on the screen than this many points, however far the camera is zoomed out. */
+const SYMBOL_LEAST_POINTS = 22;
+const SYMBOL_HEIGHT = 2.35;
+const SYMBOL_PIXELS = 96;
 /** Aim: the line from a weapon to its target is this wide. */
 const AIM_WIDTH = 0.03;
 /** What is read over everything is this opaque, and what is faint, e.g. the line of an Aim, this opaque. */
@@ -300,6 +320,9 @@ export async function mountMapScene(
   const combatColours = {
     figure: { agents: figureColours('agents'), enemies: figureColours('enemies') },
     ring: colourOf(palette.combat.ring),
+    /** Symbols: a Task symbol is in Text, and the Go to of a Combatant in the colour of the Starting area of its side. */
+    text: colourOf(palette.highlight),
+    areas: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
     path: colourOf(palette.combat.path),
     destination: colourOf(palette.combat.destination),
     outline: colourOf(palette.combat.outline),
@@ -725,6 +748,97 @@ export async function mountMapScene(
   };
 
   /**
+   * CSIM2, Symbols: the picture of a symbol, in white, so that each use gives it its colour. The symbol of a Task
+   * stands on a dark disc, and the triangle of the Exposure has a dark rim, so that both read over any ground.
+   */
+  const symbolTextures = new Map<SymbolId, Three.CanvasTexture>();
+  const symbolTexture = (id: SymbolId): Three.CanvasTexture => {
+    let made = symbolTextures.get(id);
+    if (made === undefined) {
+      const picture = document.createElement('canvas');
+      picture.width = SYMBOL_PIXELS;
+      picture.height = SYMBOL_PIXELS;
+      const pen = picture.getContext('2d');
+      if (pen !== null) {
+        const shape = SYMBOLS[id];
+        const onDisc = id !== 'triangle';
+        if (onDisc) {
+          pen.fillStyle = 'rgba(13, 13, 11, 0.85)';
+          pen.beginPath();
+          pen.arc(SYMBOL_PIXELS / 2, SYMBOL_PIXELS / 2, SYMBOL_PIXELS / 2 - 1, 0, Math.PI * 2);
+          pen.fill();
+        }
+        const inset = SYMBOL_PIXELS * (onDisc ? 0.2 : 0.08);
+        const scale = (SYMBOL_PIXELS - inset * 2) / SYMBOL_BOX;
+        pen.translate(inset, inset);
+        pen.scale(scale, scale);
+        pen.lineCap = 'round';
+        pen.lineJoin = 'round';
+        if (!onDisc) {
+          pen.strokeStyle = 'rgba(13, 13, 11, 0.9)';
+          pen.lineWidth = 3;
+          pen.stroke(new Path2D(shape.fill));
+        }
+        pen.fillStyle = '#ffffff';
+        pen.strokeStyle = '#ffffff';
+        pen.lineWidth = SYMBOL_STROKE;
+        if (shape.fill !== '') {
+          pen.fill(new Path2D(shape.fill));
+        }
+        if (shape.stroke !== '') {
+          pen.stroke(new Path2D(shape.stroke));
+        }
+      }
+      made = new THREE.CanvasTexture(picture);
+      made.colorSpace = THREE.SRGBColorSpace;
+      symbolTextures.set(id, made);
+    }
+    return made;
+  };
+  /**
+   * CSIM2, Symbols: the symbols over the Combatants, each a picture that is turned to the camera and seen through
+   * walls. They are kept from one draw to the next, and those a draw does not need are hidden.
+   */
+  const symbolSprites: Three.Sprite[] = [];
+  let symbolsPut = 0;
+  /** How large a symbol is, in metres: its size, or what its least size on the screen comes to as the camera stands. */
+  const symbolSize = (): number =>
+    Math.max(
+      SYMBOL_SIZE,
+      host.clientHeight > 0 ? (SYMBOL_LEAST_POINTS * view.viewHeight) / host.clientHeight : 0,
+    );
+  /** `centre` says which point of the picture stands over the Combatant, from 0 at its left edge to 1 at its right. */
+  const putSymbol = (
+    id: SymbolId,
+    at: FloorPoint,
+    centre: number,
+    colour: Three.Color,
+    opacity: number,
+  ): void => {
+    let sprite = symbolSprites[symbolsPut];
+    if (sprite === undefined) {
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+      );
+      sprite.renderOrder = 11;
+      combat.add(sprite);
+      symbolSprites.push(sprite);
+    }
+    symbolsPut += 1;
+    const texture = symbolTexture(id);
+    if (sprite.material.map !== texture) {
+      sprite.material.map = texture;
+      sprite.material.needsUpdate = true;
+    }
+    sprite.material.color.copy(colour);
+    sprite.material.opacity = opacity;
+    sprite.center.set(centre, 0.5);
+    sprite.scale.setScalar(symbolSize());
+    sprite.position.set(at.x, SYMBOL_HEIGHT, at.z);
+    sprite.visible = true;
+  };
+
+  /**
    * CSIM2, Combatants on the Map view: the Tactical combat as it is at one moment, drawn anew whenever it is told:
    * the tints of Tiles, the figures, what is read over them, and each shot as far as it has come at the time given.
    */
@@ -736,6 +850,7 @@ export async function mountMapScene(
     for (const { pool } of figurePools.values()) {
       pool.begin();
     }
+    symbolsPut = 0;
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
@@ -768,6 +883,48 @@ export async function mountMapScene(
       if (view.chosenTile !== null) {
         for (const bar of tileOutline(view.chosenTile)) {
           putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.outline);
+        }
+      }
+      // Symbols, Go to marks: the Tile that the Go to of each Combatant names, and the Path to it, in the colour of
+      // the Starting area of its side.
+      for (const mark of view.goTos) {
+        const colour = combatColours.areas[mark.side];
+        if (mark.tile !== null) {
+          for (const bar of destinationMark(mark.tile)) {
+            putFloorBar(bar, FLOOR_MARK_LIFT, colour);
+          }
+        }
+        for (const stretch of mark.path) {
+          putSolid(
+            pools.over,
+            {
+              x: stretch.x,
+              y: PATH_LIFT,
+              z: stretch.z,
+              sizeX: GO_TO_PATH_WIDTH,
+              sizeY: PATH_HEIGHT,
+              sizeZ: stretch.length,
+              turn: stretch.turn,
+              pitch: 0,
+            },
+            colour,
+          );
+        }
+      }
+      // Symbols: the symbol of its Task stands over each Combatant, with its left half over it when the triangle of
+      // its Exposure stands beside it at the right.
+      for (const item of view.symbols) {
+        if (item.task !== null) {
+          putSymbol(item.task, item.at, 1.03, item.accent ? combatColours.ring : combatColours.text, 1);
+        }
+        if (item.severity !== null) {
+          putSymbol(
+            'triangle',
+            item.at,
+            -0.03,
+            drawn.colour.set(dangerScaleHex(item.severity)),
+            exposureOpacity(item.severity),
+          );
         }
       }
       if (view.destinationTile !== null) {
@@ -811,6 +968,10 @@ export async function mountMapScene(
           );
         }
       }
+    }
+
+    for (let index = symbolsPut; index < symbolSprites.length; index += 1) {
+      (symbolSprites[index] as Three.Sprite).visible = false;
     }
 
     // Fire: what glows is the darker the less it glows, since its light is added to what lies behind it.
@@ -886,6 +1047,10 @@ export async function mountMapScene(
     camera.far = distance * 2;
     camera.lookAt(view.targetX, 0, view.targetZ);
     camera.updateProjectionMatrix();
+    // CSIM2, Symbols: the symbols keep their least size on the screen as the camera zooms.
+    for (const sprite of symbolSprites) {
+      sprite.scale.setScalar(symbolSize());
+    }
     // CSIM2, Walls cut down: the cut-down Pieces follow the camera as it turns.
     if (viewQuarter(viewDirection(view)) !== quarter) {
       buildPieces();
@@ -1180,6 +1345,13 @@ export async function mountMapScene(
         geometry.dispose();
       }
       figurePools.clear();
+      for (const sprite of symbolSprites) {
+        combat.remove(sprite);
+        sprite.material.dispose();
+      }
+      for (const texture of symbolTextures.values()) {
+        texture.dispose();
+      }
       for (const light of shotLights) {
         scene.remove(light);
         light.dispose();

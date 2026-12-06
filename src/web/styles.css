@@ -5205,6 +5205,53 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 16px;
 }
 
+/* CSIM2, Symbols: the line of the sides stands above the Map view, the Agents' side at the left. */
+.map-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sim2-sides {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px 24px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+.sim2-side,
+.sim2-side-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sim2-side {
+  gap: 14px;
+}
+
+.sim2-side strong {
+  font-family: var(--font-heading);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* CSIM2, Symbols: a symbol in the text is as high as a line of it. */
+.symbol-icon {
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.map-legend .symbol-icon {
+  margin-right: 8px;
+  vertical-align: -0.2em;
+}
+
 .map-view {
   position: relative;
   flex: 1;

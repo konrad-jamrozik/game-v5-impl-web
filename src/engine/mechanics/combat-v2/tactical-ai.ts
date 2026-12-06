@@ -628,6 +628,26 @@ export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
   };
 }
 
+/** TAI, Tactical AI in the Session API: the Exposure of one Combatant on the Tile it stands on, in hundredths. */
+export interface CombatantExposure {
+  readonly combatant: string;
+  readonly exposure: number;
+}
+
+/**
+ * TAI, Tactical AI in the Session API: the Exposure of each Combatant Able to fight on the Tile it stands on, as
+ * `getExposures` returns them, worked out as the Tile scores are, so that it is the Exposure the Tactical AI
+ * decides with.
+ */
+export function exposuresOf(sim: Sim): CombatantExposure[] {
+  return sim.units
+    .filter((unit) => unit.able)
+    .map((unit) => ({
+      combatant: unit.c.id,
+      exposure: scoreTiles(sim, unit).exposure[unit.at] as number,
+    }));
+}
+
 /**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on. With a target, i.e. an opponent
  * whose Tile has Line of sight to its Tile, a Shoot at the target against which it has the greatest Damage rate, where

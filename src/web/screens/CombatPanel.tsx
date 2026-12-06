@@ -48,6 +48,11 @@ import {
   type ScoreTerm,
   type TeamsSetup,
   type WatchedChoice,
+  EXPOSURE_SYMBOLS_KEY,
+  GO_TO_CHOICES,
+  GO_TO_MARKS_KEY,
+  TASK_SYMBOLS_KEY,
+  type GoToChoice,
 } from '../combat-v2/combat-model.ts';
 import { sliderFill } from '../slider.ts';
 import { Button } from '../ui.tsx';
@@ -335,6 +340,13 @@ export interface SightControls {
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
+  /** CSIM2, Symbols: the two checkboxes and the select. */
+  readonly taskSymbolsOn: boolean;
+  readonly exposureSymbolsOn: boolean;
+  readonly goToMarks: GoToChoice;
+  readonly onTaskSymbols: (on: boolean) => void;
+  readonly onExposureSymbols: (on: boolean) => void;
+  readonly onGoToMarks: (choice: GoToChoice) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
   readonly onWatched: (choice: WatchedChoice) => void;
@@ -443,6 +455,63 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
               }}
             />
             <span>Aim lines</span>
+          </label>
+        </div>
+      </section>
+      <section className="combat-panel-part" aria-label="Symbols">
+        <div className="combat-panel-fields">
+          <label
+            className="inline"
+            title={`Show the symbol of its Task over each Combatant (${TASK_SYMBOLS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-task-symbols"
+              checked={sight.taskSymbolsOn}
+              onChange={(event) => {
+                sight.onTaskSymbols(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Task symbols</span>
+            <kbd>{TASK_SYMBOLS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Show a triangle for the Exposure of each Combatant (${EXPOSURE_SYMBOLS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-exposure-symbols"
+              checked={sight.exposureSymbolsOn}
+              onChange={(event) => {
+                sight.onExposureSymbols(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Exposure symbols</span>
+            <kbd>{EXPOSURE_SYMBOLS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`What of the Go to of every Combatant the floor shows (${GO_TO_MARKS_KEY})`}
+          >
+            <span>Go to marks</span>
+            <kbd>{GO_TO_MARKS_KEY}</kbd>
+            <select
+              data-testid="combat-go-to-marks"
+              value={sight.goToMarks}
+              onChange={(event) => {
+                sight.onGoToMarks(event.target.value as GoToChoice);
+                letGo(event);
+              }}
+            >
+              {GO_TO_CHOICES.map(({ choice, label }) => (
+                <option key={choice} value={choice}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
       </section>

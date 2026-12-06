@@ -53,7 +53,7 @@ import type {
 } from './mechanics/combat/detached-combat.ts';
 import type { CombatMap, Side, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
-import type { TileScores } from './mechanics/combat-v2/tactical-ai.ts';
+import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   SightLine,
   TacticalOutlook,
@@ -154,7 +154,12 @@ export {
   type WatchedTile,
   type WatchedTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
-export type { BoundState, TileScore, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
+export type {
+  BoundState,
+  CombatantExposure,
+  TileScore,
+  TileScores,
+} from './mechanics/combat-v2/tactical-ai.ts';
 export {
   LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
@@ -333,6 +338,11 @@ export interface Engine {
        * that a decision made on the state would have it keep or take, worked out by what the Tactical AI decides with.
        */
       getTileScores(state: TacticalCombatState, combatant: string): Result<TileScores>;
+      /**
+       * TAI, Tactical AI in the Session API: the Exposure of each Combatant Able to fight in the fight on the Tile it
+       * stands on, in hundredths.
+       */
+      getExposures(state: TacticalCombatState): Result<readonly CombatantExposure[]>;
       /** Each shot a Combatant would have from a Tile, with its Hit chance and what forms it. */
       getTacticalShots(
         state: TacticalCombatState,
@@ -591,6 +601,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             combatant,
           }) as Result<TileScores>,
+        getExposures: (state) =>
+          core.combatSimulatorTool(CONTROLLER, 'getExposures', {
+            state,
+          }) as Result<readonly CombatantExposure[]>,
         getTacticalPath: (state, combatant, tile) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalPath', {
             state,

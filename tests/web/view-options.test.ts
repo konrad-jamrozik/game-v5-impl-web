@@ -26,6 +26,9 @@ describe('CSIM2: View options', () => {
       watched: 'selected',
       sightLinesOn: true,
       aimLinesOn: true,
+      taskSymbolsOn: true,
+      exposureSymbolsOn: true,
+      goToMarks: 'tiles',
     });
   });
 
@@ -36,6 +39,8 @@ describe('CSIM2: View options', () => {
       panel: 'hidden' as const,
       speed: 0.1,
       aimLinesOn: false,
+      exposureSymbolsOn: false,
+      goToMarks: 'paths' as const,
     };
     const text = viewOptionsText(left);
     expect(viewOptionsOf(text)).toEqual(left);

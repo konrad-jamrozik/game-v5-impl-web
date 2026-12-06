@@ -22,10 +22,12 @@ import {
 } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   damageRate,
+  type CombatantExposure,
   type TileScore,
   type TileScores,
 } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import {
+  exposures,
   tacticalContentOf,
   tacticalPath,
   tileScores,
@@ -468,6 +470,21 @@ describe('TAI: Tactical order of a decision', () => {
     });
     expect(scoresOf(there, A1).chosen).toEqual(HALF_WALL);
     expect(combatant(after(there, 20 * RULES.stepTime, MISSES), A1).tile).toEqual(HALF_WALL);
+  });
+
+  it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on', () => {
+    const map = builtInCombatMaps(gdrs)[0]!;
+    const placed = startedWith(map, combatants(3), combatants(3));
+    // Outside the fight no Combatant has one.
+    expect(exposures(CONTENT, placed)).toEqual([]);
+    const state = after(begun(placed), 600, MISSES);
+    const given = exposures(CONTENT, state) as readonly CombatantExposure[];
+    const able = state.combatants.filter((item) => item.condition === 'ableToFight');
+    expect(given.map((item) => item.combatant)).toEqual(able.map((item) => item.id));
+    for (const { combatant: id, exposure } of given) {
+      // The Tile a Combatant stands on is its first Candidate Tile, so its Exposure there is that of its Tile scores.
+      expect(exposure).toBe(scoresOf(state, id).tiles[0]!.exposure);
+    }
   });
 
   it('what getTileScores shows is what the Tactical AI decides with', () => {

@@ -17,6 +17,7 @@ import {
   tacticalContentOf,
   tacticalOutlook,
   tacticalPath,
+  exposures,
   sightLines,
   tacticalShots,
   tacticalStateAt,
@@ -249,6 +250,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getTileScores') {
         return tileScores(tactical, given['state'], given['combatant']);
+      }
+      if (tool === 'getExposures') {
+        return exposures(tactical, given['state']);
       }
       if (tool === 'getTacticalPath') {
         return tacticalPath(tactical, given['state'], given['combatant'], given['tile']);

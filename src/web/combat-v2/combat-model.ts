@@ -32,6 +32,7 @@ import {
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
+  type CombatantExposure,
   type TacticalInput,
   type TacticalLogEntry,
   type TacticalOrderRequest,
@@ -66,6 +67,14 @@ import {
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
+import {
+  STANCE_SYMBOLS,
+  TASK_SYMBOLS,
+  exposureSeverity,
+  type FigureSymbols,
+  type GoToMark,
+  type SymbolId,
+} from './symbols.ts';
 import { figureBuildOf } from './figure-parts.ts';
 import { chestPoint, muzzlePoint } from './figure-rig.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect } from './shot-effects.ts';
@@ -504,7 +513,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. Q, E: turn the camera. Escape: deselect, then close.',
+    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. T: Task symbols. X: Exposure symbols. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
   },
 ];
 
@@ -1248,6 +1257,142 @@ export interface ViewReadings {
   readonly path: readonly TilePosition[] | null;
   /** Orders by pointer, Outlook: the Tile of the outlook and the cover of each of its sides. */
   readonly outlook: { readonly tile: TilePosition; readonly cover: TacticalOutlook['cover'] } | null;
+  /** Symbols: whether the symbol of its Task stands over each Combatant. */
+  readonly taskSymbols: boolean;
+  /** Symbols: the Exposure of each Combatant, from `getExposures`; null while Exposure symbols are off. */
+  readonly exposures: readonly CombatantExposure[] | null;
+  /** Symbols, Go to marks: what of the Go to of every Combatant the floor shows. */
+  readonly goToMarks: GoToChoice;
+  /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while Paths are shown. */
+  readonly goToPaths: ReadonlyMap<string, readonly TilePosition[]>;
+}
+
+/** CSIM2, Symbols: the Go to marks select: Off, Tiles, or Tiles and Paths. */
+export type GoToChoice = 'off' | 'tiles' | 'paths';
+
+export const GO_TO_CHOICES: readonly { readonly choice: GoToChoice; readonly label: string }[] = [
+  { choice: 'off', label: 'Off' },
+  { choice: 'tiles', label: 'Tiles' },
+  { choice: 'paths', label: 'Tiles and Paths' },
+];
+
+/** CSIM2, Symbols: the select opens at Tiles, and the checkboxes open on. */
+export const OPENING_GO_TO_CHOICE: GoToChoice = 'tiles';
+
+/** CSIM2, Symbols: the keys that press the Task symbols and Exposure symbols checkboxes and step the select. */
+export const TASK_SYMBOLS_KEY = 'T';
+export const EXPOSURE_SYMBOLS_KEY = 'X';
+export const GO_TO_MARKS_KEY = 'O';
+
+/** CSIM2, Symbols: the O key steps through the options of the Go to marks select. */
+export function nextGoToChoice(choice: GoToChoice): GoToChoice {
+  const index = GO_TO_CHOICES.findIndex((item) => item.choice === choice);
+  return GO_TO_CHOICES[(index + 1) % GO_TO_CHOICES.length]?.choice ?? OPENING_GO_TO_CHOICE;
+}
+
+/** CSIM2, Symbols: what the line above the Map view tells of one side. */
+export interface SideCommand {
+  readonly side: Side;
+  readonly name: string;
+  /**
+   * The Stance that every Combatant of the side Able to fight has, `mixed` where their Stances differ, and null for a
+   * side with no Combatant Able to fight, which reads its name alone.
+   */
+  readonly stance: Stance | 'mixed' | null;
+  /** The symbol and the name of that Stance; null without one. */
+  readonly stanceSymbol: SymbolId | null;
+  readonly stanceText: string | null;
+  /** Whether "AI" follows: the Stance of each of them is left to the Tactical AI. */
+  readonly ai: boolean;
+  /** Bounding overwatch: the Fire team that makes the Bound, e.g. "Fire team 1"; null until the side is in it. */
+  readonly fireTeam: string | null;
+  /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
+  readonly retreating: boolean;
+}
+
+export function sideCommand(state: TacticalCombatState, side: Side): SideCommand {
+  const own = state.combatants.filter((combatant) => combatant.side === side && ableToFight(combatant));
+  const first = own[0];
+  if (first === undefined) {
+    return {
+      side,
+      name: SIDE_NAMES[side],
+      stance: null,
+      stanceSymbol: null,
+      stanceText: null,
+      ai: false,
+      fireTeam: null,
+      retreating: false,
+    };
+  }
+  const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
+  const bounding = state.tacticians[side].bounding;
+  return {
+    side,
+    name: SIDE_NAMES[side],
+    stance,
+    stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
+    stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
+    ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
+    fireTeam: bounding === null ? null : `Fire team ${bounding + 1}`,
+    retreating: side === 'agents' && state.retreating,
+  };
+}
+
+/** CSIM2, Symbols: what stands over the head of each Combatant Able to fight. */
+function figureSymbols(
+  state: TacticalCombatState,
+  figures: readonly FigurePose[],
+  readings: ViewReadings,
+): FigureSymbols[] {
+  if (!readings.taskSymbols && readings.exposures === null) {
+    return [];
+  }
+  const exposureOf = new Map((readings.exposures ?? []).map((item) => [item.combatant, item.exposure]));
+  return figures.flatMap((pose) => {
+    const combatant = state.combatants.find((item) => item.id === pose.id);
+    if (combatant === undefined || !ableToFight(combatant)) {
+      return [];
+    }
+    const exposure = exposureOf.get(combatant.id) ?? 0;
+    return [
+      {
+        at: standingPoint(pose),
+        task: readings.taskSymbols ? TASK_SYMBOLS[combatant.task] : null,
+        accent: combatant.task === 'bounding' && combatant.boundFrom !== null,
+        severity: exposure > 0 ? exposureSeverity(exposure, combatant.healthHundredths) : null,
+      },
+    ];
+  });
+}
+
+/**
+ * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor. The Tile of the selected
+ * Combatant is left to its mark in Accent.
+ */
+function goToMarks(
+  state: TacticalCombatState,
+  time: number,
+  selected: string | null,
+  readings: ViewReadings,
+): GoToMark[] {
+  if (readings.goToMarks === 'off') {
+    return [];
+  }
+  return state.combatants.flatMap((combatant) => {
+    const { order } = combatant;
+    if (!ableToFight(combatant) || order === null || order.kind !== 'goTo') {
+      return [];
+    }
+    const tiles = readings.goToMarks === 'paths' ? readings.goToPaths.get(combatant.id) : undefined;
+    return [
+      {
+        side: combatant.side,
+        tile: combatant.id === selected ? null : order.tile,
+        path: tiles === undefined || tiles.length === 0 ? [] : pathSegments(placeOf(combatant, time), tiles),
+      },
+    ];
+  });
 }
 
 export const NO_READINGS: ViewReadings = {
@@ -1256,6 +1401,10 @@ export const NO_READINGS: ViewReadings = {
   sightLines: [],
   path: null,
   outlook: null,
+  taskSymbols: false,
+  exposures: null,
+  goToMarks: 'off',
+  goToPaths: new Map(),
 };
 
 /**
@@ -1292,6 +1441,8 @@ export function combatViewAt(input: {
     path:
       selected === null || readings.path === null ? [] : pathSegments(placeOf(selected, time), readings.path),
     cover: readings.outlook === null ? [] : coverBars(readings.outlook.tile, readings.outlook.cover),
+    symbols: figureSymbols(state, figures, readings),
+    goTos: goToMarks(state, time, input.selected, readings),
   };
 }
 

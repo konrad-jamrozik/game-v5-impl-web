@@ -4,6 +4,8 @@
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
 import {
+  GO_TO_CHOICES,
+  OPENING_GO_TO_CHOICE,
   OPENING_PANEL_CHOICE,
   OPENING_SPEED,
   OPENING_WATCHED_CHOICE,
@@ -11,6 +13,7 @@ import {
   SCORE_TERMS,
   SPEEDS,
   WATCHED_CHOICES,
+  type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
   type WatchedChoice,
@@ -35,6 +38,10 @@ export interface ViewOptions {
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
+  /** Symbols: the Task symbols checkbox, the Exposure symbols checkbox, and the Go to marks select. */
+  readonly taskSymbolsOn: boolean;
+  readonly exposureSymbolsOn: boolean;
+  readonly goToMarks: GoToChoice;
 }
 
 /** The Game build default: what each control is said to open at. */
@@ -48,6 +55,9 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   watched: OPENING_WATCHED_CHOICE,
   sightLinesOn: true,
   aimLinesOn: true,
+  taskSymbolsOn: true,
+  exposureSymbolsOn: true,
+  goToMarks: OPENING_GO_TO_CHOICE,
 };
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
@@ -82,6 +92,9 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     watched: WATCHED_CHOICES.find((item) => item.choice === watched)?.choice ?? opening.watched,
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
+    taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
+    exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
+    goToMarks: GO_TO_CHOICES.find((item) => item.choice === held['goToMarks'])?.choice ?? opening.goToMarks,
   };
 }
 

@@ -36,7 +36,7 @@ import {
   type ShotType,
   type WeaponHandling,
 } from './shots.ts';
-import { tileScoresOf, type TileScores } from './tactical-ai.ts';
+import { exposuresOf, tileScoresOf, type CombatantExposure, type TileScores } from './tactical-ai.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical-orders.ts';
 import { isMoving, simOf, skillOf, stateOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import {
@@ -786,6 +786,21 @@ export function tileScores(build: TacticalBuild, stateValue: unknown, id: unknow
   const sim = simOf(state, build);
   const unit = actorOf(sim, id);
   return isRejected(unit) ? unit : tileScoresOf(sim, unit);
+}
+
+/**
+ * TAI, Tactical AI in the Session API: the Exposure of each Combatant Able to fight on the Tile it stands on. Outside
+ * the fight no Combatant has one.
+ */
+export function exposures(
+  build: TacticalBuild,
+  stateValue: unknown,
+): readonly CombatantExposure[] | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  return state.stage === 'fight' ? exposuresOf(simOf(state, build)) : [];
 }
 
 /**

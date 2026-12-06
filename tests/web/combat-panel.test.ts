@@ -50,6 +50,7 @@ import {
   outcomeLine,
   PLAY_ON_TIME,
   SPEEDS,
+  NO_READINGS,
   combatViewAt,
   HELP_PARTS,
   nextPanelChoice,
@@ -649,7 +650,7 @@ describe('CSIM2: Combatants on the Map view', () => {
     // A Combatant that aims at nothing has no aim line.
     expect(poseOf(aiming, middle, 'agents-2').aim).toBeNull();
     // Sight, Aim lines: while they are off, the Map view draws no line of an Aim.
-    const readings = { tints: [], chosenTile: null, sightLines: [], path: null, outlook: null };
+    const readings = NO_READINGS;
     const view = (aimLines: boolean) =>
       combatViewAt({ state: aiming, time: middle, selected: null, shotOf: noShot, readings, aimLines });
     expect(view(true).figures.some((pose) => pose.aim !== null)).toBe(true);

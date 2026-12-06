@@ -1348,6 +1348,36 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-doing-agents-1')).toBeVisible();
   // Sight, Aim lines: the checkbox opens on.
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
+  // Symbols: the two checkboxes open on and the select at Tiles, and the T, X, and O keys press and step them. The
+  // legend names the symbol of each Task and shows the Exposure symbol while they are shown.
+  await expect(id(page, 'combat-task-symbols')).toBeChecked();
+  await expect(id(page, 'combat-exposure-symbols')).toBeChecked();
+  await expect(id(page, 'combat-go-to-marks')).toHaveValue('tiles');
+  await expect(id(page, 'map-legend-tasks').locator('li')).toHaveText([
+    'Advancing',
+    'Bounding',
+    'Overwatching',
+    'Holding',
+    'Falling back',
+  ]);
+  await expect(id(page, 'map-legend-exposure').locator('li')).toHaveCount(3);
+  await page.keyboard.press('t');
+  await expect(id(page, 'combat-task-symbols')).not.toBeChecked();
+  await expect(id(page, 'map-legend-tasks')).toHaveCount(0);
+  await page.keyboard.press('x');
+  await expect(id(page, 'combat-exposure-symbols')).not.toBeChecked();
+  await expect(id(page, 'map-legend-exposure')).toHaveCount(0);
+  await id(page, 'combat-task-symbols').check();
+  await id(page, 'combat-exposure-symbols').check();
+  await page.keyboard.press('o');
+  await expect(id(page, 'combat-go-to-marks')).toHaveValue('paths');
+  await page.keyboard.press('o');
+  await expect(id(page, 'combat-go-to-marks')).toHaveValue('off');
+  await id(page, 'combat-go-to-marks').selectOption('paths');
+  // Symbols: the line above the Map view tells the Stance of each side, which is left to the Tactical AI.
+  await expect(id(page, 'sim2-side-stance-agents')).toHaveText('Advance AI');
+  await expect(id(page, 'sim2-side-stance-agents').locator('svg')).toHaveAttribute('data-symbol', 'arrow');
+  await expect(id(page, 'sim2-side-enemies')).toContainText("Enemies' side");
   // Run controls: the key 6 selects the Speed 4× and lets the paused Tactical combat run, Play reads Pause meanwhile,
   // and the Backquote key pauses it.
   await page.keyboard.press('2');
@@ -1380,9 +1410,12 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Sides: a Stance button of a side makes the Set Stance input for every Combatant of it.
   await id(page, 'combat-side-stance-enemies-holdPosition').click();
   await expect(id(page, 'combat-stance-enemies-1')).toHaveText('Hold position set');
+  await expect(id(page, 'sim2-side-stance-enemies')).toHaveText('Hold position');
+  await expect(id(page, 'sim2-side-stance-enemies').locator('svg')).toHaveAttribute('data-symbol', 'shield');
   // Retreat makes the Start retreat input, and the Tactical combat runs to its end.
   await id(page, 'combat-retreat').click();
   await expect(id(page, 'combat-retreating')).toBeVisible();
+  await expect(id(page, 'sim2-side-agents')).toContainText('Retreating');
   await expect(id(page, 'combat-retreat')).toHaveText(/^Cancel retreat/);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-ended')).toBeVisible({ timeout: 120_000 });

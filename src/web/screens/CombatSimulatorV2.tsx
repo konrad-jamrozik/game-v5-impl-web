@@ -19,6 +19,8 @@ import {
   resizedCombatMap,
   type CombatMap,
   type CombatSimulatorContent,
+  SIDES,
+  TASK_NAMES,
   type TacticalCombatState,
   type TacticalInput,
   type TilePosition,
@@ -48,6 +50,11 @@ import {
   PLAY_KEY,
   PLAY_ON_TIME,
   SIGHT_LINES_KEY,
+  EXPOSURE_SYMBOLS_KEY,
+  GO_TO_MARKS_KEY,
+  TASK_SYMBOLS_KEY,
+  nextGoToChoice,
+  sideCommand,
   STEP_KEY,
   STEP_TICKS,
   TILE_SCORES_KEY,
@@ -94,6 +101,7 @@ import {
   type ViewReadings,
 } from '../combat-v2/combat-model.ts';
 import type { CombatView, TileTint } from '../combat-v2/combat-view.ts';
+import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   CUSTOM_MAPS_SETTING,
@@ -148,8 +156,15 @@ import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { HelpNote } from './HelpNote.tsx';
+import { SymbolIcon } from './SymbolIcon.tsx';
 
 const LEGEND = legendEntries(MAP_PALETTE);
+/** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
+const EXPOSURE_LEGEND = [0, 50, 100] as const;
+/** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
+const TASKS = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'] as const;
+/** CSIM2, Symbols: while a fight runs, the Exposures and the Paths of the Go tos are asked for this often, in ms. */
+const SYMBOLS_INTERVAL = 120;
 
 /** CSIM2, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
 const LONGEST_FRAME_MILLISECONDS = 100;
@@ -305,6 +320,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
+  const { taskSymbolsOn, exposureSymbolsOn, goToMarks } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -477,6 +493,39 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getSightLines(shownState, actorId);
     return result.ok ? result.value : [];
   }, [tools, reading, sightLinesOn, actorId, shownState]);
+  // CSIM2, Symbols: the Exposures and the Paths of the Go tos follow the fight as it runs, a few times a second, so
+  // that asking for them at every frame does not slow the Map view. A paused fight shows those of its state.
+  const planned = useRef<{ state: TacticalCombatState | null; at: number }>({ state: null, at: 0 });
+  if (planned.current.state !== shownState) {
+    const now = performance.now();
+    if (!running || now - planned.current.at >= SYMBOLS_INTERVAL) {
+      planned.current = { state: shownState, at: now };
+    }
+  }
+  const plannedState = reading ? planned.current.state : null;
+  const exposures = useMemo(() => {
+    if (plannedState === null || !exposureSymbolsOn) {
+      return null;
+    }
+    const result = tools.getExposures(plannedState);
+    return result.ok ? result.value : null;
+  }, [tools, plannedState, exposureSymbolsOn]);
+  const goToPaths = useMemo(() => {
+    const paths = new Map<string, readonly TilePosition[]>();
+    if (plannedState === null || goToMarks !== 'paths') {
+      return paths;
+    }
+    for (const combatant of plannedState.combatants) {
+      const { order } = combatant;
+      if (ableToFight(combatant) && order !== null && order.kind === 'goTo') {
+        const result = tools.getTacticalPath(plannedState, combatant.id, order.tile);
+        if (result.ok && result.value !== null) {
+          paths.set(combatant.id, result.value.tiles);
+        }
+      }
+    }
+    return paths;
+  }, [tools, plannedState, goToMarks]);
   // CSIM2, Orders by pointer, Outlook: that of the Tile under the pointer, and of the Tile the selected Combatant
   // stands on while the pointer is over none.
   const outlookX = !reading || actor === null ? null : (hoverX ?? actor.tile.x);
@@ -543,6 +592,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           outlook === null || outlookX === null || outlookY === null
             ? null
             : { tile: { x: outlookX, y: outlookY }, cover: outlook.cover },
+        taskSymbols: taskSymbolsOn,
+        exposures,
+        goToMarks,
+        goToPaths,
       };
   const drawnState = preview ?? shownState;
   const drawnCombat =
@@ -1028,6 +1081,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ sightLinesOn: !sightLinesOn });
+    } else if (reading && key === TASK_SYMBOLS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ taskSymbolsOn: !taskSymbolsOn });
+    } else if (reading && key === EXPOSURE_SYMBOLS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ exposureSymbolsOn: !exposureSymbolsOn });
+    } else if (reading && key === GO_TO_MARKS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ goToMarks: nextGoToChoice(goToMarks) });
     }
   };
   useEffect(() => {
@@ -1215,54 +1280,109 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       </header>
 
       <div className="simulator-v2-body">
-        <section className="map-view" aria-label="Map view">
-          {map === null ? (
-            <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
-          ) : (
-            <MapView
-              shown={{
-                map: groundKept.current?.map ?? map,
-                cutWalls,
-                editing: drawing,
-                marking: editing,
-                acting: showing,
-                combat: drawnCombat,
-              }}
-              scene={scene}
-              onPointer={onPointer}
-            />
-          )}
-          {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
-          <div className="map-legend" data-testid="map-legend">
-            <button
-              type="button"
-              className="map-legend-heading"
-              data-testid="map-legend-heading"
-              data-sound="select"
-              aria-expanded={legendExpanded}
-              title={`${legendExpanded ? 'Collapse' : 'Expand'} the legend (${LEGEND_KEY})`}
-              onClick={(event) => {
-                setOptions({ legendExpanded: !legendExpanded });
-                event.currentTarget.blur();
-              }}
-            >
-              {legendHeading(legendExpanded)}
-            </button>
-            {legendExpanded ? (
-              <ul data-testid="map-legend-entries" aria-label="Legend">
-                {legend.map((entry) => (
-                  <li key={entry.key}>
-                    <span
-                      className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
-                      style={{ color: entry.colour, opacity: entry.opacity }}
-                    />
-                    {entry.name}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </section>
+        <div className="map-column">
+          {/* CSIM2, Symbols: what each side as a whole is commanded to do, in one line above the Map view. */}
+          {reading ? (
+            <div className="sim2-sides" data-testid="sim2-sides">
+              {SIDES.map((side) => {
+                const command = sideCommand(shownState, side);
+                return (
+                  <span key={side} className="sim2-side" data-testid={`sim2-side-${side}`}>
+                    <strong style={{ color: MAP_PALETTE.areas[side] }}>{command.name}</strong>
+                    {command.stanceText === null ? null : (
+                      <span className="sim2-side-part" data-testid={`sim2-side-stance-${side}`}>
+                        {command.stanceSymbol === null ? null : <SymbolIcon symbol={command.stanceSymbol} />}
+                        {command.stanceText}
+                        {command.ai ? <span className="muted"> AI</span> : null}
+                      </span>
+                    )}
+                    {command.fireTeam === null ? null : (
+                      <span className="sim2-side-part" data-testid={`sim2-side-bound-${side}`}>
+                        <SymbolIcon symbol={TASK_SYMBOLS.bounding} />
+                        {command.fireTeam}
+                      </span>
+                    )}
+                    {command.retreating ? (
+                      <span className="sim2-side-part tone-warning">Retreating</span>
+                    ) : null}
+                  </span>
+                );
+              })}
+            </div>
+          ) : null}
+          <section className="map-view" aria-label="Map view">
+            {map === null ? (
+              <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
+            ) : (
+              <MapView
+                shown={{
+                  map: groundKept.current?.map ?? map,
+                  cutWalls,
+                  editing: drawing,
+                  marking: editing,
+                  acting: showing,
+                  combat: drawnCombat,
+                }}
+                scene={scene}
+                onPointer={onPointer}
+              />
+            )}
+            {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
+            <div className="map-legend" data-testid="map-legend">
+              <button
+                type="button"
+                className="map-legend-heading"
+                data-testid="map-legend-heading"
+                data-sound="select"
+                aria-expanded={legendExpanded}
+                title={`${legendExpanded ? 'Collapse' : 'Expand'} the legend (${LEGEND_KEY})`}
+                onClick={(event) => {
+                  setOptions({ legendExpanded: !legendExpanded });
+                  event.currentTarget.blur();
+                }}
+              >
+                {legendHeading(legendExpanded)}
+              </button>
+              {legendExpanded ? (
+                <ul data-testid="map-legend-entries" aria-label="Legend">
+                  {legend.map((entry) => (
+                    <li key={entry.key}>
+                      <span
+                        className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                        style={{ color: entry.colour, opacity: entry.opacity }}
+                      />
+                      {entry.name}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {/* CSIM2, Layout: the legend names the symbol of each Task and shows the Exposure symbol at three severities. */}
+              {legendExpanded && reading && taskSymbolsOn ? (
+                <ul data-testid="map-legend-tasks" aria-label="Task symbols">
+                  {TASKS.map((task) => (
+                    <li key={task}>
+                      <SymbolIcon symbol={TASK_SYMBOLS[task]} />
+                      {TASK_NAMES[task]}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {legendExpanded && reading && exposureSymbolsOn ? (
+                <ul data-testid="map-legend-exposure" aria-label="Exposure symbols">
+                  {EXPOSURE_LEGEND.map((severity) => (
+                    <li key={severity}>
+                      <SymbolIcon
+                        symbol="triangle"
+                        style={{ color: dangerScaleHex(severity), opacity: exposureOpacity(severity) }}
+                      />
+                      Exposure: severity {severity}%
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </section>
+        </div>
 
         {/* MAPED, Opening the Map editor: while it is open, its panel stands at the right side of the Map view. */}
         {editing && map !== null && history !== null ? (
@@ -1364,6 +1484,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               },
               onAimLines: (on) => {
                 setOptions({ aimLinesOn: on });
+              },
+              taskSymbolsOn,
+              exposureSymbolsOn,
+              goToMarks,
+              onTaskSymbols: (on) => {
+                setOptions({ taskSymbolsOn: on });
+              },
+              onExposureSymbols: (on) => {
+                setOptions({ exposureSymbolsOn: on });
+              },
+              onGoToMarks: (choice) => {
+                setOptions({ goToMarks: choice });
               },
             }}
             onTeams={(next) => {
