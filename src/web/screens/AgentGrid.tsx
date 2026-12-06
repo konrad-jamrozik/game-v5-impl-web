@@ -25,6 +25,7 @@ import {
   groupCap,
   groupOf,
   judgeTarget,
+  pressHold,
   pressSort,
   recoveryDots,
   rectangleOf,
@@ -194,25 +195,41 @@ export function AgentBadge(props: {
 }
 
 /**
- * AVIEW, Assignment groups: the mark after the label of a sort control's order: ▼, ▲ when reversed, or the no-sort
- * icon, three level bars, while it holds the order. The mark always takes its place, hidden on the other orders, so
- * that the buttons keep one width.
+ * AVIEW, Assignment groups: the arrow after the label of a sort control's order, ▼, or ▲ when reversed. It always takes
+ * its place, hidden on the other orders, so that the buttons keep one width.
  */
-export function SortMark(props: { on: boolean; reversed: boolean; held: boolean }) {
-  const className = props.on ? 'sort-arrow' : 'sort-arrow sort-arrow-off';
-  if (props.on && props.held) {
-    return (
-      <span className={`${className} sort-held`} aria-label="Order held" data-held="true">
-        <svg viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M1 2.5h8M1 5h8M1 7.5h8" stroke="currentColor" strokeWidth={1.4} />
-        </svg>
-      </span>
-    );
-  }
+export function SortMark(props: { on: boolean; reversed: boolean }) {
   return (
-    <span className={className} aria-hidden="true">
+    <span className={props.on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
       {props.on && props.reversed ? '▲' : '▼'}
     </span>
+  );
+}
+
+/**
+ * AVIEW, Assignment groups: the Hold button, the last of a sort control, marked by the no-sort icon of three level bars:
+ * pressed, it holds the order the Player last chose, so that no badge moves; pressed again, it orders again.
+ */
+export function HoldButton(props: { held: boolean; testId: string; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      className={props.held ? 'chip chip-on sort-hold' : 'chip sort-hold'}
+      aria-pressed={props.held}
+      aria-label="Hold the order"
+      title={
+        props.held
+          ? 'The order is held; press to order again'
+          : 'Hold the order, so that no badge moves when Agents change'
+      }
+      data-testid={props.testId}
+      data-sound="select"
+      onClick={props.onPress}
+    >
+      <svg viewBox="0 0 10 10" aria-hidden="true">
+        <path d="M1 2.5h8M1 5h8M1 7.5h8" stroke="currentColor" strokeWidth={1.4} />
+      </svg>
+    </button>
   );
 }
 
@@ -292,7 +309,7 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
   { heading: 'Group name', text: 'selects every Agent of that Assignment group that can take orders.' },
   {
     heading: 'Order',
-    text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses; a third press holds it under three level bars, so that no badge moves until pressed again.',
+    text: 'Skill, Exh., and in Recovery Turns order the badges; pressed again, the order reverses. The button of three level bars holds the order, so that no badge moves until it or an order is pressed again.',
   },
   { heading: 'Escape', text: 'or a click on the empty Agent grid clears the selection.' },
   { heading: 'Pointer', text: 'resting on an Agent badge names its Agent in the line under the title row.' },
@@ -899,21 +916,27 @@ export function AgentGrid(props: {
                   data-testid={`sort-${group}-${key}`}
                   data-sound="select"
                   onClick={() => {
-                    setSort(
-                      group,
-                      pressSort(
-                        current,
-                        key,
-                        members.map((agent) => agent.id),
-                      ),
-                    );
+                    setSort(group, pressSort(current, key));
                   }}
                 >
                   {SORT_LABELS[key]}
-                  <SortMark on={on} reversed={current.reversed} held={current.held !== null} />
+                  <SortMark on={on} reversed={current.reversed} />
                 </button>
               );
             })}
+            <HoldButton
+              held={sortOf(group).held !== null}
+              testId={`hold-${group}`}
+              onPress={() => {
+                setSort(
+                  group,
+                  pressHold(
+                    sortOf(group),
+                    members.map((agent) => agent.id),
+                  ),
+                );
+              }}
+            />
           </span>
           {group === 'investigating'
             ? newTarget(

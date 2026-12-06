@@ -17,6 +17,7 @@ import type {
 import {
   clickSelection,
   judgeTarget,
+  pressHold,
   rectangleOf,
   targetOfKey,
   touches,
@@ -56,6 +57,7 @@ import {
   INK,
   LayoutSwitch,
   OUTLINE,
+  HoldButton,
   SortMark,
   exhaustionColour,
   insigniaShapes,
@@ -268,7 +270,7 @@ function EquipSortControl(props: {
   group: string;
   name: string;
   sort: EquipSort;
-  /** The Equip badges of the group in the order they stand in now, which a third press holds. */
+  /** The Equip badges of the group in the order they stand in now, which the Hold button holds. */
   shown: readonly string[];
   onChange: (sort: EquipSort) => void;
 }) {
@@ -286,14 +288,21 @@ function EquipSortControl(props: {
             data-testid={`equip-sort-${props.group}-${key}`}
             data-sound="select"
             onClick={() => {
-              props.onChange(pressEquipSort(props.sort, key, props.shown));
+              props.onChange(pressEquipSort(props.sort, key));
             }}
           >
             {EQUIP_ORDER_LABELS[key]}
-            <SortMark on={on} reversed={props.sort.reversed} held={props.sort.held !== null} />
+            <SortMark on={on} reversed={props.sort.reversed} />
           </button>
         );
       })}
+      <HoldButton
+        held={props.sort.held !== null}
+        testId={`equip-hold-${props.group}`}
+        onPress={() => {
+          props.onChange(pressHold(props.sort, props.shown));
+        }}
+      />
     </span>
   );
 }
@@ -336,7 +345,7 @@ const SHARED_HELP_PARTS: readonly HelpPart[] = [
   },
   {
     heading: 'Order',
-    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses; a third press holds it under three level bars, so that no Equip badge moves while it is equipped.",
+    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses. The button of three level bars holds the order, so that no Equip badge moves while it is equipped, until it or an order is pressed again.",
   },
 ];
 

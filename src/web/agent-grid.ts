@@ -165,18 +165,26 @@ export interface HeldSort<K> {
 }
 
 /**
- * AVIEW, Assignment groups: pressing the chosen order again reverses it, a third press holds `shown`, the order the
- * Agent badges stand in now, and a fourth orders by it again; another order starts unreversed.
+ * AVIEW, Assignment groups: pressing the chosen order again reverses it, and another order starts unreversed; while the
+ * order is held, any order orders again, the chosen one keeping its direction.
  */
-export function pressHeldSort<K>(current: HeldSort<K>, key: K, shown: readonly string[]): HeldSort<K> {
-  if (key !== current.key || current.held !== null) {
+export function pressHeldSort<K>(current: HeldSort<K>, key: K): HeldSort<K> {
+  if (key !== current.key) {
     return { key, reversed: false, held: null };
   }
-  return current.reversed ? { key, reversed: true, held: [...shown] } : { key, reversed: true, held: null };
+  return { key, reversed: current.held === null ? !current.reversed : current.reversed, held: null };
 }
 
-export function pressSort(current: BadgeSort, key: BadgeSortKey, shown: readonly string[]): BadgeSort {
-  return pressHeldSort(current, key, shown);
+/**
+ * AVIEW, Assignment groups: the Hold button holds `shown`, the order the Agent badges stand in now, so that they are not
+ * ordered again; pressed again, it orders by the chosen order again.
+ */
+export function pressHold<K>(current: HeldSort<K>, shown: readonly string[]): HeldSort<K> {
+  return { ...current, held: current.held === null ? [...shown] : null };
+}
+
+export function pressSort(current: BadgeSort, key: BadgeSortKey): BadgeSort {
+  return pressHeldSort(current, key);
 }
 
 /**

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import type { AgentView, EquipmentView } from '../../src/engine/index.ts';
-import { FULL_TINT_PERCENT } from '../../src/web/agent-grid.ts';
+import { FULL_TINT_PERCENT, pressHold } from '../../src/web/agent-grid.ts';
 import {
   DEFAULT_EQUIP_SORT,
   DEPLOYABLE,
@@ -154,10 +154,10 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(ids('armor', true)).toEqual(['agent-10', 'agent-2', 'agent-9']);
   });
 
-  it('reverses the chosen order when pressed again, then holds it, and starts another order unreversed', () => {
-    const reversed = pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating', []);
+  it('reverses the chosen order when pressed again, holds it by Hold, and starts another order unreversed', () => {
+    const reversed = pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating');
     expect(reversed).toEqual({ key: 'combatRating', reversed: true, held: null });
-    const held = pressEquipSort(reversed, 'combatRating', ['agent-10', 'agent-9', 'agent-2']);
+    const held = pressHold(reversed, ['agent-10', 'agent-9', 'agent-2']);
     expect(held.held).toEqual(['agent-10', 'agent-9', 'agent-2']);
     // A held order stands whatever the CRs now are.
     expect(orderEquipBadges(agents, held).map((agent) => agent.id)).toEqual([
@@ -165,8 +165,9 @@ describe('AVIEW, Equip grid: order control and looks', () => {
       'agent-9',
       'agent-2',
     ]);
-    expect(pressEquipSort(held, 'combatRating', [])).toEqual(DEFAULT_EQUIP_SORT);
-    expect(pressEquipSort(reversed, 'armor', [])).toEqual({ key: 'armor', reversed: false, held: null });
+    // The chosen order, pressed while held, orders again in the direction the Player chose.
+    expect(pressEquipSort(held, 'combatRating')).toEqual(reversed);
+    expect(pressEquipSort(reversed, 'armor')).toEqual({ key: 'armor', reversed: false, held: null });
   });
 
   it('tints from 0% at CR 0 to the full tint at CR 1,000 and above', () => {

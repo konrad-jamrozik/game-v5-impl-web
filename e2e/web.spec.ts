@@ -1981,9 +1981,13 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await id(page, 'equip-sort-training-armor').click();
   await expect(id(page, 'equip-sort-training-armor')).toHaveAttribute('aria-pressed', 'true');
   await expect(crSort).toHaveAttribute('aria-pressed', 'true');
-  // AVIEW, Equip grid: a third press holds the order under the no-sort icon, so that equipping moves no Equip badge.
-  await crSort.click();
-  await expect(crSort.locator('.sort-held')).toBeVisible();
+  // AVIEW, Equip grid: the Hold button holds the chosen order, so that equipping moves no Equip badge; the chosen
+  // order keeps its arrow.
+  const hold = id(page, 'equip-hold-standby');
+  await expect(hold).toHaveAttribute('aria-pressed', 'false');
+  await hold.click();
+  await expect(hold).toHaveAttribute('aria-pressed', 'true');
+  await expect(crSort.locator('.sort-arrow')).toHaveText('▲');
   const standbyOrder = async () =>
     id(page, 'equip-group-standby')
       .locator('[data-agent]')

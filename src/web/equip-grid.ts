@@ -47,9 +47,9 @@ type Orderable = Pick<
 export type EquipSort = HeldSort<EquipOrder>;
 export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'combatRating', reversed: false, held: null };
 
-/** AVIEW, Equip grid: pressed again, the chosen order reverses, then holds, then orders again, as in the Agent grid. */
-export function pressEquipSort(current: EquipSort, key: EquipOrder, shown: readonly string[]): EquipSort {
-  return pressHeldSort(current, key, shown);
+/** AVIEW, Equip grid: pressed again, the chosen order reverses, as in the Agent grid. */
+export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
+  return pressHeldSort(current, key);
 }
 
 /**

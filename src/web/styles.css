@@ -4561,11 +4561,17 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: center;
 }
 
-.sort-held svg {
-  display: inline-block;
-  width: 0.8em;
-  height: 0.8em;
-  vertical-align: -0.05em;
+/* AVIEW, Assignment groups: a held order stands out in Accent, so that the Player sees why its badges do not reorder. */
+.chip.sort-hold.chip-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* AVIEW, Assignment groups: the Hold button shows only the no-sort icon. */
+.sort-hold svg {
+  display: block;
+  width: 11px;
+  height: 11px;
 }
 
 .sort-arrow-off {
