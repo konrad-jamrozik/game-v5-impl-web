@@ -36,12 +36,16 @@ export type EquipOrder =
   | 'baseSkill'
   | 'experience';
 export const EQUIP_ORDERS: readonly EquipOrder[] = ['combatRating', 'equipment', 'weapon', 'armor'];
+/** MVIEW, Deploy grid: its orders, in the order of the Equip table's columns. */
 export const DEPLOY_ORDERS: readonly EquipOrder[] = [
-  ...EQUIP_ORDERS,
-  'exhaustion',
+  'combatRating',
+  'equipment',
   'effectiveSkill',
   'baseSkill',
   'experience',
+  'exhaustion',
+  'weapon',
+  'armor',
 ];
 export const EQUIP_ORDER_LABELS: Readonly<Record<EquipOrder, string>> = {
   combatRating: 'CR',

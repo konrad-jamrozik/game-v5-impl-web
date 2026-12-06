@@ -195,13 +195,18 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     ];
     const ids = (key: EquipOrder, reversed = false) =>
       orderEquipBadges(team, { key, reversed, held: null }).map((agent) => agent.id);
+    // In the order of the Equip table's columns.
     expect(DEPLOY_ORDERS).toEqual([
-      ...EQUIP_ORDERS,
-      'exhaustion',
+      'combatRating',
+      'equipment',
       'effectiveSkill',
       'baseSkill',
       'experience',
+      'exhaustion',
+      'weapon',
+      'armor',
     ]);
+    expect(EQUIP_ORDERS.every((order) => DEPLOY_ORDERS.includes(order))).toBe(true);
     expect(ids('exhaustion')).toEqual(['agent-2', 'agent-3', 'agent-1']);
     expect(ids('exhaustion', true)).toEqual(['agent-1', 'agent-3', 'agent-2']);
     expect(ids('effectiveSkill')).toEqual(['agent-1', 'agent-2', 'agent-3']);
