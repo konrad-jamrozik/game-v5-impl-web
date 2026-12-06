@@ -10,7 +10,7 @@ import {
   type Side,
 } from '../engine/index.ts';
 import { WATCHED_STEPS } from './combat-v2/combat-model.ts';
-import type { LineLook } from './combat-v2/combat-view.ts';
+import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
@@ -79,8 +79,6 @@ export interface LegendEntry {
   readonly line: LineLook | null;
   /** Whether the colour is shown as diagonal stripes, as a Starting area is drawn. */
   readonly striped?: boolean;
-  /** How many lines the colour is shown as, as the hatch of a Watched Tile is drawn. */
-  readonly hatched?: number;
 }
 
 /** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
@@ -105,8 +103,8 @@ export function legendEntries(palette: MapPalette): LegendEntry[] {
 }
 
 /**
- * CSIM2, Layout: while the Sight part hatches the Watched Tiles of a side, the legend also shows the four steps of
- * that hatch: one line for each Combatant of the side that watches a Tile up to 4, and 4 lines for more.
+ * CSIM2, Layout: while the Sight part shades the Watched Tiles of a side, the legend also shows the four steps of
+ * that shade: one for each Combatant of the side that watches a Tile up to 4, and the fourth for more.
  */
 export function watchedLegendEntries(palette: MapPalette, side: Side): LegendEntry[] {
   return Array.from({ length: WATCHED_STEPS }, (_, index) => {
@@ -118,9 +116,8 @@ export function watchedLegendEntries(palette: MapPalette, side: Side): LegendEnt
           ? `Watched by ${watchers} or more of the ${SIDE_NAMES[side]}`
           : `Watched by ${watchers} of the ${SIDE_NAMES[side]}`,
       colour: palette.highlight,
-      opacity: 1,
+      opacity: shadeOpacity(watchers),
       line: null,
-      hatched: watchers,
     };
   });
 }

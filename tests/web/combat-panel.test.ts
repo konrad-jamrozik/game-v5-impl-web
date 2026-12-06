@@ -36,7 +36,7 @@ import {
   doingLine,
   figurePoses,
   figureTile,
-  watchedHatch,
+  watchedShade,
   floorTints,
   goToLine,
   healthLine,
@@ -96,7 +96,7 @@ import {
 import {
   TOPPLE_TIME,
   facingTurn,
-  hatchTexels,
+  shadeTexels,
   standingPoint,
   type TileTint,
 } from '../../src/web/combat-v2/combat-view.ts';
@@ -1218,7 +1218,7 @@ describe('CSIM2: Sight', () => {
     expect(WATCHED_STEPS).toBe(4);
   });
 
-  it('hatches each Watched Tile and never tints it, whatever else the Map view shows', () => {
+  it('shades each Watched Tile and never tints it, whatever else the Map view shows', () => {
     const scores: TileScores = {
       combatant: 'agents-1',
       stance: 'advance',
@@ -1233,11 +1233,11 @@ describe('CSIM2: Sight', () => {
     const sight = { tiles: watched, side: 'agents' as const };
     expect(floorTints({ scores, term: 'score' })).toEqual(tileScoreTints(scores, 'score'));
     expect(floorTints(null)).toEqual([]);
-    expect(watchedHatch(sight)).toEqual(watchedTints(watched, 'agents'));
-    expect(watchedHatch(null)).toEqual([]);
-    // One point for each Tile: the strength of its hatch out of 255, and nothing off the Combat map.
-    const texels = hatchTexels(6, 1, [
-      ...watchedHatch(sight),
+    expect(watchedShade(sight)).toEqual(watchedTints(watched, 'agents'));
+    expect(watchedShade(null)).toEqual([]);
+    // One point for each Tile: the strength of its shade out of 255, and nothing off the Combat map.
+    const texels = shadeTexels(6, 1, [
+      ...watchedShade(sight),
       { tile: at(9, 9), colour: 'agents', strength: 1 },
     ]);
     expect([0, 1, 2, 3, 4, 5].map((x) => texels[x * 4])).toEqual([64, 128, 191, 255, 255, 0]);

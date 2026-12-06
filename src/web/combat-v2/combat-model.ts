@@ -1606,11 +1606,11 @@ export function watchedOf(
   return whose === null ? null : { who: { combatant: whose.id }, side: whose.side };
 }
 
-/** CSIM2, Sight: the hatch of the Watched Tiles of a side has this many steps. */
+/** CSIM2, Sight: the shade of the Watched Tiles of a side has this many steps. */
 export const WATCHED_STEPS = 4;
 
 /**
- * CSIM2, Sight: the hatch of each Watched Tile of a side: the stronger the more Combatants watch it, one step for
+ * CSIM2, Sight: the shade of each Watched Tile of a side: the stronger the more Combatants watch it, one step for
  * each up to 4, and the fourth step for more. The Watched Tiles of one Combatant
  * have one watcher each, and so one strength.
  */
@@ -1623,10 +1623,10 @@ export function watchedTints(tiles: readonly WatchedTile[], side: Side): TileTin
 }
 
 /**
- * CSIM2, Sight: a Watched Tile is never tinted. It is hatched, and looks the same whatever else the Map view shows:
- * the hatch of the Watched Tiles asked for.
+ * CSIM2, Sight: a Watched Tile is never tinted. It is shaded, and looks the same whatever else the Map view shows:
+ * the shade of the Watched Tiles asked for.
  */
-export function watchedHatch(
+export function watchedShade(
   watched: { readonly tiles: readonly WatchedTile[]; readonly side: Side } | null,
 ): TileTint[] {
   return watched === null ? [] : watchedTints(watched.tiles, watched.side);
@@ -1689,8 +1689,8 @@ export function sightMapLines(
 export interface ViewReadings {
   /** The tinted Tiles: the Tile scores of the selected Combatant, or the Watched Tiles the Sight part asks for. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Watched Tiles, which are hatched. */
-  readonly hatch: readonly TileTint[];
+  /** Sight: the Watched Tiles, which are shaded. */
+  readonly shade: readonly TileTint[];
   /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */
   readonly chosenTile: TilePosition | null;
   /** Sight: the Sight lines of the selected Combatant, while they are drawn. */
@@ -1883,7 +1883,7 @@ function goToMarks(
 
 export const NO_READINGS: ViewReadings = {
   tints: [],
-  hatch: [],
+  shade: [],
   chosenTile: null,
   sightLines: [],
   path: null,
@@ -1928,7 +1928,7 @@ export function combatViewAt(input: {
     figures,
     shots: shotEffectsAt(state, time, input.shotOf),
     tints: readings.tints,
-    hatch: readings.hatch,
+    shade: readings.shade,
     chosenTile: readings.chosenTile,
     destinationTile: order !== null && order.kind === 'goTo' ? order.tile : null,
     lines: sightMapLines(readings.sightLines, input.selected, figures),

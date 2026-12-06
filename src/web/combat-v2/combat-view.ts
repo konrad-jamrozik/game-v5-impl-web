@@ -233,17 +233,22 @@ export function tintTexels(
   return texels;
 }
 
-/** CSIM2, Sight: the hatch of a Watched Tile has at most this many lines across the Tile. */
-export const HATCH_LINES = 4;
+/** CSIM2, Sight: the shade of a Watched Tile has this many steps. */
+export const SHADE_STEPS = 4;
+
+/** CSIM2, Sight: how opaque the grey shade of a Watched Tile is at a step, from 1 on: each step adds as much. */
+export function shadeOpacity(step: number): number {
+  return 0.04 + 0.08 * Math.min(SHADE_STEPS, Math.max(0, step));
+}
 
 /**
- * CSIM2, Sight: the hatch of the Watched Tiles of a Combat map `width` Tiles wide and `height` high as one picture,
+ * CSIM2, Sight: the shade of the Watched Tiles of a Combat map `width` Tiles wide and `height` high as one picture,
  * one point for each Tile in the order of `tintTexels`: the first value of the point of a Tile is the strength of
- * its hatch, out of 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
+ * its shade, out of 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
  */
-export function hatchTexels(width: number, height: number, hatch: readonly TileTint[]): Uint8Array {
+export function shadeTexels(width: number, height: number, shade: readonly TileTint[]): Uint8Array {
   const texels = new Uint8Array(width * height * 4);
-  for (const mark of hatch) {
+  for (const mark of shade) {
     const { x, y } = mark.tile;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) {
       continue;
@@ -456,8 +461,8 @@ export interface CombatView {
   readonly shots: readonly ShotEffect[];
   /** The tinted Tiles. The scene writes them anew only when given another list, so a list that changes is replaced. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Watched Tiles, which are hatched, the more lines the greater the strength; their colour is not read. */
-  readonly hatch: readonly TileTint[];
+  /** Sight: the Watched Tiles, which are shaded in grey, the more opaque the greater the strength; their colour is not read. */
+  readonly shade: readonly TileTint[];
   /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
   readonly chosenTile: TilePosition | null;
   /** Orders by pointer, Order: the Tile marked on the floor in Accent, or none. */
@@ -483,7 +488,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     figures,
     shots: [],
     tints: [],
-    hatch: [],
+    shade: [],
     chosenTile: null,
     destinationTile: null,
     lines: [],

@@ -81,7 +81,7 @@ import {
   combatViewAt,
   combatantOn,
   facingToThe,
-  watchedHatch,
+  watchedShade,
   floorTints,
   goToLine,
   heardShotsFrom,
@@ -504,7 +504,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getTileScores(shownState, actorId);
     return result.ok ? result.value : null;
   }, [tools, reading, tileScoresOn, actorId, actorAble, shownState]);
-  // CSIM2, Sight: whose Watched Tiles are hatched.
+  // CSIM2, Sight: whose Watched Tiles are shaded.
   const hovered = reading ? combatantOn(shownState, hover) : null;
   const watching = reading ? watchedOf(watched, actor, hovered) : null;
   const watchingSide = watching?.side ?? null;
@@ -622,14 +622,14 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     tintsKept.current,
     floorTints(scores === null ? null : { scores, term: scoreTerm }),
   );
-  // Sight: each Watched Tile is hatched, whatever else the Map view shows.
-  const hatchKept = useRef<readonly TileTint[]>([]);
-  hatchKept.current = keptTints(hatchKept.current, watchedHatch(watchedTiles));
+  // Sight: each Watched Tile is shaded, whatever else the Map view shows.
+  const shadeKept = useRef<readonly TileTint[]>([]);
+  shadeKept.current = keptTints(shadeKept.current, watchedShade(watchedTiles));
   const readings: ViewReadings = !reading
     ? NO_READINGS
     : {
         tints: tintsKept.current,
-        hatch: hatchKept.current,
+        shade: shadeKept.current,
         chosenTile: scores?.chosen ?? null,
         sightLines,
         path: path === null || path.tiles.length === 0 ? null : path.tiles,
@@ -1225,8 +1225,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     };
   }, [holdTurnKey]);
 
-  // CSIM2, Layout: while the Sight part hatches the Watched Tiles of a side, the legend also shows the four steps of
-  // that hatch, and while it draws Sight lines, their three looks.
+  // CSIM2, Layout: while the Sight part shades the Watched Tiles of a side, the legend also shows the four steps of
+  // that shade, and while it draws Sight lines, their three looks.
   const legend = [
     ...LEGEND,
     ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
@@ -1621,7 +1621,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   {legend.map((entry) => (
                     <li key={entry.key}>
                       <span
-                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.hatched === undefined ? '' : ` map-legend-hatched map-legend-hatched-${String(entry.hatched)}`}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
                         style={{ color: entry.colour, opacity: entry.opacity }}
                       />
                       {entry.name}
