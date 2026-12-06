@@ -4302,6 +4302,14 @@ label:has(> input[type='checkbox']:disabled) {
   align-self: flex-start;
 }
 
+/* AVIEW, Agent badges: the "?" Help bubble of the Agent grid stands centred on the title's 36 px line, level with the
+   close control beside it. */
+.detail-actions:has(> .tutorial-bubble-inline) {
+  align-self: flex-start;
+  align-items: center;
+  height: 36px;
+}
+
 .detail-body {
   flex: 1;
   min-height: 0;
