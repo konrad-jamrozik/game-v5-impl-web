@@ -109,11 +109,17 @@ describe('CSIM2: Combatants on the Map view, Fire', () => {
         expect(drawn(after(fired, 0)).size > 0).toBe(shotFamily(shot) !== 'blade');
       }
     }
-    // The time is that of the part seen longest: some shot is still drawn just before it.
-    const late = SHOTS.map((shot) => after(shotOf({ shot }), SHOT_EFFECT_TIME - 0.01));
-    expect(late.some((parts) => parts.smoke.length + parts.streaks.length + parts.balls.length > 0)).toBe(
-      true,
-    );
+    // The time is that of the part seen longest: some shot is still drawn, or still makes its target flash, just
+    // before it.
+    const late = SHOTS.map((shot) => {
+      const fired = shotOf({ shot, harm: { took: 'health', share: 1 } });
+      const parts = after(fired, SHOT_EFFECT_TIME - 0.01);
+      return (
+        parts.smoke.length + parts.streaks.length + parts.balls.length > 0 ||
+        hitFlash([fired], SHOT_EFFECT_TIME - 0.01, 'target') !== null
+      );
+    });
+    expect(late.some(Boolean)).toBe(true);
     expect(SHOT_EFFECT_TIME).toBeGreaterThanOrEqual(Math.max(...Object.values(SHOT_TIMES)));
   });
 

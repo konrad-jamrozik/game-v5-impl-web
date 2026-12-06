@@ -61,7 +61,7 @@ export const SHOT_TIMES = {
   embers: 3.2,
   shake: 2.4,
   /** From the moment the shot lands: the flash of its target. */
-  hitFlash: 1.4,
+  hitFlash: 8,
   /** The smoke of a muzzle, from the Fire on. */
   smoke: 6,
 } as const;
@@ -78,7 +78,7 @@ export const SHOT_EFFECT_TIME = Math.max(
   SHOT_TIMES.flight + SHOT_TIMES.past,
   SHOT_TIMES.trail,
   SHOT_TIMES.beamHold + SHOT_TIMES.beamFade,
-  SHOT_TIMES.flight + Math.max(SHOT_TIMES.glow, SHOT_TIMES.sparks, SHOT_TIMES.shake),
+  SHOT_TIMES.flight + Math.max(SHOT_TIMES.glow, SHOT_TIMES.sparks, SHOT_TIMES.shake, SHOT_TIMES.hitFlash),
   SHOT_TIMES.embers,
   SHOT_TIMES.smoke,
 );

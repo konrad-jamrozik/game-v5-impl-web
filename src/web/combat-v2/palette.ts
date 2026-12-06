@@ -35,7 +35,7 @@ export interface MapPalette {
     readonly ring: string;
     /** Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. */
     readonly warning: string;
-    /** Fire: the colour the figure of a target flashes in: white where a hit took only armor, Danger where health. */
+    /** Fire: the colour the figure of a target flashes in: white where a hit took only armor, Health flash where health. */
     readonly flash: Readonly<Record<'armor' | 'health', string>>;
     readonly path: string;
     readonly destination: string;
@@ -100,7 +100,7 @@ export const MAP_PALETTE: MapPalette = {
     },
     ring: '#ff7a1a',
     warning: '#e3c14b',
-    flash: { armor: '#ffffff', health: '#ff7f78' },
+    flash: { armor: '#ffffff', health: '#ff0d00' },
     path: '#ff7a1a',
     destination: '#ff7a1a',
     outline: '#e8e4d8',
