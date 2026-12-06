@@ -24,7 +24,6 @@ import {
   withEdgePiece,
   type CombatMap,
   type CombatSimulatorContent,
-  type Cover,
   type Facing,
   type ShotType,
   type Side,
@@ -629,11 +628,8 @@ export function facingToThe(side: RotateSide, facing: Facing): Facing {
   return rotatedFacing(facing, side === 'left' ? -1 : 1);
 }
 
-const COVER_TEXT: Readonly<Record<Cover, string>> = {
-  none: 'no cover',
-  half: 'Half cover',
-  full: 'Full cover',
-};
+/** CSIM2, Orders by pointer, Outlook: a cover, which is in hundredths, in percent, e.g. "cover 45%". */
+const coverText = (cover: number): string => (cover === 0 ? 'no cover' : `cover ${cover}%`);
 
 /** The first word of the name of a Shot type, as a readout names it: "Standard" or "Aimed". */
 const shotWord = (shotType: ShotType): string => SHOT_TYPE_NAMES[shotType].replace(' shot', '');
@@ -646,7 +642,7 @@ export function goToLine(time: number): string {
 /**
  * CSIM2, Orders by pointer, Outlook: a Combatant of the other side in Line of sight of the Tile, with the cover the
  * Tile has against it, where the Tile lies outside its Cone, and the Hit chance of each shot the selected Combatant
- * would have at it from the Tile, e.g. "Soldier 2: Half cover, outside its Cone · Standard 26.6% · Aimed 41.0%".
+ * would have at it from the Tile, e.g. "Soldier 2: cover 45%, outside its Cone · Standard 26.6% · Aimed 41.0%".
  */
 export function sightingLine(
   name: string,
@@ -656,7 +652,7 @@ export function sightingLine(
   const chances = shots
     .filter((shot) => shot.target === sighting.combatant)
     .map((shot) => ` · ${shotWord(shot.shotType)} ${thousandthsText(shot.hitChance)}`);
-  return `${name}: ${COVER_TEXT[sighting.cover]}${sighting.inItsCone ? '' : ', outside its Cone'}${chances.join('')}`;
+  return `${name}: ${coverText(sighting.cover)}${sighting.inItsCone ? '' : ', outside its Cone'}${chances.join('')}`;
 }
 
 /** The lines of the outlook of a Tile: one for each Combatant of the other side in Line of sight of it. */

@@ -32051,11 +32051,14 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "rotation_time": 10,
         "settle_time": 80,
         "distance_penalty": 2,
-        "half_cover_factor": {
-          "$decimal": "0.6"
-        },
-        "full_cover_factor": {
+        "half_cover": {
           "$decimal": "0.3"
+        },
+        "full_cover": {
+          "$decimal": "0.5"
+        },
+        "adjacent_cover_factor": {
+          "$decimal": "1.5"
         },
         "unseen_attacker_factor": {
           "$decimal": "1.2"

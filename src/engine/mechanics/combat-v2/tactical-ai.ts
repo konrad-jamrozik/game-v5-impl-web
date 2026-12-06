@@ -7,7 +7,7 @@
  * A Tile score and each of its terms is a Decimal quantity in health per Time Unit, held in hundredths. Each is
  * evaluated exactly, in whole numbers, and rounded once, as its formula says.
  */
-import { facingNearest, inCone } from './geometry.ts';
+import { COVER_BESIDE, COVER_CASE, facingNearest, inCone } from './geometry.ts';
 import {
   UNREACHED,
   areaTiles,
@@ -24,6 +24,7 @@ import type { TilePosition } from './map.ts';
 import {
   EXACT,
   TIME_UNIT,
+  coverCounts,
   distanceOf,
   floorDiv,
   hitChanceOfShot,
@@ -235,7 +236,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
   const caution = cautionOf(ai, unit);
 
   const span = distanceOf(ground.width, ground.height) + 2;
-  const coverFactors = [100, rules.halfCoverFactor, rules.fullCoverFactor];
+  const counts = coverCounts(rules);
+  const coverFactors = counts.map((lost) => 100 - lost);
   const opponents = foes.map((foe): Opponent => {
     let seen = 0;
     for (const other of others) {
@@ -252,8 +254,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
       from: skillOf(sim, foe, unit),
       shared: 1 + seen,
       weight: 1,
-      dealt: new Float64Array(3 * span).fill(-1),
-      taken: new Float64Array(3 * span).fill(-1),
+      dealt: new Float64Array(5 * span).fill(-1),
+      taken: new Float64Array(5 * span).fill(-1),
     };
   });
 
@@ -283,7 +285,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
 
   /** The Damage rate of an opponent against the Combatant on a Tile that the Tile of the opponent sees. */
   const takenFrom = (opponent: Opponent, tile: number, x: number, y: number): number => {
-    const cover = coverPlace(ground, tile, opponent.at);
+    const cover = coverPlace(ground, counts, tile, opponent.at) & COVER_CASE;
     const memo = cover * span + distanceOf(x - opponent.x, y - opponent.y);
     let rate = opponent.taken[memo] as number;
     if (rate < 0) {
@@ -335,7 +337,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
       if (!hasSight(ground, opponent.at, tile)) {
         continue;
       }
-      const cover = coverPlace(ground, opponent.at, tile);
+      const cover = coverPlace(ground, counts, opponent.at, tile) & COVER_CASE;
       const memo = cover * span + distanceOf(x - opponent.x, y - opponent.y);
       let rate = opponent.dealt[memo] as number;
       if (rate < 0) {
@@ -440,7 +442,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
     for (const opponent of opponents) {
       if (distanceOf(x - opponent.x, y - opponent.y) === least || hasSight(ground, opponent.at, tile)) {
         counted += 1;
-        if (coverPlace(ground, tile, opponent.at) !== 0) {
+        // Sheltered Tiles: a Piece beside the Tile counts against the Tile of the opponent.
+        if ((coverPlace(ground, counts, tile, opponent.at) & COVER_BESIDE) !== 0) {
           covered += 1;
         }
       }
@@ -702,7 +705,8 @@ function stayingOrder(sim: Sim, unit: Unit, opponents: readonly Opponent[]): Tac
   const c = unit.c;
   const x = unit.at % ground.width;
   const y = Math.floor(unit.at / ground.width);
-  const coverFactors = [100, rules.halfCoverFactor, rules.fullCoverFactor];
+  const counts = coverCounts(rules);
+  const coverFactors = counts.map((lost) => 100 - lost);
   let target: Opponent | null = null;
   let most = -1;
   let watched = false;
@@ -719,7 +723,7 @@ function stayingOrder(sim: Sim, unit: Unit, opponents: readonly Opponent[]): Tac
     }
     const foe = opponent.unit.c;
     watched ||= inCone(foe.tile, foe.facing, c.tile);
-    const cover = coverFactors[coverPlace(ground, opponent.at, unit.at)] as number;
+    const cover = coverFactors[coverPlace(ground, counts, opponent.at, unit.at) & COVER_CASE] as number;
     const rate = damageRate(rules, c.handling, c.weaponDamage, opponent.against, distance, cover);
     const focused = sim.units.some((other) => {
       if (other === unit || !other.able || other.c.side !== c.side) {

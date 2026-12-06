@@ -15,7 +15,6 @@ import {
   inCone,
   lineOfSight,
   rotatedFacing,
-  sidesBeyond,
   type Facing,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import {
@@ -39,6 +38,9 @@ import { groundStep } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { gdrs } from '../helpers/game.ts';
 import { RULES, at, open, withPiece } from '../helpers/tactical-combat.ts';
+
+/** TCOMBAT, Cover: what a Piece counts with a half_cover of 0.3, a full_cover of 0.5, and an adjacent_cover_factor of 1.5. */
+const COUNTS = [0, 30, 50, 45, 75] as const;
 
 describe('TCOMBAT: Glossary, Facing', () => {
   it('has eight Facings, each 45° from the next', () => {
@@ -269,36 +271,50 @@ describe('TCOMBAT: Cover', () => {
     expect(coverOfSide(open(5, 5), at(0, 0), 'north')).toBe('none');
   });
 
-  it('Beyond a side: a Tile lies beyond at most two sides of another, and beyond none of its own', () => {
-    const tile = at(4, 4);
-    expect(sidesBeyond(tile, at(4, 0))).toEqual(['north']);
-    expect(sidesBeyond(tile, at(9, 4))).toEqual(['east']);
-    expect(sidesBeyond(tile, at(9, 3))).toEqual(['north', 'east']);
-    expect(sidesBeyond(tile, at(0, 9))).toEqual(['south', 'west']);
-    expect(sidesBeyond(tile, tile)).toEqual([]);
+  it('Cover against a Tile: the worked example of Sandbags on the line of a shot along a row', () => {
+    const shooter = at(0, 0);
+    const target = at(10, 0);
+    const row = open(11, 1);
+    const besideTarget = withTileObject(row, at(9, 0), 'sandbags');
+    // Beside the target: its cover value times adjacent_cover_factor.
+    expect(coverAgainst(besideTarget, COUNTS, target, shooter)).toBe(45);
+    // Beside the shooter: nothing.
+    expect(coverAgainst(withTileObject(row, at(1, 0), 'sandbags'), COUNTS, target, shooter)).toBe(0);
+    // Elsewhere: its cover value.
+    expect(coverAgainst(withTileObject(row, at(5, 0), 'sandbags'), COUNTS, target, shooter)).toBe(30);
+    // The greatest of what the Pieces on the line count.
+    expect(coverAgainst(withTileObject(besideTarget, at(5, 0), 'sandbags'), COUNTS, target, shooter)).toBe(
+      45,
+    );
+    // The line is the same both ways, and the cover is not: the Sandbags shield the one who stands at them.
+    expect(coverAgainst(besideTarget, COUNTS, shooter, target)).toBe(0);
+    expect(coverAgainst(row, COUNTS, target, shooter)).toBe(0);
+    expect(coverAgainst(row, COUNTS, target, target)).toBe(0);
   });
 
-  it('Cover against a Tile: the worked example of a Half-wall on the north Edge', () => {
+  it('Cover against a Tile: an Edge piece counts where the line crosses its Edge, by whom it is beside', () => {
     const tile = at(4, 4);
     const map = withPiece(open(12, 9), tile, 'north', 'halfWall');
-    // Against every Tile in a row further north, also one far to the east of it.
-    expect(coverAgainst(map, tile, at(4, 0))).toBe('half');
-    expect(coverAgainst(map, tile, at(11, 3))).toBe('half');
-    expect(coverAgainst(map, tile, at(0, 3))).toBe('half');
-    // None against every Tile of its own row and of the rows further south.
-    expect(coverAgainst(map, tile, at(11, 4))).toBe('none');
-    expect(coverAgainst(map, tile, at(0, 4))).toBe('none');
-    expect(coverAgainst(map, tile, at(4, 8))).toBe('none');
-    expect(coverAgainst(map, tile, tile)).toBe('none');
+    // A shot from straight north crosses the Half-wall, which is beside the target.
+    expect(coverAgainst(map, COUNTS, tile, at(4, 0))).toBe(45);
+    // From the Tile north of it the shooter stands at the Half-wall.
+    expect(coverAgainst(map, COUNTS, tile, at(4, 3))).toBe(0);
+    // A line that does not cross that Edge finds nothing, also from a row further north.
+    expect(coverAgainst(map, COUNTS, tile, at(11, 3))).toBe(0);
+    expect(coverAgainst(map, COUNTS, tile, at(11, 4))).toBe(0);
+    expect(coverAgainst(map, COUNTS, tile, at(4, 8))).toBe(0);
+    // The Half-wall is beside the Tile north of it too, and beside neither Tile of a longer line.
+    expect(coverAgainst(map, COUNTS, at(4, 3), at(4, 8))).toBe(45);
+    expect(coverAgainst(map, COUNTS, at(4, 0), at(4, 8))).toBe(30);
   });
 
-  it('Cover against a Tile: the greatest cover among the sides the other Tile lies beyond', () => {
-    const tile = at(4, 4);
-    const map = withPiece(withPiece(open(9, 9), tile, 'north', 'halfWall'), tile, 'east', 'wall');
-    expect(coverAgainst(map, tile, at(8, 0))).toBe('full');
-    expect(coverAgainst(map, tile, at(8, 4))).toBe('full');
-    expect(coverAgainst(map, tile, at(0, 0))).toBe('half');
-    expect(coverAgainst(map, tile, at(0, 8))).toBe('none');
+  it('Corners: a corner counts the lesser of its two ways', () => {
+    // The line from (0, 0) to (3, 3) passes the corner between (1, 1) and (2, 2), around which the ways lead over
+    // (1, 2) and over (2, 1).
+    const oneWay = withTileObject(open(4, 4), at(1, 2), 'sandbags');
+    expect(coverAgainst(oneWay, COUNTS, at(3, 3), at(0, 0))).toBe(0);
+    const bothWays = withTileObject(oneWay, at(2, 1), 'sandbags');
+    expect(coverAgainst(bothWays, COUNTS, at(3, 3), at(0, 0))).toBe(30);
   });
 });
 
@@ -359,7 +375,10 @@ describe('TCOMBAT: the ground as it stands', () => {
           if (hasSight(ground, tileIndex(ground, a), tileIndex(ground, b)) !== lineOfSight(map, a, b)) {
             throw new Error(`Line of sight differs between ${a.x},${a.y} and ${b.x},${b.y} of ${map.id}`);
           }
-          if (coverBetween(ground, tileIndex(ground, a), tileIndex(ground, b)) !== coverAgainst(map, a, b)) {
+          if (
+            coverBetween(ground, COUNTS, tileIndex(ground, a), tileIndex(ground, b)) !==
+            coverAgainst(map, COUNTS, a, b)
+          ) {
             throw new Error(`Cover differs for ${a.x},${a.y} against ${b.x},${b.y} of ${map.id}`);
           }
         }
@@ -375,7 +394,7 @@ describe('TCOMBAT: the ground as it stands', () => {
     const [west, east] = [tileIndex(closed, at(0, 0)), tileIndex(closed, at(3, 0))];
     expect(hasSight(closed, west, east)).toBe(false);
     expect(hasSight(opened, west, east)).toBe(true);
-    expect(coverBetween(closed, tileIndex(closed, at(1, 0)), east)).toBe('full');
-    expect(coverBetween(opened, tileIndex(opened, at(1, 0)), east)).toBe('none');
+    expect(coverBetween(closed, COUNTS, tileIndex(closed, at(1, 0)), east)).toBe(75);
+    expect(coverBetween(opened, COUNTS, tileIndex(opened, at(1, 0)), east)).toBe(0);
   });
 });

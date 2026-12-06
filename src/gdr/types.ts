@@ -615,9 +615,11 @@ export interface TacticalCombatParametersGdr {
   readonly settleTime: number;
   /** The percentage points a shot loses for each Tile of distance beyond its range. */
   readonly distancePenalty: number;
-  /** What a shot keeps of its Hit chance against a target in Half cover. */
-  readonly halfCoverFactor: number;
-  readonly fullCoverFactor: number;
+  /** The cover value of a Piece with Half cover, and of one with Full cover: what a shot that crosses it loses. */
+  readonly halfCover: number;
+  readonly fullCover: number;
+  /** What the cover value of a Piece beside the target is multiplied by. */
+  readonly adjacentCoverFactor: number;
   /** What the shot of an Unseen attacker gains. */
   readonly unseenAttackerFactor: number;
   /** What a shot keeps when its shooter is moving. */

@@ -400,8 +400,9 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     settleTime: parameters.settleTime,
     timeLimit: parameters.timeLimit,
     distancePenalty: parameters.distancePenalty,
-    halfCoverFactor: parameters.halfCoverFactor,
-    fullCoverFactor: parameters.fullCoverFactor,
+    halfCover: parameters.halfCover,
+    fullCover: parameters.fullCover,
+    adjacentCoverFactor: parameters.adjacentCoverFactor,
     unseenAttackerFactor: parameters.unseenAttackerFactor,
     movingShooterFactor: parameters.movingShooterFactor,
     movingTargetFactor: parameters.movingTargetFactor,
@@ -529,7 +530,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     return null;
   }
   const { stepTime, diagonalStepTime, doorOpeningTime, rotationTime, settleTime, timeLimit } = value;
-  const { distancePenalty, halfCoverFactor, fullCoverFactor, unseenAttackerFactor } = value;
+  const { distancePenalty, halfCover, fullCover, adjacentCoverFactor, unseenAttackerFactor } = value;
   const { movingShooterFactor, movingTargetFactor } = value;
   // Each value is bounded as TacticalCombatParameters bounds it, and so that no product leaves the whole numbers a
   // rule is computed in. A Step or a Rotation that lasts no time would let a Combatant act without end in one Tick.
@@ -541,8 +542,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(settleTime, 0, SPAN_MAX) ||
     !isTime(timeLimit, TICK) ||
     !isWhole(distancePenalty, 0, 1_000_000) ||
-    !isWhole(halfCoverFactor, 0, 100) ||
-    !isWhole(fullCoverFactor, 0, halfCoverFactor) ||
+    !isWhole(halfCover, 0, 100) ||
+    !isWhole(fullCover, halfCover, 100) ||
+    !isWhole(adjacentCoverFactor, 100, 1000) ||
     !isWhole(unseenAttackerFactor, 100, 1000) ||
     !isWhole(movingShooterFactor, 0, 100) ||
     !isWhole(movingTargetFactor, 0, 100)
@@ -557,8 +559,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     settleTime,
     timeLimit,
     distancePenalty,
-    halfCoverFactor,
-    fullCoverFactor,
+    halfCover,
+    fullCover,
+    adjacentCoverFactor,
     unseenAttackerFactor,
     movingShooterFactor,
     movingTargetFactor,

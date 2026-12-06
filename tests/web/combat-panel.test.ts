@@ -924,11 +924,11 @@ describe('CSIM2: Orders by pointer', () => {
       { target: 'enemies-2', shotType: 'aimed', hitChance: 410 },
       { target: 'enemies-1', shotType: 'standard', hitChance: 999 },
     ] as TacticalShotOption[];
-    expect(
-      sightingLine('Soldier 2', { combatant: 'enemies-2', cover: 'half', inItsCone: false }, shots),
-    ).toBe('Soldier 2: Half cover, outside its Cone · Standard 26.6% · Aimed 41.0%');
+    expect(sightingLine('Soldier 2', { combatant: 'enemies-2', cover: 45, inItsCone: false }, shots)).toBe(
+      'Soldier 2: cover 45%, outside its Cone · Standard 26.6% · Aimed 41.0%',
+    );
     // A Combatant the selected one has no shot at reads its cover alone.
-    expect(sightingLine('Soldier 3', { combatant: 'enemies-3', cover: 'none', inItsCone: true }, shots)).toBe(
+    expect(sightingLine('Soldier 3', { combatant: 'enemies-3', cover: 0, inItsCone: true }, shots)).toBe(
       'Soldier 3: no cover',
     );
   });

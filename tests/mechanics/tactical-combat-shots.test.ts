@@ -104,27 +104,23 @@ const shotsOf = (state: TacticalCombatState, tile?: TilePosition): readonly Tact
   tacticalShots(CONTENT, state, A1, tile ?? combatant(state, A1).tile) as readonly TacticalShotOption[];
 
 describe('TCOMBAT: Hit chance of a shot', () => {
-  it('the worked example: 22.1%', () => {
-    // A shooter with an effective skill of 120 at a target with 80, 24 Tiles away, that has Half cover against it,
+  it('the worked example: 25.8%', () => {
+    // A shooter with an effective skill of 120 at a target with 80, 24 Tiles away, that has a cover of 0.3 against it,
     // does not look its way, and is Moving.
     const squares = squaresOf(120, 80);
-    expect(hitChanceOfShot(RULES, squares, STANDARD, 24, RULES.halfCoverFactor, true, false, true)).toBe(221);
+    expect(hitChanceOfShot(RULES, squares, STANDARD, 24, 70, true, false, true)).toBe(258);
     expect(
       shotHitChance(RULES, squares, STANDARD, {
         distance: 24,
-        cover: 'half',
+        cover: 30,
         unseenAttacker: true,
         shooterMoving: false,
         targetMoving: true,
       }),
-    ).toBe(221);
+    ).toBe(258);
     expect(
-      expectedHitChance(120, 80, STANDARD, 24, [
-        RULES.halfCoverFactor,
-        RULES.unseenAttackerFactor,
-        RULES.movingTargetFactor,
-      ]),
-    ).toBe(221);
+      expectedHitChance(120, 80, STANDARD, 24, [70, RULES.unseenAttackerFactor, RULES.movingTargetFactor]),
+    ).toBe(258);
   });
 
   it('is formed exactly and rounded down once, whatever the skills, the distance, and the factors', () => {
@@ -139,7 +135,7 @@ describe('TCOMBAT: Hit chance of a shot', () => {
     ] as const) {
       for (const shot of [STANDARD, AIMED, TEST_CARBINE.standardShot]) {
         for (const distance of [1, shot.range, shot.range + 1, shot.range + 9, 90]) {
-          for (const cover of [100, RULES.halfCoverFactor, RULES.fullCoverFactor]) {
+          for (const cover of [100, RULES.halfCover, RULES.fullCover]) {
             for (const unseen of flags) {
               for (const moving of flags) {
                 const factors = [
@@ -194,7 +190,7 @@ describe('TCOMBAT: Hit chance of a shot', () => {
           ...shot,
           target: E1,
           distance: 10,
-          cover: 'none',
+          cover: 0,
           unseenAttacker: false,
           shooterMoving: false,
           targetMoving: false,
@@ -218,22 +214,22 @@ describe('TCOMBAT: Hit chance of a shot', () => {
     });
 
     it('Cover factor: by the cover the Tile of the target has against the Tile of the shooter', () => {
-      // A Half-wall on the west side of the Tile of the Enemy gives it Half cover against every Tile further west.
+      // A Half-wall on the west side of the Tile of the Enemy is beside it on the line of a shot along its row.
       const half = begunByHand(started(withPiece(field(), at(10, 0), 'west', 'halfWall'), 1, 1));
       expect(shotsOf(half).map((shot) => [shot.cover, shot.hitChance])).toEqual([
-        ['half', chance(STANDARD, 10, [RULES.halfCoverFactor])],
-        ['half', chance(AIMED, 10, [RULES.halfCoverFactor])],
+        [45, chance(STANDARD, 10, [55])],
+        [45, chance(AIMED, 10, [55])],
       ]);
-      // The cover is counted side by side: against a Tile in a column further east it has none.
-      expect(shotsOf(half, at(11, 4))[0]!.cover).toBe('none');
-      // A Wall there hides it from its own row, and gives it Full cover against a Tile further west that sees past
-      // the Wall.
+      // The cover is counted along the line: a line that does not cross the Half-wall finds none.
+      expect(shotsOf(half, at(11, 4))[0]!.cover).toBe(0);
+      // A Wall there hides it from its own row, and a line that sees past the Wall does not cross it, so it gives
+      // nothing against a Tile further west.
       const full = begunByHand(started(withPiece(field(), at(10, 0), 'west', 'wall'), 1, 1));
       expect(shotsOf(full)).toEqual([]);
       const past = shotsOf(full, at(7, 5))[0]!;
-      expect(past).toMatchObject({ cover: 'full', distance: 5 });
+      expect(past).toMatchObject({ cover: 0, distance: 5 });
       expect(past.hitChance).toBe(
-        chance(STANDARD, 5, [RULES.fullCoverFactor, past.unseenAttacker ? RULES.unseenAttackerFactor : 100]),
+        chance(STANDARD, 5, [past.unseenAttacker ? RULES.unseenAttackerFactor : 100]),
       );
     });
 

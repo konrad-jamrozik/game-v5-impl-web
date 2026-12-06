@@ -267,7 +267,7 @@ describe('TAI: Damage rate', () => {
 
   it('is the greatest that a Shot type of the Weapon handling gives', () => {
     for (const distance of [5, 20, 24, 28, 35]) {
-      for (const cover of [100, RULES.halfCoverFactor, RULES.fullCoverFactor]) {
+      for (const cover of [100, RULES.halfCover, RULES.fullCover]) {
         expect(damageRate(RULES, TEST_RIFLE, 10, squares, distance, cover)).toBe(
           Math.max(rate(STANDARD, distance, cover), rate(AIMED, distance, cover)),
         );
@@ -348,7 +348,7 @@ describe('TAI: Tile score', () => {
     });
     // Behind the Half-wall it has Half cover against the Enemy, and the Enemy has none against it.
     const behind = scoreAt(scores, HALF_WALL);
-    expect(behind).toMatchObject({ offence: dealt, exposure: taken(RULES.halfCoverFactor) });
+    expect(behind).toMatchObject({ offence: dealt, exposure: taken(55) });
     expect(behind.exposure).toBeLessThan(taken(100));
     // Travel: travel_weight × the time of the Path and of the Raise, and route_exposure_weight × Caution × the
     // Exposure of each Step for its time. The Path is 2 straight Steps, of which the second ends behind the

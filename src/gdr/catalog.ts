@@ -865,8 +865,9 @@ const schemas = {
       rotation_time: whole(1),
       settle_time: whole(0),
       distance_penalty: hundredths(0),
-      half_cover_factor: hundredths(0),
-      full_cover_factor: hundredths(0),
+      half_cover: hundredths(0),
+      full_cover: hundredths(0),
+      adjacent_cover_factor: hundredths(100),
       unseen_attacker_factor: hundredths(100),
       moving_shooter_factor: hundredths(0),
       moving_target_factor: hundredths(0),
@@ -881,8 +882,9 @@ const schemas = {
       rotationTime: g.rotation_time,
       settleTime: g.settle_time,
       distancePenalty: g.distance_penalty,
-      halfCoverFactor: g.half_cover_factor,
-      fullCoverFactor: g.full_cover_factor,
+      halfCover: g.half_cover,
+      fullCover: g.full_cover,
+      adjacentCoverFactor: g.adjacent_cover_factor,
       unseenAttackerFactor: g.unseen_attacker_factor,
       movingShooterFactor: g.moving_shooter_factor,
       movingTargetFactor: g.moving_target_factor,
@@ -1110,11 +1112,14 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   if (parameters.diagonalStepTime < parameters.stepTime) {
     problems.push(`${owner}: diagonal_step_time must be at least step_time`);
   }
-  if (parameters.halfCoverFactor > 100) {
-    problems.push(`${owner}: half_cover_factor must be from 0 to 1`);
+  if (parameters.fullCover > 100) {
+    problems.push(`${owner}: full_cover must be from 0 to 1`);
   }
-  if (parameters.fullCoverFactor > parameters.halfCoverFactor) {
-    problems.push(`${owner}: full_cover_factor must be at most half_cover_factor`);
+  if (parameters.fullCover < parameters.halfCover) {
+    problems.push(`${owner}: full_cover must be at least half_cover`);
+  }
+  if (parameters.adjacentCoverFactor > 1000) {
+    problems.push(`${owner}: adjacent_cover_factor must be from 1 to 10`);
   }
   if (parameters.unseenAttackerFactor > 1000) {
     problems.push(`${owner}: unseen_attacker_factor must be from 1 to 10`);

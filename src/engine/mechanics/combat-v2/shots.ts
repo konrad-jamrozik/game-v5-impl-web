@@ -7,7 +7,7 @@
  */
 import type { ShotHandlingGdr, WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { TilePosition } from './map.ts';
-import type { Cover } from './pieces.ts';
+import type { CoverCounts } from './geometry.ts';
 
 /** TCOMBAT, Glossary: a Tick, the unit in which every time is counted. */
 export const TICK = 1;
@@ -86,8 +86,11 @@ export function shotCycle(handling: WeaponHandling, shot: ShotHandling): number 
 /** TCOMBAT, TacticalCombatParameters: the values the Hit chance of a shot reads, each in hundredths. */
 export interface ShotRules {
   readonly distancePenalty: number;
-  readonly halfCoverFactor: number;
-  readonly fullCoverFactor: number;
+  /** The cover value of a Piece with Half cover and of one with Full cover: what a shot that crosses it loses. */
+  readonly halfCover: number;
+  readonly fullCover: number;
+  /** What the cover value of a Piece beside the target is multiplied by. */
+  readonly adjacentCoverFactor: number;
   readonly unseenAttackerFactor: number;
   readonly movingShooterFactor: number;
   readonly movingTargetFactor: number;
@@ -124,9 +127,18 @@ export function distanceOf(dx: number, dy: number): number {
   return distance;
 }
 
-/** TCOMBAT, Hit chance of a shot, Cover factor: what a shot keeps against a target in a cover, in hundredths. */
-export function coverFactor(rules: ShotRules, cover: Cover): number {
-  return cover === 'full' ? rules.fullCoverFactor : cover === 'half' ? rules.halfCoverFactor : 100;
+/**
+ * TCOMBAT, Cover: what a Piece on the line of a shot counts, in hundredths, by its case: a Piece beside the target
+ * counts Round down to hundredths(its cover value × adjacent_cover_factor), and at most 1.
+ */
+export function coverCounts(rules: ShotRules): CoverCounts {
+  const beside = (value: number): number => Math.min(100, floorDiv(value * rules.adjacentCoverFactor, 100));
+  return [0, rules.halfCover, rules.fullCover, beside(rules.halfCover), beside(rules.fullCover)];
+}
+
+/** TCOMBAT, Hit chance of a shot, Cover factor: 1 − the cover, both in hundredths. */
+export function coverFactor(cover: number): number {
+  return 100 - cover;
 }
 
 function gcd(a: number, b: number): number {
@@ -209,8 +221,8 @@ export function hitChanceOfShot(
 export interface ShotConditions {
   /** The distance from the shooter to the target, in Tiles. */
   readonly distance: number;
-  /** The cover the Tile of the target has against the Tile of the shooter. */
-  readonly cover: Cover;
+  /** The cover the Tile of the target has against the Tile of the shooter, in hundredths. */
+  readonly cover: number;
   readonly unseenAttacker: boolean;
   readonly shooterMoving: boolean;
   readonly targetMoving: boolean;
@@ -228,7 +240,7 @@ export function shotHitChance(
     squares,
     shot,
     conditions.distance,
-    coverFactor(rules, conditions.cover),
+    coverFactor(conditions.cover),
     conditions.unseenAttacker,
     conditions.shooterMoving,
     conditions.targetMoving,

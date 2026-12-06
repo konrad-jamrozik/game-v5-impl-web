@@ -6,17 +6,19 @@
  *
  * A Tile is named by its index, row × width + column, and a time is in hundredths of a Time Unit.
  */
-import { must } from '../../../kernel/index.ts';
 import {
+  COVER_CASE,
   FACINGS,
-  coverOfSide,
+  coverGroundOf,
+  coverOnLine,
   facingStep,
   lineOfSightOn,
   sightGroundOf,
+  type CoverCounts,
+  type CoverGround,
   type SightGround,
 } from './geometry.ts';
 import {
-  DIRECTIONS,
   SIDES,
   isOpenTile,
   startingAreaAt,
@@ -48,8 +50,6 @@ export interface Ground {
   readonly stepTo: Int32Array;
   /** At the same place: 1 where the Step opens a Door. */
   readonly stepOpens: Uint8Array;
-  /** At `4 × tile + side`, the sides in the order north, east, south, west: the place of its cover in `COVERS`. */
-  readonly sideCover: Uint8Array;
   /** For each Tile: 0, or 1 + the place in `SIDES` of the side whose Starting area it belongs to. */
   readonly area: Uint8Array;
   /** For each Tile: 1 where it holds no Tile object, so that a Combatant can stand on it. */
@@ -58,6 +58,13 @@ export interface Ground {
   readonly sightGround: SightGround;
   /** For each Tile asked about, and each other Tile: 0 while unknown, 1 for Line of sight, 2 for none. */
   readonly sight: (Uint8Array | undefined)[];
+  /** TCOMBAT, Cover: where a Piece gives cover, read once from the Combat map. */
+  readonly coverGround: CoverGround;
+  /**
+   * What `coverPlace` found, for the counts it was last asked with: for each Tile a shot would come from, and each
+   * other Tile, 0 while unknown, and 1 + what `coverOnLine` returns otherwise.
+   */
+  readonly coverKept: { counts: CoverCounts | null; rows: (Uint8Array | undefined)[] };
   /** The least times kept by `distanceField`, by their sources. */
   readonly fields: Map<string, Int32Array>;
 }
@@ -84,7 +91,10 @@ function build(map: CombatMap, times: StepTimes): Ground {
   const stepTime = new Int32Array(size * 8);
   const stepTo = new Int32Array(size * 8).fill(-1);
   const stepOpens = new Uint8Array(size * 8);
-  const sideCover = new Uint8Array(size * 4);
+  const coverFromMap = coverGroundOf(map);
+  const westCover = new Uint8Array(size);
+  const northCover = new Uint8Array(size);
+  const tileCover = new Uint8Array(size);
   const area = new Uint8Array(size);
   const open = new Uint8Array(size);
   // Where Sight is Blocked: on the west Edge and on the north Edge of each Tile, and over the Tile. The line between
@@ -102,6 +112,9 @@ function build(map: CombatMap, times: StepTimes): Ground {
       westBlocked[index] = fromMap.westBlocked(x, y) ? 1 : 0;
       northBlocked[index] = fromMap.northBlocked(x, y) ? 1 : 0;
       tileBlocked[index] = fromMap.tileBlocked(x, y) ? 1 : 0;
+      westCover[index] = coverFromMap.westCover(x, y);
+      northCover[index] = coverFromMap.northCover(x, y);
+      tileCover[index] = coverFromMap.tileCover(x, y);
       FACINGS.forEach((facing, place) => {
         const toward = facingStep(facing);
         const to = { x: x + toward.x, y: y + toward.y };
@@ -111,9 +124,6 @@ function build(map: CombatMap, times: StepTimes): Ground {
           stepTo[index * 8 + place] = to.y * map.width + to.x;
           stepOpens[index * 8 + place] = step.opens === null ? 0 : 1;
         }
-      });
-      DIRECTIONS.forEach((side, place) => {
-        sideCover[index * 4 + place] = COVERS.indexOf(coverOfSide(map, tile, side));
       });
       const side = startingAreaAt(map, tile);
       area[index] = side === null ? 0 : 1 + SIDES.indexOf(side);
@@ -127,7 +137,6 @@ function build(map: CombatMap, times: StepTimes): Ground {
     stepTime,
     stepTo,
     stepOpens,
-    sideCover,
     area,
     open,
     sightGround: {
@@ -136,6 +145,12 @@ function build(map: CombatMap, times: StepTimes): Ground {
       tileBlocked: (x, y) => tileBlocked[y * width + x] === 1,
     },
     sight: [],
+    coverGround: {
+      westCover: (x, y) => westCover[y * width + x] as number,
+      northCover: (x, y) => northCover[y * width + x] as number,
+      tileCover: (x, y) => tileCover[y * width + x] as number,
+    },
+    coverKept: { counts: null, rows: [] },
     fields: new Map(),
   };
 }
@@ -186,22 +201,37 @@ export function hasSight(ground: Ground, from: number, to: number): boolean {
 }
 
 /**
- * TCOMBAT, Cover, Cover against a Tile: the place in `COVERS` of the cover the Tile `tile` has against the Tile
- * `from`: the greatest cover among its sides that `from` lies beyond.
+ * TCOMBAT, Cover, Cover against a Tile: what `coverOnLine` returns for the cover the Tile `tile` has against the Tile
+ * `from`, the Tile a shot would come from: the case in `counts` that counts the most, with `COVER_BESIDE` added where
+ * a Piece beside `tile` counts.
  */
-export function coverPlace(ground: Ground, tile: number, from: number): number {
-  const width = ground.width;
-  const dx = (from % width) - (tile % width);
-  const dy = Math.floor(from / width) - Math.floor(tile / width);
-  const sides = ground.sideCover;
-  const vertical = dy < 0 ? (sides[tile * 4] as number) : dy > 0 ? (sides[tile * 4 + 2] as number) : 0;
-  const horizontal = dx > 0 ? (sides[tile * 4 + 1] as number) : dx < 0 ? (sides[tile * 4 + 3] as number) : 0;
-  return vertical > horizontal ? vertical : horizontal;
+export function coverPlace(ground: Ground, counts: CoverCounts, tile: number, from: number): number {
+  const kept = ground.coverKept;
+  const last = kept.counts;
+  if (last === null || last.some((count, place) => count !== counts[place])) {
+    kept.counts = counts;
+    kept.rows = [];
+  }
+  let row = kept.rows[from];
+  if (row === undefined) {
+    row = new Uint8Array(ground.size);
+    kept.rows[from] = row;
+  }
+  let known = row[tile] as number;
+  if (known === 0) {
+    const width = ground.width;
+    const fromX = from % width;
+    const toX = tile % width;
+    known =
+      1 + coverOnLine(ground.coverGround, counts, fromX, (from - fromX) / width, toX, (tile - toX) / width);
+    row[tile] = known;
+  }
+  return known - 1;
 }
 
-/** The cover of `coverPlace`. */
-export const coverBetween = (ground: Ground, tile: number, from: number): Cover =>
-  must(COVERS[coverPlace(ground, tile, from)], 'a cover');
+/** The cover of `coverPlace`, in hundredths of the Hit chance that a shot loses. */
+export const coverBetween = (ground: Ground, counts: CoverCounts, tile: number, from: number): number =>
+  counts[coverPlace(ground, counts, tile, from) & COVER_CASE] as number;
 
 /** The side whose Starting area a Tile belongs to, or null. */
 export const areaOf = (ground: Ground, tile: number): Side | null =>

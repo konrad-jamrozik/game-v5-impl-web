@@ -434,7 +434,7 @@ describe('TAI: Sheltered Tiles', () => {
       ENEMIES_BY_HAND,
     );
   /** The cover a Tile has against each Enemy whose Tile has Line of sight to it. */
-  const coverOn = (state: TacticalCombatState, tile: TilePosition): string[] =>
+  const coverOn = (state: TacticalCombatState, tile: TilePosition): number[] =>
     (tacticalOutlook(CONTENT, state, 'agents', tile) as TacticalOutlook).sighted.map((seen) => seen.cover);
 
   it('the worked example: a Tile west of Sandbags, and a second opponent south of it', () => {
@@ -444,23 +444,23 @@ describe('TAI: Sheltered Tiles', () => {
     const scores = scoresOf(one, A1);
     expect(scores.bound).toBe('moveToMake');
     expect(scores.tiles[0]!.tile).toEqual(FROM);
-    expect(coverOn(one, BEHIND)).toEqual(['half']);
+    expect(coverOn(one, BEHIND)).toEqual([45]);
     expect(isCandidate(scores, BEHIND)).toBe(true);
-    // It goes from cover to cover: it weighs no other Tile on which it has no cover against the Enemy.
+    // It goes from cover to cover: it weighs no other Tile that no Piece beside it shelters against the Enemy.
     for (const { tile } of scores.tiles.slice(1)) {
-      expect(coverOn(one, tile)).toEqual(['half']);
+      expect(coverOn(one, tile)).toEqual([45]);
     }
-    expect(coverOn(one, at(7, 3))).toEqual(['none']);
+    // One Tile further west the Sandbags are still on the line, and beside it no longer: they shelter nobody there.
+    expect(coverOn(one, at(7, 3))).toEqual([30]);
     expect(isCandidate(scores, at(7, 3))).toBe(false);
     // A second opponent has Line of sight to the Tile from 3 Tiles straight south of it, against which it has no cover.
     const two = fight(map, [at(18, 3), at(8, 6)]);
-    expect(coverOn(two, BEHIND)).toEqual(['half', 'none']);
+    expect(coverOn(two, BEHIND)).toEqual([45, 0]);
+    // It is no Sheltered Tile any more. No Tile in reach is
+    // sheltered against both, so the Combatant weighs them all.
     const fewer = scoresOf(two, A1);
-    expect(isCandidate(fewer, BEHIND)).toBe(false);
-    expect(fewer.tiles.length).toBeGreaterThan(1);
-    for (const { tile } of fewer.tiles.slice(1)) {
-      expect(coverOn(two, tile)).not.toContain('none');
-    }
+    expect(isCandidate(fewer, BEHIND)).toBe(true);
+    expect(isCandidate(fewer, at(7, 3))).toBe(true);
   });
 
   it('where no Tile it could go to is a Sheltered Tile, it weighs them all', () => {

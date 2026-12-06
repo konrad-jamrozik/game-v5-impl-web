@@ -5,7 +5,6 @@
  */
 import { must } from '../../../kernel/index.ts';
 import {
-  DIRECTIONS,
   edgePieceAt,
   edgePieceOn,
   hasTile,
@@ -246,27 +245,149 @@ export function coverOfSides(map: CombatMap, tile: TilePosition): Record<Directi
 }
 
 /**
- * TCOMBAT, Cover, Beyond a side: the sides of a Tile that another Tile lies beyond: its north side when the other lies
- * in a row further north, and likewise for the other three. There are at most two, and none for the Tile itself.
+ * TCOMBAT, Cover: where a Piece gives cover on a ground: the place in `COVER_ORDER`, i.e. 0 for None, 1 for Half cover,
+ * and 2 for Full cover, of the Cover of the Edge piece on the west Edge and on the north Edge of a Tile, and of the
+ * Tile object on it.
  */
-export function sidesBeyond(tile: TilePosition, other: TilePosition): Direction[] {
-  const beyond: Record<Direction, boolean> = {
-    north: other.y < tile.y,
-    east: other.x > tile.x,
-    south: other.y > tile.y,
-    west: other.x < tile.x,
+export interface CoverGround {
+  readonly westCover: (x: number, y: number) => number;
+  readonly northCover: (x: number, y: number) => number;
+  readonly tileCover: (x: number, y: number) => number;
+}
+
+/** Where a Piece gives cover on a Combat map, read from the Combat map each time. */
+export function coverGroundOf(map: CombatMap): CoverGround {
+  const place = (piece: { readonly cover: Cover } | null | undefined): number =>
+    COVER_ORDER.indexOf(piece?.cover ?? 'none');
+  return {
+    westCover: (x, y) => place(edgePieceOn(map, { line: 'west', x, y })),
+    northCover: (x, y) => place(edgePieceOn(map, { line: 'north', x, y })),
+    tileCover: (x, y) => place(tileObjectAt(map, { x, y })),
   };
-  return DIRECTIONS.filter((side) => beyond[side]);
 }
 
 /**
- * TCOMBAT, Cover, Cover against a Tile: the cover a Tile has against another, the Tile an attack would come from: the
- * greatest cover among its sides that the other Tile lies beyond.
+ * TCOMBAT, Cover: what a Piece on the line counts, in hundredths, by its case: 0 for one that counts nothing, 1 for a
+ * Piece with Half cover and 2 for one with Full cover that is beside neither Tile, and 3 and 4 for the same two
+ * beside the target.
  */
-export function coverAgainst(map: CombatMap, tile: TilePosition, from: TilePosition): Cover {
-  return sidesBeyond(tile, from)
-    .map((side) => coverOfSide(map, tile, side))
-    .reduce(greaterCover, 'none');
+export type CoverCounts = readonly [number, number, number, number, number];
+
+/** In what `coverOnLine` returns: the case that counts the most, and whether a Piece beside the target counts. */
+export const COVER_CASE = 7;
+export const COVER_BESIDE = 8;
+
+/**
+ * TCOMBAT, Cover, Cover against a Tile: the cover the Tile `to` has against the Tile `from`, the Tile a shot would
+ * come from: the case, in `counts`, of the Piece or the corner on the line between their centres that counts the
+ * most, with `COVER_BESIDE` added where a Piece beside `to` counts. A Piece beside `from` counts nothing, one beside
+ * `to` counts more, and a corner counts the lesser of its two ways. The line is walked as `lineOfSightOn` walks it.
+ */
+export function coverOnLine(
+  ground: CoverGround,
+  counts: CoverCounts,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): number {
+  const ax = 2 * fromX + 1;
+  const ay = 2 * fromY + 1;
+  const dx = 2 * (toX - fromX);
+  const dy = 2 * (toY - fromY);
+  const isFrom = (x: number, y: number): boolean => x === fromX && y === fromY;
+  const isTo = (x: number, y: number): boolean => x === toX && y === toY;
+  const countOf = (found: number): number => counts[found] as number;
+  /** The case of a Piece by the place of its Cover and by whether it is beside the shooter or beside the target. */
+  const caseOf = (place: number, atShooter: boolean, atTarget: boolean): number =>
+    place === 0 || atShooter ? 0 : atTarget ? place + 2 : place;
+  // An Edge piece is beside the two Tiles of its Edge.
+  const west = (column: number, row: number): number =>
+    caseOf(
+      ground.westCover(column, row),
+      isFrom(column - 1, row) || isFrom(column, row),
+      isTo(column - 1, row) || isTo(column, row),
+    );
+  const north = (column: number, row: number): number =>
+    caseOf(
+      ground.northCover(column, row),
+      isFrom(column, row - 1) || isFrom(column, row),
+      isTo(column, row - 1) || isTo(column, row),
+    );
+  // A Tile object is beside the four Tiles that share an Edge with its Tile. The two Tiles the line joins hold none.
+  const over = (x: number, y: number): number =>
+    isFrom(x, y) || isTo(x, y)
+      ? 0
+      : caseOf(
+          ground.tileCover(x, y),
+          Math.abs(x - fromX) + Math.abs(y - fromY) === 1,
+          Math.abs(x - toX) + Math.abs(y - toY) === 1,
+        );
+  let best = 0;
+  let beside = 0;
+  const take = (found: number): void => {
+    if (found >= 3 && countOf(found) > 0) {
+      beside = COVER_BESIDE;
+    }
+    if (countOf(found) > countOf(best)) {
+      best = found;
+    }
+  };
+  const greater = (a: number, b: number): number => (countOf(a) >= countOf(b) ? a : b);
+
+  // The grid lines that run from north to south, each between two columns.
+  for (let column = Math.min(fromX, toX) + 1; column <= Math.max(fromX, toX); column += 1) {
+    const yTimesDx = ay * dx + (2 * column - ax) * dy;
+    if (yTimesDx % (2 * dx) === 0) {
+      // Corners: each of the two ways counts the greatest of its Tile object and the Edge pieces on its two Edges,
+      // and the corner counts the lesser of the two ways.
+      const row = yTimesDx / (2 * dx);
+      const beforeX = dx > 0 ? column - 1 : column;
+      const beforeY = dy > 0 ? row - 1 : row;
+      const afterX = dx > 0 ? column : column - 1;
+      const afterY = dy > 0 ? row : row - 1;
+      const oneWay = [over(beforeX, afterY), north(beforeX, row), west(column, afterY)];
+      const otherWay = [over(afterX, beforeY), west(column, beforeY), north(afterX, row)];
+      const way = countOf(oneWay.reduce(greater)) <= countOf(otherWay.reduce(greater)) ? oneWay : otherWay;
+      for (const found of way) {
+        take(found);
+      }
+      take(over(beforeX, beforeY));
+      take(over(afterX, afterY));
+    } else {
+      const row = floorDiv(yTimesDx, 2 * dx);
+      take(west(column, row));
+      take(over(column - 1, row));
+      take(over(column, row));
+    }
+  }
+  // The grid lines that run from west to east, each between two rows. A corner was met above.
+  for (let row = Math.min(fromY, toY) + 1; row <= Math.max(fromY, toY); row += 1) {
+    const xTimesDy = ax * dy + (2 * row - ay) * dx;
+    if (xTimesDy % (2 * dy) === 0) {
+      continue;
+    }
+    const column = floorDiv(xTimesDy, 2 * dy);
+    take(north(column, row));
+    take(over(column, row - 1));
+    take(over(column, row));
+  }
+  return best | beside;
+}
+
+/**
+ * TCOMBAT, Cover, Cover against a Tile: the cover a Tile of a Combat map has against another, the Tile a shot would
+ * come from, in hundredths; see `coverOnLine`.
+ */
+export function coverAgainst(
+  map: CombatMap,
+  counts: CoverCounts,
+  tile: TilePosition,
+  from: TilePosition,
+): number {
+  return counts[
+    coverOnLine(coverGroundOf(map), counts, from.x, from.y, tile.x, tile.y) & COVER_CASE
+  ] as number;
 }
 
 /**

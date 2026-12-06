@@ -14,7 +14,7 @@ import { combatRating, resolveAttack, retreatedCheckHolds } from '../combat/comb
 import { facingNearest, inCone } from './geometry.ts';
 import { areaOf, coverBetween, hasSight, tileIndex, type Ground } from './ground.ts';
 import type { EdgePosition, Side, TilePosition } from './map.ts';
-import { TICK, shotHandling, shotHitChance, tileDistance, type ShotType } from './shots.ts';
+import { TICK, coverCounts, shotHandling, shotHitChance, tileDistance, type ShotType } from './shots.ts';
 import { decide, type Decision } from './tactical-ai.ts';
 import { command } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, type Next } from './tactical-orders.ts';
@@ -78,7 +78,7 @@ function shotsOf(sim: Sim): Shot[] {
       hitChance: shotHitChance(sim.rules, skillOf(sim, shooter, target), shot, {
         distance: tileDistance(shooter.c.tile, target.c.tile),
         // Cover factor: the cover the Tile of the target has against the Tile of the shooter.
-        cover: coverBetween(sim.ground, target.at, shooter.at),
+        cover: coverBetween(sim.ground, coverCounts(sim.rules), target.at, shooter.at),
         // Unseen factor: the Cone is that of the target as it faces when the shot is made.
         unseenAttacker: !inCone(target.c.tile, target.c.facing, shooter.c.tile),
         shooterMoving: isMoving(sim, shooter),

@@ -30,6 +30,7 @@ import {
   SHOT_TYPE_NAMES,
   TICK,
   shotHandling,
+  coverCounts,
   shotHitChance,
   tileDistance,
   weaponHandlingOf,
@@ -105,8 +106,8 @@ export interface TacticalShotOption {
   readonly hitChance: number;
   /** The distance to the target, in Tiles. */
   readonly distance: number;
-  /** The cover the Tile of the target has against the Tile the shot is made from. */
-  readonly cover: Cover;
+  /** The cover the Tile of the target has against the Tile the shot is made from, in hundredths. */
+  readonly cover: number;
   /** Whether the shooter would be an Unseen attacker. */
   readonly unseenAttacker: boolean;
   /** Whether the shooter is Moving, which counts for a shot from the Tile it stands on. */
@@ -120,8 +121,8 @@ export interface TacticalShotOption {
 /** A Combatant of the other side in Line of sight of a Tile. */
 export interface TacticalSighting {
   readonly combatant: string;
-  /** The cover the Tile has against the Tile of that Combatant. */
-  readonly cover: Cover;
+  /** The cover the Tile has against the Tile of that Combatant, in hundredths. */
+  readonly cover: number;
   /** Whether the Tile lies in the Cone of that Combatant. */
   readonly inItsCone: boolean;
 }
@@ -882,7 +883,7 @@ export function tacticalShots(
     }
     const conditions = {
       distance: tileDistance(tile, target.c.tile),
-      cover: coverBetween(sim.ground, target.at, from),
+      cover: coverBetween(sim.ground, coverCounts(sim.rules), target.at, from),
       unseenAttacker: !inCone(target.c.tile, target.c.facing, tile),
       shooterMoving,
       targetMoving: isMoving(sim, target),
@@ -933,7 +934,7 @@ export function tacticalOutlook(
       .filter((other) => other.c.side !== side && other.able && hasSight(sim.ground, other.at, at))
       .map((other) => ({
         combatant: other.c.id,
-        cover: coverBetween(sim.ground, at, other.at),
+        cover: coverBetween(sim.ground, coverCounts(sim.rules), at, other.at),
         inItsCone: inCone(other.c.tile, other.c.facing, tile),
       })),
   };
