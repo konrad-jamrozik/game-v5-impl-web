@@ -2,7 +2,7 @@
  * TCOMBAT, Tactical combat in the Session API: the operations on a Tactical combat. Each takes the state, and the
  * values of Combat of the Game build, and returns what it asks for or the next state; none keeps anything. The state
  * is described in `tactical-state.ts`, a Tick in `tactical-ticks.ts`, and the Tactical AI in `tactical-ai.ts`. Each
- * Time Units value is in hundredths, as a Decimal quantity is held.
+ * time is a whole number of Ticks.
  */
 import type { GdrCatalog } from '../../../gdr/index.ts';
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
@@ -725,7 +725,7 @@ export function tacticalStateAt(
   if (!isTime(time, 0, state.time)) {
     return reject(
       'value_out_of_range',
-      'The time must be a whole number of Ticks from 0 to the time of the state, in hundredths of a Time Unit.',
+      'The time must be a whole number of Ticks from 0 to the time of the state.',
     );
   }
   let at = begin(

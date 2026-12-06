@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ADVANCE_MAX_TICKS,
   TICK,
+  TIME_UNIT,
   resizedCombatMap,
   type CombatMap,
   type CombatSimulatorContent,
@@ -840,7 +841,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       };
     }
     const shown = shownOf(next);
-    playShotSounds(heardShotsFrom(shown, before, shotOf), before / 100, (shown.time + next.extra) / 100);
+    playShotSounds(
+      heardShotsFrom(shown, before, shotOf),
+      before / TIME_UNIT,
+      (shown.time + next.extra) / TIME_UNIT,
+    );
     showFight(next);
     if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
       setRunning(false);

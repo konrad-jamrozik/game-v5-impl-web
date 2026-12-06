@@ -287,7 +287,7 @@ describe('TCOMBAT: Shots', () => {
     return [action.kind, action.ends - action.started];
   };
 
-  it('the worked example: the first Standard shot is made in the Tick that ends at 7.1 Time Units', () => {
+  it('the worked example: the first Standard shot is made in the Tick that ends at the time 71', () => {
     const shooting = ordered(state, A1, shootAt(E1));
     expect(combatant(after(shooting, TICK), A1).action).toEqual({ kind: 'raise', started: 0, ends: raised });
     expect(combatant(after(shooting, raised), A1)).toMatchObject({ raised: true, action: null });
@@ -304,7 +304,7 @@ describe('TCOMBAT: Shots', () => {
       action: { kind: 'fire', started: aimed, ends: aimed + TICK, target: E1, shotType: 'standard' },
     });
     const fired = after(shooting, aimed + TICK, MISSES);
-    expect(FIRST_FIRE).toBe(710);
+    expect(FIRST_FIRE).toBe(71);
     expect(firesOf(fired).map((fire) => [fire.shooter, fire.target, fire.time])).toEqual([
       [A1, E1, FIRST_FIRE],
     ]);
@@ -322,8 +322,8 @@ describe('TCOMBAT: Shots', () => {
     });
   });
 
-  it('the worked example: each further shot at the same target is made 4.1 Time Units after the last', () => {
-    expect(cycle).toBe(410);
+  it('the worked example: each further shot at the same target is made 41 Ticks after the last', () => {
+    expect(cycle).toBe(41);
     let shooting = after(ordered(state, A1, shootAt(E1)), FIRST_FIRE, MISSES);
     for (let shot = 2; shot <= 3; shot += 1) {
       shooting = after(ordered(shooting, A1, shootAt(E1)), cycle, MISSES);

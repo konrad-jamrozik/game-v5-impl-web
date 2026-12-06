@@ -16,10 +16,11 @@ import {
   STANCE_NAMES,
   TASK_NAMES,
   TICK,
+  TIME_UNIT,
   facingNearest,
   rotatedFacing,
   startingAreaTiles,
-  timeUnitsText,
+  timeUnitsOf,
   withEdgePiece,
   type CombatMap,
   type CombatSimulatorContent,
@@ -151,16 +152,16 @@ export function speedLabel(speed: number): string {
 
 /**
  * CSIM2, End and replay: when the Tactical combat ends while it runs, and when the replay comes to the end, the Map
- * view plays on for 10 Time Units, here in hundredths of a Time Unit.
+ * view plays on for 10 Time Units, here in Ticks.
  */
-export const PLAY_ON_TIME = 1000;
+export const PLAY_ON_TIME = 10 * TIME_UNIT;
 
 /** CSIM2, Fight, Run controls: "+1 TU" lets 1 Time Unit pass, which is this many Ticks. */
-export const STEP_TICKS = 100 / TICK;
+export const STEP_TICKS = TIME_UNIT / TICK;
 
 /**
  * CSIM2, Fight: how far a Tactical combat that runs has come after some milliseconds at a Speed: the whole Ticks that
- * passed, and what is left over toward the next one, in hundredths of a Time Unit. `leftover` is what was left over
+ * passed, and what is left over toward the next one, a part of a Tick. `leftover` is what was left over
  * before, so that no time is lost between two frames.
  */
 export function ticksOver(
@@ -168,7 +169,7 @@ export function ticksOver(
   milliseconds: number,
   speed: number,
 ): { readonly ticks: number; readonly leftover: number } {
-  const passed = leftover + (milliseconds / 1000) * TIME_UNITS_A_SECOND * 100 * speed;
+  const passed = leftover + (milliseconds / 1000) * TIME_UNITS_A_SECOND * TIME_UNIT * speed;
   const ticks = Math.max(0, Math.floor(passed / TICK));
   return { ticks, leftover: Math.max(0, passed - ticks * TICK) };
 }
@@ -324,8 +325,8 @@ export const nameOf = (state: TacticalCombatState, id: string): string =>
 
 export const ableToFight = (combatant: TacticalCombatant): boolean => combatant.condition === 'ableToFight';
 
-/** A time in whole Time Units, rounded down, e.g. "123" for 123.4 Time Units. */
-export const wholeTimeUnits = (time: number): string => groupDigits(Math.floor(time / 100));
+/** A time in whole Time Units, rounded down, e.g. "123" for 1,234 Ticks. */
+export const wholeTimeUnits = (time: number): string => groupDigits(timeUnitsOf(time));
 
 /** CSIM2, Layout, Run controls, Time line: the time of the Tactical combat in whole Time Units, e.g. "123 TU". */
 export function timeLine(time: number): string {
@@ -619,9 +620,9 @@ const COVER_TEXT: Readonly<Record<Cover, string>> = {
 /** The first word of the name of a Shot type, as a readout names it: "Standard" or "Aimed". */
 const shotWord = (shotType: ShotType): string => SHOT_TYPE_NAMES[shotType].replace(' shot', '');
 
-/** CSIM2, Orders by pointer, Path: the time of the Path of a Go to, e.g. "Go to: 13.7 TU". */
+/** CSIM2, Orders by pointer, Path: the time of the Path of a Go to in Ticks, e.g. "Go to: 137 Ticks". */
 export function goToLine(time: number): string {
-  return `Go to: ${timeUnitsText(time)} TU`;
+  return `Go to: ${groupDigits(time)} ${time === 1 ? 'Tick' : 'Ticks'}`;
 }
 
 /**
@@ -745,9 +746,9 @@ export function logText(state: TacticalCombatState, entry: TacticalLogEntry): st
   }
 }
 
-/** CSIM2, Log lines: the line of one entry of the Tactical log, which opens with its time, e.g. "55.2 ·". */
+/** CSIM2, Log lines: the line of one entry of the Tactical log, which opens with its time in Ticks, e.g. "552 ·". */
 export function logLine(state: TacticalCombatState, entry: TacticalLogEntry): string {
-  return `${timeUnitsText(entry.time)} · ${logText(state, entry)}`;
+  return `${groupDigits(entry.time)} · ${logText(state, entry)}`;
 }
 
 /** One line of the Tactical log part: the place of its entry in the Tactical log, its time, and what it reads. */
@@ -765,9 +766,9 @@ export function logLines(state: TacticalCombatState): LogLine[] {
 // ---------------------------------------------------------------------------------------------------------------
 // End and replay
 
-/** CSIM2, End and replay, Outcome line: the Combat outcome and the time at which it came, e.g. "Won after 412.5 TU". */
+/** CSIM2, End and replay, Outcome line: the Combat outcome and the time at which it came, in whole Time Units, e.g. "Won after 412 TU". */
 export function outcomeLine(state: TacticalCombatState): string {
-  return `${state.outcome ?? ''} after ${timeUnitsText(state.time)} TU`;
+  return `${state.outcome ?? ''} after ${wholeTimeUnits(state.time)} TU`;
 }
 
 const counted = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -802,7 +803,7 @@ export function markedLine(lines: readonly LogLine[], time: number): number | nu
 
 /** CSIM2, End and replay, Replay: the Left arrow key and the Right arrow key move the slider by 1 Time Unit. */
 export function replayMoved(time: number, end: number, by: -1 | 1): number {
-  return Math.min(end, Math.max(0, time + by * 100));
+  return Math.min(end, Math.max(0, time + by * TIME_UNIT));
 }
 
 /** The operations of `session.combatSimulator` that the replay shows a Tactical combat by. */
@@ -822,7 +823,7 @@ export interface ReplayTools {
 }
 
 /** CSIM2, End and replay: the replay keeps a state of the Tactical combat about every this much time. */
-export const KEYFRAME_SPACING = 2000;
+export const KEYFRAME_SPACING = 20 * TIME_UNIT;
 
 /**
  * CSIM2, End and replay: the states the Tactical combat went through that the replay keeps, in the order of their
@@ -1119,7 +1120,7 @@ export function figurePoses(
     let fallen = 0;
     if (!ableToFight(combatant)) {
       const at = fellAt(state, combatant.id);
-      fallen = at === null ? 1 : toppled((time - at) / 100);
+      fallen = at === null ? 1 : toppled((time - at) / TIME_UNIT);
     }
     return {
       id: combatant.id,
@@ -1187,7 +1188,7 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
   const had = new Map<string, { armor: number; health: number }>();
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
-    if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * 100) {
+    if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * TIME_UNIT) {
       break;
     }
     if (entry.kind !== 'fire') {
@@ -1215,7 +1216,7 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
     }
     const shot = shotOf(shooter.weapon) ?? UNKNOWN_SHOT;
     shots.push({
-      firedAt: entry.time / 100,
+      firedAt: entry.time / TIME_UNIT,
       muzzle: muzzlePoint(standingPose(shooter, entry.from, entry.to, shot)),
       target: chestPoint(standingPose(target, entry.to, entry.to, shot)),
       shot,
@@ -1238,12 +1239,12 @@ export function heardShotsFrom(state: TacticalCombatState, from: number, shotOf:
   const heard: HeardShot[] = [];
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
-    if (entry === undefined || entry.time <= from - SHOT_EFFECT_TIME * 100) {
+    if (entry === undefined || entry.time <= from - SHOT_EFFECT_TIME * TIME_UNIT) {
       break;
     }
     if (entry.kind === 'fire') {
       heard.push({
-        firedAt: entry.time / 100,
+        firedAt: entry.time / TIME_UNIT,
         shot: shotOf(byId.get(entry.shooter)?.weapon ?? '') ?? UNKNOWN_SHOT,
         hit: entry.hit,
         index,
@@ -1757,7 +1758,7 @@ export function combatViewAt(input: {
   const selected = state.combatants.find((combatant) => combatant.id === input.selected) ?? null;
   const order = selected?.order ?? null;
   return {
-    time: time / 100,
+    time: time / TIME_UNIT,
     figures,
     shots: shotEffectsAt(state, time, input.shotOf),
     tints: readings.tints,

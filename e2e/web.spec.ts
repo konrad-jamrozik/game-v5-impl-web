@@ -1333,7 +1333,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // CSIM2, Fight: the fight opens paused at the time 0, and "+1 TU" lets 1 Time Unit pass.
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
-  await expect(id(page, 'combat-log')).toContainText('0.0 · The fight begins');
+  await expect(id(page, 'combat-log')).toContainText('0 · The fight begins');
   await id(page, 'combat-step').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Layout, Run controls, Restart combat: the Tactical combat again as it stood right after Begin.
@@ -1479,14 +1479,14 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-ended')).toBeVisible({ timeout: 120_000 });
   // CSIM2, End and replay: the Outcome line, and the replay at the time of its slider.
-  await expect(id(page, 'combat-outcome')).toHaveText(/^Retreated after \d+\.\d TU$/);
+  await expect(id(page, 'combat-outcome')).toHaveText(/^Retreated after [\d,]+ TU$/);
   await expect(id(page, 'combat-shots-of-agents')).toHaveText(/^Agents' side: \d+ shots?, \d+ hits?$/);
   const end = Number(await id(page, 'combat-replay-slider').getAttribute('max'));
   await slide(page, 'combat-replay-slider', 0);
   await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
   // The time before the Set Stance input: Agent 1 has the Stance it had then, and the one it was set at the end.
-  await slide(page, 'combat-replay-slider', paused * 100);
+  await slide(page, 'combat-replay-slider', paused * 10);
   await expect(id(page, 'combat-stance-agents-1')).not.toHaveText('Hold position set');
   await slide(page, 'combat-replay-slider', end);
   await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);

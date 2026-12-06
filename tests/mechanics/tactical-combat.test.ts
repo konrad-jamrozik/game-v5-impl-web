@@ -425,27 +425,27 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
     return buildGdrCatalog(files);
   };
 
-  it('a time of a Tactical action of 1,000 Time Units builds, and a longer one is a defect of the Game build', () => {
+  it('a time of a Tactical action of 10,000 Ticks builds, and a longer one is a defect of the Game build', () => {
     expect(
-      buildWith('TacticalCombatParameters', { step_time: 1000, diagonal_step_time: 1000 }),
+      buildWith('TacticalCombatParameters', { step_time: 10_000, diagonal_step_time: 10_000 }),
     ).not.toThrow();
-    expect(
-      buildWith('TacticalCombatParameters', { step_time: 1000, diagonal_step_time: { $decimal: '1000.1' } }),
-    ).toThrow(/TacticalCombatParameters: diagonal_step_time must be at most 1000/);
+    expect(buildWith('TacticalCombatParameters', { step_time: 10_000, diagonal_step_time: 10_001 })).toThrow(
+      /TacticalCombatParameters: diagonal_step_time must be at most 10000/,
+    );
     for (const property of ['step_time', 'door_opening_time', 'rotation_time', 'settle_time']) {
-      expect(buildWith('TacticalCombatParameters', { [property]: 1001, diagonal_step_time: 1001 })).toThrow(
-        new RegExp(`TacticalCombatParameters: ${property} must be at most 1000`),
-      );
+      expect(
+        buildWith('TacticalCombatParameters', { [property]: 10_001, diagonal_step_time: 10_001 }),
+      ).toThrow(new RegExp(`TacticalCombatParameters: ${property} must be at most 10000`));
     }
-    expect(buildWith('WeaponHandling', { raise: 1000, lower: 1000, recover: 1000 })).not.toThrow();
+    expect(buildWith('WeaponHandling', { raise: 10_000, lower: 10_000, recover: 10_000 })).not.toThrow();
     for (const property of ['raise', 'lower', 'recover']) {
-      expect(buildWith('WeaponHandling', { [property]: 1001 })).toThrow(
-        new RegExp(`WeaponHandling \\w+: ${property} must be at most 1000`),
+      expect(buildWith('WeaponHandling', { [property]: 10_001 })).toThrow(
+        new RegExp(`WeaponHandling \\w+: ${property} must be at most 10000`),
       );
     }
   });
 
   it('the time limit of a Tactical combat is no time of a Tactical action, and may be longer', () => {
-    expect(buildWith('TacticalCombatParameters', { time_limit: 1001 })).not.toThrow();
+    expect(buildWith('TacticalCombatParameters', { time_limit: 10_001 })).not.toThrow();
   });
 });

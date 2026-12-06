@@ -16,6 +16,7 @@ import {
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
   TICK,
+  TIME_UNIT,
   hitChanceOfShot,
   tileDistance,
   type ShotHandling,
@@ -249,16 +250,16 @@ describe('TAI: Damage rate', () => {
   /** The Damage rate one Shot type of the Test rifle gives, in hundredths, by its formula. */
   const rate = (shot: ShotHandling, distance: number, cover: number): number =>
     Math.floor(
-      (10 * hitChanceOfShot(RULES, squares, shot, distance, cover, false, false, false) * 10) /
+      (hitChanceOfShot(RULES, squares, shot, distance, cover, false, false, false) * 10) /
         (shot.aimAgain + TEST_RIFLE.recover + TICK),
     );
 
   it('the worked example: 1.53 health per Time Unit', () => {
-    // A Hit chance of 450, an effective weapon damage of 14, an aim_again of 2, and a recover of 2.
+    // A Hit chance of 450, an effective weapon damage of 14, an aim_again of 20, and a recover of 20.
     const handling = {
       ...TEST_CARBINE,
-      recover: 200,
-      standardShot: { aim: 400, aimAgain: 200, accuracy: 90, range: 20 },
+      recover: 20,
+      standardShot: { aim: 40, aimAgain: 20, accuracy: 90, range: 20 },
     };
     expect(hitChanceOfShot(RULES, squares, handling.standardShot, 5, 100, false, false, false)).toBe(450);
     expect(damageRate(RULES, handling, 14, squares, 5, 100)).toBe(153);
@@ -349,7 +350,8 @@ describe('TAI: Tile score', () => {
     const underFire = taken(100) * RULES.stepTime + behind.exposure * RULES.stepTime;
     expect(behind.travel).toBe(
       Math.floor(
-        (AI.travelWeight * time * 10_000 + AI.routeExposureWeight * scores.caution * underFire) / 1_000_000,
+        (AI.travelWeight * time * 10_000 + AI.routeExposureWeight * scores.caution * underFire) /
+          (10_000 * TIME_UNIT),
       ),
     );
   });
@@ -428,7 +430,7 @@ describe('TAI: Tile score', () => {
       Math.max(0, 10 - TEST_CARBINE.standardShot.range - x) * RULES.stepTime;
     for (const x of [0, 1, 4, 7, 9]) {
       expect(scoreAt(scores, at(x, 0)).pull).toBe(
-        Math.floor((AI.pullWeight * (wayLeft(0) - wayLeft(x))) / 100),
+        Math.floor((AI.pullWeight * (wayLeft(0) - wayLeft(x))) / TIME_UNIT),
       );
     }
   });
@@ -437,7 +439,8 @@ describe('TAI: Tile score', () => {
     const map = field();
     const out = withStance(begun(scene(map, [{ tile: at(5, 0) }], [{ tile: at(10, 0) }])), 'fallBack');
     const scores = scoresOf(out, A1);
-    const pullOf = (steps: number): number => Math.floor((AI.pullWeight * steps * RULES.stepTime) / 100);
+    const pullOf = (steps: number): number =>
+      Math.floor((AI.pullWeight * steps * RULES.stepTime) / TIME_UNIT);
     expect(scoreAt(scores, at(4, 0)).pull).toBe(pullOf(1));
     expect(scoreAt(scores, at(1, 0)).pull).toBe(pullOf(4));
     // Neither the Tile it stands on nor a Tile further from the Starting area is weighed.
@@ -504,7 +507,7 @@ describe('TAI: Tactical order of a decision', () => {
     const placed = startedWith(map, combatants(3), combatants(3));
     // Outside the fight no Combatant has one.
     expect(exposures(CONTENT, placed)).toEqual([]);
-    const state = after(begun(placed), 600, MISSES);
+    const state = after(begun(placed), 6 * TIME_UNIT, MISSES);
     const given = exposures(CONTENT, state) as readonly CombatantExposure[];
     const able = state.combatants.filter((item) => item.condition === 'ableToFight');
     expect(given.map((item) => item.combatant)).toEqual(able.map((item) => item.id));

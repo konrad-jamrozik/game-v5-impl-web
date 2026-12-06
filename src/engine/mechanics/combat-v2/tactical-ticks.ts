@@ -5,7 +5,7 @@
  *
  * A Tick that finds the time T leaves the time T + 0.1 Time Units. A Tactical action that starts in it and lasts d is
  * under way in the Ticks that find the times from T to just before T + d, and it has taken effect at the time T + d,
- * which the last of those Ticks leaves. Times are in hundredths of a Time Unit.
+ * which the last of those Ticks leaves. Times are in Ticks.
  */
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';

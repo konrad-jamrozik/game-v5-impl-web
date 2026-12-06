@@ -9,6 +9,7 @@ import {
   SIDE_NAMES,
   STANCE_NAMES,
   TICK,
+  TIME_UNIT,
   startingAreaTiles,
   type SightLine,
   type TacticalCombatState,
@@ -205,7 +206,7 @@ const logged = (
 
 describe('CSIM2: Fight', () => {
   it('lets 10 Time Units pass in a second at the Speed 1×, and in proportion at another Speed', () => {
-    const ticksASecond = (TIME_UNITS_A_SECOND * 100) / TICK;
+    const ticksASecond = (TIME_UNITS_A_SECOND * TIME_UNIT) / TICK;
     expect(ticksOver(0, 1000, 1)).toEqual({ ticks: ticksASecond, leftover: 0 });
     expect(ticksOver(0, 1000, 4).ticks).toBe(4 * ticksASecond);
     expect(ticksOver(0, 1000, 0.25).ticks).toBe(ticksASecond / 4);
@@ -213,7 +214,7 @@ describe('CSIM2: Fight', () => {
 
   it('Run controls: the Speed select offers 0.1× to 4×, and the Map view plays on for 10 Time Units past the end', () => {
     expect(SPEEDS).toEqual([0.1, 0.25, 0.5, 1, 2, 4]);
-    expect(PLAY_ON_TIME).toBe(1000);
+    expect(PLAY_ON_TIME).toBe(10 * TIME_UNIT);
   });
 
   it('Panel: the button reads an arrow for what a press does, and steps the Combat panel through wide, narrow, and hidden', () => {
@@ -322,7 +323,7 @@ describe('CSIM2: Fight', () => {
       expect(leftover).toBeLessThan(TICK);
     }
     // 125 frames are 2 seconds, in which 20 Time Units pass.
-    expect(ticks * TICK + leftover).toBeCloseTo(2 * TIME_UNITS_A_SECOND * 100, 6);
+    expect(ticks * TICK + leftover).toBeCloseTo(2 * TIME_UNITS_A_SECOND * TIME_UNIT, 6);
   });
 
   it('reads the health of a Combatant as it is, its armor while it has any, and what it is when it cannot fight', () => {
@@ -339,7 +340,7 @@ describe('CSIM2: Fight', () => {
 
   it('reads what a Combatant does, its Stance, and its Tactical order, with who gave each', () => {
     const state = fight();
-    expect(timeLine(12_340)).toBe('123 TU');
+    expect(timeLine(1234)).toBe('123 TU');
     expect(doingLine(state, combatant(state, 'agents-1'))).toBe('Waits');
     expect(orderLine(state, combatant(state, 'agents-1'))).toBe('No Tactical order');
     const sent = ordered(state, 'agents-1', goTo(at(11, 6)));
@@ -683,11 +684,11 @@ describe('CSIM2: Combatants on the Map view', () => {
     // A Lower, as a Fixture value: the weapon is as far down a share of the way as a Raise is up that far.
     const lowering = withValues(raised, 'agents-1', {
       raised: true,
-      action: { kind: 'lower', started: raised.time, ends: raised.time + 300 },
+      action: { kind: 'lower', started: raised.time, ends: raised.time + 30 },
     });
     expect(poseOf(lowering, raised.time, 'agents-1').raised).toBe(1);
-    expect(poseOf(lowering, raised.time + 100, 'agents-1').raised).toBeCloseTo(2 / 3, 9);
-    expect(poseOf(lowering, raised.time + 300, 'agents-1').raised).toBe(0);
+    expect(poseOf(lowering, raised.time + 10, 'agents-1').raised).toBeCloseTo(2 / 3, 9);
+    expect(poseOf(lowering, raised.time + 30, 'agents-1').raised).toBe(0);
   });
 
   it('Aim: the figure turns from its Facing to its target as the aim line grows to the chest of the target', () => {
@@ -747,10 +748,10 @@ describe('CSIM2: Combatants on the Map view', () => {
       felled,
     );
     expect(poseOf(state, felled, 'enemies-2').fallen).toBe(0);
-    const halfway = poseOf(state, felled + (TOPPLE_TIME * 100) / 2, 'enemies-2').fallen;
+    const halfway = poseOf(state, felled + (TOPPLE_TIME * TIME_UNIT) / 2, 'enemies-2').fallen;
     expect(halfway).toBeGreaterThan(0);
     expect(halfway).toBeLessThan(1);
-    expect(poseOf(state, felled + TOPPLE_TIME * 100, 'enemies-2').fallen).toBe(1);
+    expect(poseOf(state, felled + TOPPLE_TIME * TIME_UNIT, 'enemies-2').fallen).toBe(1);
     // No Fire felled Soldier 1, which was Incapacitated from the start.
     expect(poseOf(state, felled, 'enemies-1').fallen).toBe(1);
     expect(poseOf(state, felled, 'agents-1').fallen).toBe(0);
@@ -763,8 +764,8 @@ describe('CSIM2: Combatants on the Map view', () => {
   });
 
   it('Fire: a shot is seen from its Fire until its effects are over, wherever its Combatants went since', () => {
-    const made = 5520;
-    const over = made + SHOT_EFFECT_TIME * 100;
+    const made = 552;
+    const over = made + SHOT_EFFECT_TIME * TIME_UNIT;
     const state = logged(
       fight(),
       [
@@ -777,7 +778,7 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(shotEffectsAt(state, made - TICK, noShot)).toEqual([]);
     const seen = shotEffectsAt(state, made, noShot);
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatchObject({ firedAt: made / 100, index: 1, targetId: 'enemies-2', hit: true });
+    expect(seen[0]).toMatchObject({ firedAt: made / TIME_UNIT, index: 1, targetId: 'enemies-2', hit: true });
     // The shot is aimed at the chest of the target on the Tile the target stood on.
     expect(seen[0]!.target.x).toBeCloseTo(8.5, 9);
     expect(seen[0]!.target.z).toBeCloseTo(3.5, 9);
@@ -792,13 +793,13 @@ describe('CSIM2: Combatants on the Map view', () => {
   });
 
   it('Sounds: what is heard from a time on is each Fire of which a Sound may still start', () => {
-    const state = logged(fight(), [fire(1000), fire(4000, { hit: false }), fire(4200)], 4200);
+    const state = logged(fight(), [fire(100), fire(400, { hit: false }), fire(420)], 420);
     const all = heardShotsFrom(state, 0, noShot);
     expect(all.map((shot) => shot.index)).toEqual([0, 1, 2]);
     expect(all.map((shot) => shot.firedAt)).toEqual([10, 40, 42]);
     expect(all.map((shot) => shot.hit)).toEqual([true, false, true]);
     // A Fire whose effects were over before the time is heard no more.
-    const over = 1000 + SHOT_EFFECT_TIME * 100;
+    const over = 100 + SHOT_EFFECT_TIME * TIME_UNIT;
     expect(heardShotsFrom(state, over, noShot).map((shot) => shot.index)).toEqual([1, 2]);
     expect(heardShotsFrom(state, over - TICK, noShot)).toHaveLength(3);
   });
@@ -869,7 +870,7 @@ describe('CSIM2: Orders by pointer', () => {
   });
 
   it('reads the time of a Path and the outlook of a Tile as the worked examples do', () => {
-    expect(goToLine(1370)).toBe('Go to: 13.7 TU');
+    expect(goToLine(137)).toBe('Go to: 137 Ticks');
     const shots = [
       { target: 'enemies-2', shotType: 'standard', hitChance: 266 },
       { target: 'enemies-2', shotType: 'aimed', hitChance: 410 },
@@ -890,77 +891,77 @@ describe('CSIM2: Log lines', () => {
   const line = (entry: TacticalLogEntry): string => logLine(state, entry);
 
   it('reads a Fire with its Hit chance, its margin, and what it took, as the worked example does', () => {
-    expect(line(fire(5520))).toBe(
-      '55.2 · Agent 1 → Soldier 2: Standard shot, 26.6%, Hit (by 9.0%): armor −4, health −9',
+    expect(line(fire(552))).toBe(
+      '552 · Agent 1 → Soldier 2: Standard shot, 26.6%, Hit (by 9.0%): armor −4, health −9',
     );
-    const miss = fire(5520, {
+    const miss = fire(552, {
       hit: false,
       hitRoll: 318,
       damage: null,
       armorRemoved: 0,
       healthRemovedHundredths: 0,
     });
-    expect(line(miss)).toBe('55.2 · Agent 1 → Soldier 2: Standard shot, 26.6%, Miss (by 5.2%)');
+    expect(line(miss)).toBe('552 · Agent 1 → Soldier 2: Standard shot, 26.6%, Miss (by 5.2%)');
     // A hit on a target without armor names no armor, and health that is not whole reads as it is.
-    expect(line(fire(5520, { shotType: 'aimed', armorRemoved: 0, healthRemovedHundredths: 850 }))).toBe(
-      '55.2 · Agent 1 → Soldier 2: Aimed shot, 26.6%, Hit (by 9.0%): health −8.5',
+    expect(line(fire(552, { shotType: 'aimed', armorRemoved: 0, healthRemovedHundredths: 850 }))).toBe(
+      '552 · Agent 1 → Soldier 2: Aimed shot, 26.6%, Hit (by 9.0%): health −8.5',
     );
-    expect(line(fire(5520, { left: 'dead', fell: true }))).toMatch(/health −9, Soldier 2 is dead$/);
-    expect(line(fire(5520, { left: 'incapacitated', fell: true }))).toMatch(
+    expect(line(fire(552, { left: 'dead', fell: true }))).toMatch(/health −9, Soldier 2 is dead$/);
+    expect(line(fire(552, { left: 'incapacitated', fell: true }))).toMatch(
       /health −9, Soldier 2 is Incapacitated$/,
     );
   });
 
   it('reads each Tactical input, each Stance the Tactical AI changed, the retreat, and the end', () => {
     const input = (made: Extract<TacticalLogEntry, { kind: 'input' }>['input']): string =>
-      line({ time: 1200, kind: 'input', input: made });
-    expect(line({ time: 0, kind: 'input', input: { kind: 'begin' } })).toBe('0.0 · The fight begins');
+      line({ time: 120, kind: 'input', input: made });
+    expect(line({ time: 0, kind: 'input', input: { kind: 'begin' } })).toBe('0 · The fight begins');
     expect(input({ kind: 'order', combatant: 'agents-1', order: goTo(at(11, 6)) })).toBe(
-      '12.0 · Agent 1 is ordered: Go to (12, 7)',
+      '120 · Agent 1 is ordered: Go to (12, 7)',
     );
     expect(input({ kind: 'order', combatant: 'agents-1', order: shootAt('enemies-2', 'aimed') })).toBe(
-      '12.0 · Agent 1 is ordered: Shoot at Soldier 2, Aimed shot',
+      '120 · Agent 1 is ordered: Shoot at Soldier 2, Aimed shot',
     );
     expect(input({ kind: 'order', combatant: 'agents-1', order: { kind: 'face', facing: 'north' } })).toBe(
-      '12.0 · Agent 1 is ordered: Face north',
+      '120 · Agent 1 is ordered: Face north',
     );
     expect(input({ kind: 'order', combatant: 'agents-1', order: null })).toBe(
-      '12.0 · Agent 1 is ordered: no order',
+      '120 · Agent 1 is ordered: no order',
     );
     expect(input({ kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' })).toBe(
-      '12.0 · Agent 1 is set to Hold position',
+      '120 · Agent 1 is set to Hold position',
     );
     expect(input({ kind: 'setStance', side: 'enemies', stance: 'fallBack' })).toBe(
-      "12.0 · The Enemies' side is set to Fall back",
+      "120 · The Enemies' side is set to Fall back",
     );
     expect(input({ kind: 'setStance', combatant: 'agents-1', stance: null })).toBe(
-      '12.0 · Agent 1 is left to the AI',
+      '120 · Agent 1 is left to the AI',
     );
     expect(input({ kind: 'setTacticalAi', side: 'enemies', on: false })).toBe(
-      "12.0 · The AI of the Enemies' side is turned off",
+      "120 · The AI of the Enemies' side is turned off",
     );
     expect(input({ kind: 'setTacticalAi', side: 'enemies', on: true })).toBe(
-      "12.0 · The AI of the Enemies' side is turned on",
+      "120 · The AI of the Enemies' side is turned on",
     );
-    expect(input({ kind: 'cancelRetreat' })).toBe('12.0 · The Agents fight on');
-    expect(line({ time: 1200, kind: 'task', combatant: 'agents-3', task: 'fallingBack' })).toBe(
-      '12.0 · Agent 3 takes the Task Falling back',
+    expect(input({ kind: 'cancelRetreat' })).toBe('120 · The Agents fight on');
+    expect(line({ time: 120, kind: 'task', combatant: 'agents-3', task: 'fallingBack' })).toBe(
+      '120 · Agent 3 takes the Task Falling back',
     );
-    expect(line({ time: 1200, kind: 'retreat' })).toBe('12.0 · The Agents retreat');
-    expect(line({ time: 41_250, kind: 'end', outcome: 'Won' })).toBe('412.5 · Won');
+    expect(line({ time: 120, kind: 'retreat' })).toBe('120 · The Agents retreat');
+    expect(line({ time: 4125, kind: 'end', outcome: 'Won' })).toBe('4,125 · Won');
   });
 
   it('lists the Tactical log in its order, each line with the place and the time of its entry', () => {
     const log: TacticalLogEntry[] = [
       { time: 0, kind: 'input', input: { kind: 'begin' } },
-      fire(5520),
-      { time: 5520, kind: 'task', combatant: 'enemies-2', task: 'fallingBack' },
+      fire(552),
+      { time: 552, kind: 'task', combatant: 'enemies-2', task: 'fallingBack' },
     ];
-    const lines = logLines(logged(state, log, 6000));
+    const lines = logLines(logged(state, log, 600));
     expect(lines.map((item) => [item.index, item.time])).toEqual([
       [0, 0],
-      [1, 5520],
-      [2, 5520],
+      [1, 552],
+      [2, 552],
     ]);
     expect(lines.map((item) => item.text)).toEqual(log.map(line));
   });
@@ -1176,36 +1177,36 @@ describe('CSIM2: Sight', () => {
 describe('CSIM2: End and replay', () => {
   it('reads the Combat outcome with its time, and the shots each side made with those that hit', () => {
     const shots = (count: number, hits: number, values: Partial<FireEntry>): FireEntry[] =>
-      Array.from({ length: count }, (_, index) => fire(1000 + index * 100, { ...values, hit: index < hits }));
+      Array.from({ length: count }, (_, index) => fire(100 + index * 10, { ...values, hit: index < hits }));
     const ended: TacticalCombatState = {
       ...logged(
         fight(),
         [
           ...shots(14, 6, {}),
           ...shots(1, 1, { shooter: 'enemies-2', target: 'agents-1' }),
-          { time: 41_250, kind: 'end', outcome: 'Won' },
+          { time: 4125, kind: 'end', outcome: 'Won' },
         ],
-        41_250,
+        4125,
       ),
       stage: 'ended',
       outcome: 'Won',
     };
-    expect(outcomeLine(ended)).toBe('Won after 412.5 TU');
+    expect(outcomeLine(ended)).toBe('Won after 412 TU');
     expect(sideShotsLine(ended, 'agents')).toBe(`${SIDE_NAMES.agents}: 14 shots, 6 hits`);
     expect(sideShotsLine(ended, 'enemies')).toBe(`${SIDE_NAMES.enemies}: 1 shot, 1 hit`);
-    expect(replayTimeLine(12_340, 41_250)).toBe('123/412 TU');
+    expect(replayTimeLine(1234, 4125)).toBe('123/412 TU');
   });
 
   it('marks the last line at or before the time of the slider, and moves the slider by 1 Time Unit within the replay', () => {
-    const lines = [0, 5520, 5520, 7000].map((time, index) => ({ index, time, text: '' }));
-    expect(markedLine(lines, 5519)).toBe(0);
-    expect(markedLine(lines, 5520)).toBe(2);
-    expect(markedLine(lines, 99_999)).toBe(3);
-    expect(markedLine(lines.slice(1), 100)).toBeNull();
-    expect(replayMoved(5520, 7000, 1)).toBe(5620);
-    expect(replayMoved(5520, 7000, -1)).toBe(5420);
-    expect(replayMoved(6950, 7000, 1)).toBe(7000);
-    expect(replayMoved(50, 7000, -1)).toBe(0);
+    const lines = [0, 552, 552, 700].map((time, index) => ({ index, time, text: '' }));
+    expect(markedLine(lines, 551)).toBe(0);
+    expect(markedLine(lines, 552)).toBe(2);
+    expect(markedLine(lines, 9999)).toBe(3);
+    expect(markedLine(lines.slice(1), 10)).toBeNull();
+    expect(replayMoved(552, 700, 1)).toBe(562);
+    expect(replayMoved(552, 700, -1)).toBe(542);
+    expect(replayMoved(695, 700, 1)).toBe(700);
+    expect(replayMoved(5, 700, -1)).toBe(0);
   });
 
   it('keeps a state of the Tactical combat about every so much time', () => {

@@ -32,7 +32,7 @@ import {
   combatValuesOf,
   tacticalAiRulesOf,
   tacticalRulesOf,
-  timeUnitsText,
+  timeUnitsOf,
   type TacticalCombatState,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -278,7 +278,7 @@ describe('TCOMBAT: Placement', () => {
 });
 
 describe('TCOMBAT: Time', () => {
-  it('passes one Tick of 0.1 Time Units at a time', () => {
+  it('passes one Tick at a time, of which a Time Unit has 10', () => {
     const state = begunByHand(started());
     expect(after(state, TICK).time).toBe(TICK);
     expect(after(state, 30 * TICK).time).toBe(30 * TICK);
@@ -286,9 +286,9 @@ describe('TCOMBAT: Time', () => {
     for (const ticks of [-1, 0.5, '3', ADVANCE_MAX_TICKS + 1]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, state, ticks))).toBe('malformed_input');
     }
-    // A time is shown in Time Units with one decimal place.
-    expect(timeUnitsText(5520)).toBe('55.2');
-    expect(timeUnitsText(FIRST_FIRE)).toBe('7.1');
+    // A time is a whole number of Ticks, and in whole Time Units it is rounded down.
+    expect(timeUnitsOf(552)).toBe(55);
+    expect(timeUnitsOf(FIRST_FIRE)).toBe(7);
   });
 
   it('One Tile, several Steps: the Step winner starts its Step, and the others start nothing in that Tick', () => {
@@ -627,7 +627,7 @@ describe('TCOMBAT: End of a Tactical combat', () => {
 describe('TCOMBAT: Tactical log', () => {
   /** A Tactical combat of two Combatants a side that the Tactical AI plays to its end. */
   const played = (seed: string) =>
-    after(begun(startedWith(field(), combatants(2), combatants(2), seed)), 400_000);
+    after(begun(startedWith(field(), combatants(2), combatants(2), seed)), 40_000);
 
   it('Seed: the same seed and the same Tactical inputs give the same Tactical combat', () => {
     const first = played(SEED);

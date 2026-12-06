@@ -23,6 +23,7 @@ import {
 import type { TilePosition } from './map.ts';
 import {
   EXACT,
+  TIME_UNIT,
   distanceOf,
   floorDiv,
   hitChanceOfShot,
@@ -72,7 +73,7 @@ export type BoundState = 'moveToMake' | 'keepsTile' | null;
 /**
  * TAI, Damage rate, in hundredths: the greatest that a Shot type of the Weapon handling of the shooter gives,
  *
- *     Round down to hundredths(hit chance / 1000 × effective weapon damage / (aim_again + recover + 0.1))
+ *     Round down to hundredths(hit chance / 1000 × effective weapon damage × 10 / (aim_again + recover + 1))
  *
  * with the Hit chance of a shot whose unseen factor, shooter factor, and target factor are each taken as 1. The time
  * is in hundredths here, so the Damage rate in hundredths is Round down(10 × hit chance × effective weapon damage /
@@ -88,7 +89,7 @@ export function damageRate(
 ): number {
   const standard = handling.standardShot;
   const hit = hitChanceOfShot(rules, squares, standard, distance, coverFactorHundredths, false, false, false);
-  const rate = floorDiv(10 * hit * weaponDamage, shotCycle(handling, standard));
+  const rate = floorDiv(hit * weaponDamage, shotCycle(handling, standard));
   const aimed = handling.aimedShot;
   if (aimed === null) {
     return rate;
@@ -103,7 +104,7 @@ export function damageRate(
     false,
     false,
   );
-  return Math.max(rate, floorDiv(10 * aimedHit * weaponDamage, shotCycle(handling, aimed)));
+  return Math.max(rate, floorDiv(aimedHit * weaponDamage, shotCycle(handling, aimed)));
 }
 
 /**
@@ -262,13 +263,13 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     }
   }
   if (exact) {
-    // No Damage rate in hundredths is above 9990 × effective weapon damage / recover, the greatest Hit chance over
+    // No Damage rate in hundredths is above 999 × effective weapon damage / recover, the greatest Hit chance over
     // less than the least time between two shots.
     let most = 0;
     for (const opponent of opponents) {
       const { handling, weaponDamage } = opponent.unit.c;
       opponent.weight = common / opponent.shared;
-      most += (floorDiv(9990 * weaponDamage, handling.recover) + 1) * opponent.weight;
+      most += (floorDiv(999 * weaponDamage, handling.recover) + 1) * opponent.weight;
     }
     exact = most < EXACT;
   }
@@ -551,17 +552,19 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
           continue;
         }
       }
-      // Travel: Round down to hundredths(travel_weight × time + route_exposure_weight × Caution × Σ over each Step
+      // Travel: Round down to hundredths((travel_weight × time + route_exposure_weight × Caution × Σ over each Step
       // of (Exposure × time of the Step)), the time being that of the Path, the Raise, and the Lower when the weapon
-      // is raised. Every value is in hundredths, so the sum is over 10⁶.
+      // is raised. Each weight, Caution, and Exposure is in hundredths and each time in Ticks, so the sum is over
+      // 10⁴ times the Ticks of a Time Unit.
       travel[tile] = floorDiv(
         ai.travelWeight * (time + handlingTime) * 10_000 +
           ai.routeExposureWeight * caution * (underFire[tile] as number),
-        1_000_000,
+        10_000 * TIME_UNIT,
       );
-      // Pull: Round down to hundredths(pull_weight × (way left from its Tile − way left from the Candidate Tile)).
+      // Pull: Round down to hundredths(pull_weight × (way left from its Tile − way left from the Candidate Tile) / 10).
       const left = wayLeft(tile);
-      pull[tile] = wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), 100);
+      pull[tile] =
+        wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
     }
     candidates.push(tile);
     isCandidate[tile] = 1;

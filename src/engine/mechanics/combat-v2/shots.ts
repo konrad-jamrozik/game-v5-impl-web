@@ -3,14 +3,17 @@
  * exactly in whole numbers from the values a Tactical combat holds and rounded once. Nothing here draws a random
  * outcome: what a shot would do is read before it is made.
  *
- * Every time is in hundredths of a Time Unit, as a Decimal quantity is held, and a whole number of Ticks.
+ * Every time is a whole number of Ticks.
  */
 import type { ShotHandlingGdr, WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { TilePosition } from './map.ts';
 import type { Cover } from './pieces.ts';
 
-/** TCOMBAT, Glossary: a Tick, 0.1 Time Units, in hundredths of a Time Unit. */
-export const TICK = 10;
+/** TCOMBAT, Glossary: a Tick, the unit in which every time is counted. */
+export const TICK = 1;
+
+/** TCOMBAT, Glossary: a Time Unit, in Ticks. */
+export const TIME_UNIT = 10;
 
 /** TCOMBAT, Glossary: the two Shot types. */
 export type ShotType = 'standard' | 'aimed';

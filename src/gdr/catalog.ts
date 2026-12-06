@@ -239,8 +239,8 @@ const shotHandling = entries(z.unknown())
   .transform((shot) => Object.fromEntries(shot))
   .pipe(
     z.strictObject({
-      aim: hundredths(10),
-      aim_again: hundredths(10),
+      aim: whole(1),
+      aim_again: whole(1),
       accuracy: z.int().min(1).max(500),
       range: whole(1),
     }),
@@ -837,9 +837,9 @@ const schemas = {
       id,
       type: z.literal('WeaponHandling'),
       weapon: id,
-      raise: hundredths(10),
-      lower: hundredths(10),
-      recover: hundredths(10),
+      raise: whole(1),
+      lower: whole(1),
+      recover: whole(1),
       standard_shot: shotHandling,
       aimed_shot: shotHandling.optional(),
     })
@@ -859,18 +859,18 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalCombatParameters'),
-      step_time: hundredths(10),
-      diagonal_step_time: hundredths(10),
-      door_opening_time: hundredths(0),
-      rotation_time: hundredths(10),
-      settle_time: hundredths(0),
+      step_time: whole(1),
+      diagonal_step_time: whole(1),
+      door_opening_time: whole(0),
+      rotation_time: whole(1),
+      settle_time: whole(0),
       distance_penalty: hundredths(0),
       half_cover_factor: hundredths(0),
       full_cover_factor: hundredths(0),
       unseen_attacker_factor: hundredths(100),
       moving_shooter_factor: hundredths(0),
       moving_target_factor: hundredths(0),
-      time_limit: hundredths(10),
+      time_limit: whole(1),
     })
     .transform((g) => ({
       type: g.type,
@@ -894,14 +894,14 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalAiParameters'),
-      reaction_delay: hundredths(10),
-      unseen_reaction_delay: hundredths(10),
-      rethink_time: hundredths(10),
-      reach_time: hundredths(10),
+      reaction_delay: whole(1),
+      unseen_reaction_delay: whole(1),
+      rethink_time: whole(1),
+      reach_time: whole(1),
       hold_radius: whole(0),
       bounding_overwatch_distance: whole(0),
-      bound_reach: hundredths(10),
-      bound_pause: hundredths(10),
+      bound_reach: whole(1),
+      bound_pause: whole(1),
       commitment_margin: hundredths(0),
       fall_back_health_fraction: hundredths(0),
       caution: hundredths(0),
@@ -915,7 +915,7 @@ const schemas = {
       spacing_penalty: hundredths(0),
       spacing_distance: whole(1),
       shelter_bonus: hundredths(0),
-      shelter_reach: hundredths(10),
+      shelter_reach: whole(1),
       focus_bonus: whole(0),
     })
     .transform((g) => ({
@@ -1083,26 +1083,18 @@ const DETAIL_VIEW_NAMES = [
 
 type TypeName = keyof typeof schemas;
 
-/** TCOMBAT, Time: a time is a whole number of Ticks, each 0.1 Time Units; `values` are in hundredths. */
-function tickProblems(owner: string, values: readonly (readonly [string, number])[]): string[] {
-  return values
-    .filter(([, value]) => value % 10 !== 0)
-    .map(([property]) => `${owner}: ${property} must be a whole multiple of 0.1`);
-}
-
 /**
- * TCOMBAT, WeaponHandling and TacticalCombatParameters: a time other than `time_limit` is at most 1,000 Time Units;
- * `values` are in hundredths.
+ * TCOMBAT, WeaponHandling and TacticalCombatParameters: a time other than `time_limit` is at most 10,000 Ticks.
  */
 function longTimeProblems(owner: string, values: readonly (readonly [string, number])[]): string[] {
   return values
-    .filter(([, value]) => value > 100_000)
-    .map(([property]) => `${owner}: ${property} must be at most 1000`);
+    .filter(([, value]) => value > 10_000)
+    .map(([property]) => `${owner}: ${property} must be at most 10000`);
 }
 
 /**
- * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 1,000
- * Time Units, a diagonal Step lasts at least as long as a straight one, and no factor but that of the Unseen attacker
+ * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
+ * a diagonal Step lasts at least as long as a straight one, and no factor but that of the Unseen attacker
  * raises a Hit chance.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
@@ -1114,10 +1106,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['rotation_time', parameters.rotationTime],
     ['settle_time', parameters.settleTime],
   ];
-  const problems = [
-    ...tickProblems(owner, [...times, ['time_limit', parameters.timeLimit]]),
-    ...longTimeProblems(owner, times),
-  ];
+  const problems = longTimeProblems(owner, times);
   if (parameters.diagonalStepTime < parameters.stepTime) {
     problems.push(`${owner}: diagonal_step_time must be at least step_time`);
   }
@@ -1139,8 +1128,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
 /**
  * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent outside
  * its Cone than to one in it, and the share of health at which a Combatant falls back is at most all of it. No value
- * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 10,000 Time Units for a
- * time.
+ * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
   const owner = 'TacticalAiParameters';
@@ -1153,7 +1141,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['bound_pause', parameters.boundPause],
     ['shelter_reach', parameters.shelterReach],
   ];
-  const problems = tickProblems(owner, times);
+  const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
     problems.push(`${owner}: unseen_reaction_delay must be at least reaction_delay`);
   }
@@ -1161,8 +1149,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);
   }
   for (const [property, value] of times) {
-    if (value > 1_000_000) {
-      problems.push(`${owner}: ${property} must be at most 10000`);
+    if (value > 100_000) {
+      problems.push(`${owner}: ${property} must be at most 100000`);
     }
   }
   for (const [property, value] of [
@@ -1230,7 +1218,7 @@ function weaponHandlingProblems(
         problems.push(`${owner}: ${property}.aim_again must be at most ${property}.aim`);
       }
     }
-    problems.push(...tickProblems(owner, times), ...longTimeProblems(owner, times));
+    problems.push(...longTimeProblems(owner, times));
   }
   return problems;
 }

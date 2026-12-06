@@ -34,6 +34,7 @@ import {
   EXACT,
   SHOT_TYPES,
   TICK,
+  TIME_UNIT,
   floorDiv,
   shotCycle,
   type ShotHandling,
@@ -496,7 +497,7 @@ const OUTCOMES: readonly CombatOutcome[] = ['Won', 'Wiped', 'Retreated'];
 const TIME_MAX = 1_000_000_000;
 
 /** The greatest time of one Tactical action, so that the time of no Path leaves the whole numbers a search holds. */
-const SPAN_MAX = 100_000;
+const SPAN_MAX = 10_000;
 
 /** TCOMBAT, Time: a time, a whole number of Ticks from `min` to `max`. */
 export const isTime = (value: unknown, min: number, max = TIME_MAX): value is number =>
@@ -587,17 +588,17 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { spacingDistance, shelterReach } = value;
   if (
     // A Combatant that decided again in no time would decide without end in one Tick.
-    !isTime(reactionDelay, TICK, 1_000_000) ||
-    !isTime(unseenReactionDelay, reactionDelay, 1_000_000) ||
-    !isTime(rethinkTime, TICK, 1_000_000) ||
-    !isTime(reachTime, TICK, 1_000_000) ||
+    !isTime(reactionDelay, TICK, 100_000) ||
+    !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
+    !isTime(rethinkTime, TICK, 100_000) ||
+    !isTime(reachTime, TICK, 100_000) ||
     !isWhole(holdRadius, 0, 1000) ||
     !isWhole(boundingOverwatchDistance, 0, 1000) ||
-    !isTime(boundReach, TICK, 1_000_000) ||
+    !isTime(boundReach, TICK, 100_000) ||
     // With no pause a side would have a Fire team start its Bound in every Tick.
-    !isTime(boundPause, TICK, 1_000_000) ||
+    !isTime(boundPause, TICK, 100_000) ||
     !isWhole(spacingDistance, 1, 1000) ||
-    !isTime(shelterReach, TICK, 1_000_000) ||
+    !isTime(shelterReach, TICK, 100_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
     !isWhole(focusBonus, 0, 10_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
@@ -992,14 +993,14 @@ export function weighedExactly(
           shotCycle(handling, handling.standardShot),
           handling.aimedShot === null ? Infinity : shotCycle(handling, handling.aimedShot),
         );
-        rates += floorDiv(9990 * combatant.weaponDamage, cycle) + 1;
+        rates += floorDiv(999 * combatant.weaponDamage, cycle) + 1;
       }
     }
     return caution * rates * Math.max(1, ai.routeExposureWeight) * ai.reachTime < EXACT / 4;
   });
 }
 
-/** TCOMBAT, Time: a time as it is shown, in Time Units with one decimal place, e.g. 55.2 for 5520 hundredths. */
-export function timeUnitsText(time: number): string {
-  return `${Math.trunc(time / 100)}.${Math.abs(Math.trunc(time / TICK) % 10)}`;
+/** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */
+export function timeUnitsOf(time: number): number {
+  return Math.floor(time / TIME_UNIT);
 }

@@ -36,37 +36,37 @@ import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import type { TacticalAiParametersGdr, TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
 import { gdrs } from './game.ts';
 
-/** The values of the worked examples of TCOMBAT, in hundredths. */
+/** The values of the worked examples of TCOMBAT: times in Ticks, and the other values in hundredths. */
 export const PARAMETERS: TacticalCombatParametersGdr = {
   type: 'TacticalCombatParameters',
   id: 'tactical_combat_parameters',
-  stepTime: 400,
-  diagonalStepTime: 570,
-  doorOpeningTime: 400,
-  rotationTime: 100,
-  settleTime: 800,
+  stepTime: 40,
+  diagonalStepTime: 57,
+  doorOpeningTime: 40,
+  rotationTime: 10,
+  settleTime: 80,
   distancePenalty: 200,
   halfCoverFactor: 60,
   fullCoverFactor: 30,
   unseenAttackerFactor: 120,
   movingShooterFactor: 70,
   movingTargetFactor: 70,
-  timeLimit: 600_000,
+  timeLimit: 60000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
 
-/** The values of the worked examples of TAI: times and weights in hundredths. */
+/** The values of the worked examples of TAI: times in Ticks, and weights in hundredths. */
 export const AI_PARAMETERS: TacticalAiParametersGdr = {
   type: 'TacticalAiParameters',
   id: 'tactical_ai_parameters',
-  reactionDelay: 200,
-  unseenReactionDelay: 800,
-  rethinkTime: 2000,
-  reachTime: 6000,
+  reactionDelay: 20,
+  unseenReactionDelay: 80,
+  rethinkTime: 200,
+  reachTime: 600,
   holdRadius: 3,
   boundingOverwatchDistance: 25,
-  boundReach: 3200,
-  boundPause: 1000,
+  boundReach: 320,
+  boundPause: 100,
   commitmentMargin: 20,
   fallBackHealthFraction: 35,
   caution: 100,
@@ -82,30 +82,30 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   // and the least shelter_reach neither Shelter nor cover within reach plays a part, unless a test sets them.
   spacingDistance: 1,
   shelterBonus: 0,
-  shelterReach: 10,
+  shelterReach: 1,
   focusBonus: 15,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 
 /**
- * Fixture Weapon handlings. The Test rifle has the times of the worked example of Shots: a Raise of 3, an Aim of 4,
- * an Aim again of 2, and a Recover of 2 Time Units, with the accuracy of 75 and the range of 20 of the worked example
+ * Fixture Weapon handlings. The Test rifle has the times of the worked example of Shots: a Raise of 30, an Aim of 40,
+ * an Aim again of 20, and a Recover of 20 Ticks, with the accuracy of 75 and the range of 20 of the worked example
  * of the Hit chance of a shot, and it offers an Aimed shot. The Test carbine offers none.
  */
 export const TEST_RIFLE: WeaponHandling = {
   weapon: 'test_rifle',
-  raise: 300,
-  lower: 300,
-  recover: 200,
-  standardShot: { aim: 400, aimAgain: 200, accuracy: 75, range: 20 },
-  aimedShot: { aim: 900, aimAgain: 600, accuracy: 125, range: 30 },
+  raise: 30,
+  lower: 30,
+  recover: 20,
+  standardShot: { aim: 40, aimAgain: 20, accuracy: 75, range: 20 },
+  aimedShot: { aim: 90, aimAgain: 60, accuracy: 125, range: 30 },
 };
 export const TEST_CARBINE: WeaponHandling = {
   weapon: 'test_carbine',
-  raise: 200,
-  lower: 200,
-  recover: 300,
-  standardShot: { aim: 300, aimAgain: 200, accuracy: 65, range: 3 },
+  raise: 20,
+  lower: 20,
+  recover: 30,
+  standardShot: { aim: 30, aimAgain: 20, accuracy: 65, range: 3 },
   aimedShot: null,
 };
 

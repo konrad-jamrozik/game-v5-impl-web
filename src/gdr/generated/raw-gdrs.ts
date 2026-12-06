@@ -31717,14 +31717,14 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_ai_parameters",
         "type": "TacticalAiParameters",
-        "reaction_delay": 2,
-        "unseen_reaction_delay": 8,
-        "rethink_time": 20,
-        "reach_time": 60,
+        "reaction_delay": 20,
+        "unseen_reaction_delay": 80,
+        "rethink_time": 200,
+        "reach_time": 600,
         "hold_radius": 3,
         "bounding_overwatch_distance": 25,
-        "bound_reach": 32,
-        "bound_pause": 10,
+        "bound_reach": 320,
+        "bound_pause": 100,
         "commitment_margin": {
           "$decimal": "0.2"
         },
@@ -31756,7 +31756,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "spacing_distance": 6,
         "shelter_bonus": 1,
-        "shelter_reach": 20,
+        "shelter_reach": 200,
         "focus_bonus": 15
       }
     ]
@@ -32045,13 +32045,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_combat_parameters",
         "type": "TacticalCombatParameters",
-        "step_time": 4,
-        "diagonal_step_time": {
-          "$decimal": "5.7"
-        },
-        "door_opening_time": 4,
-        "rotation_time": 1,
-        "settle_time": 8,
+        "step_time": 40,
+        "diagonal_step_time": 57,
+        "door_opening_time": 40,
+        "rotation_time": 10,
+        "settle_time": 80,
         "distance_penalty": 2,
         "half_cover_factor": {
           "$decimal": "0.6"
@@ -32068,7 +32066,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "moving_target_factor": {
           "$decimal": "0.7"
         },
-        "time_limit": 6000
+        "time_limit": 60000
       }
     ]
   },
@@ -32079,24 +32077,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "basic_pistol_handling",
         "type": "WeaponHandling",
         "weapon": "basic_pistol",
-        "raise": 2,
-        "lower": {
-          "$decimal": "1.5"
-        },
-        "recover": {
-          "$decimal": "1.5"
-        },
+        "raise": 20,
+        "lower": 15,
+        "recover": 15,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              3
+              30
             ],
             [
               "aim_again",
-              {
-                "$decimal": "1.5"
-              }
+              15
             ],
             [
               "accuracy",
@@ -32112,11 +32104,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              9
+              90
             ],
             [
               "aim_again",
-              6
+              60
             ],
             [
               "accuracy",
@@ -32133,22 +32125,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "combat_pistol_handling",
         "type": "WeaponHandling",
         "weapon": "combat_pistol",
-        "raise": 2,
-        "lower": {
-          "$decimal": "1.5"
-        },
-        "recover": 2,
+        "raise": 20,
+        "lower": 15,
+        "recover": 20,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              3
+              30
             ],
             [
               "aim_again",
-              {
-                "$decimal": "1.5"
-              }
+              15
             ],
             [
               "accuracy",
@@ -32164,11 +32152,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              9
+              90
             ],
             [
               "aim_again",
-              6
+              60
             ],
             [
               "accuracy",
@@ -32185,18 +32173,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "rifle_handling",
         "type": "WeaponHandling",
         "weapon": "rifle",
-        "raise": 3,
-        "lower": 2,
-        "recover": 2,
+        "raise": 30,
+        "lower": 20,
+        "recover": 20,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              4
+              40
             ],
             [
               "aim_again",
-              2
+              20
             ],
             [
               "accuracy",
@@ -32212,11 +32200,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              13
+              130
             ],
             [
               "aim_again",
-              8
+              80
             ],
             [
               "accuracy",
@@ -32233,20 +32221,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "augmented_rifle_handling",
         "type": "WeaponHandling",
         "weapon": "augmented_rifle",
-        "raise": 3,
-        "lower": 2,
-        "recover": 2,
+        "raise": 30,
+        "lower": 20,
+        "recover": 20,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              {
-                "$decimal": "3.5"
-              }
+              35
             ],
             [
               "aim_again",
-              2
+              20
             ],
             [
               "accuracy",
@@ -32262,11 +32248,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              11
+              110
             ],
             [
               "aim_again",
-              7
+              70
             ],
             [
               "accuracy",
@@ -32283,20 +32269,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "machine_gun_handling",
         "type": "WeaponHandling",
         "weapon": "machine_gun",
-        "raise": 5,
-        "lower": 3,
-        "recover": 1,
+        "raise": 50,
+        "lower": 30,
+        "recover": 10,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              5
+              50
             ],
             [
               "aim_again",
-              {
-                "$decimal": "0.8"
-              }
+              8
             ],
             [
               "accuracy",
@@ -32313,22 +32297,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "laser_pistol_handling",
         "type": "WeaponHandling",
         "weapon": "laser_pistol",
-        "raise": 2,
-        "lower": {
-          "$decimal": "1.5"
-        },
-        "recover": 1,
+        "raise": 20,
+        "lower": 15,
+        "recover": 10,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              3
+              30
             ],
             [
               "aim_again",
-              {
-                "$decimal": "1.5"
-              }
+              15
             ],
             [
               "accuracy",
@@ -32344,11 +32324,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              8
+              80
             ],
             [
               "aim_again",
-              5
+              50
             ],
             [
               "accuracy",
@@ -32365,20 +32345,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "laser_rifle_handling",
         "type": "WeaponHandling",
         "weapon": "laser_rifle",
-        "raise": 3,
-        "lower": 2,
-        "recover": {
-          "$decimal": "1.5"
-        },
+        "raise": 30,
+        "lower": 20,
+        "recover": 15,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              4
+              40
             ],
             [
               "aim_again",
-              2
+              20
             ],
             [
               "accuracy",
@@ -32394,11 +32372,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              12
+              120
             ],
             [
               "aim_again",
-              7
+              70
             ],
             [
               "accuracy",
@@ -32415,22 +32393,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "augmented_laser_rifle_handling",
         "type": "WeaponHandling",
         "weapon": "augmented_laser_rifle",
-        "raise": 3,
-        "lower": 2,
-        "recover": {
-          "$decimal": "1.5"
-        },
+        "raise": 30,
+        "lower": 20,
+        "recover": 15,
         "standard_shot": {
           "$entries": [
             [
               "aim",
-              {
-                "$decimal": "3.5"
-              }
+              35
             ],
             [
               "aim_again",
-              2
+              20
             ],
             [
               "accuracy",
@@ -32446,11 +32420,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$entries": [
             [
               "aim",
-              10
+              100
             ],
             [
               "aim_again",
-              6
+              60
             ],
             [
               "accuracy",
