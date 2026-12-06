@@ -5,7 +5,7 @@
  * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
  * `session.combatSimulator`.
  */
-import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   FACING_NAMES,
   SIDES,
@@ -54,6 +54,7 @@ import {
   HEALTH_BARS_KEY,
   GO_TO_CHOICES,
   GO_TO_MARKS_KEY,
+  NAMES_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
   type GoToChoice,
@@ -267,18 +268,25 @@ function StanceButtons(props: {
 }
 
 /**
- * CSIM2, Log lines: the lines of the Tactical log, the latest last. In the fight the latest is kept in view; at the
- * end the last line at or before the time of the slider is marked and kept in view, and pressing a line moves the
- * slider to its time.
+ * CSIM2, Log lines: the lines of the Tactical log, the latest first, each in the colour of what it tells. In the
+ * fight the latest is kept in view; at the end the last line at or before the time of the slider has an Accent bar
+ * and is kept in view, and the lines after that time are faded. Pressing a line marks the Combatants it names, and
+ * at the end moves the slider to its time too. The button in the head gives the part the whole Combat panel.
  */
 const TacticalLog = memo(function TacticalLog(props: {
   lines: readonly LogLine[];
   /** The place of the marked line, at the end; null in the fight, and where no line is marked. */
   marked: number | null;
-  /** Whether pressing a line shows the Tactical combat at its time, as it does at the end. */
-  onShow: ((time: number) => void) | null;
+  /** The time of the slider, at the end, after which a line is faded; null in the fight. */
+  shownTime: number | null;
+  /** The place of the pressed line, whose Combatants are marked on the Map view; null where none is pressed. */
+  pressed: number | null;
+  onPress: (line: LogLine) => void;
+  expanded: boolean;
+  onExpand: (expanded: boolean) => void;
 }) {
-  const { lines, marked, onShow } = props;
+  const { lines, marked, shownTime, pressed, onPress, expanded, onExpand } = props;
+  const latestFirst = useMemo(() => [...lines].reverse(), [lines]);
   const list = useRef<HTMLOListElement>(null);
   const inView = marked ?? lines.at(-1)?.index ?? null;
   const kept = useRef(inView);
@@ -321,28 +329,42 @@ const TacticalLog = memo(function TacticalLog(props: {
   }, []);
   return (
     <section className="combat-panel-part combat-log-part" aria-label="Tactical log">
-      <h2 className="label">Tactical log</h2>
+      <div className="combat-log-head">
+        <h2 className="label">Tactical log</h2>
+        <Button
+          testId="combat-log-expand"
+          sound="select"
+          onClick={() => {
+            onExpand(!expanded);
+          }}
+        >
+          {expanded ? 'Collapse' : 'Expand'}
+        </Button>
+      </div>
       <ol className="combat-log" ref={list} data-testid="combat-log">
-        {lines.map((line) => {
+        {latestFirst.map((line) => {
           const shown = marked === line.index;
           return (
-            <li key={line.index} data-index={line.index} className={shown ? 'marked' : undefined}>
-              {onShow === null ? (
-                line.text
-              ) : (
-                <button
-                  type="button"
-                  className="combat-log-line"
-                  data-testid={`combat-log-line-${line.index}`}
-                  data-sound="select"
-                  aria-current={shown}
-                  onClick={() => {
-                    onShow(line.time);
-                  }}
-                >
-                  {line.text}
-                </button>
-              )}
+            <li
+              key={line.index}
+              data-index={line.index}
+              className={`log-${line.tone}${shown ? ' marked' : ''}${
+                shownTime !== null && line.time > shownTime ? ' future' : ''
+              }${pressed === line.index ? ' pressed' : ''}`}
+            >
+              <button
+                type="button"
+                className="combat-log-line"
+                data-testid={`combat-log-line-${line.index}`}
+                data-sound="select"
+                aria-current={shown}
+                aria-pressed={pressed === line.index}
+                onClick={() => {
+                  onPress(line);
+                }}
+              >
+                {line.text}
+              </button>
             </li>
           );
         })}
@@ -378,6 +400,8 @@ export interface SightControls {
   readonly onExposureSymbols: (on: boolean) => void;
   readonly healthBarsOn: boolean;
   readonly onHealthBars: (on: boolean) => void;
+  readonly namesOn: boolean;
+  readonly onNames: (on: boolean) => void;
   readonly onGoToMarks: (choice: GoToChoice) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
@@ -556,6 +580,19 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Health bars</span>
             <kbd>{HEALTH_BARS_KEY}</kbd>
           </label>
+          <label className="inline" title={`Show the name of every Combatant under it (${NAMES_KEY})`}>
+            <input
+              type="checkbox"
+              data-testid="combat-names"
+              checked={sight.namesOn}
+              onChange={(event) => {
+                sight.onNames(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Names</span>
+            <kbd>{NAMES_KEY}</kbd>
+          </label>
           <label
             className="inline"
             title={`What of the Go to of every Combatant the floor shows (${GO_TO_MARKS_KEY})`}
@@ -647,6 +684,9 @@ export function CombatPanel(props: {
   shown: TacticalCombatState | null;
   /** The lines of the Tactical log of `state`. */
   logLines: readonly LogLine[];
+  /** CSIM2, Log lines: the place of the pressed line, and what pressing a line does. */
+  pressedLine: number | null;
+  onPressLine: (line: LogLine) => void;
   selected: string | null;
   /** The name of a Weapon, by its identifier. */
   weaponName: (weapon: string) => string;
@@ -678,6 +718,15 @@ export function CombatPanel(props: {
   const { state } = props;
   const shown = props.shown ?? state;
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
+  // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
+  const [logExpanded, setLogExpanded] = useState(false);
+  // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
+  const pressNow = useRef(props.onPressLine);
+  pressNow.current = props.onPressLine;
+  const pressLine = useCallback((line: LogLine) => {
+    pressNow.current(line);
+  }, []);
+  const expandedClass = logExpanded ? ' combat-log-expanded' : '';
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
@@ -763,7 +812,7 @@ export function CombatPanel(props: {
           </section>
         </div>
       ) : state.stage === 'fight' ? (
-        <div className="combat-fight" data-testid="combat-fight">
+        <div className={`combat-fight${expandedClass}`} data-testid="combat-fight">
           <section className="combat-panel-part" aria-label="Sides">
             {SIDES.map((side) => (
               <div key={side} className="combat-side-line" data-testid={`combat-side-line-${side}`}>
@@ -894,7 +943,15 @@ export function CombatPanel(props: {
             outlookHeading={props.outlookHeading}
             rejection={props.rejection}
           />
-          <TacticalLog lines={props.logLines} marked={null} onShow={null} />
+          <TacticalLog
+            lines={props.logLines}
+            marked={null}
+            shownTime={null}
+            pressed={props.pressedLine}
+            onPress={pressLine}
+            expanded={logExpanded}
+            onExpand={setLogExpanded}
+          />
           <section className="combat-panel-part combat-panel-end" aria-label="End">
             <div className="combat-panel-buttons">
               <Button testId="combat-end" onClick={props.onEndCombat}>
@@ -904,7 +961,7 @@ export function CombatPanel(props: {
           </section>
         </div>
       ) : (
-        <div className="combat-ended" data-testid="combat-ended">
+        <div className={`combat-ended${expandedClass}`} data-testid="combat-ended">
           <section className="combat-panel-part" aria-label="Combat outcome">
             <p className="combat-panel-phase" data-testid="combat-outcome">
               {outcomeLine(state)}
@@ -954,7 +1011,11 @@ export function CombatPanel(props: {
           <TacticalLog
             lines={props.logLines}
             marked={markedLine(props.logLines, shown.time)}
-            onShow={props.onSeek}
+            shownTime={shown.time}
+            pressed={props.pressedLine}
+            onPress={pressLine}
+            expanded={logExpanded}
+            onExpand={setLogExpanded}
           />
           <section className="combat-panel-part" aria-label="New combat">
             <div className="combat-panel-buttons">

@@ -67,6 +67,8 @@ import {
   sideStanceButtonMarked,
   primaryClick,
   replayMoved,
+  replayStepLabel,
+  REPLAY_STEPS,
   replayTimeLine,
   replayedState,
   secondaryClick,
@@ -965,6 +967,52 @@ describe('CSIM2: Log lines', () => {
     ]);
     expect(lines.map((item) => item.text)).toEqual(log.map(line));
   });
+
+  it("gives a line the colour of what it tells, as seen from the Agents' side, and the Combatants it names", () => {
+    const miss = { hit: false, hitRoll: 318, damage: null, armorRemoved: 0, healthRemovedHundredths: 0 };
+    const log: TacticalLogEntry[] = [
+      { time: 0, kind: 'input', input: { kind: 'begin' } },
+      fire(100),
+      fire(200, { shooter: 'enemies-2', target: 'agents-1' }),
+      fire(300, miss),
+      fire(400, { ...miss, shooter: 'enemies-2', target: 'agents-1' }),
+      { time: 500, kind: 'task', combatant: 'enemies-2', task: 'fallingBack' },
+      {
+        time: 550,
+        kind: 'input',
+        input: { kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' },
+      },
+      { time: 560, kind: 'input', input: { kind: 'setStance', side: 'agents', stance: null } },
+      { time: 600, kind: 'end', outcome: 'Won' },
+    ];
+    const lines = logLines(logged(state, log, 600));
+    expect(lines.map((item) => item.tone)).toEqual([
+      'plain',
+      'positive',
+      'danger',
+      'muted',
+      'muted',
+      'plain',
+      'plain',
+      'plain',
+      'positive',
+    ]);
+    expect(lines.map((item) => item.combatants)).toEqual([
+      [],
+      ['agents-1', 'enemies-2'],
+      ['enemies-2', 'agents-1'],
+      ['agents-1', 'enemies-2'],
+      ['enemies-2', 'agents-1'],
+      ['enemies-2'],
+      ['agents-1'],
+      [],
+      [],
+    ]);
+    // The end is Positive for Won, and Danger otherwise.
+    for (const outcome of ['Wiped', 'Retreated'] as const) {
+      expect(logLines(logged(state, [{ time: 600, kind: 'end', outcome }], 600))[0]!.tone).toBe('danger');
+    }
+  });
 });
 
 describe('CSIM2: Tile scores', () => {
@@ -1207,6 +1255,19 @@ describe('CSIM2: End and replay', () => {
     expect(replayMoved(552, 700, -1)).toBe(542);
     expect(replayMoved(695, 700, 1)).toBe(700);
     expect(replayMoved(5, 700, -1)).toBe(0);
+    // Run controls: the six buttons move the slider by 1, 10, and 100 Time Units, within the replay.
+    expect(REPLAY_STEPS.map(replayStepLabel)).toEqual([
+      '−100 TU',
+      '−10 TU',
+      '−1 TU',
+      '+1 TU',
+      '+10 TU',
+      '+100 TU',
+    ]);
+    expect(replayMoved(1552, 9000, 100)).toBe(2552);
+    expect(replayMoved(1552, 9000, -10)).toBe(1452);
+    expect(replayMoved(552, 9000, -100)).toBe(0);
+    expect(replayMoved(8552, 9000, 100)).toBe(9000);
   });
 
   it('keeps a state of the Tactical combat about every so much time', () => {

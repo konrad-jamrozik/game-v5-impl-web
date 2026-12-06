@@ -57,6 +57,9 @@ import {
   SIGHT_LINES_KEY,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
+  NAMES_KEY,
+  REPLAY_STEPS,
+  replayStepLabel,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
   nextGoToChoice,
@@ -174,6 +177,8 @@ const EXPOSURE_LEGEND = [0, 50, 100] as const;
 const TASKS = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'] as const;
 /** CSIM2, Symbols: while a fight runs, the Exposures and the Paths of the Go tos are asked for this often, in ms. */
 const SYMBOLS_INTERVAL = 120;
+/** CSIM2, Log lines: no line of the Tactical log is pressed, so the Map view marks no Combatant. */
+const NO_COMBATANTS: readonly string[] = [];
 
 /** CSIM2, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
 const LONGEST_FRAME_MILLISECONDS = 100;
@@ -329,7 +334,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
-  const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, goToMarks, ordersByPointerOn } = options;
+  const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, namesOn, goToMarks, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -398,6 +403,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    * input or another selection.
    */
   const [rejection, setRejection] = useState<string | null>(null);
+  // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
+  const [pressedLine, setPressedLine] = useState<{ number: number; index: number } | null>(null);
 
   const map = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null;
   const custom = map !== null && customs.some((item) => item.id === map.id);
@@ -611,10 +618,25 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             : { tile: { x: outlookX, y: outlookY }, cover: outlook.cover },
         taskSymbols: taskSymbolsOn,
         healthBars: healthBarsOn,
+        names: namesOn,
         exposures,
         goToMarks,
         goToPaths,
       };
+  // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so its lines are read anew as it does.
+  const logKept = useRef<{ number: number; lines: readonly LogLine[] } | null>(null);
+  if (fight === null || tactical === null) {
+    logKept.current = null;
+  } else if (
+    logKept.current?.number !== fight.number ||
+    logKept.current.lines.length !== tactical.log.length
+  ) {
+    logKept.current = { number: fight.number, lines: logLines(tactical) };
+  }
+  // CSIM2, Log lines: the pressed line, and the Combatants it names, which the Map view marks.
+  const pressed = fight !== null && pressedLine?.number === fight.number ? pressedLine.index : null;
+  const markedCombatants =
+    pressed === null ? NO_COMBATANTS : (logKept.current?.lines[pressed]?.combatants ?? NO_COMBATANTS);
   const drawnState = preview ?? shownState;
   const drawnCombat =
     !showing || drawnState === null || fight === null
@@ -626,6 +648,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           shotOf,
           readings,
           aimLines: aimLinesOn,
+          hovered: hovered?.id ?? null,
+          marked: markedCombatants,
         });
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
   // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
@@ -641,16 +665,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       doors: shownState.openDoors.length,
       map: shownMapOf(shownState),
     };
-  }
-  // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so its lines are read anew as it does.
-  const logKept = useRef<{ number: number; lines: readonly LogLine[] } | null>(null);
-  if (fight === null || tactical === null) {
-    logKept.current = null;
-  } else if (
-    logKept.current?.number !== fight.number ||
-    logKept.current.lines.length !== tactical.log.length
-  ) {
-    logKept.current = { number: fight.number, lines: logLines(tactical) };
   }
 
   const drop = () => {
@@ -1137,6 +1151,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ healthBarsOn: !healthBarsOn });
+    } else if (reading && key === NAMES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ namesOn: !namesOn });
     } else if (reading && key === GO_TO_MARKS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -1252,6 +1270,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         setOptions({ healthBarsOn: !healthBarsOn });
       },
     },
+    {
+      id: 'names',
+      symbol: 'name',
+      on: namesOn,
+      title: `Names: ${onOrOff(namesOn)} (${NAMES_KEY})`,
+      press: () => {
+        setOptions({ namesOn: !namesOn });
+      },
+    },
   ];
   const scoreReadout = (() => {
     const score = shownTileScore(scores, hover);
@@ -1317,7 +1344,30 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               </label>
             </div>
             <div className="sim2-stack-row">
-              {ended ? null : (
+              {/* Run controls: at the end, six buttons move the slider of the replay. */}
+              {ended ? (
+                <div className="sim2-steps" data-testid="combat-replay-steps">
+                  {REPLAY_STEPS.map((by) => (
+                    <Button
+                      key={by}
+                      testId={`combat-replay-step-${by < 0 ? 'back' : 'on'}-${Math.abs(by)}`}
+                      sound="select"
+                      disabledReason={
+                        by < 0 && shownState.time <= 0
+                          ? 'The replay is at its start'
+                          : by > 0 && shownState.time >= tactical.time
+                            ? 'The replay is at its end'
+                            : null
+                      }
+                      onClick={() => {
+                        seekByHand(replayMoved(shownState.time, tactical.time, by));
+                      }}
+                    >
+                      {replayStepLabel(by)}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
                 <Button
                   testId="combat-step"
                   sound="select"
@@ -1427,7 +1477,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             <CloseControl testId="simulator-v2-close" title="Back to the Main menu" onClose={onClose} />
           </div>
           <div className="sim2-stack-row">
-            {/* CSIM2, Layout, View switches: seven small buttons, each one symbol, that press what the Combat panel
+            {/* CSIM2, Layout, View switches: eight small buttons, each one symbol, that press what the Combat panel
                 holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
             {reading ? (
               <div className="sim2-switches" data-testid="sim2-switches">
@@ -1654,6 +1704,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             state={tactical}
             shown={shownState}
             logLines={logKept.current?.lines ?? []}
+            pressedLine={pressed}
+            onPressLine={(line) => {
+              // Log lines: pressing a line marks the Combatants it names, and pressing it again takes the marks away.
+              setPressedLine(
+                fight === null || pressed === line.index || line.combatants.length === 0
+                  ? null
+                  : { number: fight.number, index: line.index },
+              );
+              if (ended) {
+                seekByHand(line.time);
+              }
+            }}
             selected={selected}
             weaponName={weaponName}
             mapValid={mapValid}
@@ -1715,6 +1777,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               healthBarsOn,
               onHealthBars: (on) => {
                 setOptions({ healthBarsOn: on });
+              },
+              namesOn,
+              onNames: (on) => {
+                setOptions({ namesOn: on });
               },
               onGoToMarks: (choice) => {
                 setOptions({ goToMarks: choice });

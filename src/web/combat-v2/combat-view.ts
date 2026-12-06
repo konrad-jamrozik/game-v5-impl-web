@@ -19,7 +19,7 @@ import type { ShotKind } from '../combat-replay.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
 import type { ShotEffect } from './shot-effects.ts';
-import type { FigureSymbols, GoToMark } from './symbols.ts';
+import type { FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
@@ -448,6 +448,8 @@ export interface CombatView {
   readonly symbols: readonly FigureSymbols[];
   /** Symbols, Go to marks: the Go to of each Combatant on the floor. */
   readonly goTos: readonly GoToMark[];
+  /** Symbols, and Log lines: the names under the Combatants, and the frames around those a pressed line names. */
+  readonly labels: readonly FigureLabel[];
 }
 
 /** A view that draws nothing but its figures. */
@@ -464,5 +466,6 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     cover: [],
     symbols: [],
     goTos: [],
+    labels: [],
   };
 }

@@ -155,6 +155,13 @@ const SYMBOL_SIZE = 0.62;
 const SYMBOL_LEAST_POINTS = 22;
 const SYMBOL_HEIGHT = 2.35;
 const SYMBOL_PIXELS = 96;
+/** CSIM2, Symbols: the picture of a name is this many pixels high, and the name stands this far under the feet. */
+const NAME_PIXELS = 56;
+/** CSIM2, Log lines: the frame around a marked Combatant is this large, in metres, and its middle this high. */
+const FRAME_SIZE = 2.5;
+const FRAME_HEIGHT = 0.9;
+/** CSIM2, Log lines: one pulse of the frame takes this long, in milliseconds. */
+const FRAME_PULSE = 1100;
 /** Aim: the line from a weapon to its target is this wide. */
 const AIM_WIDTH = 0.03;
 /** What is read over everything is this opaque, and what is faint, e.g. the line of an Aim, this opaque. */
@@ -977,6 +984,159 @@ export async function mountMapScene(
     );
   };
   /**
+   * CSIM2, Symbols: the picture of a name, in white on a dark ground, as wide as the name asks for.
+   */
+  const nameTextures = new Map<string, { texture: Three.CanvasTexture; aspect: number }>();
+  const nameTexture = (name: string): { texture: Three.CanvasTexture; aspect: number } => {
+    let made = nameTextures.get(name);
+    if (made === undefined) {
+      const picture = document.createElement('canvas');
+      const pen = picture.getContext('2d');
+      const font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
+      let width = NAME_PIXELS * 3;
+      if (pen !== null) {
+        pen.font = font;
+        width = Math.ceil(pen.measureText(name).width + NAME_PIXELS * 0.6);
+      }
+      // Sizing the picture clears what the pen was set to.
+      picture.width = width;
+      picture.height = NAME_PIXELS;
+      if (pen !== null) {
+        pen.fillStyle = 'rgba(13, 13, 11, 0.85)';
+        pen.beginPath();
+        pen.roundRect(0, 0, width, NAME_PIXELS, NAME_PIXELS * 0.25);
+        pen.fill();
+        pen.font = font;
+        pen.fillStyle = '#ffffff';
+        pen.textAlign = 'center';
+        pen.textBaseline = 'middle';
+        pen.fillText(name, width / 2, NAME_PIXELS / 2 + 2);
+      }
+      const texture = new THREE.CanvasTexture(picture);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      made = { texture, aspect: width / NAME_PIXELS };
+      nameTextures.set(name, made);
+    }
+    return made;
+  };
+  /** The names under the Combatants, each turned to the camera and seen through walls, kept as the symbols are. */
+  const nameSprites: Three.Sprite[] = [];
+  let namesPut = 0;
+  const nameHeight = (): number => symbolSize() * 0.7;
+  const putName = (at: FloorPoint, name: string): void => {
+    let sprite = nameSprites[namesPut];
+    if (sprite === undefined) {
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
+      );
+      sprite.renderOrder = 14;
+      // The top edge of the name stands a little under the feet.
+      sprite.center.set(0.5, 1.3);
+      combat.add(sprite);
+      nameSprites.push(sprite);
+    }
+    namesPut += 1;
+    const { texture, aspect } = nameTexture(name);
+    if (sprite.material.map !== texture) {
+      sprite.material.map = texture;
+      sprite.material.needsUpdate = true;
+    }
+    sprite.material.color.copy(combatColours.text);
+    sprite.userData['aspect'] = aspect;
+    const high = nameHeight();
+    sprite.scale.set(high * aspect, high, 1);
+    sprite.position.set(at.x, 0, at.z);
+    sprite.visible = true;
+  };
+
+  /**
+   * CSIM2, Log lines: the frame around a Combatant that the pressed line of the Tactical log names: four corners in
+   * Accent, turned to the camera and seen through walls, which pulse.
+   */
+  let frameTexture: Three.CanvasTexture | null = null;
+  const frameTextureOf = (): Three.CanvasTexture => {
+    if (frameTexture === null) {
+      const picture = document.createElement('canvas');
+      picture.width = SYMBOL_PIXELS * 2;
+      picture.height = SYMBOL_PIXELS * 2;
+      const pen = picture.getContext('2d');
+      if (pen !== null) {
+        const size = picture.width;
+        const inset = 10;
+        const arm = size * 0.24;
+        const corners = new Path2D();
+        for (const [x, y, dx, dy] of [
+          [inset, inset, 1, 1],
+          [size - inset, inset, -1, 1],
+          [size - inset, size - inset, -1, -1],
+          [inset, size - inset, 1, -1],
+        ] as const) {
+          corners.moveTo(x + dx * arm, y);
+          corners.lineTo(x, y);
+          corners.lineTo(x, y + dy * arm);
+        }
+        pen.lineCap = 'round';
+        pen.lineJoin = 'round';
+        pen.strokeStyle = 'rgba(13, 13, 11, 0.9)';
+        pen.lineWidth = 16;
+        pen.stroke(corners);
+        pen.strokeStyle = '#ffffff';
+        pen.lineWidth = 9;
+        pen.stroke(corners);
+      }
+      frameTexture = new THREE.CanvasTexture(picture);
+      frameTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    return frameTexture;
+  };
+  const frameSprites: Three.Sprite[] = [];
+  let framesPut = 0;
+  /** While the Player asks for reduced motion, the frame stands still. */
+  const stillFrames =
+    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Sizes the frames as the pulse stands now: each swells and fades a little, and comes back. */
+  const sizeFrames = (): void => {
+    const swing = stillFrames ? 0 : Math.sin(((performance.now() % FRAME_PULSE) / FRAME_PULSE) * Math.PI * 2);
+    const size = Math.max(FRAME_SIZE, symbolSize() * 3) * (1 + 0.07 * swing);
+    for (let index = 0; index < framesPut; index += 1) {
+      const sprite = frameSprites[index] as Three.Sprite;
+      sprite.scale.set(size, size, 1);
+      sprite.material.opacity = 0.8 - 0.2 * swing;
+    }
+  };
+  const putFrame = (at: FloorPoint): void => {
+    let sprite = frameSprites[framesPut];
+    if (sprite === undefined) {
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: frameTextureOf(),
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        }),
+      );
+      sprite.renderOrder = 10;
+      combat.add(sprite);
+      frameSprites.push(sprite);
+    }
+    framesPut += 1;
+    sprite.material.color.copy(combatColours.ring);
+    sprite.position.set(at.x, FRAME_HEIGHT, at.z);
+    sprite.visible = true;
+  };
+  /** The frames pulse by drawing a frame of the Map view after each other for as long as one of them stands. */
+  let pulseFrame = 0;
+  const pulse = (): void => {
+    pulseFrame = 0;
+    if (disposed || framesPut === 0) {
+      return;
+    }
+    sizeFrames();
+    renderer.render(scene, camera);
+    pulseFrame = requestAnimationFrame(pulse);
+  };
+
+  /**
    * CSIM2, Combatants on the Map view: the Tactical combat as it is at one moment, drawn anew whenever it is told:
    * the tints of Tiles, the figures, what is read over them, and each shot as far as it has come at the time given.
    */
@@ -993,6 +1153,8 @@ export async function mountMapScene(
     }
     symbolsPut = 0;
     stripsPut = 0;
+    namesPut = 0;
+    framesPut = 0;
     drawTileTints(view?.tints ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
@@ -1089,6 +1251,15 @@ export async function mountMapScene(
           );
         }
       }
+      // Symbols, and Log lines: the name under a Combatant, and the frame around one that a pressed line names.
+      for (const label of view.labels) {
+        if (label.framed) {
+          putFrame(label.at);
+        }
+        if (label.name !== null) {
+          putName(label.at, label.name);
+        }
+      }
       if (view.destinationTile !== null) {
         for (const bar of destinationMark(view.destinationTile)) {
           putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.destination);
@@ -1137,6 +1308,16 @@ export async function mountMapScene(
     }
     for (let index = stripsPut; index < stripSprites.length; index += 1) {
       (stripSprites[index] as Three.Sprite).visible = false;
+    }
+    for (let index = namesPut; index < nameSprites.length; index += 1) {
+      (nameSprites[index] as Three.Sprite).visible = false;
+    }
+    for (let index = framesPut; index < frameSprites.length; index += 1) {
+      (frameSprites[index] as Three.Sprite).visible = false;
+    }
+    sizeFrames();
+    if (framesPut > 0 && pulseFrame === 0 && !stillFrames && !disposed) {
+      pulseFrame = requestAnimationFrame(pulse);
     }
 
     // Fire: what glows is the darker the less it glows, since its light is added to what lies behind it.
@@ -1219,6 +1400,11 @@ export async function mountMapScene(
     for (const sprite of symbolSprites) {
       sprite.scale.setScalar(symbolSize());
     }
+    for (const sprite of nameSprites) {
+      const high = nameHeight();
+      sprite.scale.set(high * ((sprite.userData['aspect'] as number | undefined) ?? 1), high, 1);
+    }
+    sizeFrames();
     // CSIM2, Walls cut down: the cut-down Pieces follow the camera as it turns.
     if (viewQuarter(viewDirection(view)) !== quarter) {
       buildPieces();
@@ -1532,6 +1718,17 @@ export async function mountMapScene(
         combat.remove(sprite);
         sprite.material.dispose();
       }
+      if (pulseFrame !== 0) {
+        cancelAnimationFrame(pulseFrame);
+      }
+      for (const sprite of [...nameSprites, ...frameSprites]) {
+        combat.remove(sprite);
+        sprite.material.dispose();
+      }
+      for (const { texture } of nameTextures.values()) {
+        texture.dispose();
+      }
+      frameTexture?.dispose();
       for (const texture of symbolTextures.values()) {
         texture.dispose();
       }

@@ -76,6 +76,7 @@ import {
   dangerScaleHex,
   exposureOpacity,
   exposureSeverity,
+  type FigureLabel,
   type FigureSymbols,
   type GoToMark,
   type SymbolColour,
@@ -752,16 +753,62 @@ export function logLine(state: TacticalCombatState, entry: TacticalLogEntry): st
   return `${groupDigits(entry.time)} · ${logText(state, entry)}`;
 }
 
+/**
+ * CSIM2, Log lines: the colour of a line, as seen from the Agents' side: Positive, Danger, Text secondary, or Text.
+ */
+export type LogTone = 'positive' | 'danger' | 'muted' | 'plain';
+
+/**
+ * CSIM2, Log lines: a Fire that hit is Positive for the Agents' side and Danger for the Enemies' side, a Fire that
+ * missed is Text secondary, the end is Positive for Won and Danger otherwise, and every other line is Text.
+ */
+export function logTone(state: TacticalCombatState, entry: TacticalLogEntry): LogTone {
+  if (entry.kind === 'fire') {
+    if (!entry.hit) {
+      return 'muted';
+    }
+    const shooter = state.combatants.find((combatant) => combatant.id === entry.shooter);
+    return shooter?.side === 'enemies' ? 'danger' : 'positive';
+  }
+  if (entry.kind === 'end') {
+    return entry.outcome === 'Won' ? 'positive' : 'danger';
+  }
+  return 'plain';
+}
+
+/** CSIM2, Log lines: the Combatants an entry names, e.g. the shooter and the target of a Fire. */
+export function logCombatants(entry: TacticalLogEntry): readonly string[] {
+  switch (entry.kind) {
+    case 'fire':
+      return [entry.shooter, entry.target];
+    case 'task':
+      return [entry.combatant];
+    case 'input':
+      return 'combatant' in entry.input ? [entry.input.combatant] : [];
+    default:
+      return [];
+  }
+}
+
 /** One line of the Tactical log part: the place of its entry in the Tactical log, its time, and what it reads. */
 export interface LogLine {
   readonly index: number;
   readonly time: number;
   readonly text: string;
+  readonly tone: LogTone;
+  /** The ids of the Combatants it names, which pressing it marks on the Map view. */
+  readonly combatants: readonly string[];
 }
 
-/** CSIM2, Log lines: the lines of the Tactical log, from the Begin input on, the latest last. */
+/** CSIM2, Log lines: the lines of the Tactical log, from the Begin input on, in its order; the part shows the latest first. */
 export function logLines(state: TacticalCombatState): LogLine[] {
-  return state.log.map((entry, index) => ({ index, time: entry.time, text: logLine(state, entry) }));
+  return state.log.map((entry, index) => ({
+    index,
+    time: entry.time,
+    text: logLine(state, entry),
+    tone: logTone(state, entry),
+    combatants: logCombatants(entry),
+  }));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -791,7 +838,7 @@ export function replayTimeLine(time: number, end: number): string {
  * CSIM2, End and replay, Tactical log: the place of the last line at or before a time, which is marked; null when
  * every line comes after it.
  */
-export function markedLine(lines: readonly LogLine[], time: number): number | null {
+export function markedLine(lines: readonly Pick<LogLine, 'index' | 'time'>[], time: number): number | null {
   let marked: number | null = null;
   for (const line of lines) {
     if (line.time > time) {
@@ -802,9 +849,20 @@ export function markedLine(lines: readonly LogLine[], time: number): number | nu
   return marked;
 }
 
-/** CSIM2, End and replay, Replay: the Left arrow key and the Right arrow key move the slider by 1 Time Unit. */
-export function replayMoved(time: number, end: number, by: -1 | 1): number {
+/**
+ * CSIM2, End and replay, Replay: the slider moved by a number of Time Units, no further than its start or its end.
+ * The Left arrow key and the Right arrow key move it by 1 Time Unit.
+ */
+export function replayMoved(time: number, end: number, by: number): number {
   return Math.min(end, Math.max(0, time + by * TIME_UNIT));
+}
+
+/** CSIM2, Layout, Run controls: at the end, six buttons move the slider of the replay by these Time Units. */
+export const REPLAY_STEPS: readonly number[] = [-100, -10, -1, 1, 10, 100];
+
+/** CSIM2, Layout, Run controls: what the button of a step of the replay reads, e.g. "−10 TU" or "+100 TU". */
+export function replayStepLabel(by: number): string {
+  return `${by < 0 ? MINUS : '+'}${Math.abs(by)} TU`;
 }
 
 /** The operations of `session.combatSimulator` that the replay shows a Tactical combat by. */
@@ -1580,6 +1638,8 @@ export interface ViewReadings {
   readonly exposures: readonly CombatantExposure[] | null;
   /** Symbols, Health bars: whether a Health bar stands over each Combatant. */
   readonly healthBars: boolean;
+  /** Symbols, Names: whether the name of every Combatant Able to fight stands under it. */
+  readonly names: boolean;
   /** Symbols, Go to marks: what of the Go to of every Combatant the floor shows. */
   readonly goToMarks: GoToChoice;
   /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while Paths are shown. */
@@ -1603,6 +1663,8 @@ export const TASK_SYMBOLS_KEY = 'T';
 export const EXPOSURE_SYMBOLS_KEY = 'X';
 /** CSIM2, Symbols: the B key presses the Health bars checkbox. */
 export const HEALTH_BARS_KEY = 'B';
+/** CSIM2, Symbols: the N key presses the Names checkbox. */
+export const NAMES_KEY = 'N';
 export const GO_TO_MARKS_KEY = 'O';
 
 /** CSIM2, Symbols: the O key steps through the options of the Go to marks select. */
@@ -1694,6 +1756,36 @@ function figureSymbols(
 }
 
 /**
+ * CSIM2, Symbols, and Log lines: the name under a Combatant, and the frame around it. The name stands under the
+ * selected Combatant, the one whose Tile the pointer is over, and each one the pressed line of the Tactical log
+ * names, which the frame stands around too; while Names are on, it stands under every Combatant Able to fight.
+ */
+function figureLabels(
+  state: TacticalCombatState,
+  figures: readonly FigurePose[],
+  shown: {
+    readonly names: boolean;
+    readonly selected: string | null;
+    readonly hovered: string | null;
+    readonly marked: readonly string[];
+  },
+): FigureLabel[] {
+  return figures.flatMap((pose) => {
+    const combatant = state.combatants.find((item) => item.id === pose.id);
+    if (combatant === undefined) {
+      return [];
+    }
+    const framed = shown.marked.includes(combatant.id);
+    const named =
+      framed ||
+      combatant.id === shown.selected ||
+      combatant.id === shown.hovered ||
+      (shown.names && ableToFight(combatant));
+    return named ? [{ at: standingPoint(pose), name: combatant.name, framed }] : [];
+  });
+}
+
+/**
  * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor. The Tile of the selected
  * Combatant is left to its mark in Accent.
  */
@@ -1731,6 +1823,7 @@ export const NO_READINGS: ViewReadings = {
   taskSymbols: false,
   exposures: null,
   healthBars: false,
+  names: false,
   goToMarks: 'off',
   goToPaths: new Map(),
 };
@@ -1749,6 +1842,10 @@ export function combatViewAt(input: {
   readonly readings: ViewReadings;
   /** CSIM2, Sight: whether Aim lines are on; while they are off, no line of an Aim is drawn. */
   readonly aimLines?: boolean;
+  /** CSIM2, Symbols: the Combatant whose Tile the pointer is over, whose name is shown. */
+  readonly hovered?: string | null;
+  /** CSIM2, Log lines: the Combatants that the pressed line of the Tactical log names. */
+  readonly marked?: readonly string[];
 }): CombatView {
   const { state, time, readings } = input;
   const posed = figurePoses(state, time, input.selected, input.shotOf);
@@ -1771,6 +1868,12 @@ export function combatViewAt(input: {
     cover: readings.outlook === null ? [] : coverBars(readings.outlook.tile, readings.outlook.cover),
     symbols: figureSymbols(state, figures, readings),
     goTos: goToMarks(state, time, input.selected, readings),
+    labels: figureLabels(state, figures, {
+      names: readings.names,
+      selected: input.selected,
+      hovered: input.hovered ?? null,
+      marked: input.marked ?? [],
+    }),
   };
 }
 

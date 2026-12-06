@@ -5975,8 +5975,68 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
+/* Log lines: a line has the colour of what it tells, as seen from the Agents' side. */
+.combat-log li {
+  padding-left: 4px;
+  border-left: 2px solid transparent;
+}
+
+.combat-log li.log-plain {
+  color: var(--text);
+}
+
+.combat-log li.log-positive {
+  color: var(--positive);
+}
+
+.combat-log li.log-danger {
+  color: var(--danger);
+}
+
+/* End and replay: the last line at or before the time of the slider has an Accent bar, and later lines are faded. */
 .combat-log li.marked {
-  color: var(--accent);
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.combat-log li.future {
+  opacity: 0.4;
+}
+
+/* The pressed line, whose Combatants the Map view marks. */
+.combat-log li.pressed {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.combat-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.combat-log-head .btn {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+/* Log lines, Expand: the Tactical log part takes the whole height of the Combat panel. */
+.combat-log-expanded > :not(.combat-log-part) {
+  display: none;
+}
+
+/* Run controls: the six buttons that move the slider of the replay. */
+.sim2-steps {
+  display: flex;
+  gap: 2px;
+}
+
+.sim2-steps .btn {
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .combat-log-line {
@@ -5991,7 +6051,7 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .combat-log-line:hover {
-  color: var(--text);
+  filter: brightness(1.25);
 }
 
 .combat-outlook {

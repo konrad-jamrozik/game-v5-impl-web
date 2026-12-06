@@ -1357,7 +1357,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(7);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(8);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -1389,6 +1389,13 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-health-bars')).not.toBeChecked();
   await page.keyboard.press('b');
   await expect(id(page, 'combat-health-bars')).toBeChecked();
+  // Symbols, Names: the checkbox opens off, and its button and the N key press it.
+  await expect(id(page, 'combat-names')).not.toBeChecked();
+  await id(page, 'sim2-switch-names').click();
+  await expect(id(page, 'combat-names')).toBeChecked();
+  await expect(id(page, 'sim2-switch-names')).toHaveAttribute('title', 'Names: on (N)');
+  await page.keyboard.press('n');
+  await expect(id(page, 'combat-names')).not.toBeChecked();
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
@@ -1502,10 +1509,32 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await slide(page, 'combat-replay-slider', end);
   await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);
   // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
+  // Log lines: pressing a line that names a Combatant marks it, and pressing it again takes the mark away.
+  const stanceLine = id(page, 'combat-log').getByRole('button', { name: /Agent 1 is set to Hold position/ });
+  await stanceLine.click();
+  await expect(stanceLine).toHaveAttribute('aria-pressed', 'true');
+  await stanceLine.click();
+  await expect(stanceLine).toHaveAttribute('aria-pressed', 'false');
   await id(page, 'combat-log-line-0').click();
   await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
+  // The Tactical log reads the latest first, and at the start of the replay every later line is faded.
+  await expect(id(page, 'combat-log').locator('li').first()).toHaveClass(/future/);
+  await expect(id(page, 'combat-log').locator('li').last()).toHaveClass(/marked/);
+  await expect(id(page, 'combat-replay-step-back-1')).toBeDisabled();
   await page.keyboard.press('ArrowRight');
   await expect(id(page, 'combat-replay-time')).toHaveText(/^1\//);
+  // Run controls: the six buttons move the slider of the replay.
+  await expect(id(page, 'combat-replay-steps').locator('button')).toHaveCount(6);
+  await id(page, 'combat-replay-step-on-1').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^2\//);
+  await id(page, 'combat-replay-step-back-1').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\//);
+  // Log lines, Expand: the Tactical log part takes the whole Combat panel, and Collapse brings the others back.
+  await id(page, 'combat-log-expand').click();
+  await expect(id(page, 'combat-replay-slider')).toBeHidden();
+  await expect(id(page, 'combat-log-expand')).toHaveText('Collapse');
+  await id(page, 'combat-log-expand').click();
+  await expect(id(page, 'combat-replay-slider')).toBeVisible();
   // Play plays the Tactical combat again from the time of the slider.
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Pause/);

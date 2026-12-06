@@ -19,7 +19,8 @@ export type SymbolId =
   | 'cone'
   | 'line'
   | 'aim'
-  | 'bar';
+  | 'bar'
+  | 'name';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
 export interface SymbolShape {
@@ -58,6 +59,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   },
   // Health bars: a bar that is partly filled.
   bar: { stroke: 'M3 9H21V15H3Z', fill: 'M3 9H13V15H3Z' },
+  // Names: a letter over a line.
+  name: { stroke: 'M7 16L12 4L17 16M9 11.5H15M4 20.5H20', fill: '' },
   // Aim lines: the sight of a weapon, a ring with four marks.
   aim: {
     stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',
@@ -191,6 +194,16 @@ export interface FigureSymbols {
   readonly severity: number | null;
   /** Its Health bar; null while Health bars are off. */
   readonly health: HealthBar | null;
+}
+
+/** CSIM2, Symbols, and Log lines: what stands under and around one Combatant on the Map view. */
+export interface FigureLabel {
+  /** Where the Combatant stands on the floor. */
+  readonly at: FloorPoint;
+  /** Its name, which stands under it; null where no name is shown. */
+  readonly name: string | null;
+  /** Whether the pulsing frame stands around it: the pressed line of the Tactical log names it. */
+  readonly framed: boolean;
 }
 
 /** CSIM2, Symbols, Go to marks: the Go to of one Combatant on the floor. */

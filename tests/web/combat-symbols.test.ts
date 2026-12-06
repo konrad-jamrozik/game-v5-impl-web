@@ -117,6 +117,34 @@ describe('CSIM2: Symbols', () => {
     expect(dangerScaleHex(12.5)).toBe('#e6d392');
   });
 
+  it('Names: a name stands under the selected Combatant, the one under the pointer, and each a pressed line names, and under every one Able to fight while Names are on', () => {
+    const state = withCombatant(fight(), 'enemies-2', { condition: 'dead' });
+    const agent = state.combatants[0]!;
+    const dead = state.combatants.find((item) => item.id === 'enemies-2')!;
+    expect(viewOf(state, {}).labels).toEqual([]);
+    expect(viewOf(state, {}, agent.id).labels).toEqual([
+      { at: { x: 2.5, z: 2.5 }, name: agent.name, framed: false },
+    ]);
+    // The frame stands around a Combatant that a pressed line names, also one that is not Able to fight.
+    const marked = combatViewAt({
+      state,
+      time: state.time,
+      selected: null,
+      shotOf: noShot,
+      readings: NO_READINGS,
+      hovered: agent.id,
+      marked: [dead.id],
+    }).labels;
+    expect(marked.map((label) => [label.name, label.framed])).toEqual([
+      [agent.name, false],
+      [dead.name, true],
+    ]);
+    // Names: every Combatant Able to fight, and no other.
+    const all = viewOf(state, { names: true }).labels;
+    expect(all).toHaveLength(4);
+    expect(all.map((label) => label.name)).not.toContain(dead.name);
+  });
+
   it('the Map view is told the symbol of the Task and the severity of the Exposure of each Combatant Able to fight', () => {
     const state = withCombatant(fight(), 'enemies-2', { condition: 'dead' });
     expect(viewOf(state, {}).symbols).toEqual([]);
