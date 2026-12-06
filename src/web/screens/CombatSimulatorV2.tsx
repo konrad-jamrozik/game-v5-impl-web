@@ -82,6 +82,8 @@ import {
   combatantOn,
   facingToThe,
   watchedShade,
+  candidateFrames,
+  isCandidateTile,
   floorTints,
   goToLine,
   heardShotsFrom,
@@ -622,6 +624,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     tintsKept.current,
     floorTints(scores === null ? null : { scores, term: scoreTerm }),
   );
+  // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
+  const framed = useMemo(() => candidateFrames(scores), [scores]);
   // Sight: each Watched Tile is shaded, whatever else the Map view shows.
   const shadeKept = useRef<readonly TileTint[]>([]);
   shadeKept.current = keptTints(shadeKept.current, watchedShade(watchedTiles));
@@ -630,6 +634,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     : {
         tints: tintsKept.current,
         shade: shadeKept.current,
+        framed,
         chosenTile: scores?.chosen ?? null,
         sightLines,
         path: path === null || path.tiles.length === 0 ? null : path.tiles,
@@ -1317,7 +1322,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   ];
   const scoreReadout = (() => {
     const score = shownTileScore(scores, hover);
-    return scores === null || score === null ? null : tileScoreLine(score, scores.caution);
+    // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
+    return scores === null || score === null
+      ? null
+      : tileScoreLine(score, scores.caution, isCandidateTile(scores, score));
   })();
   const shownBars = (() => {
     const score = shownTileScore(scores, hover);

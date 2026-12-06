@@ -304,7 +304,14 @@ describe('TAI: Tile score', () => {
         const scores = scoresOf(state, id);
         // A Combatant that keeps its Tile weighs only the Tile it stands on.
         expect(scores.tiles.length).toBeGreaterThan(scores.bound === 'keepsTile' ? 0 : 1);
-        for (const tile of scores.tiles) {
+        // Tactical AI in the Session API: every other Tile in reach is returned apart from the Candidate Tiles, scored
+        // the same way, so one that keeps its Tile still shows what it would find around it.
+        const weighed = new Set(scores.tiles.map((tile) => `${tile.tile.x},${tile.tile.y}`));
+        expect(scores.others.some((tile) => weighed.has(`${tile.tile.x},${tile.tile.y}`))).toBe(false);
+        if (scores.bound === 'keepsTile') {
+          expect(scores.others.length).toBeGreaterThan(0);
+        }
+        for (const tile of [...scores.tiles, ...scores.others]) {
           const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing + tile.shelter);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {
             throw new Error(

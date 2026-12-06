@@ -1402,17 +1402,36 @@ const TERM_ADDS: Readonly<Record<ScoreTerm, boolean>> = {
   shelter: true,
 };
 
+/** CSIM2, Tile scores: every Tile that `getTileScores` returns: the Candidate Tiles, then the other Tiles in reach. */
+export function scoredTiles(scores: TileScores): readonly TileScore[] {
+  return scores.others.length === 0 ? scores.tiles : [...scores.tiles, ...scores.others];
+}
+
 /**
- * CSIM2, Tile scores, Tint: each Candidate Tile is tinted by the value selected, in Positive where the value adds to
+ * CSIM2, Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed, so
+ * that what the Combatant weighs is told from what it would find elsewhere.
+ */
+export function candidateFrames(scores: TileScores | null): TilePosition[] {
+  return scores === null || scores.others.length === 0 ? [] : scores.tiles.map((tile) => tile.tile);
+}
+
+/** CSIM2, Tile scores, Readout: whether a Tile that `getTileScores` returned is a Candidate Tile. */
+export function isCandidateTile(scores: TileScores, score: TileScore): boolean {
+  return scores.tiles.includes(score);
+}
+
+/**
+ * CSIM2, Tile scores, Tint: each Tile returned is tinted by the value selected, in Positive where the value adds to
  * the Tile score and in Danger where it takes from it, the stronger the greater the value is beside the greatest among
- * the Candidate Tiles. A value of 0 has no tint.
+ * them. A value of 0 has no tint.
  */
 export function tileScoreTints(scores: TileScores, term: ScoreTerm): TileTint[] {
-  const greatest = Math.max(0, ...scores.tiles.map((tile) => Math.abs(tile[term])));
+  const all = scoredTiles(scores);
+  const greatest = Math.max(0, ...all.map((tile) => Math.abs(tile[term])));
   if (greatest === 0) {
     return [];
   }
-  return scores.tiles.flatMap((tile): TileTint[] => {
+  return all.flatMap((tile): TileTint[] => {
     const value = tile[term];
     return value === 0
       ? []
@@ -1430,7 +1449,7 @@ export function tileScoreTints(scores: TileScores, term: ScoreTerm): TileTint[] 
 export function tileScoreOn(scores: TileScores | null, tile: TilePosition | null): TileScore | null {
   return scores === null || tile === null
     ? null
-    : (scores.tiles.find((item) => sameTile(item.tile, tile)) ?? null);
+    : (scoredTiles(scores).find((item) => sameTile(item.tile, tile)) ?? null);
 }
 
 /**
@@ -1476,7 +1495,7 @@ export function riskOf(caution: number, score: TileScore): number {
  */
 export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalCombatState['ai']): ScoreBar[] {
   let greatest = 0;
-  for (const tile of scores.tiles) {
+  for (const tile of scoredTiles(scores)) {
     greatest = Math.max(
       greatest,
       Math.abs(tile.score),
@@ -1545,9 +1564,9 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
  * CSIM2, Tile scores, Readout: the Tile score of a Candidate Tile with every term, e.g. "Tile score 0.82 = Offence 1.10
  * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00".
  */
-export function tileScoreLine(score: TileScore, caution: number): string {
+export function tileScoreLine(score: TileScore, caution: number, candidate = true): string {
   const text = hundredthsText;
-  return `Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}`;
+  return `${candidate ? '' : 'No Candidate Tile · '}Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}`;
 }
 
 /**
@@ -1691,6 +1710,8 @@ export interface ViewReadings {
   readonly tints: readonly TileTint[];
   /** Sight: the Watched Tiles, which are shaded. */
   readonly shade: readonly TileTint[];
+  /** Tile scores, Candidate Tiles: the Tiles that are framed. */
+  readonly framed: readonly TilePosition[];
   /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */
   readonly chosenTile: TilePosition | null;
   /** Sight: the Sight lines of the selected Combatant, while they are drawn. */
@@ -1884,6 +1905,7 @@ function goToMarks(
 export const NO_READINGS: ViewReadings = {
   tints: [],
   shade: [],
+  framed: [],
   chosenTile: null,
   sightLines: [],
   path: null,
@@ -1929,6 +1951,7 @@ export function combatViewAt(input: {
     shots: shotEffectsAt(state, time, input.shotOf),
     tints: readings.tints,
     shade: readings.shade,
+    framed: readings.framed,
     chosenTile: readings.chosenTile,
     destinationTile: order !== null && order.kind === 'goTo' ? order.tile : null,
     lines: sightMapLines(readings.sightLines, input.selected, figures),

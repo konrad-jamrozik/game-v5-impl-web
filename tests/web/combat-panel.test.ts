@@ -37,6 +37,8 @@ import {
   figurePoses,
   figureTile,
   watchedShade,
+  candidateFrames,
+  isCandidateTile,
   floorTints,
   goToLine,
   healthLine,
@@ -1078,6 +1080,7 @@ describe('CSIM2: Tile scores', () => {
     caution: 120,
     bound: null,
     chosen: at(1, 0),
+    others: [],
     tiles: [
       tile(0, { score: 80, exposure: 40 }),
       tile(1, { score: -40, exposure: 10 }),
@@ -1226,6 +1229,7 @@ describe('CSIM2: Sight', () => {
       caution: 100,
       bound: null,
       chosen: at(0, 0),
+      others: [],
       tiles: [
         { tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0, shelter: 0 },
       ],
@@ -1233,6 +1237,27 @@ describe('CSIM2: Sight', () => {
     const sight = { tiles: watched, side: 'agents' as const };
     expect(floorTints({ scores, term: 'score' })).toEqual(tileScoreTints(scores, 'score'));
     expect(floorTints(null)).toEqual([]);
+    // Tile scores: a Tile in reach that is no Candidate Tile is tinted and read too, and then the Candidate Tiles
+    // are framed.
+    const other = {
+      tile: at(3, 3),
+      score: -25,
+      offence: 0,
+      exposure: 25,
+      travel: 0,
+      pull: 0,
+      spacing: 0,
+      shelter: 0,
+    };
+    const wide: TileScores = { ...scores, others: [other] };
+    expect(tileScoreTints(wide, 'score').map((tint) => tint.tile)).toEqual([at(7, 7), at(3, 3)]);
+    expect(tileScoreOn(wide, at(3, 3))).toBe(other);
+    expect(isCandidateTile(wide, other)).toBe(false);
+    expect(candidateFrames(wide)).toEqual([at(7, 7)]);
+    expect(candidateFrames(scores)).toEqual([]);
+    expect(tileScoreLine(other, 100, false)).toMatch(/^No Candidate Tile · Tile score/);
+    const framed = shadeTexels(8, 8, [], [at(7, 7)]);
+    expect(framed[(7 * 8 + 7) * 4 + 1]).toBe(255);
     expect(watchedShade(sight)).toEqual(watchedTints(watched, 'agents'));
     expect(watchedShade(null)).toEqual([]);
     // One point for each Tile: the strength of its shade out of 255, and nothing off the Combat map.

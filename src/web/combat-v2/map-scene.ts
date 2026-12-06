@@ -143,6 +143,9 @@ const HIGHLIGHT_HEIGHT = 0.08;
  * the grid, so that the lines of the grid part one tinted Tile from the next.
  */
 const TILE_TINT_LIFT = 0.006;
+/** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
+const FRAME_WIDTH = 0.06;
+const FRAME_OPACITY = 0.5;
 const SHADE_VERTEX = `
 varying vec2 vUv;
 void main() {
@@ -152,15 +155,22 @@ void main() {
 `;
 const SHADE_FRAGMENT = `
 uniform sampler2D strengths;
+uniform vec2 tiles;
 uniform vec3 colour;
 uniform float most;
 varying vec2 vUv;
 void main() {
-  float step = floor(texture2D(strengths, vUv).r * most + 0.5);
-  if (step < 0.5) {
+  vec4 point = texture2D(strengths, vUv);
+  float level = floor(point.r * most + 0.5);
+  float fill = level < 0.5 ? 0.0 : ${String(shadeOpacity(0))} + ${String(shadeOpacity(1) - shadeOpacity(0))} * level;
+  vec2 within = fract(vUv * tiles);
+  float edge = min(min(within.x, 1.0 - within.x), min(within.y, 1.0 - within.y));
+  float frame = point.g > 0.5 && edge < ${String(FRAME_WIDTH)} ? ${String(FRAME_OPACITY)} : 0.0;
+  float alpha = max(fill, frame);
+  if (alpha <= 0.0) {
     discard;
   }
-  gl_FragColor = vec4(colour, ${String(shadeOpacity(0))} + ${String(shadeOpacity(1) - shadeOpacity(0))} * step);
+  gl_FragColor = vec4(colour, alpha);
   #include <colorspace_fragment>
 }
 `;
@@ -581,6 +591,7 @@ export async function mountMapScene(
     readonly texture: Three.DataTexture;
   } | null = null;
   let shaded: readonly TileTint[] = [];
+  let framedDrawn: readonly TilePosition[] = [];
 
   let view: CameraState = openingView(map, 1);
   let quarter = '';
@@ -795,6 +806,7 @@ export async function mountMapScene(
       new THREE.ShaderMaterial({
         uniforms: {
           strengths: { value: shadeTexture },
+          tiles: { value: new THREE.Vector2(map.width, map.height) },
           colour: { value: shadeColour },
           most: { value: SHADE_STEPS },
         },
@@ -810,6 +822,7 @@ export async function mountMapScene(
     scene.add(shadeMesh);
     tileShade = { mesh: shadeMesh, texture: shadeTexture };
     shaded = [];
+    framedDrawn = [];
   };
   const dropTileTints = (): void => {
     if (tileTints !== null) {
@@ -838,18 +851,19 @@ export async function mountMapScene(
     tileTints.texture.needsUpdate = true;
   };
 
-  const drawTileShade = (shade: readonly TileTint[]): void => {
+  const drawTileShade = (shade: readonly TileTint[], framed: readonly TilePosition[]): void => {
     if (
       tileShade === null ||
       tileTints === null ||
-      shade === shaded ||
-      (shade.length === 0 && shaded.length === 0)
+      (shade === shaded && framed === framedDrawn) ||
+      (shade.length === 0 && shaded.length === 0 && framed.length === 0 && framedDrawn.length === 0)
     ) {
       return;
     }
     shaded = shade;
-    tileShade.mesh.visible = shade.length > 0;
-    tileShade.texture.image.data.set(shadeTexels(tileTints.width, tileTints.height, shade));
+    framedDrawn = framed;
+    tileShade.mesh.visible = shade.length > 0 || framed.length > 0;
+    tileShade.texture.image.data.set(shadeTexels(tileTints.width, tileTints.height, shade, framed));
     tileShade.texture.needsUpdate = true;
   };
 
@@ -1243,7 +1257,7 @@ export async function mountMapScene(
     namesPut = 0;
     framesPut = 0;
     drawTileTints(view?.tints ?? []);
-    drawTileShade(view?.shade ?? []);
+    drawTileShade(view?.shade ?? [], view?.framed ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
 
     if (view !== null) {
@@ -1696,7 +1710,7 @@ export async function mountMapScene(
     buildGround();
     buildTileTints();
     drawTileTints(combatView?.tints ?? []);
-    drawTileShade(combatView?.shade ?? []);
+    drawTileShade(combatView?.shade ?? [], combatView?.framed ?? []);
   };
   const showMap = (): void => {
     showGround();

@@ -246,8 +246,20 @@ export function shadeOpacity(step: number): number {
  * one point for each Tile in the order of `tintTexels`: the first value of the point of a Tile is the strength of
  * its shade, out of 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
  */
-export function shadeTexels(width: number, height: number, shade: readonly TileTint[]): Uint8Array {
+export function shadeTexels(
+  width: number,
+  height: number,
+  shade: readonly TileTint[],
+  framed: readonly TilePosition[] = [],
+): Uint8Array {
   const texels = new Uint8Array(width * height * 4);
+  // Tile scores, Candidate Tiles: the second value of the point of a framed Tile is 255.
+  for (const { x, y } of framed) {
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
+      texels[(y * width + x) * 4 + 1] = 255;
+      texels[(y * width + x) * 4 + 3] = 255;
+    }
+  }
   for (const mark of shade) {
     const { x, y } = mark.tile;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) {
@@ -463,6 +475,8 @@ export interface CombatView {
   readonly tints: readonly TileTint[];
   /** Sight: the Watched Tiles, which are shaded in grey, the more opaque the greater the strength; their colour is not read. */
   readonly shade: readonly TileTint[];
+  /** Tile scores, Candidate Tiles: the Tiles that are framed. */
+  readonly framed: readonly TilePosition[];
   /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
   readonly chosenTile: TilePosition | null;
   /** Orders by pointer, Order: the Tile marked on the floor in Accent, or none. */
@@ -489,6 +503,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     shots: [],
     tints: [],
     shade: [],
+    framed: [],
     chosenTile: null,
     destinationTile: null,
     lines: [],

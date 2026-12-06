@@ -60,6 +60,11 @@ export interface TileScores {
   readonly bound: BoundState;
   /** Its Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly tiles: readonly TileScore[];
+  /**
+   * Every other Tile to which a Path of at most reach_time leads, in that order, with the Tile score it would have
+   * as a Candidate Tile. No decision weighs them.
+   */
+  readonly others: readonly TileScore[];
   /** The Tile that a decision made on the state would have the Combatant keep or take. */
   readonly chosen: TilePosition;
 }
@@ -197,6 +202,8 @@ interface Scoring {
   readonly bound: BoundState;
   /** The Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly candidates: readonly number[];
+  /** Where they are asked for: every other Tile to which a Path of at most reach_time leads, scored all the same. */
+  readonly others: readonly number[];
   readonly score: Float64Array;
   readonly offence: Float64Array;
   readonly exposure: Float64Array;
@@ -214,7 +221,7 @@ interface Scoring {
  * settles on. It reads the state as it stands and changes nothing. `getTileScores` shows what it returns and `decide`
  * decides by it, so what is shown is what the Tactical AI decides with.
  */
-function scoreTiles(sim: Sim, unit: Unit): Scoring {
+function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
   const { ground, ai, rules } = sim;
   const { size, width } = ground;
   const c = unit.c;
@@ -497,12 +504,40 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     closed[behind] = 1;
   }
   const takesCover = bound === 'keepsTile' && !isSheltered(unit.at);
-  const field = pathField(
-    ground,
-    unit.at,
-    closed,
-    bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime,
-  );
+  const limit = bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
+  // `wide` asks for every Tile in reach, which changes no Candidate Tile and no Tile score of one.
+  const field = pathField(ground, unit.at, closed, wide ? Math.max(limit, ai.reachTime) : limit);
+  /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
+  const isOpen = (tile: number, time: number): boolean => {
+    if (named[tile] === 1 || time > limit) {
+      return false;
+    }
+    if (
+      anchor !== null &&
+      distanceOf((tile % width) - anchor.x, Math.floor(tile / width) - anchor.y) > ai.holdRadius
+    ) {
+      return false;
+    }
+    if (goingBack) {
+      const left = wayLeft(tile);
+      if (left < 0 || (wayLeftHere === 0 ? left !== 0 : left >= wayLeftHere)) {
+        return false;
+      }
+    }
+    if (takesCover && !isSheltered(tile)) {
+      return false;
+    }
+    if (boundWays !== null && (boundWays[tile] as number) > ai.boundReach) {
+      return false;
+    }
+    if (comingNearer) {
+      const left = wayLeft(tile);
+      if (left < 0 || left >= wayLeftHere) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   const score = new Float64Array(size);
   const offence = new Float64Array(size);
@@ -524,34 +559,11 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     if (from >= 0) {
       underFire[tile] = (underFire[from] as number) + exposed * (time - (field.time[from] as number));
     }
+    const open = tile === unit.at || isOpen(tile, time);
+    if (!open && !wide) {
+      continue;
+    }
     if (tile !== unit.at) {
-      if (named[tile] === 1) {
-        continue;
-      }
-      if (
-        anchor !== null &&
-        distanceOf((tile % width) - anchor.x, Math.floor(tile / width) - anchor.y) > ai.holdRadius
-      ) {
-        continue;
-      }
-      if (goingBack) {
-        const left = wayLeft(tile);
-        if (left < 0 || (wayLeftHere === 0 ? left !== 0 : left >= wayLeftHere)) {
-          continue;
-        }
-      }
-      if (takesCover && !isSheltered(tile)) {
-        continue;
-      }
-      if (boundWays !== null && (boundWays[tile] as number) > ai.boundReach) {
-        continue;
-      }
-      if (comingNearer) {
-        const left = wayLeft(tile);
-        if (left < 0 || left >= wayLeftHere) {
-          continue;
-        }
-      }
       // Travel: Round down to hundredths((travel_weight × time + route_exposure_weight × Caution × Σ over each Step
       // of (Exposure × time of the Step)), the time being that of the Path, the Raise, and the Lower when the weapon
       // is raised. Each weight, Caution, and Exposure is in hundredths and each time in Ticks, so the sum is over
@@ -566,8 +578,10 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
       pull[tile] =
         wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
     }
-    candidates.push(tile);
-    isCandidate[tile] = 1;
+    if (open) {
+      candidates.push(tile);
+      isCandidate[tile] = 1;
+    }
     offence[tile] = offenceAt(tile);
     spacing[tile] = spacingAt(tile);
     shelter[tile] = shelterAt(tile);
@@ -618,6 +632,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     caution,
     bound,
     candidates,
+    others: wide ? field.reached.filter((tile) => isCandidate[tile] === 0) : [],
     score,
     offence,
     exposure,
@@ -632,23 +647,25 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
 
 /** TAI, Tactical AI in the Session API: the Tile scores of a Combatant Able to fight, as `getTileScores` returns them. */
 export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
-  const scoring = scoreTiles(sim, unit);
+  const scoring = scoreTiles(sim, unit, true);
+  const scoreOf = (tile: number): TileScore => ({
+    tile: tileAt(sim.ground, tile),
+    score: scoring.score[tile] as number,
+    offence: scoring.offence[tile] as number,
+    exposure: scoring.exposure[tile] as number,
+    travel: scoring.travel[tile] as number,
+    pull: scoring.pull[tile] as number,
+    spacing: scoring.spacing[tile] as number,
+    shelter: scoring.shelter[tile] as number,
+  });
   return {
     combatant: unit.c.id,
     stance: unit.c.stance,
     task: unit.c.task,
     caution: scoring.caution,
     bound: scoring.bound,
-    tiles: scoring.candidates.map((tile) => ({
-      tile: tileAt(sim.ground, tile),
-      score: scoring.score[tile] as number,
-      offence: scoring.offence[tile] as number,
-      exposure: scoring.exposure[tile] as number,
-      travel: scoring.travel[tile] as number,
-      pull: scoring.pull[tile] as number,
-      spacing: scoring.spacing[tile] as number,
-      shelter: scoring.shelter[tile] as number,
-    })),
+    tiles: scoring.candidates.map(scoreOf),
+    others: scoring.others.map(scoreOf),
     chosen: tileAt(sim.ground, scoring.chosen),
   };
 }
