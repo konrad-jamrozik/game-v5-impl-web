@@ -17,6 +17,10 @@ describe('CSIM2: View options', () => {
     expect(setting?.name).toBe('Combat simulator V2 view options');
     expect(viewOptionsOf(setting?.gameBuildDefault)).toEqual(OPENING_VIEW_OPTIONS);
     expect(OPENING_VIEW_OPTIONS).toEqual({
+      mapId: '',
+      teams: null,
+      seed: '1',
+      logExpanded: false,
       cutWalls: true,
       legendExpanded: true,
       panel: 'wide',
@@ -38,8 +42,25 @@ describe('CSIM2: View options', () => {
   });
 
   it('the setting holds what each control was last set to, and permits it', () => {
+    const values = {
+      baseSkill: '100',
+      currentHealth: '30',
+      maxHealth: '30',
+      exhaustion: '0',
+      weaponDamage: '12',
+      armor: '5',
+    };
     const left = {
       ...OPENING_VIEW_OPTIONS,
+      mapId: 'depot',
+      seed: '17',
+      logExpanded: true,
+      teams: {
+        team: 'squad',
+        site: 'cult_base',
+        agents: [{ weapon: 'rifle', armorItem: 'vest', values }],
+        enemies: [{ archetype: 'initiate', values }],
+      },
       legendExpanded: false,
       panel: 'hidden' as const,
       speed: 0.1,
@@ -61,6 +82,10 @@ describe('CSIM2: View options', () => {
       ...OPENING_VIEW_OPTIONS,
       legendExpanded: false,
     });
+    // Teams that are not whole, e.g. a row without its values, are dropped for the teams the setup opens with.
+    expect(
+      viewOptionsOf('{"seed":5,"teams":{"team":"a","site":"b","agents":[{"weapon":"rifle"}],"enemies":[]}}'),
+    ).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
   });

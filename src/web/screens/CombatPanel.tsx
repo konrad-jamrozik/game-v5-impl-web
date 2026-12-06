@@ -5,7 +5,7 @@
  * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
  * `session.combatSimulator`.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import {
   FACING_NAMES,
   SIDES,
@@ -402,6 +402,9 @@ export interface SightControls {
   readonly onHealthBars: (on: boolean) => void;
   readonly namesOn: boolean;
   readonly onNames: (on: boolean) => void;
+  /** CSIM2, Log lines: whether the Tactical log part is expanded. */
+  readonly logExpanded: boolean;
+  readonly onLogExpanded: (expanded: boolean) => void;
   readonly onGoToMarks: (choice: GoToChoice) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
@@ -719,7 +722,7 @@ export function CombatPanel(props: {
   const shown = props.shown ?? state;
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
   // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
-  const [logExpanded, setLogExpanded] = useState(false);
+  const { logExpanded, onLogExpanded: setLogExpanded } = props.sight;
   // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
   const pressNow = useRef(props.onPressLine);
   pressNow.current = props.onPressLine;

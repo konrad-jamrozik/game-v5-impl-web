@@ -238,6 +238,22 @@ export function openingTeams(content: CombatSimulatorContent, map: CombatMap | n
 }
 
 /**
+ * CSIM2, View options: the teams the view options hold, or null where they hold none or name a Weapon or an
+ * EnemyArchetype the Game build no longer has, so that the setup opens with its opening teams.
+ */
+export function keptTeams(content: CombatSimulatorContent, teams: TeamsSetup | null): TeamsSetup | null {
+  if (teams === null) {
+    return null;
+  }
+  const weapons = new Set(content.weapons.map((item) => item.id));
+  const archetypes = new Set(content.enemyArchetypes.map((item) => item.id));
+  return teams.agents.every((row) => weapons.has(row.weapon)) &&
+    teams.enemies.every((row) => archetypes.has(row.archetype))
+    ? teams
+    : null;
+}
+
+/**
  * CSIM2, Setup, Names: an Agent is named after its place in its side, e.g. "Agent 3", and an Enemy after its
  * EnemyArchetype and its place among the Enemies of that EnemyArchetype, e.g. "Soldier 2".
  */

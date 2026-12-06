@@ -1081,6 +1081,21 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   await expect(id(page, 'open-combat-simulator-v2')).toHaveCount(0);
 });
 
+test('CSIM2, View options: the screen opens again with the Combat map and the seed it was left with', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  const maps = id(page, 'sim2-map');
+  await expect(maps.locator('option:checked')).toHaveText(/./);
+  const second = (await maps.locator('option').nth(1).getAttribute('value'))!;
+  await maps.selectOption(second);
+  await id(page, 'combat-seed').fill('41');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"seed\\":\\"41\\"');
+  await page.reload();
+  await expect(id(page, 'sim2-map')).toHaveValue(second);
+  await expect(id(page, 'combat-seed')).toHaveValue('41');
+});
+
 test('CSIM2, Opening the Combat simulator V2: the developer tools show its button on the Main menu', async ({
   page,
 }) => {

@@ -3,10 +3,12 @@
  * to, which the Global configuration setting Combat simulator V2 view options holds, so that the screen opens as it
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
+import { VALUE_FIELDS } from '../combat-simulator.ts';
 import {
   GO_TO_CHOICES,
   OPENING_GO_TO_CHOICE,
   OPENING_PANEL_CHOICE,
+  OPENING_SEED,
   OPENING_SPEED,
   OPENING_WATCHED_CHOICE,
   PANEL_CHOICES,
@@ -16,6 +18,7 @@ import {
   type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
+  type TeamsSetup,
   type WatchedChoice,
 } from './combat-model.ts';
 
@@ -23,6 +26,14 @@ import {
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorV2ViewOptions';
 
 export interface ViewOptions {
+  /** Layout, Combat map: the id of the Combat map shown; empty text for the first. */
+  readonly mapId: string;
+  /** Setup: the two teams, from the first change to a row on; null for the teams the setup opens with. */
+  readonly teams: TeamsSetup | null;
+  /** Setup: what the Seed field holds. */
+  readonly seed: string;
+  /** Log lines: whether the Tactical log part takes the whole height of the Combat panel. */
+  readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
   readonly cutWalls: boolean;
   /** Layout: whether the legend is expanded. */
@@ -53,6 +64,10 @@ export interface ViewOptions {
 
 /** The Game build default: what each control is said to open at. */
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
+  mapId: '',
+  teams: null,
+  seed: OPENING_SEED,
+  logExpanded: false,
   cutWalls: true,
   legendExpanded: true,
   panel: OPENING_PANEL_CHOICE,
@@ -73,6 +88,38 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
 };
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
+const textOr = (value: unknown, opening: string): string => (typeof value === 'string' ? value : opening);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Whether a value holds the values of a row of a team, each as the text of its field. */
+const holdsValues = (value: unknown): boolean =>
+  isRecord(value) && VALUE_FIELDS.every(({ key }) => typeof value[key] === 'string');
+
+/** The two teams that a value holds, or null where it does not hold two teams whole. */
+function teamsOf(value: unknown): TeamsSetup | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { team, site, agents, enemies } = value;
+  const whole =
+    typeof team === 'string' &&
+    typeof site === 'string' &&
+    Array.isArray(agents) &&
+    Array.isArray(enemies) &&
+    agents.every(
+      (row: unknown) =>
+        isRecord(row) &&
+        typeof row['weapon'] === 'string' &&
+        typeof row['armorItem'] === 'string' &&
+        holdsValues(row['values']),
+    ) &&
+    enemies.every(
+      (row: unknown) => isRecord(row) && typeof row['archetype'] === 'string' && holdsValues(row['values']),
+    );
+  return whole ? (value as unknown as TeamsSetup) : null;
+}
 
 /**
  * The view options that the value of the setting holds. A value that is no JSON object gives the Game build default,
@@ -95,6 +142,10 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   const scoreTerm = held['scoreTerm'];
   const watched = held['watched'];
   return {
+    mapId: textOr(held['mapId'], opening.mapId),
+    teams: teamsOf(held['teams']),
+    seed: textOr(held['seed'], opening.seed),
+    logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,

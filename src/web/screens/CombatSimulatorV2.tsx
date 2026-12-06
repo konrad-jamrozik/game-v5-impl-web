@@ -50,7 +50,6 @@ import {
   SPEEDS,
   SYMBOL_LOOKS,
   NO_READINGS,
-  OPENING_SEED,
   PLAY_KEY,
   PLAY_ON_TIME,
   AIM_LINES_KEY,
@@ -85,6 +84,7 @@ import {
   floorTints,
   goToLine,
   heardShotsFrom,
+  keptTeams,
   keptTints,
   logLines,
   nextWatchedChoice,
@@ -338,8 +338,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
-  // CSIM2, Layout: the screen opens with the first Combat map.
-  const [mapId, setMapId] = useState(builtIn[0]?.id ?? '');
+  // CSIM2, Layout, Combat map: the screen opens with the Combat map it showed last, which the view options hold.
+  const { mapId, seed } = options;
+  const setMapId = (id: string) => {
+    setOptions({ mapId: id });
+  };
+  /** CSIM2, Setup: what the Seed field holds is kept with the view options. */
+  const setSeed = (next: string | ((seed: string) => string)) => {
+    setOptions({ seed: typeof next === 'function' ? next(optionsNow.current.seed) : next });
+  };
   const [editing, setEditing] = useState(false);
   const [brushId, setBrushId] = useState<BrushId>(OPENING_BRUSH);
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null);
@@ -378,8 +385,13 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // CSIM2, Combat panel: the Combat panel shows whenever the Map editor is closed.
   const combatOpen = !editing;
   /** CSIM2, Setup: the two teams, from the first time the Combat panel shows the setup on. */
-  const [teams, setTeams] = useState<TeamsSetup | null>(null);
-  const [seed, setSeed] = useState(OPENING_SEED);
+  const teams = useMemo(
+    () => (content === null ? null : keptTeams(content, options.teams)),
+    [content, options.teams],
+  );
+  const setTeams = (next: TeamsSetup) => {
+    setOptions({ teams: next });
+  };
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
   const [fight, setFight] = useState<Fight | null>(null);
   /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
@@ -1781,6 +1793,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               namesOn,
               onNames: (on) => {
                 setOptions({ namesOn: on });
+              },
+              logExpanded: options.logExpanded,
+              onLogExpanded: (expanded) => {
+                setOptions({ logExpanded: expanded });
               },
               onGoToMarks: (choice) => {
                 setOptions({ goToMarks: choice });
