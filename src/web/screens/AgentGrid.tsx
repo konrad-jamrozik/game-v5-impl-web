@@ -719,6 +719,10 @@ export function AgentGrid(props: {
     );
   };
 
+  // AVIEW, Assignment groups: with no Active Mission site, Deployed shows no Free slots and names why in place of New,
+  // because no drop could deploy anyone.
+  const anySite = state.missionSites.some((site) => site.lifecycle === 'Active');
+
   const renderGroup = (group: GroupId) => {
     const members = sortBadges(shown.get(group) ?? [], sortOf(group));
     const all = state.agents.filter((agent) => groupOf(agent) === group);
@@ -759,7 +763,7 @@ export function AgentGrid(props: {
               </div>
             );
           })}
-          {group === 'deployed' ? (
+          {group === 'deployed' && anySite ? (
             <div className={`agent-grid-tiles${dropProps({ kind: 'newMission' }).className}`}>
               {emptySlots(slots, 'newMission')}
             </div>
@@ -831,13 +835,17 @@ export function AgentGrid(props: {
                 'Drop Agents to start an Investigation of a Lead',
               )
             : null}
-          {group === 'deployed'
-            ? newTarget(
-                { kind: 'newMission' },
-                'new-mission',
-                'Drop Agents to deploy them to an Active Mission site',
-              )
-            : null}
+          {group !== 'deployed' ? null : anySite ? (
+            newTarget(
+              { kind: 'newMission' },
+              'new-mission',
+              'Drop Agents to deploy them to an Active Mission site',
+            )
+          ) : (
+            <span className="agent-grid-new agent-grid-no-target" data-testid="no-mission-sites">
+              No Mission sites
+            </span>
+          )}
         </div>
         {body}
       </section>

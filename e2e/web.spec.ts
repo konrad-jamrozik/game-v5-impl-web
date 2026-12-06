@@ -1807,6 +1807,12 @@ test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns,
   await expect(id(page, 'agent-grid')).toBeVisible();
   await expect.poll(() => storedConfiguration(page)).toContain('agentsViewLayout');
 
+  // AVIEW, Assignment groups: Deployed shows Free slots and New only while a Mission site is Active, and otherwise
+  // "No Mission sites".
+  const noSites = (await id(page, 'no-mission-sites').count()) > 0;
+  await expect(id(page, 'new-mission')).toHaveCount(noSites ? 0 : 1);
+  expect((await id(page, 'slot-deployed').count()) === 0).toBe(noSites);
+
   // AVIEW, Agent grid: every Agent the row filters show is an Agent badge in its Assignment group.
   const first = await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent');
   expect(first).not.toBeNull();
@@ -1862,6 +1868,7 @@ test('AVIEW, Agent grid: a drop on a Free slot of Deployed opens the Deploy tabl
   }
   await openAgents(page);
   await id(page, 'layout-grid').click();
+  await expect(id(page, 'no-mission-sites')).toHaveCount(0);
   const agent =
     (await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent')) ?? '';
   expect(agent).not.toBe('');

@@ -832,6 +832,11 @@ input::placeholder {
   text-transform: uppercase;
 }
 
+/* AVIEW, Assignment groups: "No Mission sites" stands where New would, without the dashed border of a drop target. */
+.agent-grid-new.agent-grid-no-target {
+  border-color: transparent;
+}
+
 .agent-grid-tiles,
 .agent-grid-clusters {
   display: flex;
