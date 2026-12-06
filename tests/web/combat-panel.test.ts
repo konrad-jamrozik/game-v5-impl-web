@@ -53,6 +53,7 @@ import {
   NO_READINGS,
   combatViewAt,
   HELP_PARTS,
+  HELP_SYMBOLS,
   nextPanelChoice,
   panelButtonLabel,
   speedOfKey,
@@ -229,6 +230,27 @@ describe('CSIM2: Fight', () => {
     expect(HELP_PARTS.map((part) => part.heading)).toEqual(['Placement', 'Fight', 'Run', 'View']);
     expect(HELP_PARTS[1]?.text).toContain('Select a Combatant to give it a Tactical order.');
     expect(HELP_PARTS[2]?.text).toContain('Backquote: Pause');
+    // Its second column explains every symbol: each Task symbol, the Exposure symbol, and what has no symbol.
+    expect(HELP_SYMBOLS.map((item) => item.heading)).toEqual([
+      'Advancing',
+      'Bounding',
+      'Overwatching',
+      'Holding',
+      'Falling back',
+      'Exposure',
+      'Go to marks',
+      'Line above the Map view',
+    ]);
+    expect(HELP_SYMBOLS.map((item) => item.symbol)).toEqual([
+      'arrow',
+      'chevrons',
+      'eye',
+      'shield',
+      'arrowBack',
+      'triangle',
+      null,
+      null,
+    ]);
   });
 
   it('Sides: the line of a side marks the Stance that all its Combatants Able to fight have, and AI while it is left to the Tactical AI', () => {

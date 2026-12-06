@@ -413,6 +413,68 @@ export function weaponStateLine(combatant: TacticalCombatant): string {
   return combatant.raised ? 'weapon raised' : 'weapon lowered';
 }
 
+/**
+ * CSIM2, Layout, Help: the second column of the note explains every symbol of the Symbols part: each Task symbol with
+ * what its Task is, the Exposure symbol, the Go to marks, and what the line above the Map view tells.
+ */
+export const HELP_SYMBOLS_TITLE = 'Symbols';
+
+export const HELP_SYMBOLS: readonly {
+  readonly symbol: SymbolId | null;
+  readonly accent: boolean;
+  readonly heading: string;
+  readonly text: string;
+}[] = [
+  {
+    symbol: TASK_SYMBOLS.advancing,
+    accent: false,
+    heading: TASK_NAMES.advancing,
+    text: 'it goes toward the other side, before its side is in Bounding overwatch.',
+  },
+  {
+    symbol: TASK_SYMBOLS.bounding,
+    accent: true,
+    heading: TASK_NAMES.bounding,
+    text: 'its Fire team makes the Bound. Orange until it has made its move of the Bound.',
+  },
+  {
+    symbol: TASK_SYMBOLS.overwatching,
+    accent: false,
+    heading: TASK_NAMES.overwatching,
+    text: 'it keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound.',
+  },
+  {
+    symbol: TASK_SYMBOLS.holding,
+    accent: false,
+    heading: TASK_NAMES.holding,
+    text: 'it stays near the Tile on which it came to have this Task.',
+  },
+  {
+    symbol: TASK_SYMBOLS.fallingBack,
+    accent: false,
+    heading: TASK_NAMES.fallingBack,
+    text: 'it goes toward the Starting area of its side.',
+  },
+  {
+    symbol: 'triangle',
+    accent: false,
+    heading: 'Exposure',
+    text: 'what the Combatant would take on its Tile, from pale and faint to dark red, i.e. all its current health in 20 Time Units. None at an Exposure of 0.',
+  },
+  {
+    symbol: null,
+    accent: false,
+    heading: 'Go to marks',
+    text: 'corner marks on the Tile a Combatant goes to, in the colour of its side, and a thin line along its Path.',
+  },
+  {
+    symbol: null,
+    accent: false,
+    heading: 'Line above the Map view',
+    text: 'the Stance of each side: the arrow for Advance, the shield for Hold position, the arrow back for Fall back. The chevrons name the Fire team that makes the Bound.',
+  },
+];
+
 /** CSIM2, Fight, Sides and Selected Combatant: the four buttons of a Stance, AI leaving it to the Tactical AI. */
 export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly label: string }[] = [
   { stance: null, label: 'AI' },

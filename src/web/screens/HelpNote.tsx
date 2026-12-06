@@ -1,14 +1,18 @@
 /**
  * CSIM2, Layout, Help: a "?" that looks like a Tutorial bubble and opens a note as one does. The note stands under the
  * "?", over the screen, with no Scrim, and closes on its close control, on the Escape key, and on a press anywhere
- * else.
+ * else. It has two columns side by side: what the pointer and the keys do, and what each symbol tells.
  */
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import type { SymbolId } from '../combat-v2/symbols.ts';
 import { CloseControl } from '../ui.tsx';
+import { SymbolIcon } from './SymbolIcon.tsx';
 
-/** TUTOR, Tutorial notes: the note is 320 px wide. */
-const NOTE_WIDTH = 320;
+/** The note is as wide as two Tutorial notes side by side, one for each of its columns. */
+const NOTE_WIDTH = 760;
+/** What the note holds above its columns and around them is this high, so that the columns take the rest of the window. */
+const NOTE_FRAME = 76;
 /** How far the note stands from its "?", room for its arrow, and how far it keeps from the window's edges. */
 const GAP = 10;
 const MARGIN = 8;
@@ -18,6 +22,8 @@ interface NotePlace {
   readonly top: number;
   /** Where along the top side of the note its arrow points, from the note's left edge. */
   readonly arrow: number;
+  /** How high its columns may be, so that the note ends inside the window; what does not fit is scrolled to. */
+  readonly room: number;
 }
 
 export interface HelpPart {
@@ -25,7 +31,21 @@ export interface HelpPart {
   readonly text: string;
 }
 
-export function HelpNote(props: { title: string; parts: readonly HelpPart[]; testId: string }) {
+/** One line of the second column: a symbol, in Accent where it is drawn so, with what it tells. */
+export interface HelpSymbol {
+  readonly symbol: SymbolId | null;
+  readonly accent: boolean;
+  readonly heading: string;
+  readonly text: string;
+}
+
+export function HelpNote(props: {
+  title: string;
+  parts: readonly HelpPart[];
+  symbolsTitle: string;
+  symbols: readonly HelpSymbol[];
+  testId: string;
+}) {
   const [place, setPlace] = useState<NotePlace | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const note = useRef<HTMLDivElement | null>(null);
@@ -84,7 +104,13 @@ export function HelpNote(props: { title: string; parts: readonly HelpPart[]; tes
             MARGIN,
             Math.min(window.innerWidth - NOTE_WIDTH - MARGIN, middle - NOTE_WIDTH / 2),
           );
-          setPlace({ left, top: box.bottom + GAP, arrow: middle - left });
+          const top = box.bottom + GAP;
+          setPlace({
+            left,
+            top,
+            arrow: middle - left,
+            room: Math.max(120, window.innerHeight - top - NOTE_FRAME - MARGIN),
+          });
         }}
       >
         ?
@@ -99,7 +125,14 @@ export function HelpNote(props: { title: string; parts: readonly HelpPart[]; tes
                 role="dialog"
                 aria-label={props.title}
                 data-testid={`${props.testId}-note`}
-                style={{ left: place.left, top: place.top, '--arrow': `${place.arrow}px` } as CSSProperties}
+                style={
+                  {
+                    left: place.left,
+                    top: place.top,
+                    '--arrow': `${place.arrow}px`,
+                    '--room': `${place.room}px`,
+                  } as CSSProperties
+                }
               >
                 <div className="tutorial-note-head">
                   <span className="tutorial-eyebrow">
@@ -116,12 +149,29 @@ export function HelpNote(props: { title: string; parts: readonly HelpPart[]; tes
                     }}
                   />
                 </div>
-                <div className="tutorial-note-title">{props.title}</div>
-                {props.parts.map((part) => (
-                  <p key={part.heading} className="tutorial-note-text">
-                    <strong>{part.heading}:</strong> {part.text}
-                  </p>
-                ))}
+                <div className="help-note-columns">
+                  <div className="help-note-column">
+                    <div className="tutorial-note-title">{props.title}</div>
+                    {props.parts.map((part) => (
+                      <p key={part.heading} className="tutorial-note-text">
+                        <strong>{part.heading}:</strong> {part.text}
+                      </p>
+                    ))}
+                  </div>
+                  <div className="help-note-column" data-testid={`${props.testId}-symbols`}>
+                    <div className="tutorial-note-title">{props.symbolsTitle}</div>
+                    {props.symbols.map((item) => (
+                      <p key={item.heading} className="tutorial-note-text help-note-symbol">
+                        <span className={item.accent ? 'help-note-icon tone-accent' : 'help-note-icon'}>
+                          {item.symbol === null ? null : <SymbolIcon symbol={item.symbol} />}
+                        </span>
+                        <span>
+                          <strong>{item.heading}:</strong> {item.text}
+                        </span>
+                      </p>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>,
             document.body,

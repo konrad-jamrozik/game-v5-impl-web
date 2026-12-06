@@ -5197,6 +5197,38 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* CSIM2, Layout, Help: the note has two columns side by side: the pointer and the keys, and the symbols. */
+.tutorial-note.help-note {
+  width: 760px;
+  max-width: calc(100vw - 16px);
+}
+
+.help-note-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+  max-height: var(--room, none);
+  overflow-y: auto;
+}
+
+.help-note-column {
+  display: grid;
+  gap: 8px;
+}
+
+/* Each symbol stands before what it tells, in a column of its own, so that the lines of text stay aligned. */
+.help-note-symbol {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 8px;
+}
+
+.help-note-icon .symbol-icon {
+  width: 20px;
+  height: 20px;
+}
+
 /* MAPED, Opening the Map editor: the panel of the Map editor stands at the right side of the Map view. */
 .simulator-v2-body {
   display: flex;

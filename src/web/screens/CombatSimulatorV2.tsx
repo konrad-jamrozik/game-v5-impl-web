@@ -41,6 +41,8 @@ import {
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
   HELP_PARTS,
+  HELP_SYMBOLS,
+  HELP_SYMBOLS_TITLE,
   HELP_TITLE,
   PANEL_KEY,
   PAUSE_KEY_CODE,
@@ -1276,7 +1278,13 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         >
           {panelButtonLabel(options.panel)}
         </Button>
-        <HelpNote title={HELP_TITLE} parts={HELP_PARTS} testId="sim2-help" />
+        <HelpNote
+          title={HELP_TITLE}
+          parts={HELP_PARTS}
+          symbolsTitle={HELP_SYMBOLS_TITLE}
+          symbols={HELP_SYMBOLS}
+          testId="sim2-help"
+        />
       </header>
 
       <div className="simulator-v2-body">

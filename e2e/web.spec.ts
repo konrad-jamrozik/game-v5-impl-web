@@ -1291,6 +1291,15 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'sim2-help').click();
   await expect(id(page, 'sim2-help-note')).toContainText('Right-click a Tile to face it');
   await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
+  // Its second column explains every symbol, and stands beside the first, not under it.
+  await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: it keeps its Tile');
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(6);
+  const columns = await id(page, 'sim2-help-note')
+    .locator('.help-note-column')
+    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
+  expect(columns).toHaveLength(2);
+  expect(columns[1]!.left).toBeGreaterThanOrEqual(columns[0]!.right);
+  expect(Math.abs(columns[1]!.top - columns[0]!.top)).toBeLessThan(2);
   await page.keyboard.press('Escape');
   await expect(id(page, 'sim2-help-note')).toHaveCount(0);
   await expect(id(page, 'combat-setup')).toBeVisible();
