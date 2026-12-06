@@ -25,7 +25,7 @@ import {
   type Box,
 } from '../agent-grid.ts';
 import { assignmentText } from '../assignment.ts';
-import { scaleGradient, type ColourScale, type ExhaustionLevels } from '../condition-scale.ts';
+import { darkShade, scaleGradient, type ColourScale, type ExhaustionLevels } from '../condition-scale.ts';
 import {
   DEFAULT_EQUIP_SORT,
   DEPLOY_ORDERS,
@@ -254,7 +254,7 @@ export function EquipBadge(props: {
             style={{
               height: `${Math.round(share * 1000) / 10}%`,
               // The gradient spans the whole edge, so the bar shows the scale up to its value.
-              backgroundImage: scaleGradient(props.scale ?? 'merit'),
+              backgroundImage: scaleGradient(props.scale ?? 'merit', darkShade(props.scale ?? 'merit')),
               backgroundSize: `100% ${share > 0 ? Math.round(10000 / share) / 100 : 100}%`,
             }}
             data-scale={props.scale ?? 'merit'}
@@ -389,7 +389,7 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   ...SHARED_HELP_PARTS,
   {
     heading: 'More orders',
-    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown, its colour running up the Merit scale from neutral to green, or for Exh. up the Danger scale from neutral to red.',
+    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown, its colour running up the Merit scale from dark olive to bright green, or for Exh. up the Danger scale from dark amber to deep red.',
   },
   {
     heading: 'Team',

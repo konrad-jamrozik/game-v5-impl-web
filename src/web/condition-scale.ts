@@ -56,6 +56,15 @@ const MERIT_STOPS: readonly (readonly [number, string])[] = [
 export type ColourScale = 'danger' | 'merit';
 
 /**
+ * VIS, Danger scale and Merit scale: the dark shade a use that must stay strongly coloured puts in place of the Text
+ * stop, the next stop mixed 45% with Background, e.g. a dark olive for the Merit scale.
+ */
+export function darkShade(scale: ColourScale): string {
+  const [, next] = (scale === 'danger' ? DANGER_STOPS : MERIT_STOPS)[0] ?? [0, 'var(--text)'];
+  return `color-mix(in srgb, ${next} 45%, var(--background))`;
+}
+
+/**
  * VIS, Danger scale and Merit scale: the whole scale as a CSS linear gradient from its 0% stop at the bottom to its 100%
  * stop at the top, mixed in sRGB in between, e.g. the Merit scale reaches Positive halfway up.
  */
