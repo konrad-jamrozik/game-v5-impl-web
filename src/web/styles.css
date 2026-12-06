@@ -4664,8 +4664,10 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 /* MVIEW: with no deployment pane, the selected Mission site takes its width, so that its tables fit. */
+/* MVIEW: the list pane keeps the width it has in the Reference window, and the selected Mission site's pane is no
+   wider than what it shows, so that on a wide screen the Background artwork shows beside it. */
 .panes-two {
-  grid-template-columns: minmax(260px, 1.1fr) minmax(0, 2.5fr);
+  grid-template-columns: minmax(260px, 310px) minmax(0, max-content);
 }
 
 /* MVIEW, Mission site list: the Instance ID after the name, in Text muted, never broken in two. */

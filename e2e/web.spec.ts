@@ -776,6 +776,16 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
     await left('[data-testid^="deploy-mission-site-"]'),
     'Deploy at the right of the best teams',
   ).toBeGreaterThan(await right('.best-teams'));
+  // MVIEW: on a wide screen the selected Mission site's pane is no wider than what it shows.
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 2400, height: viewport?.height ?? 950 });
+  const paneRight = await sitePane.evaluate((pane) => pane.getBoundingClientRect().right);
+  const bodyRight = await page
+    .locator('.detail-body')
+    .first()
+    .evaluate((body) => body.getBoundingClientRect().right);
+  expect(bodyRight - paneRight, 'the room the pane leaves to the Background artwork').toBeGreaterThan(300);
+  if (viewport) await page.setViewportSize(viewport);
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   // The Deploy table lists every Agent In base; checking one picks it for the team.
   const team = id(page, 'team-equip');
