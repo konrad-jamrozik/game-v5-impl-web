@@ -69,9 +69,11 @@ import {
 import { healthRecoveryRateHundredths, recoveryTurnsRemaining } from '../mechanics/recovery/recovery.ts';
 import {
   ammoNeeds,
+  equipmentGdr,
   equippedCounts,
   storageCount,
   unlockedEquipment,
+  wearing,
 } from '../mechanics/equipment/equipment.ts';
 import {
   articleForTerm,
@@ -1052,6 +1054,48 @@ export function previewDeployment(
     reason: rejection?.reason ?? (site === undefined ? 'no_mission_site' : null),
     message: rejection?.message ?? (site === undefined ? 'No Mission site is selected.' : null),
   };
+}
+
+/**
+ * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have wearing the Weapon or Armor `equipment`
+ * in place of the one it wears of that kind, by Agent; an Agent that already wears it keeps its own. It is the Combat
+ * rating its Agent view would report after `equipAgent`, because both rate the same equipped values with the same
+ * Upgrade bonus, and Storage changes no Combat rating.
+ */
+export function previewEquipment(
+  state: CampaignState,
+  gdrs: GdrCatalog,
+  equipment: unknown,
+  agentIds: unknown,
+): Readonly<Record<string, number>> | Rejection {
+  const world = state.world.current;
+  const gdr = typeof equipment === 'string' ? equipmentGdr(gdrs, equipment) : undefined;
+  if (gdr === undefined) {
+    return reject('unknown_equipment', `${String(equipment)} identifies no Weapon or Armor.`);
+  }
+  const ids = Array.isArray(agentIds) ? agentIds.filter((id): id is string => typeof id === 'string') : [];
+  const notServing = ids.filter((id) => {
+    const agent = world.agents[id];
+    return agent === undefined || !isServing(agent.state);
+  });
+  if (notServing.length > 0) {
+    return reject(
+      'agents_not_serving',
+      `These Instance IDs identify no Serving Agent: ${notServing.join(', ')}.`,
+    );
+  }
+  const bonus = bonusOf(world, gdrs);
+  const ratings: Record<string, number> = {};
+  for (const id of ids) {
+    const agent = must(world.agents[id], `Agent ${id}`).state;
+    ratings[id] = combatRating(
+      [agentCombatant(wearing(agent, gdr), bonus)],
+      gdrs.combatParameters,
+      gdrs.agentParameters,
+      'agents',
+    );
+  }
+  return ratings;
 }
 
 const gameDataCache = new WeakMap<GdrCatalog, GameDataView>();

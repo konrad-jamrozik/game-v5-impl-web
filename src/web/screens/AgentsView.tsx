@@ -43,9 +43,11 @@ import { useRowSelection } from '../row-selection.ts';
 import { askToConfirm } from '../confirm.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { act, setSetting, settingValue, theEngine, type Snapshot } from '../store.ts';
-import { LAYOUTS, LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
-import { AgentGrid, GRID_HELP_PARTS, gridHelpSymbols } from './AgentGrid.tsx';
+import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
+import { LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
+import { AgentGrid, GRID_HELP_PARTS, LayoutSwitch, gridHelpSymbols } from './AgentGrid.tsx';
+import { armoryOf, assignmentColumns, itemRacks, planEquip, type EquipOrder } from '../equip-grid.ts';
+import { EQUIP_HELP_PARTS, EquipGrid, EquipViewControls, equipHelpSymbols } from './EquipGrid.tsx';
 import { HelpNote } from './HelpNote.tsx';
 import {
   compareValues,
@@ -237,6 +239,9 @@ export function AgentsView(props: {
   // AVIEW, Equip table, and Memorial: each shown one step away, as a Follow.
   const [equipOpen, setEquipOpen] = usePlaceState('equip', false);
   const [memorialOpen, setMemorialOpen] = usePlaceState('memorial', false);
+  // AVIEW, Equip grid: its own selection, in which every Agent can be selected, and its order control.
+  const [equipSelected, setEquipSelected] = usePlaceState<readonly string[]>('equipSelected', []);
+  const [equipOrder, setEquipOrder] = usePlaceState<EquipOrder>('equipOrder', 'combatRating');
   // AVIEW, Row filters: Hide exhausted reads `exhaustion_work_start_max` of AgentParameters.
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
   // AVIEW, Assignment filters: none is on whenever the Agents View opens.
@@ -593,11 +598,14 @@ export function AgentsView(props: {
   // does; the Back control and Escape return to the Agent table. AVIEW, Row filters: its title row shows the Agent
   // table's own row filters and, after them, its Hide checkboxes, so a change in either table holds in the other.
   if (equipOpen) {
+    // AVIEW, Equip grid: while the Agents View layout is Grid, the Equip table stands as the Equip grid.
+    const armory = armoryOf(state.agency.equipment, state.agents);
     return (
       <WholeScreen active>
         <DetailView
           id="agents"
           title="Equip"
+          escapeTaken={gridShown && equipSelected.length > 0}
           actions={
             // AVIEW, Equip table: the Storage button, at the right end of the title row, before the Back control;
             // not shown while the Back control already returns to the Storage View.
@@ -617,24 +625,69 @@ export function AgentsView(props: {
           lead={
             <>
               {rosterFilters}
-              {hideChecksGroup}
+              {/* AVIEW, Equip grid: the Table and Grid switch of the Agents View, which sets the same setting, stands in
+                  the title row of the Equip table and of the Equip grid, so that the Player switches either way from
+                  each; in the Equip grid the order control stands beside it, in place of the column headers. */}
+              <EquipViewControls
+                layout={layout}
+                order={gridShown ? equipOrder : null}
+                onOrder={setEquipOrder}
+              />
+              {/* AVIEW, Equip grid: the Hide checkboxes one above the other, so that the title row keeps room for the
+                  switch and the order control. */}
+              <div className="control-backdrop hide-checks stacked-checks">
+                {hideCheck('hideExhausted', 'Hide exhausted')}
+                {hideCheck('hideRecovering', 'Hide recovering')}
+              </div>
               <BuyMissingAmmo state={state} locked={locked} />
             </>
           }
           onClose={props.onClose}
         >
           <div className="equip-view" data-testid="equip-view">
-            <EquipTable
-              agents={rows}
-              state={state}
-              retired={snapshot.retired}
-              ranks={ranks}
-              levels={levels}
-              locked={locked}
-              onOpenDetails={openDetails}
-              onShow={onShow}
-            />
+            {gridShown ? (
+              <EquipGrid
+                state={state}
+                retired={snapshot.retired}
+                gameData={snapshot.gameData}
+                ranks={ranks}
+                levels={levels}
+                locked={locked}
+                columns={assignmentColumns(rows, state, equipOrder)}
+                racks={itemRacks(state.agency.equipment, state.agents, null)}
+                selected={equipSelected}
+                onSelect={setEquipSelected}
+                plan={(agents, item) => planEquip(armory, agents, item)}
+              />
+            ) : (
+              <EquipTable
+                agents={rows}
+                state={state}
+                retired={snapshot.retired}
+                ranks={ranks}
+                levels={levels}
+                locked={locked}
+                onOpenDetails={openDetails}
+                onShow={onShow}
+              />
+            )}
           </div>
+          {gridShown ? (
+            <div className="agent-grid-help">
+              <HelpNote
+                title="Equip grid"
+                parts={EQUIP_HELP_PARTS}
+                symbolsTitle="Equip badges"
+                symbols={equipHelpSymbols(
+                  levels,
+                  ranks,
+                  snapshot.gameData,
+                  state.agency.equipment.fallbackArmor,
+                )}
+                testId="equip-grid-help"
+              />
+            </div>
+          ) : null}
         </DetailView>
       </WholeScreen>
     );
@@ -679,32 +732,14 @@ export function AgentsView(props: {
       lead={
         <>
           {rosterFilters}
-          <div
-            className="chips agents-row-filters agents-layout-switch control-backdrop"
-            role="group"
-            aria-label="Layout"
-          >
-            {LAYOUTS.map((which) => (
-              <button
-                key={which}
-                type="button"
-                className={layout === which ? 'chip chip-on' : 'chip'}
-                aria-pressed={layout === which}
-                data-testid={`layout-${which.toLowerCase()}`}
-                data-sound="select"
-                title={
-                  which === 'Grid' ? 'Show the Agents as Agent badges to drag' : 'Show the Agents in a table'
-                }
-                onClick={() => {
-                  // The Agent grid shows no Assignment filter, so none stays on in it.
-                  setAssignmentFilter(null);
-                  void setSetting(LAYOUT_SETTING, which);
-                }}
-              >
-                {which}
-              </button>
-            ))}
-          </div>
+          <LayoutSwitch
+            layout={layout}
+            gridTooltip="Show the Agents as Agent badges to drag"
+            onChange={() => {
+              // The Agent grid shows no Assignment filter, so none stays on in it.
+              setAssignmentFilter(null);
+            }}
+          />
         </>
       }
       // AVIEW, Selecting and dragging: in the Agent grid, Escape clears the selection before it closes the view.

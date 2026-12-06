@@ -4,7 +4,7 @@
  * ratings.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { currentLiveWorldStateView } from '../../src/engine/views/views.ts';
+import { currentLiveWorldStateView, previewEquipment } from '../../src/engine/views/views.ts';
 import type { CampaignState } from '../../src/engine/state/types.ts';
 import {
   act,
@@ -204,6 +204,27 @@ describe('EQUIP: Ammo short and Combat ratings', () => {
     const after = agents(state).find((item) => item.id === a1)!;
     expect(after.equipmentCombatRating).toBeLessThan(0);
     expect(after.restedCombatRating).toBeGreaterThanOrEqual(after.combatRating!);
+  });
+
+  it('previewEquipment reports the Combat rating each Agent view reports once equipAgent put the Item on', () => {
+    // AVIEW, Equip grid: the change of CR an Item would make is the engine's own, for every Weapon and Armor.
+    const base = newCampaign();
+    const ids = agentIds(base);
+    const items = [...gdrs.weapons.values(), ...gdrs.armors.values()].filter((item) => item.price !== null);
+    const state = stock(base, Object.fromEntries(items.map((item) => [item.id, ids.length])));
+    for (const item of [
+      ...items,
+      gdrs.weapons.get(gdrs.combatParameters.fallbackWeapon)!,
+      gdrs.armors.get(gdrs.equipment.fallbackArmor)!,
+    ]) {
+      const preview = previewEquipment(state, gdrs, item.id, ids) as Record<string, number>;
+      for (const id of ids) {
+        const worn = item.type === 'Weapon' ? agent(state, id).state.weapon : agent(state, id).state.armor;
+        const after = worn === item.id ? state : act(state, 'equipAgent', { agent: id, equipment: item.id });
+        expect(preview[id]).toBe(view(after).agents.find((each) => each.id === id)!.combatRating);
+      }
+    }
+    expect(previewEquipment(state, gdrs, 'nothing', ids)).toMatchObject({ reason: 'unknown_equipment' });
   });
 
   it('counts at most the Transport cap of the Agents whose Weapons use an AmmoType', () => {

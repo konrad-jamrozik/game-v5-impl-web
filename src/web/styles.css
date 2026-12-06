@@ -597,6 +597,15 @@ th.check.sortable {
   white-space: nowrap;
 }
 
+/* AVIEW, Equip grid, and MVIEW, Deploy grid: in the title rows of the Equip and Deploy views the Table and Grid switch
+   stands as two small chips one above the other, so that the title row keeps room for the title and its controls. */
+.chips.layout-switch-stacked {
+  display: grid;
+  grid-template-columns: auto;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
 /* AVIEW, Row filters, and Equip table: the row under the title row holds the Hide checkboxes at its left and the
    Equip button and Memorial at its right. */
 .agents-second-row {
@@ -1042,6 +1051,213 @@ th.check.sortable {
 
 .help-note-figure .agent-badge {
   cursor: default;
+}
+
+/* AVIEW, Equip grid: the Weapons of its Help note are named, so their columns are wider and their names wrap. */
+.help-note-figure .help-note-steps.help-note-steps-wide {
+  grid-template-columns: repeat(auto-fill, 76px);
+  margin-left: -18px;
+}
+
+.help-note-figure .help-note-steps-wide .help-note-step {
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+/* AVIEW, Equip grid: the line under the title row, the groups of Equip badges, and the Item racks at their right, as
+   tall as the body of the Equip view; the groups and the racks each scroll down on their own. */
+.equip-board {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.equip-board-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 12px;
+  min-height: 0;
+}
+
+.equip-board-body > .agent-grid-columns {
+  align-content: start;
+  min-height: 0;
+  padding-bottom: 8px;
+}
+
+/* AVIEW, Equip grid: a 40 px Equip badge, its exhaustion bar 4 px. */
+.agent-badge.equip-badge {
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+}
+
+.equip-badge .agent-badge-track,
+.equip-badge .agent-badge-bar {
+  height: 4px;
+}
+
+.equip-grid-slot {
+  width: 40px;
+  height: 40px;
+}
+
+.equip-grid-cluster {
+  min-height: 48px;
+}
+
+/* AVIEW, Equip grid: the pointer on an Item rack outlines the Equip badge of every Agent that wears its Item. */
+.agent-badge.equip-badge-wearer {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* AVIEW, Equip grid: the Equip badges a drop would equip, while an Item rack is dragged over one of them. */
+.agent-grid-dragging .agent-badge.equip-badge-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+
+/* AVIEW, Equip grid: the change of CR the dragged Item would make, over the lower left of the Equip badge. */
+.equip-badge-delta {
+  position: absolute;
+  bottom: 0;
+  left: 1px;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: rgb(13 13 11 / 80%);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+/* AVIEW, Equip grid: the order control stands as two rows of two small chips, so that the title row keeps room for the
+   title and the controls before it. */
+/* AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch and the order control share one Control
+   backdrop, because both choose how the Equip badges stand. */
+.equip-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.equip-view-controls > .control-backdrop.chips {
+  padding: 0;
+  background: none;
+}
+
+.chips.equip-order {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.equip-order .chip,
+.layout-switch-stacked .chip {
+  height: 22px;
+  padding: 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* AVIEW, Equip grid: the Item racks, Weapons then Armors, each a row with its glyph, name, and count. */
+.item-racks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  /* The "?" of the Help note stands in the bottom right corner, so the last rack scrolls clear of it. */
+  padding: 6px 8px 56px;
+  overflow-y: auto;
+  border: 1px solid var(--divider);
+  border-top-color: var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  scrollbar-gutter: stable;
+}
+
+.item-racks-armor {
+  margin-top: 8px;
+}
+
+.item-rack {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: var(--radius);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.item-rack:hover {
+  background: var(--raised);
+}
+
+.item-rack.item-rack-empty {
+  opacity: 0.4;
+}
+
+.item-rack.item-rack-dragged {
+  outline: 1px dashed var(--accent);
+}
+
+.item-rack-glyph {
+  display: block;
+  width: 44px;
+  height: 22px;
+}
+
+.item-rack-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+.item-rack-title,
+.item-rack-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-rack-name small,
+.item-rack-count small {
+  font-size: 12px;
+}
+
+.item-rack-count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: 14px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.item-rack-ghost {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 80%);
 }
 
 .toolbar.agents-toolbar > * {

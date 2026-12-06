@@ -1,0 +1,528 @@
+/**
+ * AVIEW, Equip grid, and MVIEW, Deploy grid: what the Equip grid shows and does, apart from drawing it. Each Agent is an
+ * Equip badge, the Item racks list what can be put on, and a drop of an Item rack makes one `equipAgents` Player action
+ * for as many Agents as the count lasts. Pure functions, so that they are tested without a browser.
+ */
+import type { AgentView, CurrentLiveWorldStateView, EquipmentView, GameDataView } from '../engine/index.ts';
+import {
+  AWAY_GROUPS,
+  FULL_TINT_PERCENT,
+  GROUP_NAMES,
+  IN_BASE_GROUPS,
+  byInstanceId,
+  clusterOf,
+  groupCap,
+  groupOf,
+  type GroupId,
+} from './agent-grid.ts';
+import { groupDigits } from './format.ts';
+
+/** AVIEW, Equip grid: what the order control orders the Equip badges by, each highest first. */
+export type EquipOrder = 'combatRating' | 'equipment' | 'weapon' | 'armor';
+export const EQUIP_ORDERS: readonly EquipOrder[] = ['combatRating', 'equipment', 'weapon', 'armor'];
+export const EQUIP_ORDER_LABELS: Readonly<Record<EquipOrder, string>> = {
+  combatRating: 'CR',
+  equipment: 'Equip.',
+  weapon: 'Weapon',
+  armor: 'Armor',
+};
+export const EQUIP_ORDER_TOOLTIPS: Readonly<Record<EquipOrder, string>> = {
+  combatRating: 'Order by Combat rating, highest first',
+  equipment: 'Order by Equipment Combat rating, highest first',
+  weapon: "Order by the Weapon's base_weapon_damage, highest first",
+  armor: "Order by the Armor's base_armor, highest first",
+};
+
+type Orderable = Pick<
+  AgentView,
+  'id' | 'combatRating' | 'equipmentCombatRating' | 'baseWeaponDamage' | 'baseArmor'
+>;
+
+/** AVIEW, Equip grid: the Equip badges by CR, Equipment Combat rating, Weapon, or Armor, highest first; ties by Instance ID. */
+export function orderEquipBadges<T extends Orderable>(agents: readonly T[], order: EquipOrder): T[] {
+  const value = (agent: T): number => {
+    switch (order) {
+      case 'combatRating':
+        return agent.combatRating ?? 0;
+      case 'equipment':
+        return agent.equipmentCombatRating ?? 0;
+      case 'weapon':
+        return agent.baseWeaponDamage;
+      case 'armor':
+        return agent.baseArmor;
+    }
+  };
+  return [...agents].sort((a, b) => value(b) - value(a) || byInstanceId(a.id, b.id));
+}
+
+/** One group of Equip badges: an Assignment group of the Agent grid, or, MVIEW, Deploy grid, Team or Deployable. */
+export interface EquipGroup<T> {
+  readonly key: string;
+  readonly name: string;
+  /** Its count, against its cap where it has one, e.g. "3 / 8". */
+  readonly count: string;
+  /** The Equip badges in their order, by cluster where the group has clusters, i.e. one per Investigation or Mission. */
+  readonly clusters: readonly (readonly T[])[];
+  readonly clustered: boolean;
+  /** MVIEW, Deploy grid: the Free slots after the Equip badges of Team. */
+  readonly slots: number;
+  /** MVIEW, Deploy grid: whether dragged Equip badges can be dropped on the group. */
+  readonly drop: boolean;
+}
+
+export interface EquipColumn<T> {
+  readonly name: string | null;
+  readonly groups: readonly EquipGroup<T>[];
+}
+
+type Grouped = Orderable & Pick<AgentView, 'assignment'>;
+
+/**
+ * AVIEW, Equip grid: the Equip badges of the Agents shown in the Assignment groups of the Agent grid, In base and Away,
+ * each group by the order control, Investigating and Deployed by cluster in Instance ID order; no Free slots, because
+ * the Equip grid moves no Agent. Contracting is shown only while the Contracting cap is at least 1.
+ */
+export function assignmentColumns<T extends Grouped>(
+  agents: readonly T[],
+  state: Pick<CurrentLiveWorldStateView, 'agency' | 'investigations' | 'missions' | 'agents'>,
+  order: EquipOrder,
+): EquipColumn<T>[] {
+  const group = (id: GroupId): EquipGroup<T> => {
+    const members = orderEquipBadges(
+      agents.filter((agent) => groupOf(agent) === id),
+      order,
+    );
+    const cap = groupCap(id, state.agency);
+    const all = state.agents.filter((agent) => groupOf(agent) === id).length;
+    const clustered = id === 'investigating' || id === 'deployed';
+    const clusterIds = (
+      id === 'investigating'
+        ? state.investigations.map((investigation) => investigation.id)
+        : state.missions.map((mission) => mission.id)
+    ).sort(byInstanceId);
+    return {
+      key: id,
+      name: GROUP_NAMES[id],
+      count: cap === null ? groupDigits(all) : `${groupDigits(cap.taken)} / ${groupDigits(cap.cap)}`,
+      clusters: clustered
+        ? clusterIds
+            .map((cluster) => members.filter((agent) => clusterOf(agent) === cluster))
+            .filter((cluster) => cluster.length > 0)
+        : [members],
+      clustered,
+      slots: 0,
+      drop: false,
+    };
+  };
+  const shown = (column: readonly GroupId[]) =>
+    column.filter((id) => id !== 'contracting' || state.agency.contractingCap >= 1).map(group);
+  return [
+    { name: 'In base', groups: shown(IN_BASE_GROUPS) },
+    { name: 'Away', groups: shown(AWAY_GROUPS) },
+  ];
+}
+
+/** MVIEW, Deploy grid: the keys of its two groups. */
+export const TEAM = 'team';
+export const DEPLOYABLE = 'deployable';
+
+/**
+ * MVIEW, Deploy grid: Team, the checked Agents in the order they were checked, then one Free slot per place left under
+ * the Transport cap; and Deployable, every other Deployable Agent shown, by the order control.
+ */
+export function deployColumns<T extends Orderable>(
+  team: readonly T[],
+  deployable: readonly T[],
+  placesLeft: number,
+  order: EquipOrder,
+): EquipColumn<T>[] {
+  const others = orderEquipBadges(deployable, order);
+  return [
+    {
+      name: null,
+      groups: [
+        {
+          key: TEAM,
+          name: 'Team',
+          count: groupDigits(team.length),
+          clusters: [team],
+          clustered: false,
+          slots: Math.max(0, placesLeft),
+          drop: true,
+        },
+        {
+          key: DEPLOYABLE,
+          name: 'Deployable',
+          count: groupDigits(others.length),
+          clusters: [others],
+          clustered: false,
+          slots: 0,
+          drop: true,
+        },
+      ],
+    },
+  ];
+}
+
+/**
+ * MVIEW, Deploy grid: the checked Agents after Equip badges were dropped on a group: on Team they are checked after
+ * those already checked, and on Deployable unchecked.
+ */
+export function moveToGroup(picked: readonly string[], ids: readonly string[], group: string): string[] {
+  return group === TEAM
+    ? [...picked, ...ids.filter((id) => !picked.includes(id))]
+    : picked.filter((id) => !ids.includes(id));
+}
+
+/** AVIEW, Equip grid, Tint: the CR at and above which the tint of an Equip badge is strongest. */
+export const FULL_TINT_COMBAT_RATING = 1000;
+
+/** AVIEW, Equip grid, Tint: the percent of Positive mixed into Raised, from 0 at CR 0 up to 82 at CR 1,000. */
+export function combatRatingTint(combatRating: number): number {
+  const share = Math.max(0, Math.min(1, combatRating / FULL_TINT_COMBAT_RATING));
+  return Math.round(share * FULL_TINT_PERCENT * 10) / 10;
+}
+
+/** AVIEW, Equip grid, Armor shield: the `base_armor` that fills the shield. */
+export const FULL_SHIELD_ARMOR = 50;
+
+/** AVIEW, Equip grid, Armor shield: the share of the shield its Armor's `base_armor` fills, from the bottom. */
+export function shieldFill(baseArmor: number): number {
+  return Math.max(0, Math.min(1, baseArmor / FULL_SHIELD_ARMOR));
+}
+
+/** AVIEW, Equip grid, Weapon glyph: the silhouettes of the Weapons' kinds. */
+export type WeaponShape = 'knife' | 'pistol' | 'rifle' | 'machineGun';
+export interface WeaponGlyph {
+  readonly shape: WeaponShape;
+  readonly laser: boolean;
+  readonly augmented: boolean;
+}
+
+/**
+ * AVIEW, Equip grid, Weapon glyph: a Weapon's kind as its `shot` draws it in the Combat replay: a blade is a knife, the
+ * pistol shots a pistol, the rifle shots a rifle, and the machine gun shot a machine gun; the energy shots are lasers,
+ * and the sighted and focused shots augmented.
+ */
+export function weaponGlyph(shot: GameDataView['weapons'][number]['shot']): WeaponGlyph {
+  switch (shot) {
+    case 'blade':
+      return { shape: 'knife', laser: false, augmented: false };
+    case 'light_pistol':
+    case 'heavy_pistol':
+      return { shape: 'pistol', laser: false, augmented: false };
+    case 'rifle':
+      return { shape: 'rifle', laser: false, augmented: false };
+    case 'sighted_rifle':
+      return { shape: 'rifle', laser: false, augmented: true };
+    case 'machine_gun':
+      return { shape: 'machineGun', laser: false, augmented: false };
+    case 'laser_pistol':
+      return { shape: 'pistol', laser: true, augmented: false };
+    case 'laser_rifle':
+      return { shape: 'rifle', laser: true, augmented: false };
+    case 'focused_laser_rifle':
+      return { shape: 'rifle', laser: true, augmented: true };
+  }
+}
+
+/** One Weapon or Armor change of an `equipAgents` Player action. */
+export interface EquipChange {
+  readonly agent: string;
+  readonly equipment: string;
+}
+
+/** What one Agent wears, and where it is, as the Equip grid reads it. */
+export type Wearer = Pick<AgentView, 'id' | 'weapon' | 'armor' | 'inBase'>;
+
+/** What a plan of Weapon and Armor changes starts from: Storage, every Serving Agent, and the fallbacks. */
+export interface Armory {
+  /** The count in Storage of each Item. */
+  readonly store: ReadonlyMap<string, number>;
+  /** The kind of each Item and of the fallbacks. */
+  readonly kinds: ReadonlyMap<string, 'weapon' | 'armor'>;
+  /** The `base_weapon_damage` or `base_armor` of each Item and of the fallbacks. */
+  readonly stats: ReadonlyMap<string, number>;
+  readonly fallbackWeapon: string;
+  readonly fallbackArmor: string;
+  readonly agents: readonly Wearer[];
+}
+
+/** The Armory of the Agency's Storage and Serving Agents. */
+export function armoryOf(equipment: EquipmentView, agents: readonly Wearer[]): Armory {
+  const store = new Map<string, number>();
+  const kinds = new Map<string, 'weapon' | 'armor'>([
+    [equipment.fallbackWeapon, 'weapon'],
+    [equipment.fallbackArmor, 'armor'],
+  ]);
+  const stats = new Map<string, number>([
+    [equipment.fallbackWeapon, equipment.fallbackWeaponDamage],
+    [equipment.fallbackArmor, equipment.fallbackArmorValue],
+  ]);
+  for (const item of equipment.items) {
+    if (item.kind !== 'ammo') {
+      store.set(item.id, item.available);
+      kinds.set(item.id, item.kind);
+      stats.set(item.id, item.stat ?? 0);
+    }
+  }
+  return {
+    store,
+    kinds,
+    stats,
+    fallbackWeapon: equipment.fallbackWeapon,
+    fallbackArmor: equipment.fallbackArmor,
+    agents,
+  };
+}
+
+/** What a plan does: its changes in order, the Agents that get the Item, and those that go without. */
+export interface EquipPlan {
+  readonly changes: readonly EquipChange[];
+  readonly equipped: readonly string[];
+  readonly without: readonly string[];
+}
+
+/**
+ * Weapon and Armor changes followed as `equipAgents` takes its entries, each on what the entries before it left, so
+ * that every change it plans is accepted.
+ */
+class Fitting {
+  private readonly store: Map<string, number>;
+  private readonly worn: Map<string, { weapon: string; armor: string }>;
+  private readonly armory: Armory;
+  readonly changes: EquipChange[] = [];
+
+  constructor(armory: Armory) {
+    this.armory = armory;
+    this.store = new Map(armory.store);
+    this.worn = new Map(
+      armory.agents.map((agent) => [agent.id, { weapon: agent.weapon, armor: agent.armor }]),
+    );
+  }
+
+  slotOf(item: string): 'weapon' | 'armor' | null {
+    return this.armory.kinds.get(item) ?? null;
+  }
+
+  wears(agent: string, slot: 'weapon' | 'armor'): string | null {
+    return this.worn.get(agent)?.[slot] ?? null;
+  }
+
+  private fallback(slot: 'weapon' | 'armor'): string {
+    return slot === 'weapon' ? this.armory.fallbackWeapon : this.armory.fallbackArmor;
+  }
+
+  inStore(item: string): number {
+    return this.store.get(item) ?? 0;
+  }
+
+  /** One entry: the Agent puts the Item on, what it took off going into Storage unless it is a fallback. */
+  private change(agent: string, item: string, slot: 'weapon' | 'armor') {
+    const old = this.wears(agent, slot);
+    const fallback = this.fallback(slot);
+    if (old !== null && old !== fallback) {
+      this.store.set(old, this.inStore(old) + 1);
+    }
+    if (item !== fallback) {
+      this.store.set(item, this.inStore(item) - 1);
+    }
+    const worn = this.worn.get(agent);
+    if (worn !== undefined) {
+      worn[slot] = item;
+    }
+    this.changes.push({ agent, equipment: item });
+  }
+
+  /**
+   * Puts the Item on the Agent from Storage, or else, MVIEW, Deploy grid, off the first donor that wears it, which then
+   * wears what the Agent took off, or the fallback when that was one. Null when the Agent already wears it; false when
+   * none is left.
+   */
+  put(agent: string, item: string, donors: readonly string[]): boolean | null {
+    const slot = this.slotOf(item);
+    const old = slot === null ? null : this.wears(agent, slot);
+    if (slot === null || old === null || old === item) {
+      return null;
+    }
+    const fallback = this.fallback(slot);
+    if (item === fallback || this.inStore(item) > 0) {
+      this.change(agent, item, slot);
+      return true;
+    }
+    const donor = donors.find((id) => id !== agent && this.wears(id, slot) === item);
+    if (donor === undefined) {
+      return false;
+    }
+    this.change(donor, fallback, slot);
+    this.change(agent, item, slot);
+    if (old !== fallback) {
+      this.change(donor, old, slot);
+    }
+    return true;
+  }
+}
+
+/**
+ * AVIEW, Equip grid: the `equipAgents` changes that put the Item on each of the Agents, in their order, as far as the
+ * count lasts, skipping those that already wear it. MVIEW, Deploy grid: `donorsFor` names, for a team member, the
+ * Agents whose Items it may take, in the order they give them up; for any other Agent, none, so only Storage counts.
+ */
+export function planEquip(
+  armory: Armory,
+  agents: readonly string[],
+  item: string,
+  donorsFor: (agent: string) => readonly string[] = () => [],
+): EquipPlan {
+  const fitting = new Fitting(armory);
+  const equipped: string[] = [];
+  const without: string[] = [];
+  for (const agent of agents) {
+    // An Agent being equipped gives nothing up to another in the same drop.
+    const outcome = fitting.put(
+      agent,
+      item,
+      donorsFor(agent).filter((id) => !agents.includes(id)),
+    );
+    if (outcome === true) {
+      equipped.push(agent);
+    } else if (outcome === false) {
+      without.push(agent);
+    }
+  }
+  return { changes: fitting.changes, equipped, without };
+}
+
+/**
+ * MVIEW, Deploy grid: the Agents whose Items a team member may take, i.e. every Serving Agent outside the team, those
+ * the Deploy grid does not show before the Deployable ones, each In base before Away and then by Instance ID.
+ */
+export function donorOrder(
+  agents: readonly Wearer[],
+  team: readonly string[],
+  shown: readonly string[],
+): string[] {
+  return agents
+    .filter((agent) => !team.includes(agent.id))
+    .sort(
+      (a, b) =>
+        Number(shown.includes(a.id)) - Number(shown.includes(b.id)) ||
+        Number(b.inBase) - Number(a.inBase) ||
+        byInstanceId(a.id, b.id),
+    )
+    .map((agent) => agent.id);
+}
+
+/** MVIEW, Deploy grid: the team members first, in their order, then the other Agents, because the team comes first. */
+export function teamFirst(agents: readonly string[], team: readonly string[]): string[] {
+  return [...agents.filter((id) => team.includes(id)), ...agents.filter((id) => !team.includes(id))];
+}
+
+/**
+ * MVIEW, Deploy grid, Best kit: each team member, from the highest effective skill down and then by Instance ID, puts on
+ * the Weapon of the highest `base_weapon_damage` and the Armor of the highest `base_armor` that Storage holds or an
+ * Agent outside the team wears, each only when it beats what the member wears; one plan for one `equipAgents`.
+ */
+export function planBestKit(
+  armory: Armory,
+  team: readonly Pick<AgentView, 'id' | 'effectiveSkill'>[],
+  donors: readonly string[],
+): EquipPlan {
+  const fitting = new Fitting(armory);
+  const equipped: string[] = [];
+  const members = [...team].sort((a, b) => b.effectiveSkill - a.effectiveSkill || byInstanceId(a.id, b.id));
+  const ids = members.map((member) => member.id);
+  const outside = donors.filter((id) => !ids.includes(id));
+  const stat = (item: string | null) => (item === null ? 0 : (armory.stats.get(item) ?? 0));
+  for (const member of members) {
+    for (const slot of ['weapon', 'armor'] as const) {
+      const current = stat(fitting.wears(member.id, slot));
+      const better = [...armory.kinds.entries()]
+        .filter(([item, kind]) => kind === slot && stat(item) > current)
+        .map(([item]) => item)
+        .sort((a, b) => stat(b) - stat(a));
+      for (const item of better) {
+        if (fitting.put(member.id, item, outside) === true) {
+          if (!equipped.includes(member.id)) {
+            equipped.push(member.id);
+          }
+          break;
+        }
+      }
+    }
+  }
+  return { changes: fitting.changes, equipped, without: [] };
+}
+
+/** AVIEW, Equip grid: one Item rack. */
+export interface ItemRack {
+  readonly id: string;
+  readonly kind: 'weapon' | 'armor';
+  readonly name: string;
+  readonly stat: number;
+  /** A Weapon's AmmoType; null for an Armor or a Weapon without one. */
+  readonly ammoType: string | null;
+  /** The count in Storage; null for a Fallback Item, which is never short. */
+  readonly store: number | null;
+  /** MVIEW, Deploy grid: how many Agents outside the team wear it; null in the Equip grid. */
+  readonly others: number | null;
+  readonly fallback: boolean;
+}
+
+/** AVIEW, Equip grid: whether an Item rack has none to give, so that it is faded. */
+export function rackEmpty(rack: ItemRack): boolean {
+  return !rack.fallback && (rack.store ?? 0) + (rack.others ?? 0) === 0;
+}
+
+/**
+ * AVIEW, Equip grid: the Item racks of each kind: every Weapon whose count in Storage is at least 1 or that an Agent
+ * wears, from the highest `base_weapon_damage` down, then the Fallback Weapon; the Armors likewise. MVIEW, Deploy grid:
+ * with `team`, each counts the Agents outside the team that wear it too.
+ */
+export function itemRacks(
+  equipment: EquipmentView,
+  agents: readonly Wearer[],
+  team: readonly string[] | null,
+): { readonly weapons: readonly ItemRack[]; readonly armors: readonly ItemRack[] } {
+  const racks = (kind: 'weapon' | 'armor'): ItemRack[] => {
+    const wornBy = (id: string) => agents.filter((agent) => agent[kind] === id);
+    const items = equipment.items
+      .filter((item) => item.kind === kind && (item.available > 0 || wornBy(item.id).length > 0))
+      .sort((a, b) => (b.stat ?? 0) - (a.stat ?? 0))
+      .map((item): ItemRack => ({
+        id: item.id,
+        kind,
+        name: item.name,
+        stat: item.stat ?? 0,
+        ammoType: item.ammoType,
+        store: item.available,
+        others: team === null ? null : wornBy(item.id).filter((agent) => !team.includes(agent.id)).length,
+        fallback: false,
+      }));
+    const fallback: ItemRack = {
+      id: kind === 'weapon' ? equipment.fallbackWeapon : equipment.fallbackArmor,
+      kind,
+      name: kind === 'weapon' ? equipment.fallbackWeaponName : equipment.fallbackArmorName,
+      stat: kind === 'weapon' ? equipment.fallbackWeaponDamage : equipment.fallbackArmorValue,
+      ammoType: null,
+      store: null,
+      others: null,
+      fallback: true,
+    };
+    return [...items, fallback];
+  };
+  return { weapons: racks('weapon'), armors: racks('armor') };
+}
+
+/** AVIEW, Equip grid: the line after a drop, e.g. "Rifle → 3 Agents · 2 without one". */
+export function equipOutcomeText(name: string, plan: EquipPlan): string {
+  const got = plan.equipped.length;
+  const missed = plan.without.length;
+  const head = `${name} → ${got} ${got === 1 ? 'Agent' : 'Agents'}`;
+  return missed === 0 ? head : `${head} · ${missed} without one`;
+}
+
+/** AVIEW, Equip grid: a change of CR with its sign, e.g. "+42", "−18", or "0". */
+export function signedText(value: number): string {
+  return value > 0 ? `+${groupDigits(value)}` : value < 0 ? `−${groupDigits(-value)}` : '0';
+}

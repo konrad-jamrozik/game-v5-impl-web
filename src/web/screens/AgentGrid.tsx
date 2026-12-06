@@ -13,6 +13,8 @@ import {
   FULL_TINT_SKILL,
   GROUP_NAMES,
   IN_BASE_GROUPS,
+  LAYOUTS,
+  LAYOUT_SETTING,
   SORT_LABELS,
   SORT_TOOLTIPS,
   byInstanceId,
@@ -32,6 +34,7 @@ import {
   targetOfKey,
   tintPercent,
   touches,
+  type AgentsViewLayout,
   type BadgeSort,
   type Box,
   type DropTarget,
@@ -44,7 +47,7 @@ import { missionSiteTitle, missionSiteTitleText } from '../mission-gains.ts';
 import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { act, theEngine, type Snapshot } from '../store.ts';
+import { act, setSetting, theEngine, type Snapshot } from '../store.ts';
 import type { ReportTarget } from './TurnReportView.tsx';
 import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
 
@@ -95,11 +98,15 @@ export function badgeLook(agent: AgentView, ranks: readonly RankThreshold[]): Ba
   };
 }
 
-const INK = '#f4f1e8';
-const OUTLINE = '#0d0d0b';
+/** AVIEW, Agent badges: the light ink and the dark outline of what a badge draws, so that it reads on every tint. */
+export const INK = '#f4f1e8';
+export const OUTLINE = '#0d0d0b';
 
-/** AVIEW, Agent badges, Rank insignia: centred near the top, in light ink with a dark outline, on a 24-unit square. */
-function insigniaShapes(insignia: RankInsignia): ReactNode {
+/**
+ * AVIEW, Agent badges, Rank insignia: centred near the top, in light ink with a dark outline, on a 24-unit square; AVIEW,
+ * Equip grid: an Equip badge draws the same, in its lower left.
+ */
+export function insigniaShapes(insignia: RankInsignia): ReactNode {
   const { kind, count } = insignia;
   const indices = Array.from({ length: count }, (_, k) => k);
   if (kind === 'chevron') {
@@ -157,7 +164,6 @@ export function AgentBadge(props: {
     look.recovery === null
       ? `color-mix(in srgb, var(--positive) ${tintPercent(look.effectiveSkill)}%, var(--raised))`
       : `color-mix(in srgb, ${dangerScaleColor(100 - Math.max(0, Math.min(1, look.recovery.healthShare)) * 100)} 30%, var(--raised))`;
-  const bar = exhaustionBar(look.exhaustion);
   const dots = look.recovery === null ? 0 : recoveryDots(look.recovery.turns);
   return (
     <div
@@ -182,14 +188,66 @@ export function AgentBadge(props: {
           />
         ))}
       </svg>
+      <ExhaustionBar exhaustion={look.exhaustion} levels={levels} />
+    </div>
+  );
+}
+
+/**
+ * AVIEW, Agent badges, and AVIEW, Equip grid: the exhaustion bar along the bottom edge of a badge, its length the
+ * exhaustion as a share of 100 in the colour of its Agent condition, and a second layer above 100.
+ */
+export function ExhaustionBar(props: { exhaustion: number; levels: ExhaustionLevels }) {
+  const bar = exhaustionBar(props.exhaustion);
+  return (
+    <>
       <span className="agent-badge-track" />
       <span
         className="agent-badge-bar"
-        style={{ width: `${bar.first}%`, background: exhaustionColour(look.exhaustion, levels) }}
+        style={{ width: `${bar.first}%`, background: exhaustionColour(props.exhaustion, props.levels) }}
       />
       {bar.second > 0 ? (
         <span className="agent-badge-bar agent-badge-bar-over" style={{ width: `${bar.second}%` }} />
       ) : null}
+    </>
+  );
+}
+
+/**
+ * AVIEW, Agent grid: the Table and Grid switch, which sets the Global configuration setting Agents View layout; the
+ * Agents View, the Equip table and grid, and the Deploy table and grid show it in their title rows.
+ */
+export function LayoutSwitch(props: {
+  layout: AgentsViewLayout;
+  /** The tooltip of Grid, naming what the grid shows. */
+  gridTooltip: string;
+  /** Two small chips one above the other, for a crowded title row. */
+  stacked?: boolean;
+  onChange?: (layout: AgentsViewLayout) => void;
+}) {
+  return (
+    <div
+      className={`chips agents-row-filters agents-layout-switch control-backdrop${props.stacked === true ? ' layout-switch-stacked' : ''}`}
+      role="group"
+      aria-label="Layout"
+    >
+      {LAYOUTS.map((which) => (
+        <button
+          key={which}
+          type="button"
+          className={props.layout === which ? 'chip chip-on' : 'chip'}
+          aria-pressed={props.layout === which}
+          data-testid={`layout-${which.toLowerCase()}`}
+          data-sound="select"
+          title={which === 'Grid' ? props.gridTooltip : 'Show the Agents in a table'}
+          onClick={() => {
+            props.onChange?.(which);
+            void setSetting(LAYOUT_SETTING, which);
+          }}
+        >
+          {which}
+        </button>
+      ))}
     </div>
   );
 }

@@ -463,6 +463,11 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
           missionSite,
           agents,
         }) as Result<DeploymentPreview>,
+      previewEquipment: (equipment, agents) =>
+        core.playerQuery(principal, 'previewEquipment', {
+          equipment,
+          agents: [...agents],
+        }) as Result<Readonly<Record<string, number>>>,
       estimateTeamProgressGain: (agents) =>
         core.playerQuery(principal, 'estimateTeamProgressGain', { agents: [...agents] }) as Result<number>,
       previewAction: (action) => core.previewAction(principal, action.name, action.args),

@@ -826,6 +826,12 @@ export interface PlayerApi {
     getTutorialBubbles(): Result<readonly TutorialBubbleView[]>;
     previewDeployment(missionSite: string | null, agents: readonly string[]): Result<DeploymentPreview>;
     /**
+     * AVIEW, Equip grid: the Combat rating each of these Serving Agents would have wearing the Weapon or Armor
+     * `equipment` in place of the one it wears of that kind, by Agent, as its Agent view would report it after
+     * `equipAgent`; it changes nothing and is not a Player action.
+     */
+    previewEquipment(equipment: string, agents: readonly string[]): Result<Readonly<Record<string, number>>>;
+    /**
      * INVSTG, Team progress estimate: the gain per Advance turn, in hundredths of a progress point, of a team of
      * exactly these Serving Agents once they all work; 0 for an empty list.
      */

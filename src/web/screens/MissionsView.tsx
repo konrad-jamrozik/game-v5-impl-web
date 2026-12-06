@@ -28,7 +28,7 @@ import {
   toneClass,
   type HistoryMission,
 } from '../mission-outcome.ts';
-import { act, theEngine, type Snapshot } from '../store.ts';
+import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
 import { confirmTiredDeployment } from '../tired-deployment.ts';
 import { TutorialBubble } from './TutorialBubble.tsx';
 import { exhaustionLevels } from '../condition.tsx';
@@ -51,6 +51,20 @@ import { EquipmentLists } from './EquipmentLists.tsx';
 import { BuyMissingAmmo } from './BuyMissingAmmo.tsx';
 import { WholeScreen } from './ChartFullScreen.tsx';
 import { EquipTable } from './EquipTable.tsx';
+import { LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
+import {
+  armoryOf,
+  deployColumns,
+  donorOrder,
+  itemRacks,
+  moveToGroup,
+  planBestKit,
+  planEquip,
+  teamFirst,
+  type EquipOrder,
+} from '../equip-grid.ts';
+import { DEPLOY_HELP_PARTS, EquipGrid, EquipViewControls, equipHelpSymbols } from './EquipGrid.tsx';
+import { HelpNote } from './HelpNote.tsx';
 
 /**
  * MVIEW, Selected Mission site: each change written as what it does, e.g. "+60 money", "Panic −0.50", "Red Dawn
@@ -342,6 +356,28 @@ function DeployTable(props: {
               ? null
               : (preview.value.message ?? 'The deployment would be refused.'));
   const title = missionSiteTitle(site.id, site, { name: site.name, kind: site.kind }, props.factionName);
+  // MVIEW, Deploy grid: while the Agents View layout is Grid, the Deploy table stands as the Deploy grid, the Equip grid
+  // of the Agents it can send, in a Team and a Deployable group.
+  const gridShown = layoutOf(settingValue(snapshot.configuration, LAYOUT_SETTING)) === 'Grid';
+  const [gridSelected, setGridSelected] = usePlaceState<readonly string[]>('deploySelected', []);
+  const [order, setOrder] = usePlaceState<EquipOrder>('equipOrder', 'combatRating');
+  const teamAgents = team.flatMap((id) => agents.filter((agent) => agent.id === id));
+  const others = agents.filter((agent) => deployable(agent) && !team.includes(agent.id));
+  const shownIds = [...team, ...others.map((agent) => agent.id)];
+  const armory = armoryOf(state.agency.equipment, state.agents);
+  // MVIEW, Deploy grid: an Item any Agent outside the team wears is available to the team, taken off those the Deploy
+  // grid does not show first; for an Agent outside the team only Storage counts.
+  const donors = donorOrder(state.agents, team, shownIds);
+  const plan = (ids: readonly string[], item: string) =>
+    planEquip(armory, teamFirst(ids, team), item, (id) => (team.includes(id) ? donors : []));
+  const bestKit = planBestKit(armory, teamAgents, donors);
+  const bestKitReason =
+    locked ??
+    (team.length === 0
+      ? 'Check the Agents to deploy first.'
+      : bestKit.changes.length === 0
+        ? 'No better Weapon or Armor is available to the team.'
+        : null);
   const hideCheck = (key: keyof HideChecks, label: string) => (
     <label
       className="inline hide-check"
@@ -374,6 +410,14 @@ function DeployTable(props: {
         asideText={missionSiteTitleText(title)}
         lead={
           <>
+            {/* MVIEW, Deploy grid: the Table and Grid switch of the Agents View, which sets the same setting, in the
+                title row of the Deploy table and of the Deploy grid, so that the Player switches either way; in the
+                Deploy grid the order control of the Equip grid stands beside it. */}
+            <EquipViewControls
+              layout={gridShown ? 'Grid' : 'Table'}
+              order={gridShown ? order : null}
+              onOrder={setOrder}
+            />
             <div className="control-backdrop hide-checks stacked-checks">
               {hideCheck('hideExhausted', 'Hide exhausted')}
               {hideCheck('hideRecovering', 'Hide recovering')}
@@ -385,7 +429,7 @@ function DeployTable(props: {
                 Transport {groupDigits(99)} / {groupDigits(99)}
               </span>
               <span className="deploy-combat-rating reserve" aria-hidden="true">
-                <CombatRating value={999_999} testId="team-combat-rating-reserve" />
+                <CombatRating value={99_999} testId="team-combat-rating-reserve" />
                 <span className="figure combat-share">· {groupDigits(9_999)}%</span>
               </span>
               <span className={`figure${over ? ' tone-bad' : ' secondary'}`} data-testid="transport">
@@ -406,51 +450,110 @@ function DeployTable(props: {
             <BuyMissingAmmo state={state} locked={locked} />
           </>
         }
+        escapeTaken={gridShown && gridSelected.length > 0}
         actions={
-          <Button
-            kind="primary"
-            className="team-deploy"
-            testId="team-deploy"
-            disabledReason={reason}
-            onClick={() => {
-              void confirmTiredDeployment(state, team).then((confirmed) => {
-                if (confirmed) {
-                  act(() => player.actions.deployAgents(site.id, team));
-                  props.onDeployed();
-                }
-              });
-            }}
-          >
-            Deploy {groupDigits(team.length)}
-          </Button>
+          <>
+            {gridShown ? (
+              // MVIEW, Deploy grid: Best kit, before the Deploy button, in one equipAgents Player action.
+              <Button
+                kind="plain"
+                testId="best-kit"
+                disabledReason={bestKitReason}
+                tooltip="Give each team member, from the highest effective skill down, the best Weapon and Armor available to the team"
+                onClick={() => {
+                  act(() => player.actions.equipAgents(bestKit.changes));
+                }}
+              >
+                Best kit
+              </Button>
+            ) : null}
+            <Button
+              kind="primary"
+              className="team-deploy"
+              testId="team-deploy"
+              disabledReason={reason}
+              onClick={() => {
+                void confirmTiredDeployment(state, team).then((confirmed) => {
+                  if (confirmed) {
+                    act(() => player.actions.deployAgents(site.id, team));
+                    props.onDeployed();
+                  }
+                });
+              }}
+            >
+              Deploy {groupDigits(team.length)}
+            </Button>
+          </>
         }
         onClose={props.onClose}
       >
-        <div className="equip-view" data-testid="team-equip">
-          <EquipTable
-            agents={agents}
-            state={state}
-            retired={snapshot.retired}
-            ranks={snapshot.gameData?.ranks ?? []}
-            levels={exhaustionLevels(snapshot.gameData)}
-            locked={locked}
-            // MVIEW, Deploy table: only the Items of the Agents it does not show count as available.
-            shown={agents.map((agent) => agent.id)}
-            pick={{
-              selected: team,
-              blockedBy: (agent) =>
-                deployable(agent)
-                  ? null
-                  : 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.',
-              onChange: setPicked,
-            }}
-            initialTiers={[{ key: 'combatRating', desc: true }]}
-            onOpenDetails={(id) => {
-              props.onShow({ kind: 'agent', agent: id });
-            }}
-            onShow={props.onShow}
-          />
-        </div>
+        {gridShown ? (
+          <>
+            <div className="equip-view" data-testid="team-equip">
+              <EquipGrid
+                state={state}
+                retired={snapshot.retired}
+                gameData={snapshot.gameData}
+                ranks={snapshot.gameData?.ranks ?? []}
+                levels={exhaustionLevels(snapshot.gameData)}
+                locked={locked}
+                columns={deployColumns(
+                  teamAgents,
+                  others,
+                  state.agency.transportCap - state.agency.deployedAgents - team.length,
+                  order,
+                )}
+                racks={itemRacks(state.agency.equipment, state.agents, team)}
+                selected={gridSelected}
+                onSelect={setGridSelected}
+                plan={plan}
+                onMove={(ids, group) => {
+                  setPicked(moveToGroup(team, ids, group));
+                }}
+              />
+            </div>
+            <div className="agent-grid-help">
+              <HelpNote
+                title="Deploy grid"
+                parts={DEPLOY_HELP_PARTS}
+                symbolsTitle="Equip badges"
+                symbols={equipHelpSymbols(
+                  exhaustionLevels(snapshot.gameData),
+                  snapshot.gameData?.ranks ?? [],
+                  snapshot.gameData,
+                  state.agency.equipment.fallbackArmor,
+                )}
+                testId="equip-grid-help"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="equip-view" data-testid="team-equip">
+            <EquipTable
+              agents={agents}
+              state={state}
+              retired={snapshot.retired}
+              ranks={snapshot.gameData?.ranks ?? []}
+              levels={exhaustionLevels(snapshot.gameData)}
+              locked={locked}
+              // MVIEW, Deploy table: only the Items of the Agents it does not show count as available.
+              shown={agents.map((agent) => agent.id)}
+              pick={{
+                selected: team,
+                blockedBy: (agent) =>
+                  deployable(agent)
+                    ? null
+                    : 'Only an Agent At assignment on Standby or in Training that is able to fight can be deployed.',
+                onChange: setPicked,
+              }}
+              initialTiers={[{ key: 'combatRating', desc: true }]}
+              onOpenDetails={(id) => {
+                props.onShow({ kind: 'agent', agent: id });
+              }}
+              onShow={props.onShow}
+            />
+          </div>
+        )}
       </DetailView>
     </WholeScreen>
   );

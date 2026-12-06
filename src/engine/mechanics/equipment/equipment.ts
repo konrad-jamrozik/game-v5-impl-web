@@ -123,6 +123,16 @@ function wear(agent: AgentState, gdr: WeaponGdr | ArmorGdr): void {
   }
 }
 
+/**
+ * The Agent's values as they would be wearing `gdr` in place of what it wears of that kind, without changing the Agent
+ * or Storage; `equip` sets the same equipped values, so a Combat rating of the copy is the one equipping would give.
+ */
+export function wearing(agent: AgentState, gdr: WeaponGdr | ArmorGdr): AgentState {
+  const copy = { ...agent };
+  wear(copy, gdr);
+  return copy;
+}
+
 /** EQUIP, Equipping Agents, steps 1 to 3: swaps what the Agent wears of that kind for `gdr`, through Storage. */
 export function equip(
   world: CurrentWorldState,

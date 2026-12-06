@@ -46,6 +46,7 @@ import {
   inspectCampaignState,
   placeInPlay,
   previewDeployment,
+  previewEquipment,
   revealedCompendiumView,
   tutorialBubblesView,
   revealedLeadsView,
@@ -193,6 +194,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (query === 'previewDeployment' && isRecord(args)) {
         return previewDeployment(state, gdrs, args['missionSite'], args['agents']);
+      }
+      if (query === 'previewEquipment' && isRecord(args)) {
+        return previewEquipment(state, gdrs, args['equipment'], args['agents']);
       }
       if (query === 'estimateTeamProgressGain' && isRecord(args)) {
         return estimateTeamProgressGain(state, gdrs, args['agents']);

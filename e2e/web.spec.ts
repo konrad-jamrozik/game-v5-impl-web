@@ -1900,15 +1900,176 @@ test('AVIEW, Agent grid: a drop on a Free slot of Deployed opens the Deploy tabl
   expect(agent).not.toBe('');
 
   // AVIEW, Selecting and dragging: the picker names the Mission site; the choice opens the Deploy table as a Follow,
-  // with the Agent checked and nothing deployed yet.
+  // with the Agent checked and nothing deployed yet. MVIEW, Deploy grid: while the Agents View layout is Grid, the
+  // Deploy table stands as the Deploy grid, the checked Agent in Team.
   await dragOnto(page, `badge-${agent}`, 'slot-deployed');
   await expect(id(page, 'agent-grid-picker')).toBeVisible();
   await id(page, 'agent-grid-picker').locator('[data-testid^="pick-choice-"]').first().click();
   await expect(id(page, 'team-equip')).toBeVisible();
-  await expect(id(page, `deploy-pick-${agent}`)).toBeChecked();
+  await expect(id(page, 'equip-group-team').getByTestId(`equip-badge-${agent}`)).toBeVisible();
   await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
 
   // The Back control returns to the Agent grid, the Agent still on Standby.
   await id(page, 'view-back').click();
   await expect(id(page, 'group-standby').getByTestId(`badge-${agent}`)).toBeVisible();
+});
+
+/** Presses the pointer on an element and moves it past the drag threshold, as the Player starts a drag. */
+async function startDrag(page: Page, from: ReturnType<Page['getByTestId']>): Promise<void> {
+  const start = await from.boundingBox();
+  if (start === null) {
+    throw new Error('Cannot start a drag');
+  }
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 - 30, start.y + start.height / 2 + 20, { steps: 4 });
+}
+
+/** Moves a started drag over an element. */
+async function dragOver(page: Page, onto: ReturnType<Page['getByTestId']>): Promise<void> {
+  const end = await onto.boundingBox();
+  if (end === null) {
+    throw new Error('Cannot drag over the element');
+  }
+  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(12, end.height / 2), { steps: 8 });
+}
+
+/** The Fallback Weapon's Item rack: the first Weapon rack that holds "∞". */
+function fallbackWeaponRack(page: Page) {
+  return id(page, 'item-racks').locator('[data-rack]').filter({ hasText: '∞' }).first();
+}
+
+test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equip badge or pressed equips Agents', async ({
+  page,
+}) => {
+  await newCampaign(page, 'equip-grid');
+  await openAgents(page);
+  await id(page, 'layout-grid').click();
+  await id(page, 'open-equip').click();
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+  // AVIEW, Equip grid: the Table and Grid switch, the order control, the Storage button, and Buy missing Ammo.
+  await expect(id(page, 'layout-table')).toBeVisible();
+  await expect(id(page, 'equip-order-combatRating')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'equip-to-storage')).toBeVisible();
+  await expect(id(page, 'buy-missing-ammo')).toBeVisible();
+
+  const badges = id(page, 'equip-badge-grid').locator('[data-agent]');
+  const agents: string[] = [];
+  for (const badge of await badges.all()) {
+    agents.push((await badge.getAttribute('data-agent')) ?? '');
+  }
+  expect(agents.length).toBeGreaterThanOrEqual(3);
+  const [first = '', second = '', third = ''] = agents;
+  const rack = fallbackWeaponRack(page);
+  const fallbackName = (await rack.locator('.item-rack-title').innerText()).replace(/\s*\d+\s*$/, '').trim();
+
+  // AVIEW, Equip grid: while an Item rack is dragged, each Equip badge shows the change of CR its Item would make,
+  // and the line under the title row sums it over the Agents the drop would equip.
+  await startDrag(page, rack);
+  await dragOver(page, id(page, `equip-badge-${first}`));
+  await expect(id(page, `equip-delta-${first}`)).toBeVisible();
+  await expect(id(page, 'equip-grid-line')).toContainText('CR');
+  await page.mouse.up();
+  await expect(id(page, 'equip-grid-line')).toContainText(`${fallbackName} → 1 Agent`);
+  await expect(id(page, `equip-delta-${first}`)).toHaveCount(0);
+  await id(page, `equip-badge-${first}`).hover();
+  await expect(id(page, 'equip-grid-line')).toContainText(fallbackName);
+
+  // AVIEW, Equip grid: a click selects, Ctrl-click adds, and pressing an Item rack equips every selected Agent, in one
+  // Player action.
+  await id(page, `equip-badge-${second}`).click();
+  await id(page, `equip-badge-${third}`).click({ modifiers: ['Control'] });
+  await expect(id(page, `equip-badge-${third}`)).toHaveClass(/agent-badge-selected/);
+  await rack.click();
+  await expect(id(page, 'equip-grid-line')).toContainText(`${fallbackName} → 2 Agents`);
+  // Pointer on an Item rack outlines the Equip badges of the Agents that wear its Item.
+  await rack.hover();
+  for (const agent of [first, second, third]) {
+    await expect(id(page, `equip-badge-${agent}`)).toHaveClass(/equip-badge-wearer/);
+  }
+  // Escape clears the selection, before it leaves the Equip grid.
+  await page.keyboard.press('Escape');
+  await expect(id(page, `equip-badge-${third}`)).not.toHaveClass(/agent-badge-selected/);
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+
+  // AVIEW, Equip grid: the "?" opens the Help note, which draws Equip badges.
+  await id(page, 'equip-grid-help').click();
+  await expect(id(page, 'equip-grid-help-note').locator('.equip-badge').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // The switch sets the Agents View layout: Table shows the Equip table again.
+  await id(page, 'layout-table').click();
+  await expect(id(page, 'equip-grid')).toBeVisible();
+  await expect(id(page, 'equip-badge-grid')).toHaveCount(0);
+});
+
+test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the team, and Deploy deploys it', async ({
+  page,
+}) => {
+  // The showcase preset plays the Prologue, which leaves Active Mission sites and Deployable Agents.
+  await page.goto('/');
+  await id(page, 'advanced-options').click();
+  await id(page, 'preset-select').selectOption('showcase');
+  await id(page, 'seed-input').fill('deploy-grid');
+  await id(page, 'new-campaign').click();
+  await expect(id(page, 'turn')).toBeVisible({ timeout: 60_000 });
+  while ((await id(page, 'special-event').count()) > 0) {
+    await id(page, 'special-event-continue').click();
+  }
+  await openAgents(page);
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'agent-grid')).toBeVisible();
+  await id(page, 'nav-missions').click();
+  await page.locator('[data-testid^="deploy-mission-site-"]').click();
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+  await expect(id(page, 'equip-group-team').locator('[data-agent]')).toHaveCount(0);
+  await expect(id(page, 'equip-slot-team').first()).toBeVisible();
+  await expect(id(page, 'best-kit')).toBeDisabled();
+  await expect(id(page, 'team-deploy')).toBeDisabled();
+
+  // MVIEW, Deploy grid: dragging an Equip badge from Deployable into Team checks its Agent.
+  const agent =
+    (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??
+    '';
+  expect(agent).not.toBe('');
+  await startDrag(page, id(page, `equip-badge-${agent}`));
+  await dragOver(page, id(page, 'equip-group-team'));
+  await page.mouse.up();
+  await expect(id(page, 'equip-group-team').getByTestId(`equip-badge-${agent}`)).toBeVisible();
+  await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+
+  // MVIEW, Deploy grid: the Table and Grid switch stands in its title row and in the Deploy table's, and the team stays
+  // checked either way.
+  await id(page, 'layout-table').click();
+  await expect(id(page, 'equip-badge-grid')).toHaveCount(0);
+  await expect(id(page, `deploy-pick-${agent}`)).toBeChecked();
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'equip-group-team').getByTestId(`equip-badge-${agent}`)).toBeVisible();
+
+  // The team member puts on the Fallback Weapon, so a better Weapon is available to the team: Best kit puts it back
+  // on, which raises the team's Combat rating.
+  await startDrag(page, fallbackWeaponRack(page));
+  await dragOver(page, id(page, `equip-badge-${agent}`));
+  await page.mouse.up();
+  await expect(id(page, 'equip-grid-line')).toContainText('→ 1 Agent');
+  const rating = async () => Number((await id(page, 'team-combat-rating').innerText()).replace(/\D/g, ''));
+  await expect(id(page, 'best-kit')).toBeEnabled();
+  const before = await rating();
+  await id(page, 'best-kit').click();
+  await expect.poll(rating).toBeGreaterThan(before);
+
+  // Dragging it back to Deployable unchecks it; into Team again, and Deploy deploys it.
+  await startDrag(page, id(page, `equip-badge-${agent}`));
+  await dragOver(page, id(page, 'equip-group-deployable'));
+  await page.mouse.up();
+  await expect(id(page, 'team-deploy')).toHaveText('Deploy 0');
+  await startDrag(page, id(page, `equip-badge-${agent}`));
+  await dragOver(page, id(page, 'equip-group-team'));
+  await page.mouse.up();
+  await expect(id(page, 'team-deploy')).toHaveText('Deploy 1');
+  await id(page, 'team-deploy').click();
+  if (await id(page, 'confirm').isVisible()) {
+    await id(page, 'confirm-ok').click();
+  }
+  await expect(id(page, 'team-equip')).toHaveCount(0);
 });
