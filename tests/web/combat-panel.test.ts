@@ -975,6 +975,7 @@ describe('CSIM2: Tile scores', () => {
     travel: 0,
     pull: 0,
     spacing: 0,
+    shelter: 0,
     ...values,
   });
   const scores: TileScores = {
@@ -1030,6 +1031,7 @@ describe('CSIM2: Tile scores', () => {
       'Travel',
       'Pull',
       'Spacing',
+      'Shelter',
     ]);
     const bar = (key: string) => bars.find((item) => item.key === key)!;
     // The greatest magnitude on any Candidate Tile is the Tile score 0.80, and its bar runs right from the middle.
@@ -1065,7 +1067,7 @@ describe('CSIM2: Tile scores', () => {
   it('Readout: the line gives the Tile score of the Candidate Tile under the pointer with every term', () => {
     const example = tile(4, { score: 82, offence: 110, exposure: 33, travel: 12, pull: 30, spacing: 6 });
     expect(tileScoreLine(example, 120)).toBe(
-      'Tile score 0.82 = Offence 1.10 − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06',
+      'Tile score 0.82 = Offence 1.10 − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00',
     );
     expect(tileScoreLine(tile(4, { score: -12 }), 100)).toMatch(/^Tile score −0\.12 = /);
     expect(tileScoreOn(scores, at(1, 0))).toBe(scores.tiles[1]);
@@ -1131,7 +1133,9 @@ describe('CSIM2: Sight', () => {
       caution: 100,
       bound: null,
       chosen: at(0, 0),
-      tiles: [{ tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0 }],
+      tiles: [
+        { tile: at(7, 7), score: 50, offence: 50, exposure: 0, travel: 0, pull: 0, spacing: 0, shelter: 0 },
+      ],
     };
     const sight = { tiles: watched, side: 'agents' as const };
     expect(floorTints(null, sight)).toEqual(watchedTints(watched, 'agents'));

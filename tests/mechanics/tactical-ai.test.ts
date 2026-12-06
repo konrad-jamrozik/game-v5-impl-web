@@ -297,14 +297,14 @@ const inTheOpen = (): TacticalCombatState =>
   );
 
 describe('TAI: Tile score', () => {
-  it('is Offence − Caution × Exposure − Travel + Pull − Spacing, rounded down once, for each Candidate Tile', () => {
+  it('is Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter, rounded down once, for each Candidate Tile', () => {
     for (const state of [inTheOpen(), after(begun(started(field(), 3, 3)), 40 * TICK)]) {
       for (const { id } of state.combatants) {
         const scores = scoresOf(state, id);
         // A Combatant that keeps its Tile weighs only the Tile it stands on.
         expect(scores.tiles.length).toBeGreaterThan(scores.bound === 'keepsTile' ? 0 : 1);
         for (const tile of scores.tiles) {
-          const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing);
+          const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing + tile.shelter);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {
             throw new Error(
               `The Tile score of ${id} at ${tile.tile.x},${tile.tile.y} is not that of its terms.`,
@@ -373,7 +373,7 @@ describe('TAI: Tile score', () => {
     expect(tiles).toEqual(expect.arrayContaining([at(1, 0), at(0, 1)]));
   });
 
-  it('Spacing: spacing_penalty for each of the others of its side that stands around the Tile or goes there', () => {
+  it('Spacing: with a spacing_distance of 1, spacing_penalty for each of the others of its side that stands around the Tile or goes there', () => {
     // The second Agent stands at (1,0), beside the first.
     const state = begun(started(field(), 2, 1));
     const scores = scoresOf(state, A1);
@@ -387,6 +387,33 @@ describe('TAI: Tile score', () => {
     expect(scoreAt(going, at(4, 4)).spacing).toBe(AI.spacingPenalty);
     expect(scoreAt(going, at(0, 0)).spacing).toBe(AI.spacingPenalty);
     expect(isCandidate(going, at(5, 5))).toBe(false);
+  });
+
+  it('Spacing: each of the others of its side takes the more the nearer it is, out to spacing_distance', () => {
+    // The second Agent stands at (1,0), beside the first.
+    const begin = begun(started(field(), 2, 1));
+    // A state holds the values of the fight.
+    const state = { ...begin, ai: { ...begin.ai, spacingPenalty: 30, spacingDistance: 4 } };
+    const scores = scoresOf(state, A1);
+    expect(scoreAt(scores, at(0, 0)).spacing).toBe(30);
+    // At a distance of 2 it takes 0.3 × (1 − 1 / 4), rounded down, and at one of 4 it takes 0.3 × (1 − 3 / 4).
+    expect(scoreAt(scores, at(3, 0)).spacing).toBe(22);
+    expect(scoreAt(scores, at(5, 0)).spacing).toBe(7);
+    expect(scoreAt(scores, at(6, 0)).spacing).toBe(0);
+    // The distance to the Tile that its Go to names counts when that is less.
+    const going = scoresOf(ordered(state, A2, goTo(at(5, 5))), A1);
+    expect(scoreAt(going, at(4, 4)).spacing).toBe(30);
+    expect(scoreAt(going, at(3, 0)).spacing).toBe(22);
+  });
+
+  it('Shelter: shelter_bonus × the share of the opponents that count against which the Tile has cover', () => {
+    const state = inTheOpen();
+    const scores = scoresOf({ ...state, ai: { ...state.ai, shelterBonus: 50 } }, A1);
+    // Behind the Half-wall it has Half cover against its only opponent, and on the Tile it stands on it has none.
+    expect(scoreAt(scores, HALF_WALL).shelter).toBe(50);
+    expect(scores.tiles[0]!.shelter).toBe(0);
+    const without = scoresOf(state, A1);
+    expect(scoreAt(scores, HALF_WALL).score - scoreAt(without, HALF_WALL).score).toBe(50);
   });
 
   it('Pull: Advance draws toward the Tiles from which an opponent is in reach of its Standard shot', () => {

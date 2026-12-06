@@ -1257,7 +1257,7 @@ export function heardShotsFrom(state: TacticalCombatState, from: number, shotOf:
 // Tile scores
 
 /** CSIM2, Tile scores: what the select shows: the Tile score, or one of its terms. */
-export type ScoreTerm = 'score' | 'offence' | 'exposure' | 'travel' | 'pull' | 'spacing';
+export type ScoreTerm = 'score' | 'offence' | 'exposure' | 'travel' | 'pull' | 'spacing' | 'shelter';
 
 export const SCORE_TERMS: readonly { readonly term: ScoreTerm; readonly label: string }[] = [
   { term: 'score', label: 'Tile score' },
@@ -1266,6 +1266,7 @@ export const SCORE_TERMS: readonly { readonly term: ScoreTerm; readonly label: s
   { term: 'travel', label: 'Travel' },
   { term: 'pull', label: 'Pull' },
   { term: 'spacing', label: 'Spacing' },
+  { term: 'shelter', label: 'Shelter' },
 ];
 
 /** TAI, Tile score: whether a value above 0 adds to the Tile score, or takes from it. */
@@ -1276,6 +1277,7 @@ const TERM_ADDS: Readonly<Record<ScoreTerm, boolean>> = {
   travel: false,
   pull: true,
   spacing: false,
+  shelter: true,
 };
 
 /**
@@ -1319,7 +1321,16 @@ export function shownTileScore(scores: TileScores | null, tile: TilePosition | n
 
 /** CSIM2, Tile scores, Bars: one row: a name, a value, and a bar. */
 export interface ScoreBar {
-  readonly key: 'score' | 'offence' | 'exposure' | 'caution' | 'risk' | 'travel' | 'pull' | 'spacing';
+  readonly key:
+    | 'score'
+    | 'offence'
+    | 'exposure'
+    | 'caution'
+    | 'risk'
+    | 'travel'
+    | 'pull'
+    | 'spacing'
+    | 'shelter';
   readonly name: string;
   readonly value: string;
   /** Where the filled part of the bar starts and how wide it is, each in percent of the bar. */
@@ -1334,8 +1345,8 @@ export function riskOf(caution: number, score: TileScore): number {
 }
 
 /**
- * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, and Spacing of
- * one Candidate Tile. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
+ * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, Spacing, and
+ * Shelter of one Candidate Tile. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
  * the Tile score or one of those terms has on any Candidate Tile; that of Caution by its share of the greatest Caution
  * that the TacticalAiParameters allow. What adds to the Tile score is in Positive, what takes from it follows the
  * Danger scale by its share, and the bar of the Tile score runs from the middle, to the right in Positive and to the
@@ -1353,6 +1364,7 @@ export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalComb
       Math.abs(tile.travel),
       Math.abs(tile.pull),
       Math.abs(tile.spacing),
+      Math.abs(tile.shelter),
     );
   }
   const shareOf = (value: number, of: number): number => (of <= 0 ? 0 : Math.min(1, Math.abs(value) / of));
@@ -1391,6 +1403,7 @@ export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalComb
     bar('travel', 'Travel', taken(score.travel)),
     bar('pull', 'Pull', score.pull),
     bar('spacing', 'Spacing', taken(score.spacing)),
+    bar('shelter', 'Shelter', score.shelter),
   ];
 }
 
@@ -1408,11 +1421,11 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
 
 /**
  * CSIM2, Tile scores, Readout: the Tile score of a Candidate Tile with every term, e.g. "Tile score 0.82 = Offence 1.10
- * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06".
+ * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00".
  */
 export function tileScoreLine(score: TileScore, caution: number): string {
   const text = hundredthsText;
-  return `Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)}`;
+  return `Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}`;
 }
 
 /**

@@ -78,6 +78,11 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   routeExposureWeight: 2,
   pullWeight: 2,
   spacingPenalty: 15,
+  // With a spacing_distance of 1 only the Tiles around one of the others lose Spacing, and with no shelter_bonus
+  // and the least shelter_reach neither Shelter nor cover within reach plays a part, unless a test sets them.
+  spacingDistance: 1,
+  shelterBonus: 0,
+  shelterReach: 10,
   focusBonus: 15,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);

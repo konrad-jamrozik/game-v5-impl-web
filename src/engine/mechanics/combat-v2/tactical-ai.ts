@@ -38,13 +38,14 @@ import type { Stance, TacticalAiRules, TacticalOrderRequest, Task } from './tact
 /** TAI, Tile score: one Candidate Tile with its Tile score and each term of it, each in hundredths. */
 export interface TileScore {
   readonly tile: TilePosition;
-  /** Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing). */
+  /** Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter). */
   readonly score: number;
   readonly offence: number;
   readonly exposure: number;
   readonly travel: number;
   readonly pull: number;
   readonly spacing: number;
+  readonly shelter: number;
 }
 
 /** TAI, Tactical AI in the Session API: the Tile scores of a Combatant, and the Tile a decision would settle on. */
@@ -201,6 +202,7 @@ interface Scoring {
   readonly travel: Float64Array;
   readonly pull: Float64Array;
   readonly spacing: Float64Array;
+  readonly shelter: Float64Array;
   /** The Tile the Combatant keeps or takes. */
   readonly chosen: number;
   readonly opponents: readonly Opponent[];
@@ -414,64 +416,70 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
 
   /**
-   * TAI, Sheltered Tiles: whether a Tile is a Sheltered Tile for the Combatant: it has Half cover or Full cover
-   * against the Tile of each opponent whose Tile has Line of sight to it, and of each opponent at the least distance
-   * from it.
+   * TAI, Sheltered Tiles and Shelter: of the opponents that count for a Tile, i.e. each whose Tile has Line of sight
+   * to it and each at the least distance from it, how many there are, and against the Tile of how many of them the
+   * Tile has Half cover or Full cover. A Sheltered Tile has cover against each of them.
    */
-  const isSheltered = (tile: number): boolean => {
+  const coverCount = (tile: number): { readonly counted: number; readonly covered: number } => {
     const x = tile % width;
     const y = (tile - x) / width;
     let least = Infinity;
     for (const opponent of opponents) {
       least = Math.min(least, distanceOf(x - opponent.x, y - opponent.y));
     }
+    let counted = 0;
+    let covered = 0;
     for (const opponent of opponents) {
-      if (
-        coverPlace(ground, tile, opponent.at) === 0 &&
-        (distanceOf(x - opponent.x, y - opponent.y) === least || hasSight(ground, opponent.at, tile))
-      ) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  // Spacing: for each Tile, how many of the others of its side stand on one of the eight Tiles around it, or have a
-  // Go to that names one of them. Each is counted once for a Tile.
-  const beside = new Uint8Array(size);
-  const countedFor = new Int32Array(size).fill(-1);
-  for (const other of others) {
-    for (const tile of [other.at, orderedTo(sim, other)]) {
-      if (tile < 0) {
-        continue;
-      }
-      const x = tile % width;
-      const y = (tile - x) / width;
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx;
-          const ny = y + dy;
-          const around = ny * width + nx;
-          if (
-            (dx !== 0 || dy !== 0) &&
-            nx >= 0 &&
-            ny >= 0 &&
-            nx < width &&
-            ny < ground.height &&
-            countedFor[around] !== other.place
-          ) {
-            countedFor[around] = other.place;
-            beside[around] = (beside[around] as number) + 1;
-          }
+      if (distanceOf(x - opponent.x, y - opponent.y) === least || hasSight(ground, opponent.at, tile)) {
+        counted += 1;
+        if (coverPlace(ground, tile, opponent.at) !== 0) {
+          covered += 1;
         }
       }
     }
-  }
+    return { counted, covered };
+  };
+  const isSheltered = (tile: number): boolean => {
+    const { counted, covered } = coverCount(tile);
+    return covered === counted;
+  };
+  // Shelter: Round down to hundredths(shelter_bonus × opponents it has cover against / opponents that count).
+  const shelterAt = (tile: number): number => {
+    const { counted, covered } = coverCount(tile);
+    return counted === 0 ? 0 : floorDiv(ai.shelterBonus * covered, counted);
+  };
+
+  // Spacing: Round down to hundredths(Σ over each of the others of its side of (spacing_penalty × max(0, 1 −
+  // (distance − 1) / spacing_distance))), the distance being that from the Tile to the Tile on which that Combatant
+  // stands, or to the Tile that its Go to names when that is less, and counting as 1 where it is 0.
+  const rooms = others.map((other) => {
+    const to = orderedTo(sim, other);
+    return {
+      x: other.at % width,
+      y: Math.floor(other.at / width),
+      to,
+      tx: to % width,
+      ty: Math.floor(to / width),
+    };
+  });
+  const spacingAt = (tile: number): number => {
+    const x = tile % width;
+    const y = (tile - x) / width;
+    let sum = 0;
+    for (const room of rooms) {
+      let distance = distanceOf(x - room.x, y - room.y);
+      if (room.to >= 0) {
+        distance = Math.min(distance, distanceOf(x - room.tx, y - room.ty));
+      }
+      sum += Math.max(0, ai.spacingDistance - Math.max(distance, 1) + 1);
+    }
+    return floorDiv(ai.spacingPenalty * sum, ai.spacingDistance);
+  };
 
   // Candidate Tiles: the Tile it stands on, and every other Tile to which a Path of at most reach_time leads, that no
   // Go to of one of the others of its side names, and that, for Holding, lies within hold_radius of the Tile on
   // which it last came to have that Task. A Combatant that keeps its Tile has no Candidate Tile but the one it stands
-  // on, so no Path is looked for.
+  // on, and, while that is no Sheltered Tile for it, the Sheltered Tiles to which a Path of at most shelter_reach leads.
   const { closed } = tilesInUse(sim, unit);
   const named = new Uint8Array(size);
   for (const other of others) {
@@ -487,7 +495,13 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const field = pathField(ground, unit.at, closed, bound === 'keepsTile' ? 0 : ai.reachTime);
+  const takesCover = bound === 'keepsTile' && !isSheltered(unit.at);
+  const field = pathField(
+    ground,
+    unit.at,
+    closed,
+    bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime,
+  );
 
   const score = new Float64Array(size);
   const offence = new Float64Array(size);
@@ -495,6 +509,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
   const travel = new Float64Array(size);
   const pull = new Float64Array(size);
   const spacing = new Float64Array(size);
+  const shelter = new Float64Array(size);
   /** For each reached Tile: the sum, over each Step of the Path to it, of Exposure × the time of the Step. */
   const underFire = new Float64Array(size);
   const isCandidate = new Uint8Array(size);
@@ -524,6 +539,9 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
           continue;
         }
       }
+      if (takesCover && !isSheltered(tile)) {
+        continue;
+      }
       if (boundWays !== null && (boundWays[tile] as number) > ai.boundReach) {
         continue;
       }
@@ -548,10 +566,12 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     candidates.push(tile);
     isCandidate[tile] = 1;
     offence[tile] = offenceAt(tile);
-    spacing[tile] = ai.spacingPenalty * (beside[tile] as number);
-    // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing).
+    spacing[tile] = spacingAt(tile);
+    shelter[tile] = shelterAt(tile);
+    // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter).
     score[tile] = floorDiv(
-      100 * (offence[tile] - (travel[tile] as number) + (pull[tile] as number) - spacing[tile]) -
+      100 *
+        (offence[tile] - (travel[tile] as number) + (pull[tile] as number) - spacing[tile] + shelter[tile]) -
         caution * exposed,
       100,
     );
@@ -601,6 +621,7 @@ function scoreTiles(sim: Sim, unit: Unit): Scoring {
     travel,
     pull,
     spacing,
+    shelter,
     chosen: keeps ? present : best,
     opponents,
   };
@@ -623,6 +644,7 @@ export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
       travel: scoring.travel[tile] as number,
       pull: scoring.pull[tile] as number,
       spacing: scoring.spacing[tile] as number,
+      shelter: scoring.shelter[tile] as number,
     })),
     chosen: tileAt(sim.ground, scoring.chosen),
   };

@@ -296,6 +296,34 @@ describe('TAI: Bounding overwatch', () => {
     expect(combatant(later, A1).action).toMatchObject({ kind: 'step' });
   });
 
+  it('Keeping its Tile: in the open, it also weighs the Sheltered Tiles within shelter_reach, and goes to one', () => {
+    // Sandbags two Tiles east of the Overwatching Agent: the Tile between them has Half cover against the Enemy.
+    const BEHIND = at(COVERING.x + 1, COVERING.y);
+    const map = withTileObject(field(32), at(COVERING.x + 2, COVERING.y), 'sandbags');
+    const fight = (tile: TilePosition): TacticalCombatState =>
+      applied(begun(scene(map, [{ tile: FROM }, { tile }], [{ tile: at(29, 3) }])), ENEMIES_BY_HAND);
+    // A state holds the values of the fight.
+    const withReach = (state: TacticalCombatState): TacticalCombatState => ({
+      ...state,
+      ai: { ...state.ai, shelterBonus: 50, shelterReach: 3 * RULES.stepTime },
+    });
+    const state = fight(COVERING);
+    const scores = scoresOf(withReach(state), A2);
+    expect(scores.bound).toBe('keepsTile');
+    expect(scores.tiles[0]!.tile).toEqual(COVERING);
+    expect(isCandidate(scores, BEHIND)).toBe(true);
+    // No Tile in the open is one of them.
+    expect(isCandidate(scores, at(COVERING.x + 1, COVERING.y - 1))).toBe(false);
+    expect(isCandidate(scores, at(COVERING.x - 1, COVERING.y))).toBe(false);
+    expect(scores.chosen).toEqual(BEHIND);
+    // With the least shelter_reach no Step fits, so it weighs only the Tile it stands on.
+    expect(scoresOf(state, A2).tiles.map((item) => item.tile)).toEqual([COVERING]);
+    // On a Sheltered Tile it weighs no other Tile.
+    const sheltered = scoresOf(withReach(fight(BEHIND)), A2);
+    expect(sheltered.bound).toBe('keepsTile');
+    expect(sheltered.tiles.map((item) => item.tile)).toEqual([BEHIND]);
+  });
+
   it('a Bounding Combatant has made its move of the Bound once its Go to ends, or once an Order input gives it a Tactical order', () => {
     const state = going();
     const walking = after(state, TICK, MISSES);

@@ -913,6 +913,9 @@ const schemas = {
       route_exposure_weight: hundredths(0),
       pull_weight: hundredths(0),
       spacing_penalty: hundredths(0),
+      spacing_distance: whole(1),
+      shelter_bonus: hundredths(0),
+      shelter_reach: hundredths(10),
       focus_bonus: whole(0),
     })
     .transform((g) => ({
@@ -937,6 +940,9 @@ const schemas = {
       routeExposureWeight: g.route_exposure_weight,
       pullWeight: g.pull_weight,
       spacingPenalty: g.spacing_penalty,
+      spacingDistance: g.spacing_distance,
+      shelterBonus: g.shelter_bonus,
+      shelterReach: g.shelter_reach,
       focusBonus: g.focus_bonus,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
@@ -1145,6 +1151,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['reach_time', parameters.reachTime],
     ['bound_reach', parameters.boundReach],
     ['bound_pause', parameters.boundPause],
+    ['shelter_reach', parameters.shelterReach],
   ];
   const problems = tickProblems(owner, times);
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1169,6 +1176,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['route_exposure_weight', parameters.routeExposureWeight],
     ['pull_weight', parameters.pullWeight],
     ['spacing_penalty', parameters.spacingPenalty],
+    ['shelter_bonus', parameters.shelterBonus],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 100`);

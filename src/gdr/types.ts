@@ -665,6 +665,11 @@ export interface TacticalAiParametersGdr {
   readonly routeExposureWeight: number;
   readonly pullWeight: number;
   readonly spacingPenalty: number;
+  /** The distance beyond which one of the others of its side takes nothing: a whole number of Tiles. */
+  readonly spacingDistance: number;
+  readonly shelterBonus: number;
+  /** The longest time of a Path to a Sheltered Tile that a Combatant which keeps its Tile may take. */
+  readonly shelterReach: number;
   /** A whole number of percent. */
   readonly focusBonus: number;
 }

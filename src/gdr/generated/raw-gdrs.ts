@@ -31752,8 +31752,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.02"
         },
         "spacing_penalty": {
-          "$decimal": "0.5"
+          "$decimal": "0.4"
         },
+        "spacing_distance": 6,
+        "shelter_bonus": 1,
+        "shelter_reach": 20,
         "focus_bonus": 15
       }
     ]

@@ -89,6 +89,9 @@ export interface TacticalAiRules {
   readonly routeExposureWeight: number;
   readonly pullWeight: number;
   readonly spacingPenalty: number;
+  readonly spacingDistance: number;
+  readonly shelterBonus: number;
+  readonly shelterReach: number;
   readonly focusBonus: number;
 }
 
@@ -426,6 +429,9 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     routeExposureWeight: parameters.routeExposureWeight,
     pullWeight: parameters.pullWeight,
     spacingPenalty: parameters.spacingPenalty,
+    spacingDistance: parameters.spacingDistance,
+    shelterBonus: parameters.shelterBonus,
+    shelterReach: parameters.shelterReach,
     focusBonus: parameters.focusBonus,
   };
 }
@@ -569,6 +575,7 @@ const AI_WEIGHTS = [
   'routeExposureWeight',
   'pullWeight',
   'spacingPenalty',
+  'shelterBonus',
 ] as const;
 
 function aiRulesOf(value: unknown): TacticalAiRules | null {
@@ -577,6 +584,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
+  const { spacingDistance, shelterReach } = value;
   if (
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 1_000_000) ||
@@ -588,6 +596,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(boundReach, TICK, 1_000_000) ||
     // With no pause a side would have a Fire team start its Bound in every Tick.
     !isTime(boundPause, TICK, 1_000_000) ||
+    !isWhole(spacingDistance, 1, 1000) ||
+    !isTime(shelterReach, TICK, 1_000_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
     !isWhole(focusBonus, 0, 10_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
@@ -603,6 +613,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     boundingOverwatchDistance,
     boundReach,
     boundPause,
+    spacingDistance,
+    shelterReach,
     fallBackHealthFraction,
     focusBonus,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<

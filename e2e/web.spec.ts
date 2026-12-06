@@ -1353,7 +1353,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   );
   // Tile scores, Bars: a bar for the Tile score and for each of its terms, of the Tile of the Choice.
   if ((await id(page, 'combat-score-bars').count()) > 0) {
-    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(8);
+    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(9);
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
