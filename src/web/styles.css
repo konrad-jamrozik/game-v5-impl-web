@@ -1106,6 +1106,42 @@ th.check.sortable {
   height: 40px;
 }
 
+/* MVIEW, Deploy grid: 52 px Equip badges, their drawing kept clear of the bar along the left edge. */
+.equip-board-deploy .agent-badge.equip-badge,
+.equip-board-deploy .equip-grid-slot {
+  width: 52px;
+  height: 52px;
+}
+
+.equip-board-deploy .equip-badge > svg {
+  left: 5px;
+  width: calc(100% - 5px);
+  height: calc(100% - 5px);
+}
+
+.equip-board-deploy .equip-badge .agent-badge-track,
+.equip-board-deploy .equip-badge .agent-badge-bar {
+  height: 5px;
+}
+
+/* MVIEW, Deploy grid: the bar of the chosen order's value, along the left edge above the exhaustion bar. */
+.equip-badge-share-track {
+  position: absolute;
+  top: 0;
+  bottom: 5px;
+  left: 0;
+  width: 4px;
+  background: rgb(13 13 11 / 60%);
+}
+
+.equip-badge-share {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: var(--accent);
+}
+
 .equip-grid-cluster {
   min-height: 48px;
 }

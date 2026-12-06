@@ -8,6 +8,8 @@ import { FULL_TINT_PERCENT, pressHold } from '../../src/web/agent-grid.ts';
 import {
   DEFAULT_EQUIP_SORT,
   DEPLOYABLE,
+  DEPLOY_ORDERS,
+  EQUIP_ORDERS,
   FULL_SHIELD_ARMOR,
   FULL_TINT_COMBAT_RATING,
   TEAM,
@@ -20,6 +22,7 @@ import {
   itemRacks,
   moveToGroup,
   orderEquipBadges,
+  orderShare,
   planBestKit,
   planEquip,
   pressEquipSort,
@@ -116,7 +119,16 @@ function applyChanges(armory: Armory, changes: readonly EquipChange[]) {
 
 type Ordered = Pick<
   AgentView,
-  'id' | 'combatRating' | 'equipmentCombatRating' | 'baseWeaponDamage' | 'baseArmor' | 'assignment'
+  | 'id'
+  | 'combatRating'
+  | 'equipmentCombatRating'
+  | 'baseWeaponDamage'
+  | 'baseArmor'
+  | 'assignment'
+  | 'exhaustion'
+  | 'effectiveSkill'
+  | 'skillHundredths'
+  | 'experience'
 >;
 
 function ordered(
@@ -125,6 +137,7 @@ function ordered(
   equipment: number,
   weapon: number,
   armor: number,
+  more: Partial<Pick<Ordered, 'exhaustion' | 'effectiveSkill' | 'skillHundredths' | 'experience'>> = {},
 ): Ordered {
   return {
     id,
@@ -133,6 +146,11 @@ function ordered(
     baseWeaponDamage: weapon,
     baseArmor: armor,
     assignment: { kind: 'Standby' },
+    exhaustion: 0,
+    effectiveSkill: 0,
+    skillHundredths: 0,
+    experience: 0,
+    ...more,
   };
 }
 
@@ -152,6 +170,50 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     // Reversed, lowest first; ties still by Instance ID.
     expect(ids('combatRating', true)).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('armor', true)).toEqual(['agent-10', 'agent-2', 'agent-9']);
+  });
+
+  it('orders the Deploy grid also by exhaustion lowest first, and by skill and Experience highest first', () => {
+    const team = [
+      ordered('agent-1', 0, 0, 0, 0, {
+        exhaustion: 40,
+        effectiveSkill: 90,
+        skillHundredths: 8000,
+        experience: 5,
+      }),
+      ordered('agent-2', 0, 0, 0, 0, {
+        exhaustion: 10,
+        effectiveSkill: 60,
+        skillHundredths: 9000,
+        experience: 50,
+      }),
+      ordered('agent-3', 0, 0, 0, 0, {
+        exhaustion: 20,
+        effectiveSkill: 30,
+        skillHundredths: 7000,
+        experience: 20,
+      }),
+    ];
+    const ids = (key: EquipOrder, reversed = false) =>
+      orderEquipBadges(team, { key, reversed, held: null }).map((agent) => agent.id);
+    expect(DEPLOY_ORDERS).toEqual([
+      ...EQUIP_ORDERS,
+      'exhaustion',
+      'effectiveSkill',
+      'baseSkill',
+      'experience',
+    ]);
+    expect(ids('exhaustion')).toEqual(['agent-2', 'agent-3', 'agent-1']);
+    expect(ids('exhaustion', true)).toEqual(['agent-1', 'agent-3', 'agent-2']);
+    expect(ids('effectiveSkill')).toEqual(['agent-1', 'agent-2', 'agent-3']);
+    expect(ids('baseSkill')).toEqual(['agent-2', 'agent-1', 'agent-3']);
+    expect(ids('experience')).toEqual(['agent-2', 'agent-3', 'agent-1']);
+  });
+
+  it("fills an Equip badge's left bar by its value as a share of the highest shown", () => {
+    expect(orderShare(45, 90)).toBe(0.5);
+    expect(orderShare(90, 90)).toBe(1);
+    expect(orderShare(-10, 90)).toBe(0);
+    expect(orderShare(0, 0)).toBe(0);
   });
 
   it('reverses the chosen order when pressed again, holds it by Hold, and starts another order unreversed', () => {

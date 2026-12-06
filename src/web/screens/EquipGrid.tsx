@@ -28,13 +28,16 @@ import { assignmentText } from '../assignment.ts';
 import type { ExhaustionLevels } from '../condition-scale.ts';
 import {
   DEFAULT_EQUIP_SORT,
+  DEPLOY_ORDERS,
   EQUIP_ORDERS,
   EQUIP_ORDER_LABELS,
   EQUIP_ORDER_TOOLTIPS,
   FULL_TINT_COMBAT_RATING,
   combatRatingTint,
+  equipOrderValue,
   equipOutcomeText,
   orderEquipBadges,
+  orderShare,
   pressEquipSort,
   rackEmpty,
   shieldFill,
@@ -42,6 +45,7 @@ import {
   weaponGlyph,
   type EquipColumn,
   type EquipGroup,
+  type EquipOrder,
   type EquipPlan,
   type EquipSort,
   type ItemRack,
@@ -208,10 +212,13 @@ export function EquipBadge(props: {
   testId?: string;
   /** The change of CR the dragged Item would make, or null when none is shown. */
   delta?: number | null;
+  /** MVIEW, Deploy grid: the share of the left edge its bar fills, or null when it has none. */
+  share?: number | null;
 }) {
   const { look } = props;
   const clip = useId();
   const delta = props.delta ?? null;
+  const share = props.share ?? null;
   return (
     <div
       className={`agent-badge equip-badge${look.inTransit ? ' agent-badge-transit' : ''}${props.className === undefined ? '' : ` ${props.className}`}`}
@@ -238,6 +245,15 @@ export function EquipBadge(props: {
         ) : null}
       </svg>
       <ExhaustionBar exhaustion={look.exhaustion} levels={props.levels} />
+      {share === null ? null : (
+        <span className="equip-badge-share-track" aria-hidden="true">
+          <span
+            className="equip-badge-share"
+            style={{ height: `${Math.round(share * 1000) / 10}%` }}
+            data-testid={props.agent === undefined ? undefined : `equip-share-${props.agent}`}
+          />
+        </span>
+      )}
       {delta === null ? null : (
         <span
           className={`equip-badge-delta figure ${delta > 0 ? 'tone-good' : delta < 0 ? 'tone-bad' : 'muted'}`}
@@ -270,13 +286,14 @@ function EquipSortControl(props: {
   group: string;
   name: string;
   sort: EquipSort;
+  orders: readonly EquipOrder[];
   /** The Equip badges of the group in the order they stand in now, which the Hold button holds. */
   shown: readonly string[];
   onChange: (sort: EquipSort) => void;
 }) {
   return (
     <span className="assignment-group-sorts" role="group" aria-label={`Order ${props.name}`}>
-      {EQUIP_ORDERS.map((key) => {
+      {props.orders.map((key) => {
         const on = props.sort.key === key;
         return (
           <button
@@ -362,6 +379,10 @@ export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
 /** MVIEW, Deploy grid: the Help note of the Equip grid, with how the team is picked and what Best kit does. */
 export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   ...SHARED_HELP_PARTS,
+  {
+    heading: 'More orders',
+    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown.',
+  },
   {
     heading: 'Team',
     text: 'drag Equip badges into Team to check their Agents, and back into Deployable to uncheck them. An Item that an Agent outside the team wears counts as available to the team, so each Item rack shows store + others.',
@@ -615,7 +636,11 @@ export function EquipGrid(props: {
    * Equip grid, to an Assignment or an Investigation, as in the Agent grid; MVIEW, Deploy grid, into Team or Deployable.
    */
   moves: EquipMoves;
+  /** MVIEW, Deploy grid: its orders, and the larger Equip badges with the bar of the chosen order's value. */
+  deploy?: boolean;
 }) {
+  const deploy = props.deploy === true;
+  const orders = deploy ? DEPLOY_ORDERS : EQUIP_ORDERS;
   const { player } = theEngine();
   const { state, ranks, levels, selected, onSelect, locked } = props;
   const [hovered, setHovered] = useState<string | null>(null);
@@ -826,7 +851,20 @@ export function EquipGrid(props: {
           state.agents.filter((agent) => agent[hoveredRack.kind] === hoveredRack.id).map((agent) => agent.id),
         );
 
-  const badge = (agent: AgentView) => {
+  /**
+   * MVIEW, Deploy grid: the highest value of an order among the Agents the Deploy grid shows, which fills the bar of an
+   * Equip badge.
+   */
+  const highestOf = (order: EquipOrder): number =>
+    Math.max(
+      0,
+      ...shown.map((id) => {
+        const agent = byId.get(id);
+        return agent === undefined ? 0 : equipOrderValue(agent, order);
+      }),
+    );
+
+  const badge = (agent: AgentView, order: EquipOrder, highest: number) => {
     const wearsDragged = drag?.kind === 'item' && agent[drag.rack.kind] === drag.rack.id;
     return (
       <EquipBadge
@@ -836,6 +874,7 @@ export function EquipGrid(props: {
         label={agent.name}
         look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
         levels={levels}
+        share={deploy ? orderShare(equipOrderValue(agent, order), highest) : null}
         delta={drag?.kind === 'item' && !wearsDragged ? (drag.deltas[agent.id] ?? null) : null}
         className={[
           shownSelection.includes(agent.id) ? 'agent-badge-selected' : '',
@@ -870,6 +909,8 @@ export function EquipGrid(props: {
     const clusters = group.clusters.map((cluster) => orderEquipBadges(cluster, sort));
     const members = clusters.flat();
     const groupDrop = dropProps(group.drop);
+    const highest = deploy ? highestOf(sort.key) : 0;
+    const groupBadge = (agent: AgentView) => badge(agent, sort.key, highest);
     return (
       <section
         key={group.key}
@@ -896,6 +937,7 @@ export function EquipGrid(props: {
             group={group.key}
             name={group.name}
             sort={sort}
+            orders={orders}
             shown={members.map((agent) => agent.id)}
             onChange={(next) => {
               setSort(group.key, next);
@@ -921,14 +963,14 @@ export function EquipGrid(props: {
                       : `equip-cluster-${clusterDrop['data-drop']}`
                   }
                 >
-                  {cluster.map(badge)}
+                  {cluster.map(groupBadge)}
                 </div>
               );
             })}
           </div>
         ) : (
           <div className="agent-grid-tiles">
-            {members.map(badge)}
+            {members.map(groupBadge)}
             {Array.from({ length: group.slots }, (_, k) => (
               <span
                 key={`slot-${k}`}
@@ -1104,7 +1146,7 @@ export function EquipGrid(props: {
   return (
     <div
       ref={root}
-      className={`equip-board${drag === null ? '' : ' agent-grid-dragging'}`}
+      className={`equip-board${deploy ? ' equip-board-deploy' : ''}${drag === null ? '' : ' agent-grid-dragging'}`}
       data-testid="equip-badge-grid"
       onPointerDown={(event) => {
         if (event.button !== 0) {

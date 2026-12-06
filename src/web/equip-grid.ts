@@ -22,26 +22,90 @@ import {
 import type { OrderAssignment } from './agent-selection.ts';
 import { groupDigits } from './format.ts';
 
-/** AVIEW, Equip grid: what the order control orders the Equip badges by, each highest first. */
-export type EquipOrder = 'combatRating' | 'equipment' | 'weapon' | 'armor';
+/**
+ * AVIEW, Equip grid: what a sort control orders the Equip badges by, each highest first but exhaustion, lowest first.
+ * MVIEW, Deploy grid: exhaustion, effective skill, base skill, and Experience too.
+ */
+export type EquipOrder =
+  | 'combatRating'
+  | 'equipment'
+  | 'weapon'
+  | 'armor'
+  | 'exhaustion'
+  | 'effectiveSkill'
+  | 'baseSkill'
+  | 'experience';
 export const EQUIP_ORDERS: readonly EquipOrder[] = ['combatRating', 'equipment', 'weapon', 'armor'];
+export const DEPLOY_ORDERS: readonly EquipOrder[] = [
+  ...EQUIP_ORDERS,
+  'exhaustion',
+  'effectiveSkill',
+  'baseSkill',
+  'experience',
+];
 export const EQUIP_ORDER_LABELS: Readonly<Record<EquipOrder, string>> = {
   combatRating: 'CR',
   equipment: 'Equip.',
   weapon: 'Weapon',
   armor: 'Armor',
+  exhaustion: 'Exh.',
+  effectiveSkill: 'Skill',
+  baseSkill: 'Base',
+  experience: 'Exp.',
 };
 export const EQUIP_ORDER_TOOLTIPS: Readonly<Record<EquipOrder, string>> = {
   combatRating: 'Order by Combat rating, highest first; press again to reverse',
   equipment: 'Order by Equipment Combat rating, highest first; press again to reverse',
   weapon: "Order by the Weapon's base_weapon_damage, highest first; press again to reverse",
   armor: "Order by the Armor's base_armor, highest first; press again to reverse",
+  exhaustion: 'Order by exhaustion, lowest first; press again to reverse',
+  effectiveSkill: 'Order by effective skill, highest first; press again to reverse',
+  baseSkill: 'Order by base skill, highest first; press again to reverse',
+  experience: 'Order by Experience, highest first; press again to reverse',
 };
 
 type Orderable = Pick<
   AgentView,
-  'id' | 'combatRating' | 'equipmentCombatRating' | 'baseWeaponDamage' | 'baseArmor'
+  | 'id'
+  | 'combatRating'
+  | 'equipmentCombatRating'
+  | 'baseWeaponDamage'
+  | 'baseArmor'
+  | 'exhaustion'
+  | 'effectiveSkill'
+  | 'skillHundredths'
+  | 'experience'
 >;
+
+/** AVIEW, Equip grid: an Agent's value of an order. */
+export function equipOrderValue(agent: Orderable, order: EquipOrder): number {
+  switch (order) {
+    case 'combatRating':
+      return agent.combatRating ?? 0;
+    case 'equipment':
+      return agent.equipmentCombatRating ?? 0;
+    case 'weapon':
+      return agent.baseWeaponDamage;
+    case 'armor':
+      return agent.baseArmor;
+    case 'exhaustion':
+      return agent.exhaustion;
+    case 'effectiveSkill':
+      return agent.effectiveSkill;
+    case 'baseSkill':
+      return agent.skillHundredths;
+    case 'experience':
+      return agent.experience;
+  }
+}
+
+/**
+ * MVIEW, Deploy grid: the share of its left edge an Equip badge's bar fills: the Agent's value of the order as a share
+ * of the highest value among the Agents shown, from 0 to 1, and 0 when no value is above 0.
+ */
+export function orderShare(value: number, highest: number): number {
+  return highest <= 0 ? 0 : Math.max(0, Math.min(1, value / highest));
+}
 
 /** AVIEW, Equip grid: the sort control of one group: its order, whether reversed, and the order it holds, if any. */
 export type EquipSort = HeldSort<EquipOrder>;
@@ -53,27 +117,17 @@ export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
 }
 
 /**
- * AVIEW, Equip grid: the Equip badges by CR, Equipment Combat rating, Weapon, or Armor, highest first, or lowest first
- * when reversed; ties by Instance ID either way.
+ * AVIEW, Equip grid: the Equip badges by the order, highest first, but exhaustion lowest first; the other way when
+ * reversed; ties by Instance ID either way.
  */
 export function orderEquipBadges<T extends Orderable>(agents: readonly T[], sort: EquipSort): T[] {
   if (sort.held !== null) {
     return holdOrder(agents, sort.held);
   }
-  const value = (agent: T): number => {
-    switch (sort.key) {
-      case 'combatRating':
-        return agent.combatRating ?? 0;
-      case 'equipment':
-        return agent.equipmentCombatRating ?? 0;
-      case 'weapon':
-        return agent.baseWeaponDamage;
-      case 'armor':
-        return agent.baseArmor;
-    }
-  };
+  const lowFirst = (sort.key === 'exhaustion') !== sort.reversed;
+  const value = (agent: T): number => equipOrderValue(agent, sort.key);
   return [...agents].sort(
-    (a, b) => (sort.reversed ? value(a) - value(b) : value(b) - value(a)) || byInstanceId(a.id, b.id),
+    (a, b) => (lowFirst ? value(a) - value(b) : value(b) - value(a)) || byInstanceId(a.id, b.id),
   );
 }
 

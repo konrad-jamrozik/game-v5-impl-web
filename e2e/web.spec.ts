@@ -2083,6 +2083,18 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
   await expect(id(page, 'best-kit')).toBeDisabled();
   await expect(id(page, 'team-deploy')).toBeDisabled();
 
+  // MVIEW, Deploy grid: it orders also by effective skill, and the bar along each Equip badge's left edge shows the
+  // chosen order's value, full for the highest.
+  await id(page, 'equip-sort-deployable-effectiveSkill').click();
+  await expect(id(page, 'equip-sort-deployable-effectiveSkill')).toHaveAttribute('aria-pressed', 'true');
+  const top =
+    (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??
+    '';
+  await expect(id(page, `equip-share-${top}`)).toHaveAttribute('style', /height: 100%/);
+  await expect(id(page, 'equip-sort-deployable-baseSkill')).toBeVisible();
+  await expect(id(page, 'equip-sort-deployable-experience')).toBeVisible();
+  await expect(id(page, 'equip-sort-deployable-exhaustion')).toBeVisible();
+
   // MVIEW, Deploy grid: dragging an Equip badge from Deployable into Team checks its Agent.
   const agent =
     (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??

@@ -500,6 +500,7 @@ function DeployTable(props: {
                 selected={gridSelected}
                 onSelect={setGridSelected}
                 plan={plan}
+                deploy
                 moves={{
                   // MVIEW, Deploy grid: a group accepts dragged Equip badges unless all of them are already in it.
                   judge: (ids, group) =>
