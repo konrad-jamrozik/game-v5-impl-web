@@ -1770,3 +1770,74 @@ test('TUTOR: a Tutorial bubble opens its note, disappears after its lifetime, an
   await id(page, 'close-settings').click();
   await expect(bubble).toHaveAttribute('data-look', 'new');
 });
+
+/** Drags one Agent badge onto an element, with the pointer, as the Player does. */
+async function dragOnto(page: Page, from: string, onto: string): Promise<void> {
+  const start = await id(page, from).boundingBox();
+  const end = await id(page, onto).boundingBox();
+  if (start === null || end === null) {
+    throw new Error(`Cannot drag ${from} onto ${onto}`);
+  }
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 30, start.y + 30, { steps: 4 });
+  await page.mouse.move(end.x + end.width / 2, end.y + 12, { steps: 8 });
+  await page.mouse.up();
+}
+
+/** Opens the Agents View, which shows the Agent grid while the Agents View layout is Grid. */
+async function openAgentsGrid(page: Page): Promise<void> {
+  if ((await id(page, 'view-agents').count()) === 0) {
+    await id(page, 'nav-agents').click();
+  }
+  await expect(id(page, 'agent-grid')).toBeVisible();
+}
+
+test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns, and the layout outlasts a reload', async ({
+  page,
+}) => {
+  await newCampaign(page, 'agent-grid');
+  await openAgents(page);
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'agent-grid')).toBeVisible();
+  await expect.poll(() => storedConfiguration(page)).toContain('agentsViewLayout');
+
+  // AVIEW, Agent grid: every Agent the row filters show is an Agent badge in its Assignment group.
+  const first = await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent');
+  expect(first).not.toBeNull();
+  const agent = first ?? '';
+
+  // AVIEW, Selecting and dragging: dropping on Training assigns the Agent there.
+  await dragOnto(page, `badge-${agent}`, 'group-training');
+  await expect(id(page, 'group-training').getByTestId(`badge-${agent}`)).toBeVisible();
+
+  // AVIEW, Selecting and dragging: dropping on New opens the picker, and a choice starts the Investigation.
+  const second = await id(page, 'group-standby').locator('[data-agent]').first().getAttribute('data-agent');
+  await dragOnto(page, `badge-${second ?? ''}`, 'new-investigation');
+  await expect(id(page, 'agent-grid-picker')).toBeVisible();
+  await id(page, 'agent-grid-picker').locator('[data-testid^="pick-choice-"]').first().click();
+  await expect(id(page, 'group-investigating').getByTestId(`badge-${second ?? ''}`)).toBeVisible();
+
+  // AVIEW, Selecting and dragging: a click selects the Agent alone, and Escape clears the selection.
+  await id(page, `badge-${agent}`).click();
+  await expect(id(page, 'agents-selected')).toHaveText('1 selected');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'agents-selected')).toHaveText('0 selected');
+  await expect(id(page, 'agent-grid')).toBeVisible();
+
+  // AVIEW, Agent badges: the "?" opens the Help note, which draws Agent badges.
+  await id(page, 'agent-grid-help').click();
+  await expect(id(page, 'agent-grid-help-note').locator('.agent-badge').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // AVIEW, Row filters: they apply to the Agent grid as to the Agent table.
+  await id(page, 'filter-away').click();
+  await expect(id(page, 'group-training').locator('[data-agent]')).toHaveCount(0);
+  await id(page, 'filter-all').click();
+
+  // AVIEW, Agent grid: the choice is the Global configuration setting Agents View layout.
+  await page.reload();
+  await openAgentsGrid(page);
+  await id(page, 'layout-table').click();
+  await expect(id(page, 'agents-grid')).toBeVisible();
+});

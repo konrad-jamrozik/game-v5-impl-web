@@ -1,9 +1,10 @@
 /**
  * CSIM2, Layout, Help: a "?" that looks like a Tutorial bubble and opens a note as one does. The note stands under the
  * "?", over the screen, with no Scrim, and closes on its close control, on the Escape key, and on a press anywhere
- * else. It has two columns side by side: what the pointer and the keys do, and what each symbol tells.
+ * else. It has two columns side by side: what the pointer and the keys do, and what each symbol tells. AVIEW, Agent
+ * badges: the Agent grid's "?" is the same note, its second column drawing Agent badges in place of symbols.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SymbolId } from '../combat-v2/symbols.ts';
 import { CloseControl } from '../ui.tsx';
@@ -39,6 +40,8 @@ export interface HelpSymbol {
   readonly text: string;
   /** The symbol at each of some values, with the value at which it looks so. */
   readonly steps?: readonly { readonly label: string; readonly colour: string; readonly opacity: number }[];
+  /** A drawing of each look the line tells of, e.g. AVIEW's Agent badges at several values. */
+  readonly figure?: ReactNode;
 }
 
 export function HelpNote(props: {
@@ -181,6 +184,9 @@ export function HelpNote(props: {
                                 </span>
                               ))}
                             </span>
+                          )}
+                          {item.figure === undefined ? null : (
+                            <span className="help-note-figure">{item.figure}</span>
                           )}
                         </span>
                       </p>

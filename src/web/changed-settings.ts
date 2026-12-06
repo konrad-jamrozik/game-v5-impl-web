@@ -77,6 +77,7 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
   combatReplayAttackerMark: { name: 'Combat replay Attacker mark', words: onOff },
   agentsHideExhausted: { name: 'Agents View Hide exhausted', words: onOff },
   agentsHideRecovering: { name: 'Agents View Hide recovering', words: onOff },
+  agentsViewLayout: { name: 'Agents View layout', words: (value) => String(value) },
   deployHideExhausted: { name: 'Deploy table Hide exhausted', words: onOff },
   deployHideRecovering: { name: 'Deploy table Hide recovering', words: onOff },
 };

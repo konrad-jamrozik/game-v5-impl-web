@@ -718,6 +718,313 @@ input::placeholder {
   white-space: nowrap;
 }
 
+/* AVIEW, Agent grid: in place of the Agent table, at the left of the column of controls, as tall as the Detail view
+   lets it be; its two columns scroll down on their own. Eleven Agent badges stand in a row of each column. */
+.agent-grid {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 912px;
+  min-height: 0;
+}
+
+/* AVIEW, Agent badges: the line under the title row that names what the pointer rests on. */
+.agent-grid-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 26px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--control-backdrop);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.agent-grid-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.agent-grid-column {
+  display: grid;
+  gap: 8px;
+}
+
+.agent-grid-column-name {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+/* AVIEW, Assignment groups: a panel headed by its name, its count against its cap, and its sort control. */
+.assignment-group {
+  padding: 6px 8px 8px;
+  border: 1px solid var(--divider);
+  border-top-color: var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: opacity 0.12s;
+}
+
+.assignment-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.assignment-group-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.assignment-group-name:hover {
+  color: var(--accent);
+}
+
+.assignment-group-count {
+  font-size: 13px;
+}
+
+.assignment-group-sorts {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.assignment-group-sorts .chip {
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+/* AVIEW, Assignment groups: the New target of Investigating and Deployed. */
+.agent-grid-new {
+  padding: 0 12px;
+  border: 1px dashed var(--text-muted);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 22px;
+  text-transform: uppercase;
+}
+
+.agent-grid-tiles,
+.agent-grid-clusters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.agent-grid-clusters {
+  gap: 6px;
+}
+
+/* AVIEW, Assignment groups: one bordered cluster per Investigation or Mission, without its name. */
+.agent-grid-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--control-backdrop);
+}
+
+.agent-grid-slot {
+  display: block;
+  width: 36px;
+  height: 36px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  opacity: 0.7;
+}
+
+/* AVIEW, Agent badges: a 36 px square without text, tinted by effective skill, with the exhaustion bar along its
+   bottom edge. */
+.agent-badge {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--badge-fill, var(--raised));
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.agent-badge > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.agent-badge-track,
+.agent-badge-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+}
+
+.agent-badge-track {
+  right: 0;
+  background: rgb(13 13 11 / 60%);
+}
+
+.agent-badge-bar-over {
+  background: color-mix(in srgb, var(--danger) 55%, var(--danger-deep));
+}
+
+/* AVIEW, Agent badges, In transit: dark diagonal hatching over the whole square. */
+.agent-badge-transit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(135deg, rgb(13 13 11 / 67%) 0 2px, transparent 2px 6px);
+}
+
+.agent-badge-busy {
+  cursor: default;
+}
+
+.agent-badge:hover {
+  outline: 1px solid var(--text);
+}
+
+.agent-badge.agent-badge-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.agent-badge-dragged {
+  opacity: 0.3;
+}
+
+/* AVIEW, Selecting and dragging: a drop target that accepts the dragged Agents has a dashed Accent border, and every
+   other one fades. */
+.agent-grid-dragging .drop-ok {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.agent-grid-dragging .agent-grid-new.drop-ok {
+  color: var(--accent);
+}
+
+.agent-grid-dragging .drop-refused {
+  opacity: 0.4;
+}
+
+.agent-grid-dragging .drop-ok.drop-over {
+  background: var(--accent-fill);
+}
+
+.agent-grid-band {
+  position: fixed;
+  z-index: 40;
+  border: 1px solid var(--accent);
+  background: var(--accent-fill);
+  pointer-events: none;
+}
+
+.agent-grid-ghost {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  width: 120px;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 12px rgb(0 0 0 / 80%));
+}
+
+.agent-grid-ghost-count {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-figure);
+  font-size: 12px;
+}
+
+/* AVIEW, Selecting and dragging: the picker of the Leads or the Active Mission sites a drop on a New target asks. */
+.agent-grid-picker {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 80%);
+}
+
+.agent-grid-choice {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-grid-choice:hover {
+  border-color: var(--accent);
+}
+
+.agent-grid-choice.agent-grid-cancel {
+  border-color: transparent;
+  background: none;
+  color: var(--text-muted);
+}
+
+/* AVIEW, Agent badges: the Help note draws made-up Agent badges over their values. */
+.help-note-figure .help-note-steps {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.help-note-figure .agent-badge {
+  cursor: default;
+}
+
 .toolbar.agents-toolbar > * {
   flex-shrink: 0;
 }

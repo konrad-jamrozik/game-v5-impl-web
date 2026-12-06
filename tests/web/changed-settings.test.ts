@@ -72,6 +72,7 @@ describe('GUI: Changed settings', () => {
       'combatReplayAttackerMark',
       'agentsHideExhausted',
       'agentsHideRecovering',
+      'agentsViewLayout',
       'deployHideExhausted',
       'deployHideRecovering',
     ]);

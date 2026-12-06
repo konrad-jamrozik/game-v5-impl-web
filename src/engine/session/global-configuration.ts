@@ -263,6 +263,14 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'true or false',
     isPermitted: (value): value is SettingValue => typeof value === 'boolean',
   },
+  // AVIEW, Agent grid: whether the Agents View shows the Agent table or the Agent grid.
+  {
+    setting: 'agentsViewLayout',
+    name: 'Agents View layout',
+    gameBuildDefault: 'Table',
+    permitted: 'Table or Grid',
+    isPermitted: (value): value is SettingValue => value === 'Table' || value === 'Grid',
+  },
   // MVIEW, Deploy table: whether it hides every Agent too exhausted to start work.
   {
     setting: 'deployHideExhausted',

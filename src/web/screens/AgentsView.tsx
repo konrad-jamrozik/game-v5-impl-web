@@ -43,7 +43,10 @@ import { useRowSelection } from '../row-selection.ts';
 import { askToConfirm } from '../confirm.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
-import { act, theEngine, type Snapshot } from '../store.ts';
+import { act, setSetting, settingValue, theEngine, type Snapshot } from '../store.ts';
+import { LAYOUTS, LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
+import { AgentGrid, GRID_HELP_PARTS, gridHelpSymbols } from './AgentGrid.tsx';
+import { HelpNote } from './HelpNote.tsx';
 import {
   compareValues,
   pressHeader,
@@ -228,6 +231,9 @@ export function AgentsView(props: {
   const [rowFilter, setRowFilter] = usePlaceState<RowFilter>('rowFilter', 'all');
   // AVIEW, Row filters: the checkboxes keep what the Player last chose, shared with the Equip table.
   const [hideChecks, setHideCheck] = useHideChecks('agents');
+  // AVIEW, Agent grid: the Global configuration setting Agents View layout chooses the Agent table or the Agent grid.
+  const layout = layoutOf(settingValue(snapshot.configuration, LAYOUT_SETTING));
+  const gridShown = layout === 'Grid';
   // AVIEW, Equip table, and Memorial: each shown one step away, as a Follow.
   const [equipOpen, setEquipOpen] = usePlaceState('equip', false);
   const [memorialOpen, setMemorialOpen] = usePlaceState('memorial', false);
@@ -329,9 +335,10 @@ export function AgentsView(props: {
       }));
   }, [rowFilter, hideChecks, workStartMax, state.agents, selectability, player]);
 
+  // AVIEW, Selecting and dragging: in the Agent grid, only an Agent that can take orders can be selected.
   const selectableIds = useMemo(
-    () => rows.filter((row) => row.blockedBy === '').map((row) => row.id),
-    [rows],
+    () => rows.filter((row) => (gridShown ? row.canTakeOrders : row.blockedBy === '')).map((row) => row.id),
+    [rows, gridShown],
   );
   const selectableKey = selectableIds.join(',');
 
@@ -667,8 +674,53 @@ export function AgentsView(props: {
           )}
         </span>
       }
-      // AVIEW, Row filters: the four row filters stand in the title row after the spots, without a Label.
-      lead={rosterFilters}
+      // AVIEW, Row filters: the four row filters stand in the title row after the spots, without a Label; AVIEW, Agent
+      // grid: the Table and Grid switch follows them.
+      lead={
+        <>
+          {rosterFilters}
+          <div
+            className="chips agents-row-filters agents-layout-switch control-backdrop"
+            role="group"
+            aria-label="Layout"
+          >
+            {LAYOUTS.map((which) => (
+              <button
+                key={which}
+                type="button"
+                className={layout === which ? 'chip chip-on' : 'chip'}
+                aria-pressed={layout === which}
+                data-testid={`layout-${which.toLowerCase()}`}
+                data-sound="select"
+                title={
+                  which === 'Grid' ? 'Show the Agents as Agent badges to drag' : 'Show the Agents in a table'
+                }
+                onClick={() => {
+                  // The Agent grid shows no Assignment filter, so none stays on in it.
+                  setAssignmentFilter(null);
+                  void setSetting(LAYOUT_SETTING, which);
+                }}
+              >
+                {which}
+              </button>
+            ))}
+          </div>
+        </>
+      }
+      // AVIEW, Agent badges: the "?" of the Agent grid, at the right end of the title row.
+      actions={
+        gridShown ? (
+          <HelpNote
+            title="Agent grid"
+            parts={GRID_HELP_PARTS}
+            symbolsTitle="Agent badges"
+            symbols={gridHelpSymbols(levels, ranks)}
+            testId="agent-grid-help"
+          />
+        ) : undefined
+      }
+      // AVIEW, Selecting and dragging: in the Agent grid, Escape clears the selection before it closes the view.
+      escapeTaken={gridShown && selected.length > 0}
       onClose={props.onClose}
     >
       {/* AVIEW, Agent table: the controls below the title row stand in one column at the right of the table, top to
@@ -746,22 +798,25 @@ export function AgentsView(props: {
                       >
                         {assignment}
                       </Button>
-                      <button
-                        type="button"
-                        className={on ? 'btn filter-toggle chip-on' : 'btn filter-toggle'}
-                        aria-pressed={on}
-                        aria-label={`Allow selecting only the Agents that can be assigned to ${assignment}`}
-                        title={`Allow selecting only the Agents that can be assigned to ${assignment}`}
-                        data-testid={`filter-to-${assignment.toLowerCase()}`}
-                        data-sound="select"
-                        onClick={() => {
-                          // AVIEW, Agent table: turning one on locks the selectable-first tier above the Player's
-                          // tiers; turning it off drops that tier and keeps the tiers the Player chose.
-                          setAssignmentFilter(on ? null : assignment);
-                        }}
-                      >
-                        <FunnelIcon />
-                      </button>
+                      {/* AVIEW, Agent grid: the column of controls shows no Assignment filter beside the Agent grid. */}
+                      {gridShown ? null : (
+                        <button
+                          type="button"
+                          className={on ? 'btn filter-toggle chip-on' : 'btn filter-toggle'}
+                          aria-pressed={on}
+                          aria-label={`Allow selecting only the Agents that can be assigned to ${assignment}`}
+                          title={`Allow selecting only the Agents that can be assigned to ${assignment}`}
+                          data-testid={`filter-to-${assignment.toLowerCase()}`}
+                          data-sound="select"
+                          onClick={() => {
+                            // AVIEW, Agent table: turning one on locks the selectable-first tier above the Player's
+                            // tiers; turning it off drops that tier and keeps the tiers the Player chose.
+                            setAssignmentFilter(on ? null : assignment);
+                          }}
+                        >
+                          <FunnelIcon />
+                        </button>
+                      )}
                     </span>
                   );
                 })}
@@ -802,92 +857,108 @@ export function AgentsView(props: {
             </span>
           </div>
         </div>
-        <div className="table-scroll agents-scroll">
-          <Grid widths={SERVING_WIDTHS} className="agents-grid" testId="agents-grid" scroll={false}>
-            <thead>
-              {table.getHeaderGroups().map((group) => (
-                <tr key={group.id}>
-                  <th className="check">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all"
-                      title={withShortcut('Select all', 'A')}
-                      data-testid="select-all"
-                      checked={selectAll}
-                      disabled={selectableIds.length === 0 && !selectAll}
-                      onChange={() => {
-                        // SOUNDS, Select click: checking or unchecking Select all.
-                        playSound(SOUND.select);
-                        if (selectAll) {
-                          setSelectAll(false);
-                          onSelect([]);
-                        } else {
-                          setSelectAll(true);
-                          onSelect(selectableIds);
-                        }
-                      }}
-                    />
-                  </th>
-                  {group.headers.map((header) => (
-                    <th
-                      key={header.id}
-                      className={NUMERIC.has(header.column.id) ? 'sortable num' : 'sortable'}
-                      title={HEADER_TOOLTIPS[header.column.id]}
-                      aria-sort={ariaSort(sortTiers, header.column.id)}
-                      data-testid={`agents-sort-${header.column.id}`}
-                      onClick={() => {
-                        setTiers(
-                          pressHeaderUnderLock(
-                            tiers,
-                            header.column.id,
-                            DESCENDING_FIRST.has(header.column.id),
-                            locksSelectable ? SELECTABLE_FIRST : null,
-                          ),
-                        );
-                      }}
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                      <SortMark tiers={tiers} column={header.column.id} />
-                      {header.column.id === 'exhaustion' ? (
-                        <TutorialBubble anchor="agents_view.exhaustion_column" />
-                      ) : null}
+        {gridShown ? (
+          <AgentGrid
+            snapshot={snapshot}
+            state={state}
+            agents={rows}
+            ranks={ranks}
+            levels={levels}
+            selected={selected}
+            locked={locked}
+            onSelect={(ids) => {
+              setSelectAll(false);
+              onSelect(ids);
+            }}
+          />
+        ) : (
+          <div className="table-scroll agents-scroll">
+            <Grid widths={SERVING_WIDTHS} className="agents-grid" testId="agents-grid" scroll={false}>
+              <thead>
+                {table.getHeaderGroups().map((group) => (
+                  <tr key={group.id}>
+                    <th className="check">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all"
+                        title={withShortcut('Select all', 'A')}
+                        data-testid="select-all"
+                        checked={selectAll}
+                        disabled={selectableIds.length === 0 && !selectAll}
+                        onChange={() => {
+                          // SOUNDS, Select click: checking or unchecking Select all.
+                          playSound(SOUND.select);
+                          if (selectAll) {
+                            setSelectAll(false);
+                            onSelect([]);
+                          } else {
+                            setSelectAll(true);
+                            onSelect(selectableIds);
+                          }
+                        }}
+                      />
                     </th>
-                  ))}
-                </tr>
-              ))}
-            </thead>
-            <tbody>
-              {table.getRowModel().rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className={`${selected.includes(row.id) ? 'row-selected' : ''} ${canSelect(row.id) ? '' : 'row-busy'}`}
-                  data-testid={`agent-${row.id}`}
-                  {...selection.row(row.id)}
-                >
-                  {/* AVIEW, Agent table: the tooltip of a disabled checkbox says why its Agent cannot be selected. */}
-                  <td
-                    className="check"
-                    title={row.original.blockedBy === '' ? undefined : row.original.blockedBy}
+                    {group.headers.map((header) => (
+                      <th
+                        key={header.id}
+                        className={NUMERIC.has(header.column.id) ? 'sortable num' : 'sortable'}
+                        title={HEADER_TOOLTIPS[header.column.id]}
+                        aria-sort={ariaSort(sortTiers, header.column.id)}
+                        data-testid={`agents-sort-${header.column.id}`}
+                        onClick={() => {
+                          setTiers(
+                            pressHeaderUnderLock(
+                              tiers,
+                              header.column.id,
+                              DESCENDING_FIRST.has(header.column.id),
+                              locksSelectable ? SELECTABLE_FIRST : null,
+                            ),
+                          );
+                        }}
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                        <SortMark tiers={tiers} column={header.column.id} />
+                        {header.column.id === 'exhaustion' ? (
+                          <TutorialBubble anchor="agents_view.exhaustion_column" />
+                        ) : null}
+                      </th>
+                    ))}
+                  </tr>
+                ))}
+              </thead>
+              <tbody>
+                {table.getRowModel().rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={`${selected.includes(row.id) ? 'row-selected' : ''} ${canSelect(row.id) ? '' : 'row-busy'}`}
+                    data-testid={`agent-${row.id}`}
+                    {...selection.row(row.id)}
                   >
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${row.original.name}`}
-                      data-testid={`select-${row.id}`}
-                      data-blocked-by={row.original.blockedBy}
-                      {...selection.checkbox(row.id)}
-                    />
-                  </td>
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className={NUMERIC.has(cell.column.id) ? 'num' : undefined}>
-                      {renderCell(cell.column.columnDef.cell, cell.getContext())}
+                    {/* AVIEW, Agent table: the tooltip of a disabled checkbox says why its Agent cannot be selected. */}
+                    <td
+                      className="check"
+                      title={row.original.blockedBy === '' ? undefined : row.original.blockedBy}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${row.original.name}`}
+                        data-testid={`select-${row.id}`}
+                        data-blocked-by={row.original.blockedBy}
+                        {...selection.checkbox(row.id)}
+                      />
                     </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </Grid>
-          {rows.length === 0 ? <p className="muted pad">No Agents to show.</p> : null}
-        </div>
+                    {row.getVisibleCells().map((cell) => (
+                      <td key={cell.id} className={NUMERIC.has(cell.column.id) ? 'num' : undefined}>
+                        {renderCell(cell.column.columnDef.cell, cell.getContext())}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </Grid>
+            {rows.length === 0 ? <p className="muted pad">No Agents to show.</p> : null}
+          </div>
+        )}
       </div>
     </DetailView>
   );

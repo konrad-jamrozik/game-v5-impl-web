@@ -46,6 +46,7 @@ const SET_ELSEWHERE = new Set([
   'combatReplayAttackerMark',
   'agentsHideExhausted',
   'agentsHideRecovering',
+  'agentsViewLayout',
   'deployHideExhausted',
   'deployHideRecovering',
   // TUTOR, Tutorials settings: values the GUI records rather than settings the Player sets.
