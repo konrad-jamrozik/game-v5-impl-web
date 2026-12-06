@@ -756,6 +756,26 @@ test('MVIEW, Deploy table: Deploy opens it to pick the team, and an Item worn by
     .getByTestId('deployment')
     .evaluate((e) => e.getBoundingClientRect().top);
   expect(deploymentTop, 'the deployment part under the Enemies').toBeGreaterThan(enemiesBottom);
+  // MVIEW, Selected Mission site: the Enemies stand at the right of its details; Deployment: the Deploy and Agents
+  // buttons stand at the right of the three best teams.
+  const right = (selector: string) =>
+    sitePane
+      .locator(selector)
+      .first()
+      .evaluate((e) => Math.round(e.getBoundingClientRect().right));
+  const left = (selector: string) =>
+    sitePane
+      .locator(selector)
+      .first()
+      .evaluate((e) => Math.round(e.getBoundingClientRect().left));
+  expect(
+    await left('[data-testid="site-enemies"]'),
+    'the Enemies at the right of the details',
+  ).toBeGreaterThan(await right('.site-facts'));
+  expect(
+    await left('[data-testid^="deploy-mission-site-"]'),
+    'Deploy at the right of the best teams',
+  ).toBeGreaterThan(await right('.best-teams'));
   await page.locator('[data-testid^="deploy-mission-site-"]').click();
   // The Deploy table lists every Agent In base; checking one picks it for the team.
   const team = id(page, 'team-equip');

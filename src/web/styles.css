@@ -844,8 +844,9 @@ input::placeholder {
 }
 
 /* MVIEW, Deployment: the deployment part stands under the Enemies of the selected Mission site, set apart by a line,
-   and laid out across the pane, its three best teams side by side, so that it fits the Reference window without
-   scrolling; it is as wide as its columns, so that each count stays near its label. */
+   as wide as what it holds, so that each count stays near its label. Its Deploy and Agents buttons stand in a column
+   at the right of the three best teams rather than under them, so that it fits the Reference window without
+   scrolling. */
 .deployment-part {
   width: fit-content;
   max-width: 100%;
@@ -854,10 +855,30 @@ input::placeholder {
   border-top: 1px solid var(--divider);
 }
 
-.deployment-part > .best-teams {
-  display: grid;
-  grid-template-columns: repeat(3, max-content);
-  gap: 10px 32px;
+/* MVIEW, Selected Mission site: the Enemies stand at the right of its details and Consequences, their heading level
+   with the first detail, so that the pane needs less height. */
+.site-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 48px;
+}
+
+.site-summary > .enemies-block > .pane-sub:first-child {
+  margin-top: 0;
+}
+
+.deploy-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+}
+
+.deploy-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 /* MVIEW, Deployment: the three best teams, each a label with its count over its Combat rating. */

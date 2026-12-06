@@ -487,55 +487,74 @@ function SiteDetails(props: {
       <h4 className="pane-title" title={`${site.name} ${instanceNumber(site.id)}`}>
         {site.name} <span className="figure muted small">{instanceNumber(site.id)}</span>
       </h4>
-      <dl className="pairs">
-        <dt>Kind</dt>
-        <dd>{site.kind}</dd>
-        <dt>Origin</dt>
-        <dd>{origin}</dd>
-        {/* MVIEW, Selected Mission site: the target Faction under the Label "Faction", never "Target". */}
-        <dt>Faction</dt>
-        <dd data-testid="site-faction">{target}</dd>
-        <dt>Turn created</dt>
-        <dd className="figure">{groupDigits(site.turnCreated)}</dd>
-        {deployedIn === undefined ? null : (
-          <>
-            <dt>Turn deployed</dt>
-            <dd className="figure" data-testid="site-turn-deployed">
-              {groupDigits(deployedIn)}
+      {/* MVIEW, Selected Mission site: the Enemies stand at the right of its details and Consequences. */}
+      <div className="site-summary">
+        <div className="site-facts">
+          <dl className="pairs">
+            <dt>Kind</dt>
+            <dd>{site.kind}</dd>
+            <dt>Origin</dt>
+            <dd>{origin}</dd>
+            {/* MVIEW, Selected Mission site: the target Faction under the Label "Faction", never "Target". */}
+            <dt>Faction</dt>
+            <dd data-testid="site-faction">{target}</dd>
+            <dt>Turn created</dt>
+            <dd className="figure">{groupDigits(site.turnCreated)}</dd>
+            {deployedIn === undefined ? null : (
+              <>
+                <dt>Turn deployed</dt>
+                <dd className="figure" data-testid="site-turn-deployed">
+                  {groupDigits(deployedIn)}
+                </dd>
+              </>
+            )}
+            {site.lifecycle === 'Active' ? (
+              <>
+                <dt>Expires in</dt>
+                <dd className="figure">{groupDigits(site.turnsUntilExpiration)} T</dd>
+              </>
+            ) : null}
+            {/* MVIEW, Final state: a Concluded Mission site shows its Mission's outcome instead of "Concluded". */}
+            <dt>State</dt>
+            <dd className={reached === null ? '' : toneClass(reached.tone)} data-testid="site-state">
+              {reached?.text ?? site.lifecycle}
             </dd>
-          </>
-        )}
-        {site.lifecycle === 'Active' ? (
-          <>
-            <dt>Expires in</dt>
-            <dd className="figure">{groupDigits(site.turnsUntilExpiration)} T</dd>
-          </>
-        ) : null}
-        {/* MVIEW, Final state: a Concluded Mission site shows its Mission's outcome instead of "Concluded". */}
-        <dt>State</dt>
-        <dd className={reached === null ? '' : toneClass(reached.tone)} data-testid="site-state">
-          {reached?.text ?? site.lifecycle}
-        </dd>
-      </dl>
-      {/* MVIEW, Selected Mission site: the Consequences come before the Enemies. */}
-      <div className="label pane-sub">Consequences</div>
-      {reached === null ? (
-        <dl className="pairs">
-          <dt>If won</dt>
-          <dd className="tone-good">{won.length === 0 ? 'nothing' : won.join(', ')}</dd>
-          <dt>If lost or expired</dt>
-          <dd className="tone-bad">{lost.length === 0 ? 'nothing' : lost.join(', ')}</dd>
-        </dl>
-      ) : (
-        /* MVIEW, Selected Mission site: once in a final state, only the Consequences that applied. */
-        <div data-testid="applied-consequences">
-          {applied === null || appliedNothing(applied) ? (
-            <span className="muted">Applied: none</span>
+          </dl>
+          {/* MVIEW, Selected Mission site: the Consequences come before the Enemies. */}
+          <div className="label pane-sub">Consequences</div>
+          {reached === null ? (
+            <dl className="pairs">
+              <dt>If won</dt>
+              <dd className="tone-good">{won.length === 0 ? 'nothing' : won.join(', ')}</dd>
+              <dt>If lost or expired</dt>
+              <dd className="tone-bad">{lost.length === 0 ? 'nothing' : lost.join(', ')}</dd>
+            </dl>
           ) : (
-            <Consequences consequence={applied} label="Applied" />
+            /* MVIEW, Selected Mission site: once in a final state, only the Consequences that applied. */
+            <div data-testid="applied-consequences">
+              {applied === null || appliedNothing(applied) ? (
+                <span className="muted">Applied: none</span>
+              ) : (
+                <Consequences consequence={applied} label="Applied" />
+              )}
+            </div>
           )}
         </div>
-      )}
+        {site.lifecycle === 'Concluded' && record !== null ? null : (
+          /* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
+           right edge of the Enemies lines. */
+          <div className="enemies-block" data-testid="site-enemies">
+            <div className="sit-group-head pane-sub">
+              <span className="label">Enemies</span>
+              <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
+            </div>
+            <EnemyLines
+              site={site}
+              archetypeOrder={(snapshot.gameData?.enemyArchetypes ?? []).map((archetype) => archetype.id)}
+            />
+          </div>
+        )}
+      </div>
       {site.lifecycle === 'Concluded' && record !== null ? (
         <>
           <Participants
@@ -549,20 +568,7 @@ function SiteDetails(props: {
             catalog={equipmentCatalog(snapshot.gameData, state.agency.equipment.salePriceFraction)}
           />
         </>
-      ) : (
-        /* MVIEW, Combat ratings: the Enemies' Combat rating sits on the line of the Enemies heading and ends at the
-           right edge of the Enemies lines. */
-        <div className="enemies-block">
-          <div className="sit-group-head pane-sub">
-            <span className="label">Enemies</span>
-            <CombatRating value={site.enemiesCombatRating} testId="enemies-combat-rating" />
-          </div>
-          <EnemyLines
-            site={site}
-            archetypeOrder={(snapshot.gameData?.enemyArchetypes ?? []).map((archetype) => archetype.id)}
-          />
-        </div>
-      )}
+      ) : null}
       {site.lifecycle === 'Deployed' && mission !== undefined ? (
         <>
           <div className="label pane-sub">Mission</div>
@@ -789,67 +795,71 @@ function Deployment(props: {
   });
   return (
     <div className="deployment-part" data-testid="deployment">
-      {/* MVIEW, Deployment: on the line of the heading, the Transport cap places the Deployed Agents take. */}
       <div className="sit-group-head">
         <span className="label">Deploy</span>
+      </div>
+      {/* MVIEW, Deployment: the Transport cap places the Deployed Agents take. */}
+      <div className="deploy-figures">
         <span className="figure secondary" data-testid="transport">
           Transport {groupDigits(state.agency.deployedAgents)} / {groupDigits(state.agency.transportCap)}
         </span>
       </div>
-      <div className="best-teams">
-        {lines.map((line) => {
-          const share = combatShare(line.rating, site.enemiesCombatRating);
-          return (
-            <div key={line.key} className="best-team" data-testid={`best-team-${line.key}`}>
-              <span className="best-team-head">
-                <span className="best-team-label">{line.label}</span>
-                <span className="figure secondary" data-testid={`best-team-${line.key}-count`}>
-                  {groupDigits(line.team.length)} / {groupDigits(line.from.length)} Agents
+      {/* MVIEW, Deployment: the Deploy and Agents buttons stand at the right of the three lines, not under them. */}
+      <div className="deploy-body">
+        <div className="best-teams">
+          {lines.map((line) => {
+            const share = combatShare(line.rating, site.enemiesCombatRating);
+            return (
+              <div key={line.key} className="best-team" data-testid={`best-team-${line.key}`}>
+                <span className="best-team-head">
+                  <span className="best-team-label">{line.label}</span>
+                  <span className="figure secondary" data-testid={`best-team-${line.key}-count`}>
+                    {groupDigits(line.team.length)} / {groupDigits(line.from.length)} Agents
+                  </span>
                 </span>
-              </span>
-              {line.team.length === 0 ? (
-                <span className="muted">no Agents</span>
-              ) : (
-                <span className="deploy-combat-rating">
-                  <CombatRating value={line.rating} testId={`best-team-${line.key}-rating`} />
-                  {share === null ? null : (
-                    <span className={`figure combat-share ${share.tone}`}>
-                      · {groupDigits(share.percent)}%
-                    </span>
-                  )}
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="pane-actions">
-        {/* MVIEW, Deployment: the Deploy button opens the Deploy table, at the left of its line. */}
-        <Button
-          kind="primary"
-          testId={`deploy-${site.id}`}
-          disabledReason={
-            props.locked ??
-            (candidates.length === 0
-              ? 'No Agent on Standby or in Training can be deployed now.'
-              : free <= 0
-                ? 'The Deployed Agents take every place of the Transport cap.'
-                : null)
-          }
-          onClick={props.onDeploy}
-        >
-          Deploy
-        </Button>
-        {/* MVIEW, Deployment: at the right, an Agents button opens the Agents View as a Follow. */}
-        <Button
-          className="pane-action-end"
-          testId="deploy-open-agents"
-          onClick={() => {
-            props.onShow({ kind: 'agents' });
-          }}
-        >
-          Agents
-        </Button>
+                {line.team.length === 0 ? (
+                  <span className="muted">no Agents</span>
+                ) : (
+                  <span className="deploy-combat-rating">
+                    <CombatRating value={line.rating} testId={`best-team-${line.key}-rating`} />
+                    {share === null ? null : (
+                      <span className={`figure combat-share ${share.tone}`}>
+                        · {groupDigits(share.percent)}%
+                      </span>
+                    )}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="deploy-buttons">
+          {/* MVIEW, Deployment: the Deploy button opens the Deploy table; the Agents button stands under it. */}
+          <Button
+            kind="primary"
+            testId={`deploy-${site.id}`}
+            disabledReason={
+              props.locked ??
+              (candidates.length === 0
+                ? 'No Agent on Standby or in Training can be deployed now.'
+                : free <= 0
+                  ? 'The Deployed Agents take every place of the Transport cap.'
+                  : null)
+            }
+            onClick={props.onDeploy}
+          >
+            Deploy
+          </Button>
+          {/* MVIEW, Deployment: at the right, an Agents button opens the Agents View as a Follow. */}
+          <Button
+            testId="deploy-open-agents"
+            onClick={() => {
+              props.onShow({ kind: 'agents' });
+            }}
+          >
+            Agents
+          </Button>
+        </div>
       </div>
     </div>
   );
