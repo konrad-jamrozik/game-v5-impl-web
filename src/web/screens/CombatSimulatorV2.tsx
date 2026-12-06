@@ -56,10 +56,13 @@ import {
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
   nextGoToChoice,
+  scoreBars,
+  shownTileScore,
   sideCommand,
   STEP_KEY,
   STEP_TICKS,
   TILE_SCORES_KEY,
+  WATCHED_CHOICES,
   WATCHED_TILES_KEY,
   ableToFight,
   boundingLine,
@@ -92,7 +95,6 @@ import {
   tacticalSetupOf,
   ticksOver,
   tileScoreLine,
-  tileScoreOn,
   tileUnder,
   watchedOf,
   withKeyframe,
@@ -103,7 +105,7 @@ import {
   type ViewReadings,
 } from '../combat-v2/combat-model.ts';
 import type { CombatView, TileTint } from '../combat-v2/combat-view.ts';
-import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
+import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   CUSTOM_MAPS_SETTING,
@@ -322,7 +324,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
-  const { taskSymbolsOn, exposureSymbolsOn, goToMarks } = options;
+  const { taskSymbolsOn, exposureSymbolsOn, goToMarks, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -549,12 +551,20 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   }, [tools, shownState, actorId, actorAble, outlookX, outlookY]);
   // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer, while a Go to can be given.
   const path = useMemo(() => {
-    if (!fighting || actorId === null || !actorAble || hoverX === null || hoverY === null) {
+    // Orders by pointer: while the checkbox is off, no Path is shown for the Tile under the pointer.
+    if (
+      !fighting ||
+      !ordersByPointerOn ||
+      actorId === null ||
+      !actorAble ||
+      hoverX === null ||
+      hoverY === null
+    ) {
       return null;
     }
     const result = tools.getTacticalPath(tactical, actorId, { x: hoverX, y: hoverY });
     return result.ok ? result.value : null;
-  }, [tools, fighting, tactical, actorId, actorAble, hoverX, hoverY]);
+  }, [tools, fighting, ordersByPointerOn, tactical, actorId, actorAble, hoverX, hoverY]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);
@@ -891,13 +901,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       if (click?.kind === 'select') {
         playSound(SOUND.select);
         select(click.combatant);
-      } else if (click?.kind === 'input' && act(click.input, true)) {
+      } else if (click?.kind === 'input' && ordersByPointerOn && act(click.input, true)) {
         playSound(SOUND.main);
       }
     } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
       // Placement, Turn, and Orders by pointer, Shoot and Face: a Tactical input the rules reject shows its message.
       const who = state.combatants.find((item) => item.id === selected) ?? null;
-      const input = secondaryClick(state, who, tile, event.shift);
+      // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order.
+      const input =
+        state.stage === 'fight' && !ordersByPointerOn ? null : secondaryClick(state, who, tile, event.shift);
       if (input !== null && act(input, true)) {
         playSound(input.kind === 'place' ? SOUND.select : SOUND.main);
       }
@@ -1133,14 +1145,85 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
+  // CSIM2, Layout, View switches: what each button switches, what that is set to, and its key.
+  const onOrOff = (on: boolean): string => (on ? 'on' : 'off');
+  const viewSwitches: readonly {
+    readonly id: string;
+    readonly symbol: SymbolId;
+    readonly on: boolean;
+    readonly title: string;
+    readonly press: () => void;
+  }[] = [
+    {
+      id: 'tile-scores',
+      symbol: 'grid',
+      on: tileScoresOn,
+      title: `Tile scores: ${onOrOff(tileScoresOn)} (${TILE_SCORES_KEY})`,
+      press: () => {
+        setOptions({ tileScoresOn: !tileScoresOn });
+      },
+    },
+    {
+      id: 'watched',
+      symbol: 'cone',
+      on: watched !== 'off',
+      title: `Watched Tiles: ${WATCHED_CHOICES.find((item) => item.choice === watched)?.label ?? ''} (${WATCHED_TILES_KEY})`,
+      press: () => {
+        setOptions({ watched: nextWatchedChoice(watched) });
+      },
+    },
+    {
+      id: 'sight-lines',
+      symbol: 'line',
+      on: sightLinesOn,
+      title: `Sight lines: ${onOrOff(sightLinesOn)} (${SIGHT_LINES_KEY})`,
+      press: () => {
+        setOptions({ sightLinesOn: !sightLinesOn });
+      },
+    },
+    {
+      id: 'task-symbols',
+      symbol: TASK_SYMBOLS.bounding,
+      on: taskSymbolsOn,
+      title: `Task symbols: ${onOrOff(taskSymbolsOn)} (${TASK_SYMBOLS_KEY})`,
+      press: () => {
+        setOptions({ taskSymbolsOn: !taskSymbolsOn });
+      },
+    },
+    {
+      id: 'exposure-symbols',
+      symbol: 'triangle',
+      on: exposureSymbolsOn,
+      title: `Exposure symbols: ${onOrOff(exposureSymbolsOn)} (${EXPOSURE_SYMBOLS_KEY})`,
+      press: () => {
+        setOptions({ exposureSymbolsOn: !exposureSymbolsOn });
+      },
+    },
+  ];
   const scoreReadout = (() => {
-    const score = tileScoreOn(scores, hover);
+    const score = shownTileScore(scores, hover);
     return scores === null || score === null ? null : tileScoreLine(score, scores.caution);
+  })();
+  const shownBars = (() => {
+    const score = shownTileScore(scores, hover);
+    return scores === null || score === null || shownState === null
+      ? null
+      : scoreBars(scores, score, shownState.ai);
   })();
 
   return (
     <main className="simulator simulator-v2" data-testid="combat-simulator-v2">
       <CloseControl testId="simulator-v2-close" title="Back to the Main menu" onClose={onClose} />
+      {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. */}
+      <div className="sim2-help">
+        <HelpNote
+          title={HELP_TITLE}
+          parts={HELP_PARTS}
+          symbolsTitle={HELP_SYMBOLS_TITLE}
+          symbols={HELP_SYMBOLS}
+          testId="sim2-help"
+        />
+      </div>
       <header className="simulator-head simulator-v2-head">
         <h1>Combat simulator V2</h1>
         <label className="inline">
@@ -1215,6 +1298,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           />
           <span>{SCREEN_LIMIT_LABEL}</span>
         </label>
+      </header>
+      {/* CSIM2, Layout: the second line of the row of controls: the Run controls at its left end, and the View
+          switches and the Panel button at its right end, above the Combat panel. */}
+      <div className="sim2-line2">
         {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
         {reading && tactical !== null && shownState !== null ? (
           <div className="sim2-run" data-testid="sim2-run">
@@ -1266,26 +1353,45 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             )}
           </div>
         ) : null}
-        {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
-        <Button
-          testId="sim2-panel"
-          sound="select"
-          shortcut={PANEL_KEY}
-          disabledReason={combatOpen ? null : 'The Map editor is open'}
-          onClick={() => {
-            setOptions({ panel: nextPanelChoice(options.panel) });
-          }}
-        >
-          {panelButtonLabel(options.panel)}
-        </Button>
-        <HelpNote
-          title={HELP_TITLE}
-          parts={HELP_PARTS}
-          symbolsTitle={HELP_SYMBOLS_TITLE}
-          symbols={HELP_SYMBOLS}
-          testId="sim2-help"
-        />
-      </header>
+        <div className="sim2-line2-right">
+          {/* CSIM2, Layout, View switches: five small buttons, each one symbol, that press what the Combat panel
+                holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
+          {reading ? (
+            <div className="sim2-switches" data-testid="sim2-switches">
+              {viewSwitches.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`btn btn-plain sim2-switch${item.on ? ' combat-marked' : ''}`}
+                  data-testid={`sim2-switch-${item.id}`}
+                  data-sound="select"
+                  aria-pressed={item.on}
+                  aria-label={item.title}
+                  title={item.title}
+                  onClick={(event) => {
+                    item.press();
+                    event.currentTarget.blur();
+                  }}
+                >
+                  <SymbolIcon symbol={item.symbol} />
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
+          <Button
+            testId="sim2-panel"
+            sound="select"
+            shortcut={PANEL_KEY}
+            disabledReason={combatOpen ? null : 'The Map editor is open'}
+            onClick={() => {
+              setOptions({ panel: nextPanelChoice(options.panel) });
+            }}
+          >
+            {panelButtonLabel(options.panel)}
+          </Button>
+        </div>
+      </div>
 
       <div className="simulator-v2-body">
         <div className="map-column">
@@ -1356,7 +1462,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   {legend.map((entry) => (
                     <li key={entry.key}>
                       <span
-                        className={`map-legend-colour${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
                         style={{ color: entry.colour, opacity: entry.opacity }}
                       />
                       {entry.name}
@@ -1492,6 +1598,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               },
               onAimLines: (on) => {
                 setOptions({ aimLinesOn: on });
+              },
+              scoreBars: shownBars,
+              ordersByPointerOn,
+              onOrdersByPointer: (on) => {
+                setOptions({ ordersByPointerOn: on });
+              },
+              folded: { agents: options.agentsFolded, enemies: options.enemiesFolded },
+              onFold: (side, folded) => {
+                setOptions(side === 'agents' ? { agentsFolded: folded } : { enemiesFolded: folded });
               },
               taskSymbolsOn,
               exposureSymbolsOn,

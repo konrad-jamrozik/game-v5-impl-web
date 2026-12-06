@@ -29,6 +29,9 @@ describe('CSIM2: View options', () => {
       taskSymbolsOn: true,
       exposureSymbolsOn: true,
       goToMarks: 'tiles',
+      ordersByPointerOn: false,
+      agentsFolded: false,
+      enemiesFolded: false,
     });
   });
 

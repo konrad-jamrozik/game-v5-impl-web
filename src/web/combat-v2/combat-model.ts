@@ -67,9 +67,12 @@ import {
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
+import { dangerScaleColor } from '../condition-scale.ts';
 import {
   STANCE_SYMBOLS,
   TASK_SYMBOLS,
+  dangerScaleHex,
+  exposureOpacity,
   exposureSeverity,
   type FigureSymbols,
   type GoToMark,
@@ -102,9 +105,14 @@ export function nextPanelChoice(choice: PanelChoice): PanelChoice {
   return PANEL_CHOICES[(PANEL_CHOICES.indexOf(choice) + 1) % PANEL_CHOICES.length] ?? OPENING_PANEL_CHOICE;
 }
 
-/** CSIM2, Layout, Panel: the button reads what the Combat panel is, e.g. "Panel: narrow". */
+/**
+ * CSIM2, Layout, Panel: the button reads "Panel" and an arrow for what a press does: "›" where it makes the Combat
+ * panel narrow, "»" where it hides it, and "«" where it shows it wide again.
+ */
+const PANEL_ARROWS: Readonly<Record<PanelChoice, string>> = { narrow: '›', hidden: '»', wide: '«' };
+
 export function panelButtonLabel(choice: PanelChoice): string {
-  return `Panel: ${choice}`;
+  return `Panel ${PANEL_ARROWS[nextPanelChoice(choice)]}`;
 }
 
 /**
@@ -419,47 +427,57 @@ export function weaponStateLine(combatant: TacticalCombatant): string {
  */
 export const HELP_SYMBOLS_TITLE = 'Symbols';
 
+/** CSIM2, Layout, Help: a symbol that changes its colour with a value is shown at 5 values, evenly spaced. */
+const HELP_SEVERITIES = [0, 25, 50, 75, 100] as const;
+
 export const HELP_SYMBOLS: readonly {
   readonly symbol: SymbolId | null;
   readonly accent: boolean;
   readonly heading: string;
   readonly text: string;
+  /** The symbol at each of some values, with the value at which it looks so. */
+  readonly steps?: readonly { readonly label: string; readonly colour: string; readonly opacity: number }[];
 }[] = [
   {
     symbol: TASK_SYMBOLS.advancing,
     accent: false,
     heading: TASK_NAMES.advancing,
-    text: 'it goes toward the other side, before its side is in Bounding overwatch.',
+    text: 'the Combatant goes toward the other side, before its side is in Bounding overwatch.',
   },
   {
     symbol: TASK_SYMBOLS.bounding,
     accent: true,
     heading: TASK_NAMES.bounding,
-    text: 'its Fire team makes the Bound. Orange until it has made its move of the Bound.',
+    text: 'the Fire team of the Combatant makes the Bound. Orange until the Combatant has made its move of the Bound.',
   },
   {
     symbol: TASK_SYMBOLS.overwatching,
     accent: false,
     heading: TASK_NAMES.overwatching,
-    text: 'it keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound.',
+    text: 'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound.',
   },
   {
     symbol: TASK_SYMBOLS.holding,
     accent: false,
     heading: TASK_NAMES.holding,
-    text: 'it stays near the Tile on which it came to have this Task.',
+    text: 'the Combatant stays near the Tile on which it came to have this Task.',
   },
   {
     symbol: TASK_SYMBOLS.fallingBack,
     accent: false,
     heading: TASK_NAMES.fallingBack,
-    text: 'it goes toward the Starting area of its side.',
+    text: 'the Combatant goes toward the Starting area of its side.',
   },
   {
     symbol: 'triangle',
     accent: false,
     heading: 'Exposure',
-    text: 'what the Combatant would take on its Tile, from pale and faint to dark red, i.e. all its current health in 20 Time Units. None at an Exposure of 0.',
+    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile. No triangle at an Exposure of 0.',
+    steps: HELP_SEVERITIES.map((severity) => ({
+      label: `${severity}%`,
+      colour: dangerScaleHex(severity),
+      opacity: exposureOpacity(severity),
+    })),
   },
   {
     symbol: null,
@@ -561,7 +579,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  'Select a Combatant to give it a Tactical order. Click a Tile to go to it. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
+  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it. Right-click a Tile to face it, or a Combatant of the other side for a Standard shot; hold Shift for an Aimed shot.';
 
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1164,6 +1182,114 @@ export function tileScoreOn(scores: TileScores | null, tile: TilePosition | null
   return scores === null || tile === null
     ? null
     : (scores.tiles.find((item) => sameTile(item.tile, tile)) ?? null);
+}
+
+/**
+ * CSIM2, Tile scores, Readout: the Candidate Tile whose Tile score is read: the one under the pointer, and the Tile of
+ * the Choice while the pointer is over none.
+ */
+export function shownTileScore(scores: TileScores | null, tile: TilePosition | null): TileScore | null {
+  return scores === null ? null : (tileScoreOn(scores, tile) ?? tileScoreOn(scores, scores.chosen));
+}
+
+/** CSIM2, Tile scores, Bars: one row: a name, a value, and a bar. */
+export interface ScoreBar {
+  readonly key: 'score' | 'offence' | 'exposure' | 'caution' | 'risk' | 'travel' | 'pull' | 'spacing';
+  readonly name: string;
+  readonly value: string;
+  /** Where the filled part of the bar starts and how wide it is, each in percent of the bar. */
+  readonly from: number;
+  readonly width: number;
+  readonly colour: string;
+  /** Whether the bar starts in the middle, as that of the Tile score does. */
+  readonly middle: boolean;
+}
+
+/** TAI, Glossary: the Risk of a Candidate Tile, Caution × Exposure, rounded down to hundredths, in hundredths. */
+export function riskOf(caution: number, score: TileScore): number {
+  return Math.floor((caution * score.exposure) / 100);
+}
+
+/**
+ * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, and Spacing of
+ * one Candidate Tile. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
+ * the Tile score or one of those terms has on any Candidate Tile; that of Caution by its share of the greatest Caution
+ * that the TacticalAiParameters allow. What adds to the Tile score is in Positive, what takes from it follows the
+ * Danger scale by its share, and the bar of the Tile score runs from the middle, to the right in Positive and to the
+ * left in Danger.
+ */
+export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalCombatState['ai']): ScoreBar[] {
+  let greatest = 0;
+  for (const tile of scores.tiles) {
+    greatest = Math.max(
+      greatest,
+      Math.abs(tile.score),
+      Math.abs(tile.offence),
+      Math.abs(tile.exposure),
+      Math.abs(riskOf(scores.caution, tile)),
+      Math.abs(tile.travel),
+      Math.abs(tile.pull),
+      Math.abs(tile.spacing),
+    );
+  }
+  const shareOf = (value: number, of: number): number => (of <= 0 ? 0 : Math.min(1, Math.abs(value) / of));
+  const greatestCaution =
+    (ai.caution *
+      Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution) *
+      (100 + ai.woundedCaution)) /
+    10_000;
+  const adds = (key: ScoreBar['key'], name: string, value: number): ScoreBar => ({
+    key,
+    name,
+    value: hundredthsText(value),
+    from: 0,
+    width: shareOf(value, greatest) * 100,
+    colour: 'var(--positive)',
+    middle: false,
+  });
+  const takes = (key: ScoreBar['key'], name: string, value: number, of = greatest): ScoreBar => {
+    const share = shareOf(value, of);
+    return {
+      key,
+      name,
+      value: hundredthsText(value),
+      from: 0,
+      width: share * 100,
+      colour: dangerScaleColor(share * 100),
+      middle: false,
+    };
+  };
+  const half = shareOf(score.score, greatest) * 50;
+  return [
+    {
+      key: 'score',
+      name: 'Tile score',
+      value: hundredthsText(score.score),
+      from: score.score < 0 ? 50 - half : 50,
+      width: half,
+      colour: score.score < 0 ? 'var(--danger)' : 'var(--positive)',
+      middle: true,
+    },
+    adds('offence', 'Offence', score.offence),
+    takes('exposure', 'Exposure', score.exposure),
+    takes('caution', 'Caution', scores.caution, greatestCaution),
+    takes('risk', 'Risk', riskOf(scores.caution, score)),
+    takes('travel', 'Travel', score.travel),
+    adds('pull', 'Pull', score.pull),
+    takes('spacing', 'Spacing', score.spacing),
+  ];
+}
+
+/**
+ * CSIM2, Fight, Combatants: the heading of a side, a button with an arrow that folds its rows away. Folded, it also
+ * reads how many Combatants of the side are Able to fight, e.g. "Agents' side · 5 of 6 Able to fight".
+ */
+export function sideHeading(state: TacticalCombatState, side: Side, folded: boolean): string {
+  if (!folded) {
+    return `▾ ${SIDE_NAMES[side]}`;
+  }
+  const own = state.combatants.filter((combatant) => combatant.side === side);
+  return `▸ ${SIDE_NAMES[side]} · ${own.filter(ableToFight).length} of ${own.length} Able to fight`;
 }
 
 /**

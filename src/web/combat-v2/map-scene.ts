@@ -253,17 +253,43 @@ export async function mountMapScene(
   };
   const floorMaterial = new THREE.MeshLambertMaterial({ color: palette.floor });
   const gridMaterial = new THREE.LineBasicMaterial({ color: palette.grid });
+  /**
+   * CSIM2, Drawing of the Pieces, Starting area: diagonal stripes, two to a Tile, which run on from one Tile to the
+   * next. The picture is white, so that each side gives it its grey.
+   */
+  const stripes = ((): Three.CanvasTexture => {
+    const size = 64;
+    const picture = document.createElement('canvas');
+    picture.width = size;
+    picture.height = size;
+    const pen = picture.getContext('2d');
+    if (pen !== null) {
+      pen.strokeStyle = '#ffffff';
+      pen.lineWidth = size / 8;
+      for (let start = -size; start <= size * 2; start += size / 2) {
+        pen.beginPath();
+        pen.moveTo(start, 0);
+        pen.lineTo(start - size, size);
+        pen.stroke();
+      }
+    }
+    const texture = new THREE.CanvasTexture(picture);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  })();
   const tintMaterials: Record<Side, Three.MeshBasicMaterial> = {
     agents: new THREE.MeshBasicMaterial({
-      color: palette.areas.agents,
+      color: palette.startingAreas.agents,
+      map: stripes,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.55,
       depthWrite: false,
     }),
     enemies: new THREE.MeshBasicMaterial({
-      color: palette.areas.enemies,
+      color: palette.startingAreas.enemies,
+      map: stripes,
       transparent: true,
-      opacity: 0.3,
+      opacity: 0.55,
       depthWrite: false,
     }),
   };
@@ -1352,6 +1378,7 @@ export async function mountMapScene(
       for (const texture of symbolTextures.values()) {
         texture.dispose();
       }
+      stripes.dispose();
       for (const light of shotLights) {
         scene.remove(light);
         light.dispose();

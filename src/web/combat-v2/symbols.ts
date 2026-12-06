@@ -8,7 +8,16 @@ import type { FloorPoint, Segment } from './combat-view.ts';
 /** A symbol is drawn in a square box this many units on a side. */
 export const SYMBOL_BOX = 24;
 
-export type SymbolId = 'arrow' | 'chevrons' | 'eye' | 'shield' | 'arrowBack' | 'triangle';
+export type SymbolId =
+  | 'arrow'
+  | 'chevrons'
+  | 'eye'
+  | 'shield'
+  | 'arrowBack'
+  | 'triangle'
+  | 'grid'
+  | 'cone'
+  | 'line';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
 export interface SymbolShape {
@@ -35,6 +44,21 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   arrowBack: { stroke: 'M20 12H4M10.5 5.5L4 12L10.5 18.5', fill: '' },
   // Exposure: a triangle.
   triangle: { stroke: '', fill: 'M12 3L22 20.5H2Z' },
+  // CSIM2, Layout, View switches. Tile scores: Tiles, some of them tinted.
+  grid: {
+    stroke: 'M4 4H20V20H4ZM12 4V20M4 12H20',
+    fill: 'M4 4H12V12H4ZM12 12H20V20H12Z',
+  },
+  // Watched Tiles: the Cone of a Combatant, from the Tile it stands on.
+  cone: {
+    stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
+    fill: 'M4 12m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0',
+  },
+  // Sight lines: a line between two Combatants.
+  line: {
+    stroke: 'M6.5 17.5L17.5 6.5',
+    fill: 'M5 19m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M19 5m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
+  },
 };
 
 /** CSIM2, Symbols: the symbol of each Task. */

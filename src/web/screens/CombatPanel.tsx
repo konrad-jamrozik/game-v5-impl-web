@@ -52,7 +52,9 @@ import {
   GO_TO_CHOICES,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
+  sideHeading,
   type GoToChoice,
+  type ScoreBar,
 } from '../combat-v2/combat-model.ts';
 import { sliderFill } from '../slider.ts';
 import { Button } from '../ui.tsx';
@@ -150,6 +152,9 @@ function Combatants(props: {
   doing: boolean;
   /** CSIM2, Fight, Panel width: in a narrow Combat panel a row holds only the name, the health, and the Task. */
   narrow?: boolean;
+  /** Which sides have their rows folded away, and what a press of the heading of a side asks for. */
+  folded: Readonly<Record<Side, boolean>>;
+  onFold: (side: Side, folded: boolean) => void;
   onSelect: (id: string) => void;
 }) {
   const { state } = props;
@@ -157,8 +162,22 @@ function Combatants(props: {
     <section className="combat-panel-part" aria-label="Combatants">
       {combatantsBySide(state).map(({ side, combatants }) => (
         <div key={side} className="combat-side" data-testid={`combat-side-${side}`}>
-          <h2 className="label">{SIDE_NAMES[side]}</h2>
-          {combatants.map((combatant) => {
+          <h2 className="label">
+            <button
+              type="button"
+              className="combat-side-fold"
+              data-testid={`combat-fold-${side}`}
+              data-sound="select"
+              aria-expanded={!props.folded[side]}
+              onClick={(event) => {
+                props.onFold(side, !props.folded[side]);
+                event.currentTarget.blur();
+              }}
+            >
+              {sideHeading(state, side, props.folded[side])}
+            </button>
+          </h2>
+          {(props.folded[side] ? [] : combatants).map((combatant) => {
             const chosen = props.selected === combatant.id;
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
@@ -340,6 +359,14 @@ export interface SightControls {
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
+  /** CSIM2, Tile scores, Bars: the rows under the readout; null where there is no readout. */
+  readonly scoreBars: readonly ScoreBar[] | null;
+  /** CSIM2, Orders by pointer: the checkbox. */
+  readonly ordersByPointerOn: boolean;
+  readonly onOrdersByPointer: (on: boolean) => void;
+  /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
+  readonly folded: Readonly<Record<Side, boolean>>;
+  readonly onFold: (side: Side, folded: boolean) => void;
   /** CSIM2, Symbols: the two checkboxes and the select. */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
@@ -400,12 +427,27 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
         )}
         {!sight.tileScoresOn ? null : (
           <p className="combat-panel-line secondary" data-testid="combat-score-readout">
-            {combatant === null
-              ? 'Select a Combatant to see its Tile scores.'
-              : !ableToFight(combatant)
-                ? `${combatant.name} is not Able to fight, so it has no Tile scores.`
-                : (sight.scoreReadout ?? 'Point at a tinted Tile to see its Tile score.')}
+            {combatant !== null && !ableToFight(combatant)
+              ? `${combatant.name} is not Able to fight, so it has no Tile scores.`
+              : sight.scoreReadout}
           </p>
+        )}
+        {/* Tile scores, Bars: one row each for the Tile score and its terms, with a bar that shows how great it is. */}
+        {!sight.tileScoresOn || sight.scoreBars === null ? null : (
+          <div className="score-bars" data-testid="combat-score-bars">
+            {sight.scoreBars.map((bar) => (
+              <div key={bar.key} className="score-bar-row" data-testid={`combat-score-bar-${bar.key}`}>
+                <span className="score-bar-name">{bar.name}</span>
+                <span className="score-bar-value num">{bar.value}</span>
+                <span className={bar.middle ? 'score-bar score-bar-middle' : 'score-bar'}>
+                  <span
+                    className="score-bar-fill"
+                    style={{ left: `${bar.from}%`, width: `${bar.width}%`, background: bar.colour }}
+                  />
+                </span>
+              </div>
+            ))}
+          </div>
         )}
       </section>
       <section className="combat-panel-part" aria-label="Sight">
@@ -630,7 +672,14 @@ export function CombatPanel(props: {
               Placement
             </p>
           </section>
-          <Combatants state={state} selected={props.selected} doing={false} onSelect={props.onSelect} />
+          <Combatants
+            state={state}
+            selected={props.selected}
+            doing={false}
+            folded={props.sight.folded}
+            onFold={props.sight.onFold}
+            onSelect={props.onSelect}
+          />
           <section
             className="combat-panel-part"
             aria-label="Selected Combatant"
@@ -725,6 +774,8 @@ export function CombatPanel(props: {
             selected={props.selected}
             doing
             narrow={props.narrow}
+            folded={props.sight.folded}
+            onFold={props.sight.onFold}
             onSelect={props.onSelect}
           />
           <section
@@ -732,6 +783,22 @@ export function CombatPanel(props: {
             aria-label="Selected Combatant"
             data-testid="combat-selected"
           >
+            {/* Orders by pointer: while the checkbox is off, a click on the Map view only selects. */}
+            <label
+              className="inline"
+              title="Whether a click on the Map view gives the selected Combatant a Tactical order"
+            >
+              <input
+                type="checkbox"
+                data-testid="combat-orders-by-pointer"
+                checked={props.sight.ordersByPointerOn}
+                onChange={(event) => {
+                  props.sight.onOrdersByPointer(event.target.checked);
+                  letGo(event);
+                }}
+              />
+              <span>Orders by pointer</span>
+            </label>
             {combatant === null ? (
               <p className="combat-panel-line muted">No Combatant is selected.</p>
             ) : (
@@ -835,6 +902,8 @@ export function CombatPanel(props: {
             selected={props.selected}
             doing
             narrow={props.narrow}
+            folded={props.sight.folded}
+            onFold={props.sight.onFold}
             onSelect={props.onSelect}
           />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />

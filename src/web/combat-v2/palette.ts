@@ -15,8 +15,10 @@ export interface MapPalette {
   /** The thin lines of the grid of Tiles. */
   readonly grid: string;
   readonly pieces: Readonly<Record<PieceKindId, string>>;
-  /** The tint on the floor of each Starting area. */
+  /** CSIM2, Glossary: the Side colour of each side. */
   readonly areas: Readonly<Record<Side, string>>;
+  /** The stripes on the floor of each Starting area: a grey slightly tinted with the Side colour of its side. */
+  readonly startingAreas: Readonly<Record<Side, string>>;
   /** MAPED, Strokes: the highlight of what a Stroke covers: Text. */
   readonly highlight: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
@@ -71,6 +73,10 @@ export const MAP_PALETTE: MapPalette = {
   areas: {
     agents: '#b7c77a',
     enemies: '#ff7f78',
+  },
+  startingAreas: {
+    agents: '#a3a996',
+    enemies: '#b09c99',
   },
   highlight: '#e8e4d8',
   mark: '#e3c14b',

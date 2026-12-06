@@ -5169,6 +5169,140 @@ label:has(> input[type='checkbox']:disabled) {
 /* CSIM2, Layout: one row of controls, and under it the Map view, which takes all the height left. */
 .simulator-v2-head {
   align-items: center;
+  /* Room for Help and the close control. */
+  padding-right: 96px;
+}
+
+/* CSIM2, Layout: the second line of the row of controls: the Run controls at its left end, and the View switches and
+   the Panel button at its right end, above the Combat panel. */
+.sim2-line2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: -8px;
+}
+
+.sim2-line2 .inline {
+  margin: 0;
+}
+
+.sim2-line2-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+/* CSIM2, Layout, View switches: small square buttons, each one symbol. */
+.sim2-switches {
+  display: flex;
+  gap: 4px;
+}
+
+.btn.sim2-switch {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-width: 0;
+  padding: 0;
+}
+
+.sim2-switch .symbol-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* CSIM2, Layout, Help: the "?" stands beside the close control, at the right end of the row of controls. */
+.sim2-help {
+  position: absolute;
+  top: calc(var(--close-inset-top) + 6px);
+  right: calc(var(--close-inset-right) + 36px + 14px);
+  z-index: 1;
+}
+
+.sim2-help .tutorial-bubble.tutorial-bubble-inline {
+  margin: 0;
+}
+
+/* CSIM2, Layout, Help: a symbol at each of 5 values, each over the value at which it looks so. */
+.help-note-steps {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.help-note-step {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.help-note-step .symbol-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* CSIM2, Tile scores, Bars: a row holds a name, a value, and a bar; the bar of the Tile score has a mark in its
+   middle, from which it runs. */
+.score-bars {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.score-bar-row {
+  display: grid;
+  grid-template-columns: 78px 48px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-bar-value {
+  text-align: right;
+}
+
+.score-bar {
+  position: relative;
+  height: 10px;
+  border: 1px solid var(--border);
+  background: var(--background);
+}
+
+.score-bar-middle::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 1px;
+  background: var(--text-secondary);
+}
+
+.score-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+/* CSIM2, Fight, Combatants: the heading of a side is a button with an arrow, which folds its rows away. */
+.combat-side-fold {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.combat-side-fold:hover {
+  color: var(--text);
 }
 
 .simulator-v2-head .inline {
@@ -5366,6 +5500,11 @@ label:has(> input[type='checkbox']:disabled) {
   height: 12px;
   flex: none;
   background: currentColor;
+}
+
+/* CSIM2, Drawing of the Pieces: a Starting area is shown as it is drawn, in diagonal stripes. */
+.map-legend-colour.map-legend-striped {
+  background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
 }
 
 /* CSIM2, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */

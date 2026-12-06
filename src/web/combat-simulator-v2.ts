@@ -77,6 +77,8 @@ export interface LegendEntry {
   readonly colour: string;
   readonly opacity: number;
   readonly line: LineLook | null;
+  /** Whether the colour is shown as diagonal stripes, as a Starting area is drawn. */
+  readonly striped?: boolean;
 }
 
 /** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
@@ -92,9 +94,10 @@ export function legendEntries(palette: MapPalette): LegendEntry[] {
     ...SIDES.map((side) => ({
       key: side,
       name: `Starting area of the ${SIDE_NAMES[side]}`,
-      colour: palette.areas[side],
+      colour: palette.startingAreas[side],
       opacity: 1,
       line: null,
+      striped: true,
     })),
   ];
 }

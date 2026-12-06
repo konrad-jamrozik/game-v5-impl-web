@@ -1292,8 +1292,15 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-help-note')).toContainText('Right-click a Tile to face it');
   await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
   // Its second column explains every symbol, and stands beside the first, not under it.
-  await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: it keeps its Tile');
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(6);
+  await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
+  // The Exposure symbol is shown at 5 severities beside the 6 symbols of the entries.
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(11);
+  // Help stands beside the close control, at the right end of the row, and never on a line of its own.
+  const helpBox = (await id(page, 'sim2-help').boundingBox())!;
+  const closeBox = (await id(page, 'simulator-v2-close').boundingBox())!;
+  expect(closeBox.x - (helpBox.x + helpBox.width)).toBeGreaterThanOrEqual(0);
+  expect(closeBox.x - (helpBox.x + helpBox.width)).toBeLessThan(24);
+  expect(Math.abs(helpBox.y + helpBox.height / 2 - (closeBox.y + closeBox.height / 2))).toBeLessThan(8);
   const columns = await id(page, 'sim2-help-note')
     .locator('.help-note-column')
     .evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
@@ -1338,22 +1345,46 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-score-bounding')).toHaveText(
     /^(Keeps its Tile until the Bound ends|(Bounding: )?\d+ Candidate Tiles?)$/,
   );
+  // Tile scores, Bars: a bar for the Tile score and for each of its terms, of the Tile of the Choice.
+  if ((await id(page, 'combat-score-bars').count()) > 0) {
+    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(8);
+    await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
+  }
+  // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(5);
+  await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
+  await id(page, 'sim2-switch-tile-scores').click();
+  await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
+  await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'false');
+  await id(page, 'sim2-switch-sight-lines').click();
+  await expect(id(page, 'combat-sight-lines')).not.toBeChecked();
+  await id(page, 'sim2-switch-sight-lines').click();
+  await expect(id(page, 'combat-sight-lines')).toBeChecked();
+  await expect(id(page, 'sim2-switch-sight-lines')).toHaveAttribute('title', 'Sight lines: on (G)');
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
+  // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
+  await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
+  // Combatants: the heading of a side folds its rows away, and reads how many are Able to fight.
+  await id(page, 'combat-fold-enemies').click();
+  await expect(id(page, 'combat-fold-enemies')).toContainText('Able to fight');
+  await expect(id(page, 'combat-row-enemies-1')).toHaveCount(0);
+  await id(page, 'combat-fold-enemies').click();
+  await expect(id(page, 'combat-row-enemies-1')).toBeVisible();
   // Sides: the line of a side marks AI while the Stances of its Combatants are left to the Tactical AI.
   await expect(id(page, 'combat-side-stance-agents-ai')).toHaveClass(/combat-marked/);
   // Layout, Panel: a narrow Combat panel holds only the name, the health, and the Task in a row, and a hidden one
   // leaves the Run controls in the row of controls. The P key presses the button.
-  await expect(id(page, 'sim2-panel')).toContainText('Panel: wide');
+  await expect(id(page, 'sim2-panel')).toContainText('Panel ›');
   await id(page, 'sim2-panel').click();
-  await expect(id(page, 'sim2-panel')).toContainText('Panel: narrow');
+  await expect(id(page, 'sim2-panel')).toContainText('Panel »');
   await expect(id(page, 'combat-doing-agents-1')).toHaveCount(0);
   await page.keyboard.press('p');
-  await expect(id(page, 'sim2-panel')).toContainText('Panel: hidden');
+  await expect(id(page, 'sim2-panel')).toContainText('Panel «');
   await expect(id(page, 'combat-panel')).toHaveCount(0);
   await expect(id(page, 'combat-time')).toHaveText('Time 1.0 TU');
   await expect(id(page, 'combat-play')).toBeVisible();
   await id(page, 'sim2-panel').click();
-  await expect(id(page, 'sim2-panel')).toContainText('Panel: wide');
+  await expect(id(page, 'sim2-panel')).toContainText('Panel ›');
   await expect(id(page, 'combat-doing-agents-1')).toBeVisible();
   // Sight, Aim lines: the checkbox opens on.
   await expect(id(page, 'combat-aim-lines')).toBeChecked();

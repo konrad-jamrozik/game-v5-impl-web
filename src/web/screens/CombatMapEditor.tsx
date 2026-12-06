@@ -23,7 +23,7 @@ function brushColour(brush: Brush): string | null {
   }
   return brush.puts.kind === 'piece'
     ? MAP_PALETTE.pieces[brush.puts.piece]
-    : MAP_PALETTE.areas[brush.puts.side];
+    : MAP_PALETTE.startingAreas[brush.puts.side];
 }
 
 /** A field that hands its text over when it loses the focus or Enter is pressed; a text not taken gives way again. */

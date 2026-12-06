@@ -37,6 +37,8 @@ export interface HelpSymbol {
   readonly accent: boolean;
   readonly heading: string;
   readonly text: string;
+  /** The symbol at each of some values, with the value at which it looks so. */
+  readonly steps?: readonly { readonly label: string; readonly colour: string; readonly opacity: number }[];
 }
 
 export function HelpNote(props: {
@@ -87,7 +89,7 @@ export function HelpNote(props: {
       <button
         ref={button}
         type="button"
-        className="tutorial-bubble tutorial-bubble-seen tutorial-bubble-inline"
+        className="tutorial-bubble tutorial-bubble-inline"
         aria-label={props.title}
         aria-expanded={open}
         data-testid={props.testId}
@@ -167,6 +169,19 @@ export function HelpNote(props: {
                         </span>
                         <span>
                           <strong>{item.heading}:</strong> {item.text}
+                          {item.steps === undefined || item.symbol === null ? null : (
+                            <span className="help-note-steps">
+                              {item.steps.map((step) => (
+                                <span key={step.label} className="help-note-step">
+                                  <SymbolIcon
+                                    symbol={item.symbol ?? 'triangle'}
+                                    style={{ color: step.colour, opacity: step.opacity }}
+                                  />
+                                  {step.label}
+                                </span>
+                              ))}
+                            </span>
+                          )}
                         </span>
                       </p>
                     ))}

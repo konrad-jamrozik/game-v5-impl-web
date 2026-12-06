@@ -56,6 +56,10 @@ import {
   HELP_SYMBOLS,
   nextPanelChoice,
   panelButtonLabel,
+  riskOf,
+  scoreBars,
+  shownTileScore,
+  sideHeading,
   speedOfKey,
   placeOf,
   sideStanceButtonMarked,
@@ -91,6 +95,7 @@ import {
 import { BUILD_ARMOR } from '../../src/web/combat-v2/figure-parts.ts';
 import { chestPoint } from '../../src/web/combat-v2/figure-rig.ts';
 import { SHOT_EFFECT_TIME } from '../../src/web/combat-v2/shot-effects.ts';
+import { exposureOpacity } from '../../src/web/combat-v2/symbols.ts';
 import { enemyRowsOfSite, numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
@@ -210,10 +215,10 @@ describe('CSIM2: Fight', () => {
     expect(PLAY_ON_TIME).toBe(1000);
   });
 
-  it('Panel: the button reads what the Combat panel is, and steps it through wide, narrow, and hidden', () => {
-    expect(panelButtonLabel('wide')).toBe('Panel: wide');
-    expect(panelButtonLabel('narrow')).toBe('Panel: narrow');
-    expect(panelButtonLabel('hidden')).toBe('Panel: hidden');
+  it('Panel: the button reads an arrow for what a press does, and steps the Combat panel through wide, narrow, and hidden', () => {
+    expect(panelButtonLabel('wide')).toBe('Panel ›');
+    expect(panelButtonLabel('narrow')).toBe('Panel »');
+    expect(panelButtonLabel('hidden')).toBe('Panel «');
     expect(nextPanelChoice('wide')).toBe('narrow');
     expect(nextPanelChoice('narrow')).toBe('hidden');
     expect(nextPanelChoice('hidden')).toBe('wide');
@@ -228,7 +233,9 @@ describe('CSIM2: Fight', () => {
 
   it('Help: the note tells how a Combatant is placed and told what to do, and lists the keys', () => {
     expect(HELP_PARTS.map((part) => part.heading)).toEqual(['Placement', 'Fight', 'Run', 'View']);
-    expect(HELP_PARTS[1]?.text).toContain('Select a Combatant to give it a Tactical order.');
+    expect(HELP_PARTS[1]?.text).toContain(
+      'With Orders by pointer on: select a Combatant to give it a Tactical order.',
+    );
     expect(HELP_PARTS[2]?.text).toContain('Backquote: Pause');
     // Its second column explains every symbol: each Task symbol, the Exposure symbol, and what has no symbol.
     expect(HELP_SYMBOLS.map((item) => item.heading)).toEqual([
@@ -251,6 +258,18 @@ describe('CSIM2: Fight', () => {
       null,
       null,
     ]);
+    // Each text names the Combatant, and the Exposure symbol is shown at 5 severities evenly spaced.
+    expect(HELP_SYMBOLS[2]?.text).toContain('the Combatant keeps its Tile');
+    const steps = HELP_SYMBOLS.find((item) => item.heading === 'Exposure')?.steps ?? [];
+    expect(steps.map((step) => step.label)).toEqual(['0%', '25%', '50%', '75%', '100%']);
+    expect(steps.map((step) => step.opacity)).toEqual([0, 25, 50, 75, 100].map(exposureOpacity));
+    expect(new Set(steps.map((step) => step.colour)).size).toBe(5);
+  });
+
+  it('Combatants: the heading of a side folds its rows, and reads how many are Able to fight while folded', () => {
+    const state = withValues(fight(), 'agents-2', { condition: 'dead' });
+    expect(sideHeading(state, 'agents', false)).toBe("▾ Agents' side");
+    expect(sideHeading(state, 'agents', true)).toBe("▸ Agents' side · 2 of 3 Able to fight");
   });
 
   it('Sides: the line of a side marks the Stance that all its Combatants Able to fight have, and AI while it is left to the Tactical AI', () => {
@@ -967,6 +986,56 @@ describe('CSIM2: Tile scores', () => {
     ]);
     // A term that is 0 on every Candidate Tile tints none.
     expect(tileScoreTints(scores, 'pull')).toEqual([]);
+  });
+
+  it('Readout: the Tile of the Choice is read while the pointer is over no Candidate Tile', () => {
+    expect(shownTileScore(scores, at(0, 0))?.score).toBe(80);
+    expect(shownTileScore(scores, at(9, 9))?.score).toBe(-40);
+    expect(shownTileScore(scores, null)?.score).toBe(-40);
+    expect(shownTileScore(null, at(0, 0))).toBeNull();
+  });
+
+  it('Bars: a row for the Tile score and each of its terms, filled by its share of the greatest magnitude', () => {
+    const ai = fight().ai;
+    const best = scores.tiles[0]!;
+    // Risk is Caution × Exposure: 1.20 × 0.40.
+    expect(riskOf(scores.caution, best)).toBe(48);
+    const bars = scoreBars(scores, best, ai);
+    expect(bars.map((bar) => bar.name)).toEqual([
+      'Tile score',
+      'Offence',
+      'Exposure',
+      'Caution',
+      'Risk',
+      'Travel',
+      'Pull',
+      'Spacing',
+    ]);
+    const bar = (key: string) => bars.find((item) => item.key === key)!;
+    // The greatest magnitude on any Candidate Tile is the Tile score 0.80, and its bar runs right from the middle.
+    expect(bar('score')).toMatchObject({
+      value: '0.80',
+      from: 50,
+      width: 50,
+      middle: true,
+      colour: 'var(--positive)',
+    });
+    expect(bar('exposure')).toMatchObject({ value: '0.40', from: 0, width: 50, middle: false });
+    expect(bar('risk')).toMatchObject({ value: '0.48', from: 0 });
+    expect(bar('risk').width).toBeCloseTo(60);
+    expect(bar('risk').colour).not.toBe('var(--positive)');
+    expect(bar('pull')).toMatchObject({ value: '0.00', width: 0, colour: 'var(--positive)' });
+    // Caution is filled by its share of the greatest Caution the TacticalAiParameters allow.
+    expect(bar('caution').value).toBe('1.20');
+    expect(bar('caution').width).toBeGreaterThan(0);
+    expect(bar('caution').width).toBeLessThanOrEqual(100);
+    // A Tile score below 0 runs left from the middle, in Danger.
+    expect(scoreBars(scores, scores.tiles[1]!, ai)[0]).toMatchObject({
+      value: '−0.40',
+      from: 25,
+      width: 25,
+      colour: 'var(--danger)',
+    });
   });
 
   it('Readout: the line gives the Tile score of the Candidate Tile under the pointer with every term', () => {

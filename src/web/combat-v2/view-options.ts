@@ -42,6 +42,11 @@ export interface ViewOptions {
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly goToMarks: GoToChoice;
+  /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
+  readonly ordersByPointerOn: boolean;
+  /** Fight, Combatants: whether the rows of each side are folded away. */
+  readonly agentsFolded: boolean;
+  readonly enemiesFolded: boolean;
 }
 
 /** The Game build default: what each control is said to open at. */
@@ -58,6 +63,9 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   taskSymbolsOn: true,
   exposureSymbolsOn: true,
   goToMarks: OPENING_GO_TO_CHOICE,
+  ordersByPointerOn: false,
+  agentsFolded: false,
+  enemiesFolded: false,
 };
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
@@ -95,6 +103,9 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
     exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
     goToMarks: GO_TO_CHOICES.find((item) => item.choice === held['goToMarks'])?.choice ?? opening.goToMarks,
+    ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
+    agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),
+    enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),
   };
 }
 
