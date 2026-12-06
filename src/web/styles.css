@@ -1139,7 +1139,8 @@ th.check.sortable {
   bottom: 0;
   left: 0;
   width: 100%;
-  background: var(--accent);
+  background-position: bottom;
+  background-repeat: no-repeat;
 }
 
 .equip-grid-cluster {

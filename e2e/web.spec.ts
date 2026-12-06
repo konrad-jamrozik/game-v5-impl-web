@@ -2118,9 +2118,13 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
     (await id(page, 'equip-group-deployable').locator('[data-agent]').first().getAttribute('data-agent')) ??
     '';
   await expect(id(page, `equip-share-${top}`)).toHaveAttribute('style', /height: 100%/);
+  // VIS, Merit scale: the bar is a gradient of it, or for exhaustion of the Danger scale.
+  await expect(id(page, `equip-share-${top}`)).toHaveAttribute('data-scale', 'merit');
   await expect(id(page, 'equip-sort-deployable-baseSkill')).toBeVisible();
   await expect(id(page, 'equip-sort-deployable-experience')).toBeVisible();
-  await expect(id(page, 'equip-sort-deployable-exhaustion')).toBeVisible();
+  await id(page, 'equip-sort-deployable-exhaustion').click();
+  await expect(id(page, `equip-share-${top}`)).toHaveAttribute('data-scale', 'danger');
+  await id(page, 'equip-sort-deployable-effectiveSkill').click();
 
   // MVIEW, Deploy grid: dragging an Equip badge from Deployable into Team checks its Agent.
   const agent =

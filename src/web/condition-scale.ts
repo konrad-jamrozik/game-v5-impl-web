@@ -46,6 +46,24 @@ const DANGER_STOPS: readonly (readonly [number, string])[] = [
   [100, 'var(--danger-deep)'],
 ];
 
+/** VIS, Merit scale: its stops, from 0%, neutral, to 100%, the best, as colour tokens after the neutral one. */
+const MERIT_STOPS: readonly (readonly [number, string])[] = [
+  [50, 'var(--positive)'],
+  [100, 'var(--positive-bright)'],
+];
+
+/** VIS, Danger scale and Merit scale: which of the two colour scales. */
+export type ColourScale = 'danger' | 'merit';
+
+/**
+ * VIS, Danger scale and Merit scale: the whole scale as a CSS linear gradient from its 0% stop at the bottom to its 100%
+ * stop at the top, mixed in sRGB in between, e.g. the Merit scale reaches Positive halfway up.
+ */
+export function scaleGradient(scale: ColourScale, neutral = 'var(--text)'): string {
+  const stops = [[0, neutral] as const, ...(scale === 'danger' ? DANGER_STOPS : MERIT_STOPS)];
+  return `linear-gradient(to top, ${stops.map(([pct, colour]) => `${colour} ${pct}%`).join(', ')})`;
+}
+
 /**
  * VIS, Danger scale: the colour of a severity from 0% to 100%, mixing the two neighbouring stops in sRGB in proportion,
  * e.g. 12.5% is halfway between Text and Warning. Its 0% stop is `neutral`, Text unless a use says otherwise.

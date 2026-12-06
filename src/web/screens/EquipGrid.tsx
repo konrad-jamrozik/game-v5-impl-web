@@ -25,7 +25,7 @@ import {
   type Box,
 } from '../agent-grid.ts';
 import { assignmentText } from '../assignment.ts';
-import type { ExhaustionLevels } from '../condition-scale.ts';
+import { scaleGradient, type ColourScale, type ExhaustionLevels } from '../condition-scale.ts';
 import {
   DEFAULT_EQUIP_SORT,
   DEPLOY_ORDERS,
@@ -214,6 +214,8 @@ export function EquipBadge(props: {
   delta?: number | null;
   /** MVIEW, Deploy grid: the share of the left edge its bar fills, or null when it has none. */
   share?: number | null;
+  /** MVIEW, Deploy grid: the colour scale of its bar, the Danger scale for exhaustion and the Merit scale otherwise. */
+  scale?: ColourScale;
 }) {
   const { look } = props;
   const clip = useId();
@@ -249,7 +251,13 @@ export function EquipBadge(props: {
         <span className="equip-badge-share-track" aria-hidden="true">
           <span
             className="equip-badge-share"
-            style={{ height: `${Math.round(share * 1000) / 10}%` }}
+            style={{
+              height: `${Math.round(share * 1000) / 10}%`,
+              // The gradient spans the whole edge, so the bar shows the scale up to its value.
+              backgroundImage: scaleGradient(props.scale ?? 'merit'),
+              backgroundSize: `100% ${share > 0 ? Math.round(10000 / share) / 100 : 100}%`,
+            }}
+            data-scale={props.scale ?? 'merit'}
             data-testid={props.agent === undefined ? undefined : `equip-share-${props.agent}`}
           />
         </span>
@@ -381,7 +389,7 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
   ...SHARED_HELP_PARTS,
   {
     heading: 'More orders',
-    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown.',
+    text: 'Exh., lowest first, and Skill, Base, and Exp., highest first, order by exhaustion, effective skill, base skill, and Experience. The bar along the left edge of each Equip badge is its value of the chosen order, full at the highest among the Agents shown, its colour running up the Merit scale from neutral to green, or for Exh. up the Danger scale from neutral to red.',
   },
   {
     heading: 'Team',
@@ -885,6 +893,7 @@ export function EquipGrid(props: {
         look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
         levels={levels}
         share={deploy ? orderShare(equipOrderValue(agent, order), highest) : null}
+        scale={order === 'exhaustion' ? 'danger' : 'merit'}
         delta={drag?.kind === 'item' && !wearsDragged ? (drag.deltas[agent.id] ?? null) : null}
         className={[
           shownSelection.includes(agent.id) ? 'agent-badge-selected' : '',
