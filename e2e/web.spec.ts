@@ -1883,6 +1883,13 @@ test('AVIEW, Agent grid: the layout switch shows the Agent grid, a drag assigns,
   await expect(id(page, 'agents-selected')).toHaveText(`${standbyCount} selected`);
   await page.keyboard.press('Escape');
   await expect(id(page, 'agents-selected')).toHaveText('0 selected');
+
+  // AVIEW, Selecting and dragging: a Ctrl-click opens the Agent details, and Escape returns to the Agent grid.
+  await id(page, `badge-${other}`).click({ modifiers: ['Control'] });
+  await expect(id(page, `agent-details-view-${other}`)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'agent-grid')).toBeVisible();
+  await expect(id(page, 'agents-selected')).toHaveText('0 selected');
   await expect(id(page, 'agent-grid')).toBeVisible();
 
   // AVIEW, Agent badges: the "?" opens the Help note, which draws Agent badges.
@@ -2052,6 +2059,17 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await id(page, 'equip-grid-help').click();
   await expect(id(page, 'equip-grid-help-note').locator('.equip-badge').first()).toBeVisible();
   await page.keyboard.press('Escape');
+
+  // AVIEW, Equip grid: the line under the title row names both effective skill and base skill.
+  await id(page, `equip-badge-${first}`).hover();
+  await expect(id(page, 'equip-grid-line')).toContainText('Effective skill');
+  await expect(id(page, 'equip-grid-line')).toContainText('Base skill');
+  // AVIEW, Selecting and dragging: a Ctrl-click on an Equip badge opens its Agent details, as a Follow, from which
+  // Escape returns to the Equip grid.
+  await id(page, `equip-badge-${first}`).click({ modifiers: ['Control'] });
+  await expect(id(page, `agent-details-view-${first}`)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
 
   // The switch sets the Agents View layout: Table shows the Equip table again.
   await id(page, 'layout-table').click();

@@ -51,7 +51,7 @@ import {
   type ItemRack,
   type WeaponGlyph,
 } from '../equip-grid.ts';
-import { groupDigits } from '../format.ts';
+import { groupDigits, wholeText } from '../format.ts';
 import { rankOf, type RankInsignia, type RankThreshold } from '../rank.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
@@ -345,7 +345,7 @@ export function EquipViewControls(props: { layout: AgentsViewLayout }) {
 const SHARED_HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Select',
-    text: 'a click on an Equip badge adds its Agent to the selection, or removes it when it is selected; a drag from the empty Equip grid draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
+    text: 'a click on an Equip badge adds its Agent to the selection, or removes it when it is selected; a Ctrl-click opens its Agent details; a drag from the empty Equip grid draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
   },
   { heading: 'Equip one Agent', text: 'drag an Item rack onto its Equip badge.' },
   {
@@ -616,6 +616,8 @@ interface Press {
    * clears the selection.
    */
   readonly empty: boolean;
+  /** Pressed with Ctrl, or Command on a Mac: releasing without moving opens the Agent details. */
+  readonly ctrl: boolean;
 }
 
 export function EquipGrid(props: {
@@ -636,6 +638,8 @@ export function EquipGrid(props: {
    * Equip grid, to an Assignment or an Investigation, as in the Agent grid; MVIEW, Deploy grid, into Team or Deployable.
    */
   moves: EquipMoves;
+  /** AVIEW, Selecting and dragging: a Ctrl-click on an Equip badge opens its Agent's Agent details. */
+  onOpenDetails: (agent: string) => void;
   /** MVIEW, Deploy grid: its orders, and the larger Equip badges with the bar of the chosen order's value. */
   deploy?: boolean;
 }) {
@@ -800,6 +804,12 @@ export function EquipGrid(props: {
           return;
         }
         equip(started.rack, chosen);
+        return;
+      }
+      if (started.agent !== null && started.ctrl) {
+        // AVIEW, Selecting and dragging: a Ctrl-click opens the Agent details.
+        playSound(SOUND.select);
+        props.onOpenDetails(started.agent);
         return;
       }
       if (started.agent !== null) {
@@ -1112,7 +1122,10 @@ export function EquipGrid(props: {
             </span>
           </span>
           <span>
-            Skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
+            Effective skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
+          </span>
+          <span>
+            Base skill <span className="figure">{wholeText(hoveredAgent.skillHundredths)}</span>
           </span>
           <span>
             Exh.{' '}
@@ -1170,6 +1183,7 @@ export function EquipGrid(props: {
           x: event.clientX,
           y: event.clientY,
           empty: agent === null && rack === null && element.closest('.item-racks') === null,
+          ctrl: event.ctrlKey || event.metaKey,
         };
       }}
       onPointerOver={(event) => {

@@ -501,6 +501,9 @@ function DeployTable(props: {
                 onSelect={setGridSelected}
                 plan={plan}
                 deploy
+                onOpenDetails={(id) => {
+                  props.onShow({ kind: 'agent', agent: id });
+                }}
                 moves={{
                   // MVIEW, Deploy grid: a group accepts dragged Equip badges unless all of them are already in it.
                   judge: (ids, group) =>

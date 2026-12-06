@@ -659,6 +659,7 @@ export function AgentsView(props: {
                 onSelect={setEquipSelected}
                 plan={(agents, item) => planEquip(armory, agents, item)}
                 moves={assignmentMoves(locked)}
+                onOpenDetails={openDetails}
               />
             ) : (
               <EquipTable

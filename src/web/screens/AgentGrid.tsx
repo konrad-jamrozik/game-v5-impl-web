@@ -302,6 +302,7 @@ export const GRID_HELP_PARTS: readonly HelpPart[] = [
     heading: 'Click',
     text: 'adds the Agent to the selection; a click on a selected Agent removes it.',
   },
+  { heading: 'Ctrl-click', text: 'opens the Agent details.' },
   {
     heading: 'Drag from the empty grid',
     text: 'draws a rectangle that adds every Agent badge it touches.',
@@ -469,6 +470,8 @@ interface Press {
    * Pressed on the empty Agent grid: moving draws the rectangle, and releasing without moving clears the selection.
    */
   readonly empty: boolean;
+  /** Pressed with Ctrl, or Command on a Mac: releasing without moving opens the Agent details. */
+  readonly ctrl: boolean;
 }
 
 export function AgentGrid(props: {
@@ -679,6 +682,12 @@ export function AgentGrid(props: {
         return;
       }
       if (started === null) {
+        return;
+      }
+      if (started.agent !== null && started.ctrl) {
+        // AVIEW, Selecting and dragging: a Ctrl-click opens the Agent details, whether or not the Agent can take orders.
+        playSound(SOUND.select);
+        props.onShow({ kind: 'agent', agent: started.agent.id });
         return;
       }
       if (started.agent !== null) {
@@ -991,8 +1000,10 @@ export function AgentGrid(props: {
           <strong>{hoveredAgent.name}</strong>
           {rank === null ? null : <span>{rank.name}</span>}
           <span>
-            Skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
-            <span className="figure muted">/{wholeText(hoveredAgent.skillHundredths)}</span>
+            Effective skill <span className="figure">{groupDigits(hoveredAgent.effectiveSkill)}</span>
+          </span>
+          <span>
+            Base skill <span className="figure">{wholeText(hoveredAgent.skillHundredths)}</span>
           </span>
           <span>
             Exh.{' '}
@@ -1036,7 +1047,13 @@ export function AgentGrid(props: {
         const agent = id === undefined ? null : (byId.get(id) ?? null);
         // No text is selected while a rectangle is drawn or an Agent badge is dragged.
         event.preventDefault();
-        press.current = { agent, x: event.clientX, y: event.clientY, empty: agent === null };
+        press.current = {
+          agent,
+          x: event.clientX,
+          y: event.clientY,
+          empty: agent === null,
+          ctrl: event.ctrlKey || event.metaKey,
+        };
       }}
       onPointerOver={(event) => {
         if (drag !== null) {
