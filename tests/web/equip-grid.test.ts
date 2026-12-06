@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { AgentView, EquipmentView } from '../../src/engine/index.ts';
 import { FULL_TINT_PERCENT } from '../../src/web/agent-grid.ts';
 import {
+  DEFAULT_EQUIP_SORT,
   DEPLOYABLE,
   FULL_SHIELD_ARMOR,
   FULL_TINT_COMBAT_RATING,
@@ -21,6 +22,7 @@ import {
   orderEquipBadges,
   planBestKit,
   planEquip,
+  pressEquipSort,
   rackEmpty,
   shieldFill,
   signedText,
@@ -28,6 +30,7 @@ import {
   weaponGlyph,
   type Armory,
   type EquipChange,
+  type EquipOrder,
   type Wearer,
 } from '../../src/web/equip-grid.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -140,12 +143,26 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     ordered('agent-9', 500, -10, 5, 20),
   ];
   it('orders by CR, Equipment Combat rating, Weapon, or Armor, highest first, ties by Instance ID', () => {
-    const ids = (order: Parameters<typeof orderEquipBadges>[1]) =>
-      orderEquipBadges(agents, order).map((agent) => agent.id);
+    const ids = (key: EquipOrder, reversed = false) =>
+      orderEquipBadges(agents, { key, reversed }).map((agent) => agent.id);
     expect(ids('combatRating')).toEqual(['agent-9', 'agent-2', 'agent-10']);
     expect(ids('equipment')).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('weapon')).toEqual(['agent-2', 'agent-10', 'agent-9']);
     expect(ids('armor')).toEqual(['agent-2', 'agent-9', 'agent-10']);
+    // Reversed, lowest first; ties still by Instance ID.
+    expect(ids('combatRating', true)).toEqual(['agent-2', 'agent-10', 'agent-9']);
+    expect(ids('armor', true)).toEqual(['agent-10', 'agent-2', 'agent-9']);
+  });
+
+  it('reverses the chosen order when pressed again, and starts another order unreversed', () => {
+    expect(pressEquipSort(DEFAULT_EQUIP_SORT, 'combatRating')).toEqual({
+      key: 'combatRating',
+      reversed: true,
+    });
+    expect(pressEquipSort({ key: 'combatRating', reversed: true }, 'armor')).toEqual({
+      key: 'armor',
+      reversed: false,
+    });
   });
 
   it('tints from 0% at CR 0 to the full tint at CR 1,000 and above', () => {
@@ -206,15 +223,22 @@ describe('AVIEW, Equip grid: Assignment groups and Item racks', () => {
       missions: [],
       agents,
     } as unknown as Parameters<typeof assignmentColumns>[1];
-    const [inBase, away] = assignmentColumns(agents, state, 'combatRating');
+    const [inBase, away] = assignmentColumns(agents, state);
     expect(inBase?.groups.map((group) => group.key)).toEqual(['standby', 'training', 'recovery']);
     expect(away?.groups.map((group) => group.key)).toEqual(['investigating', 'deployed']);
-    expect(inBase?.groups.every((group) => group.slots === 0 && !group.drop)).toBe(true);
+    expect(inBase?.groups.every((group) => group.slots === 0)).toBe(true);
     expect(inBase?.groups[1]?.count).toBe('1 / 4');
-    // AVIEW, Assignment groups: one cluster per Investigation, by Instance ID.
+    // AVIEW, Equip grid: dragged Equip badges move their Agents onto the drop targets of the Agent grid, but for New.
+    expect(inBase?.groups.map((group) => group.drop)).toEqual(['assign:Standby', 'assign:Training', null]);
+    expect(away?.groups.map((group) => group.drop)).toEqual([null, null]);
+    // AVIEW, Assignment groups: one cluster per Investigation, by Instance ID, each a drop target.
     expect(away?.groups[0]?.clusters.map((cluster) => cluster.map((agent) => agent.id))).toEqual([
       ['agent-4'],
       ['agent-3'],
+    ]);
+    expect(away?.groups[0]?.clusterDrops).toEqual([
+      'investigation:investigation-1',
+      'investigation:investigation-2',
     ]);
   });
 
@@ -327,10 +351,11 @@ describe('MVIEW, Deploy grid: Items of the Agents outside the team', () => {
     expect(planBestKit(again, [{ id: 'agent-1', effectiveSkill: 1 }], ['agent-2']).changes).toEqual([]);
   });
 
-  it('stands the checked Agents in Team, in check order, with a Free slot per place left', () => {
+  it('stands the checked Agents in Team, with a Free slot per place left', () => {
     const team = [ordered('agent-3', 10, 0, 0, 0), ordered('agent-1', 900, 0, 0, 0)];
-    const rest = [ordered('agent-2', 10, 0, 0, 0), ordered('agent-4', 90, 0, 0, 0)];
-    const [column] = deployColumns(team, rest, 3, 'combatRating');
+    const rest = [ordered('agent-4', 90, 0, 0, 0), ordered('agent-2', 10, 0, 0, 0)];
+    const [column] = deployColumns(team, rest, 3);
+    expect(column?.groups.map((group) => group.drop)).toEqual([TEAM, DEPLOYABLE]);
     const ids = (key: string) =>
       column?.groups
         .find((group) => group.key === key)

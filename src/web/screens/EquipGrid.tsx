@@ -2,8 +2,9 @@
  * AVIEW, Equip grid: while the Agents View layout is Grid, the Equip table stands as the Equip grid: each Agent an Equip
  * badge in its group, the Item racks at their right, so that the Player equips the whole roster by dragging Items. A
  * drag of an Item rack onto an Equip badge, or a press of an Item rack with Equip badges selected, makes one
- * `equipAgents` Player action, which Undo Action takes back. MVIEW, Deploy grid: the same, with the Equip badges in a
- * Team and a Deployable group, between which a drag checks and unchecks their Agents.
+ * `equipAgents` Player action, which Undo Action takes back; a drag of Equip badges moves their Agents as in the Agent
+ * grid. MVIEW, Deploy grid: the same, with the Equip badges in a Team and a Deployable group, between which a drag
+ * checks and unchecks their Agents.
  */
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,24 +14,35 @@ import type {
   CurrentRetiredWorldStateView,
   GameDataView,
 } from '../../engine/index.ts';
-import { clickSelection, rectangleOf, touches, type AgentsViewLayout, type Box } from '../agent-grid.ts';
+import {
+  clickSelection,
+  judgeTarget,
+  rectangleOf,
+  targetOfKey,
+  touches,
+  type AgentsViewLayout,
+  type Box,
+} from '../agent-grid.ts';
 import { assignmentText } from '../assignment.ts';
 import type { ExhaustionLevels } from '../condition-scale.ts';
 import {
+  DEFAULT_EQUIP_SORT,
   EQUIP_ORDERS,
   EQUIP_ORDER_LABELS,
   EQUIP_ORDER_TOOLTIPS,
   FULL_TINT_COMBAT_RATING,
   combatRatingTint,
   equipOutcomeText,
+  orderEquipBadges,
+  pressEquipSort,
   rackEmpty,
   shieldFill,
   signedText,
   weaponGlyph,
   type EquipColumn,
   type EquipGroup,
-  type EquipOrder,
   type EquipPlan,
+  type EquipSort,
   type ItemRack,
   type WeaponGlyph,
 } from '../equip-grid.ts';
@@ -45,6 +57,9 @@ import type { HelpPart, HelpSymbol } from './HelpNote.tsx';
 
 /** How far the pointer moves before a press becomes a drag or a rectangle, in px, as in the Agent grid. */
 const DRAG_THRESHOLD = 5;
+
+/** AVIEW, Equip grid: the order of each group's sort control, by group key, kept for the Session. */
+const sessionSorts = new Map<string, EquipSort>();
 
 /** AVIEW, Equip grid, Weapon glyph: the silhouette of each kind on the 40-unit square of an Equip badge. */
 const SHAPES: Readonly<Record<WeaponGlyph['shape'], string>> = {
@@ -139,6 +154,7 @@ export interface EquipBadgeLook {
   readonly insignia: RankInsignia | null;
   readonly exhaustion: number;
   readonly ammoShort: boolean;
+  readonly inTransit: boolean;
 }
 
 /** The `shot` of every Weapon, by Weapon, which its glyph is drawn from. */
@@ -168,6 +184,7 @@ export function equipBadgeLook(
     insignia: rankOf(agent.skillHundredths, ranks)?.insignia ?? null,
     exhaustion: agent.exhaustion,
     ammoShort: agent.ammoShort,
+    inTransit: agent.agentStatus === 'InTransit',
   };
 }
 
@@ -187,7 +204,7 @@ export function EquipBadge(props: {
   const delta = props.delta ?? null;
   return (
     <div
-      className={`agent-badge equip-badge${props.className === undefined ? '' : ` ${props.className}`}`}
+      className={`agent-badge equip-badge${look.inTransit ? ' agent-badge-transit' : ''}${props.className === undefined ? '' : ` ${props.className}`}`}
       style={
         {
           '--badge-fill': `color-mix(in srgb, var(--positive) ${combatRatingTint(look.combatRating)}%, var(--raised))`,
@@ -238,41 +255,48 @@ function RackGlyph(props: { rack: ItemRack; shots: WeaponShots }) {
   );
 }
 
-/** AVIEW, Equip grid: the order control of the title row, in place of the column headers. */
-export function EquipOrderControl(props: { order: EquipOrder; onChange: (order: EquipOrder) => void }) {
+/** AVIEW, Equip grid: the sort control in the header of one group, as an Assignment group's in the Agent grid. */
+function EquipSortControl(props: {
+  group: string;
+  name: string;
+  sort: EquipSort;
+  onChange: (sort: EquipSort) => void;
+}) {
   return (
-    <div className="chips control-backdrop equip-order" role="group" aria-label="Order the Equip badges">
-      {EQUIP_ORDERS.map((key) => (
-        <button
-          key={key}
-          type="button"
-          className={props.order === key ? 'chip chip-on' : 'chip'}
-          aria-pressed={props.order === key}
-          title={EQUIP_ORDER_TOOLTIPS[key]}
-          data-testid={`equip-order-${key}`}
-          data-sound="select"
-          onClick={() => {
-            props.onChange(key);
-          }}
-        >
-          {EQUIP_ORDER_LABELS[key]}
-        </button>
-      ))}
-    </div>
+    <span className="assignment-group-sorts" role="group" aria-label={`Order ${props.name}`}>
+      {EQUIP_ORDERS.map((key) => {
+        const on = props.sort.key === key;
+        return (
+          <button
+            key={key}
+            type="button"
+            className={on ? 'chip chip-on' : 'chip'}
+            aria-pressed={on}
+            title={EQUIP_ORDER_TOOLTIPS[key]}
+            data-testid={`equip-sort-${props.group}-${key}`}
+            data-sound="select"
+            onClick={() => {
+              props.onChange(pressEquipSort(props.sort, key));
+            }}
+          >
+            {EQUIP_ORDER_LABELS[key]}
+            {/* The arrow always takes its place, hidden on the other sorts, so the buttons keep one width. */}
+            <span className={on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
+              {on && props.sort.reversed ? '▲' : '▼'}
+            </span>
+          </button>
+        );
+      })}
+    </span>
   );
 }
 
 /**
  * AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch of the Agents View, which sets the same setting,
  * in the title rows of the Equip table, the Equip grid, the Deploy table, and the Deploy grid, so that the Player
- * switches either way from each; in a grid, the order control beside it on the same Control backdrop.
+ * switches either way from each.
  */
-export function EquipViewControls(props: {
-  layout: AgentsViewLayout;
-  /** The order of the Equip badges, or null in a table, which its column headers order. */
-  order: EquipOrder | null;
-  onOrder: (order: EquipOrder) => void;
-}) {
+export function EquipViewControls(props: { layout: AgentsViewLayout }) {
   return (
     <div className="control-backdrop equip-view-controls">
       <LayoutSwitch
@@ -280,13 +304,12 @@ export function EquipViewControls(props: {
         stacked
         gridTooltip="Show the Agents as Equip badges to drag Items onto"
       />
-      {props.order === null ? null : <EquipOrderControl order={props.order} onChange={props.onOrder} />}
     </div>
   );
 }
 
-/** AVIEW, Equip grid: how to select, equip one Agent, and equip many at once, the first column of its Help note. */
-export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
+/** AVIEW, Equip grid, and MVIEW, Deploy grid: how to select, equip, and order, which both Help notes share. */
+const SHARED_HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Select',
     text: 'a click on an Equip badge selects its Agent alone; Shift-click or Ctrl-click adds it to the selection or removes it; Shift-drag draws a rectangle that adds every Equip badge it touches; a group name adds every Agent of its group. Escape, or a click on the empty Equip grid, clears the selection.',
@@ -304,13 +327,25 @@ export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
     heading: 'Pointer on an Item rack',
     text: 'outlines the Equip badge of every Agent that wears its Item.',
   },
-  { heading: 'Order', text: 'CR, Equip., Weapon, and Armor order the Equip badges, highest first.' },
-  { heading: 'Undo Action', text: 'takes back each equipping.' },
+  {
+    heading: 'Order',
+    text: "CR, Equip., Weapon, and Armor in a group's header order its Equip badges, highest first; pressed again, the order reverses.",
+  },
+];
+
+/** AVIEW, Equip grid: the first column of its Help note. */
+export const EQUIP_HELP_PARTS: readonly HelpPart[] = [
+  ...SHARED_HELP_PARTS,
+  {
+    heading: 'Move Agents',
+    text: "drag Equip badges onto Standby, Training, Contracting, or an Investigation's cluster, as in the Agent grid.",
+  },
+  { heading: 'Undo Action', text: 'takes back each equipping and each move.' },
 ];
 
 /** MVIEW, Deploy grid: the Help note of the Equip grid, with how the team is picked and what Best kit does. */
 export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
-  ...EQUIP_HELP_PARTS.slice(0, -1),
+  ...SHARED_HELP_PARTS,
   {
     heading: 'Team',
     text: 'drag Equip badges into Team to check their Agents, and back into Deployable to uncheck them. An Item that an Agent outside the team wears counts as available to the team, so each Item rack shows store + others.',
@@ -319,7 +354,7 @@ export const DEPLOY_HELP_PARTS: readonly HelpPart[] = [
     heading: 'Best kit',
     text: 'gives each team member, from the highest effective skill down, the best Weapon and Armor available to the team, where it beats what it wears.',
   },
-  ...EQUIP_HELP_PARTS.slice(-1),
+  { heading: 'Undo Action', text: 'takes back each equipping.' },
 ];
 
 const SAMPLE_LOOK: EquipBadgeLook = {
@@ -329,6 +364,7 @@ const SAMPLE_LOOK: EquipBadgeLook = {
   insignia: null,
   exhaustion: 0,
   ammoShort: false,
+  inTransit: false,
 };
 
 /** A row of made-up Equip badges, each over the value at which it looks so. */
@@ -440,6 +476,11 @@ export function equipHelpSymbols(
       <EquipBadgeSteps levels={levels} steps={[{ label: 'Ammo short', look: { ammoShort: true } }]} />,
     ),
     line(
+      'Hatching',
+      'In transit; the Agent cannot take orders until it arrives.',
+      <EquipBadgeSteps levels={levels} steps={[{ label: 'In transit', look: { inTransit: true } }]} />,
+    ),
+    line(
       'Change',
       'while an Item rack is dragged, the change of CR its Item would make.',
       <EquipBadgeSteps
@@ -451,6 +492,51 @@ export function equipHelpSymbols(
       />,
     ),
   ];
+}
+
+/** How dragged Equip badges move their Agents onto a drop target. */
+export interface EquipMoves {
+  /** The reason the drop target refuses the Agents, or null when it accepts them. */
+  readonly judge: (ids: readonly string[], drop: string) => string | null;
+  readonly move: (ids: readonly string[], drop: string) => void;
+  /** What the line under the title row calls the drop target, e.g. "Training" or "this Investigation". */
+  readonly name: (drop: string) => string;
+}
+
+/**
+ * AVIEW, Equip grid: dragged Equip badges move their Agents as dragged Agent badges do, to an Assignment or an
+ * Investigation, each drop judged by Action preview and made as one Player action at once.
+ */
+export function assignmentMoves(locked: string | null): EquipMoves {
+  const { player } = theEngine();
+  return {
+    judge: (ids, drop) => {
+      const target = targetOfKey(drop);
+      if (locked !== null || target === null) {
+        return locked ?? 'Unavailable.';
+      }
+      return judgeTarget(target, ids, [], (request) => {
+        const preview = player.queries.previewAction(request);
+        return !preview.ok
+          ? preview.error.message
+          : preview.value.available
+            ? null
+            : (preview.value.message ?? 'Unavailable.');
+      }).reason;
+    },
+    move: (ids, drop) => {
+      const target = targetOfKey(drop);
+      if (target?.kind === 'assign') {
+        act(() => player.actions.assignAgents(ids, target.assignment));
+      } else if (target?.kind === 'investigation') {
+        act(() => player.actions.assignAgentsToInvestigation(target.investigation, ids));
+      }
+    },
+    name: (drop) => {
+      const target = targetOfKey(drop);
+      return target?.kind === 'assign' ? target.assignment : 'this Investigation';
+    },
+  };
 }
 
 type BadgeGroup = EquipGroup<AgentView>;
@@ -469,7 +555,8 @@ type Drag =
   | {
       readonly kind: 'agents';
       readonly ids: readonly string[];
-      readonly from: string | null;
+      /** For each drop target, the reason it refuses the dragged Agents, or null when it accepts them. */
+      readonly verdicts: Readonly<Record<string, string | null>>;
       readonly x: number;
       readonly y: number;
       readonly over: string | null;
@@ -504,8 +591,11 @@ export function EquipGrid(props: {
   onSelect: (ids: readonly string[]) => void;
   /** The `equipAgents` changes that put the Item on these Agents, as far as the count lasts. */
   plan: (agents: readonly string[], item: string) => EquipPlan;
-  /** MVIEW, Deploy grid: moves dragged Equip badges into the group of that key, checking or unchecking them. */
-  onMove?: (ids: readonly string[], group: string) => void;
+  /**
+   * How dragged Equip badges move their Agents onto a drop target of the `drop` or `clusterDrops` of a group: AVIEW,
+   * Equip grid, to an Assignment or an Investigation, as in the Agent grid; MVIEW, Deploy grid, into Team or Deployable.
+   */
+  moves: EquipMoves;
 }) {
   const { player } = theEngine();
   const { state, ranks, levels, selected, onSelect, locked } = props;
@@ -514,10 +604,19 @@ export function EquipGrid(props: {
   const [message, setMessage] = useState<{ readonly text: string; readonly bad: boolean } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [band, setBand] = useState<Band | null>(null);
+  const [sorts, setSorts] = useState<ReadonlyMap<string, EquipSort>>(() => new Map(sessionSorts));
   const root = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const live = useRef({ drag, band, selected, onSelect });
   live.current = { drag, band, selected, onSelect };
+  const sortOf = (group: string) => sorts.get(group) ?? DEFAULT_EQUIP_SORT;
+  const setSort = (group: string, sort: EquipSort) => {
+    sessionSorts.set(group, sort);
+    setSorts(new Map(sessionSorts));
+  };
+  const drops = props.columns.flatMap((column) =>
+    column.groups.flatMap((group) => [group.drop, ...group.clusterDrops]),
+  );
 
   const equipment = state.agency.equipment;
   const shots = useMemo(() => weaponShots(props.gameData), [props.gameData]);
@@ -525,11 +624,6 @@ export function EquipGrid(props: {
   const shown = props.columns.flatMap((column) =>
     column.groups.flatMap((group) => group.clusters.flatMap((cluster) => cluster.map((agent) => agent.id))),
   );
-  const groupOfAgent = (id: string): string | null =>
-    props.columns
-      .flatMap((column) => column.groups)
-      .find((group) => group.clusters.some((cluster) => cluster.some((agent) => agent.id === id)))?.key ??
-    null;
 
   /** The Agents a drop on this Equip badge equips: the whole selection when it is selected, else its Agent alone. */
   const targetsOf = (agent: string): readonly string[] =>
@@ -609,20 +703,20 @@ export function EquipGrid(props: {
         });
         return;
       }
-      if (started.agent !== null && props.onMove !== undefined) {
+      if (started.agent !== null) {
+        // AVIEW, Equip grid: dragged Equip badges move their Agents, each drop target judged before the drop.
         const ids = targetsOf(started.agent);
+        const verdicts: Record<string, string | null> = {};
+        for (const drop of drops) {
+          if (drop !== null) {
+            verdicts[drop] = props.moves.judge(ids, drop);
+          }
+        }
         setHovered(null);
-        setDrag({
-          kind: 'agents',
-          ids,
-          from: groupOfAgent(started.agent),
-          x: event.clientX,
-          y: event.clientY,
-          over: null,
-        });
+        setMessage(null);
+        setDrag({ kind: 'agents', ids, verdicts, x: event.clientX, y: event.clientY, over: null });
         return;
       }
-      // An Equip badge of the Equip grid is not dragged, because the Equip grid moves no Agent.
       press.current = null;
     };
     const up = (event: PointerEvent) => {
@@ -635,10 +729,15 @@ export function EquipGrid(props: {
           if (current.over !== null) {
             equip(current.rack, targetsOf(current.over));
           }
-        } else if (current.over !== null && current.over !== current.from) {
-          playSound(SOUND.select);
-          props.onMove?.(current.ids, current.over);
-          live.current.onSelect([]);
+        } else if (current.over !== null) {
+          const reason = current.verdicts[current.over];
+          if (reason === null) {
+            playSound(SOUND.select);
+            live.current.onSelect([]);
+            props.moves.move(current.ids, current.over);
+          } else if (reason !== undefined) {
+            setMessage({ text: `Cannot move: ${reason}`, bad: true });
+          }
         }
         return;
       }
@@ -733,15 +832,31 @@ export function EquipGrid(props: {
     );
   };
 
+  /** The data attributes of a drop target, and how a drag of Equip badges marks it: accepted, or faded with its reason. */
+  const dropProps = (drop: string | null) => {
+    if (drop === null) {
+      return { 'data-drop': undefined, className: '', title: undefined };
+    }
+    const verdict = drag?.kind === 'agents' ? drag.verdicts[drop] : undefined;
+    const mark = verdict === undefined ? '' : verdict === null ? ' drop-ok' : ' drop-refused';
+    return {
+      'data-drop': drop,
+      className: `${mark}${drag?.kind === 'agents' && drag.over === drop ? ' drop-over' : ''}`,
+      title: verdict ?? undefined,
+    };
+  };
+
   const renderGroup = (group: BadgeGroup) => {
-    const members = group.clusters.flat();
-    const accepts = drag?.kind === 'agents' && group.drop && drag.from !== group.key;
-    const mark = drag?.kind !== 'agents' || !group.drop ? '' : accepts ? ' drop-ok' : ' drop-refused';
+    const sort = sortOf(group.key);
+    const clusters = group.clusters.map((cluster) => orderEquipBadges(cluster, sort));
+    const members = clusters.flat();
+    const groupDrop = dropProps(group.drop);
     return (
       <section
         key={group.key}
-        className={`assignment-group${mark}${drag?.kind === 'agents' && drag.over === group.key ? ' drop-over' : ''}`}
-        data-drop={group.drop ? group.key : undefined}
+        className={`assignment-group${groupDrop.className}`}
+        data-drop={groupDrop['data-drop']}
+        title={groupDrop.title}
         data-testid={`equip-group-${group.key}`}
       >
         <div className="assignment-group-head">
@@ -758,16 +873,38 @@ export function EquipGrid(props: {
             {group.name}
           </button>
           <span className="figure muted assignment-group-count">{group.count}</span>
+          <EquipSortControl
+            group={group.key}
+            name={group.name}
+            sort={sort}
+            onChange={(next) => {
+              setSort(group.key, next);
+            }}
+          />
         </div>
         {group.clustered ? (
           <div className="agent-grid-clusters">
-            {group.clusters.map((cluster) =>
-              cluster.length === 0 ? null : (
-                <div key={cluster[0]?.id} className="agent-grid-cluster equip-grid-cluster">
+            {clusters.map((cluster, at) => {
+              if (cluster.length === 0) {
+                return null;
+              }
+              const clusterDrop = dropProps(group.clusterDrops[at] ?? null);
+              return (
+                <div
+                  key={group.clusterDrops[at] ?? cluster[0]?.id}
+                  className={`agent-grid-cluster equip-grid-cluster${clusterDrop.className}`}
+                  data-drop={clusterDrop['data-drop']}
+                  title={clusterDrop.title}
+                  data-testid={
+                    clusterDrop['data-drop'] === undefined
+                      ? undefined
+                      : `equip-cluster-${clusterDrop['data-drop']}`
+                  }
+                >
                   {cluster.map(badge)}
                 </div>
-              ),
-            )}
+              );
+            })}
           </div>
         ) : (
           <div className="agent-grid-tiles">
@@ -882,14 +1019,17 @@ export function EquipGrid(props: {
         drag.ids.length === 1
           ? (byId.get(drag.ids[0] ?? '')?.name ?? '1 Agent')
           : `${groupDigits(drag.ids.length)} Agents`;
-      const target = props.columns
-        .flatMap((column) => column.groups)
-        .find((group) => group.key === drag.over);
-      return target === undefined || target.key === drag.from ? (
-        <span>Moving {count}</span>
-      ) : (
+      const verdict = drag.over === null ? undefined : drag.verdicts[drag.over];
+      if (drag.over === null || verdict === undefined) {
+        return <span>Moving {count}</span>;
+      }
+      return verdict === null ? (
         <span>
-          {count} → <strong>{target.name}</strong>
+          {count} → <strong>{props.moves.name(drag.over)}</strong>
+        </span>
+      ) : (
+        <span className="tone-bad">
+          {props.moves.name(drag.over)}: {verdict}
         </span>
       );
     }
@@ -961,7 +1101,7 @@ export function EquipGrid(props: {
             : ([...props.racks.weapons, ...props.racks.armors].find((item) => item.id === rackId) ?? null);
         const agent = element.closest<HTMLElement>('[data-agent]')?.dataset['agent'] ?? null;
         if (event.shiftKey || agent !== null || rack !== null) {
-          // No text is selected while a rectangle is drawn or an Item rack or Equip badge is dragged.
+          // No text is selected while a rectangle is drawn, or an Item rack or Equip badges are dragged.
           event.preventDefault();
         }
         press.current = {

@@ -1947,9 +1947,17 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await id(page, 'layout-grid').click();
   await id(page, 'open-equip').click();
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
-  // AVIEW, Equip grid: the Table and Grid switch, the order control, the Storage button, and Buy missing Ammo.
+  // AVIEW, Equip grid: the Table and Grid switch, the Storage button, and Buy missing Ammo.
   await expect(id(page, 'layout-table')).toBeVisible();
-  await expect(id(page, 'equip-order-combatRating')).toHaveAttribute('aria-pressed', 'true');
+  // AVIEW, Equip grid: each Assignment group has its own sort control, by CR by default; pressed again, it reverses.
+  const crSort = id(page, 'equip-sort-standby-combatRating');
+  await expect(crSort).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'equip-sort-training-combatRating')).toHaveAttribute('aria-pressed', 'true');
+  await crSort.click();
+  await expect(crSort.locator('.sort-arrow')).toHaveText('▲');
+  await id(page, 'equip-sort-standby-armor').click();
+  await expect(id(page, 'equip-sort-standby-armor')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'equip-sort-training-combatRating')).toHaveAttribute('aria-pressed', 'true');
   await expect(id(page, 'equip-to-storage')).toBeVisible();
   await expect(id(page, 'buy-missing-ammo')).toBeVisible();
 
@@ -1991,6 +1999,17 @@ test('AVIEW, Equip grid: with the layout Grid, an Item rack dragged onto an Equi
   await page.keyboard.press('Escape');
   await expect(id(page, `equip-badge-${third}`)).not.toHaveClass(/agent-badge-selected/);
   await expect(id(page, 'equip-badge-grid')).toBeVisible();
+
+  // AVIEW, Equip grid: dragging an Equip badge onto Training moves its Agent there, as in the Agent grid.
+  const mover =
+    (await id(page, 'equip-group-standby').locator('[data-agent]').first().getAttribute('data-agent')) ?? '';
+  expect(mover).not.toBe('');
+  await startDrag(page, id(page, `equip-badge-${mover}`));
+  await dragOver(page, id(page, 'equip-group-training'));
+  await expect(id(page, 'equip-group-training')).toHaveClass(/drop-ok/);
+  await expect(id(page, 'equip-grid-line')).toContainText('Training');
+  await page.mouse.up();
+  await expect(id(page, 'equip-group-training').getByTestId(`equip-badge-${mover}`)).toBeVisible();
 
   // AVIEW, Equip grid: the "?" opens the Help note, which draws Equip badges.
   await id(page, 'equip-grid-help').click();

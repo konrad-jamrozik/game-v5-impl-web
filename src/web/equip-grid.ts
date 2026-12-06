@@ -13,8 +13,10 @@ import {
   clusterOf,
   groupCap,
   groupOf,
+  targetKey,
   type GroupId,
 } from './agent-grid.ts';
+import type { OrderAssignment } from './agent-selection.ts';
 import { groupDigits } from './format.ts';
 
 /** AVIEW, Equip grid: what the order control orders the Equip badges by, each highest first. */
@@ -27,10 +29,10 @@ export const EQUIP_ORDER_LABELS: Readonly<Record<EquipOrder, string>> = {
   armor: 'Armor',
 };
 export const EQUIP_ORDER_TOOLTIPS: Readonly<Record<EquipOrder, string>> = {
-  combatRating: 'Order by Combat rating, highest first',
-  equipment: 'Order by Equipment Combat rating, highest first',
-  weapon: "Order by the Weapon's base_weapon_damage, highest first",
-  armor: "Order by the Armor's base_armor, highest first",
+  combatRating: 'Order by Combat rating, highest first; press again to reverse',
+  equipment: 'Order by Equipment Combat rating, highest first; press again to reverse',
+  weapon: "Order by the Weapon's base_weapon_damage, highest first; press again to reverse",
+  armor: "Order by the Armor's base_armor, highest first; press again to reverse",
 };
 
 type Orderable = Pick<
@@ -38,10 +40,25 @@ type Orderable = Pick<
   'id' | 'combatRating' | 'equipmentCombatRating' | 'baseWeaponDamage' | 'baseArmor'
 >;
 
-/** AVIEW, Equip grid: the Equip badges by CR, Equipment Combat rating, Weapon, or Armor, highest first; ties by Instance ID. */
-export function orderEquipBadges<T extends Orderable>(agents: readonly T[], order: EquipOrder): T[] {
+/** AVIEW, Equip grid: the sort control of one group: its order, and whether pressing it again reversed it. */
+export interface EquipSort {
+  readonly key: EquipOrder;
+  readonly reversed: boolean;
+}
+export const DEFAULT_EQUIP_SORT: EquipSort = { key: 'combatRating', reversed: false };
+
+/** AVIEW, Equip grid: pressing the chosen order again reverses it; another order starts unreversed. */
+export function pressEquipSort(current: EquipSort, key: EquipOrder): EquipSort {
+  return key === current.key ? { key, reversed: !current.reversed } : { key, reversed: false };
+}
+
+/**
+ * AVIEW, Equip grid: the Equip badges by CR, Equipment Combat rating, Weapon, or Armor, highest first, or lowest first
+ * when reversed; ties by Instance ID either way.
+ */
+export function orderEquipBadges<T extends Orderable>(agents: readonly T[], sort: EquipSort): T[] {
   const value = (agent: T): number => {
-    switch (order) {
+    switch (sort.key) {
       case 'combatRating':
         return agent.combatRating ?? 0;
       case 'equipment':
@@ -52,7 +69,9 @@ export function orderEquipBadges<T extends Orderable>(agents: readonly T[], orde
         return agent.baseArmor;
     }
   };
-  return [...agents].sort((a, b) => value(b) - value(a) || byInstanceId(a.id, b.id));
+  return [...agents].sort(
+    (a, b) => (sort.reversed ? value(a) - value(b) : value(b) - value(a)) || byInstanceId(a.id, b.id),
+  );
 }
 
 /** One group of Equip badges: an Assignment group of the Agent grid, or, MVIEW, Deploy grid, Team or Deployable. */
@@ -61,13 +80,21 @@ export interface EquipGroup<T> {
   readonly name: string;
   /** Its count, against its cap where it has one, e.g. "3 / 8". */
   readonly count: string;
-  /** The Equip badges in their order, by cluster where the group has clusters, i.e. one per Investigation or Mission. */
+  /**
+   * The Equip badges, by cluster where the group has clusters, i.e. one per Investigation or Mission; the Equip grid
+   * orders each by the group's sort control.
+   */
   readonly clusters: readonly (readonly T[])[];
+  /** The drop target of each cluster, e.g. "investigation:investigation-2", or null where none is. */
+  readonly clusterDrops: readonly (string | null)[];
   readonly clustered: boolean;
   /** MVIEW, Deploy grid: the Free slots after the Equip badges of Team. */
   readonly slots: number;
-  /** MVIEW, Deploy grid: whether dragged Equip badges can be dropped on the group. */
-  readonly drop: boolean;
+  /**
+   * The drop target of the group, or null where none is: AVIEW, Equip grid, an Assignment's key as the Agent grid's,
+   * e.g. "assign:Training"; MVIEW, Deploy grid, the group's own key.
+   */
+  readonly drop: string | null;
 }
 
 export interface EquipColumn<T> {
@@ -77,21 +104,25 @@ export interface EquipColumn<T> {
 
 type Grouped = Orderable & Pick<AgentView, 'assignment'>;
 
+/** AVIEW, Equip grid: the Assignment of each Assignment group onto which dragged Equip badges move their Agents. */
+const GROUP_ASSIGNMENTS: Readonly<Partial<Record<GroupId, OrderAssignment>>> = {
+  standby: 'Standby',
+  training: 'Training',
+  contracting: 'Contracting',
+};
+
 /**
  * AVIEW, Equip grid: the Equip badges of the Agents shown in the Assignment groups of the Agent grid, In base and Away,
- * each group by the order control, Investigating and Deployed by cluster in Instance ID order; no Free slots, because
- * the Equip grid moves no Agent. Contracting is shown only while the Contracting cap is at least 1.
+ * Investigating and Deployed by cluster in Instance ID order, with the drop targets of the Agent grid but no Free slots
+ * or New target, because the Agent grid starts Investigations and deploys teams. Contracting is shown only while the
+ * Contracting cap is at least 1.
  */
 export function assignmentColumns<T extends Grouped>(
   agents: readonly T[],
   state: Pick<CurrentLiveWorldStateView, 'agency' | 'investigations' | 'missions' | 'agents'>,
-  order: EquipOrder,
 ): EquipColumn<T>[] {
   const group = (id: GroupId): EquipGroup<T> => {
-    const members = orderEquipBadges(
-      agents.filter((agent) => groupOf(agent) === id),
-      order,
-    );
+    const members = agents.filter((agent) => groupOf(agent) === id);
     const cap = groupCap(id, state.agency);
     const all = state.agents.filter((agent) => groupOf(agent) === id).length;
     const clustered = id === 'investigating' || id === 'deployed';
@@ -99,19 +130,25 @@ export function assignmentColumns<T extends Grouped>(
       id === 'investigating'
         ? state.investigations.map((investigation) => investigation.id)
         : state.missions.map((mission) => mission.id)
-    ).sort(byInstanceId);
+    )
+      .sort(byInstanceId)
+      .filter((cluster) => members.some((agent) => clusterOf(agent) === cluster));
+    const assignment = GROUP_ASSIGNMENTS[id];
     return {
       key: id,
       name: GROUP_NAMES[id],
       count: cap === null ? groupDigits(all) : `${groupDigits(cap.taken)} / ${groupDigits(cap.cap)}`,
       clusters: clustered
-        ? clusterIds
-            .map((cluster) => members.filter((agent) => clusterOf(agent) === cluster))
-            .filter((cluster) => cluster.length > 0)
+        ? clusterIds.map((cluster) => members.filter((agent) => clusterOf(agent) === cluster))
         : [members],
+      clusterDrops: clustered
+        ? clusterIds.map((investigation) =>
+            id === 'investigating' ? targetKey({ kind: 'investigation', investigation }) : null,
+          )
+        : [null],
       clustered,
       slots: 0,
-      drop: false,
+      drop: assignment === undefined ? null : targetKey({ kind: 'assign', assignment }),
     };
   };
   const shown = (column: readonly GroupId[]) =>
@@ -127,16 +164,14 @@ export const TEAM = 'team';
 export const DEPLOYABLE = 'deployable';
 
 /**
- * MVIEW, Deploy grid: Team, the checked Agents in the order they were checked, then one Free slot per place left under
- * the Transport cap; and Deployable, every other Deployable Agent shown, by the order control.
+ * MVIEW, Deploy grid: Team, the checked Agents, then one Free slot per place left under the Transport cap; and
+ * Deployable, every other Deployable Agent shown; each a drop target that checks or unchecks the Agents dropped on it.
  */
 export function deployColumns<T extends Orderable>(
   team: readonly T[],
-  deployable: readonly T[],
+  others: readonly T[],
   placesLeft: number,
-  order: EquipOrder,
 ): EquipColumn<T>[] {
-  const others = orderEquipBadges(deployable, order);
   return [
     {
       name: null,
@@ -146,18 +181,20 @@ export function deployColumns<T extends Orderable>(
           name: 'Team',
           count: groupDigits(team.length),
           clusters: [team],
+          clusterDrops: [null],
           clustered: false,
           slots: Math.max(0, placesLeft),
-          drop: true,
+          drop: TEAM,
         },
         {
           key: DEPLOYABLE,
           name: 'Deployable',
           count: groupDigits(others.length),
           clusters: [others],
+          clusterDrops: [null],
           clustered: false,
           slots: 0,
-          drop: true,
+          drop: DEPLOYABLE,
         },
       ],
     },

@@ -61,7 +61,7 @@ import {
   planBestKit,
   planEquip,
   teamFirst,
-  type EquipOrder,
+  TEAM,
 } from '../equip-grid.ts';
 import { DEPLOY_HELP_PARTS, EquipGrid, EquipViewControls, equipHelpSymbols } from './EquipGrid.tsx';
 import { HelpNote } from './HelpNote.tsx';
@@ -360,7 +360,6 @@ function DeployTable(props: {
   // of the Agents it can send, in a Team and a Deployable group.
   const gridShown = layoutOf(settingValue(snapshot.configuration, LAYOUT_SETTING)) === 'Grid';
   const [gridSelected, setGridSelected] = usePlaceState<readonly string[]>('deploySelected', []);
-  const [order, setOrder] = usePlaceState<EquipOrder>('equipOrder', 'combatRating');
   const teamAgents = team.flatMap((id) => agents.filter((agent) => agent.id === id));
   const others = agents.filter((agent) => deployable(agent) && !team.includes(agent.id));
   const shownIds = [...team, ...others.map((agent) => agent.id)];
@@ -411,13 +410,8 @@ function DeployTable(props: {
         lead={
           <>
             {/* MVIEW, Deploy grid: the Table and Grid switch of the Agents View, which sets the same setting, in the
-                title row of the Deploy table and of the Deploy grid, so that the Player switches either way; in the
-                Deploy grid the order control of the Equip grid stands beside it. */}
-            <EquipViewControls
-              layout={gridShown ? 'Grid' : 'Table'}
-              order={gridShown ? order : null}
-              onOrder={setOrder}
-            />
+                title row of the Deploy table and of the Deploy grid, so that the Player switches either way. */}
+            <EquipViewControls layout={gridShown ? 'Grid' : 'Table'} />
             <div className="control-backdrop hide-checks stacked-checks">
               {hideCheck('hideExhausted', 'Hide exhausted')}
               {hideCheck('hideRecovering', 'Hide recovering')}
@@ -501,14 +495,21 @@ function DeployTable(props: {
                   teamAgents,
                   others,
                   state.agency.transportCap - state.agency.deployedAgents - team.length,
-                  order,
                 )}
                 racks={itemRacks(state.agency.equipment, state.agents, team)}
                 selected={gridSelected}
                 onSelect={setGridSelected}
                 plan={plan}
-                onMove={(ids, group) => {
-                  setPicked(moveToGroup(team, ids, group));
+                moves={{
+                  // MVIEW, Deploy grid: a group accepts dragged Equip badges unless all of them are already in it.
+                  judge: (ids, group) =>
+                    ids.some((id) => team.includes(id) !== (group === TEAM))
+                      ? null
+                      : `Already in ${group === TEAM ? 'Team' : 'Deployable'}.`,
+                  move: (ids, group) => {
+                    setPicked(moveToGroup(team, ids, group));
+                  },
+                  name: (group) => (group === TEAM ? 'Team' : 'Deployable'),
                 }}
               />
             </div>

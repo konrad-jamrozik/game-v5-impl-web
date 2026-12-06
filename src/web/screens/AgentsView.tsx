@@ -46,8 +46,14 @@ import { SOUND } from '../sounds.ts';
 import { act, settingValue, theEngine, type Snapshot } from '../store.ts';
 import { LAYOUT_SETTING, layoutOf } from '../agent-grid.ts';
 import { AgentGrid, GRID_HELP_PARTS, LayoutSwitch, gridHelpSymbols } from './AgentGrid.tsx';
-import { armoryOf, assignmentColumns, itemRacks, planEquip, type EquipOrder } from '../equip-grid.ts';
-import { EQUIP_HELP_PARTS, EquipGrid, EquipViewControls, equipHelpSymbols } from './EquipGrid.tsx';
+import { armoryOf, assignmentColumns, itemRacks, planEquip } from '../equip-grid.ts';
+import {
+  EQUIP_HELP_PARTS,
+  EquipGrid,
+  EquipViewControls,
+  assignmentMoves,
+  equipHelpSymbols,
+} from './EquipGrid.tsx';
 import { HelpNote } from './HelpNote.tsx';
 import {
   compareValues,
@@ -239,9 +245,8 @@ export function AgentsView(props: {
   // AVIEW, Equip table, and Memorial: each shown one step away, as a Follow.
   const [equipOpen, setEquipOpen] = usePlaceState('equip', false);
   const [memorialOpen, setMemorialOpen] = usePlaceState('memorial', false);
-  // AVIEW, Equip grid: its own selection, in which every Agent can be selected, and its order control.
+  // AVIEW, Equip grid: its own selection, in which every Agent can be selected.
   const [equipSelected, setEquipSelected] = usePlaceState<readonly string[]>('equipSelected', []);
-  const [equipOrder, setEquipOrder] = usePlaceState<EquipOrder>('equipOrder', 'combatRating');
   // AVIEW, Row filters: Hide exhausted reads `exhaustion_work_start_max` of AgentParameters.
   const workStartMax = snapshot.gameData?.agentParameters['exhaustionWorkStartMax'] ?? 30;
   // AVIEW, Assignment filters: none is on whenever the Agents View opens.
@@ -627,14 +632,9 @@ export function AgentsView(props: {
               {rosterFilters}
               {/* AVIEW, Equip grid: the Table and Grid switch of the Agents View, which sets the same setting, stands in
                   the title row of the Equip table and of the Equip grid, so that the Player switches either way from
-                  each; in the Equip grid the order control stands beside it, in place of the column headers. */}
-              <EquipViewControls
-                layout={layout}
-                order={gridShown ? equipOrder : null}
-                onOrder={setEquipOrder}
-              />
-              {/* AVIEW, Equip grid: the Hide checkboxes one above the other, so that the title row keeps room for the
-                  switch and the order control. */}
+                  each. */}
+              <EquipViewControls layout={layout} />
+              {/* AVIEW, Equip grid: the Hide checkboxes one above the other, so that the title row keeps room. */}
               <div className="control-backdrop hide-checks stacked-checks">
                 {hideCheck('hideExhausted', 'Hide exhausted')}
                 {hideCheck('hideRecovering', 'Hide recovering')}
@@ -653,11 +653,12 @@ export function AgentsView(props: {
                 ranks={ranks}
                 levels={levels}
                 locked={locked}
-                columns={assignmentColumns(rows, state, equipOrder)}
+                columns={assignmentColumns(rows, state)}
                 racks={itemRacks(state.agency.equipment, state.agents, null)}
                 selected={equipSelected}
                 onSelect={setEquipSelected}
                 plan={(agents, item) => planEquip(armory, agents, item)}
+                moves={assignmentMoves(locked)}
               />
             ) : (
               <EquipTable

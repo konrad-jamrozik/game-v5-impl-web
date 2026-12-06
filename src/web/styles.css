@@ -1133,12 +1133,11 @@ th.check.sortable {
   font-size: 11px;
   font-weight: 600;
   line-height: 14px;
+  /* Above the hatching of an In transit Equip badge. */
+  z-index: 1;
 }
 
-/* AVIEW, Equip grid: the order control stands as two rows of two small chips, so that the title row keeps room for the
-   title and the controls before it. */
-/* AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch and the order control share one Control
-   backdrop, because both choose how the Equip badges stand. */
+/* AVIEW, Equip grid, and MVIEW, Deploy grid: the Table and Grid switch on its Control backdrop. */
 .equip-view-controls {
   display: flex;
   align-items: center;
@@ -1151,14 +1150,6 @@ th.check.sortable {
   background: none;
 }
 
-.chips.equip-order {
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px;
-  padding: 6px 8px;
-}
-
-.equip-order .chip,
 .layout-switch-stacked .chip {
   height: 22px;
   padding: 0 4px;
