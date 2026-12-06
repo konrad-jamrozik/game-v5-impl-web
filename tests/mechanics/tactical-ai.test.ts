@@ -311,6 +311,11 @@ describe('TAI: Tile score', () => {
         if (scores.bound === 'keepsTile') {
           expect(scores.others.length).toBeGreaterThan(0);
         }
+        // Where the whole Combat map is asked for, the Candidate Tiles are the same, and no Tile is left out.
+        const whole = tileScores(CONTENT, state, id, true) as TileScores;
+        expect(whole.tiles).toEqual(scores.tiles);
+        expect(whole.chosen).toEqual(scores.chosen);
+        expect(whole.others.length).toBeGreaterThanOrEqual(scores.others.length);
         for (const tile of [...scores.tiles, ...scores.others]) {
           const hundredths = 100 * (tile.offence - tile.travel + tile.pull - tile.spacing + tile.shelter);
           if (tile.score !== Math.floor((hundredths - scores.caution * tile.exposure) / 100)) {

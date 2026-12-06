@@ -45,6 +45,8 @@ export interface ViewOptions {
   /** Tile scores: the checkbox and the select. */
   readonly tileScoresOn: boolean;
   readonly scoreTerm: ScoreTerm;
+  /** Tile scores: the "Whole Combat map" checkbox. */
+  readonly scoresWhole: boolean;
   /** Sight: the Watched Tiles select, the Sight lines checkbox, and the Aim lines checkbox. */
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
@@ -74,6 +76,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   speed: OPENING_SPEED,
   tileScoresOn: false,
   scoreTerm: 'score',
+  scoresWhole: false,
   watched: OPENING_WATCHED_CHOICE,
   sightLinesOn: true,
   aimLinesOn: true,
@@ -152,6 +155,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,
     tileScoresOn: onOff(held['tileScoresOn'], opening.tileScoresOn),
     scoreTerm: SCORE_TERMS.find((item) => item.term === scoreTerm)?.term ?? opening.scoreTerm,
+    scoresWhole: onOff(held['scoresWhole'], opening.scoresWhole),
     watched: WATCHED_CHOICES.find((item) => item.choice === watched)?.choice ?? opening.watched,
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),

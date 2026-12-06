@@ -338,7 +338,7 @@ export interface Engine {
        * or neither, each of its Candidate Tiles with its Tile score and each term of it, in hundredths, and the Tile
        * that a decision made on the state would have it keep or take, worked out by what the Tactical AI decides with.
        */
-      getTileScores(state: TacticalCombatState, combatant: string): Result<TileScores>;
+      getTileScores(state: TacticalCombatState, combatant: string, whole?: boolean): Result<TileScores>;
       /**
        * TAI, Tactical AI in the Session API: the Exposure of each Combatant Able to fight in the fight on the Tile it
        * stands on, in hundredths.
@@ -597,10 +597,11 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             ticks,
           }) as Result<TacticalCombatState>,
-        getTileScores: (state, combatant) =>
+        getTileScores: (state, combatant, whole = false) =>
           core.combatSimulatorTool(CONTROLLER, 'getTileScores', {
             state,
             combatant,
+            whole,
           }) as Result<TileScores>,
         getExposures: (state) =>
           core.combatSimulatorTool(CONTROLLER, 'getExposures', {

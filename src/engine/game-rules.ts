@@ -249,7 +249,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return advanceTacticalCombat(tactical, given['state'], given['ticks']);
       }
       if (tool === 'getTileScores') {
-        return tileScores(tactical, given['state'], given['combatant']);
+        return tileScores(tactical, given['state'], given['combatant'], given['whole']);
       }
       if (tool === 'getExposures') {
         return exposures(tactical, given['state']);

@@ -377,6 +377,9 @@ const TacticalLog = memo(function TacticalLog(props: {
 export interface SightControls {
   readonly tileScoresOn: boolean;
   readonly scoreTerm: ScoreTerm;
+  /** CSIM2, Tile scores: the "Whole Combat map" checkbox. */
+  readonly scoresWhole: boolean;
+  readonly onScoresWhole: (on: boolean) => void;
   /** CSIM2, Tile scores, Bounding: why the selected Combatant weighs the Tiles it does; null while none are shown. */
   readonly boundingReadout: string | null;
   /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
@@ -451,6 +454,21 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
               </option>
             ))}
           </select>
+          <label
+            className="inline"
+            title="Show the Tile scores on every Tile the selected Combatant can walk to, not only on those in its reach"
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-score-whole"
+              checked={sight.scoresWhole}
+              onChange={(event) => {
+                sight.onScoresWhole(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Whole Combat map</span>
+          </label>
         </div>
         {!sight.tileScoresOn || sight.boundingReadout === null ? null : (
           <p className="combat-panel-line secondary" data-testid="combat-score-bounding">

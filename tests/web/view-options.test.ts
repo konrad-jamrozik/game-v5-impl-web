@@ -27,6 +27,7 @@ describe('CSIM2: View options', () => {
       speed: 1,
       tileScoresOn: false,
       scoreTerm: 'score',
+      scoresWhole: false,
       watched: 'selected',
       sightLinesOn: true,
       aimLinesOn: true,

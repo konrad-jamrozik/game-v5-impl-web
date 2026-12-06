@@ -62,8 +62,9 @@ export interface TileScores {
   /** Its Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly tiles: readonly TileScore[];
   /**
-   * Every other Tile to which a Path of at most reach_time leads, in that order, with the Tile score it would have
-   * as a Candidate Tile. No decision weighs them.
+   * Every other Tile to which a Path of at most reach_time leads, or, where the whole Combat map was asked for, to
+   * which a Path leads at all, in that order, with the Tile score it would have as a Candidate Tile. No decision
+   * weighs them.
    */
   readonly others: readonly TileScore[];
   /** The Tile that a decision made on the state would have the Combatant keep or take. */
@@ -222,7 +223,7 @@ interface Scoring {
  * settles on. It reads the state as it stands and changes nothing. `getTileScores` shows what it returns and `decide`
  * decides by it, so what is shown is what the Tactical AI decides with.
  */
-function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
+function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const { ground, ai, rules } = sim;
   const { size, width } = ground;
   const c = unit.c;
@@ -508,8 +509,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
   }
   const takesCover = bound === 'keepsTile' && !isSheltered(unit.at);
   const limit = bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
-  // `wide` asks for every Tile in reach, which changes no Candidate Tile and no Tile score of one.
-  const field = pathField(ground, unit.at, closed, wide ? Math.max(limit, ai.reachTime) : limit);
+  // `wide`, when at least 0, asks for every Tile to which a Path of at most that time leads, which changes no
+  // Candidate Tile and no Tile score of one.
+  const field = pathField(ground, unit.at, closed, wide < 0 ? limit : Math.max(limit, wide));
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
     if (named[tile] === 1 || time > limit) {
@@ -563,7 +565,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
       underFire[tile] = (underFire[from] as number) + exposed * (time - (field.time[from] as number));
     }
     const open = tile === unit.at || isOpen(tile, time);
-    if (!open && !wide) {
+    if (!open && wide < 0) {
       continue;
     }
     if (tile !== unit.at) {
@@ -635,7 +637,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
     caution,
     bound,
     candidates,
-    others: wide ? field.reached.filter((tile) => isCandidate[tile] === 0) : [],
+    others: wide < 0 ? [] : field.reached.filter((tile) => isCandidate[tile] === 0),
     score,
     offence,
     exposure,
@@ -649,8 +651,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = false): Scoring {
 }
 
 /** TAI, Tactical AI in the Session API: the Tile scores of a Combatant Able to fight, as `getTileScores` returns them. */
-export function tileScoresOf(sim: Sim, unit: Unit): TileScores {
-  const scoring = scoreTiles(sim, unit, true);
+export function tileScoresOf(sim: Sim, unit: Unit, whole = false): TileScores {
+  // The other Tiles returned are those within reach_time, or, where the whole Combat map is asked for, every Tile
+  // to which a Path leads at all.
+  const scoring = scoreTiles(sim, unit, whole ? UNREACHED - 1 : sim.ai.reachTime);
   const scoreOf = (tile: number): TileScore => ({
     tile: tileAt(sim.ground, tile),
     score: scoring.score[tile] as number,

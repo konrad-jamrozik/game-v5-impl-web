@@ -1412,6 +1412,11 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-score-bounding')).toHaveText(
     /^(Keeps its Tile until the Bound ends|(Bounding: )?\d+ Candidate Tiles?)$/,
   );
+  // Tile scores: the "Whole Combat map" checkbox opens off, and the readout stands while it is on.
+  await expect(id(page, 'combat-score-whole')).not.toBeChecked();
+  await id(page, 'combat-score-whole').check();
+  await expect(id(page, 'combat-score-bounding')).toBeVisible();
+  await id(page, 'combat-score-whole').uncheck();
   // Tile scores, Bars: a bar for the Tile score and for each of its terms, of the Tile of the Choice.
   if ((await id(page, 'combat-score-bars').count()) > 0) {
     await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(9);

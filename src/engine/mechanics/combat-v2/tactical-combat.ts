@@ -780,7 +780,12 @@ function combatantOf(sim: Sim, id: unknown): Unit | Rejection {
  * Tiles with its Tile score and each term, and the Tile that a decision made on that state would have the Combatant
  * keep or take, worked out by what the Tactical AI decides with.
  */
-export function tileScores(build: TacticalBuild, stateValue: unknown, id: unknown): TileScores | Rejection {
+export function tileScores(
+  build: TacticalBuild,
+  stateValue: unknown,
+  id: unknown,
+  whole: unknown = false,
+): TileScores | Rejection {
   const state = tacticalCombatStateOf(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
@@ -790,7 +795,7 @@ export function tileScores(build: TacticalBuild, stateValue: unknown, id: unknow
   }
   const sim = simOf(state, build);
   const unit = actorOf(sim, id);
-  return isRejected(unit) ? unit : tileScoresOf(sim, unit);
+  return isRejected(unit) ? unit : tileScoresOf(sim, unit, whole === true);
 }
 
 /**

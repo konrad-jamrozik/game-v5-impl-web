@@ -503,9 +503,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (!reading || !tileScoresOn || actorId === null || !actorAble || shownState.stage !== 'fight') {
       return null;
     }
-    const result = tools.getTileScores(shownState, actorId);
+    const result = tools.getTileScores(shownState, actorId, options.scoresWhole);
     return result.ok ? result.value : null;
-  }, [tools, reading, tileScoresOn, actorId, actorAble, shownState]);
+  }, [tools, reading, tileScoresOn, options.scoresWhole, actorId, actorAble, shownState]);
   // CSIM2, Sight: whose Watched Tiles are shaded.
   const hovered = reading ? combatantOn(shownState, hover) : null;
   const watching = reading ? watchedOf(watched, actor, hovered) : null;
@@ -1779,6 +1779,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             sight={{
               tileScoresOn,
               scoreTerm,
+              scoresWhole: options.scoresWhole,
+              onScoresWhole: (on) => {
+                setOptions({ scoresWhole: on });
+              },
               boundingReadout: scores === null ? null : boundingLine(scores),
               scoreReadout,
               watched,
