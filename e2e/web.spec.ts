@@ -1420,6 +1420,12 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   );
   // Tile scores: the "Whole Combat map" checkbox opens off, and the readout stands while it is on.
   await expect(id(page, 'combat-score-whole')).not.toBeChecked();
+  // Tile scores, Help: the "?" of the part opens a note that says how the Tile score and each term is computed.
+  await id(page, 'combat-score-help').click();
+  await expect(id(page, 'combat-score-help-note')).toContainText('Damage rate');
+  await expect(id(page, 'combat-score-help-note')).toContainText('Exposure');
+  await id(page, 'combat-score-help-close').click();
+  await expect(id(page, 'combat-score-help-note')).toHaveCount(0);
   await id(page, 'combat-score-whole').check();
   await expect(id(page, 'combat-score-bounding')).toBeVisible();
   await id(page, 'combat-score-whole').uncheck();
@@ -1427,6 +1433,11 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   if ((await id(page, 'combat-score-bars').count()) > 0) {
     await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(9);
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
+    // Bars: the name and the value of a row tell what it is and how its value came to be, as a tooltip.
+    await expect(id(page, 'combat-score-bar-risk').locator('.score-bar-name')).toHaveAttribute(
+      'title',
+      /^Risk: .*Here: Caution \d+\.\d\d × Exposure \d+\.\d\d = /s,
+    );
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
   await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(8);

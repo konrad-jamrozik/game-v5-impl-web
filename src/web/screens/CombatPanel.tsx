@@ -22,6 +22,10 @@ import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
   INVALID_MAP_LINE,
   OUTLOOK_HELP,
+  SCORE_HELP_PARTS,
+  SCORE_HELP_TERMS,
+  SCORE_HELP_TERMS_TITLE,
+  SCORE_HELP_TITLE,
   SCORE_TERMS,
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
@@ -62,6 +66,7 @@ import {
 } from '../combat-v2/combat-model.ts';
 import { sliderFill } from '../slider.ts';
 import { Button } from '../ui.tsx';
+import { HelpNote, type HelpSymbol } from './HelpNote.tsx';
 import { TeamSides } from './TeamSides.tsx';
 
 /** A field that takes the keys of the screen once it is used, so it gives them back when its value is chosen. */
@@ -149,6 +154,13 @@ function Setup(props: {
  * health, its current armor while it has any, and, in the fight, what it does and its Stance, or what it is when it
  * is not Able to fight.
  */
+/** CSIM2, Tile scores, Help: the terms of the Tile score, which stand in the note without a symbol. */
+const SCORE_HELP_SYMBOLS: readonly HelpSymbol[] = SCORE_HELP_TERMS.map((term) => ({
+  symbol: null,
+  accent: false,
+  ...term,
+}));
+
 /** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
 export type FoldedPart = 'sides' | 'selected';
 
@@ -504,6 +516,16 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             />
             <span>Whole Combat map</span>
           </label>
+          {/* Tile scores, Help: in the upper right corner of the part. */}
+          <span className="score-help">
+            <HelpNote
+              title={SCORE_HELP_TITLE}
+              parts={SCORE_HELP_PARTS}
+              symbolsTitle={SCORE_HELP_TERMS_TITLE}
+              symbols={SCORE_HELP_SYMBOLS}
+              testId="combat-score-help"
+            />
+          </span>
         </div>
         {!sight.tileScoresOn || sight.boundingReadout === null ? null : (
           <p className="combat-panel-line secondary" data-testid="combat-score-bounding">
@@ -522,8 +544,12 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
           <div className="score-bars" data-testid="combat-score-bars">
             {sight.scoreBars.map((bar) => (
               <div key={bar.key} className="score-bar-row" data-testid={`combat-score-bar-${bar.key}`}>
-                <span className="score-bar-name">{bar.name}</span>
-                <span className="score-bar-value num">{bar.value}</span>
+                <span className="score-bar-name" title={bar.explain}>
+                  {bar.name}
+                </span>
+                <span className="score-bar-value num" title={bar.explain}>
+                  {bar.value}
+                </span>
                 <span className="score-bar score-bar-middle">
                   <span
                     className="score-bar-fill"

@@ -5691,6 +5691,20 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: right;
 }
 
+.score-bar-name,
+.score-bar-value {
+  cursor: help;
+}
+
+/* CSIM2, Tile scores, Help: the "?" stands at the right end of the first line of the part. */
+.score-help {
+  margin-left: auto;
+}
+
+.score-help .tutorial-bubble.tutorial-bubble-inline {
+  margin: 0;
+}
+
 .score-bar {
   position: relative;
   height: 10px;

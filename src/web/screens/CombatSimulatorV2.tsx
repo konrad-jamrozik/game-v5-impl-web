@@ -1331,7 +1331,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const score = shownTileScore(scores, hover);
     return scores === null || score === null || shownState === null
       ? null
-      : scoreBars(scores, score, shownState.ai);
+      : scoreBars(
+          scores,
+          score,
+          shownState.ai,
+          shownState.combatants.find((combatant) => combatant.id === actorId) ?? null,
+        );
   })();
 
   return (

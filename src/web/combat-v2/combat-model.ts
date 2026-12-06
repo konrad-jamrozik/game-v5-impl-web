@@ -560,7 +560,7 @@ export const HELP_SYMBOLS: readonly {
     symbol: 'triangle',
     accent: false,
     heading: 'Exposure',
-    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile. No triangle at an Exposure of 0.',
+    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent with Line of sight to its Tile shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
     steps: HELP_SEVERITIES.map((severity) => ({
       label: `${severity}%`,
       colour: dangerScaleHex(severity),
@@ -1470,6 +1470,8 @@ export interface ScoreBar {
     | 'shelter';
   readonly name: string;
   readonly value: string;
+  /** What the row is and how its value came to be on the Tile shown, which its name and its value show as a tooltip. */
+  readonly explain: string;
   /** Where the filled part of the bar starts and how wide it is, each in percent of the bar. */
   readonly from: number;
   readonly width: number;
@@ -1481,6 +1483,118 @@ export function riskOf(caution: number, score: TileScore): number {
   return Math.floor((caution * score.exposure) / 100);
 }
 
+/** CSIM2, Tile scores, Help: what the Tile score and each of its terms is, and how it is computed. */
+export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
+  score:
+    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
+  offence:
+    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents. It is 0 where the Tile has Line of sight to the Tile of no opponent.',
+  exposure:
+    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side to whose Tile that opponent has Line of sight. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with Line of sight to the Tile shot at the Combatant without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
+  caution:
+    'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × the factor of its Task. It is the same on every Tile.',
+  risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
+  travel:
+    'What getting to the Tile takes from its Tile score: the time of the Path to it, with the time to lower and to raise the weapon, times the travel weight, plus the Exposure of each Tile of the Path for the time of its Step, times Caution and the route exposure weight. It is 0 on the Tile the Combatant stands on.',
+  pull: 'What the Tile gains for lying nearer than the Tile the Combatant stands on to what its Task draws it toward: the pull weight × the time by which the way left is less. Advancing, Bounding, and Overwatching draw toward where the Combatant would see an opponent in range, by the way its Pathfinder would go; Falling back draws toward the Starting area of its side; Holding draws nowhere. A Tile that lies further away has a Pull below 0.',
+  spacing:
+    'What the Tile loses for each of the others of its side near it: the spacing penalty for one on a Tile beside it, less the further away that one is, and nothing from the spacing distance on. Where one of them goes counts as where it stands when that is nearer.',
+  shelter:
+    'What the Tile gains for its cover: the shelter bonus × the share of the opponents that count, i.e. those that would see the Tile and the nearest one, against whom a Piece beside the Tile gives the Combatant cover.',
+};
+
+/** CSIM2, Tile scores, Help: the Damage rate, in which Offence and Exposure are counted. */
+export const DAMAGE_RATE_EXPLANATION =
+  'The health that one Combatant would take from another over time, each on a given Tile: Hit chance × effective weapon damage ÷ the time from one shot to the next, for the Shot type that gives the most, in health per Time Unit. The Hit chance counts the distance and the cover, and not which way either Combatant faces or goes. It is 0 where the two Tiles have no Line of sight.';
+
+export const SCORE_HELP_TITLE = 'Tile score';
+export const SCORE_HELP_TERMS_TITLE = 'Its terms';
+
+const SCORE_NAMES: Readonly<Record<ScoreBar['key'], string>> = {
+  score: 'Tile score',
+  offence: 'Offence',
+  exposure: 'Exposure',
+  caution: 'Caution',
+  risk: 'Risk',
+  travel: 'Travel',
+  pull: 'Pull',
+  spacing: 'Spacing',
+  shelter: 'Shelter',
+};
+
+/** CSIM2, Tile scores, Help: the first column of the note: the Tile score and what it weighs with. */
+export const SCORE_HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
+  { heading: SCORE_NAMES.score, text: SCORE_EXPLANATIONS.score },
+  { heading: 'Damage rate', text: DAMAGE_RATE_EXPLANATION },
+  { heading: SCORE_NAMES.caution, text: SCORE_EXPLANATIONS.caution },
+  { heading: SCORE_NAMES.risk, text: SCORE_EXPLANATIONS.risk },
+];
+
+/** CSIM2, Tile scores, Help: the second column of the note: the other terms, in the order of the bars. */
+export const SCORE_HELP_TERMS: readonly { readonly heading: string; readonly text: string }[] = (
+  ['offence', 'exposure', 'travel', 'pull', 'spacing', 'shelter'] as const
+).map((key) => ({ heading: SCORE_NAMES[key], text: SCORE_EXPLANATIONS[key] }));
+
+/**
+ * CSIM2, Tile scores, Bars: how the value of one row came to be on the Tile shown, as far as what `getTileScores`
+ * returns tells, e.g. "Here: Caution 0.70 × Exposure 1.08 = 0.75."
+ */
+function scoreHere(
+  key: ScoreBar['key'],
+  scores: TileScores,
+  score: TileScore,
+  ai: TacticalCombatState['ai'],
+  combatant: TacticalCombatant | null,
+): string {
+  const text = hundredthsText;
+  const risk = riskOf(scores.caution, score);
+  switch (key) {
+    case 'score':
+      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} = ${text(score.score)}.`;
+    case 'offence':
+      return score.offence === 0
+        ? 'Here: 0.00, so from this Tile it could hit no opponent.'
+        : `Here: its best shot from this Tile would take ${text(score.offence)} health from an opponent in each Time Unit.`;
+    case 'exposure':
+      return score.exposure === 0
+        ? 'Here: 0.00, so on this Tile no opponent could hit it.'
+        : `Here: its opponents would together take ${text(score.exposure)} health from it in each Time Unit on this Tile, on average, if each that has Line of sight to it kept shooting.`;
+    case 'caution': {
+      if (combatant === null) {
+        return `Here: ${text(scores.caution)}.`;
+      }
+      const factor =
+        combatant.task === 'holding'
+          ? ai.holdPositionCaution
+          : combatant.task === 'fallingBack'
+            ? ai.fallBackCaution
+            : ai.advanceCaution;
+      const lost = Math.round(100 - combatant.healthHundredths / combatant.maxHealth);
+      return `Here: caution ${text(ai.caution)} × (1 + wounded caution ${text(ai.woundedCaution)} × ${lost}% of its health lost) × ${text(factor)} for ${TASK_NAMES[combatant.task]} = ${text(scores.caution)}.`;
+    }
+    case 'risk':
+      return `Here: Caution ${text(scores.caution)} × Exposure ${text(score.exposure)} = ${text(risk)}, which is taken from the Tile score.`;
+    case 'travel':
+      return score.travel === 0
+        ? 'Here: 0.00.'
+        : `Here: ${text(score.travel)}, which is taken from the Tile score.`;
+    case 'pull':
+      return score.pull === 0
+        ? 'Here: 0.00, so this Tile lies no nearer and no further.'
+        : score.pull > 0
+          ? `Here: ${text(score.pull)}, so this Tile lies nearer.`
+          : `Here: ${text(score.pull)}, so this Tile lies further away.`;
+    case 'spacing':
+      return score.spacing === 0
+        ? 'Here: 0.00, so none of the others of its side is near this Tile.'
+        : `Here: ${text(score.spacing)}, which is taken from the Tile score.`;
+    case 'shelter':
+      return score.shelter === 0 || ai.shelterBonus <= 0
+        ? 'Here: 0.00, so this Tile shelters it against no opponent that counts.'
+        : `Here: shelter bonus ${text(ai.shelterBonus)} × about ${Math.round((score.shelter * 100) / ai.shelterBonus)}% of the opponents that count = ${text(score.shelter)}.`;
+  }
+}
+
 /**
  * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, Spacing, and
  * Shelter of one Candidate Tile. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
@@ -1489,7 +1603,12 @@ export function riskOf(caution: number, score: TileScore): number {
  * Danger scale by its share, and the bar of the Tile score runs from the middle, to the right in Positive and to the
  * left in Danger.
  */
-export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalCombatState['ai']): ScoreBar[] {
+export function scoreBars(
+  scores: TileScores,
+  score: TileScore,
+  ai: TacticalCombatState['ai'],
+  combatant: TacticalCombatant | null = null,
+): ScoreBar[] {
   let greatest = 0;
   for (const tile of scoredTiles(scores)) {
     greatest = Math.max(
@@ -1524,6 +1643,7 @@ export function scoreBars(scores: TileScores, score: TileScore, ai: TacticalComb
       key,
       name,
       value: hundredthsText(value),
+      explain: `${name}: ${SCORE_EXPLANATIONS[key]}\n\n${scoreHere(key, scores, score, ai, combatant)}`,
       from: value < 0 ? 50 - half : 50,
       width: half,
       colour: colour ?? (value < 0 ? 'var(--danger)' : 'var(--positive)'),
