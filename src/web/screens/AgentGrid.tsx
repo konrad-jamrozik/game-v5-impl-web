@@ -131,7 +131,9 @@ function insigniaShapes(insignia: RankInsignia): ReactNode {
   return indices.map((k) => (
     <path
       key={k}
-      transform={`translate(${12 - (count - 1) * 6.5 + k * 6.5} 9.5) scale(.5)`}
+      // The stars stand centred on the badge, 6.5 units apart, so that three, the most a Rank insignia has, stay clear
+      // of its sides.
+      transform={`translate(${12 + (k - (count - 1) / 2) * 6.5} 9.5) scale(.5)`}
       d="M0-7l2 4.6 5 .5-3.8 3.3 1.2 5L0 3.8-4.4 6.4l1.2-5L-7-1.9l5-.5z"
       fill={INK}
       stroke={OUTLINE}

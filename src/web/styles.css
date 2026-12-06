@@ -1015,10 +1015,19 @@ input::placeholder {
   color: var(--text-muted);
 }
 
-/* AVIEW, Agent badges: the Help note draws made-up Agent badges over their values. */
+/* AVIEW, Agent badges: the Help note draws made-up Agent badges over their values, in columns of one width, so that
+   each badge stands centred over its value and the badges of every row line up whatever the length of the values. */
 .help-note-figure .help-note-steps {
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 60px);
+  gap: 8px 4px;
+  /* The first badge, 36 px wide in its 60 px column, starts where the text above it starts. */
+  margin-left: -12px;
+}
+
+.help-note-figure .help-note-step {
+  text-align: center;
+  white-space: nowrap;
 }
 
 .help-note-figure .agent-badge {
