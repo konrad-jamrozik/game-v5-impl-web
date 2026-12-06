@@ -1,6 +1,6 @@
 /**
  * CSIM2, Layout, Help: a "?" that looks like a Tutorial bubble and opens a note as one does. The note stands under the
- * "?", over the screen, with no Scrim, and closes on its close control, on the Escape key, and on a press anywhere
+ * "?", or above it when the window has more room there, over the screen, with no Scrim, and closes on its close control, on the Escape key, and on a press anywhere
  * else. It has two columns side by side: what the pointer and the keys do, and what each symbol tells. AVIEW, Agent
  * badges: the Agent grid's "?" is the same note, its second column drawing Agent badges in place of symbols.
  */
@@ -20,8 +20,10 @@ const MARGIN = 8;
 
 interface NotePlace {
   readonly left: number;
-  readonly top: number;
-  /** Where along the top side of the note its arrow points, from the note's left edge. */
+  /** The note's top edge under the "?", or, when it opens above the "?", its bottom edge from the window's bottom. */
+  readonly top: number | null;
+  readonly bottom: number | null;
+  /** Where along the side of the note facing the "?" its arrow points, from the note's left edge. */
   readonly arrow: number;
   /** How high its columns may be, so that the note ends inside the window; what does not fit is scrolled to. */
   readonly room: number;
@@ -109,13 +111,26 @@ export function HelpNote(props: {
             MARGIN,
             Math.min(window.innerWidth - NOTE_WIDTH - MARGIN, middle - NOTE_WIDTH / 2),
           );
-          const top = box.bottom + GAP;
-          setPlace({
-            left,
-            top,
-            arrow: middle - left,
-            room: Math.max(120, window.innerHeight - top - NOTE_FRAME - MARGIN),
-          });
+          // The note opens on the side of the "?" with more room, e.g. above the "?" of AVIEW in the bottom corner.
+          const below = window.innerHeight - box.bottom - GAP;
+          const above = box.top - GAP;
+          setPlace(
+            below >= above
+              ? {
+                  left,
+                  top: box.bottom + GAP,
+                  bottom: null,
+                  arrow: middle - left,
+                  room: Math.max(120, below - NOTE_FRAME - MARGIN),
+                }
+              : {
+                  left,
+                  top: null,
+                  bottom: window.innerHeight - box.top + GAP,
+                  arrow: middle - left,
+                  room: Math.max(120, above - NOTE_FRAME - MARGIN),
+                },
+          );
         }}
       >
         ?
@@ -126,14 +141,15 @@ export function HelpNote(props: {
             <div className="tutorial-layer">
               <div
                 ref={note}
-                className="tutorial-note tutorial-note-arrow-top help-note"
+                className={`tutorial-note ${place.top === null ? 'tutorial-note-arrow-bottom' : 'tutorial-note-arrow-top'} help-note`}
                 role="dialog"
                 aria-label={props.title}
                 data-testid={`${props.testId}-note`}
                 style={
                   {
                     left: place.left,
-                    top: place.top,
+                    top: place.top ?? undefined,
+                    bottom: place.bottom ?? undefined,
                     '--arrow': `${place.arrow}px`,
                     '--room': `${place.room}px`,
                   } as CSSProperties

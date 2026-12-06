@@ -707,18 +707,6 @@ export function AgentsView(props: {
           </div>
         </>
       }
-      // AVIEW, Agent badges: the "?" of the Agent grid, at the right end of the title row.
-      actions={
-        gridShown ? (
-          <HelpNote
-            title="Agent grid"
-            parts={GRID_HELP_PARTS}
-            symbolsTitle="Agent badges"
-            symbols={gridHelpSymbols(levels, ranks)}
-            testId="agent-grid-help"
-          />
-        ) : undefined
-      }
       // AVIEW, Selecting and dragging: in the Agent grid, Escape clears the selection before it closes the view.
       escapeTaken={gridShown && selected.length > 0}
       onClose={props.onClose}
@@ -960,6 +948,19 @@ export function AgentsView(props: {
           </div>
         )}
       </div>
+      {/* AVIEW, Agent badges: the "?" of the Agent grid, in the bottom right corner of the Agents View, clear of the
+          title row. */}
+      {gridShown ? (
+        <div className="agent-grid-help">
+          <HelpNote
+            title="Agent grid"
+            parts={GRID_HELP_PARTS}
+            symbolsTitle="Agent badges"
+            symbols={gridHelpSymbols(levels, ranks)}
+            testId="agent-grid-help"
+          />
+        </div>
+      ) : null}
     </DetailView>
   );
 }

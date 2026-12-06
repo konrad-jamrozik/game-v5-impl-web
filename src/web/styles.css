@@ -4311,12 +4311,26 @@ label:has(> input[type='checkbox']:disabled) {
   align-self: flex-start;
 }
 
-/* AVIEW, Agent badges: the "?" Help bubble of the Agent grid stands centred on the title's 36 px line, level with the
-   close control beside it. */
-.detail-actions:has(> .tutorial-bubble-inline) {
-  align-self: flex-start;
-  align-items: center;
-  height: 36px;
+/* AVIEW, Agent badges: the "?" of the Agent grid stands in the bottom right corner of the Agents View, over its
+   Background artwork, and stays there while the content scrolls. */
+.agent-grid-help {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2;
+}
+
+.agent-grid-help .tutorial-bubble.tutorial-bubble-inline {
+  margin: 0;
+}
+
+/* AVIEW, Assignment groups: a sort button keeps its width whether it shows its arrow or not. */
+.sort-arrow {
+  margin-left: 4px;
+}
+
+.sort-arrow-off {
+  visibility: hidden;
 }
 
 .detail-body {

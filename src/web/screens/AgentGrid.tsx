@@ -816,7 +816,10 @@ export function AgentGrid(props: {
                   }}
                 >
                   {SORT_LABELS[key]}
-                  {on ? (current.reversed ? ' ▲' : ' ▼') : ''}
+                  {/* The arrow always takes its place, hidden on the other sorts, so the buttons keep one width. */}
+                  <span className={on ? 'sort-arrow' : 'sort-arrow sort-arrow-off'} aria-hidden="true">
+                    {on && current.reversed ? '▲' : '▼'}
+                  </span>
                 </button>
               );
             })}
