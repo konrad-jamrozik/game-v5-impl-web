@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from 'react';
 import { changedSettingLine, changedSettings } from '../changed-settings.ts';
 import { askToConfirm } from '../confirm.ts';
 import { groupDigits } from '../format.ts';
-import { SCREEN_LIMIT_LABEL } from '../screen-limit.ts';
+import { SCREEN_LIMIT_LABEL, SCREEN_LIMIT_SETTING } from '../screen-limit.ts';
+import { SCREEN_LIMIT_KEY } from '../screen-limit-key.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND, soundSettings } from '../sounds.ts';
 import { act, resetAllSettings, resetSetting, theEngine, type Snapshot } from '../store.ts';
@@ -251,7 +252,16 @@ function SettingsRows(props: { snapshot: Snapshot; tools: SettingsTools }) {
             {typeof setting.gameBuildDefault === 'boolean' ? (
               // A setting that is on or off is set with a checkbox; the Changed settings row resets it. VIS, Inputs: the
               // row holds the checkbox alone, at its left, so that its label is the only name of the setting.
-              <label className="check-label" title={lockedBy(setting.setting) ?? undefined}>
+              <label
+                className="check-label"
+                title={
+                  lockedBy(setting.setting) ??
+                  // VIS, Screen limit: the tooltip of its checkbox names Ctrl+X.
+                  (setting.setting === SCREEN_LIMIT_SETTING
+                    ? `${SCREEN_LIMIT_LABEL} · Shortcut: ${SCREEN_LIMIT_KEY}`
+                    : undefined)
+                }
+              >
                 <input
                   type="checkbox"
                   data-testid={`setting-${setting.setting}`}

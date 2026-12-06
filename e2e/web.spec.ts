@@ -858,6 +858,22 @@ test('VIS, Tables: a table keeps its header row in view while its rows scroll, o
   // VIS, Tables; MVIEW, Concluded Mission site: a table in a pane that scrolls keeps its header row at the pane's top
   // edge, with nothing of its rows showing above it.
   await id(page, 'nav-missions').click();
+  // MVIEW, Deployment: in the Reference window, the deployment part fits under the Enemies, its Deploy button in view
+  // without scrolling the pane.
+  const activePane = page.locator('[data-testid^="site-details-"]');
+  await expect(activePane.getByTestId('deployment')).toBeVisible();
+  const paneBottom = await activePane.evaluate((pane) => pane.getBoundingClientRect().bottom);
+  const deployBottom = await activePane
+    .locator('[data-testid^="deploy-mission-site-"]')
+    .evaluate((button) => button.getBoundingClientRect().bottom);
+  expect(deployBottom, 'the bottom of the Deploy button in the Reference window').toBeLessThanOrEqual(
+    paneBottom,
+  );
+  // VIS, Screen limit: Ctrl+X turns it on, and again off.
+  await page.keyboard.press('Control+x');
+  await expect(page.locator('.screen-limited')).toHaveCount(1);
+  await page.keyboard.press('Control+x');
+  await expect(page.locator('.screen-limited')).toHaveCount(0);
   await id(page, 'missions-concluded').click();
   const details = page.locator('[data-testid^="site-details-"]');
   await expect(details.getByTestId('concluded-enemies')).toBeVisible();

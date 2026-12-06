@@ -26,6 +26,7 @@ const SHORTCUTS: readonly {
     what: 'Close the topmost open view, or go back to the place a Detail view was reached from',
   },
   { keys: ['V'], what: 'Hide or show the Side panel' },
+  { keys: ['Ctrl+X'], what: 'Limit the screen to 1,408 × 784, or stop limiting it' },
   {
     keys: ['1', '0'],
     between: 'to',

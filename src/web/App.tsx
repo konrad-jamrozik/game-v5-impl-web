@@ -13,6 +13,7 @@ import { applyScreenLimit, screenLimitOn } from './screen-limit.ts';
 import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
+import { installScreenLimitKey } from './screen-limit-key.ts';
 import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
 
 export function App() {
@@ -43,6 +44,8 @@ export function App() {
   useEffect(() => installButtonSounds(document), []);
   // VIS, Tables: a right-click on a table never opens the browser's menu.
   useEffect(() => installTableContextMenu(document), []);
+  // VIS, Screen limit: Ctrl+X turns it on and off on every screen.
+  useEffect(() => installScreenLimitKey(document), []);
 
   // VIS, Screen limit: one area for every screen, set before the screen is painted.
   const limited = screenLimitOn(snapshot.configuration.settings);

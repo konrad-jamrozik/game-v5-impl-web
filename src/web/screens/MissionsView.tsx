@@ -789,11 +789,9 @@ function Deployment(props: {
   });
   return (
     <div className="deployment-part" data-testid="deployment">
+      {/* MVIEW, Deployment: on the line of the heading, the Transport cap places the Deployed Agents take. */}
       <div className="sit-group-head">
         <span className="label">Deploy</span>
-      </div>
-      {/* MVIEW, Deployment: the Transport cap places the Deployed Agents take. */}
-      <div className="deploy-figures">
         <span className="figure secondary" data-testid="transport">
           Transport {groupDigits(state.agency.deployedAgents)} / {groupDigits(state.agency.transportCap)}
         </span>

@@ -159,6 +159,7 @@ import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
+import { SCREEN_LIMIT_KEY } from '../screen-limit-key.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
   VIEW_OPTIONS_SETTING,
@@ -1485,7 +1486,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         <div className="sim2-stack sim2-stack-right">
           <div className="sim2-stack-row sim2-corner">
             {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
-            <label className="inline" title={SCREEN_LIMIT_TOOLTIP}>
+            <label className="inline" title={`${SCREEN_LIMIT_TOOLTIP} · Shortcut: ${SCREEN_LIMIT_KEY}`}>
               <input
                 type="checkbox"
                 data-testid="sim2-screen-limit"
