@@ -950,7 +950,8 @@ export async function mountMapScene(
     sprite.material.color.copy(colour);
     sprite.center.set(-left / width, 1 + top / height);
     sprite.scale.set(width, height, 1);
-    sprite.position.set(at.x, SYMBOL_HEIGHT, at.z);
+    // Health bars: a strip hangs from the floor under the feet of its Combatant.
+    sprite.position.set(at.x, 0, at.z);
     sprite.visible = true;
   };
   /** A Health bar: the strip of the health, and over it the thinner strip of the armor, on a dark ground. */
@@ -960,7 +961,7 @@ export async function mountMapScene(
     const high = size * 0.16;
     const thin = bar.armor === null ? 0 : size * 0.09;
     const rim = size * 0.035;
-    const top = size * 0.62;
+    const top = size * 0.14;
     putStrip(
       at,
       -width / 2 - rim,
@@ -1023,15 +1024,13 @@ export async function mountMapScene(
   const nameSprites: Three.Sprite[] = [];
   let namesPut = 0;
   const nameHeight = (): number => symbolSize() * 0.7;
-  const putName = (at: FloorPoint, name: string): void => {
+  const putName = (at: FloorPoint, name: string, underBar: boolean): void => {
     let sprite = nameSprites[namesPut];
     if (sprite === undefined) {
       sprite = new THREE.Sprite(
         new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false }),
       );
       sprite.renderOrder = 14;
-      // The top edge of the name stands a little under the feet.
-      sprite.center.set(0.5, 1.3);
       combat.add(sprite);
       nameSprites.push(sprite);
     }
@@ -1043,6 +1042,8 @@ export async function mountMapScene(
     }
     sprite.material.color.copy(combatColours.text);
     sprite.userData['aspect'] = aspect;
+    // The top edge of the name stands a little under the feet, and under the Health bar where one is drawn.
+    sprite.center.set(0.5, underBar ? 1.85 : 1.3);
     const high = nameHeight();
     sprite.scale.set(high * aspect, high, 1);
     sprite.position.set(at.x, 0, at.z);
@@ -1257,7 +1258,12 @@ export async function mountMapScene(
           putFrame(label.at);
         }
         if (label.name !== null) {
-          putName(label.at, label.name);
+          const { at } = label;
+          putName(
+            at,
+            label.name,
+            view.symbols.some((item) => item.health !== null && item.at.x === at.x && item.at.z === at.z),
+          );
         }
       }
       if (view.destinationTile !== null) {
