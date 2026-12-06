@@ -32,7 +32,7 @@ import {
   EQUIP_ORDERS,
   EQUIP_ORDER_LABELS,
   EQUIP_ORDER_TOOLTIPS,
-  FULL_TINT_COMBAT_RATING,
+  combatRatingRange,
   combatRatingTint,
   equipOrderValue,
   equipOutcomeText,
@@ -43,6 +43,7 @@ import {
   shieldFill,
   signedText,
   weaponGlyph,
+  type CombatRatingRange,
   type EquipColumn,
   type EquipGroup,
   type EquipOrder,
@@ -206,6 +207,8 @@ export function equipBadgeLook(
 export function EquipBadge(props: {
   look: EquipBadgeLook;
   levels: ExhaustionLevels;
+  /** The lowest and the highest CR among the Agents the grid shows, which set the tint. */
+  range: CombatRatingRange;
   agent?: string;
   label?: string;
   className?: string;
@@ -226,7 +229,7 @@ export function EquipBadge(props: {
       className={`agent-badge equip-badge${look.inTransit ? ' agent-badge-transit' : ''}${props.className === undefined ? '' : ` ${props.className}`}`}
       style={
         {
-          '--badge-fill': `color-mix(in srgb, var(--positive) ${combatRatingTint(look.combatRating)}%, var(--raised))`,
+          '--badge-fill': `color-mix(in srgb, var(--positive) ${combatRatingTint(look.combatRating, props.range)}%, var(--raised))`,
         } as CSSProperties
       }
       data-agent={props.agent}
@@ -412,6 +415,9 @@ const SAMPLE_LOOK: EquipBadgeLook = {
   inTransit: false,
 };
 
+/** The range of the made-up Equip badges of the Help note, which puts the sample's CR halfway. */
+const SAMPLE_RANGE: CombatRatingRange = { lowest: 0, highest: 1000 };
+
 /** A row of made-up Equip badges, each over the value at which it looks so. */
 function EquipBadgeSteps(props: {
   levels: ExhaustionLevels;
@@ -428,6 +434,7 @@ function EquipBadgeSteps(props: {
         <span key={step.label} className="help-note-step">
           <EquipBadge
             levels={props.levels}
+            range={SAMPLE_RANGE}
             look={{ ...SAMPLE_LOOK, ...step.look }}
             delta={step.delta ?? null}
           />
@@ -452,7 +459,13 @@ export function equipHelpSymbols(
     text,
     figure,
   });
-  const tintSteps = [0, 0.25, 0.5, 0.75, 1].map((share) => Math.round(share * FULL_TINT_COMBAT_RATING));
+  const tintSteps = [
+    { label: 'Lowest', share: 0 },
+    { label: '25%', share: 0.25 },
+    { label: '50%', share: 0.5 },
+    { label: '75%', share: 0.75 },
+    { label: 'Highest', share: 1 },
+  ];
   const exhaustionSteps = [0, levels.warning + 1, levels.high, levels.danger, 100, 150, 200];
   const insignias = ranks
     .filter((rank) => rank.mark !== null && rank.count !== null)
@@ -464,10 +477,13 @@ export function equipHelpSymbols(
   return [
     line(
       'Tint',
-      'CR: the stronger the Agent, the brighter the Equip badge, fully at 1,000.',
+      'CR: the stronger the Agent among those the grid shows, the brighter the Equip badge, from none at the lowest CR to fully at the highest.',
       <EquipBadgeSteps
         levels={levels}
-        steps={tintSteps.map((cr) => ({ label: groupDigits(cr), look: { combatRating: cr } }))}
+        steps={tintSteps.map((step) => ({
+          label: step.label,
+          look: { combatRating: step.share * SAMPLE_RANGE.highest },
+        }))}
       />,
     ),
     line(
@@ -680,6 +696,8 @@ export function EquipGrid(props: {
   const shown = props.columns.flatMap((column) =>
     column.groups.flatMap((group) => group.clusters.flatMap((cluster) => cluster.map((agent) => agent.id))),
   );
+  /** AVIEW, Equip grid, Tint: the lowest and the highest CR among the Agents the grid shows. */
+  const range = combatRatingRange(shown.map((id) => byId.get(id)?.combatRating ?? 0));
 
   /** The Agents a drop on this Equip badge equips: the whole selection when it is selected, else its Agent alone. */
   const targetsOf = (agent: string): readonly string[] =>
@@ -892,6 +910,7 @@ export function EquipGrid(props: {
         label={agent.name}
         look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
         levels={levels}
+        range={range}
         share={deploy ? orderShare(equipOrderValue(agent, order), highest) : null}
         scale={order === 'exhaustion' ? 'danger' : 'merit'}
         delta={drag?.kind === 'item' && !wearsDragged ? (drag.deltas[agent.id] ?? null) : null}
@@ -1263,6 +1282,7 @@ export function EquipGrid(props: {
                       key={id}
                       look={equipBadgeLook(agent, ranks, shots, equipment.fallbackArmor)}
                       levels={levels}
+                      range={range}
                     />
                   );
                 })}

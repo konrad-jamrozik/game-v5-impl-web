@@ -11,10 +11,10 @@ import {
   DEPLOY_ORDERS,
   EQUIP_ORDERS,
   FULL_SHIELD_ARMOR,
-  FULL_TINT_COMBAT_RATING,
   TEAM,
   armoryOf,
   assignmentColumns,
+  combatRatingRange,
   combatRatingTint,
   deployColumns,
   donorOrder,
@@ -237,11 +237,17 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(pressEquipSort(reversed, 'armor')).toEqual({ key: 'armor', reversed: false, held: null });
   });
 
-  it('tints from 0% at CR 0 to the full tint at CR 1,000 and above', () => {
-    expect(combatRatingTint(0)).toBe(0);
-    expect(combatRatingTint(FULL_TINT_COMBAT_RATING / 2)).toBe(FULL_TINT_PERCENT / 2);
-    expect(combatRatingTint(FULL_TINT_COMBAT_RATING)).toBe(FULL_TINT_PERCENT);
-    expect(combatRatingTint(FULL_TINT_COMBAT_RATING * 3)).toBe(FULL_TINT_PERCENT);
+  it('tints from 0% at the lowest CR shown to the full tint at the highest', () => {
+    const range = combatRatingRange([300, 700, 500]);
+    expect(range).toEqual({ lowest: 300, highest: 700 });
+    expect(combatRatingTint(300, range)).toBe(0);
+    expect(combatRatingTint(500, range)).toBe(FULL_TINT_PERCENT / 2);
+    expect(combatRatingTint(700, range)).toBe(FULL_TINT_PERCENT);
+  });
+
+  it('tints fully when every CR shown is equal', () => {
+    expect(combatRatingTint(400, combatRatingRange([400, 400]))).toBe(FULL_TINT_PERCENT);
+    expect(combatRatingRange([])).toEqual({ lowest: 0, highest: 0 });
   });
 
   it('fills the shield by base_armor as a share of 50', () => {

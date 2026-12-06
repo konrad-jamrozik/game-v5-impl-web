@@ -272,12 +272,26 @@ export function moveToGroup(picked: readonly string[], ids: readonly string[], g
     : picked.filter((id) => !ids.includes(id));
 }
 
-/** AVIEW, Equip grid, Tint: the CR at and above which the tint of an Equip badge is strongest. */
-export const FULL_TINT_COMBAT_RATING = 1000;
+/** AVIEW, Equip grid, Tint: the lowest and the highest CR among the Agents the grid shows. */
+export interface CombatRatingRange {
+  readonly lowest: number;
+  readonly highest: number;
+}
 
-/** AVIEW, Equip grid, Tint: the percent of Positive mixed into Raised, from 0 at CR 0 up to 82 at CR 1,000. */
-export function combatRatingTint(combatRating: number): number {
-  const share = Math.max(0, Math.min(1, combatRating / FULL_TINT_COMBAT_RATING));
+/** AVIEW, Equip grid, Tint: the range of the given CRs; 0 to 0 when there are none. */
+export function combatRatingRange(combatRatings: readonly number[]): CombatRatingRange {
+  return combatRatings.length === 0
+    ? { lowest: 0, highest: 0 }
+    : { lowest: Math.min(...combatRatings), highest: Math.max(...combatRatings) };
+}
+
+/**
+ * AVIEW, Equip grid, Tint: the percent of Positive mixed into Raised, from 0 at the lowest CR of the range up to 82 at
+ * its highest, in proportion in between; 82 when the range holds one CR alone.
+ */
+export function combatRatingTint(combatRating: number, range: CombatRatingRange): number {
+  const span = range.highest - range.lowest;
+  const share = span <= 0 ? 1 : Math.max(0, Math.min(1, (combatRating - range.lowest) / span));
   return Math.round(share * FULL_TINT_PERCENT * 10) / 10;
 }
 
