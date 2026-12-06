@@ -377,23 +377,35 @@ function DeployTable(props: {
       : bestKit.changes.length === 0
         ? 'No better Weapon or Armor is available to the team.'
         : null);
-  const hideCheck = (key: keyof HideChecks, label: string) => (
-    <label
-      className="inline hide-check"
-      title={key === 'hideExhausted' ? hideExhaustedTooltip(workStartMax) : undefined}
-    >
-      <input
-        type="checkbox"
-        data-testid={`deploy-hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}
-        checked={checks[key]}
-        onChange={() => {
-          playSound(SOUND.select);
-          setCheck(key, !checks[key]);
-        }}
-      />
-      {label}
-    </label>
-  );
+  const hideCheck = (key: keyof HideChecks, label: string) => {
+    // MVIEW, Deploy grid: an Agent on Recovery is never Deployable, so Hide recovering stands checked and disabled,
+    // and the setting keeps what the Player last chose for the Deploy table.
+    const forced = gridShown && key === 'hideRecovering';
+    return (
+      <label
+        className="inline hide-check"
+        title={
+          forced
+            ? 'The Deploy grid shows only Deployable Agents, and an Agent on Recovery never is'
+            : key === 'hideExhausted'
+              ? hideExhaustedTooltip(workStartMax)
+              : undefined
+        }
+      >
+        <input
+          type="checkbox"
+          data-testid={`deploy-hide-${key === 'hideRecovering' ? 'recovering' : 'exhausted'}`}
+          checked={forced || checks[key]}
+          disabled={forced}
+          onChange={() => {
+            playSound(SOUND.select);
+            setCheck(key, !checks[key]);
+          }}
+        />
+        {label}
+      </label>
+    );
+  };
   return (
     <WholeScreen active>
       <DetailView

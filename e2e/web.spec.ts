@@ -2101,6 +2101,15 @@ test('MVIEW, Deploy grid: a drag into Team checks an Agent, Best kit equips the 
   await expect(id(page, 'best-kit')).toBeDisabled();
   await expect(id(page, 'team-deploy')).toBeDisabled();
 
+  // MVIEW, Deploy grid: Hide recovering stands checked and disabled, and the Deploy table keeps its own choice.
+  await expect(id(page, 'deploy-hide-recovering')).toBeChecked();
+  await expect(id(page, 'deploy-hide-recovering')).toBeDisabled();
+  await id(page, 'layout-table').click();
+  await expect(id(page, 'deploy-hide-recovering')).not.toBeChecked();
+  await expect(id(page, 'deploy-hide-recovering')).toBeEnabled();
+  await id(page, 'layout-grid').click();
+  await expect(id(page, 'equip-badge-grid')).toBeVisible();
+
   // MVIEW, Deploy grid: it orders also by effective skill, and the bar along each Equip badge's left edge shows the
   // chosen order's value, full for the highest.
   await id(page, 'equip-sort-deployable-effectiveSkill').click();
