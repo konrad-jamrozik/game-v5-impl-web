@@ -75,7 +75,7 @@ export interface TacticalRules extends ShotRules {
  * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each time is a whole number
  * of Ticks, and each weight and factor is in hundredths, but for `holdRadius`, `boundingOverwatchDistance`, and
  * `spacingDistance`, each a whole number of Tiles, `focusBonus`, a whole number of percent, and `cautiousReach`, a
- * whole number of Steps.
+ * whole number of Steps. `bodyOffenceShare` is a share from 0 to 1, i.e. at most 100 hundredths.
  */
 export interface TacticalAiRules {
   readonly reactionDelay: number;
@@ -103,6 +103,7 @@ export interface TacticalAiRules {
   readonly focusBonus: number;
   readonly friendlyFireWeight: number;
   readonly cautiousReach: number;
+  readonly bodyOffenceShare: number;
 }
 
 /** TAI, Glossary: the Stances. */
@@ -517,6 +518,7 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     focusBonus: parameters.focusBonus,
     friendlyFireWeight: parameters.friendlyFireWeight,
     cautiousReach: parameters.cautiousReach,
+    bodyOffenceShare: parameters.bodyOffenceShare,
   };
 }
 
@@ -760,9 +762,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   }
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
-  const { spacingDistance, shelterReach, cautiousReach } = value;
+  const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare } = value;
   if (
     !isWhole(cautiousReach, 0, 100_000) ||
+    !isWhole(bodyOffenceShare, 0, 100) ||
     // A Combatant that decided again in no time would decide without end in one Tick.
     !isTime(reactionDelay, TICK, 100_000) ||
     !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
@@ -795,6 +798,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     fallBackHealthFraction,
     focusBonus,
     cautiousReach,
+    bodyOffenceShare,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
       (typeof AI_WEIGHTS)[number],
       number

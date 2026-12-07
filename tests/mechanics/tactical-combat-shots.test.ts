@@ -822,6 +822,28 @@ describe('TCOMBAT: What a shot hits', () => {
     expect(hitsOf(after(ordered(fallen, A1, shootAt(E1)), 31, straying(270)))[0]![0]).not.toBe('combatant');
   });
 
+  it('Bodies: a Combatant that leans over the Tile on which another stands does not shoot into it, and keeps its Line of fire', () => {
+    // The first Agent leans east, over the Tile on which the second stands: its Weapon voxel lies in that body.
+    const state = begunByHand(
+      scene(
+        field(14),
+        [{ tile: at(0, 3), values: { raised: true, lean: 'east' } }, { tile: at(1, 3) }],
+        [{ tile: at(10, 3) }],
+      ),
+    );
+    // It would have each shot of its Weapon handling at the Enemy.
+    expect(shotsOf(state).map((shot) => shot.shotType)).toEqual(TEST_RIFLE.shotTypes);
+    expect(shotsOf(state).every((shot) => shot.target === E1)).toBe(true);
+    // Its shot along the line to the Aim point hits the Enemy, and one that strays never ends in the second Agent.
+    expect(hitsOf(after(ordered(state, A1, shootAt(E1)), 31, HITS))[0]).toEqual(['target', E1, null]);
+    for (const bearing of [0, 90, 180, 270]) {
+      const strayed = hitsOf(after(ordered(state, A1, shootAt(E1)), 31, straying(bearing)))[0]!;
+      expect(strayed[1]).not.toBe(A2);
+    }
+    // Without the Lean its Weapon voxel stands over its own Tile, and the body of the second Agent hides the Enemy.
+    expect(shotsOf(withValues(state, A1, { lean: null }))).toEqual([]);
+  });
+
   it('What it hits: a Piece, the ground, or nothing', () => {
     const wall = withPiece(field(14), at(11, 3), 'east', 'wall');
     const state = range(wall, [{ tile: at(10, 3) }]);

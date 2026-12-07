@@ -21,6 +21,7 @@ import {
 import {
   chanceToReach,
   hitChanceOf,
+  holdsWeapon,
   shotLine,
   sightOf,
   sightsOf,
@@ -677,12 +678,104 @@ describe('TCOMBAT: Line of fire', () => {
     expect(lineOfSight(map, at(0, 0), at(6, 1))).toBe(lineOfSight(map, at(6, 1), at(0, 0)));
   });
 
-  it('a Weapon voxel within a body sees that body whole', () => {
+  describe('Bodies: a body in which the Weapon voxel of another Combatant lies', () => {
+    const leaning: Posture = { kneeling: false, lean: 'east' };
+    const ground = groundOf(row, [], RULES);
     // A Lean toward the Tile on which another Combatant stands puts the Weapon voxel within its body.
-    const seen = seenOn(row, at(4, 0), at(5, 0), { shooter: { kneeling: false, lean: 'east' } });
-    expect(seen.engulfed).toBe(true);
-    expect(seen.visible).toBe(true);
-    expect(hitChanceOf(seen, 60)).toBe(1000);
+    const weapon = weaponOn(ground, at(4, 0), leaning, 'east');
+    const leanedOver = bodyOn(ground, at(5, 0), UPRIGHT);
+    /** A ground three rows high, on whose middle row a Combatant leans north or south. */
+    const ground3 = groundOf(open(13, 3), [], RULES);
+
+    it('holds it: the Weapon voxel is one of its Voxels, seen from above and by its height', () => {
+      expect(holdsWeapon(leanedOver, weapon)).toBe(true);
+      // Whichever way the shooter faces, its Weapon voxel stands over the Tile toward which it leans.
+      for (const facing of ['northEast', 'southEast'] as const) {
+        expect(holdsWeapon(leanedOver, weaponOn(ground, at(4, 0), leaning, facing))).toBe(true);
+      }
+      // A Kneeling body is lower than the Weapon voxel of a shooter that is not Kneeling.
+      expect(holdsWeapon(bodyOn(ground, at(5, 0), kneeling), weapon)).toBe(false);
+      expect(
+        holdsWeapon(leanedOver, weaponOn(ground, at(4, 0), { kneeling: true, lean: 'east' }, 'east')),
+      ).toBe(true);
+      // Without the Lean the Weapon voxel stands over its own Tile, and a body a Tile further on holds none.
+      expect(holdsWeapon(leanedOver, weaponOn(ground, at(4, 0), UPRIGHT, 'east'))).toBe(false);
+      expect(holdsWeapon(bodyOn(ground, at(6, 0), UPRIGHT), weapon)).toBe(false);
+    });
+
+    it('stops no line from that Weapon voxel, so the shooter keeps its Line of fire past it', () => {
+      const alone = seenOn(row, at(4, 0), at(10, 0), { shooter: leaning });
+      const past = seenOn(row, at(4, 0), at(10, 0), { shooter: leaning, others: [leanedOver] });
+      expect(past.visible).toBe(true);
+      expect(past.share).toBeCloseTo(alone.share, 9);
+      expect(past.aimA).toBeCloseTo(alone.aimA, 9);
+      expect(past.aimB).toBeCloseTo(alone.aimB, 9);
+      expect(hitChanceOf(past, 6)).toBe(hitChanceOf(alone, 6));
+      // A body a Tile further on, in which the Weapon voxel does not lie, hides the target as ever.
+      expect(
+        seenOn(row, at(4, 0), at(10, 0), { shooter: leaning, others: [bodyOn(ground, at(6, 0), UPRIGHT)] })
+          .visible,
+      ).toBe(false);
+    });
+
+    it('is reached by no line from that Weapon voxel: the shooter sees nothing of it', () => {
+      const seen = seenOn(row, at(4, 0), at(5, 0), { shooter: leaning });
+      expect(seen.visible).toBe(false);
+      expect(seen.share).toBe(0);
+      expect(hitChanceOf(seen, 60)).toBe(0);
+      // The one leaned over sees the shooter all the same: its own Weapon voxel lies in no body.
+      expect(seenOn(row, at(5, 0), at(4, 0), { target: leaning }).visible).toBe(true);
+      // Worked out for a Kneeling body and one that is not in one walk, it is the same.
+      const together = sightsOf(ground.fire, [weapon], [leanedOver]);
+      expect(together.map((found) => found.visible)).toEqual([false]);
+    });
+
+    it('is not hit by a shot from that Weapon voxel, which hits what stands behind it', () => {
+      const target = bodyOn(ground, at(10, 0), UPRIGHT);
+      const seen = sightOf(ground.fire, weapon, target, [leanedOver]);
+      const along = shotLine(seen, 5, 0, 0);
+      expect(traceShot(ground.fire, weapon, along, [leanedOver, target]).stop).toEqual({
+        kind: 'body',
+        body: 1,
+      });
+      // With no target behind it, the shot flies on to the rim of the Combat map.
+      expect(traceShot(ground.fire, weapon, along, [leanedOver]).stop.kind).not.toBe('body');
+      // From the Weapon voxel of a shooter that does not lean, the same body stops the same line.
+      const upright = weaponOn(ground, at(4, 0), UPRIGHT, 'east');
+      expect(traceShot(ground.fire, upright, along, [leanedOver, target]).stop).toEqual({
+        kind: 'body',
+        body: 0,
+      });
+    });
+
+    it('a body that stands lower than the Weapon voxel over it stops the lines that come down onto it', () => {
+      const low = bodyOn(ground, at(5, 0), kneeling);
+      // A line that falls steeply ends on the top of the Kneeling body, and a level one passes over it.
+      const steep = traceShot(ground.fire, weapon, { dx: 1, dy: 0, dz: -2 }, [low]);
+      expect(steep.stop).toEqual({ kind: 'body', body: 0 });
+      expect(steep.at.z).toBeCloseTo(low.height, 6);
+      expect(traceShot(ground.fire, weapon, { dx: 1, dy: 0, dz: 0 }, [low]).stop).toEqual({ kind: 'rim' });
+      // So it hides the foot of a target close behind it, and nothing of one far away.
+      const near = seenOn(row, at(4, 0), at(6, 0), { shooter: leaning, others: [low] });
+      expect(near.visible).toBe(true);
+      expect(near.share).toBeLessThan(seenOn(row, at(4, 0), at(6, 0), { shooter: leaning }).share);
+    });
+
+    it('a body that touches the Weapon voxel without holding it is seen, by the part of it that lies ahead', () => {
+      // The one on the next Tile leans north: its body stands half a Voxel beside the Weapon voxel of the shooter.
+      const beside = bodyOn(ground3, at(5, 1), { kneeling: false, lean: 'north' });
+      const from = weaponOn(ground3, at(4, 1), leaning, 'east');
+      expect(holdsWeapon(beside, from)).toBe(false);
+      const seen = sightOf(ground3.fire, from, beside, []);
+      expect(seen.visible).toBe(true);
+      expect(seen.share).toBeGreaterThan(0);
+      expect(hitChanceOf(seen, 10)).toBeGreaterThan(0);
+      // A shot along the line to its Aim point hits it.
+      expect(traceShot(ground3.fire, from, shotLine(seen, 10, 0, 0), [beside]).stop).toEqual({
+        kind: 'body',
+        body: 0,
+      });
+    });
   });
 });
 

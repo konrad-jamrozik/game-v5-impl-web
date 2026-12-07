@@ -988,6 +988,7 @@ const schemas = {
       focus_bonus: whole(0),
       friendly_fire_weight: hundredths(0),
       cautious_reach: whole(0),
+      body_offence_share: hundredths(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -1017,6 +1018,7 @@ const schemas = {
       focusBonus: g.focus_bonus,
       friendlyFireWeight: g.friendly_fire_weight,
       cautiousReach: g.cautious_reach,
+      bodyOffenceShare: g.body_offence_share,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1249,6 +1251,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.fallBackHealthFraction > 100) {
     problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);
+  }
+  if (parameters.bodyOffenceShare > 100) {
+    problems.push(`${owner}: body_offence_share must be from 0 to 1`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {

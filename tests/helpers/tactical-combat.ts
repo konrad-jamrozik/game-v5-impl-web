@@ -105,6 +105,9 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   friendlyFireWeight: 100,
   // With a cautious_reach of 0 no Go to of a decision is made by Cautious steps, unless a test sets it.
   cautiousReach: 0,
+  // With a body_offence_share of 1 a Tile is weighed with the first body that gives the greatest Offence, unless a
+  // test sets it.
+  bodyOffenceShare: 100,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 

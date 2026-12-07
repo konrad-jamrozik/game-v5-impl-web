@@ -721,6 +721,11 @@ export interface TacticalAiParametersGdr {
   readonly friendlyFireWeight: number;
   /** The most Steps of a Path that a Combatant makes as Cautious steps: a whole number. */
   readonly cautiousReach: number;
+  /**
+   * The share of the greatest Offence among the bodies of a Tile that a body earlier in their order must reach to be
+   * taken: from 0 to 1, i.e. at most 100 hundredths.
+   */
+  readonly bodyOffenceShare: number;
 }
 
 /**

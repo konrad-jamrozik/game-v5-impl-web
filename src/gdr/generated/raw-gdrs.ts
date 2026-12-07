@@ -31780,7 +31780,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "shelter_reach": 200,
         "focus_bonus": 15,
         "friendly_fire_weight": 1,
-        "cautious_reach": 2
+        "cautious_reach": 2,
+        "body_offence_share": {
+          "$decimal": "0.7"
+        }
       }
     ]
   },

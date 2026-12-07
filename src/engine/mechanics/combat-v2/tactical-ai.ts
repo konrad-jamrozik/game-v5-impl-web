@@ -716,6 +716,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const spacing = new Float64Array(size);
   const shelter = new Float64Array(size);
   const body = new Uint8Array(size).fill(KNEELING_BODY);
+  /** Body on a Tile: the Offence of one Tile with a Lean toward each direction; −1 where it has no Lean past a corner. */
+  const leaning = new Float64Array(DIRECTIONS.length);
   const stepExposure = new Float64Array(size);
   /** For each reached Tile: the sum, over each Step of the Path to it, of Exposure × the time of the Step. */
   const underFire = new Float64Array(size);
@@ -777,23 +779,34 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     if (isCandidate[tile] === 1) {
       candidates.push(tile);
     }
-    // Body on a Tile: the body that gives the greatest Offence, and of several the first of: Kneeling with no Lean,
-    // not Kneeling with no Lean, and Kneeling with a Lean past a corner of the Tile, those in the order of the
-    // directions.
+    // Body on a Tile: the first of these bodies whose Offence is at least body_offence_share of the greatest Offence
+    // that any of them gives: Kneeling with no Lean, not Kneeling with no Lean, and Kneeling with a Lean past a corner
+    // of the Tile, those in the order of the directions. Each Offence and the share are in hundredths.
     let most = offenceWith(tile, KNEELING_BODY);
     let held = KNEELING_BODY;
     if (opponents.length > 0) {
       const upright = offenceWith(tile, UPRIGHT_BODY);
-      if (upright > most) {
-        most = upright;
-        held = UPRIGHT_BODY;
-      }
+      let greatest = Math.max(most, upright);
       for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
-        if (hasCornerLean(ground, tile, direction)) {
-          const leaning = offenceWith(tile, kneelingLeanIndex(direction));
-          if (leaning > most) {
-            most = leaning;
-            held = kneelingLeanIndex(direction);
+        const dealt = hasCornerLean(ground, tile, direction)
+          ? offenceWith(tile, kneelingLeanIndex(direction))
+          : -1;
+        leaning[direction] = dealt;
+        greatest = Math.max(greatest, dealt);
+      }
+      const least = ai.bodyOffenceShare * greatest;
+      if (100 * most < least) {
+        if (100 * upright >= least) {
+          most = upright;
+          held = UPRIGHT_BODY;
+        } else {
+          for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
+            const dealt = leaning[direction] as number;
+            if (dealt >= 0 && 100 * dealt >= least) {
+              most = dealt;
+              held = kneelingLeanIndex(direction);
+              break;
+            }
           }
         }
       }
@@ -929,10 +942,6 @@ export function exposuresOf(sim: Sim): CombatantExposure[] {
  */
 function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly number[]): number[] {
   const chances = spreads.map(() => 0);
-  if (seen.engulfed) {
-    // The body of the target stops every line from the Weapon voxel at once.
-    return chances;
-  }
   const widest = spreadRadius(Math.max(...spreads));
   const { x: wx, y: wy } = seen.weapon;
   for (const other of sim.units) {

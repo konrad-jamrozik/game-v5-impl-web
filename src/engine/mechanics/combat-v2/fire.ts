@@ -56,8 +56,6 @@ const WIDEST_SPREAD = 89;
 export interface Seen {
   /** Whether some line reaches the body, i.e. whether the shooter has a Line of fire to it. */
   readonly visible: boolean;
-  /** Whether the Weapon voxel stands within the body, so that every line from it reaches the body at once. */
-  readonly engulfed: boolean;
   /** The share of the body that is seen, from 0 to 1: of what would show if nothing but the ground were in the way. */
   readonly share: number;
   /** The middle of the Weapon voxel. */
@@ -82,7 +80,6 @@ const NO_SLICES = new Float64Array(0);
 function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
   return {
     visible: false,
-    engulfed: false,
     share: 0,
     weapon,
     forwardX,
@@ -223,39 +220,86 @@ function forwardOf(weapon: VoxelPoint, body: Body): { x: number; y: number; dist
 }
 
 /**
+ * How near ahead of the Weapon voxel, in Voxels, a part of a body still shows in the plane: what lies nearer, beside
+ * the Weapon voxel, or behind it is left out, because a direction toward it is no point of the plane.
+ */
+const NEAREST_AHEAD = 0.25;
+
+/** How far sideways, upward, and downward, as a tangent, a body that is so cut is looked at: 80° to any side. */
+const WIDEST_ASIDE = Math.tan((80 * Math.PI) / 180);
+
+/** The corners of a part of a body, going round it: by which sign each lies toward east and toward south. */
+const CORNERS: readonly (readonly [number, number])[] = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+];
+
+/**
  * How far a body reaches sideways in the plane whose level direction is (`forwardX`, `forwardY`): the least and the
- * greatest `a` of its corners, or null when part of it lies beside or behind the Weapon voxel.
+ * greatest `a` of its corners. Of a body that lies partly beside or behind the Weapon voxel, e.g. one that touches
+ * it, only the part ahead of it counts, no wider than `WIDEST_ASIDE`, and `steepest` is then the greatest slope at
+ * which it is looked at, and otherwise Infinity; null when no part lies ahead.
  */
 function spanOf(
   weapon: VoxelPoint,
   forwardX: number,
   forwardY: number,
   body: Body,
-): { min: number; max: number } | null {
+): { min: number; max: number; steepest: number } | null {
   let min = Infinity;
   let max = -Infinity;
+  let cut = false;
   for (const [halfX, halfY] of BODY_PARTS) {
-    for (const signX of [-1, 1]) {
-      for (const signY of [-1, 1]) {
-        const x = body.x + signX * halfX - weapon.x;
-        const y = body.y + signY * halfY - weapon.y;
-        const ahead = x * forwardX + y * forwardY;
-        if (ahead <= 1e-9) {
-          return null;
+    let lastAhead = 0;
+    let lastAside = 0;
+    // Each corner, after the one before it round the part: the last of them comes first, to close the round.
+    for (let place = -1; place < CORNERS.length; place += 1) {
+      const [signX, signY] = CORNERS[(place + CORNERS.length) % CORNERS.length] as readonly [number, number];
+      const x = body.x + signX * halfX - weapon.x;
+      const y = body.y + signY * halfY - weapon.y;
+      const ahead = x * forwardX + y * forwardY - NEAREST_AHEAD;
+      // The direction to the right of the level direction is (−forwardY, forwardX).
+      const aside = y * forwardX - x * forwardY;
+      if (place >= 0) {
+        if (ahead >= 0) {
+          const a = aside / (ahead + NEAREST_AHEAD);
+          min = Math.min(min, a);
+          max = Math.max(max, a);
+        } else {
+          cut = true;
         }
-        // The direction to the right of the level direction is (−forwardY, forwardX).
-        const a = (y * forwardX - x * forwardY) / ahead;
-        min = Math.min(min, a);
-        max = Math.max(max, a);
+        if (ahead < 0 !== lastAhead < 0) {
+          // The side of the part from the corner before to this one crosses the nearest that shows.
+          const share = lastAhead / (lastAhead - ahead);
+          const a = (lastAside + (aside - lastAside) * share) / NEAREST_AHEAD;
+          min = Math.min(min, a);
+          max = Math.max(max, a);
+        }
       }
+      lastAhead = ahead;
+      lastAside = aside;
     }
   }
-  return { min, max };
+  if (max <= min) {
+    return null;
+  }
+  return cut
+    ? { min: Math.max(min, -WIDEST_ASIDE), max: Math.min(max, WIDEST_ASIDE), steepest: WIDEST_ASIDE }
+    : { min, max, steepest: Infinity };
 }
 
-/** Whether the Weapon voxel stands within a body, seen from above: nearer to its middle than any point of it lies. */
-const engulfs = (body: Body, weapon: VoxelPoint): boolean =>
-  Math.hypot(body.x - weapon.x, body.y - weapon.y) < BODY_REACH;
+/** Whether a place lies over a body, seen from above: within its column. */
+const over = (body: Body, x: number, y: number): boolean =>
+  BODY_PARTS.some(([halfX, halfY]) => Math.abs(x - body.x) < halfX && Math.abs(y - body.y) < halfY);
+
+/**
+ * TCOMBAT, Bodies: whether the Weapon voxel of another Combatant, given by its middle, lies in a body. Such a body
+ * stops no line from that Weapon voxel, so that a Combatant that leans over another does not shoot into it.
+ */
+export const holdsWeapon = (body: Body, weapon: VoxelPoint): boolean =>
+  weapon.z < body.height && over(body, weapon.x, weapon.y);
 
 /**
  * TCOMBAT, Line of fire: what a shooter sees of a body from the middle of its Weapon voxel, in the plane whose level
@@ -263,8 +307,10 @@ const engulfs = (body: Body, weapon: VoxelPoint): boolean =>
  * where none stands between the two, and `others` are the bodies that stop a line: those of every other Combatant
  * Able to fight but the shooter and the one looked at.
  *
- * A body within which the Weapon voxel stands, seen from above, stops every line from it at once: such a body is seen
- * whole, and hides every other.
+ * TCOMBAT, Bodies: a body in which the Weapon voxel lies stops no line from it: of the others it hides nothing, and
+ * the body looked at is reached by no line, so the shooter sees nothing of it. Nothing is seen either of a body over
+ * which the Weapon voxel stands higher than the body is, e.g. a Kneeling one: a line straight down is none of the
+ * plane.
  */
 export function sightOf(
   ground: FireGround | null,
@@ -277,20 +323,19 @@ export function sightOf(
   const toward = forwardOf(weapon, body);
   const forwardX = forward?.x ?? toward.x;
   const forwardY = forward?.y ?? toward.y;
-  if (others.some((other) => engulfs(other, weapon))) {
+  const { x: wx, y: wy, z: weaponZ } = weapon;
+  if (over(body, wx, wy)) {
     return hidden(weapon, forwardX, forwardY);
-  }
-  if (engulfs(body, weapon)) {
-    return { ...hidden(weapon, forwardX, forwardY), visible: true, engulfed: true, share: 1 };
   }
   const span = spanOf(weapon, forwardX, forwardY, body);
   if (span === null) {
     return hidden(weapon, forwardX, forwardY);
   }
-  const { x: wx, y: wy, z: weaponZ } = weapon;
-  // The other bodies that a line toward the body can meet before it: those not wholly behind the Weapon voxel.
+  // The other bodies that a line toward the body can meet before it: those not wholly behind the Weapon voxel, and
+  // none in which the Weapon voxel lies.
   const inFront = others.filter(
-    (other) => (other.x - wx) * forwardX + (other.y - wy) * forwardY > -BODY_REACH,
+    (other) =>
+      (other.x - wx) * forwardX + (other.y - wy) * forwardY > -BODY_REACH && !holdsWeapon(other, weapon),
   );
   const step = (span.max - span.min) / slices;
   const lo = new Float64Array(slices);
@@ -307,9 +352,9 @@ export function sightOf(
       continue;
     }
     const near = crossNear;
-    const top = topSlope(body.height, weaponZ, near, crossFar);
+    const top = Math.min(topSlope(body.height, weaponZ, near, crossFar), span.steepest);
     // TCOMBAT, Line of fire, Ground: the ground hides the body below the slope to its foot.
-    const foot = -weaponZ / near;
+    const foot = Math.max(-weaponZ / near, -span.steepest);
     if (top <= foot) {
       continue;
     }
@@ -337,7 +382,6 @@ export function sightOf(
   }
   return {
     visible: true,
-    engulfed: false,
     share: Math.min(1, area / whole),
     weapon,
     forwardX,
@@ -445,15 +489,8 @@ export function sightsOf(
   const { x: forwardX, y: forwardY } = forwardOf(first, body);
   const each = <T>(of: (weapon: VoxelPoint) => T): T[] =>
     weapons.flatMap((weapon) => bodies.map(() => of(weapon)));
-  if (engulfs(body, first)) {
-    return each((weapon) => ({
-      ...hidden(weapon, forwardX, forwardY),
-      visible: true,
-      engulfed: true,
-      share: 1,
-    }));
-  }
-  const span = spanOf(first, forwardX, forwardY, body);
+  // Bodies: nothing is seen of a body over which the Weapon voxel stands, as `sightOf` says.
+  const span = over(body, first.x, first.y) ? null : spanOf(first, forwardX, forwardY, body);
   if (span === null) {
     return each((weapon) => hidden(weapon, forwardX, forwardY));
   }
@@ -486,10 +523,10 @@ export function sightsOf(
       const weaponZ = (weapons[w] as VoxelPoint).z;
       const horizon = w === 0 ? horizonOne : horizonOther;
       // TCOMBAT, Line of fire, Ground: the ground hides the body below the slope to its foot.
-      const foot = -weaponZ / near;
+      const foot = Math.max(-weaponZ / near, -span.steepest);
       const bottom = Math.max(foot, horizon);
       for (let b = 0; b < bodies.length; b += 1) {
-        const top = topSlope((bodies[b] as Body).height, weaponZ, near, far);
+        const top = Math.min(topSlope((bodies[b] as Body).height, weaponZ, near, far), span.steepest);
         if (top <= foot) {
           continue;
         }
@@ -516,7 +553,6 @@ export function sightsOf(
           ? hidden(weapon, forwardX, forwardY)
           : {
               visible: true,
-              engulfed: false,
               share: Math.min(1, shown / (whole[index] as number)),
               weapon,
               forwardX,
@@ -577,9 +613,6 @@ function filled(seen: Seen, a: number, b: number, radius: number, samples: numbe
 export function chanceToReach(seen: Seen, a: number, b: number, spread: number, samples = SAMPLES): number {
   if (!seen.visible) {
     return 0;
-  }
-  if (seen.engulfed) {
-    return 1;
   }
   const radius = spreadRadius(spread);
   if (radius < 1e-12) {
@@ -643,9 +676,6 @@ export function hitChances(seen: Seen, samples = SAMPLES): Uint16Array | null {
     return null;
   }
   const chances = new Uint16Array(GRID_SIZE);
-  if (seen.engulfed) {
-    return chances.fill(1000);
-  }
   // A disc that reaches the farthest of what is seen holds all of it, which is then measured once and not again for
   // each wider disc.
   const { aimA, aimB, lo, hi } = seen;
@@ -719,10 +749,13 @@ export interface ShotEnd {
   readonly stop: ShotStop;
 }
 
-/** Where a line that leaves (`wx`, `wy`, `weaponZ`) first meets a body, along the line; Infinity where it meets none. */
+/**
+ * Where a line that leaves the middle of a Weapon voxel first meets a body, along the line; Infinity where it meets
+ * none. TCOMBAT, Bodies: a body in which that Weapon voxel lies stops no line from it.
+ */
 function bodyMet(weapon: VoxelPoint, line: ShotLine, body: Body): number {
-  if (engulfs(body, weapon)) {
-    return 0;
+  if (holdsWeapon(body, weapon)) {
+    return Infinity;
   }
   let met = Infinity;
   for (const [halfX, halfY] of BODY_PARTS) {

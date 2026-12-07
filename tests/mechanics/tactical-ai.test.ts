@@ -70,6 +70,7 @@ import type {
   Task,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { q, ratio } from '../../src/kernel/index.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -411,6 +412,94 @@ describe('TAI: Body on a Tile', () => {
     const [plain, leant] = rates(inView, [KNEELING, leaning('east')]) as [number, number];
     expect(plain).toBeGreaterThan(leant);
     expect(own(inView)).toMatchObject({ kneeling: true, lean: null, offence: plain });
+  });
+
+  /**
+   * The Tile score of the Tile the first Agent stands on, holding its position, where the body_offence_share is
+   * another than the Fixture value: in hundredths.
+   */
+  const ownAt = (placed: TacticalCombatState, bodyOffenceShare: number): TileScore => {
+    const { state, content } = byHandWith(placed, { bodyOffenceShare });
+    const holds = applied(state, { kind: 'setStance', combatant: A1, stance: 'holdPosition' }, content);
+    return scoresOf(holds, A1, content).tiles[0]!;
+  };
+
+  it('the first body, in their order, whose Offence is at least body_offence_share of the greatest that any of them gives', () => {
+    // An Enemy in plain view east of the end of the Wall: the Lean toward it brings the weapon a few Voxels nearer,
+    // so it deals a little more than the Kneeling body with no Lean, which deals more than the one not Kneeling.
+    const placed = scene(cornered(), [{ tile: CORNER }], [{ tile: at(10, 3) }]);
+    const [kneeling, upright, east] = rates(holding(placed), [KNEELING, UPRIGHT, leaning('east')]) as [
+      number,
+      number,
+      number,
+    ];
+    expect(east).toBeGreaterThan(kneeling);
+    expect(kneeling).toBeGreaterThan(upright);
+    expect(upright).toBeGreaterThan(0);
+    // With a share of 1 only the greatest Offence is enough, so the Tile is weighed with the Lean.
+    expect(ownAt(placed, 100)).toMatchObject({ kneeling: true, lean: 'east', offence: east });
+    // The greatest share that the Kneeling body with no Lean reaches, in hundredths: at it no Lean is taken, and the
+    // Offence of the Tile is that of the body it is weighed with.
+    const reached = Math.floor((100 * kneeling) / east);
+    expect(reached).toBeLessThan(100);
+    expect(ownAt(placed, reached)).toMatchObject({ kneeling: true, lean: null, offence: kneeling });
+    expect(ownAt(placed, 0)).toMatchObject({ kneeling: true, lean: null, offence: kneeling });
+    // A share above it is not reached by the first body, nor by the second, which deals less: the Lean is taken.
+    expect(ownAt(placed, reached + 1)).toMatchObject({ kneeling: true, lean: 'east', offence: east });
+  });
+
+  it('a body earlier in the order is taken though a later one deals more, and the next one where it falls short', () => {
+    // A Half-wall stands on the east side of the Tile east of the Agent: on its knees the Agent sees little over it.
+    const map = withPiece(field(), at(3, 3), 'east', 'halfWall');
+    const placed = scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }]);
+    const [kneeling, upright] = rates(holding(placed), [KNEELING, UPRIGHT]) as [number, number];
+    expect(upright).toBeGreaterThan(kneeling);
+    expect(kneeling).toBeGreaterThan(0);
+    const reached = Math.floor((100 * kneeling) / upright);
+    expect(ownAt(placed, reached)).toMatchObject({ kneeling: true, lean: null, offence: kneeling });
+    expect(ownAt(placed, reached + 1)).toMatchObject({ kneeling: false, lean: null, offence: upright });
+    // Where no body gives an Offence, the first of them is taken whatever the share.
+    const hidden = scene(walled(6), [{ tile: at(1, 4) }], [{ tile: at(10, 4) }]);
+    for (const share of [0, 70, 100]) {
+      expect(ownAt(hidden, share)).toMatchObject({ kneeling: true, lean: null, offence: 0 });
+    }
+  });
+
+  it('body_offence_share is a share from 0 to 1, with at most two digits after the decimal point', () => {
+    /** Builds the Game build with another body_offence_share, as a GDR file holds the number. */
+    const buildWith = (value: unknown) => () => {
+      const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
+        (file) =>
+          file.gdrs.some((item) => item['type'] === 'TacticalAiParameters') ? structuredClone(file) : file,
+      );
+      const gdr = files.flatMap((file) => file.gdrs).find((item) => item['type'] === 'TacticalAiParameters')!;
+      if (value === undefined) {
+        delete gdr['body_offence_share'];
+      } else {
+        gdr['body_offence_share'] = value;
+      }
+      return buildGdrCatalog(files);
+    };
+    expect(buildWith(0)).not.toThrow();
+    expect(buildWith(1)).not.toThrow();
+    expect(buildWith({ $decimal: '0.75' })).not.toThrow();
+    expect(buildWith({ $decimal: '1.01' })).toThrow(
+      /TacticalAiParameters: body_offence_share must be from 0 to 1/,
+    );
+    expect(buildWith(2)).toThrow(/TacticalAiParameters: body_offence_share must be from 0 to 1/);
+    expect(buildWith({ $decimal: '0.755' })).toThrow();
+    expect(buildWith(-1)).toThrow();
+    expect(buildWith(undefined)).toThrow();
+    // The Game build holds one, and a Tactical combat starts with it.
+    const held = gdrs.tacticalAiParameters.bodyOffenceShare;
+    expect(Number.isInteger(held) && held >= 0 && held <= 100).toBe(true);
+    // A state holds it as the Tactical combat started with it, and one that holds none of them is no state.
+    const state = begunByHand(started(field(), 1, 1));
+    expect(state.ai.bodyOffenceShare).toBe(AI.bodyOffenceShare);
+    for (const bodyOffenceShare of [101, -1, 0.5, undefined]) {
+      const other = { ...state, ai: { ...state.ai, bodyOffenceShare } };
+      expect(reasonOf(tileScores(CONTENT, other as TacticalCombatState, A1))).toBe('malformed_input');
+    }
   });
 
   it('a Tile has a Lean past a corner where a Piece with Sight Blocked stands on a side of it, and none on that side of the Tile toward which the Lean goes', () => {
