@@ -518,7 +518,10 @@ describe('TAI: Burning Tiles', () => {
   /** No decision has fallen due, so that what falls due is seen. */
   const state: TacticalCombatState = {
     ...placed,
-    combatants: placed.combatants.map((item) => ({ ...item, ai: { decided: 0, decideAt: null } })),
+    combatants: placed.combatants.map((item) => ({
+      ...item,
+      ai: { decided: 0, decideAt: null, reflexAt: null },
+    })),
   };
   const burst = after(
     applied(state, { kind: 'order', combatant: A1, order: bomb(TEST_INCENDIARY, BLAST) }, UNBOUND),

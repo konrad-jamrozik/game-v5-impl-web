@@ -31745,6 +31745,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "tiles_per_tick": 4,
         "reach_time": 600,
         "fine_reach_time": 240,
+        "fire_team_size": 4,
+        "team_radius": 3,
         "hold_radius": 3,
         "bounding_overwatch_distance": 25,
         "bound_reach": 320,

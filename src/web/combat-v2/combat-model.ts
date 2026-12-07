@@ -3047,7 +3047,7 @@ export interface SideCommand {
   readonly stanceText: string | null;
   /** Whether "AI" follows: the Stance of each of them is left to the Tactical AI. */
   readonly ai: boolean;
-  /** Bounding overwatch: the Fire team that makes the Bound, e.g. "Fire team 1"; null until the side is in it. */
+  /** Bounding overwatch: the half of the Fire teams that makes the Bound, e.g. "Odd Fire teams"; null until the side is in it. */
   readonly fireTeam: string | null;
   /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
   readonly retreating: boolean;
@@ -3077,7 +3077,7 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
     stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
     ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
-    fireTeam: bounding === null ? null : `Fire team ${bounding + 1}`,
+    fireTeam: bounding === null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
     retreating: side === 'agents' && state.retreating,
   };
 }

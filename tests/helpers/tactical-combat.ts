@@ -107,6 +107,10 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   tilesPerTick: 100_000,
   reachTime: 600,
   fineReachTime: 600,
+  // With a fire_team_size of 4 and so wide a team_radius, the others of a Fire team weigh every Tile their Team leader
+  // could, unless a test sets it.
+  fireTeamSize: 4,
+  teamRadius: 1000,
   holdRadius: 3,
   boundingOverwatchDistance: 25,
   boundReach: 320,

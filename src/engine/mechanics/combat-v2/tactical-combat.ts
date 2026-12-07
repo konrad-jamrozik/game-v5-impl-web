@@ -55,7 +55,7 @@ import {
   type WeaponHandling,
 } from './shots.ts';
 import { exposuresOf, tileScoresOf, type CombatantExposure, type TileScores } from './tactical-ai.ts';
-import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical-orders.ts';
+import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
   inViewOf,
@@ -110,7 +110,7 @@ import {
   updateTasks,
   type ShotRandom,
 } from './tactical-ticks.ts';
-import { command } from './tactician.ts';
+import { command, fireTeamAt } from './tactician.ts';
 import { topOfSide } from './voxels.ts';
 
 /** What a Tactical combat reads of a Game build. */
@@ -350,14 +350,15 @@ export function middleTiles(area: readonly TilePosition[]): TilePosition[] {
  * Each has the Facing nearest to the direction from the middle of the Starting location of its side to the middle of
  * that of the other side, its weapon lowered.
  *
- * TAI, Fire teams: the Combatants of a side belong to its two Fire teams alternately, in the order of the side, the
- * first of them to the first Fire team.
+ * TAI, Fire teams: the Combatants of a side belong to its Fire teams in turn, in the order of the side, the first of
+ * them to the first Fire team, as Begin divides them.
  */
 function combatantsAtStart(
   map: CombatMap,
   supplied: Readonly<Record<Side, readonly Supplied[]>>,
   build: TacticalBuild,
   seed: string,
+  fireTeamSize: number,
 ): TacticalCombatant[] {
   const combatants: TacticalCombatant[] = [];
   const layout = layoutOf(map, build.pieces);
@@ -419,9 +420,9 @@ function combatantsAtStart(
         stanceChoice: null,
         task: 'advancing',
         taskTile: tile,
-        fireTeam: index % 2 === 0 ? 0 : 1,
+        fireTeam: fireTeamAt(index, supplied[side].length, fireTeamSize),
         boundFrom: null,
-        ai: { decided: 0, decideAt: null },
+        ai: { decided: 0, decideAt: null, reflexAt: null },
       });
     });
   }
@@ -466,7 +467,7 @@ export function startTacticalCombat(
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
-  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed);
+  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, content.ai.fireTeamSize);
   if (!weighedExactly(content.rules, content.ai, combatants)) {
     return reject(
       'value_out_of_range',
@@ -544,10 +545,17 @@ function place(
 function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombatState {
   const sim = simOf({ ...state, stage: 'fight', begun: state.combatants }, build);
   sim.startRating = ratingOf(sim, 'agents');
+  // TAI, Fire teams: at Begin the Tactician divides each side into its Fire teams.
+  for (const side of SIDES) {
+    const own = sim.units.filter((unit) => unit.c.side === side);
+    own.forEach((unit, place) => {
+      unit.c.fireTeam = fireTeamAt(place, own.length, sim.ai.fireTeamSize);
+    });
+  }
   for (const unit of sim.units) {
     unit.c.stance = stanceOf(sim, unit);
     unit.c.task = taskOf(sim, unit);
-    unit.c.ai = { decided: 0, decideAt: 0 };
+    unit.c.ai = { decided: 0, decideAt: 0, reflexAt: null };
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
   checkEnd(sim);
@@ -586,7 +594,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         if (unit.c.order === null) {
           return reject('no_tactical_order', `${unit.c.name} has no Tactical order.`);
         }
-        loseOrder(unit, time);
+        unit.c.order = null;
+        decideBy(unit, time);
         breakOff(unit);
         return { kind: 'order', combatant: unit.c.id, order: null };
       }

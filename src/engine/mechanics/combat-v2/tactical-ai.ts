@@ -82,6 +82,7 @@ import {
   orderOf,
   orderedTo,
   postureOf,
+  teamLeaderOf,
   tileBehind,
   tilesInUse,
   type Sim,
@@ -808,6 +809,30 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       candidates = kept;
     }
   }
+  // Candidate Tiles: a Combatant that is not the Team leader of its Fire team, while the Team leader has the same
+  // Task, weighs only those of these Tiles that lie at a distance of at most team_radius from the Tile of its Team
+  // leader, i.e. the Tile that the Go to of the Team leader names, or the Tile it stands on, and the Tile the Combatant
+  // stands on. Where none of them but the Tile it stands on is left, it weighs all of these Tiles.
+  const leader = teamLeaderOf(sim, unit);
+  if (leader !== unit && leader.c.task === c.task) {
+    const leaderTo = orderedTo(sim, leader);
+    const around = leaderTo >= 0 ? leaderTo : leader.at;
+    const ax = around % width;
+    const ay = (around - ax) / width;
+    const near = candidates.filter((tile) => {
+      const x = tile % width;
+      return tile === unit.at || distanceOf(x - ax, (tile - x) / width - ay) <= ai.teamRadius;
+    });
+    if (near.some((tile) => tile !== unit.at)) {
+      for (const tile of candidates) {
+        isCandidate[tile] = 0;
+      }
+      for (const tile of near) {
+        isCandidate[tile] = 1;
+      }
+      candidates = near;
+    }
+  }
   if ((inFlames || (goingBack && wayLeftHere > 0) || comingNearer) && candidates.length > 1) {
     // In flames, Falling back, and Move of the Bound: the Tile it stands on is none of them while it has another, so
     // that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the way.
@@ -1234,12 +1259,112 @@ function bombOf(
 }
 
 /**
+ * TAI, Tactical order of a decision, the Tile it stands on, with a target: of the Shot types that the Weapon handling
+ * of a Combatant offers, the first with the greatest shot value at a target to which it has the Line of fire `seen`,
+ * with that shot value:
+ *
+ *     shot value = Σ over each Fire of (hit chance − friendly_fire_weight × own side chance) / 1000
+ *                  × effective weapon damage × 10 / time
+ *
+ * A target that the Shoot of one of the others of its side names counts focus_bonus percent more. The effective weapon
+ * damage is the same for each target and Shot type, so the value returned leaves it out, and holds each Hit chance in
+ * thousandths, each weight in hundredths, and the focus_bonus in percent: it is the shot value × 10⁶ / the effective
+ * weapon damage, in the measure of a Blast value.
+ */
+function bestShotAt(
+  sim: Sim,
+  unit: Unit,
+  foe: Unit,
+  seen: Seen,
+): { readonly shotType: ShotType; readonly value: number } {
+  const { rules, ai } = sim;
+  const c = unit.c;
+  const conditions: AimConditions = {
+    skill: c.effectiveSkill,
+    kneeling: c.kneeling,
+    settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
+    lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
+    unseenAttacker: !inViewOf(sim, foe, c.tile),
+  };
+  const focused = sim.units.some((other) => {
+    if (other === unit || !other.able || other.c.side !== c.side) {
+      return false;
+    }
+    const order = orderOf(sim, other);
+    return order !== null && order.kind === 'shoot' && order.target === foe.c.id;
+  });
+  const sights = new Map<Unit, Seen>();
+  let best: { shotType: ShotType; value: number } | null = null;
+  for (const shotType of c.handling.shotTypes) {
+    const spreads = fireSpreads(rules, c.handling, shotType, conditions);
+    const own = ownSideChances(sim, unit, seen, spreads, sights);
+    let sum = 0;
+    spreads.forEach((spread, fire) => {
+      sum += 100 * hitChanceOf(seen, spread) - ai.friendlyFireWeight * (own[fire] as number);
+    });
+    const value = (sum * (focused ? 100 + ai.focusBonus : 100)) / shotTime(rules, c.handling, shotType);
+    if (best === null || value > best.value) {
+      best = { shotType, value };
+    }
+  }
+  return best ?? { shotType: 'snapShot', value: 0 };
+}
+
+/**
+ * TAI, Reflexes: the Tactical order that a Reflex gives a Combatant Able to fight, by the first of these that holds:
+ * where it has a Line of fire to an opponent, the Shoot at the nearest such opponent, and among those at the same
+ * distance the first in the order of its side, with the Shot type of the greatest shot value at it, where that shot
+ * value is above 0; otherwise, where its Tile has Line of sight to the Tile of an opponent, a Face that names the
+ * Facing nearest to the direction to the nearest such opponent, and the Kneeling and the Lean it has; otherwise none,
+ * so that it goes on with the Tactical order it has. It weighs no Tile, and asks for the Hit chances of one opponent at
+ * most.
+ */
+export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
+  const c = unit.c;
+  const { ground } = sim;
+  const { width } = ground;
+  const x = unit.at % width;
+  const y = (unit.at - x) / width;
+  const foes: { readonly foe: Unit; readonly distance: number }[] = [];
+  for (const other of sim.units) {
+    if (other.able && other.c.side !== c.side) {
+      const ox = other.at % width;
+      foes.push({ foe: other, distance: distanceOf(ox - x, (other.at - ox) / width - y) });
+    }
+  }
+  // The units are in the order of their sides, so a stable sort keeps that order among those at the same distance.
+  foes.sort((a, b) => a.distance - b.distance);
+  for (const { foe } of foes) {
+    const seen = lineOfFire(sim, unit, foe);
+    if (!seen.visible) {
+      continue;
+    }
+    const shot = bestShotAt(sim, unit, foe, seen);
+    if (shot.value > 0) {
+      return { kind: 'shoot', target: foe.c.id, shotType: shot.shotType };
+    }
+    break;
+  }
+  for (const { foe } of foes) {
+    if (hasSight(ground, unit.at, foe.at)) {
+      return {
+        kind: 'face',
+        facing: facingNearest(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y),
+        kneeling: c.kneeling,
+        lean: c.lean,
+      };
+    }
+  }
+  return null;
+}
+
+/**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on: a Face that takes the body of
  * the Tile, or the Shoot with the greatest shot value, or the Bomb with the greatest Blast value where that is
  * greater, or a Face toward the opponent at the least distance, or none.
  */
 function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequest | null {
-  const { ground, rules, ai } = sim;
+  const { ground } = sim;
   const { width } = ground;
   const c = unit.c;
   const x = unit.at % width;
@@ -1287,35 +1412,10 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
     if (!seen.visible) {
       continue;
     }
-    const conditions: AimConditions = {
-      skill: c.effectiveSkill,
-      kneeling: c.kneeling,
-      settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
-      lastStep:
-        c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
-      unseenAttacker: !inViewOf(sim, foe, c.tile),
-    };
-    // A target that the Shoot of one of the others of its side names counts focus_bonus percent more.
-    const focused = sim.units.some((other) => {
-      if (other === unit || !other.able || other.c.side !== c.side) {
-        return false;
-      }
-      const order = orderOf(sim, other);
-      return order !== null && order.kind === 'shoot' && order.target === foe.c.id;
-    });
-    const sights = new Map<Unit, Seen>();
-    for (const shotType of c.handling.shotTypes) {
-      const spreads = fireSpreads(rules, c.handling, shotType, conditions);
-      const own = ownSideChances(sim, unit, seen, spreads, sights);
-      let sum = 0;
-      spreads.forEach((spread, fire) => {
-        sum += 100 * hitChanceOf(seen, spread) - ai.friendlyFireWeight * (own[fire] as number);
-      });
-      const value = (sum * (focused ? 100 + ai.focusBonus : 100)) / shotTime(rules, c.handling, shotType);
-      if (value > greatest) {
-        greatest = value;
-        shoot = { kind: 'shoot', target: foe.c.id, shotType };
-      }
+    const shot = bestShotAt(sim, unit, foe, seen);
+    if (shot.value > greatest) {
+      greatest = shot.value;
+      shoot = { kind: 'shoot', target: foe.c.id, shotType: shot.shotType };
     }
   }
   // The Tile it stands on, with an Explosive: the Bomb with the greatest Blast value, where that is above 0 and

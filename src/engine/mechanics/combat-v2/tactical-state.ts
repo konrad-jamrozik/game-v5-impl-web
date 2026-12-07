@@ -65,7 +65,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 11;
+export const TACTICAL_COMBAT_FORMAT = 12;
 
 /** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -114,6 +114,10 @@ export interface TacticalAiRules {
   readonly reachTime: number;
   /** TAI, Candidate Tiles: the longest time of a Path to a Tile that is weighed wherever it lies. */
   readonly fineReachTime: number;
+  /** TAI, Fire teams: the most Combatants of a Fire team. */
+  readonly fireTeamSize: number;
+  /** TAI, Candidate Tiles: the greatest distance, in Tiles, from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs. */
+  readonly teamRadius: number;
   readonly holdRadius: number;
   readonly boundingOverwatchDistance: number;
   readonly boundReach: number;
@@ -165,16 +169,28 @@ export const TASK_NAMES: Readonly<Record<Task, string>> = {
   fallingBack: 'Falling back',
 };
 
-/** TAI, Glossary: a Fire team of a side, by its place: 0 for the first and 1 for the second. */
-export type FireTeam = 0 | 1;
+/** TAI, Glossary: a Fire team of a side, by its place among the Fire teams of the side, from 0 for the first. */
+export type FireTeam = number;
+
+/**
+ * TAI, Fire teams: a half of the Fire teams of a side: 0 for the odd Fire teams, i.e. the first, the third, and so on,
+ * and 1 for the even ones.
+ */
+export type FireTeamHalf = 0 | 1;
+
+/** TAI, Fire teams: the half of the Fire teams of a side to which a Fire team belongs. */
+export const halfOf = (team: FireTeam): FireTeamHalf => (team % 2 === 0 ? 0 : 1);
 
 /** TAI, Tactician of a side: what the Tactician of a side has settled. */
 export interface TacticalTactician {
   /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
   readonly pathfinder: string | null;
-  /** TAI, Bounding overwatch: the Fire team that makes the Bound; null until the side is in Bounding overwatch. */
-  readonly bounding: FireTeam | null;
-  /** When that Fire team started its Bound; 0 until the side is in Bounding overwatch. */
+  /**
+   * TAI, Bounding overwatch: the half of the Fire teams of the side that makes the Bound; null until the side is in
+   * Bounding overwatch.
+   */
+  readonly bounding: FireTeamHalf | null;
+  /** When that half started its Bound; 0 until the side is in Bounding overwatch. */
   readonly boundSince: number;
 }
 
@@ -376,7 +392,12 @@ export interface TacticalCombatant {
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
    */
-  readonly ai: { readonly decided: number; readonly decideAt: number | null };
+  readonly ai: {
+    readonly decided: number;
+    readonly decideAt: number | null;
+    /** TAI, Reflexes: the time at which a Reflex falls due; null when none does. */
+    readonly reflexAt: number | null;
+  };
 }
 
 /** TCOMBAT, Tactical inputs, and TAI, Combatants the Tactical AI decides for: a Tactical input. */
@@ -645,6 +666,8 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     tilesPerTick: parameters.tilesPerTick,
     reachTime: parameters.reachTime,
     fineReachTime: parameters.fineReachTime,
+    fireTeamSize: parameters.fireTeamSize,
+    teamRadius: parameters.teamRadius,
     holdRadius: parameters.holdRadius,
     boundingOverwatchDistance: parameters.boundingOverwatchDistance,
     boundReach: parameters.boundReach,
@@ -1132,7 +1155,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
   const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
-  const { decisionInterval, tilesPerTick, fineReachTime } = value;
+  const { decisionInterval, tilesPerTick, fineReachTime, fireTeamSize, teamRadius } = value;
   if (
     // TAI, TacticalAiParameters: decision_interval and tiles_per_tick are at least 1, and fine_reach_time from 0 to
     // reach_time.
@@ -1148,6 +1171,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
     !isTime(rethinkTime, TICK, 100_000) ||
     !isWhole(holdRadius, 0, 1000) ||
+    !isWhole(fireTeamSize, 1, 1000) ||
+    !isWhole(teamRadius, 0, 1000) ||
     !isWhole(boundingOverwatchDistance, 0, 1000) ||
     !isTime(boundReach, TICK, 100_000) ||
     // With no pause a side would have a Fire team start its Bound in every Tick.
@@ -1168,6 +1193,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     tilesPerTick,
     reachTime,
     fineReachTime,
+    fireTeamSize,
+    teamRadius,
     holdRadius,
     boundingOverwatchDistance,
     boundReach,
@@ -1388,7 +1415,7 @@ function combatantOfValue(
     !names(entry['order']) ||
     tile === null ||
     taskTile === null ||
-    (fireTeam !== 0 && fireTeam !== 1) ||
+    !isWhole(fireTeam, 0, 1_000_000) ||
     (entry['boundFrom'] !== null && boundFrom === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
@@ -1410,6 +1437,7 @@ function combatantOfValue(
     !isRecord(ai) ||
     !isTime(ai['decided'], 0) ||
     (ai['decideAt'] !== null && !isTime(ai['decideAt'], 0)) ||
+    (ai['reflexAt'] !== null && !isTime(ai['reflexAt'], 0)) ||
     !isWhole(skillHundredths, 0, 1_000_000_000) ||
     !isWhole(maxHealth, 1, 1_000_000_000) ||
     !isWhole(healthHundredths, 0, maxHealth * 100) ||
@@ -1447,7 +1475,7 @@ function combatantOfValue(
     taskTile,
     fireTeam,
     boundFrom,
-    ai: { decided: ai['decided'], decideAt: ai['decideAt'] },
+    ai: { decided: ai['decided'], decideAt: ai['decideAt'], reflexAt: ai['reflexAt'] },
   };
 }
 

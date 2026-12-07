@@ -46,14 +46,15 @@ import {
   unsteadinessOf,
 } from './shots.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
-import { think, type Decision } from './tactical-ai.ts';
+import { reflexOf, think, type Decision } from './tactical-ai.ts';
 import { command } from './tactician.ts';
-import { breakOff, decideBy, giveOrder, loseOrder, nextOf, type Next } from './tactical-orders.ts';
+import { breakOff, decideBy, giveOrder, loseOrder, nextOf, reflexBy, type Next } from './tactical-orders.ts';
 import {
   bodiesChanged,
   bodyOfUnit,
   inViewOf,
   lineOfFire,
+  hasGoTo,
   neverBrokenOff,
   refresh,
   regrounded,
@@ -66,7 +67,9 @@ import {
 } from './tactical-sim.ts';
 import {
   combatValuesOf,
+  halfOf,
   type Stance,
+  type TacticalOrderRequest,
   type TacticalAction,
   type TacticalBlastPiece,
   type TacticalHarmRecord,
@@ -236,8 +239,8 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
  * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
  * Fall back, or when no Set Stance input gave it its Stance and its current health is at most
  * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Overwatching when its
- * side is in Bounding overwatch and its Fire team is not the one that makes the Bound; Bounding when its side is in Bounding overwatch; Advancing
- * otherwise.
+ * side is in Bounding overwatch and its Fire team is not among those that make the Bound; Bounding when its side is in
+ * Bounding overwatch; Advancing otherwise.
  */
 export function taskOf(sim: Sim, unit: Unit): Task {
   const c = unit.c;
@@ -255,7 +258,7 @@ export function taskOf(sim: Sim, unit: Unit): Task {
   if (bounding === null) {
     return 'advancing';
   }
-  return c.fireTeam === bounding ? 'bounding' : 'overwatching';
+  return halfOf(c.fireTeam) === bounding ? 'bounding' : 'overwatching';
 }
 
 /** Whether a Task is Advancing, Bounding, or Overwatching, i.e. one that the Tactician of a side gives. */
@@ -342,8 +345,8 @@ export function checkEnd(sim: Sim): void {
 /**
  * TCOMBAT, Shots, Aim: in every Tick of an Aim, and of the Fires that follow it, the shooter has the Facing nearest to
  * the direction from its Tile to the Tile of the target. An Aim is broken off in the Tick in which the target is not
- * Able to fight or the shooter has no Line of fire to it, and the Shoot fails with it, so that a decision falls due
- * for the shooter at once. Both are read from the state as the Tick found it.
+ * Able to fight or the shooter has no Line of fire to it, and the Shoot fails with it, so that a Reflex falls due for
+ * the shooter after its reaction delay. Both are read from the state as the Tick found it.
  */
 function followTargets(sim: Sim): void {
   const facings: (readonly [Unit, Facing])[] = [];
@@ -357,7 +360,7 @@ function followTargets(sim: Sim): void {
       if (target === undefined || !target.able || !lineOfFire(sim, unit, target).visible) {
         unit.c.action = null;
         if (unit.c.order !== null && unit.c.order.kind === 'shoot') {
-          loseOrder(unit, sim.time);
+          loseOrder(sim, unit, sim.time, true);
         }
         continue;
       }
@@ -461,8 +464,57 @@ function decideAll(sim: Sim): void {
       }
     }
   }
+  // TAI, Reflexes: a Reflex is made, in the Tick it falls due and whatever decision_interval says, for a Combatant that
+  // the Tactical AI decides for, that has no Go to, and that has no decision under way. It waits while a Step, a
+  // Rotation, a Release, a Fire, or a Recover of the Combatant is under way, and a decision made before it ends it.
+  const reflexes: (readonly [Unit, TacticalOrderRequest | null])[] = [];
+  const decided = new Set(decisions.map(([unit]) => unit));
+  for (const unit of sim.units) {
+    const { order, action, ai } = unit.c;
+    if (ai.reflexAt === null || ai.reflexAt > sim.time) {
+      continue;
+    }
+    const side = unit.c.side;
+    if (
+      !unit.able ||
+      !sim.aiOn[side] ||
+      (order !== null && (order.by === 'input' || order.kind === 'goTo')) ||
+      sim.thinking[side]?.combatant === unit.c.id ||
+      decided.has(unit)
+    ) {
+      unit.c.ai = { ...ai, reflexAt: null };
+      continue;
+    }
+    if (action !== null && (neverBrokenOff(action) || action.kind === 'release')) {
+      continue;
+    }
+    const reflexing = probing.on ? probeStart() : 0;
+    reflexes.push([unit, reflexOf(sim, unit)]);
+    if (probing.on) {
+      probeEnd('tai.reflex', reflexing);
+    }
+  }
+  for (const [unit, request] of reflexes) {
+    unit.c.ai = { ...unit.c.ai, reflexAt: null };
+    // A Reflex that gives the Tactical order the Combatant already has changes nothing, and one that gives none
+    // leaves it to the Tactical order it has. A Face toward the Facing, with the Kneeling and the Lean, that the
+    // Combatant already has would change nothing either, and would end at once and so bring another Reflex.
+    const { c } = unit;
+    if (
+      request !== null &&
+      !(
+        request.kind === 'face' &&
+        c.order === null &&
+        request.facing === c.facing &&
+        request.kneeling === c.kneeling &&
+        request.lean === c.lean
+      )
+    ) {
+      giveOrder(sim, unit, request, 'ai');
+    }
+  }
   for (const [unit, { order: request, keepsTile }] of decisions) {
-    unit.c.ai = { decided: sim.time, decideAt: null };
+    unit.c.ai = { decided: sim.time, decideAt: null, reflexAt: null };
     if (keepsTile) {
       // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it
       // stands on.
@@ -528,11 +580,17 @@ function startActions(sim: Sim): (readonly [Unit, Facing])[] {
     if (next.kind === 'start') {
       starts.push({ unit, next });
     } else if (next.kind !== 'wait') {
-      if (next.kind === 'done' && unit.c.order.kind === 'goTo') {
+      const order = unit.c.order;
+      if (next.kind === 'done' && order.kind === 'goTo') {
         // TAI, Bounding overwatch, Move of the Bound: its Go to ends on the Tile it names.
         unit.c.boundFrom = null;
+        // TAI, Decisions: a decision falls due at once when a Go to that a decision gave it ends while no opponent
+        // stands on a Tile to which its Tile has Line of sight.
+        if (order.by === 'ai' && !seesOpponent(sim, unit)) {
+          decideBy(unit, sim.time);
+        }
       }
-      loseOrder(unit, sim.time);
+      loseOrder(sim, unit, sim.time, next.kind === 'failed');
     }
   }
   const contested = new Map<number, Unit[]>();
@@ -574,10 +632,22 @@ interface Progress {
   /** Whether a Combatant ended a Step, so that it stands on another Tile. */
   moved: boolean;
   doorOpened: boolean;
+  /** The Combatants whose Go to that a decision gave them ended on the Tile it names. */
+  readonly arrived: Unit[];
+}
+
+/**
+ * TAI, Decisions: whether an opponent of a Combatant stands on a Tile to which the Tile of the Combatant has Line of
+ * sight.
+ */
+function seesOpponent(sim: Sim, unit: Unit): boolean {
+  return sim.units.some(
+    (other) => other.able && other.c.side !== unit.c.side && hasSight(sim.ground, unit.at, other.at),
+  );
 }
 
 /** Ends the Tactical order of a Combatant when the Tactical action that just ended completed it. */
-function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
+function settleOrder(sim: Sim, unit: Unit, recovered: boolean, result: Progress): void {
   const c = unit.c;
   const order = c.order;
   if (order === null) {
@@ -594,10 +664,14 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
           : order.fired && recovered;
   if (done) {
     if (order.kind === 'goTo') {
-      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once its Go to ends on the Tile it names.
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once its Go
+      // to ends on the Tile it names.
       unit.c.boundFrom = null;
+      if (order.by === 'ai') {
+        result.arrived.push(unit);
+      }
     }
-    loseOrder(unit, sim.time + TICK);
+    loseOrder(sim, unit, sim.time + TICK, false);
   }
 }
 
@@ -654,7 +728,7 @@ function progress(
   fires: readonly FireOfTick[],
   releases: readonly ReleaseOfTick[],
 ): Progress {
-  const result: Progress = { moved: false, doorOpened: false };
+  const result: Progress = { moved: false, doorOpened: false, arrived: [] };
   const after = sim.time + TICK;
   const rules = sim.rules;
   let bodies = false;
@@ -811,7 +885,7 @@ function progress(
       }
     }
     if (action.kind !== 'aim' && action.kind !== 'fire') {
-      settleOrder(sim, unit, action.kind === 'recover');
+      settleOrder(sim, unit, action.kind === 'recover', result);
     }
   }
   if (bodies) {
@@ -916,11 +990,17 @@ function resolveShots(
       hitChance: sighted?.hitChance ?? null,
       shots,
     });
-    // TAI, Decisions: a decision falls due for the target of a Fire after its reaction delay, the longer one when
-    // the shooter stands on a Tile outside its Field of view.
+    // TAI, Decisions and Reflexes: a decision falls due for the target of a Fire that has a Go to after its reaction
+    // delay, the longer one when the shooter stands on a Tile outside its Field of view, and a Reflex for one that
+    // has none.
     if (target.able) {
       const seen = inViewOf(sim, target, fire.from);
-      decideBy(target, after + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay));
+      const at = after + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay);
+      if (hasGoTo(target)) {
+        decideBy(target, at);
+      } else {
+        reflexBy(target, at);
+      }
     }
   }
   return anyHit;
@@ -1137,9 +1217,10 @@ function burst(sim: Sim): Burst {
 }
 
 /**
- * TAI, Decisions: a decision falls due for a Combatant after its reaction delay when its Tile and the Tile of an
- * opponent come to have Line of sight or cease to have it, the longer delay when that opponent then stands on a Tile
- * outside its Field of view.
+ * TAI, Decisions and Reflexes: after its reaction delay, the longer one when that opponent then stands on a Tile
+ * outside its Field of view, a decision falls due for a Combatant that has a Go to when its Tile and the Tile of an
+ * opponent come to have Line of sight, and a Reflex for one that has none when they come to have it or cease to have
+ * it, or an opponent on a Tile that has it ceases to be Able to fight.
  */
 function noticeSightChanges(sim: Sim, before: readonly Standing[], groundBefore: Ground): void {
   for (const unit of sim.units) {
@@ -1156,7 +1237,12 @@ function noticeSightChanges(sim: Sim, before: readonly Standing[], groundBefore:
       const is = other.able && hasSight(sim.ground, other.at, unit.at);
       if (was !== is) {
         const seen = inViewOf(sim, unit, other.c.tile);
-        decideBy(unit, sim.time + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay));
+        const at = sim.time + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay);
+        if (!hasGoTo(unit)) {
+          reflexBy(unit, at);
+        } else if (is) {
+          decideBy(unit, at);
+        }
       }
     }
   }
@@ -1240,14 +1326,15 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     unit.c.action = null;
     unit.c.order = null;
     unit.c.boundFrom = null;
-    unit.c.ai = { decided: unit.c.ai.decided, decideAt: null };
+    unit.c.ai = { decided: unit.c.ai.decided, decideAt: null, reflexAt: null };
     // TAI, Decisions: a decision under way for it ends with no Tactical order.
     stopThinking(sim, unit);
-    // TAI, Decisions: one of the others of its side ceases to be Able to fight.
-    for (const other of sim.units) {
-      if (other.able && other.c.side === unit.c.side) {
-        decideBy(other, sim.time + sim.ai.reactionDelay);
-      }
+  }
+  // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends while no opponent
+  // stands on a Tile to which its Tile has Line of sight, by the state the Tick left.
+  for (const unit of done.arrived) {
+    if (unit.able && !seesOpponent(sim, unit)) {
+      decideBy(unit, sim.time);
     }
   }
   // TAI, Retreat of the Agents' side: while its Tactical AI is on, it starts the retreat after the first Tick after

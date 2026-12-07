@@ -361,15 +361,26 @@ export function breakOff(unit: Unit): void {
 }
 
 /**
- * TAI, Decisions: a Combatant loses its Tactical order, because it ended, it failed, or an Order input took it, so a
- * decision falls due for it at once, at the time `at`.
+ * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reflex
+ * falls due for it reaction_delay later (TAI, Reflexes), and where the order was a Go to that a decision gave it, a
+ * decision falls due at once when the Go to failed (TAI, Decisions). Where it was carried out, that decision is left
+ * to the caller, which knows when no opponent stands on a Tile to which the Tile of the Combatant has Line of sight.
  */
-export function loseOrder(unit: Unit, at: number): void {
+export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): void {
+  const order = unit.c.order;
   unit.c.order = null;
-  decideBy(unit, at);
+  if (failed && order !== null && order.kind === 'goTo' && order.by === 'ai') {
+    decideBy(unit, at);
+  }
+  reflexBy(unit, at + sim.ai.reactionDelay);
 }
 
 /** TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. */
 export function decideBy(unit: Unit, at: number): void {
-  unit.c.ai = { decided: unit.c.ai.decided, decideAt: Math.min(unit.c.ai.decideAt ?? at, at) };
+  unit.c.ai = { ...unit.c.ai, decideAt: Math.min(unit.c.ai.decideAt ?? at, at) };
+}
+
+/** TAI, Reflexes: a Reflex falls due for a Combatant at the time `at`, unless one falls due sooner. */
+export function reflexBy(unit: Unit, at: number): void {
+  unit.c.ai = { ...unit.c.ai, reflexAt: Math.min(unit.c.ai.reflexAt ?? at, at) };
 }

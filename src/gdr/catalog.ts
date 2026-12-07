@@ -1173,6 +1173,8 @@ const schemas = {
       tiles_per_tick: whole(1),
       reach_time: whole(1),
       fine_reach_time: whole(0),
+      fire_team_size: whole(1),
+      team_radius: whole(0),
       hold_radius: whole(0),
       bounding_overwatch_distance: whole(0),
       bound_reach: whole(1),
@@ -1207,6 +1209,8 @@ const schemas = {
       tilesPerTick: g.tiles_per_tick,
       reachTime: g.reach_time,
       fineReachTime: g.fine_reach_time,
+      fireTeamSize: g.fire_team_size,
+      teamRadius: g.team_radius,
       holdRadius: g.hold_radius,
       boundingOverwatchDistance: g.bounding_overwatch_distance,
       boundReach: g.bound_reach,
@@ -1503,11 +1507,13 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (
     parameters.holdRadius > 1000 ||
+    parameters.fireTeamSize > 1000 ||
+    parameters.teamRadius > 1000 ||
     parameters.boundingOverwatchDistance > 1000 ||
     parameters.focusBonus > 10_000
   ) {
     problems.push(
-      `${owner}: hold_radius and bounding_overwatch_distance must be at most 1000 and focus_bonus at most 10000`,
+      `${owner}: hold_radius, fire_team_size, team_radius, and bounding_overwatch_distance must be at most 1000 and focus_bonus at most 10000`,
     );
   }
   return problems;

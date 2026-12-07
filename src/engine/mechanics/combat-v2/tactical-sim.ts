@@ -312,6 +312,22 @@ export function orderOf(_sim: Sim, unit: Unit): TacticalOrderRequest | null {
   return unit.c.order;
 }
 
+/**
+ * TAI, Glossary: the Team leader of the Fire team of a Combatant that is Able to fight: the first Combatant of that
+ * Fire team, in the order of its side, that is Able to fight.
+ */
+export function teamLeaderOf(sim: Sim, unit: Unit): Unit {
+  for (const other of sim.units) {
+    if (other.able && other.c.side === unit.c.side && other.c.fireTeam === unit.c.fireTeam) {
+      return other;
+    }
+  }
+  return unit;
+}
+
+/** Whether a Combatant has a Go to as its Tactical order. */
+export const hasGoTo = (unit: Unit): boolean => unit.c.order !== null && unit.c.order.kind === 'goTo';
+
 /** The index of the Tile that the Go to of a Combatant names, by `orderOf`; -1 when it has none. */
 export function orderedTo(sim: Sim, unit: Unit): number {
   const order = orderOf(sim, unit);

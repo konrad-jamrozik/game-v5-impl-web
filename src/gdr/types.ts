@@ -930,6 +930,10 @@ export interface TacticalAiParametersGdr {
   readonly reachTime: number;
   /** The longest time of a Path to a Tile that is weighed wherever it lies. */
   readonly fineReachTime: number;
+  /** The most Combatants of a Fire team: a whole number of at least 1. */
+  readonly fireTeamSize: number;
+  /** The greatest distance from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs: a whole number of Tiles. */
+  readonly teamRadius: number;
   /** A whole number of Tiles. */
   readonly holdRadius: number;
   /** The distance from an opponent at or within which a side starts to bound: a whole number of Tiles. */

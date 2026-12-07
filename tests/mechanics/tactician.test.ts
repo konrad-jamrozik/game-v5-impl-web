@@ -35,6 +35,8 @@ import {
   withPiece,
   withValues,
   layout,
+  open,
+  withArea,
   withObject,
 } from '../helpers/tactical-combat.ts';
 
@@ -78,9 +80,44 @@ function ticked(state: TacticalCombatState, ticks: number): TacticalCombatState[
 }
 
 describe('TAI: Fire teams', () => {
-  it('the Combatants of a side belong to its two Fire teams alternately, in the order of the side', () => {
-    const state = started(field(), 4, 3);
-    expect(state.combatants.map((item) => item.fireTeam)).toEqual([0, 1, 0, 1, 0, 1, 0]);
+  it('the worked example: a side of 8 has 2 Fire teams of 4 and one of 99 has 25, 24 of 4 and one of 3, and the odd ones make the first Bound', () => {
+    // fire_team_size as the worked example has it. The Starting areas take 8 Agents and 99 Enemies, near enough for
+    // both sides to start Bounding overwatch at Begin.
+    const content: TacticalContent = { ...CONTENT, ai: { ...AI, fireTeamSize: 4 } };
+    let map = open(24, 12);
+    for (let y = 0; y < 10; y += 1) {
+      for (let x = 0; x < 10; x += 1) {
+        map = withArea(map, at(12 + x, y), 'enemies');
+      }
+    }
+    for (let y = 0; y < 4; y += 1) {
+      map = withArea(withArea(map, at(0, y), 'agents'), at(1, y), 'agents');
+    }
+    const state = begun(startedWith(map, combatants(8), combatants(99), SEED, content), content);
+    for (const [side, count] of [
+      ['agents', 8],
+      ['enemies', 99],
+    ] as const) {
+      const own = state.combatants.filter((item) => item.side === side);
+      expect(own).toHaveLength(count);
+      // As many Fire teams as the Combatants divided by fire_team_size and rounded up, and at least 2, to which they
+      // belong in turn, in the order of the side.
+      const teams = Math.max(2, Math.ceil(count / content.ai.fireTeamSize));
+      expect(own.map((item) => item.fireTeam)).toEqual(own.map((_, place) => place % teams));
+      // The odd Fire teams, i.e. the first, the third, and so on, make the first Bound.
+      expect(own.map((item) => item.task)).toEqual(
+        own.map((item) => (item.fireTeam % 2 === 0 ? 'bounding' : 'overwatching')),
+      );
+    }
+    const sizes = (side: 'agents' | 'enemies'): number[] => {
+      const counted = new Map<number, number>();
+      for (const item of state.combatants.filter((each) => each.side === side)) {
+        counted.set(item.fireTeam, (counted.get(item.fireTeam) ?? 0) + 1);
+      }
+      return [...counted.values()].sort((a, b) => a - b);
+    };
+    expect(sizes('agents')).toEqual([4, 4]);
+    expect(sizes('enemies')).toEqual([3, ...Array.from({ length: 24 }, () => 4)]);
   });
 
   it('are divided anew once no Combatant of one is Able to fight and at least two of the other are', () => {
@@ -353,8 +390,9 @@ describe('TAI: Bounding overwatch', () => {
       boundFrom: null,
       order: { kind: 'face', kneeling: true, lean: null },
     });
+    // Once it kneels with its weapon raised, its Face ends, and reaction_delay later a Reflex has it shoot.
     const ready = RULES.kneelTime + TEST_RIFLE.raise;
-    expect(combatant(after(state, ready + TICK, MISSES), A1)).toMatchObject({
+    expect(combatant(after(state, ready + AI.reactionDelay + TICK, MISSES), A1)).toMatchObject({
       kneeling: true,
       order: { kind: 'shoot', target: E1 },
     });
@@ -548,7 +586,7 @@ describe('TAI: the state of a Tactical combat', () => {
         ...state,
         tacticians: { ...state.tacticians, agents: { ...state.tacticians.agents, pathfinder: 7 } },
       },
-      withValues(state, A1, { fireTeam: 2 as 0 }),
+      withValues(state, A1, { fireTeam: -1 }),
       withValues(state, A1, { boundFrom: at(99, 99) }),
     ]) {
       expect(reasonOf(tileScores(CONTENT, broken, A1))).toBe('malformed_input');
