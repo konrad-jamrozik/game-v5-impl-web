@@ -31742,7 +31742,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unseen_reaction_delay": 80,
         "rethink_time": 200,
         "decision_interval": 2,
-        "tiles_per_tick": 10,
+        "tiles_per_tick": 4,
         "reach_time": 600,
         "fine_reach_time": 240,
         "hold_radius": 3,
