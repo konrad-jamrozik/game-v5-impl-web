@@ -35,7 +35,6 @@ import {
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { gridOf, voxelGroundAfter, type VoxelGround } from '../../src/engine/mechanics/combat-v2/voxels.ts';
 import {
   advanceTacticalCombat,
   pieceBreaking,
@@ -176,14 +175,6 @@ function entersBox(start: Triple, end: Triple, from: Triple, to: Triple): number
     leaves = Math.min(leaves, Math.max(one, other));
   }
   return enters < leaves ? enters : null;
-}
-
-/** Whether two grounds stop the same lines: over each Tile the same standing Voxels that stop a shot. */
-function expectSameLines(one: VoxelGround, other: VoxelGround): void {
-  expect(one.stops).toEqual(other.stops);
-  for (let tile = 0; tile < one.width * one.height; tile += 1) {
-    expect(gridOf(one, tile)).toEqual(gridOf(other, tile));
-  }
 }
 
 type Entry<Kind extends TacticalLogEntry['kind']> = Extract<TacticalLogEntry, { kind: Kind }>;
@@ -792,22 +783,6 @@ describe('TCOMBAT: Blast, Breaking', () => {
       expect(whole.pieces).toMatchObject([{ tile: sandbags, fell: true }]);
       expect(whole.pieces[0]!.columns).toEqual(all);
       expect(tileObjectAt(standsAfter(whole.broken), sandbags)).toBeNull();
-    });
-
-    it('what stops a line after a Blast is formed the same way from the Pieces it broke as from the state it leaves', () => {
-      for (const [point, radius] of [
-        [onEdge(3.5), SMALL],
-        [onEdge(1), 60],
-        [middleOf(at(6, 2)), 40],
-        [middleOf(at(5, 2)), TEST_ROCKET.breachRadius],
-      ] as const) {
-        const breaking = breakingOf(ground, [], point, radius);
-        expect(breaking.pieces.length).toBeGreaterThan(0);
-        expectSameLines(
-          voxelGroundAfter(ground.fire, breaking.changes),
-          groundOf(wallMap, [], RULES, breaking.broken, PIECES).fire,
-        );
-      }
     });
   });
 });

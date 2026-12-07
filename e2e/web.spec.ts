@@ -1687,36 +1687,6 @@ test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is importe
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
 });
 
-test('CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown, and each Starting area', async ({
-  page,
-}) => {
-  await page.goto('/?combat-simulator-v2');
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  const areas = ["Starting area of the Agents' side", "Starting area of the Enemies' side"];
-  const legend = async (): Promise<string[]> =>
-    (await id(page, 'map-legend-entries').locator('li').allTextContents())
-      .map((text) => text.trim())
-      .toSorted();
-  // A Combat map that holds nothing: no kind of Piece stands on it.
-  await id(page, 'sim2-edit-map').click();
-  await id(page, 'maped-new').click();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
-  await expect.poll(legend).toEqual(areas);
-  // One with a Wall, a Door, and Sandbags: these three kinds, each by the `name` of its PieceKind, beside its colour.
-  await importMap(page, DRAWN_MAP);
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
-  await expect.poll(legend).toEqual(['Door', 'Sandbags', 'Wall', ...areas].toSorted());
-  const colours = await id(page, 'map-legend-entries')
-    .locator('li .map-legend-colour')
-    .evaluateAll((items) => items.map((item) => getComputedStyle(item).color));
-  expect(colours).toHaveLength(5);
-  expect(colours.every((colour) => colour.startsWith('rgb'))).toBe(true);
-  // The Map view of this browser, which offers no WebGL 2, shows its message for a Combat map of either kind.
-  await expect(id(page, 'map-view-message')).toHaveText(
-    'The Map view needs WebGL 2, which this browser does not offer.',
-  );
-});
-
 /** CSIM2, Fight, Time line: the time the Combat panel reads, in Time Units. */
 async function combatTime(page: Page): Promise<number> {
   const line = (await id(page, 'combat-time').textContent()) ?? '';

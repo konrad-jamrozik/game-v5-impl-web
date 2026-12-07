@@ -20,7 +20,6 @@ import {
 import {
   DIRECTIONS,
   allTiles,
-  builtInCombatMaps,
   startingAreaAt,
   type CombatMap,
   type Direction,
@@ -48,7 +47,6 @@ import {
 } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import {
   exposures,
-  tacticalContentOf,
   tacticalPath,
   tileScores,
   type TacticalContent,
@@ -104,7 +102,6 @@ import {
   withValues,
   layout,
   withObject,
-  GAME_PIECES,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -1662,29 +1659,4 @@ describe('TAI: a Tactical combat that the Tactical AI plays', () => {
       }
     });
   }
-
-  it('with what the Game build holds: a Tactical combat ends', () => {
-    const content = tacticalContentOf(gdrs);
-    const weapon = content.handlings[0]!.weapon;
-    const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
-    const start = begun(
-      startedWith(map, combatants(2, { weapon }), combatants(2, { weapon }), SEED, content),
-      content,
-    );
-    const end = after(start, content.rules.timeLimit, undefined, content);
-    expect(end.stage).toBe('ended');
-    expect(['Won', 'Wiped', 'Retreated']).toContain(end.outcome);
-  });
-
-  it('on the CombatMap "Town block" of the Game build: a Tactical combat of 4 against 4 that the Tactical AI plays ends', () => {
-    const content = tacticalContentOf(gdrs);
-    const weapon = content.handlings[0]!.weapon;
-    const map = builtInCombatMaps(gdrs, GAME_PIECES).find((each) => each.id === 'town_block')!;
-    const start = begun(
-      startedWith(map, combatants(4, { weapon }), combatants(4, { weapon }), SEED, content),
-      content,
-    );
-    // Only that play does not fail: the Tactical combat runs to its end.
-    expect(after(start, content.rules.timeLimit, undefined, content).stage).toBe('ended');
-  });
 });

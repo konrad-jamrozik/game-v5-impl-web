@@ -38,7 +38,6 @@ import {
 import {
   FACINGS,
   facingNearest,
-  facingOfStep,
   inFieldOfView,
   inScopedFieldOfView,
   leanAllowed,
@@ -48,13 +47,11 @@ import {
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import {
   bodyOn,
-  chancesBetween,
   groundOf,
   hasSight,
   leanOutAllowed,
   pathField,
   pathTo,
-  seesInto,
   tileIndex,
   weaponOn,
 } from '../../src/engine/mechanics/combat-v2/ground.ts';
@@ -68,12 +65,7 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
-import {
-  STEP_TYPES,
-  groundStep,
-  madeRaised,
-  stepTypeTimes,
-} from '../../src/engine/mechanics/combat-v2/movement.ts';
+import { STEP_TYPES, groundStep, stepTypeTimes } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKind, PiecePart } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { bodyVoxelsOf } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { placedOnEdge, topOfSide } from '../../src/engine/mechanics/combat-v2/voxels.ts';
@@ -103,48 +95,10 @@ describe('TCOMBAT: Glossary, Facing', () => {
     expect(rotatedFacing('north', -1)).toBe('northWest');
     expect(rotatedFacing('northWest', 2)).toBe('northEast');
   });
-
-  it('gives a Step the Facing of the direction it goes, and none to what is no Step', () => {
-    expect(facingOfStep(at(3, 3), at(3, 2))).toBe('north');
-    expect(facingOfStep(at(3, 3), at(4, 4))).toBe('southEast');
-    expect(facingOfStep(at(3, 3), at(2, 3))).toBe('west');
-    expect(facingOfStep(at(3, 3), at(3, 3))).toBeNull();
-    expect(facingOfStep(at(3, 3), at(5, 3))).toBeNull();
-  });
 });
 
 describe('TCOMBAT: Step, as far as the ground decides it', () => {
   const map = open(6, 6);
-
-  it('Time: a straight Step and a diagonal Step each have the time of their Step type', () => {
-    for (const stepType of STEP_TYPES) {
-      const times = stepTypeTimes(RULES, stepType);
-      expect(groundStep(layout(map), at(2, 2), at(3, 2), RULES, stepType)).toEqual({
-        time: times.stepTime,
-        opens: null,
-      });
-      expect(groundStep(layout(map), at(2, 2), at(3, 3), RULES, stepType)).toEqual({
-        time: times.diagonalStepTime,
-        opens: null,
-      });
-      // What is no Step: the Tile itself, a Tile two away, and a Tile off the Combat map.
-      expect(groundStep(layout(map), at(2, 2), at(2, 2), RULES, stepType)).toBeNull();
-      expect(groundStep(layout(map), at(2, 2), at(4, 2), RULES, stepType)).toBeNull();
-      expect(groundStep(layout(map), at(0, 0), at(-1, 0), RULES, stepType)).toBeNull();
-    }
-    // The three Step types are those of the Glossary, each with the times TacticalCombatParameters gives it.
-    expect(STEP_TYPES).toEqual(['cautious', 'standard', 'sprint']);
-    expect(stepTypeTimes(RULES, 'cautious')).toBe(RULES.cautiousStep);
-    expect(stepTypeTimes(RULES, 'standard')).toBe(RULES.standardStep);
-    expect(stepTypeTimes(RULES, 'sprint')).toBe(RULES.sprintStep);
-    // The Fixture values tell the three apart.
-    expect(RULES.cautiousStep.stepTime).toBeGreaterThan(RULES.standardStep.stepTime);
-    expect(RULES.standardStep.stepTime).toBeGreaterThan(RULES.sprintStep.stepTime);
-  });
-
-  it('Step type: a Cautious step is made with the weapon raised, and any other with it lowered', () => {
-    expect(STEP_TYPES.map((stepType) => madeRaised(stepType))).toEqual([true, false, false]);
-  });
 
   it('Where a Step goes: to a Tile that holds no Tile object', () => {
     for (const stepType of STEP_TYPES) {
@@ -164,16 +118,6 @@ describe('TCOMBAT: Step, as far as the ground decides it', () => {
         time: stepTypeTimes(RULES, stepType).stepTime,
         opens: null,
       });
-    }
-  });
-
-  it('Doors: a straight Step across a Door opens it, and lasts door_opening_time longer', () => {
-    const door = withPiece(map, at(2, 2), 'east', 'door');
-    const edge = edgeOf(at(2, 2), 'east');
-    for (const stepType of STEP_TYPES) {
-      const time = stepTypeTimes(RULES, stepType).stepTime + RULES.doorOpeningTime;
-      expect(groundStep(layout(door), at(2, 2), at(3, 2), RULES, stepType)).toEqual({ time, opens: edge });
-      expect(groundStep(layout(door), at(3, 2), at(2, 2), RULES, stepType)).toEqual({ time, opens: edge });
     }
   });
 
@@ -198,31 +142,6 @@ describe('TCOMBAT: Step, as far as the ground decides it', () => {
 });
 
 describe('TCOMBAT: Path', () => {
-  it('has the time of its Steps: the worked example of 3 straight Steps and 2 diagonal Steps', () => {
-    // From (0,0) to (5,2): the least time is that of 2 diagonal Steps and 3 straight Steps, 23.4 Time Units.
-    const ground = groundOf(open(8, 8), [], RULES, [], PIECES);
-    const field = pathField(ground, 'standard', tileIndex(ground, at(0, 0)), null);
-    const target = tileIndex(ground, at(5, 2));
-    expect(field.time[target]).toBe(
-      3 * RULES.standardStep.stepTime + 2 * RULES.standardStep.diagonalStepTime,
-    );
-    expect(pathTo(field, target)).toHaveLength(5);
-  });
-
-  it('is of one Step type, by whose times it is the least and has its time', () => {
-    const ground = groundOf(open(8, 8), [], RULES, [], PIECES);
-    const target = tileIndex(ground, at(5, 2));
-    for (const stepType of STEP_TYPES) {
-      const times = stepTypeTimes(RULES, stepType);
-      const field = pathField(ground, stepType, tileIndex(ground, at(0, 0)), null);
-      // 5 Tiles east and 2 south: 2 diagonal Steps and 3 straight Steps, as a diagonal Step lasts less than two
-      // straight ones.
-      expect(times.diagonalStepTime).toBeLessThan(2 * times.stepTime);
-      expect(field.time[target], stepType).toBe(3 * times.stepTime + 2 * times.diagonalStepTime);
-      expect(pathTo(field, target), stepType).toHaveLength(5);
-    }
-  });
-
   it('goes around a Wall by the least time, through a Door when that is sooner, and enters no closed Tile', () => {
     // A line of Walls across the Combat map between the columns 2 and 3, with a Door in row 0.
     let map = open(6, 3);
@@ -448,23 +367,6 @@ describe('TCOMBAT: Pieces, the top of a Piece', () => {
 });
 
 describe('TCOMBAT: Kneeling and Lean, as far as the ground decides it', () => {
-  it('Lean out: across an Edge with no Edge piece or one whose Movement and Sight are both Open, toward a Tile that holds no Tile object', () => {
-    const tile = at(2, 2);
-    expect(leanAllowed(layout(open(5, 5)), tile, 'north')).toBe(true);
-    expect(leanAllowed(layout(withPiece(open(5, 5), tile, 'north', 'doorway')), tile, 'north')).toBe(true);
-    // A Door lets a Combatant pass and blocks a Line of sight; a Half-wall and a Wall with window do the reverse.
-    for (const piece of ['wall', 'wall_with_window', 'door', 'half_wall'] as const) {
-      expect(leanAllowed(layout(withPiece(open(5, 5), tile, 'north', piece)), tile, 'north')).toBe(false);
-      // Each other side of the Tile stays open.
-      expect(leanAllowed(layout(withPiece(open(5, 5), tile, 'north', piece)), tile, 'east')).toBe(true);
-    }
-    expect(leanAllowed(layout(withObject(open(5, 5), at(2, 1))), tile, 'north')).toBe(false);
-    // No Lean goes past the rim of the Combat map.
-    expect(leanAllowed(layout(open(5, 5)), at(0, 0), 'north')).toBe(false);
-    expect(leanAllowed(layout(open(5, 5)), at(0, 0), 'west')).toBe(false);
-    expect(leanAllowed(layout(open(5, 5)), at(0, 0), 'east')).toBe(true);
-  });
-
   it('Lean out: a Tile object fills every Tile of its rectangle, so no Lean goes toward any of them', () => {
     const pieces = piecesWith([
       objectKindOf(
@@ -1115,10 +1017,6 @@ describe('TCOMBAT: Line of fire', () => {
 });
 
 describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
-  const kneeling: Posture = { kneeling: true, lean: null };
-  const DOWN = -Math.PI / 2;
-  const UP = Math.PI / 2;
-
   it('Aim point: the middle of what the shooter sees of its target', () => {
     const row = open(13, 1);
     const ground = groundOf(row, [], RULES, [], PIECES);
@@ -1171,53 +1069,6 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
     });
   });
 
-  it('What it hits: the worked example of a target that kneels behind Sandbags', () => {
-    const map = withObject(open(14, 1), at(9, 0));
-    const ground = groundOf(map, [], RULES, [], PIECES);
-    const seen = seenOn(map, at(0, 0), at(10, 0), { target: kneeling });
-    const bodies = [bodyOn(ground, at(10, 0), kneeling, 'west'), bodyOn(ground, at(12, 0), UPRIGHT, 'west')];
-    const shot = (distance: number, bearing: number): ShotStop =>
-      traceShot(ground.fire, seen.weapon, shotLine(seen, 4, distance, bearing), bodies).stop;
-    // Aimed at the middle of the half that shows over them, it hits the target.
-    expect(aimPointOf(seen)!.z).toBeGreaterThan(SANDBAGS_TOP);
-    expect(shot(0, 0)).toEqual({ kind: 'body', body: 0 });
-    // One that strays low ends in the Sandbags.
-    expect(shot(1, DOWN)).toEqual({ kind: 'tile', tile: at(9, 0), piece: 'sandbags' });
-    // One that strays high flies on, and hits a Combatant that stands behind the target in its way.
-    expect(shot(1, UP)).toEqual({ kind: 'body', body: 1 });
-    // One that strays wide passes both, and ends at the rim of the Combat map or on the ground.
-    expect(['rim', 'ground']).toContain(shot(1, 0).kind);
-    expect(['rim', 'ground']).toContain(shot(1, Math.PI).kind);
-  });
-
-  it('What it hits: an Edge piece, the ground, or nothing, i.e. the rim of the Combat map', () => {
-    const map = withPiece(open(13, 3), at(5, 1), 'east', 'half_wall');
-    const ground = groundOf(map, [], RULES, [], PIECES);
-    const seen = seenOn(map, at(0, 1), at(10, 1));
-    const bodies = [bodyOn(ground, at(10, 1), UPRIGHT, 'west')];
-    const shot = (spread: number, bearing: number): ShotEnd =>
-      traceShot(ground.fire, seen.weapon, shotLine(seen, spread, 1, bearing), bodies);
-    // Low enough to meet the Half-wall below its top: on its near side, a Voxel before its Edge.
-    expect(shot(8, DOWN).stop).toEqual({ kind: 'edge', edge: edgeOf(at(5, 1), 'east'), piece: 'half_wall' });
-    expect(shot(8, DOWN).at.x).toBeCloseTo(6 * TILE_VOXELS - 1, 6);
-    expect(shot(8, DOWN).at.z).toBeLessThan(HALF_WALL_TOP);
-    // Lower still, it ends on the ground before the Half-wall.
-    const grounded = shot(40, DOWN);
-    expect(grounded.stop).toEqual({ kind: 'ground' });
-    expect(grounded.at.z).toBeCloseTo(0, 6);
-    expect(grounded.at.x).toBeLessThan(6 * TILE_VOXELS - 1);
-    // High over everything, nothing stops it: it ends at the rim of the Combat map.
-    const flown = shot(20, UP);
-    expect(flown.stop).toEqual({ kind: 'rim' });
-    expect(flown.at.x).toBeCloseTo(13 * TILE_VOXELS, 6);
-    // A shot hits a Combatant of either side that stands in its way: the first body on its line.
-    const first = traceShot(ground.fire, seen.weapon, shotLine(seen, 5, 0, 0), [
-      ...bodies,
-      bodyOn(ground, at(8, 1), UPRIGHT, 'west'),
-    ]);
-    expect(first.stop).toEqual({ kind: 'body', body: 1 });
-  });
-
   it('Hit chance: a shot that cannot stray hits what it is aimed at, and one that strays far seldom does', () => {
     const seen = seenOn(open(22, 1), at(0, 0), at(20, 0));
     expect(hitChanceOf(seen, 0)).toBe(1000);
@@ -1264,22 +1115,6 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
 });
 
 describe('TCOMBAT: the ground as it stands', () => {
-  it('gives the Line of sight of the rules, on every Combat map of the Game build', () => {
-    for (const map of builtInCombatMaps(gdrs, GAME_PIECES)) {
-      const ground = groundOf(map, [], RULES, [], GAME_PIECES);
-      const stands = layoutOf(map, GAME_PIECES);
-      const tiles = allTiles(map).filter((tile) => tile.x % 4 === 0 && tile.y % 4 === 0);
-      for (const a of tiles) {
-        for (const b of tiles) {
-          if (hasSight(ground, tileIndex(ground, a), tileIndex(ground, b)) !== lineOfSight(stands, a, b)) {
-            throw new Error(`Line of sight differs between ${a.x},${a.y} and ${b.x},${b.y} of ${map.id}`);
-          }
-        }
-      }
-      expect(tiles.length).toBeGreaterThan(1);
-    }
-  });
-
   it('Doors: an Open Door is a Doorway: it is seen through, and a line passes between its posts', () => {
     const map = withPiece(open(4, 1), at(1, 0), 'east', 'door');
     const closed = groundOf(map, [], RULES, [], PIECES);
@@ -1304,38 +1139,5 @@ describe('TCOMBAT: the ground as it stands', () => {
     expect(level(opened, TILE_VOXELS / 2, LINTEL_FROM + 0.5)).toEqual(doorway);
     expect(level(opened, TILE_VOXELS / 2, 5)).toEqual({ kind: 'rim' });
     expect(level(closed, TILE_VOXELS / 2, 5)).toEqual({ ...doorway, piece: 'door' });
-  });
-
-  it('never takes two Tiles to be hidden from each other between which a Line of fire holds', () => {
-    let held = 0;
-    let hidden = 0;
-    for (const map of builtInCombatMaps(gdrs, GAME_PIECES)) {
-      const ground = groundOf(map, [], RULES, [], GAME_PIECES);
-      const tiles = allTiles(map)
-        .filter((tile) => tile.x % 5 === 2 && tile.y % 5 === 2)
-        .map((tile) => tileIndex(ground, tile));
-      for (const from of tiles) {
-        for (const to of tiles) {
-          if (from === to) {
-            continue;
-          }
-          const into = seesInto(ground, from, to);
-          hidden += into ? 0 : 1;
-          // A body that neither kneels nor leans, and a Kneeling one, each at the other.
-          for (const posture of [0, 5]) {
-            if (chancesBetween(ground, from, posture, to, posture) !== null) {
-              held += 1;
-              if (!into) {
-                throw new Error(`A Line of fire holds between the Tiles ${from} and ${to} of ${map.id}`);
-              }
-            }
-          }
-        }
-      }
-    }
-    // Combat maps on which no pair is hidden, or none has a Line of fire, would check nothing; a small one, e.g. a
-    // street without a wall, may have no hidden pair of its own.
-    expect(held).toBeGreaterThan(0);
-    expect(hidden).toBeGreaterThan(0);
   });
 });

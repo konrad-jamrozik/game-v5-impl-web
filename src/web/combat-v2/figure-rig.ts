@@ -1235,20 +1235,10 @@ export function heldShapes(pose: FigurePose): BlastShape[] {
 /** Release: the Explosive in a hand rests this far under the middle of that hand, in metres. */
 const HELD_UNDER = 0.06;
 
-/** CSIM2, Combatants on the Map view, Fire: where a shot at a figure is aimed and lands: the middle of its chest. */
-export function chestPoint(pose: FigurePose): ScenePoint {
-  return scenePoint(pose, posedOf(pose).chest);
-}
-
 /** The points of a figure that reach farthest, each with how far around it the figure reaches, in metres. */
 export function figureExtent(pose: FigurePose): { readonly at: ScenePoint; readonly around: number }[] {
   return posedOf(pose).extent.map(([point, around]) => ({
     at: scenePoint(pose, point),
     around: around * CENTIMETRE,
   }));
-}
-
-/** Where the middle of one part of the body of a figure turns, e.g. the ankle of a foot, as a point of the scene. */
-export function jointPoint(pose: FigurePose, part: BodyPart): ScenePoint {
-  return scenePoint(pose, posedOf(pose).parts[part].at);
 }

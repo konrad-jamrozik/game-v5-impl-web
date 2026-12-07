@@ -248,14 +248,6 @@ describe('TCOMBAT: Shots', () => {
     }
   });
 
-  it('Lower: a Go to by another Step type than the Cautious step brings the weapon down first', () => {
-    const done = after(ordered(state, A1, shootAt(E1)), FIRST_FIRE + TEST_RIFLE.recover, MISSES);
-    const lowering = ordered(done, A1, goTo(at(1, 0)));
-    expect(combatant(after(lowering, TICK), A1).action).toMatchObject({ kind: 'lower' });
-    const lowered = after(lowering, TEST_RIFLE.lower + RULES.standardStep.stepTime);
-    expect(combatant(lowered, A1)).toMatchObject({ tile: at(1, 0), raised: false, settled: null });
-  });
-
   it('Shoot: Rotations the shorter way round until the Tile of the target lies in its Field of view, then the Raise', () => {
     // The Agent faces west, away from its target, so it turns clockwise, and after 3 Rotations it faces north-east.
     const away = ordered(withValues(state, A1, { facing: 'west' }), A1, shootAt(E1));

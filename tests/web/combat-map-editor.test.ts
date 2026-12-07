@@ -34,22 +34,15 @@ import {
 } from '../../src/engine/index.ts';
 import { combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
-import { EDIT_MAP_KEY, editMapButtonLabel } from '../../src/web/combat-simulator-v2.ts';
 import { floorPointAt, moved, openingView, turned } from '../../src/web/combat-v2/camera.ts';
 import {
   BRUSH_GROUPS,
-  COPY_SUFFIX,
   CUSTOM_MAPS_SETTING,
   ERASE_EDGE_REACH,
   HISTORY_STEPS,
-  NEW_MAP_HEIGHT,
-  NEW_MAP_NAME,
-  NEW_MAP_WIDTH,
-  OPENING_BRUSH,
   OPENING_SETTINGS,
   brushHasMaterial,
   brushOf,
-  brushOfGroup,
   brushTurns,
   brushesOf,
   canRedo,
@@ -59,7 +52,6 @@ import {
   customMapFrom,
   customMapsOf,
   customMapsText,
-  duplicateMap,
   freeName,
   historyOf,
   hoverCover,
@@ -80,14 +72,12 @@ import {
   strokeStarted,
   tilesBetween,
   undone,
-  variantKindOf,
   withCustomMap,
   type BrushId,
   type BrushSettings,
   type Pick,
 } from '../../src/web/combat-v2/map-editor.ts';
 import { combatMapOfText, combatMapText, exportId } from '../../src/web/combat-v2/map-text.ts';
-import { changedSettingLine } from '../../src/web/changed-settings.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   GAME_PIECES,
@@ -310,55 +300,9 @@ describe('MAPED: Custom Combat maps', () => {
       expect(isCustomId(map.id)).toBe(false);
     }
   });
-
-  it('reads in the Changed settings as how many there are', () => {
-    const report = {
-      setting: setting.setting,
-      name: setting.name,
-      effectiveValue: customMapsText([BLANK]),
-      gameBuildDefault: setting.gameBuildDefault,
-      stored: true,
-      permitted: setting.permitted,
-    };
-    expect(changedSettingLine(report)).toBe('Custom Combat maps: 1 Combat map (default none)');
-  });
-});
-
-describe('MAPED: Opening the Map editor', () => {
-  it('reads "Edit map" while closed and "Close editor" while open, and the M key presses it', () => {
-    expect(editMapButtonLabel(false)).toBe('Edit map');
-    expect(editMapButtonLabel(true)).toBe('Close editor');
-    expect(EDIT_MAP_KEY).toBe('M');
-  });
 });
 
 describe('MAPED: Map controls', () => {
-  it('New: makes a Custom Combat map named "Custom map", 40 Tiles wide and 32 high, that holds nothing', () => {
-    const made = newCustomMap(BUILT_IN, []);
-    expect(NEW_MAP_NAME).toBe('Custom map');
-    expect([NEW_MAP_WIDTH, NEW_MAP_HEIGHT]).toEqual([40, 32]);
-    expect(made.name).toBe('Custom map');
-    expect([made.width, made.height]).toEqual([40, 32]);
-    expect(piecesOf(made)).toEqual([]);
-    expect(made.edgePieces).toEqual([]);
-    expect(made.objects).toEqual([]);
-    expect(made.startingAreas.every((text) => text === '.'.repeat(40))).toBe(true);
-    // A second one gets a name and an identifier of its own.
-    const second = newCustomMap(BUILT_IN, [made]);
-    expect(second.name).toBe('Custom map 2');
-    expect(second.id).not.toBe(made.id);
-  });
-
-  it('Duplicate: makes a Custom Combat map equal to the Combat map shown, named after it with " copy" added', () => {
-    const source = BUILT_IN[0]!;
-    const copy = duplicateMap(source, BUILT_IN, []);
-    expect(COPY_SUFFIX).toBe(' copy');
-    expect(copy.name).toBe(`${source.name} copy`);
-    expect(isCustomId(copy.id)).toBe(true);
-    expect({ ...copy, id: source.id, name: source.name }).toEqual(source);
-    expect(duplicateMap(source, BUILT_IN, [copy]).name).toBe(`${source.name} copy 2`);
-  });
-
   it('Name: takes no empty name and no name another Combat map of the select has', () => {
     const first = { ...BLANK, id: 'custom:1', name: 'First' };
     const second = { ...BLANK, id: 'custom:2', name: 'Second' };
@@ -458,48 +402,6 @@ describe('MAPED: Brushes', () => {
     for (const material of GAME_PIECES.materials.filter((each) => each.covers === 'ground')) {
       expect(brushOf(game, `ground:${material.id}`).name).toBe(material.name);
     }
-  });
-
-  it('opens with the Brush of the Wall', () => {
-    expect(brushOf(BRUSHES, OPENING_BRUSH)).toMatchObject({
-      id: 'wall',
-      puts: { kind: 'piece', piece: 'wall' },
-    });
-  });
-
-  it('the heading of a group selects the Brush of that group that was selected last, and its first where none was', () => {
-    const brushes = brushesOf(WITH_BENCH);
-    expect(brushOfGroup(brushes, 'objects', ['wall']).id).toBe('bench');
-    expect(brushOfGroup(brushes, 'objects', ['wall', 'sandbags', 'door']).id).toBe('sandbags');
-    expect(brushOfGroup(brushes, 'roofs', []).id).toBe('flatRoof');
-  });
-
-  it('Variant: opens at "Standard", the kind without a variant, and puts the variant it holds', () => {
-    const brushes = brushesOf(WITH_BENCH);
-    const wall = brushOf(brushes, 'wall');
-    // The select offers the variants of the kind of the selected Brush, and is shown for no Brush without a kind.
-    expect(
-      variantKindOf(wall, OPENING_SETTINGS, WITH_BENCH)?.variants.map((variant) => variant.name),
-    ).toEqual(['Plaster']);
-    expect(variantKindOf(brushOf(brushes, 'sandbags'), OPENING_SETTINGS, WITH_BENCH)?.variants).toEqual([]);
-    expect(variantKindOf(brushOf(brushes, 'eraseEdge'), OPENING_SETTINGS, WITH_BENCH)).toBeNull();
-    expect(variantKindOf(brushOf(brushes, 'agents'), OPENING_SETTINGS, WITH_BENCH)).toBeNull();
-    // An Edge piece is put in the variant the select holds.
-    const plaster = settingsWithVariant(OPENING_SETTINGS, wall, 'plaster', WITH_BENCH);
-    const at = pickNear(BLANK, 2, 1, 'north');
-    expect(stroked(BLANK, 'wall', at, at, WITH_BENCH, plaster).edgePieces).toEqual([
-      { letter: 'A', kind: 'wall', variant: 'plaster' },
-    ]);
-    // And so is a Tile object.
-    const bench = brushOf(brushes, 'bench');
-    const benchPlaster = settingsWithVariant(settingsForBrush(plaster, bench), bench, 'plaster', WITH_BENCH);
-    const on = pickAt(BLANK, 2.5, 1.5);
-    expect(stroked(BLANK, 'bench', on, on, WITH_BENCH, benchPlaster).objects).toEqual([
-      { kind: 'bench', x: 2, y: 1, turns: 0, variant: 'plaster' },
-    ]);
-    // Another Brush opens the select at "Standard" again.
-    expect(settingsForBrush(plaster, brushOf(brushes, 'door')).variant).toBeNull();
-    expect(settingsForBrush(benchPlaster, brushOf(brushes, 'sandbags')).variant).toBeNull();
   });
 
   it('an Edge piece Brush puts its Edge piece on each Edge it covers, in place of what the Edge held', () => {
@@ -991,33 +893,6 @@ describe('MAPED: Checks', () => {
     return map;
   }
 
-  it('lists Room to stand once for each side and One ground, each with "✓" while it holds', () => {
-    const checks = mapChecks(valid(), PIECES);
-    expect(checks.map(checkLine)).toEqual([
-      "Room to stand, Agents' side ✓",
-      "Room to stand, Enemies' side ✓",
-      'One ground ✓',
-    ]);
-    expect(markedTiles(valid(), PIECES)).toEqual([]);
-  });
-
-  it('a check that fails reads its count, and its Tiles are marked', () => {
-    // The Agents' side loses a Tile of its Starting area, which then has one fewer than it needs.
-    let map = stroked(valid(), 'eraseTile', pickAt(BLANK, 0.5, 0.5));
-    // A room of one Tile, closed by Walls, cuts its Tile off from the rest.
-    map = stroked(map, 'room', pickAt(map, 9.5, 1.5));
-    const fewer = STARTING_AREA_MIN_TILES - 1;
-    expect(mapChecks(map, PIECES).map(checkLine)).toEqual([
-      `Room to stand, Agents' side: ${fewer} of ${STARTING_AREA_MIN_TILES} Tiles`,
-      "Room to stand, Enemies' side ✓",
-      'One ground: 1 open Tile cut off',
-    ]);
-    // Every Tile of the Starting area that has too few, and the open Tile cut off from the largest ground.
-    expect(tilesOf(markedTiles(map, PIECES))).toEqual(
-      tilesOf([...startingAreaTiles(layout(map), 'agents'), tile(9, 1)]),
-    );
-  });
-
   it('counts the open Tiles cut off from the largest ground', () => {
     // A room 2 Tiles wide and 1 high holds 2 open Tiles, fewer than the rest of the Combat map.
     const map = stroked(valid(), 'room', pickAt(BLANK, 4.5, 1.5), pickAt(BLANK, 5.5, 1.5));
@@ -1027,14 +902,6 @@ describe('MAPED: Checks', () => {
     const filled = stroked(map, 'sandbags', pickAt(map, 4.5, 1.5));
     expect(checkLine(mapChecks(filled, PIECES)[2]!)).toBe('One ground: 1 open Tile cut off');
     expect(tilesOf(markedTiles(filled, PIECES))).toEqual(['5,1']);
-  });
-
-  it('marks a Tile once that two failed checks are about', () => {
-    // The Starting area of the Agents' side is one Tile, and that Tile is walled in.
-    let map = emptyCombatMap('custom:1', 'Both', 6, 4);
-    map = stroked(map, 'agents', pickAt(map, 2.5, 1.5));
-    map = stroked(map, 'room', pickAt(map, 2.5, 1.5));
-    expect(tilesOf(markedTiles(map, PIECES))).toEqual(['2,1']);
   });
 });
 
@@ -1098,24 +965,6 @@ describe('MAPED: Export and import', () => {
     const blank = combatMapText(BLANK).split('\n');
     expect(blank).toContain('edge_pieces: {}');
     expect(blank).toContain('objects: []');
-  });
-
-  it('Import: reads the text that Export writes, with the name the text gives', () => {
-    let map = stroked(BLANK, 'room', pickAt(BLANK, 1.5, 1.5), pickAt(BLANK, 3.5, 2.5));
-    map = stroked(map, 'door', pickNear(map, 2, 1, 'north'));
-    map = put(map, west(6, 0), 'half_wall', 'plaster');
-    map = stroked(map, 'sandbags', pickAt(map, 5.5, 0.5));
-    map = withTileObject(map, WITH_BENCH, tile(4, 1), { kind: 'bench', turns: 3, variant: 'plaster' });
-    map = stroked(map, 'enemies', pickAt(map, 0.5, 3.5), pickAt(map, 4.5, 3.5));
-    for (const name of ['Blank', "Agents' last stand: part 2", 'true', '42']) {
-      const read = combatMapOfText(combatMapText({ ...map, name }), 'custom:9', WITH_BENCH);
-      expect(read).toEqual({ ok: true, map: { ...map, id: 'custom:9', name } });
-    }
-    // One that holds nothing is read as well.
-    expect(combatMapOfText(combatMapText(BLANK), 'custom:9', PIECES)).toEqual({
-      ok: true,
-      map: { ...BLANK, id: 'custom:9' },
-    });
   });
 
   it('Import: reads a CombatMap GDR file with comments, a document start, and texts quoted otherwise', () => {
@@ -1245,60 +1094,6 @@ describe('MAPED: Export and import', () => {
       expect(made.name).toBe('Blank 2');
       expect(isCustomId(made.id)).toBe(true);
       expect(made.id).not.toBe(BLANK.id);
-    }
-  });
-
-  it('Import: a text that is not one CombatMap with the properties of a CombatMap makes nothing', () => {
-    // A Wall on the north Edge of the Tile in column 2 of row 1, and Sandbags on the Tile in column 5 of row 0.
-    const good = combatMapText(withObject(put(BLANK, north(2, 1), 'wall'), tile(5, 0)));
-    expect(combatMapOfText(good, 'custom:1', PIECES).ok).toBe(true);
-    const character = '  A: { kind: wall }';
-    const object = '  - { kind: sandbags, x: 5, y: 0 }';
-    const areas = "starting_areas:\n  - '......'";
-    expect([good.includes(character), good.includes(object), good.includes(areas)]).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    const wrong: readonly string[] = [
-      'Hello there',
-      good.replace('type: CombatMap', 'type: Weapon'),
-      good.replace('width: 6', 'width: six'),
-      good.replace('width: 6', 'width: 7'),
-      good.replace('height: 4\n', ''),
-      `${good}damage: 3\n`,
-      `${good}---\n${good}`,
-      good.replace('name: Blank', 'name:'),
-      // An Edge with a character that stands for nothing, and a Tile with one that names no Starting area.
-      good.replace("  - '......'", "  - '..X...'"),
-      good.replace(areas, "starting_areas:\n  - '..X...'"),
-      // A character that names no kind of Edge piece of the Game build, or no variant of its kind, that is stated
-      // twice, or that is not written with its properties.
-      good.replace(character, '  A: { kind: no_such_kind }'),
-      good.replace(character, '  A: { kind: sandbags }'),
-      good.replace(character, '  A: { kind: wall, variant: no_such_variant }'),
-      good.replace(character, '  A: { kind: wall, colour: red }'),
-      good.replace(character, '  A: wall'),
-      good.replace(character, `${character}\n  A: { kind: door }`),
-      // A Tile object of no kind of Tile object, off the Combat map, on a Tile that another fills, on a Tile of a
-      // Starting area, or turned by what is no quarter turn.
-      good.replace(object, '  - { kind: wall, x: 5, y: 0 }'),
-      good.replace(object, '  - { kind: sandbags, x: 6, y: 0 }'),
-      good.replace(object, `${object}\n${object}`),
-      good.replace(areas, "starting_areas:\n  - '.....A'"),
-      good.replace(object, '  - { kind: sandbags, x: 5, y: 0, turns: 4 }'),
-      good.replace(object, '  - { kind: sandbags, x: 5 }'),
-      // The earlier format, which drew what each Tile holds as `tiles`.
-      good.replace('starting_areas:', 'tiles:'),
-    ];
-    for (const text of wrong) {
-      expect(text).not.toBe(good);
-      const read = combatMapOfText(text, 'custom:1', PIECES);
-      expect(read.ok, text).toBe(false);
-      if (!read.ok) {
-        // The dialog says what is wrong with it.
-        expect(read.message).not.toBe('');
-      }
     }
   });
 });

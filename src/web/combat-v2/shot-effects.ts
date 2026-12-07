@@ -485,17 +485,6 @@ function addShot(parts: EffectParts, shot: ShotEffect, time: number): void {
 
 const noParts = (): EffectParts => ({ streaks: [], balls: [], lights: [], smoke: [] });
 
-/**
- * CSIM2, Combatants on the Map view, Fire: everything drawn of one shot at a time of the Tactical combat. Nothing is
- * drawn of it before its Fire, and nothing `SHOT_EFFECT_TIME` after it. A blade is no shot of a Tactical combat, and
- * nothing is drawn of one.
- */
-export function shotEffectParts(shot: ShotEffect, time: number): EffectParts {
-  const parts = noParts();
-  addShot(parts, shot, time);
-  return parts;
-}
-
 /** CSIM2, Combatants on the Map view, Fire: everything drawn of some shots at a time of the Tactical combat. */
 export function shotEffects(shots: readonly ShotEffect[], time: number): EffectParts {
   const parts = noParts();

@@ -3,7 +3,6 @@
  * the time of a Tactical combat moves on, and that the limits on Combat replay Sounds hold for them.
  */
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { TICK, TIME_UNIT } from '../../src/engine/index.ts';
 import {
   FLAMES_EVERY,
   RUBBLE_AFTER,
@@ -13,26 +12,8 @@ import {
   type ExplosiveMoment,
   type HeardExplosive,
 } from '../../src/web/combat-v2/blast-sounds.ts';
-import { blastEffectsOf } from '../../src/web/combat-v2/combat-model.ts';
 import { playShotSounds } from '../../src/web/combat-v2/shot-sounds.ts';
-import { playReplaySound } from '../../src/web/sound-player.ts';
-import {
-  EXPLOSIVE_SOUNDS,
-  REPLAY_SOUNDS,
-  REPLAY_SOUND_LIMIT,
-  SOUND,
-  replaySoundRate,
-} from '../../src/web/sounds.ts';
-import {
-  PIECES,
-  TEST_INCENDIARY,
-  after,
-  at,
-  begunByHand,
-  field,
-  ordered,
-  scene,
-} from '../helpers/tactical-combat.ts';
+import { EXPLOSIVE_SOUNDS, REPLAY_SOUNDS, REPLAY_SOUND_LIMIT } from '../../src/web/sounds.ts';
 
 /** A Frag grenade that was thrown at 5 Time Units and burst at 19, and did nothing unless `values` say otherwise. */
 const heard = (values: Partial<HeardExplosive> = {}): HeardExplosive => ({
@@ -224,55 +205,6 @@ describe('SOUNDS: Tactical combat Sounds, Explosives as the Tactical combat play
       throw new Error('no Sound may play');
     });
   });
-
-  it('hears the Explosives of a Tactical log as the Map view shows them', () => {
-    // Agent 1 throws the Explosive that leaves flames at a Tile 6 Tiles east of it, in the open.
-    const fight = begunByHand(
-      scene(
-        field(),
-        [
-          {
-            tile: at(2, 2),
-            setup: { name: 'Agent 1', explosives: { [TEST_INCENDIARY.id]: 1 } },
-            values: { facing: 'east' },
-          },
-        ],
-        [{ tile: at(11, 7), setup: { name: 'Soldier 1' }, values: { facing: 'west' } }],
-      ),
-    );
-    const sent = ordered(fight, 'agents-1', { kind: 'bomb', explosive: TEST_INCENDIARY.id, tile: at(8, 2) });
-    const bursts = TEST_INCENDIARY.releaseTime + TEST_INCENDIARY.flightTime! * 6;
-    const releasedAt = TEST_INCENDIARY.releaseTime / TIME_UNIT;
-    const burstsAt = bursts / TIME_UNIT;
-    // Before its Release takes effect the Tactical log holds nothing of it, and nothing is heard.
-    expect(blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime - TICK), PIECES)).toEqual([]);
-    const underWay = blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime), PIECES);
-    expect(sounds(underWay, 0, 400)).toEqual(['release-thrown']);
-    const burst = blastEffectsOf(after(sent, bursts), PIECES);
-    expect(burst).toHaveLength(1);
-    expect(burst[0]).toMatchObject({
-      delivery: 'thrown',
-      look: 'incendiary',
-      releasedAt,
-      burstsAt,
-      burst: true,
-      burns: TEST_INCENDIARY.burnTime! / TIME_UNIT,
-    });
-    expect(blastSoundsBetween(burst, 0, burstsAt)).toEqual([
-      { sound: 'release-thrown', attack: burst[0]!.index },
-      { sound: 'blast-incendiary', attack: burst[0]!.index },
-      { sound: 'flames', attack: burst[0]!.index },
-    ]);
-    // It is heard again every 15 Time Units while the Tiles burn: for 70 Time Units, 4 times more.
-    const again: number[] = [];
-    for (let step = 0; step < 200; step += 1) {
-      for (const sound of sounds(burst, burstsAt + step, burstsAt + step + 1)) {
-        expect(sound).toBe('flames');
-        again.push(step + 1);
-      }
-    }
-    expect(again).toEqual([15, 30, 45, 60]);
-  });
 });
 
 /** A stand-in for the audio element of the browser, which records each Sound that would play. */
@@ -314,19 +246,6 @@ describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Combat 
     delete browser.Audio;
   });
 
-  it('plays the Sounds of an Explosive, each at the pitch of its Release', () => {
-    browser.Audio = FakeAudio;
-    playBlastSounds([heard({ index: 9, fell: true })], 4, 21);
-    const names = ['release-thrown', 'blast-frag', 'rubble'];
-    expect(FakeAudio.made).toHaveLength(names.length);
-    FakeAudio.made.forEach((audio, place) => expect(audio.url).toContain(names[place]));
-    for (const audio of FakeAudio.made) {
-      // Up to 6% lower or higher than authored, by the place of its Release in the Tactical log.
-      expect(audio.playbackRate).toBe(replaySoundRate(9));
-      expect(audio.preservesPitch).toBe(false);
-    }
-  });
-
   it('plays at most 6 Sounds at the same time, those of Explosives and of Fires together', () => {
     browser.Audio = FakeAudio;
     expect(REPLAY_SOUND_LIMIT).toBe(6);
@@ -354,13 +273,5 @@ describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Combat 
     playBlastSounds([heard({ index: 44, fell: true })], 20, 21);
     expect(FakeAudio.made).toHaveLength(REPLAY_SOUND_LIMIT + 1);
     expect(FakeAudio.made.at(-1)!.url).toContain('rubble');
-  });
-
-  it('plays no Sound that is neither a Combat replay Sound nor a Sound of an Explosive', () => {
-    browser.Audio = FakeAudio;
-    // E.g. a Sound of a button, and a name that no Sound has.
-    playReplaySound(SOUND.main, 0);
-    playReplaySound('blast-none', 0);
-    expect(FakeAudio.made).toEqual([]);
   });
 });

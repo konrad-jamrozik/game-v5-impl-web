@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
 import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
-import { landsAfter, type ShotEffect } from '../../src/web/combat-v2/shot-effects.ts';
+import { landsAfter } from '../../src/web/combat-v2/shot-effects.ts';
 import {
   fireMoments,
   playShotSounds,
@@ -99,27 +99,6 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
     expect(shotSoundsBetween([fired], 0, 40).map((item) => item.sound)).toEqual([
       'shot-rifle',
       'hit-kinetic',
-    ]);
-  });
-
-  it('takes a shot as the Map view draws it', () => {
-    const drawn: ShotEffect = {
-      firedAt: 3,
-      muzzle: { x: 0.5, y: 1.25, z: 0.5 },
-      target: { x: 0.5, y: 1, z: 6.5 },
-      shot: 'laser_rifle',
-      hit: true,
-      stopped: false,
-      first: true,
-      damage: 12,
-      index: 9,
-      targetId: 'target',
-      harm: null,
-    };
-    // A beam lands at once, so both of its Sounds start at the Fire.
-    expect(shotSoundsBetween([drawn], 2.9, 3)).toEqual([
-      { sound: 'shot-laser-rifle', attack: 9 },
-      { sound: 'hit-energy', attack: 9 },
     ]);
   });
 

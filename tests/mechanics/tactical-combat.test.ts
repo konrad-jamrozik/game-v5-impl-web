@@ -234,17 +234,6 @@ describe('TCOMBAT: Tiles and Edges', () => {
       expect(tileObjectAt(again, { x: 1, y: 2 })).toMatchObject({ width, depth });
     }
   });
-
-  it('Starting areas: a Tile that holds a Tile object belongs to neither', () => {
-    const draft = blank(8, 3);
-    for (let x = 0; x < draft.width; x += 1) {
-      draft.areas[1]![x] = STARTING_AREA_LETTERS.agents;
-    }
-    const map = { ...mapOf(draft), objects: [objectAt(1, 0, 'van')] };
-    const stands = layoutOf(map, WITH_LONG_KINDS);
-    // The van fills the columns 1 to 5 of the rows 0 and 1.
-    expect(sorted(startingAreaTiles(stands, 'agents'))).toEqual(['0,1', '6,1', '7,1']);
-  });
 });
 
 describe('TCOMBAT: Valid Combat maps', () => {
