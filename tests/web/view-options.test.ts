@@ -19,6 +19,8 @@ describe('CSIM2: View options', () => {
     expect(OPENING_VIEW_OPTIONS).toEqual({
       mapId: '',
       teams: null,
+      // Setup, Explosives: no field is set, so each holds what it opens at.
+      explosives: { agents: {}, enemies: {} },
       seed: '1',
       logExpanded: false,
       cutWalls: true,
@@ -64,6 +66,7 @@ describe('CSIM2: View options', () => {
         agents: [{ weapon: 'rifle', armorItem: 'vest', values }],
         enemies: [{ archetype: 'initiate', values }],
       },
+      explosives: { agents: { frag_grenade: 3, rocket: 1 }, enemies: { frag_grenade: 0 } },
       legendExpanded: false,
       panel: 'hidden' as const,
       speed: 0.1,
@@ -89,6 +92,10 @@ describe('CSIM2: View options', () => {
     expect(
       viewOptionsOf('{"seed":5,"teams":{"team":"a","site":"b","agents":[{"weapon":"rifle"}],"enemies":[]}}'),
     ).toEqual(OPENING_VIEW_OPTIONS);
+    // Setup, Explosives: a count that is no whole number from 0 to 9 is dropped, so that its field opens as it does.
+    expect(
+      viewOptionsOf('{"explosives":{"agents":{"frag_grenade":10,"rocket":2,"c4_charge":1.5},"enemies":7}}'),
+    ).toEqual({ ...OPENING_VIEW_OPTIONS, explosives: { agents: { rocket: 2 }, enemies: {} } });
     expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
   });

@@ -4,7 +4,7 @@
  * is drawn comes from `map-model.ts` and where the camera stands from `camera.ts`.
  */
 import type * as Three from 'three';
-import type { CombatMap, PieceKindId, Side, TilePosition } from '../../engine/index.ts';
+import type { BrokenPiece, CombatMap, PieceKindId, Side, TilePosition } from '../../engine/index.ts';
 import {
   keyTurn,
   TURN_PER_PIXEL,
@@ -25,6 +25,7 @@ import {
   LINE_LOOKS,
   aimLine,
   destinationMark,
+  explosiveMark,
   figureShade,
   lineStretches,
   movedPose,
@@ -85,10 +86,16 @@ export interface MapPointerEvent {
 }
 
 export interface MapSceneHandle {
-  /** Shows another Combat map, in the opening view. */
-  setMap(map: CombatMap): void;
-  /** MAPED: shows the Combat map shown as a change left it, with the camera where it stands. */
-  updateMap(map: CombatMap): void;
+  /**
+   * Shows another Combat map, in the opening view. `broken` names the broken Voxel columns of its Pieces, of which
+   * each is drawn only where its Voxel columns stand (CSIM2, Drawing of the Pieces).
+   */
+  setMap(map: CombatMap, broken?: readonly BrokenPiece[]): void;
+  /**
+   * MAPED: shows the Combat map shown as a change left it, with the camera where it stands. CSIM2: so it shows the
+   * Combat map of a Tactical combat as it stands, once a Door opened or a Blast broke Voxel columns.
+   */
+  updateMap(map: CombatMap, broken?: readonly BrokenPiece[]): void;
   /**
    * MAPED, Opening the Map editor: while on, the pointer events are reported and the cursor is that of drawing. The
    * listener takes each press of the primary mouse button as a Stroke, so the middle one alone pans the camera.
@@ -143,6 +150,9 @@ const HIGHLIGHT_HEIGHT = 0.08;
  * the grid, so that the lines of the grid part one tinted Tile from the next.
  */
 const TILE_TINT_LIFT = 0.006;
+/** CSIM2, Blasts on the Map view: the tint of a Burning Tile lies this high, over the other tints, and is this opaque. */
+const BURNING_LIFT = 0.007;
+const BURNING_OPACITY = 0.55;
 /** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
 const FRAME_WIDTH = 0.06;
 const FRAME_OPACITY = 0.5;
@@ -255,6 +265,8 @@ export async function mountMapScene(
   const THREE = await import('three');
   const { palette } = options;
   let map = options.map;
+  /** The broken Voxel columns of the Pieces of the Combat map shown. */
+  let broken: readonly BrokenPiece[] = [];
   let cutWalls = options.cutWalls;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -383,6 +395,13 @@ export async function mountMapScene(
     faint: overAll(FAINT_OPACITY),
     fainter: overAll(FAINTER_OPACITY),
     ring: overAll(1),
+    /** Blasts on the Map view: the tint of a Burning Tile, on the floor. */
+    burning: new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: BURNING_OPACITY,
+      depthWrite: false,
+    }),
     /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
     glow: new THREE.MeshBasicMaterial({
       color: '#ffffff',
@@ -404,6 +423,7 @@ export async function mountMapScene(
     /** Symbols: a Task symbol is in Text, and the Go to of a Combatant in the colour of the Starting area of its side. */
     text: colourOf(palette.highlight),
     warning: colourOf(palette.combat.warning),
+    burning: colourOf(palette.combat.burning),
     flash: { armor: colourOf(palette.combat.flash.armor), health: colourOf(palette.combat.flash.health) },
     areas: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
     path: colourOf(palette.combat.path),
@@ -573,6 +593,8 @@ export async function mountMapScene(
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
     fainter: poolOf(unitBox, combatMaterials.fainter, { order: 9 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
+    // Blasts on the Map view: the tint of a Burning Tile lies on the floor, so a wall and a figure hide it.
+    burning: poolOf(unitTile, combatMaterials.burning, { order: 1 }),
     // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
     streaks: poolOf(unitBox, combatMaterials.glow, { order: 10 }),
     balls: poolOf(ballGeometry, combatMaterials.glow, { order: 10 }),
@@ -639,7 +661,7 @@ export async function mountMapScene(
   const buildPieces = (): void => {
     emptyGroup(pieces, false);
     const byColour = new Map<PieceKindId, Box[]>();
-    for (const box of mapBoxes(map, { cutWalls, view: viewDirection(view) })) {
+    for (const box of mapBoxes(map, { cutWalls, view: viewDirection(view), broken })) {
       byColour.set(box.colour, [...(byColour.get(box.colour) ?? []), box]);
     }
     const matrix = new THREE.Matrix4();
@@ -1304,6 +1326,18 @@ export async function mountMapScene(
         }
       }
 
+      // Blasts on the Map view: a tint on each Burning Tile, and a mark at the Blast point of each Explosive under way.
+      for (const tile of view.burning) {
+        drawn.position.set(tile.x + 0.5, BURNING_LIFT, tile.y + 0.5);
+        pools.burning.put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
+          combatColours.burning,
+        );
+      }
+      for (const point of view.explosives) {
+        putSolid(pools.over, explosiveMark(point), combatColours.warning);
+      }
+
       for (const bar of view.bars) {
         putSolid(pools.over, { ...bar, y: bar.sizeY / 2, turn: 0, pitch: 0 }, combatColours.outlookBar);
       }
@@ -1735,13 +1769,15 @@ export async function mountMapScene(
   showMap();
 
   return {
-    setMap(next) {
+    setMap(next, nextBroken = []) {
       map = next;
+      broken = nextBroken;
       showMap();
     },
-    updateMap(next) {
+    updateMap(next, nextBroken = []) {
       const resized = next.width !== map.width || next.height !== map.height;
       map = next;
+      broken = nextBroken;
       showGround();
       quarter = '';
       // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.

@@ -471,6 +471,25 @@ export interface HitResolution {
 }
 
 /**
+ * COMBAT, Effects of an attack, steps 3 and 4: what a damage outcome takes from a Combatant: its current armor absorbs
+ * what it can, and the rest removes current health. A hit and every other damage outcome, e.g. that of a Blast or of
+ * a burn of a Tactical combat (TCOMBAT, Blast), come to this one way. It changes nothing: the caller applies the Armor
+ * removed and the Health removed.
+ */
+export function damageEffects(
+  damage: number,
+  currentArmor: number,
+  currentHealthHundredths: number,
+): HitResolution {
+  // Step 3: the defender's current armor absorbs what it can.
+  const armorRemoved = Math.min(damage, currentArmor);
+  // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
+  // 5.60 and no current armor removes 5.60.
+  const healthRemovedHundredths = Math.min((damage - armorRemoved) * 100, currentHealthHundredths);
+  return { damage, armorRemoved, healthRemovedHundredths };
+}
+
+/**
  * The one resolution of a hit, which a hit of an attack of a Combat and a shot of a Tactical combat that hits a
  * Combatant (TCOMBAT, Effects of a shot) both call, so that a hit means the same in both. It draws the damage outcome
  * from the bounds `damageBounds` gives, or takes `lo` where they leave no whole number, and the current armor of the
@@ -491,12 +510,7 @@ export function resolveHit(
   const bounds = hit.damageBounds;
   const damage =
     bounds.hi < bounds.lo ? bounds.lo : random.uniform(`combat.damage.${hit.attacker}`, bounds.lo, bounds.hi);
-  // COMBAT, Effects of an attack, step 3: the defender's current armor absorbs what it can.
-  const armorRemoved = Math.min(damage, hit.currentArmor);
-  // Step 4: the rest removes current health. E.g., a damage outcome of 10 against an Agent with current health
-  // 5.60 and no current armor removes 5.60.
-  const healthRemovedHundredths = Math.min((damage - armorRemoved) * 100, hit.currentHealthHundredths);
-  return { damage, armorRemoved, healthRemovedHundredths };
+  return damageEffects(damage, hit.currentArmor, hit.currentHealthHundredths);
 }
 
 /**

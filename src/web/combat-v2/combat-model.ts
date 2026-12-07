@@ -11,6 +11,7 @@
 import {
   BODY_HEIGHT,
   DIRECTIONS,
+  EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
   SHOT_TYPE_NAMES,
   SIDES,
@@ -26,13 +27,15 @@ import {
   facingNearest,
   pieceKind,
   rotatedFacing,
+  standingMap,
   startingAreaTiles,
   timeUnitsOf,
   weaponPoint,
-  withEdgePiece,
   type CombatMap,
   type CombatSimulatorContent,
+  type Delivery,
   type Direction,
+  type Explosive,
   type Facing,
   type PieceKindId,
   type ShotType,
@@ -40,12 +43,14 @@ import {
   type SightLine,
   type Stance,
   type StepType,
+  type TacticalBlastRecord,
   type TacticalBody,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type CombatantExposure,
   type TacticalFireRecord,
+  type TacticalHarmRecord,
   type TacticalInput,
   type TacticalLogEntry,
   type TacticalOrderRequest,
@@ -291,27 +296,100 @@ export function combatantNames(
 }
 
 /**
+ * CSIM2, Setup, Explosives: what the number fields of the Explosives of each side were set to: how many of an
+ * Explosive each Combatant of the side carries, by the identifier of the Explosive. A field that was never set holds
+ * what it opens at.
+ */
+export type ExplosivesSetup = Readonly<Record<Side, Readonly<Record<string, number>>>>;
+
+/** CSIM2, Setup, Explosives: the fields as the screen opens with them: none of them set. */
+export const OPENING_EXPLOSIVES: ExplosivesSetup = { agents: {}, enemies: {} };
+
+const isCarried = (count: unknown): count is number =>
+  typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= EXPLOSIVES_CARRIED_MAX;
+
+/**
+ * CSIM2, Setup, Explosives: what the field of an Explosive of a side holds, a whole number from 0 to 9. The field of
+ * an Explosive whose `delivery` is `thrown` opens at 1, and every other at 0.
+ */
+export function explosiveCount(setup: ExplosivesSetup, side: Side, explosive: Explosive): number {
+  const set = setup[side][explosive.id];
+  return isCarried(set) ? set : explosive.delivery === 'thrown' ? 1 : 0;
+}
+
+/**
+ * CSIM2, Setup, Explosives: the whole number from 0 to 9 that a field holds once its text is `text`: its last digit,
+ * so that a digit typed after the one the field held takes its place, and 0 for a text without a digit.
+ */
+export function explosiveCountOfText(text: string): number {
+  const digit = text.replace(/\D/g, '').slice(-1);
+  return digit === '' ? 0 : Number(digit);
+}
+
+/** CSIM2, Setup, Explosives: the fields once the field of an Explosive of a side is set to a count. */
+export function withExplosiveCount(
+  setup: ExplosivesSetup,
+  side: Side,
+  explosive: string,
+  count: number,
+): ExplosivesSetup {
+  return { ...setup, [side]: { ...setup[side], [explosive]: count } };
+}
+
+/** CSIM2, View options: the fields that a value of the view options holds; each side without a count that is none. */
+export function keptExplosives(value: unknown): ExplosivesSetup {
+  const sideOf = (held: unknown): Record<string, number> =>
+    typeof held === 'object' && held !== null && !Array.isArray(held)
+      ? Object.fromEntries(
+          Object.entries(held).filter((entry): entry is [string, number] => isCarried(entry[1])),
+        )
+      : {};
+  const held = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<Side, unknown>>;
+  return { agents: sideOf(held.agents), enemies: sideOf(held.enemies) };
+}
+
+/** What each Combatant of a side carries, as a setup names it: each Explosive of which it carries at least one. */
+function carriedBy(
+  explosives: readonly Explosive[],
+  setup: ExplosivesSetup,
+  side: Side,
+): Readonly<Record<string, number>> {
+  return Object.fromEntries(
+    explosives
+      .map((explosive): [string, number] => [explosive.id, explosiveCount(setup, side, explosive)])
+      .filter(([, count]) => count > 0),
+  );
+}
+
+/**
  * CSIM2, Setup, Place: the setup the operation starts a Tactical combat of: the rows, on the Combat map shown, with
- * the seed the Seed field holds. The Weapon of an Enemy is the `weapon` of its EnemyArchetype.
+ * the seed the Seed field holds, and each Combatant carrying what the fields of the Explosives of its side hold. The
+ * Weapon of an Enemy is the `weapon` of its EnemyArchetype.
  */
 export function tacticalSetupOf(
   content: CombatSimulatorContent,
   map: CombatMap,
   teams: TeamsSetup,
   seed: string,
+  explosives: readonly Explosive[] = [],
+  carried: ExplosivesSetup = OPENING_EXPLOSIVES,
 ): TacticalCombatSetup {
   const names = combatantNames(content, teams);
+  const agentsCarry = carriedBy(explosives, carried, 'agents');
+  const enemiesCarry = carriedBy(explosives, carried, 'enemies');
   return {
     map,
     agents: teams.agents.map((row, index) => ({
       name: names.agents[index] ?? '',
       ...numbersOf(row.values),
       weapon: row.weapon,
+      explosives: agentsCarry,
     })),
     enemies: teams.enemies.map((row, index) => ({
       name: names.enemies[index] ?? '',
       ...numbersOf(row.values),
       weapon: content.enemyArchetypes.find((item) => item.id === row.archetype)?.weapon ?? '',
+      explosives: enemiesCarry,
     })),
     seed,
   };
@@ -321,11 +399,19 @@ export function tacticalSetupOf(
 export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical combat is fought on it.';
 
 /**
- * CSIM2, Combat panel: the Combat map a Tactical combat is drawn on: its own, with each Open Door as a Doorway, so
- * that what the Combatants walk through is seen open.
+ * CSIM2, Combat panel: the Combat map a Tactical combat is drawn on: its own as it stands, with each Open Door as a
+ * Doorway, so that what the Combatants walk through is seen open, and without each Piece that fell.
  */
 export function shownMapOf(state: TacticalCombatState): CombatMap {
-  return state.openDoors.reduce((map, door) => withEdgePiece(map, door, 'doorway'), state.map);
+  return standingMap(state.map, state.openDoors, state.broken);
+}
+
+/**
+ * CSIM2, Drawing of the Pieces: how many Voxel columns of the Pieces of a Tactical combat are broken. They only break,
+ * so two states of one Tactical combat with as many have the same ones broken.
+ */
+export function brokenColumnCount(state: TacticalCombatState): number {
+  return state.broken.reduce((sum, piece) => sum + piece.columns.length, 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -359,6 +445,29 @@ export const nameOf = (state: TacticalCombatState, id: string): string =>
   state.combatants.find((combatant) => combatant.id === id)?.name ?? id;
 
 export const ableToFight = (combatant: TacticalCombatant): boolean => combatant.condition === 'ableToFight';
+
+/** The display name of an Explosive of a Tactical combat, e.g. "Frag grenade"; its identifier where it has none. */
+export const explosiveName = (state: TacticalCombatState, id: string): string =>
+  state.explosives.find((explosive) => explosive.id === id)?.name ?? id;
+
+/** An Explosive as a line names one of it, e.g. "a Frag grenade" or "an Incendiary grenade". */
+export function explosiveText(state: TacticalCombatState, id: string): string {
+  const name = explosiveName(state, id);
+  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+}
+
+const deliveryOf = (state: TacticalCombatState, id: string): Delivery =>
+  state.explosives.find((explosive) => explosive.id === id)?.delivery ?? 'thrown';
+
+/**
+ * CSIM2, Log lines, Release: what a Combatant does with an Explosive by its `delivery`, as the line of a Release that
+ * took effect says it, e.g. "throws", and as the line of a Combatant says it over its Release, e.g. "Throws".
+ */
+const RELEASE_VERBS: Readonly<Record<Delivery, { readonly done: string; readonly doing: string }>> = {
+  thrown: { done: 'throws', doing: 'Throws' },
+  launched: { done: 'launches', doing: 'Launches' },
+  set: { done: 'sets', doing: 'Sets' },
+};
 
 /** A time in whole Time Units, rounded down, e.g. "123" for 1,234 Ticks. */
 export const wholeTimeUnits = (time: number): string => groupDigits(timeUnitsOf(time));
@@ -415,6 +524,8 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
       return `Fires at ${nameOf(state, action.target)}`;
     case 'recover':
       return 'Recovers';
+    case 'release':
+      return `${RELEASE_VERBS[deliveryOf(state, action.explosive)].doing} ${explosiveText(state, action.explosive)}`;
   }
 }
 
@@ -454,6 +565,8 @@ export function orderText(state: TacticalCombatState, order: TacticalOrderReques
       return `Shoot at ${nameOf(state, order.target)}, ${SHOT_TYPE_NAMES[order.shotType]}`;
     case 'face':
       return `Face ${FACING_NAMES[order.facing]}${order.kneeling ? ', Kneeling' : ''}${order.lean === null ? '' : `, Lean ${order.lean}`}`;
+    case 'bomb':
+      return `Bomb ${tileName(order.tile)} with ${explosiveText(state, order.explosive)}`;
   }
 }
 
@@ -975,6 +1088,46 @@ function fireText(state: TacticalCombatState, entry: TacticalFireRecord): string
   return `${aimed}, ${tally}${others.join('')}${left.join('')}`;
 }
 
+/** CSIM2, Log lines: what a Blast or a burn took of a Combatant, e.g. "armor −4, health −19". */
+function harmOf(harm: TacticalHarmRecord): string {
+  return `${harm.armorRemoved > 0 ? `armor ${MINUS}${harm.armorRemoved}, ` : ''}health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`;
+}
+
+/** CSIM2, Log lines: how the harm of a Blast or a burn ends where it leaves the Combatant dead or Incapacitated. */
+function leftText(state: TacticalCombatState, harm: TacticalHarmRecord): string {
+  return harm.left === 'dead'
+    ? `, ${nameOf(state, harm.combatant)} is dead`
+    : harm.left === 'incapacitated'
+      ? `, ${nameOf(state, harm.combatant)} is Incapacitated`
+      : '';
+}
+
+/**
+ * CSIM2, Log lines: the line of a Blast, e.g. "Frag grenade of Agent 1 bursts at (12, 7): 3 Pieces fall, 2 more
+ * break; Soldier 2: armor −4, health −19; Agent 3: health −6, Agent 3 is Incapacitated; 9 Tiles burn", each part only
+ * where the Blast did it, and ": no harm" where it did none of them.
+ */
+function blastText(state: TacticalCombatState, entry: TacticalBlastRecord): string {
+  const fell = entry.pieces.filter((piece) => piece.fell).length;
+  const broke = entry.pieces.length - fell;
+  const pieces =
+    fell > 0
+      ? `${fell} ${fell === 1 ? 'Piece falls' : 'Pieces fall'}${broke > 0 ? `, ${broke} more ${broke === 1 ? 'breaks' : 'break'}` : ''}`
+      : broke > 0
+        ? `${broke} ${broke === 1 ? 'Piece breaks' : 'Pieces break'}`
+        : null;
+  const parts = [
+    ...(pieces === null ? [] : [pieces]),
+    ...entry.harmed.map(
+      (harm) => `${nameOf(state, harm.combatant)}: ${harmOf(harm)}${leftText(state, harm)}`,
+    ),
+    ...(entry.tilesSetBurning > 0
+      ? [`${entry.tilesSetBurning} ${entry.tilesSetBurning === 1 ? 'Tile burns' : 'Tiles burn'}`]
+      : []),
+  ];
+  return `${explosiveName(state, entry.explosive)} of ${nameOf(state, entry.by)} bursts at ${tileName(entry.tile)}: ${parts.length === 0 ? 'no harm' : parts.join('; ')}`;
+}
+
 function inputText(state: TacticalCombatState, input: TacticalInput): string {
   switch (input.kind) {
     case 'place':
@@ -1011,6 +1164,12 @@ export function logText(state: TacticalCombatState, entry: TacticalLogEntry): st
       return entry.outcome;
     case 'fire':
       return fireText(state, entry);
+    case 'release':
+      return `${nameOf(state, entry.combatant)} ${RELEASE_VERBS[deliveryOf(state, entry.explosive)].done} ${explosiveText(state, entry.explosive)} at ${tileName(entry.tile)}`;
+    case 'blast':
+      return blastText(state, entry);
+    case 'burn':
+      return `${nameOf(state, entry.combatant)} burns: ${harmOf(entry)}${leftText(state, entry)}`;
   }
 }
 
@@ -1026,14 +1185,19 @@ export type LogTone = 'positive' | 'danger' | 'muted' | 'plain';
 
 /**
  * CSIM2, Log lines: a Fire that hit an Enemy is Positive, a Fire that hit an Agent is Danger, also where it hit an
- * Enemy as well, a Fire that hit no Combatant is Text secondary, the end is Positive for Won and Danger otherwise,
- * and every other line is Text.
+ * Enemy as well, a Fire that hit no Combatant is Text secondary, a Blast or a burn that harmed an Agent is Danger, one
+ * that harmed only Enemies is Positive, a Blast that harmed no Combatant is Text secondary, the end is Positive for
+ * Won and Danger otherwise, and every other line is Text.
  */
 export function logTone(state: TacticalCombatState, entry: TacticalLogEntry): LogTone {
-  if (entry.kind === 'fire') {
-    const sides = new Set(
-      entry.shots.map((shot) => state.combatants.find((combatant) => combatant.id === shot.combatant)?.side),
-    );
+  if (entry.kind === 'fire' || entry.kind === 'blast' || entry.kind === 'burn') {
+    const ids =
+      entry.kind === 'fire'
+        ? entry.shots.map((shot) => shot.combatant)
+        : entry.kind === 'blast'
+          ? entry.harmed.map((harm) => harm.combatant)
+          : [entry.combatant];
+    const sides = new Set(ids.map((id) => state.combatants.find((combatant) => combatant.id === id)?.side));
     return sides.has('agents') ? 'danger' : sides.has('enemies') ? 'positive' : 'muted';
   }
   if (entry.kind === 'end') {
@@ -1048,7 +1212,11 @@ export function logCombatants(entry: TacticalLogEntry): readonly string[] {
     case 'fire':
       return [...new Set([entry.shooter, entry.target, ...shotsByCombatant(entry).keys()])];
     case 'task':
+    case 'release':
+    case 'burn':
       return [entry.combatant];
+    case 'blast':
+      return [...new Set([entry.by, ...entry.harmed.map((harm) => harm.combatant)])];
     case 'input':
       return 'combatant' in entry.input ? [entry.input.combatant] : [];
     default:
@@ -2530,6 +2698,9 @@ export function combatViewAt(input: {
       hovered: input.hovered ?? null,
       marked: input.marked ?? [],
     }),
+    // Blasts on the Map view: the flames and the Explosives under way as they stand at the time of the state.
+    burning: state.burning.map((burning) => burning.tile),
+    explosives: state.underWay.map((underWay) => scenePointOfVoxels(underWay.point)),
   };
 }
 

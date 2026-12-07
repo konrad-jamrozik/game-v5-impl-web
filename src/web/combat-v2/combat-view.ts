@@ -546,6 +546,10 @@ export interface CombatView {
   readonly goTos: readonly GoToMark[];
   /** Symbols, and Log lines: the names under the Combatants, and the frames around those a pressed line names. */
   readonly labels: readonly FigureLabel[];
+  /** Blasts on the Map view: the Burning Tiles, each of which is tinted. */
+  readonly burning: readonly TilePosition[];
+  /** Blasts on the Map view: the Blast point of each Explosive under way, at which a mark stands. */
+  readonly explosives: readonly ScenePoint[];
 }
 
 /** A view that draws nothing but its figures. */
@@ -565,5 +569,26 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     symbols: [],
     goTos: [],
     labels: [],
+    burning: [],
+    explosives: [],
+  };
+}
+
+/**
+ * CSIM2, Blasts on the Map view: the mark of an Explosive under way is a box this many metres on a side, turned by an
+ * eighth of a turn, with its middle at the Blast point and no lower than the floor lets it stand.
+ */
+export const EXPLOSIVE_MARK_SIZE = 0.2;
+
+export function explosiveMark(point: ScenePoint): Solid {
+  return {
+    x: point.x,
+    y: Math.max(point.y, EXPLOSIVE_MARK_SIZE / 2),
+    z: point.z,
+    sizeX: EXPLOSIVE_MARK_SIZE,
+    sizeY: EXPLOSIVE_MARK_SIZE,
+    sizeZ: EXPLOSIVE_MARK_SIZE,
+    turn: Math.PI / 4,
+    pitch: 0,
   };
 }

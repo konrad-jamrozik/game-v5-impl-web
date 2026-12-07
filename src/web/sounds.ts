@@ -37,6 +37,22 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
   'miss-kinetic-3',
 ]);
 
+/**
+ * SOUNDS, Sound set: the Sounds of an Explosive in a Tactical combat: `release-` followed by a `delivery`, `blast-`
+ * followed by a `blast`, `rubble`, and `flames`. The Sound set holds them; nothing plays them yet.
+ */
+export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
+  'release-thrown',
+  'release-launched',
+  'release-set',
+  'blast-frag',
+  'blast-incendiary',
+  'blast-rocket',
+  'blast-charge',
+  'rubble',
+  'flames',
+]);
+
 /** SOUNDS, Combat replay Sounds: a kinetic miss, which is heard as one of its three Sounds. */
 export const KINETIC_MISS = 'miss-kinetic';
 

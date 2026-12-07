@@ -19,12 +19,25 @@ import { isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
-import type { VoxelPoint } from './bodies.ts';
+import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
+import {
+  BLAST_LOOKS,
+  DELIVERIES,
+  EXPLOSIVES_CARRIED_MAX,
+  columnsOfBroken,
+  type BlastLook,
+  type BrokenPiece,
+  type BurningTile,
+  type Delivery,
+  type Explosive,
+  type ExplosiveUnderWay,
+} from './explosives.ts';
 import { FACINGS, type Facing } from './geometry.ts';
 import {
   DIRECTIONS,
   SIDES,
   combatMapOfValue,
+  hasEdge,
   hasTile,
   type CombatMap,
   type Direction,
@@ -48,7 +61,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 7;
+export const TACTICAL_COMBAT_FORMAT = 8;
 
 /** The values of Combat of the Game build that a Tactical combat reads. */
 export interface TacticalBuild {
@@ -67,6 +80,12 @@ export interface TacticalRules extends ShotRules {
   readonly kneelTime: number;
   readonly standUpTime: number;
   readonly leanTime: number;
+  /** TCOMBAT, Burning Tiles: the time from one burn of a Combatant on a Burning Tile to the next. */
+  readonly burnInterval: number;
+  /** The damage outcome of a burn. */
+  readonly burnDamage: number;
+  /** How long a Tile burns before a Door on one of its Edges burns through. */
+  readonly doorBurnTime: number;
   /** TCOMBAT, End of a Tactical combat: the time at which a Tactical combat ends whatever its state. */
   readonly timeLimit: number;
 }
@@ -183,6 +202,8 @@ export type TacticalAction =
   /** A Lean out toward `to`. */
   | (ActionTimes & { readonly kind: 'leanOut'; readonly to: Direction })
   | (ActionTimes & { readonly kind: 'aim'; readonly target: string; readonly shotType: ShotType })
+  /** TCOMBAT, Release: the Release of an Explosive, by its identifier, to a Tile. */
+  | (ActionTimes & { readonly kind: 'release'; readonly explosive: string; readonly tile: TilePosition })
   /** A Fire of a Shot type: `fire` is its place among the Fires of that Shot type, from 0 for the first. */
   | (ActionTimes & {
       readonly kind: 'fire';
@@ -206,12 +227,15 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
   fire: 'Fire',
   recover: 'Recover',
   lower: 'Lower',
+  release: 'Release',
 };
 
 /** TCOMBAT, Tactical orders: a Tactical order as whoever gives it names it. */
 export type TacticalOrderRequest =
   | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
+  /** A Bomb names an Explosive the Combatant carries, by its identifier, and a Tile. */
+  | { readonly kind: 'bomb'; readonly explosive: string; readonly tile: TilePosition }
   /** A Face names a Facing, whether to be Kneeling, and a Lean or none. */
   | {
       readonly kind: 'face';
@@ -225,7 +249,10 @@ export type TacticalOrder = TacticalOrderRequest & {
   readonly by: TacticalSource;
   /** The time it was given at. */
   readonly given: number;
-  /** Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it. */
+  /**
+   * Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it, or the Release of a
+   * Bomb has taken effect, so that the Bomb has ended.
+   */
   readonly fired: boolean;
 };
 
@@ -262,6 +289,11 @@ export interface TacticalCombatant {
    */
   readonly leastDamage: number;
   readonly greatestDamage: number;
+  /**
+   * TCOMBAT, Combatants, Explosives: how many of each Explosive it carries, by the identifier of the Explosive: a
+   * whole number from 1 to 9 for each it carries, and no entry for one it carries none of.
+   */
+  readonly explosives: Readonly<Record<string, number>>;
   /** The Tile it stands on. During a Step that is the Tile it leaves. */
   readonly tile: TilePosition;
   readonly facing: Facing;
@@ -384,9 +416,69 @@ export interface TacticalFireRecord {
   readonly shots: readonly TacticalShotRecord[];
 }
 
+/** TCOMBAT, Tactical log, Blasts: one Piece of which a Blast broke a Voxel column. */
+export interface TacticalBlastPiece {
+  /** Where the Piece stood: the Edge of an Edge piece, or the Tile of a Tile object; the other is null. */
+  readonly edge: EdgePosition | null;
+  readonly tile: TilePosition | null;
+  readonly piece: PieceKindId;
+  /** The Voxel columns of it that the Blast broke, those that broke as it fell among them; see `BrokenPiece`. */
+  readonly columns: readonly number[];
+  /** Whether the Piece fell, so that it is on the Combat map no more. */
+  readonly fell: boolean;
+}
+
+/** TCOMBAT, Tactical log, Blasts and Burns: what a Blast or a burn did to one Combatant, as a shot that hit it does. */
+export interface TacticalHarmRecord {
+  readonly combatant: string;
+  /** The damage outcome. */
+  readonly damage: number;
+  readonly armorRemoved: number;
+  readonly healthRemovedHundredths: number;
+  /** What it left the Combatant. */
+  readonly left: TacticalCondition;
+  /** Whether the Combatant stopped being Able to fight by it. */
+  readonly fell: boolean;
+}
+
+/** TCOMBAT, Tactical log, Releases: what the entry of a Release that took effect holds. */
+export interface TacticalReleaseRecord {
+  readonly combatant: string;
+  /** The identifier of the Explosive. */
+  readonly explosive: string;
+  /** The Tile the Explosive was sent to. */
+  readonly tile: TilePosition;
+  /** The middle of the Weapon voxel it left, its Blast point, and the time at which it bursts. */
+  readonly from: VoxelPoint;
+  readonly point: VoxelPoint;
+  readonly bursts: number;
+}
+
+/** TCOMBAT, Tactical log, Blasts: what the entry of a Blast holds. */
+export interface TacticalBlastRecord {
+  /** The identifier of the Explosive. */
+  readonly explosive: string;
+  /** The Combatant that sent it. */
+  readonly by: string;
+  /** TCOMBAT, Glossary: the Blast point, in Voxels. */
+  readonly point: VoxelPoint;
+  /** The Tile of the Blast point; see `ExplosiveUnderWay`. */
+  readonly tile: TilePosition;
+  /** Each Piece of which it broke a Voxel column. */
+  readonly pieces: readonly TacticalBlastPiece[];
+  /** Each Combatant it harmed, i.e. each that took a damage outcome above 0. */
+  readonly harmed: readonly TacticalHarmRecord[];
+  /** How many Tiles it set burning. */
+  readonly tilesSetBurning: number;
+}
+
 /** TCOMBAT, Tactical log, and TAI, Combatants the Tactical AI decides for: one entry, with its time. */
 export type TacticalLogEntry =
   | ({ readonly time: number; readonly kind: 'fire' } & TacticalFireRecord)
+  | ({ readonly time: number; readonly kind: 'release' } & TacticalReleaseRecord)
+  | ({ readonly time: number; readonly kind: 'blast' } & TacticalBlastRecord)
+  /** A burn of a Combatant on a Burning Tile. */
+  | ({ readonly time: number; readonly kind: 'burn' } & TacticalHarmRecord)
   /** A Tactical input from Begin on. */
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
   /** A change of the Task of a Combatant to or from Falling back that no Set Stance input made. */
@@ -409,6 +501,14 @@ export interface TacticalCombatState {
   readonly time: number;
   /** TCOMBAT, Glossary: the Edges of the Open Doors, in the order they were opened. */
   readonly openDoors: readonly EdgePosition[];
+  /** TCOMBAT, Explosive: the Explosives the Tactical combat started with, in their authored order. */
+  readonly explosives: readonly Explosive[];
+  /** TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces, in the order the Pieces first broke. */
+  readonly broken: readonly BrokenPiece[];
+  /** TCOMBAT, Burning Tiles: the Burning Tiles, in the order they started to burn. */
+  readonly burning: readonly BurningTile[];
+  /** TCOMBAT, Release: the Explosives under way, in the order their Releases took effect. */
+  readonly underWay: readonly ExplosiveUnderWay[];
   /** The Combatants of the Agents' side in their order, then those of the Enemies' side in theirs. */
   readonly combatants: readonly TacticalCombatant[];
   /** The Combatants as Begin found them, from which the Tactical combat plays again; null during Placement. */
@@ -444,6 +544,11 @@ export interface TacticalCombatantSetup {
   readonly effectiveArmor?: number;
   /** The identifier of its Weapon, which must have a Weapon handling. */
   readonly weapon: string;
+  /**
+   * TCOMBAT, Combatants, Explosives: how many of each Explosive it carries, by the identifier of the Explosive, a
+   * whole number from 0 to 9 for each, and none of one that is not named.
+   */
+  readonly explosives?: Readonly<Record<string, number>>;
 }
 
 export interface TacticalCombatSetup {
@@ -486,6 +591,9 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     kneelingKickFactor: parameters.kneelingKickFactor,
     unseenAttackerSpread: parameters.unseenAttackerSpread,
     unsteadinessHalfTime: parameters.unsteadinessHalfTime,
+    burnInterval: parameters.burnInterval,
+    burnDamage: parameters.burnDamage,
+    doorBurnTime: parameters.doorBurnTime,
     timeLimit: parameters.timeLimit,
   };
 }
@@ -678,6 +786,7 @@ function rulesOf(value: unknown): TacticalRules | null {
   const standardStep = stepTypeTimesOf(value['standardStep']);
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
+  const { burnInterval, burnDamage, doorBurnTime } = value;
   const { burstInterval, scopedFieldOfView, referenceSkill, kneelingAimFactor } = value;
   const { kneelingKickFactor, unseenAttackerSpread, unsteadinessHalfTime } = value;
   const given = isRecord(value['shotTypes']) ? value['shotTypes'] : {};
@@ -711,6 +820,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(leanTime, TICK, SPAN_MAX) ||
     !isTime(burstInterval, TICK, SPAN_MAX) ||
     !isTime(unsteadinessHalfTime, TICK, SPAN_MAX) ||
+    !isTime(burnInterval, TICK, SPAN_MAX) ||
+    !isWhole(burnDamage, 0, 1_000_000_000) ||
+    !isTime(doorBurnTime, TICK, SPAN_MAX) ||
     !isTime(timeLimit, TICK) ||
     !isWhole(scopedFieldOfView, 1, 6000) ||
     !isWhole(referenceSkill, 1, 1_000_000_000) ||
@@ -737,8 +849,214 @@ function rulesOf(value: unknown): TacticalRules | null {
     kneelingKickFactor,
     unseenAttackerSpread,
     unsteadinessHalfTime,
+    burnInterval,
+    burnDamage,
+    doorBurnTime,
     timeLimit,
   };
+}
+
+/** TCOMBAT, Explosive: the greatest radius of an Explosive, in hundredths of a Tile. */
+const RADIUS_MAX = 2000;
+
+/** TCOMBAT, Explosive: the Explosive a value holds, bounded as an Explosive GDR is, or null. */
+function explosiveOfValue(value: unknown): Explosive | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { id, name, delivery, range, releaseTime, flightTime, fuse } = value;
+  const { breachRadius, blastRadius, damage, burnRadius, burnTime, blast } = value;
+  const sent = delivery !== 'set';
+  if (
+    typeof id !== 'string' ||
+    id === '' ||
+    typeof name !== 'string' ||
+    name === '' ||
+    !DELIVERIES.includes(delivery as Delivery) ||
+    (sent ? !isWhole(range, 1, 100) : range !== null) ||
+    !isTime(releaseTime, TICK, SPAN_MAX) ||
+    (sent ? !isTime(flightTime, 0, SPAN_MAX) : flightTime !== null) ||
+    !isTime(fuse, 0, SPAN_MAX) ||
+    !isWhole(breachRadius, 0, RADIUS_MAX) ||
+    !isWhole(blastRadius, 1, RADIUS_MAX) ||
+    !isWhole(damage, 0, 1000) ||
+    (burnRadius === null
+      ? burnTime !== null
+      : !isWhole(burnRadius, 1, RADIUS_MAX) || !isTime(burnTime, TICK, SPAN_MAX)) ||
+    !BLAST_LOOKS.includes(blast as BlastLook)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    name,
+    delivery: delivery as Delivery,
+    range: sent ? (range as number) : null,
+    releaseTime,
+    flightTime: sent ? (flightTime as number) : null,
+    fuse,
+    breachRadius,
+    blastRadius,
+    damage,
+    burnRadius: burnRadius as number | null,
+    burnTime: burnTime as number | null,
+    blast: blast as BlastLook,
+  };
+}
+
+/** The Explosives a value holds, each with an identifier of its own, or null. */
+function explosivesOfValue(value: unknown): Explosive[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const explosives: Explosive[] = [];
+  for (const entry of value as unknown[]) {
+    const explosive = explosiveOfValue(entry);
+    if (explosive === null || explosives.some((other) => other.id === explosive.id)) {
+      return null;
+    }
+    explosives.push(explosive);
+  }
+  return explosives;
+}
+
+/**
+ * TCOMBAT, Combatants, Explosives: how many of each Explosive a value has a Combatant carry, or null. `min` is the
+ * least number an entry may hold: 0 as a setup supplies them, and 1 as a state holds them. An entry of 0 is left out.
+ */
+export function carriedOfValue(
+  value: unknown,
+  explosives: readonly Explosive[],
+  min: 0 | 1,
+): Record<string, number> | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const carried: Record<string, number> = {};
+  for (const [id, count] of Object.entries(value)) {
+    if (
+      !explosives.some((explosive) => explosive.id === id) ||
+      !isWhole(count, min, EXPLOSIVES_CARRIED_MAX)
+    ) {
+      return null;
+    }
+    if (count > 0) {
+      carried[id] = count;
+    }
+  }
+  return carried;
+}
+
+/** A place in Voxels a value holds, on a Combat map or within a Tile of its rim, or null. */
+function pointOfValue(value: unknown, map: CombatMap): VoxelPoint | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { x, y, z } = value;
+  const reach = TILE_VOXELS;
+  return isMeasure(x, -reach, (map.width + 1) * reach) &&
+    isMeasure(y, -reach, (map.height + 1) * reach) &&
+    isMeasure(z, 0, 1000)
+    ? { x, y, z }
+    : null;
+}
+
+/** TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces a value holds, or null. */
+function brokenOfValue(value: unknown, map: CombatMap): BrokenPiece[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const broken: BrokenPiece[] = [];
+  const seen = new Set<string>();
+  for (const entry of value as unknown[]) {
+    if (!isRecord(entry) || !Array.isArray(entry['columns'])) {
+      return null;
+    }
+    const edge = entry['edge'] === undefined ? null : edgeOfValue(entry['edge']);
+    const tile = entry['tile'] === undefined ? null : tileOf(entry['tile'], map);
+    if ((edge === null) === (tile === null) || (edge !== null && !hasEdge(map, edge))) {
+      return null;
+    }
+    const piece: BrokenPiece =
+      edge !== null
+        ? { edge, columns: entry['columns'] as number[] }
+        : { tile: tile as TilePosition, columns: entry['columns'] as number[] };
+    const most = columnsOfBroken(piece);
+    // The Voxel columns stand in ascending order, each at most once, and each Piece has one entry.
+    const ascending = piece.columns.every(
+      (column, place, all) =>
+        isWhole(column, 0, most - 1) && (place === 0 || (all[place - 1] as number) < column),
+    );
+    const key =
+      'edge' in piece
+        ? `${piece.edge.line} ${piece.edge.x} ${piece.edge.y}`
+        : `tile ${piece.tile.x} ${piece.tile.y}`;
+    if (!ascending || seen.has(key)) {
+      return null;
+    }
+    seen.add(key);
+    broken.push(piece);
+  }
+  return broken;
+}
+
+/** TCOMBAT, Burning Tiles: the Burning Tiles a value holds, no Tile twice, or null. */
+function burningOfValue(value: unknown, map: CombatMap): BurningTile[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const burning: BurningTile[] = [];
+  const seen = new Set<number>();
+  for (const entry of value as unknown[]) {
+    const tile = isRecord(entry) ? tileOf(entry['tile'], map) : null;
+    if (!isRecord(entry) || tile === null) {
+      return null;
+    }
+    const { since, until } = entry;
+    const place = tile.y * map.width + tile.x;
+    if (!isTime(since, 0) || !isTime(until, since + TICK) || seen.has(place)) {
+      return null;
+    }
+    seen.add(place);
+    burning.push({ tile, since, until });
+  }
+  return burning;
+}
+
+/** TCOMBAT, Release: the Explosives under way a value holds, or null. */
+function underWayOfValue(
+  value: unknown,
+  map: CombatMap,
+  explosives: readonly Explosive[],
+): ExplosiveUnderWay[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const underWay: ExplosiveUnderWay[] = [];
+  for (const entry of value as unknown[]) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const { explosive, by, released, bursts } = entry;
+    const tile = tileOf(entry['tile'], map);
+    const over = tileOf(entry['over'], map);
+    const from = pointOfValue(entry['from'], map);
+    const point = pointOfValue(entry['point'], map);
+    if (
+      !explosives.some((other) => other.id === explosive) ||
+      typeof by !== 'string' ||
+      tile === null ||
+      over === null ||
+      from === null ||
+      point === null ||
+      !isTime(released, 0) ||
+      !isTime(bursts, released)
+    ) {
+      return null;
+    }
+    underWay.push({ explosive: explosive as string, by, tile, from, point, over, released, bursts });
+  }
+  return underWay;
 }
 
 const AI_WEIGHTS = [
@@ -907,6 +1225,11 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
         ? { kind, started, ends, target, shotType, fire }
         : null;
     }
+    case 'release': {
+      const tile = tileOf(value['tile'], map);
+      const { explosive } = value;
+      return typeof explosive === 'string' && tile !== null ? { kind, started, ends, explosive, tile } : null;
+    }
     default:
       return null;
   }
@@ -926,6 +1249,11 @@ export function orderRequestOf(value: unknown, map: CombatMap): TacticalOrderReq
     case 'shoot': {
       const { target, shotType } = value;
       return typeof target === 'string' && isShotType(shotType) ? { kind: 'shoot', target, shotType } : null;
+    }
+    case 'bomb': {
+      const tile = tileOf(value['tile'], map);
+      const { explosive } = value;
+      return typeof explosive === 'string' && tile !== null ? { kind: 'bomb', explosive, tile } : null;
     }
     case 'face': {
       const { facing, kneeling, lean } = value;
@@ -950,10 +1278,21 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
   return { ...request, by, given, fired };
 }
 
-function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild): TacticalCombatant | null {
+function combatantOfValue(
+  entry: unknown,
+  map: CombatMap,
+  build: TacticalBuild,
+  explosives: readonly Explosive[],
+): TacticalCombatant | null {
   if (!isRecord(entry)) {
     return null;
   }
+  const carried = carriedOfValue(entry['explosives'], explosives, 1);
+  // A Release and a Bomb name an Explosive of the Tactical combat.
+  const names = (value: unknown): boolean =>
+    !isRecord(value) ||
+    !('explosive' in value) ||
+    explosives.some((explosive) => explosive.id === value['explosive']);
   const tile = tileOf(entry['tile'], map);
   const taskTile = tileOf(entry['taskTile'], map);
   const handling = handlingOfValue(entry['handling']);
@@ -982,6 +1321,9 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
       ? { stepType: lastStepValue['stepType'], at: lastStepValue['at'] }
       : null;
   if (
+    carried === null ||
+    !names(entry['action']) ||
+    !names(entry['order']) ||
     tile === null ||
     taskTile === null ||
     (fireTeam !== 0 && fireTeam !== 1) ||
@@ -1026,6 +1368,7 @@ function combatantOfValue(entry: unknown, map: CombatMap, build: TacticalBuild):
     ...values,
     currentArmor,
     ...derivedValues(combatValuesOf(values), handling, build),
+    explosives: carried,
     tile,
     facing,
     kneeling,
@@ -1062,7 +1405,12 @@ function tacticianOfValue(value: unknown): TacticalTactician | null {
   return { pathfinder, bounding, boundSince };
 }
 
-function combatantsOfValue(value: unknown, map: CombatMap, build: TacticalBuild): TacticalCombatant[] | null {
+function combatantsOfValue(
+  value: unknown,
+  map: CombatMap,
+  build: TacticalBuild,
+  explosives: readonly Explosive[],
+): TacticalCombatant[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -1070,7 +1418,7 @@ function combatantsOfValue(value: unknown, map: CombatMap, build: TacticalBuild)
   const ids = new Set<string>();
   const taken = new Set<number>();
   for (const entry of value as unknown[]) {
-    const combatant = combatantOfValue(entry, map, build);
+    const combatant = combatantOfValue(entry, map, build, explosives);
     if (combatant === null || ids.has(combatant.id)) {
       return null;
     }
@@ -1154,8 +1502,15 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     }
     doors.push(edge);
   }
-  const combatants = combatantsOfValue(value['combatants'], map, build);
-  const begun = value['begun'] === null ? null : combatantsOfValue(value['begun'], map, build);
+  const explosives = explosivesOfValue(value['explosives']);
+  const broken = brokenOfValue(value['broken'], map);
+  const burning = burningOfValue(value['burning'], map);
+  const underWay = explosives === null ? null : underWayOfValue(value['underWay'], map, explosives);
+  if (explosives === null || broken === null || burning === null || underWay === null) {
+    return null;
+  }
+  const combatants = combatantsOfValue(value['combatants'], map, build, explosives);
+  const begun = value['begun'] === null ? null : combatantsOfValue(value['begun'], map, build, explosives);
   if (
     combatants === null ||
     (value['begun'] !== null && begun === null) ||
@@ -1184,6 +1539,10 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     stage: placing ? 'placement' : fighting ? 'fight' : 'ended',
     time,
     openDoors: doors,
+    explosives,
+    broken,
+    burning,
+    underWay,
     combatants,
     begun,
     aiOn: { agents: aiOn['agents'], enemies: aiOn['enemies'] },

@@ -51,12 +51,14 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
+import type { Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { CombatMap, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   SightLine,
+  TacticalBlast,
   TacticalBody,
   TacticalOutlook,
   TacticalPath,
@@ -142,12 +144,16 @@ export {
   type TacticalAction,
   type TacticalActionKind,
   type TacticalAiRules,
+  type TacticalBlastPiece,
+  type TacticalBlastRecord,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalCombatantSetup,
   type TacticalCondition,
   type TacticalFireRecord,
+  type TacticalHarmRecord,
+  type TacticalReleaseRecord,
   type TacticalInput,
   type TacticalInputRecord,
   type TacticalLogEntry,
@@ -159,8 +165,21 @@ export {
   type TacticalTactician,
 } from './mechanics/combat-v2/tactical-state.ts';
 export {
+  EXPLOSIVES_CARRIED_MAX,
+  standingMap,
+  type BlastLook,
+  type BrokenPiece,
+  type BurningTile,
+  type Delivery,
+  type Explosive,
+  type ExplosiveUnderWay,
+} from './mechanics/combat-v2/explosives.ts';
+export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
+export {
   ADVANCE_MAX_TICKS,
   type SightLine,
+  type TacticalBlast,
+  type TacticalBlastBreak,
   type TacticalBody,
   type TacticalFireOption,
   type TacticalOutlook,
@@ -178,6 +197,7 @@ export type {
   TileScores,
 } from './mechanics/combat-v2/tactical-ai.ts';
 export {
+  EDGE_COLUMNS,
   PIECE_KINDS,
   TILE_SIZE_METRES,
   pieceKind,
@@ -334,6 +354,11 @@ export interface Engine {
        * value of these operations is in hundredths.
        */
       getWeaponHandlings(): Result<readonly WeaponHandling[]>;
+      /**
+       * TCOMBAT, Explosive: every Explosive of the Game build with all its properties, in their authored order. Each
+       * radius is in hundredths of a Tile.
+       */
+      getExplosives(): Result<readonly Explosive[]>;
       /** TCOMBAT, Tactical combat in the Session API: the state of a new Tactical combat at the start of Placement. */
       startTacticalCombat(setup: TacticalCombatSetup): Result<TacticalCombatState>;
       /**
@@ -411,6 +436,20 @@ export interface Engine {
        * and how high it is while Kneeling on its Tile, its Unsteadiness, and the Aim point of the Aim it is making.
        */
       getTacticalBodies(state: TacticalCombatState): Result<readonly TacticalBody[]>;
+      /**
+       * What a Bomb of the Combatant with the Explosive at the Tile would bring, were its Release to take effect in
+       * this Tick and the Explosive to burst in it: whether the rules would let that Release start once the Combatant
+       * has turned toward the Tile and lowered its weapon, and why not where they would not; and where they would, the
+       * Blast point, each Piece of which Voxel columns would break, with those Voxel columns and whether the Piece
+       * would fall, each Combatant Able to fight that would be harmed, with its damage outcome, and the Tiles that
+       * would burn.
+       */
+      getTacticalBlast(
+        state: TacticalCombatState,
+        combatant: string,
+        explosive: string,
+        tile: TilePosition,
+      ): Result<TacticalBlast>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -687,6 +726,15 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getTacticalBodies', {
             state,
           }) as Result<readonly TacticalBody[]>,
+        getExplosives: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
+        getTacticalBlast: (state, combatant, explosive, tile) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalBlast', {
+            state,
+            combatant,
+            explosive,
+            tile,
+          }) as Result<TacticalBlast>,
       },
     },
     player: playerApi(core, CONTROLLER),

@@ -6,6 +6,7 @@
 import { VALUE_FIELDS } from '../combat-simulator.ts';
 import {
   GO_TO_CHOICES,
+  OPENING_EXPLOSIVES,
   OPENING_GO_TO_CHOICE,
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
@@ -15,6 +16,8 @@ import {
   SCORE_TERMS,
   SPEEDS,
   WATCHED_CHOICES,
+  keptExplosives,
+  type ExplosivesSetup,
   type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
@@ -30,6 +33,8 @@ export interface ViewOptions {
   readonly mapId: string;
   /** Setup: the two teams, from the first change to a row on; null for the teams the setup opens with. */
   readonly teams: TeamsSetup | null;
+  /** Setup, Explosives: what the number fields of the Explosives of each side were set to. */
+  readonly explosives: ExplosivesSetup;
   /** Setup: what the Seed field holds. */
   readonly seed: string;
   /** Log lines: whether the Tactical log part takes the whole height of the Combat panel. */
@@ -71,6 +76,7 @@ export interface ViewOptions {
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
   mapId: '',
   teams: null,
+  explosives: OPENING_EXPLOSIVES,
   seed: OPENING_SEED,
   logExpanded: false,
   cutWalls: true,
@@ -152,6 +158,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   return {
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
+    explosives: keptExplosives(held['explosives']),
     seed: textOr(held['seed'], opening.seed),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),

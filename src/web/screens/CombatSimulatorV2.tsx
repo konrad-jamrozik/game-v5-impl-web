@@ -18,8 +18,10 @@ import {
   TICK,
   TIME_UNIT,
   resizedCombatMap,
+  type BrokenPiece,
   type CombatMap,
   type CombatSimulatorContent,
+  type Explosive,
   SIDES,
   TASK_NAMES,
   type ShotType,
@@ -75,6 +77,7 @@ import {
   WATCHED_TILES_KEY,
   ableToFight,
   boundingLine,
+  brokenColumnCount,
   nextPanelChoice,
   panelButtonLabel,
   replayTimeLine,
@@ -201,6 +204,8 @@ const LONGEST_FRAME_MILLISECONDS = 100;
 /** What the Map view shows, which the scene is told once it is mounted and at every later change. */
 interface Shown {
   readonly map: CombatMap;
+  /** CSIM2, Drawing of the Pieces: the broken Voxel columns of the Pieces of the Combat map shown. */
+  readonly broken: readonly BrokenPiece[];
   readonly cutWalls: boolean;
   /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
   readonly editing: boolean;
@@ -224,6 +229,9 @@ interface Fight {
   readonly replay: TacticalCombatState | null;
   readonly extra: number;
 }
+
+/** CSIM2, Drawing of the Pieces: the broken Voxel columns of a Combat map on which no Tactical combat is shown. */
+const NO_BROKEN: readonly BrokenPiece[] = [];
 
 const shownOf = (fight: Fight): TacticalCombatState =>
   fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
@@ -266,7 +274,7 @@ function MapView({
       mounted = handle;
       scene.current = handle;
       const now = latest.current;
-      handle.setMap(now.map);
+      handle.setMap(now.map, now.broken);
       drawn.current = now.map.id;
       handle.setCutWalls(now.cutWalls);
       handle.setEditing(now.editing);
@@ -282,7 +290,7 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { map, cutWalls, editing, marking, acting, combat } = shown;
+  const { map, broken, cutWalls, editing, marking, acting, combat } = shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -290,13 +298,13 @@ function MapView({
     }
     // Another Combat map is shown in the opening view; a change of the one shown keeps the camera where it stands.
     if (drawn.current === map.id) {
-      handle.updateMap(map);
+      handle.updateMap(map, broken);
     } else {
-      handle.setMap(map);
+      handle.setMap(map, broken);
       drawn.current = map.id;
       handle.setHighlight(null);
     }
-  }, [map, scene]);
+  }, [map, broken, scene]);
   useEffect(() => {
     scene.current?.setCutWalls(cutWalls);
   }, [cutWalls, scene]);
@@ -377,6 +385,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   }, [tools]);
   const handlings = useMemo<readonly WeaponHandling[]>(() => {
     const result = tools.getWeaponHandlings();
+    return result.ok ? result.value : [];
+  }, [tools]);
+  /** CSIM2, Setup, Explosives: the Explosives of the Game build, each with a number field for each side. */
+  const explosives = useMemo<readonly Explosive[]>(() => {
+    const result = tools.getExplosives();
     return result.ok ? result.value : [];
   }, [tools]);
   const weapons = useMemo(
@@ -734,20 +747,33 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           covered: coveredKept.current?.covered ?? null,
           bodies,
         });
-  // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
-  // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
-  const groundKept = useRef<{ number: number; doors: number; map: CombatMap } | null>(null);
+  // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway and a Piece
+  // stands only where its Voxel columns do. The ground is built again only when another Door is open or another Voxel
+  // column is broken: the Doors of one Tactical combat open, and its Voxel columns break, in one order.
+  const groundKept = useRef<{
+    number: number;
+    doors: number;
+    columns: number;
+    map: CombatMap;
+    broken: readonly BrokenPiece[];
+  } | null>(null);
   if (!showing || fight === null) {
     groundKept.current = null;
-  } else if (
-    groundKept.current?.number !== fight.number ||
-    groundKept.current.doors !== shownState.openDoors.length
-  ) {
-    groundKept.current = {
-      number: fight.number,
-      doors: shownState.openDoors.length,
-      map: shownMapOf(shownState),
-    };
+  } else {
+    const columns = brokenColumnCount(shownState);
+    if (
+      groundKept.current?.number !== fight.number ||
+      groundKept.current.doors !== shownState.openDoors.length ||
+      groundKept.current.columns !== columns
+    ) {
+      groundKept.current = {
+        number: fight.number,
+        doors: shownState.openDoors.length,
+        columns,
+        map: shownMapOf(shownState),
+        broken: shownState.broken,
+      };
+    }
   }
 
   const drop = () => {
@@ -802,7 +828,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const setup = teams ?? openingTeams(content, map);
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
     const used = fightNow.current === null ? seed : seedAfter(seed);
-    const result = tools.startTacticalCombat(tacticalSetupOf(content, map, setup, used));
+    const result = tools.startTacticalCombat(
+      tacticalSetupOf(content, map, setup, used, explosives, optionsNow.current.explosives),
+    );
     if (!result.ok) {
       setSetupMessage(result.error.message);
       return;
@@ -1662,6 +1690,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               <MapView
                 shown={{
                   map: groundKept.current?.map ?? map,
+                  broken: groundKept.current?.broken ?? NO_BROKEN,
                   cutWalls,
                   editing: drawing,
                   marking: editing,
@@ -1807,6 +1836,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             weapons={weapons}
             enemyArchetypes={enemyArchetypes}
             teams={shownTeams}
+            explosives={explosives}
+            carried={options.explosives}
+            onCarried={(next) => {
+              setOptions({ explosives: next });
+            }}
             seed={seed}
             state={tactical}
             shown={shownState}

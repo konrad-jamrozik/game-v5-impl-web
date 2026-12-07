@@ -3,11 +3,12 @@
  * AI read and change this form, in which each Combatant is found by its place and stands on a Tile named by its index,
  * and `stateOf` turns it back into the state. It holds nothing that the state does not hold or imply.
  */
-import type { Body, Posture, VoxelPoint } from './bodies.ts';
+import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { sightOf, type Seen } from './fire.ts';
 import { facingNearest, inFieldOfView, inScopedFieldOfView } from './geometry.ts';
-import { bodyOn, groundOf, tileIndex, weaponOn, type Ground } from './ground.ts';
-import type { EdgePosition, Side, TilePosition } from './map.ts';
+import { bodyOn, groundOf, hasSight, tileIndex, weaponOn, type Ground } from './ground.ts';
+import { hasTile, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf } from './shots.ts';
 import {
   combatValuesOf,
@@ -44,11 +45,21 @@ export interface Sim {
   readonly from: TacticalCombatState;
   readonly rules: TacticalRules;
   readonly ai: TacticalAiRules;
-  /** The ground as it stands, with the Open Doors. */
+  /** The ground as it stands, with the Open Doors and the broken Voxel columns. */
   ground: Ground;
   stage: TacticalCombatState['stage'];
   time: number;
   readonly openDoors: EdgePosition[];
+  /** TCOMBAT, Explosive: the Explosives of the Tactical combat, by their identifiers. */
+  readonly explosives: ReadonlyMap<string, Explosive>;
+  /** TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces; a change replaces the list. */
+  broken: readonly BrokenPiece[];
+  /** TCOMBAT, Burning Tiles: the Burning Tiles; a change replaces the list, through `setBurning`. */
+  burning: readonly BurningTile[];
+  /** For each Tile: 1 where it is a Burning Tile. It follows from `burning`. */
+  flames: Uint8Array;
+  /** TCOMBAT, Release: the Explosives under way. */
+  underWay: ExplosiveUnderWay[];
   readonly units: readonly Unit[];
   readonly byId: ReadonlyMap<string, Unit>;
   readonly aiOn: Record<Side, boolean>;
@@ -76,7 +87,7 @@ export interface Sim {
 
 /** Opens a state that `tacticalCombatStateOf` passed. */
 export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
-  const ground = groundOf(state.map, state.openDoors, state.rules);
+  const ground = groundOf(state.map, state.openDoors, state.rules, state.broken);
   const units = state.combatants.map((combatant, place): Unit => ({
     place,
     c: { ...combatant },
@@ -92,6 +103,11 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     stage: state.stage,
     time: state.time,
     openDoors: [...state.openDoors],
+    explosives: new Map(state.explosives.map((explosive) => [explosive.id, explosive])),
+    broken: state.broken,
+    burning: state.burning,
+    flames: flamesOf(ground, state.burning),
+    underWay: [...state.underWay],
     units,
     byId: new Map(units.map((unit) => [unit.c.id, unit])),
     aiOn: { ...state.aiOn },
@@ -119,6 +135,10 @@ export function stateOf(sim: Sim): TacticalCombatState {
     stage: sim.stage,
     time: sim.time,
     openDoors: sim.openDoors,
+    explosives: sim.from.explosives,
+    broken: sim.broken,
+    burning: sim.burning,
+    underWay: sim.underWay,
     combatants: sim.units.map((unit) => unit.c),
     begun: sim.from.begun,
     aiOn: sim.aiOn,
@@ -144,15 +164,52 @@ export function refresh(sim: Sim, unit: Unit): void {
   }
 }
 
-/** The ground as it stands after a Door opened. */
+/** The ground as it stands after a Door opened or a Voxel column broke. */
 export function regrounded(sim: Sim): void {
-  sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules);
+  sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules, sim.broken);
   bodiesChanged(sim);
 }
 
-/** What `lineOfFire` kept holds no longer: a body moved, rose, sank, or left the fight, or a Door opened. */
+/**
+ * What `lineOfFire` kept holds no longer: a body moved, rose, sank, or left the fight, a Door opened, or a Voxel column
+ * broke.
+ */
 export function bodiesChanged(sim: Sim): void {
   sim.lines.clear();
+}
+
+/** TCOMBAT, Burning Tiles: for each Tile of a ground, 1 where it is among the Burning Tiles given. */
+function flamesOf(ground: Ground, burning: readonly BurningTile[]): Uint8Array {
+  const flames = new Uint8Array(ground.size);
+  for (const { tile } of burning) {
+    flames[tileIndex(ground, tile)] = 1;
+  }
+  return flames;
+}
+
+/** TCOMBAT, Burning Tiles: the Burning Tiles change to those given. */
+export function setBurning(sim: Sim, burning: readonly BurningTile[]): void {
+  sim.burning = burning;
+  sim.flames = flamesOf(sim.ground, burning);
+}
+
+/** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */
+export function leanTileOf(sim: Sim, unit: Unit): number {
+  if (unit.c.lean === null) {
+    return -1;
+  }
+  const toward = directionStep(unit.c.lean);
+  const tile = { x: unit.c.tile.x + toward.x, y: unit.c.tile.y + toward.y };
+  return hasTile(sim.ground.map, tile) ? tileIndex(sim.ground, tile) : -1;
+}
+
+/**
+ * TCOMBAT, Field of view: whether a Tile has Line of sight to a Tile a Combatant looks from: the Tile it stands on
+ * and, while it has a Lean, also the Tile toward which it leans.
+ */
+export function looksAt(sim: Sim, unit: Unit, tile: number): boolean {
+  const leansOver = leanTileOf(sim, unit);
+  return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
 }
 
 /** How a Combatant holds its body: whether it is Kneeling, and its Lean. */
@@ -283,7 +340,10 @@ export function tilesInUse(sim: Sim, unit: Unit | null): { held: Uint8Array; clo
   return { held, closed };
 }
 
-/** Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, or a Recover. */
+/**
+ * Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, or a Recover. A Release is
+ * broken off in any Tick.
+ */
 export function neverBrokenOff(action: TacticalAction): boolean {
   return (
     action.kind === 'step' ||

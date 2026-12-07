@@ -32066,6 +32066,85 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-combat/explosives.yaml",
+    "gdrs": [
+      {
+        "id": "frag_grenade",
+        "type": "Explosive",
+        "name": "Frag grenade",
+        "delivery": "thrown",
+        "range": 10,
+        "release_time": 50,
+        "flight_time": 8,
+        "fuse": 60,
+        "breach_radius": {
+          "$decimal": "1.15"
+        },
+        "blast_radius": {
+          "$decimal": "3.5"
+        },
+        "damage": 40,
+        "blast": "frag"
+      },
+      {
+        "id": "incendiary_grenade",
+        "type": "Explosive",
+        "name": "Incendiary grenade",
+        "delivery": "thrown",
+        "range": 10,
+        "release_time": 50,
+        "flight_time": 8,
+        "fuse": 0,
+        "breach_radius": {
+          "$decimal": "0.75"
+        },
+        "blast_radius": {
+          "$decimal": "1.5"
+        },
+        "damage": 12,
+        "burn_radius": {
+          "$decimal": "2.4"
+        },
+        "burn_time": 700,
+        "blast": "incendiary"
+      },
+      {
+        "id": "rocket",
+        "type": "Explosive",
+        "name": "Rocket",
+        "delivery": "launched",
+        "range": 30,
+        "release_time": 80,
+        "flight_time": 2,
+        "fuse": 0,
+        "breach_radius": {
+          "$decimal": "1.9"
+        },
+        "blast_radius": {
+          "$decimal": "3.5"
+        },
+        "damage": 60,
+        "blast": "rocket"
+      },
+      {
+        "id": "c4_charge",
+        "type": "Explosive",
+        "name": "C4 charge",
+        "delivery": "set",
+        "release_time": 150,
+        "fuse": 400,
+        "breach_radius": {
+          "$decimal": "3.1"
+        },
+        "blast_radius": {
+          "$decimal": "5.5"
+        },
+        "damage": 120,
+        "blast": "charge"
+      }
+    ]
+  },
+  {
     "path": "tactical-combat/tactical_combat_parameters.yaml",
     "gdrs": [
       {
@@ -32211,6 +32290,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.85"
         },
         "unsteadiness_half_time": 30,
+        "burn_interval": 50,
+        "burn_damage": 4,
+        "door_burn_time": 220,
         "time_limit": 60000
       }
     ]

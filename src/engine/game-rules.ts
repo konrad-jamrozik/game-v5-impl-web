@@ -19,6 +19,7 @@ import {
   tacticalPath,
   exposures,
   sightLines,
+  tacticalBlast,
   tacticalBodies,
   tacticalShots,
   tacticalStateAt,
@@ -243,6 +244,12 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       const given = (args ?? {}) as Record<string, unknown>;
       if (tool === 'getWeaponHandlings') {
         return tactical.handlings;
+      }
+      if (tool === 'getExplosives') {
+        return tactical.explosives;
+      }
+      if (tool === 'getTacticalBlast') {
+        return tacticalBlast(tactical, given['state'], given['combatant'], given['explosive'], given['tile']);
       }
       if (tool === 'startTacticalCombat') {
         return startTacticalCombat(tactical, args);

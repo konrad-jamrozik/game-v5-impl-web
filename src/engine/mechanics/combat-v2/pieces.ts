@@ -116,6 +116,17 @@ export const stopsBelow = (piece: Pick<PieceKind, 'stops'> | null | undefined): 
 export const pieceHeightOf = (voxels: number): PieceHeight =>
   voxels <= 0 ? 'none' : voxels >= FULL_HEIGHT ? 'full' : voxels;
 
+/**
+ * TCOMBAT, Pieces, Voxel columns: an Edge piece is 7 Voxel columns side by side along its Edge, and a Tile object 49
+ * of them, 7 rows of 7 on its Tile.
+ */
+export const EDGE_COLUMNS = 7;
+export const TILE_COLUMNS = 49;
+
+/** TCOMBAT, Pieces, Voxel columns: how many Voxel columns a Piece is made of: none where its Height is None. */
+export const voxelColumnsOf = (piece: Pick<PieceKind, 'standsOn' | 'stops'> | null): number =>
+  piece === null || piece.stops === 'none' ? 0 : piece.standsOn === 'edge' ? EDGE_COLUMNS : TILE_COLUMNS;
+
 const BY_LETTER: ReadonlyMap<string, PieceKind> = new Map(PIECE_KINDS.map((kind) => [kind.letter, kind]));
 
 /** The kind of Piece a Letter stands for among those that stand on `standsOn`, or null when it stands for none. */

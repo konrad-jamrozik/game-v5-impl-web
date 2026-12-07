@@ -5,6 +5,7 @@
  */
 import {
   BODY_HEIGHT,
+  EDGE_COLUMNS,
   PIECE_KINDS,
   SIDES,
   TILE_SIZE_METRES,
@@ -14,6 +15,7 @@ import {
   pieceKind,
   startingAreaAt,
   tileObjectAt,
+  type BrokenPiece,
   type CombatMap,
   type Direction,
   type PieceKind,
@@ -316,24 +318,92 @@ function placesAtCorner(map: CombatMap, x: number, z: number): EdgePlace[] {
   return places;
 }
 
+/** A stretch along an Edge, or along a row of a Tile, each end as a share of the side of a Tile from 0 to 1. */
+export interface Stretch {
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * CSIM2, Drawing of the Pieces: a Piece is drawn only where its Voxel columns stand. The stretches over which the
+ * Voxel columns of one row of 7 stand, of which `broken` names the broken ones from 0 to 6: all of an Edge piece, or
+ * one row of a Tile object.
+ */
+export function standingStretches(broken: readonly number[]): Stretch[] {
+  const stretches: Stretch[] = [];
+  let from: number | null = null;
+  for (let column = 0; column <= EDGE_COLUMNS; column += 1) {
+    const stands = column < EDGE_COLUMNS && !broken.includes(column);
+    if (stands && from === null) {
+      from = column;
+    } else if (!stands && from !== null) {
+      stretches.push({ from: from / EDGE_COLUMNS, to: column / EDGE_COLUMNS });
+      from = null;
+    }
+  }
+  return stretches;
+}
+
+/** The part of an Edge piece that lies over a stretch of its Edge; null where none of it does. */
+function partOver(part: Part, stretch: Stretch): Part | null {
+  const from = Math.max(part.from, stretch.from * TILE_SIZE_METRES);
+  const to = Math.min(part.to, stretch.to * TILE_SIZE_METRES);
+  return to > from ? { ...part, from, to } : null;
+}
+
+const placeKey = (place: EdgePlace): string => `${place.runs}:${place.line}:${place.along}`;
+
 /**
  * CSIM2, Drawing of the Pieces and Walls cut down: every box of a Combat map's Pieces. With `cutWalls`, each Wall,
  * Wall with window, Door, and Doorway is cut down to a stub while the Tile on its side away from the camera is indoors.
  * Where Edge pieces end, a corner post stands as high as the highest of them, in its colour; of two as high as
  * each other, in the colour of the kind that comes first in the table of Pieces.
+ *
+ * `broken` names the broken Voxel columns of the Pieces of a Tactical combat: a Piece is drawn only where its Voxel
+ * columns stand, and it has a corner post only at an end where one stands. A Piece that fell is not on `map`, which
+ * is the Combat map as it stands.
  */
-export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: ViewDirection }): Box[] {
+export function mapBoxes(
+  map: CombatMap,
+  options: { cutWalls: boolean; view: ViewDirection; broken?: readonly BrokenPiece[] },
+): Box[] {
   const indoors = options.cutWalls ? indoorTiles(map) : [];
   const cutDownAt = (place: EdgePlace, piece: PieceKind): boolean =>
     options.cutWalls && isCutDown(map, indoors, place, piece, options.view);
+  const brokenEdges = new Map<string, readonly number[]>();
+  const brokenTiles = new Map<number, readonly number[]>();
+  for (const piece of options.broken ?? []) {
+    if ('edge' in piece) {
+      // An Edge on a north line lies in the row of its `y`, and one on a west line in the column of its `x`.
+      const { line, x, y } = piece.edge;
+      brokenEdges.set(
+        placeKey(
+          line === 'north' ? { runs: 'north', line: y, along: x } : { runs: 'west', line: x, along: y },
+        ),
+        piece.columns,
+      );
+    } else {
+      brokenTiles.set(index(map, piece.tile), piece.columns);
+    }
+  }
   const boxes: Box[] = [];
   for (const place of edgePlaces(map)) {
     const piece = pieceOn(map, place);
     if (piece === null) {
       continue;
     }
+    const broken = brokenEdges.get(placeKey(place));
     for (const part of edgeParts(piece.id as PieceKindId, cutDownAt(place, piece))) {
-      boxes.push(boxOf(place, part));
+      if (broken === undefined) {
+        boxes.push(boxOf(place, part));
+        continue;
+      }
+      for (const stretch of standingStretches(broken)) {
+        const standing = partOver(part, stretch);
+        if (standing !== null) {
+          boxes.push(boxOf(place, standing));
+        }
+      }
     }
   }
   const order = PIECE_KINDS.map((kind): string => kind.id);
@@ -343,6 +413,11 @@ export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: Vie
       for (const place of placesAtCorner(map, x, z)) {
         const piece = pieceOn(map, place);
         if (piece === null) {
+          continue;
+        }
+        // The Voxel column of the Edge piece at this corner: its first where the Edge starts here, and else its last.
+        const starts = place.along === (place.runs === 'north' ? x : z);
+        if (brokenEdges.get(placeKey(place))?.includes(starts ? 0 : EDGE_COLUMNS - 1) === true) {
           continue;
         }
         const end = { colour: endColour(piece), top: endHeight(piece, cutDownAt(place, piece)) };
@@ -369,18 +444,48 @@ export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: Vie
   }
   for (const tile of allTiles(map)) {
     const object = tileObjectAt(map, tile);
-    if (object !== null) {
-      const high = heightOfPiece(object);
-      boxes.push({
-        colour: object.id as PieceKindId,
-        x: tile.x + TILE_SIZE_METRES / 2,
-        y: high / 2,
-        z: tile.y + TILE_SIZE_METRES / 2,
-        sizeX: SANDBAGS_WIDTH,
-        sizeY: high,
-        sizeZ: SANDBAGS_WIDTH,
-      });
+    if (object === null) {
+      continue;
     }
+    const high = heightOfPiece(object);
+    const broken = brokenTiles.get(index(map, tile));
+    if (broken !== undefined) {
+      // A Tile object is 7 rows of 7 Voxel columns: each row is drawn over the stretches of it that stand, no
+      // farther out than the Tile object is drawn whole.
+      const rim = (TILE_SIZE_METRES - SANDBAGS_WIDTH) / 2;
+      const within = (share: number): number =>
+        Math.min(TILE_SIZE_METRES - rim, Math.max(rim, share * TILE_SIZE_METRES));
+      for (let row = 0; row < EDGE_COLUMNS; row += 1) {
+        const inRow = broken
+          .filter((column) => Math.floor(column / EDGE_COLUMNS) === row)
+          .map((column) => column % EDGE_COLUMNS);
+        const north = within(row / EDGE_COLUMNS);
+        const south = within((row + 1) / EDGE_COLUMNS);
+        for (const stretch of standingStretches(inRow)) {
+          const west = within(stretch.from);
+          const east = within(stretch.to);
+          boxes.push({
+            colour: object.id as PieceKindId,
+            x: tile.x + (west + east) / 2,
+            y: high / 2,
+            z: tile.y + (north + south) / 2,
+            sizeX: east - west,
+            sizeY: high,
+            sizeZ: south - north,
+          });
+        }
+      }
+      continue;
+    }
+    boxes.push({
+      colour: object.id as PieceKindId,
+      x: tile.x + TILE_SIZE_METRES / 2,
+      y: high / 2,
+      z: tile.y + TILE_SIZE_METRES / 2,
+      sizeX: SANDBAGS_WIDTH,
+      sizeY: high,
+      sizeZ: SANDBAGS_WIDTH,
+    });
   }
   return boxes;
 }

@@ -1668,6 +1668,83 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
   await expect(id(page, 'combat-placement')).toBeVisible();
 });
 
+test('CSIM2, Setup, Explosives: a number field for each Explosive of each side is kept with the view options, and the Tactical log reads each Release and each Blast', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  // Setup, Explosives: under the rows of each side stands one line with a number field for each Explosive of the
+  // Game build, in its order, each named by its name.
+  const explosives = ['frag_grenade', 'incendiary_grenade', 'rocket', 'c4_charge'];
+  for (const side of ['agents', 'enemies'] as const) {
+    const line = id(page, `combat-explosives-${side}`);
+    await expect(line.locator('.label')).toHaveText([
+      'Frag grenade',
+      'Incendiary grenade',
+      'Rocket',
+      'C4 charge',
+    ]);
+    // The field of an Explosive whose `delivery` is `thrown` opens at 1, and every other at 0.
+    for (const [place, explosive] of explosives.entries()) {
+      const field = id(page, `combat-explosive-${side}-${explosive}`);
+      await expect(field).toHaveValue(place < 2 ? '1' : '0');
+      await expect(field).toHaveAttribute('max', '9');
+    }
+    const rows = (await id(page, `sim-${side}`).boundingBox())!;
+    const box = (await line.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(rows.y + rows.height - 1);
+  }
+  // A field holds a whole number from 0 to 9: a digit typed after the one it holds takes its place, and a field
+  // without a digit holds 0.
+  const rocket = id(page, 'combat-explosive-agents-rocket');
+  await rocket.fill('2');
+  await expect(rocket).toHaveValue('2');
+  await rocket.fill('25');
+  await expect(rocket).toHaveValue('5');
+  await rocket.fill('');
+  await expect(rocket).toHaveValue('0');
+  await rocket.fill('9');
+  await id(page, 'combat-explosive-enemies-frag_grenade').fill('3');
+  // The field of the other side holds what it held.
+  await expect(id(page, 'combat-explosive-enemies-rocket')).toHaveValue('0');
+  await expect(id(page, 'combat-explosive-agents-frag_grenade')).toHaveValue('1');
+  // View options: the screen opens again with the Explosives of each side as they were left.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":9');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"frag_grenade\\":3');
+  await page.reload();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'combat-explosive-agents-rocket')).toHaveValue('9');
+  await expect(id(page, 'combat-explosive-enemies-frag_grenade')).toHaveValue('3');
+  await expect(id(page, 'combat-explosive-enemies-rocket')).toHaveValue('0');
+  await expect(id(page, 'combat-explosive-agents-frag_grenade')).toHaveValue('1');
+  // The fields belong to the setup, which Place closes.
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-placement')).toBeVisible();
+  await expect(id(page, 'combat-explosives-agents')).toHaveCount(0);
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  // Log lines: the Combatants carry what the fields held, and the Tactical AI sends Explosives. The line of a
+  // Release names its Combatant, what it does by the `delivery` of the Explosive, the Explosive, and its Tile, and the
+  // line of a Blast names the Explosive, the Combatant that sent it, the Tile, and what the Blast did.
+  await page.keyboard.press('6');
+  const log = id(page, 'combat-log');
+  const release = log.locator('li', {
+    hasText: /^[\d,]+ · .+ (throws|launches) an? (Frag grenade|Incendiary grenade|Rocket) at \(\d+, \d+\)$/,
+  });
+  const blast = log.locator('li', {
+    hasText:
+      /^[\d,]+ · (Frag grenade|Incendiary grenade|Rocket) of .+ bursts at \(\d+, \d+\): (no harm|.*(Pieces? (falls?|breaks?)|health −[\d.]+|Tiles? burns?).*)$/,
+  });
+  await expect(release.first()).toBeVisible({ timeout: 120_000 });
+  await expect(blast.first()).toBeVisible({ timeout: 120_000 });
+  // Log lines, Colours: a Release is in Text, and a Blast in the colour of whom it harmed.
+  await expect(release.first()).toHaveClass(/log-plain/);
+  await expect(blast.first()).toHaveClass(/log-(positive|danger|muted)/);
+  // No Combatant sets an Explosive of its own accord.
+  await expect(log).not.toContainText(' sets a');
+});
+
 test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({
   page,
 }) => {
@@ -1720,9 +1797,12 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   // The heading of the part folds the buttons away with it.
   await id(page, 'combat-fold-selected').click();
   await expect(id(page, 'combat-step-type-sprint')).toHaveCount(0);
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":true');
   await id(page, 'combat-fold-selected').click();
   await expectMarked('sprint');
-  // It is the Standard step again when the screen opens again.
+  // It is the Standard step again when the screen opens again. The fold is stored a moment after its click, so the
+  // reload waits for it.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":false');
   await page.reload();
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
   await id(page, 'combat-place').click();
@@ -1776,9 +1856,12 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   // The heading of the part folds the buttons away with it.
   await id(page, 'combat-fold-selected').click();
   await expect(id(page, 'combat-shot-types')).toHaveCount(0);
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":true');
   await id(page, 'combat-fold-selected').click();
   await expectMarked('Hip shot');
-  // It is the Snap shot again when the screen opens again.
+  // It is the Snap shot again when the screen opens again. The fold is stored a moment after its click, so the
+  // reload waits for it.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"selectedFolded\\":false');
   await page.reload();
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
   await id(page, 'combat-place').click();

@@ -7,13 +7,14 @@ import { z } from 'zod';
 import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
-import { SHOT_TYPES, SHOT_TYPE_KEYS, WEAPON_SHOTS } from './types.ts';
+import { BLAST_LOOKS, DELIVERIES, SHOT_TYPES, SHOT_TYPE_KEYS, WEAPON_SHOTS } from './types.ts';
 import type {
   ShotType,
   AgentParametersGdr,
   AnyGdr,
   BackgroundArtworkGdr,
   CombatMapGdr,
+  ExplosiveGdr,
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
   WeaponHandlingGdr,
@@ -899,6 +900,41 @@ const schemas = {
         pelletSpread: g.pellet_spread ?? null,
       };
     }),
+  // TCOMBAT, Explosive: each time is a whole number of Ticks, and each radius is read into its whole number of
+  // hundredths of a Tile. A `blast_radius` and a `burn_radius` are more than 0, so at least 1 hundredth.
+  Explosive: z
+    .strictObject({
+      id,
+      type: z.literal('Explosive'),
+      name,
+      delivery: z.enum(DELIVERIES),
+      range: z.int().min(1).max(100).optional(),
+      release_time: whole(1),
+      flight_time: whole(0).optional(),
+      fuse: whole(0),
+      breach_radius: hundredths(0),
+      blast_radius: hundredths(1),
+      damage: z.int().min(0).max(1000),
+      burn_radius: hundredths(1).optional(),
+      burn_time: whole(1).optional(),
+      blast: z.enum(BLAST_LOOKS),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      delivery: g.delivery,
+      range: g.range ?? null,
+      releaseTime: g.release_time,
+      flightTime: g.flight_time ?? null,
+      fuse: g.fuse,
+      breachRadius: g.breach_radius,
+      blastRadius: g.blast_radius,
+      damage: g.damage,
+      burnRadius: g.burn_radius ?? null,
+      burnTime: g.burn_time ?? null,
+      blast: g.blast,
+    })),
   // TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks, and each factor and each angle is read
   // into its whole number of hundredths. A Step, 45° of a Rotation, a Kneel, a Stand up, a Lean out, a Fire after the
   // first, and the half-time of an Unsteadiness each last at least 1 Tick, and so does a Tactical combat.
@@ -927,6 +963,9 @@ const schemas = {
       kneeling_kick_factor: hundredths(0),
       unseen_attacker_spread: hundredths(1),
       unsteadiness_half_time: whole(1),
+      burn_interval: whole(1),
+      burn_damage: whole(0),
+      door_burn_time: whole(1),
       time_limit: whole(1),
     })
     .transform((g) => ({
@@ -955,6 +994,9 @@ const schemas = {
       kneelingKickFactor: g.kneeling_kick_factor,
       unseenAttackerSpread: g.unseen_attacker_spread,
       unsteadinessHalfTime: g.unsteadiness_half_time,
+      burnInterval: g.burn_interval,
+      burnDamage: g.burn_damage,
+      doorBurnTime: g.door_burn_time,
       timeLimit: g.time_limit,
     })),
   // TAI, TacticalAiParameters: each time is a whole number of Ticks of at least 1, and each weight and factor is read
@@ -1193,6 +1235,8 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['lean_time', parameters.leanTime],
     ['burst_interval', parameters.burstInterval],
     ['unsteadiness_half_time', parameters.unsteadinessHalfTime],
+    ['burn_interval', parameters.burnInterval],
+    ['door_burn_time', parameters.doorBurnTime],
   ];
   const problems = longTimeProblems(owner, times);
   for (const [property, stepType] of stepTypes) {
@@ -1328,6 +1372,48 @@ function weaponHandlingProblems(
     }
     if (handling.pelletSpread !== null && handling.pelletSpread > 9000) {
       problems.push(`${owner}: pellet_spread must be more than 0 and at most 90`);
+    }
+  }
+  return problems;
+}
+
+/** TCOMBAT, Explosive: the greatest radius of an Explosive, in hundredths of a Tile. */
+const EXPLOSIVE_RADIUS_MAX = 2000;
+
+/**
+ * TCOMBAT, Explosive: each time is a whole number of Ticks and at most 10,000, each radius is at most 20 Tiles,
+ * `range` and `flight_time` are present exactly when `delivery` is not `set`, and `burn_time` is present exactly when
+ * `burn_radius` is.
+ */
+function explosiveProblems(explosives: readonly ExplosiveGdr[]): string[] {
+  const problems: string[] = [];
+  for (const explosive of explosives) {
+    const owner = `Explosive ${explosive.id}`;
+    const times: (readonly [string, number])[] = [
+      ['release_time', explosive.releaseTime],
+      ['flight_time', explosive.flightTime ?? 0],
+      ['fuse', explosive.fuse],
+      ['burn_time', explosive.burnTime ?? 0],
+    ];
+    problems.push(...longTimeProblems(owner, times));
+    const sent = explosive.delivery !== 'set';
+    if ((explosive.range !== null) !== sent) {
+      problems.push(`${owner}: range must be present exactly when delivery is not set`);
+    }
+    if ((explosive.flightTime !== null) !== sent) {
+      problems.push(`${owner}: flight_time must be present exactly when delivery is not set`);
+    }
+    if (explosive.breachRadius > EXPLOSIVE_RADIUS_MAX) {
+      problems.push(`${owner}: breach_radius must be from 0 to 20`);
+    }
+    if (explosive.blastRadius > EXPLOSIVE_RADIUS_MAX) {
+      problems.push(`${owner}: blast_radius must be more than 0 and at most 20`);
+    }
+    if (explosive.burnRadius !== null && explosive.burnRadius > EXPLOSIVE_RADIUS_MAX) {
+      problems.push(`${owner}: burn_radius must be more than 0 and at most 20`);
+    }
+    if ((explosive.burnTime === null) !== (explosive.burnRadius === null)) {
+      problems.push(`${owner}: burn_time must be present exactly when burn_radius is`);
     }
   }
   return problems;
@@ -1601,6 +1687,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
+  const explosives = all<ExplosiveGdr>('Explosive');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -1680,6 +1767,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     problems.push(...tacticalAiParametersProblems(tacticalAiParameters));
   }
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
+  problems.push(...explosiveProblems(explosives));
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
   for (const item of [...weapons.values(), ...armors.values()]) {
@@ -1965,6 +2053,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     detachedCombatTeams,
     combatMaps,
     weaponHandlings,
+    explosives,
     tacticalCombatParameters,
     tacticalAiParameters,
   };

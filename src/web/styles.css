@@ -6529,6 +6529,30 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* CSIM2, Setup, Explosives: one line of number fields under the rows of a side, each named by its Explosive. */
+.combat-explosives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+
+.combat-explosive {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-explosive .label {
+  margin: 0;
+}
+
+.combat-explosive-count {
+  width: 44px;
+  padding: 0 2px;
+  text-align: right;
+}
+
 /* CSIM2, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
    the Map view. */
 .combat-side {

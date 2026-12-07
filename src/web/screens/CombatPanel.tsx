@@ -7,11 +7,13 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import {
+  EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
   SIDES,
   SIDE_NAMES,
   TICK,
   type CombatSimulatorContent,
+  type Explosive,
   type ShotType,
   type Side,
   type Stance,
@@ -47,6 +49,8 @@ import {
   combatantsBySide,
   conditionLine,
   doingLine,
+  explosiveCount,
+  explosiveCountOfText,
   healthLine,
   isPathfinder,
   markedLine,
@@ -57,6 +61,8 @@ import {
   stanceButtonMarked,
   stanceLine,
   weaponStateLine,
+  withExplosiveCount,
+  type ExplosivesSetup,
   type LogLine,
   type RotateSide,
   type ScoreTerm,
@@ -82,12 +88,58 @@ const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
   event.currentTarget.blur();
 };
 
+/**
+ * CSIM2, Setup, Explosives: the line under the rows of a side: a number field for each Explosive of the Game build, in
+ * their order, each named by its `name` and holding a whole number from 0 to 9: how many of it each Combatant of that
+ * side carries.
+ */
+function ExplosiveFields(props: {
+  side: Side;
+  explosives: readonly Explosive[];
+  carried: ExplosivesSetup;
+  onCarried: (carried: ExplosivesSetup) => void;
+}) {
+  const { side } = props;
+  return props.explosives.length === 0 ? null : (
+    <div className="combat-explosives" data-testid={`combat-explosives-${side}`}>
+      {props.explosives.map((explosive) => (
+        <label key={explosive.id} className="combat-explosive">
+          <span className="label">{explosive.name}</span>
+          <input
+            className="combat-explosive-count"
+            type="number"
+            min={0}
+            max={EXPLOSIVES_CARRIED_MAX}
+            step={1}
+            title={`How many of the ${explosive.name} each Combatant of the ${SIDE_NAMES[side]} carries`}
+            data-testid={`combat-explosive-${side}-${explosive.id}`}
+            value={explosiveCount(props.carried, side, explosive)}
+            onChange={(event) => {
+              props.onCarried(
+                withExplosiveCount(
+                  props.carried,
+                  side,
+                  explosive.id,
+                  explosiveCountOfText(event.target.value),
+                ),
+              );
+            }}
+          />
+        </label>
+      ))}
+    </div>
+  );
+}
+
 /** CSIM2, Setup: who fights: the two teams as the Teams pane of the Combat simulator holds them, and the seed. */
 function Setup(props: {
   content: CombatSimulatorContent;
   weapons: CombatSimulatorContent['weapons'];
   enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
   teams: TeamsSetup;
+  explosives: readonly Explosive[];
+  carried: ExplosivesSetup;
+  onCarried: (carried: ExplosivesSetup) => void;
   seed: string;
   mapValid: boolean;
   message: string | null;
@@ -121,6 +173,22 @@ function Setup(props: {
           onEnemies={(enemies) => {
             props.onTeams({ ...teams, enemies });
           }}
+          underAgents={
+            <ExplosiveFields
+              side="agents"
+              explosives={props.explosives}
+              carried={props.carried}
+              onCarried={props.onCarried}
+            />
+          }
+          underEnemies={
+            <ExplosiveFields
+              side="enemies"
+              explosives={props.explosives}
+              carried={props.carried}
+              onCarried={props.onCarried}
+            />
+          }
         />
       </section>
       <section className="combat-panel-part" aria-label="Seed">
@@ -783,6 +851,10 @@ export function CombatPanel(props: {
   weapons: CombatSimulatorContent['weapons'];
   enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
   teams: TeamsSetup;
+  /** CSIM2, Setup, Explosives: the Explosives of the Game build, what their fields hold, and a change of one. */
+  explosives: readonly Explosive[];
+  carried: ExplosivesSetup;
+  onCarried: (carried: ExplosivesSetup) => void;
   seed: string;
   /** The Tactical combat under way or ended, as it stands, or null while the setup shows. */
   state: TacticalCombatState | null;
@@ -848,6 +920,9 @@ export function CombatPanel(props: {
             weapons={props.weapons}
             enemyArchetypes={props.enemyArchetypes}
             teams={props.teams}
+            explosives={props.explosives}
+            carried={props.carried}
+            onCarried={props.onCarried}
             seed={props.seed}
             mapValid={props.mapValid}
             message={props.message}

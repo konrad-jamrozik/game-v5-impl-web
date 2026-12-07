@@ -32,6 +32,81 @@ export interface FireGround {
   readonly northHeight: Uint8Array;
   /** The Height of the Tile object on the Tile, at `y × width + x`. */
   readonly tileHeight: Uint8Array;
+  /**
+   * TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Edge piece on each west Edge, at the place of
+   * `westHeight`: the bit `i` for the Voxel column `i` from the north; 0 where all of them stand.
+   */
+  readonly westBroken: Uint8Array;
+  /** The same for each north Edge, at the place of `northHeight`: the bit `i` for the Voxel column `i` from the west. */
+  readonly northBroken: Uint8Array;
+  /** For each Tile: 1 where a Voxel column of its Tile object is broken. */
+  readonly tileGap: Uint8Array;
+  /**
+   * The broken Voxel columns of the Tile object on each Tile, row by row from the north, at `7 × tile + row`: the bit
+   * `i` for the Voxel column `i` from the west.
+   */
+  readonly tileRows: Uint8Array;
+}
+
+/**
+ * TCOMBAT, Line of fire, Pieces: whether the Voxel column of an Edge piece that a line crosses is broken, so that the
+ * line goes through the gap. `broken` holds the broken Voxel columns of the Edge piece as bits, and `along` is where
+ * the line crosses the Edge, in Voxels from its north or its west end.
+ */
+const crossesGap = (broken: number, along: number): boolean =>
+  ((broken >> Math.min(TILE_VOXELS - 1, Math.max(0, Math.floor(along)))) & 1) === 1;
+
+/**
+ * TCOMBAT, Line of fire, Pieces: the standing Voxel columns of a Tile object with broken ones that a level line passes
+ * over, in the order it meets them: for each, where the line enters it and where it leaves it, along the line, one
+ * after the other in one list. The line is over the Tile from `from` to `to` along it.
+ */
+function standingSpans(
+  ground: FireGround,
+  tileX: number,
+  tileY: number,
+  wx: number,
+  wy: number,
+  dx: number,
+  dy: number,
+  from: number,
+  to: number,
+): number[] {
+  const west = tileX * TILE_VOXELS;
+  const north = tileY * TILE_VOXELS;
+  // Where the line passes from one Voxel column to the next: at each line between two of them.
+  const cuts = [from, to];
+  for (let line = 1; line < TILE_VOXELS; line += 1) {
+    if (dx !== 0) {
+      const at = (west + line - wx) / dx;
+      if (at > from && at < to) {
+        cuts.push(at);
+      }
+    }
+    if (dy !== 0) {
+      const at = (north + line - wy) / dy;
+      if (at > from && at < to) {
+        cuts.push(at);
+      }
+    }
+  }
+  cuts.sort((a, b) => a - b);
+  const rows = (tileY * ground.width + tileX) * TILE_VOXELS;
+  const spans: number[] = [];
+  for (let place = 0; place + 1 < cuts.length; place += 1) {
+    const near = cuts[place] as number;
+    const far = cuts[place + 1] as number;
+    if (far <= near) {
+      continue;
+    }
+    const middle = (near + far) / 2;
+    const column = Math.min(TILE_VOXELS - 1, Math.max(0, Math.floor(wx + dx * middle - west)));
+    const row = Math.min(TILE_VOXELS - 1, Math.max(0, Math.floor(wy + dy * middle - north)));
+    if ((((ground.tileRows[rows + row] as number) >> column) & 1) === 0) {
+      spans.push(near, far);
+    }
+  }
+  return spans;
 }
 
 /**
@@ -146,10 +221,12 @@ function crossBody(wx: number, wy: number, dx: number, dy: number, body: Body): 
 /**
  * TCOMBAT, Line of fire, Pieces: the greatest slope below which the Pieces hide what lies behind them along the level
  * line from (`wx`, `wy`) toward (`dx`, `dy`), as far as `limit` along it; −Infinity where none stands there, and
- * Infinity where one of Full Height does. An Edge piece stands on the whole of its Edge, with no thickness, and a
- * Tile object fills its Tile.
+ * Infinity where one of Full Height does. An Edge piece stands on its Edge, with no thickness, and a Tile object
+ * fills its Tile, each where its Voxel columns stand and nowhere else. `inside` says that the line may start over a
+ * Tile object, as a line from a Blast point does, so that the Tile it starts over counts too; a line from a Weapon
+ * voxel starts over none.
  */
-function piecesHorizon(
+export function piecesHorizon(
   ground: FireGround,
   wx: number,
   wy: number,
@@ -157,8 +234,9 @@ function piecesHorizon(
   dx: number,
   dy: number,
   limit: number,
+  inside = false,
 ): number {
-  const { width, height, westHeight, northHeight, tileHeight } = ground;
+  const { width, height, westHeight, northHeight, tileHeight, westBroken, northBroken, tileGap } = ground;
   let tileX = Math.floor(wx / TILE_VOXELS);
   let tileY = Math.floor(wy / TILE_VOXELS);
   const stepX = dx > 0 ? 1 : -1;
@@ -168,15 +246,48 @@ function piecesHorizon(
   let nextX = dx === 0 ? Infinity : ((dx > 0 ? tileX + 1 : tileX) * TILE_VOXELS - wx) / dx;
   let nextY = dy === 0 ? Infinity : ((dy > 0 ? tileY + 1 : tileY) * TILE_VOXELS - wy) / dy;
   let horizon = -Infinity;
+  let at = 0;
+  let within = inside && tileX >= 0 && tileY >= 0 && tileX < width && tileY < height;
   for (;;) {
-    let at: number;
+    if (within) {
+      const tile = tileY * width + tileX;
+      const object = tileHeight[tile] as number;
+      if (object !== 0) {
+        const leaves = Math.min(nextX, nextY);
+        if (tileGap[tile] === 0) {
+          if (object >= FULL_HEIGHT) {
+            return Infinity;
+          }
+          horizon = Math.max(horizon, topSlope(object, weaponZ, at, leaves));
+        } else {
+          const spans = standingSpans(ground, tileX, tileY, wx, wy, dx, dy, at, leaves);
+          for (let place = 0; place < spans.length; place += 2) {
+            if (object >= FULL_HEIGHT) {
+              return Infinity;
+            }
+            horizon = Math.max(
+              horizon,
+              topSlope(object, weaponZ, spans[place] as number, spans[place + 1] as number),
+            );
+          }
+        }
+      }
+    }
     let edge: number;
     if (nextX <= nextY) {
       at = nextX;
       if (at > limit + TOUCH) {
         break;
       }
-      edge = westHeight[tileY * (width + 1) + (dx > 0 ? tileX + 1 : tileX)] as number;
+      const place = tileY * (width + 1) + (dx > 0 ? tileX + 1 : tileX);
+      edge = westHeight[place] as number;
+      if (
+        edge !== 0 &&
+        westBroken[place] !== 0 &&
+        crossesGap(westBroken[place] as number, wy + dy * at - tileY * TILE_VOXELS)
+      ) {
+        edge = 0;
+      }
       tileX += stepX;
       nextX += spanX;
     } else {
@@ -184,7 +295,15 @@ function piecesHorizon(
       if (at > limit + TOUCH) {
         break;
       }
-      edge = northHeight[(dy > 0 ? tileY + 1 : tileY) * width + tileX] as number;
+      const place = (dy > 0 ? tileY + 1 : tileY) * width + tileX;
+      edge = northHeight[place] as number;
+      if (
+        edge !== 0 &&
+        northBroken[place] !== 0 &&
+        crossesGap(northBroken[place] as number, wx + dx * at - tileX * TILE_VOXELS)
+      ) {
+        edge = 0;
+      }
       tileY += stepY;
       nextY += spanY;
     }
@@ -197,13 +316,7 @@ function piecesHorizon(
     if (tileX < 0 || tileY < 0 || tileX >= width || tileY >= height) {
       break;
     }
-    const object = tileHeight[tileY * width + tileX] as number;
-    if (object !== 0) {
-      if (object >= FULL_HEIGHT) {
-        return Infinity;
-      }
-      horizon = Math.max(horizon, topSlope(object, weaponZ, at, Math.min(nextX, nextY)));
-    }
+    within = true;
   }
   return horizon;
 }
@@ -413,7 +526,7 @@ function piecesHorizons(
   dy: number,
   limit: number,
 ): void {
-  const { width, height, westHeight, northHeight, tileHeight } = ground;
+  const { width, height, westHeight, northHeight, tileHeight, westBroken, northBroken, tileGap } = ground;
   let tileX = Math.floor(wx / TILE_VOXELS);
   let tileY = Math.floor(wy / TILE_VOXELS);
   const stepX = dx > 0 ? 1 : -1;
@@ -432,7 +545,15 @@ function piecesHorizons(
       if (at > limit + TOUCH) {
         break;
       }
-      edge = westHeight[tileY * (width + 1) + (dx > 0 ? tileX + 1 : tileX)] as number;
+      const place = tileY * (width + 1) + (dx > 0 ? tileX + 1 : tileX);
+      edge = westHeight[place] as number;
+      if (
+        edge !== 0 &&
+        westBroken[place] !== 0 &&
+        crossesGap(westBroken[place] as number, wy + dy * at - tileY * TILE_VOXELS)
+      ) {
+        edge = 0;
+      }
       tileX += stepX;
       nextX += spanX;
     } else {
@@ -440,7 +561,15 @@ function piecesHorizons(
       if (at > limit + TOUCH) {
         break;
       }
-      edge = northHeight[(dy > 0 ? tileY + 1 : tileY) * width + tileX] as number;
+      const place = (dy > 0 ? tileY + 1 : tileY) * width + tileX;
+      edge = northHeight[place] as number;
+      if (
+        edge !== 0 &&
+        northBroken[place] !== 0 &&
+        crossesGap(northBroken[place] as number, wx + dx * at - tileX * TILE_VOXELS)
+      ) {
+        edge = 0;
+      }
       tileY += stepY;
       nextY += spanY;
     }
@@ -456,16 +585,24 @@ function piecesHorizons(
     if (tileX < 0 || tileY < 0 || tileX >= width || tileY >= height) {
       break;
     }
-    const object = tileHeight[tileY * width + tileX] as number;
+    const tile = tileY * width + tileX;
+    const object = tileHeight[tile] as number;
     if (object !== 0) {
-      if (object >= FULL_HEIGHT) {
-        horizonOne = Infinity;
-        horizonOther = Infinity;
-        return;
-      }
       const leaves = Math.min(nextX, nextY);
-      one = Math.max(one, topSlope(object, zOne, at, leaves));
-      other = Math.max(other, topSlope(object, zOther, at, leaves));
+      const spans =
+        tileGap[tile] === 0 ? null : standingSpans(ground, tileX, tileY, wx, wy, dx, dy, at, leaves);
+      const count = spans === null ? 2 : spans.length;
+      for (let place = 0; place < count; place += 2) {
+        if (object >= FULL_HEIGHT) {
+          horizonOne = Infinity;
+          horizonOther = Infinity;
+          return;
+        }
+        const near = spans === null ? at : (spans[place] as number);
+        const far = spans === null ? leaves : (spans[place + 1] as number);
+        one = Math.max(one, topSlope(object, zOne, near, far));
+        other = Math.max(other, topSlope(object, zOther, near, far));
+      }
     }
   }
   horizonOne = one;
@@ -838,7 +975,7 @@ export function traceShot(
       last = { kind: 'body', body: place };
     }
   });
-  const { width, height, westHeight, northHeight, tileHeight } = ground;
+  const { width, height, westHeight, northHeight, tileHeight, westBroken, northBroken, tileGap } = ground;
   let tileX = Math.floor(wx / TILE_VOXELS);
   let tileY = Math.floor(wy / TILE_VOXELS);
   const stepX = dx > 0 ? 1 : -1;
@@ -851,16 +988,24 @@ export function traceShot(
     let at: number;
     let edge: EdgePosition;
     let edgeHeight: number;
+    let broken: number;
+    let along: number;
     if (nextX <= nextY) {
       at = nextX;
       edge = { line: 'west', x: dx > 0 ? tileX + 1 : tileX, y: tileY };
-      edgeHeight = westHeight[edge.y * (width + 1) + edge.x] as number;
+      const place = edge.y * (width + 1) + edge.x;
+      edgeHeight = westHeight[place] as number;
+      broken = westBroken[place] as number;
+      along = wy + dy * at - tileY * TILE_VOXELS;
       tileX += stepX;
       nextX += spanX;
     } else {
       at = nextY;
       edge = { line: 'north', x: tileX, y: dy > 0 ? tileY + 1 : tileY };
-      edgeHeight = northHeight[edge.y * width + edge.x] as number;
+      const place = edge.y * width + edge.x;
+      edgeHeight = northHeight[place] as number;
+      broken = northBroken[place] as number;
+      along = wx + dx * at - tileX * TILE_VOXELS;
       tileY += stepY;
       nextY += spanY;
     }
@@ -868,22 +1013,41 @@ export function traceShot(
       return { at: pointAt(limit), stop: last };
     }
     const high = weaponZ + dz * at;
-    if (edgeHeight !== 0 && (edgeHeight >= FULL_HEIGHT || high < edgeHeight)) {
+    if (
+      edgeHeight !== 0 &&
+      (edgeHeight >= FULL_HEIGHT || high < edgeHeight) &&
+      // Pieces: an Edge piece stops a line only where its Voxel columns stand.
+      (broken === 0 || !crossesGap(broken, along))
+    ) {
       return { at: pointAt(at), stop: { kind: 'edge', edge } };
     }
     if (tileX < 0 || tileY < 0 || tileX >= width || tileY >= height) {
       return { at: pointAt(at), stop: { kind: 'rim' } };
     }
-    const object = tileHeight[tileY * width + tileX] as number;
+    const place = tileY * width + tileX;
+    const object = tileHeight[place] as number;
     if (object !== 0) {
       const tile = { x: tileX, y: tileY };
-      if (object >= FULL_HEIGHT || high < object) {
-        return { at: pointAt(at), stop: { kind: 'tile', tile } };
-      }
-      if (dz < 0 && weaponZ + dz * Math.min(nextX, nextY) < object) {
-        const onTop = (object - weaponZ) / dz;
-        if (onTop < limit) {
-          return { at: pointAt(onTop), stop: { kind: 'tile', tile } };
+      const leaves = Math.min(nextX, nextY);
+      // Pieces: a Tile object stops a line only where its Voxel columns stand: over the whole Tile, or over each
+      // standing Voxel column the line passes, in the order it meets them.
+      const spans =
+        tileGap[place] === 0 ? null : standingSpans(ground, tileX, tileY, wx, wy, dx, dy, at, leaves);
+      const count = spans === null ? 2 : spans.length;
+      for (let span = 0; span < count; span += 2) {
+        const near = spans === null ? at : (spans[span] as number);
+        const far = spans === null ? leaves : (spans[span + 1] as number);
+        if (near > limit + TOUCH) {
+          return { at: pointAt(limit), stop: last };
+        }
+        if (object >= FULL_HEIGHT || weaponZ + dz * near < object) {
+          return { at: pointAt(near), stop: { kind: 'tile', tile } };
+        }
+        if (dz < 0 && weaponZ + dz * far < object) {
+          const onTop = (object - weaponZ) / dz;
+          if (onTop < limit) {
+            return { at: pointAt(onTop), stop: { kind: 'tile', tile } };
+          }
         }
       }
     }

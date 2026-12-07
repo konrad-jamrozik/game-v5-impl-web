@@ -10,6 +10,16 @@
  * Damage rate reads it in thousandths, from the Hit chances `chancesBetween` keeps for the way two bodies stand to
  * each other.
  */
+import {
+  blastDamage,
+  blastPlaceOf,
+  bodyAmong,
+  breakingOf,
+  facingOnceTurned,
+  inBlast,
+  releaseRefusal,
+  timeToBlast,
+} from './blast.ts';
 import { BODY_REACH, type Body } from './bodies.ts';
 import {
   GRID_SIZE,
@@ -29,6 +39,7 @@ import {
   chancesBetween,
   chancesIn,
   distanceField,
+  fireAfter,
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
@@ -583,8 +594,17 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Bound, from the Tile on which it stood when the Bound started, or it keeps its Tile, as an Overwatching one does.
   // One that is Holding or Falling back takes no part.
   const boundFrom = c.boundFrom === null ? -1 : tileIndex(ground, c.boundFrom);
+  // No Combatant keeps a Burning Tile: one that stands on it has the Candidate Tiles of a Combatant that keeps no
+  // Tile.
+  const inFlames = sim.flames[unit.at] === 1;
   const bound: BoundState =
-    tactician.bounding === null || !forward ? null : boundFrom >= 0 ? 'moveToMake' : 'keepsTile';
+    tactician.bounding === null || !forward
+      ? null
+      : boundFrom >= 0
+        ? 'moveToMake'
+        : inFlames
+          ? null
+          : 'keepsTile';
   // Candidate Tiles, move of the Bound: the way to the Tile from the Tile on which it stood when the Bound started
   // is at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the
   // Tile is less than that.
@@ -675,10 +695,20 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const limit = bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
   // `wide`, when at least 0, asks for every Tile to which a Path of at most that time leads, which changes no
   // Candidate Tile and no Tile score of one.
-  const field = pathField(ground, STEP_TYPE, unit.at, closed, wide < 0 ? limit : Math.max(limit, wide));
+  // Burning Tiles, Steps: a Step of a Path goes to a Burning Tile only from a Burning Tile.
+  const field = pathField(
+    ground,
+    STEP_TYPE,
+    unit.at,
+    closed,
+    wide < 0 ? limit : Math.max(limit, wide),
+    undefined,
+    sim.flames,
+  );
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
-    if (named[tile] === 1 || time > limit) {
+    // No Burning Tile is a Candidate Tile but the one the Combatant stands on.
+    if (named[tile] === 1 || time > limit || sim.flames[tile] === 1) {
       return false;
     }
     if (
@@ -844,9 +874,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Tactical order of a decision: the Combatant keeps its present Tile, i.e. the Tile that its Go to names, or the
   // Tile it stands on, unless that is no Candidate Tile or the greatest Tile score exceeds its Tile score by at least
   // commitment_margin. Then it takes a Candidate Tile with the greatest Tile score, the first of them in their order.
-  if (((goingBack && wayLeftHere > 0) || comingNearer) && candidates.length > 1) {
-    // Falling back, and Move of the Bound: the Tile it stands on is none of them while another Tile takes it nearer,
-    // so that it goes whatever lies on the way.
+  if ((inFlames || (goingBack && wayLeftHere > 0) || comingNearer) && candidates.length > 1) {
+    // In flames, Falling back, and Move of the Bound: the Tile it stands on is none of them while it has another, so
+    // that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the way.
     candidates.shift();
     isCandidate[unit.at] = 0;
   }
@@ -980,8 +1010,91 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
 }
 
 /**
+ * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Bomb with the greatest Blast value
+ * among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives, at the
+ * Tile of each opponent for which the rules would let the Release start once the Combatant has turned toward that Tile
+ * and lowered its weapon, with that Blast value; null where none is above 0.
+ *
+ *     Blast value = Σ over each opponent of (damage outcome) × 10 / time
+ *     time        = lower + release_time + time from the Release to the Blast + raise
+ *
+ * The damage outcomes are those of the Blast, were the Release to take effect in this Tick and the Explosive to burst
+ * in it, with every Combatant as it stands. An opponent the middle of whose body lies within the `blast_radius` of an
+ * Explosive under way, from its Blast point, counts for nothing, and a Bomb whose Blast would harm the Combatant or
+ * one of the others of its side is not weighed. Every Combatant farther than `blast_radius` from the Blast point is
+ * left out before any Voxel is read.
+ */
+function bombOf(
+  sim: Sim,
+  unit: Unit,
+  opponents: readonly Opponent[],
+): { readonly order: TacticalOrderRequest; readonly value: number } | null {
+  const c = unit.c;
+  const ground = sim.ground;
+  let order: TacticalOrderRequest | null = null;
+  let greatest = 0;
+  for (const explosive of sim.explosives.values()) {
+    if (explosive.delivery === 'set' || (c.explosives[explosive.id] ?? 0) < 1) {
+      continue;
+    }
+    for (const opponent of opponents) {
+      if (releaseRefusal(sim, unit, explosive, opponent.at) !== null) {
+        continue;
+      }
+      const tile = tileAt(ground, opponent.at);
+      const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(c.tile, c.facing, tile));
+      const { point, over } = place;
+      const own: Unit[] = [];
+      const reached: Unit[] = [];
+      for (const other of sim.units) {
+        if (!other.able || !inBlast(explosive, point, bodyOfUnit(sim, other))) {
+          continue;
+        }
+        if (other.c.side === c.side) {
+          own.push(other);
+        } else if (
+          !sim.underWay.some((underWay) => {
+            const sent = sim.explosives.get(underWay.explosive);
+            return sent !== undefined && inBlast(sent, underWay.point, bodyOfUnit(sim, other));
+          })
+        ) {
+          reached.push(other);
+        }
+      }
+      if (reached.length === 0) {
+        continue;
+      }
+      // Harm reads the Pieces as the first step of the Blast would leave them.
+      const breaking = breakingOf(ground, sim.broken, point, explosive.breachRadius);
+      const fire = fireAfter(ground.fire, breaking.pieces);
+      const damageTo = (other: Unit): number =>
+        blastDamage(ground, fire, explosive, point, over, bodyAmong(fire, other));
+      if (own.some((other) => damageTo(other) > 0)) {
+        continue;
+      }
+      let damage = 0;
+      for (const other of reached) {
+        damage += damageTo(other);
+      }
+      const time =
+        c.handling.lower +
+        explosive.releaseTime +
+        timeToBlast(explosive, place.from, point) +
+        c.handling.raise;
+      const value = (damage * TIME_UNIT) / time;
+      if (value > greatest) {
+        greatest = value;
+        order = { kind: 'bomb', explosive: explosive.id, tile };
+      }
+    }
+  }
+  return order === null ? null : { order, value: greatest };
+}
+
+/**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on: a Face that takes the body of
- * the Tile, or the Shoot with the greatest shot value, or a Face toward the opponent at the least distance, or none.
+ * the Tile, or the Shoot with the greatest shot value, or the Bomb with the greatest Blast value where that is
+ * greater, or a Face toward the opponent at the least distance, or none.
  */
 function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequest | null {
   const { ground, rules, ai } = sim;
@@ -1017,7 +1130,8 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   }
 
   // The Tile it stands on, with a target: among every opponent to which it has a Line of fire and every Shot type
-  // its Weapon handling offers, the Shoot with the greatest shot value, where that is above 0:
+  // its Weapon handling offers, the Shoot with the greatest shot value, where that is above 0 and no Blast value is
+  // greater:
   //
   //     shot value = Σ over each Fire of (hit chance − friendly_fire_weight × own side chance) / 1000
   //                  × effective weapon damage × 10 / time
@@ -1061,11 +1175,20 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
       }
     }
   }
+  // The Tile it stands on, with an Explosive: the Bomb with the greatest Blast value, where that is above 0 and
+  // greater than every shot value. `greatest` leaves out the effective weapon damage and holds each Hit chance in
+  // thousandths, each weight in hundredths, and the focus_bonus in percent, so the shot value is that × the effective
+  // weapon damage / 10⁶ in the measure of a Blast value.
+  const bomb = bombOf(sim, unit, opponents);
+  if (bomb !== null && bomb.value > (greatest * c.weaponDamage) / 1_000_000) {
+    return bomb.order;
+  }
   if (shoot !== null) {
     return shoot;
   }
 
-  // The Tile it stands on, without a target: a Face that names Kneeling, the Facing nearest to the direction to the
+  // The Tile it stands on, without a target: where no shot value and no Blast value is above 0, a Face that names
+  // Kneeling, the Facing nearest to the direction to the
   // Tile of the opponent at the least distance, and the Lean with which it watches round a corner: the Lean toward
   // the Tile to which the first Step of the way to the Tile of that opponent goes, where the Tile has that Lean past
   // a corner, and none otherwise.

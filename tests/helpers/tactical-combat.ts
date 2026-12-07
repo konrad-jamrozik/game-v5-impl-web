@@ -13,6 +13,7 @@ import {
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
+import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
@@ -71,6 +72,10 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   kneelingKickFactor: 70,
   unseenAttackerSpread: 85,
   unsteadinessHalfTime: 30,
+  // Burning Tiles: a burn every half Time Unit, and a Door that burns through after 2.2 Time Units.
+  burnInterval: 50,
+  burnDamage: 4,
+  doorBurnTime: 220,
   timeLimit: 60000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
@@ -181,6 +186,73 @@ export const TEST_SCOPED_RIFLE: WeaponHandling = {
   pelletSpread: null,
 };
 
+/**
+ * Fixture Explosives, each time in Ticks and each radius in hundredths of a Tile. The Test frag grenade has the values
+ * of the worked examples of a Release and of a Blast: a `flight_time` of 8 Ticks a Tile, a `fuse` of 60 Ticks, a
+ * `breach_radius` of 1.15, a `blast_radius` of 3.5, and a `damage` of 40. The Test incendiary grenade bursts as it
+ * lands and leaves flames. The Test rocket is launched, and the Test charge is set.
+ */
+export const TEST_FRAG: Explosive = {
+  id: 'test_frag',
+  name: 'Test frag grenade',
+  delivery: 'thrown',
+  range: 10,
+  releaseTime: 50,
+  flightTime: 8,
+  fuse: 60,
+  breachRadius: 115,
+  blastRadius: 350,
+  damage: 40,
+  burnRadius: null,
+  burnTime: null,
+  blast: 'frag',
+};
+export const TEST_INCENDIARY: Explosive = {
+  id: 'test_incendiary',
+  name: 'Test incendiary grenade',
+  delivery: 'thrown',
+  range: 10,
+  releaseTime: 50,
+  flightTime: 8,
+  fuse: 0,
+  breachRadius: 75,
+  blastRadius: 150,
+  damage: 12,
+  burnRadius: 240,
+  burnTime: 700,
+  blast: 'incendiary',
+};
+export const TEST_ROCKET: Explosive = {
+  id: 'test_rocket',
+  name: 'Test rocket',
+  delivery: 'launched',
+  range: 30,
+  releaseTime: 80,
+  flightTime: 2,
+  fuse: 0,
+  breachRadius: 190,
+  blastRadius: 350,
+  damage: 60,
+  burnRadius: null,
+  burnTime: null,
+  blast: 'rocket',
+};
+export const TEST_CHARGE: Explosive = {
+  id: 'test_charge',
+  name: 'Test charge',
+  delivery: 'set',
+  range: null,
+  releaseTime: 150,
+  flightTime: null,
+  fuse: 400,
+  breachRadius: 310,
+  blastRadius: 550,
+  damage: 120,
+  burnRadius: null,
+  burnTime: null,
+  blast: 'charge',
+};
+
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
 export const CONTENT: TacticalContent = {
   combatParameters: gdrs.combatParameters,
@@ -188,6 +260,7 @@ export const CONTENT: TacticalContent = {
   rules: RULES,
   ai: AI,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
+  explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
 };
 
 export const at = (x: number, y: number): TilePosition => ({ x, y });
@@ -426,10 +499,11 @@ export function scene(
   agents: readonly Placed[],
   enemies: readonly Placed[],
   seed = SEED,
+  content: TacticalContent = CONTENT,
 ): TacticalCombatState {
   const setups = (placed: readonly Placed[]): TacticalCombatantSetup[] =>
     placed.flatMap((item) => combatants(1, item.setup));
-  const state = startedWith(map, setups(agents), setups(enemies), seed);
+  const state = startedWith(map, setups(agents), setups(enemies), seed, content);
   const all = [...agents, ...enemies];
   return {
     ...state,

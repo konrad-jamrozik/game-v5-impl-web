@@ -1,16 +1,18 @@
 /**
- * TCOMBAT: the ground of a Tactical combat as it stands, i.e. its Combat map with every Open Door as a Doorway,
- * together with what the rules ask of it again and again: the Steps from each Tile, Line of sight, how high its
- * Pieces stop a shot, what a body on one Tile shows to a Weapon voxel on another, and the least time between Tiles.
- * Everything kept here follows from the ground and the times of the Steps alone, so keeping it changes no answer; it
- * only saves working the same answer out twice. A ground is built anew when a Door opens, so nothing kept here
- * outlasts the ground it was worked out on.
+ * TCOMBAT: the ground of a Tactical combat as it stands, i.e. its Combat map with every Open Door as a Doorway and
+ * without each Piece of which no Voxel column stands, together with what the rules ask of it again and again: the
+ * Steps from each Tile, Line of sight, how high its Pieces stop a shot and where their Voxel columns stand, what a body
+ * on one Tile shows to a Weapon voxel on another, and the least time between Tiles. Everything kept here follows from
+ * the ground and the times of the Steps alone, so keeping it changes no answer; it only saves working the same answer
+ * out twice. A ground is built anew when a Door opens and when a Voxel column breaks, so nothing kept here outlasts
+ * the ground it was worked out on.
  *
  * A Tile is named by its index, row × width + column, and a time is a whole number of Ticks.
  */
 import {
   KNEELING_CLEARANCE,
   KNEELING_HEIGHT,
+  TILE_VOXELS,
   bodyOf,
   directionStep,
   weaponPoint,
@@ -18,6 +20,7 @@ import {
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
+import { brokenKey, isGone, standingMap, type BrokenPiece } from './explosives.ts';
 import { GRID_SIZE, hitChances, sightsOf, type FireGround } from './fire.ts';
 import {
   FACINGS,
@@ -37,7 +40,6 @@ import {
   SIDES,
   isOpenTile,
   startingAreaAt,
-  withEdgePiece,
   type CombatMap,
   type Direction,
   type EdgePosition,
@@ -58,7 +60,7 @@ import { FULL_HEIGHT } from './pieces.ts';
 export const UNREACHED = 0x7fffffff;
 
 export interface Ground {
-  /** The Combat map with every Open Door as a Doorway. */
+  /** The Combat map as it stands: with every Open Door as a Doorway, and without each Piece that is gone. */
   readonly map: CombatMap;
   readonly width: number;
   readonly height: number;
@@ -161,7 +163,146 @@ function remember<T>(kept: Map<string, T>, key: string, value: T, limit: number)
   return value;
 }
 
-function build(map: CombatMap, rules: StepRules): Ground {
+/**
+ * TCOMBAT, Pieces, Voxel columns: where the Voxel columns of the Pieces of a ground are broken, as a line from a Weapon
+ * voxel reads them; see `FireGround`. A Piece that is gone is not on the ground, so it has none.
+ */
+export function brokenColumns(
+  width: number,
+  height: number,
+  broken: readonly BrokenPiece[],
+): Pick<FireGround, 'westBroken' | 'northBroken' | 'tileGap' | 'tileRows'> {
+  const westBroken = new Uint8Array((width + 1) * height);
+  const northBroken = new Uint8Array(width * (height + 1));
+  const tileGap = new Uint8Array(width * height);
+  const tileRows = new Uint8Array(width * height * TILE_VOXELS);
+  for (const piece of broken) {
+    if (isGone(piece) || piece.columns.length === 0) {
+      continue;
+    }
+    if ('edge' in piece) {
+      const { line, x, y } = piece.edge;
+      let bits = 0;
+      for (const column of piece.columns) {
+        bits |= 1 << column;
+      }
+      if (line === 'west') {
+        westBroken[y * (width + 1) + x] = bits;
+      } else {
+        northBroken[y * width + x] = bits;
+      }
+    } else {
+      const tile = piece.tile.y * width + piece.tile.x;
+      tileGap[tile] = 1;
+      for (const column of piece.columns) {
+        const row = tile * TILE_VOXELS + Math.floor(column / TILE_VOXELS);
+        tileRows[row] = (tileRows[row] as number) | (1 << (column % TILE_VOXELS));
+      }
+    }
+  }
+  return { westBroken, northBroken, tileGap, tileRows };
+}
+
+/**
+ * TCOMBAT, Bodies, Kneeling: the Height of the highest Piece beside the Tile in column `x` of row `y` whose Height is
+ * a number, i.e. of the Edge pieces on its four Edges and of the Tile objects on the four Tiles beyond them; 0 where
+ * none is.
+ */
+export function lowBesideOf(
+  fire: Pick<FireGround, 'width' | 'height' | 'westHeight' | 'northHeight' | 'tileHeight'>,
+  x: number,
+  y: number,
+): number {
+  const { width, height, westHeight, northHeight, tileHeight } = fire;
+  const index = y * width + x;
+  const beside = [
+    northHeight[index] as number,
+    westHeight[y * (width + 1) + x + 1] as number,
+    northHeight[index + width] as number,
+    westHeight[y * (width + 1) + x] as number,
+    y > 0 ? (tileHeight[index - width] as number) : 0,
+    x < width - 1 ? (tileHeight[index + 1] as number) : 0,
+    y < height - 1 ? (tileHeight[index + width] as number) : 0,
+    x > 0 ? (tileHeight[index - 1] as number) : 0,
+  ];
+  let low = 0;
+  for (const piece of beside) {
+    if (piece > low && piece < FULL_HEIGHT) {
+      low = piece;
+    }
+  }
+  return low;
+}
+
+/**
+ * TCOMBAT, Blast, Breaking: how the Pieces of a ground stop a line once a Blast has broken Voxel columns of them: each
+ * Piece that fell stands no more, and each other one has the gaps of its broken Voxel columns. `pieces` names, for each
+ * Piece, the Voxel columns that the Blast broke and whether it fell. It is what the ground built for those broken
+ * Voxel columns holds, without the work of building it, for a Blast that is only looked ahead to.
+ */
+export function fireAfter(
+  fire: FireGround,
+  pieces: readonly {
+    readonly edge: EdgePosition | null;
+    readonly tile: TilePosition | null;
+    readonly columns: readonly number[];
+    readonly fell: boolean;
+  }[],
+): FireGround {
+  if (pieces.length === 0) {
+    return fire;
+  }
+  const { width } = fire;
+  const westHeight = fire.westHeight.slice();
+  const northHeight = fire.northHeight.slice();
+  const tileHeight = fire.tileHeight.slice();
+  const westBroken = fire.westBroken.slice();
+  const northBroken = fire.northBroken.slice();
+  const tileGap = fire.tileGap.slice();
+  const tileRows = fire.tileRows.slice();
+  for (const { edge, tile, columns, fell } of pieces) {
+    if (edge !== null) {
+      const west = edge.line === 'west';
+      const place = west ? edge.y * (width + 1) + edge.x : edge.y * width + edge.x;
+      const heights = west ? westHeight : northHeight;
+      const gaps = west ? westBroken : northBroken;
+      if (fell) {
+        heights[place] = 0;
+        gaps[place] = 0;
+      } else {
+        for (const column of columns) {
+          gaps[place] = (gaps[place] as number) | (1 << column);
+        }
+      }
+    } else if (tile !== null) {
+      const place = tile.y * width + tile.x;
+      if (fell) {
+        tileHeight[place] = 0;
+        tileGap[place] = 0;
+        tileRows.fill(0, place * TILE_VOXELS, (place + 1) * TILE_VOXELS);
+      } else {
+        tileGap[place] = 1;
+        for (const column of columns) {
+          const row = place * TILE_VOXELS + Math.floor(column / TILE_VOXELS);
+          tileRows[row] = (tileRows[row] as number) | (1 << (column % TILE_VOXELS));
+        }
+      }
+    }
+  }
+  return {
+    width,
+    height: fire.height,
+    westHeight,
+    northHeight,
+    tileHeight,
+    westBroken,
+    northBroken,
+    tileGap,
+    tileRows,
+  };
+}
+
+function build(map: CombatMap, rules: StepRules, broken: readonly BrokenPiece[]): Ground {
   const size = map.width * map.height;
   const stepTime: Record<StepType, Int32Array> = {
     cautious: new Int32Array(size * 8),
@@ -240,13 +381,11 @@ function build(map: CombatMap, rules: StepRules): Ground {
         y < map.height - 1 ? (tileHeight[index + width] as number) : -1,
         x > 0 ? (tileHeight[index - 1] as number) : -1,
       ];
-      let low = 0;
-      for (const piece of [...edges, ...beyond]) {
-        if (piece > low && piece < FULL_HEIGHT) {
-          low = piece;
-        }
-      }
-      lowBeside[index] = low;
+      lowBeside[index] = lowBesideOf(
+        { width, height: map.height, westHeight, northHeight, tileHeight },
+        x,
+        y,
+      );
       DIRECTIONS.forEach((_direction, place) => {
         // Kneeling and Lean: the Edge holds no Edge piece or one whose Height is None, and the Tile beyond it is a
         // Tile of the Combat map that holds no Tile object.
@@ -297,7 +436,14 @@ function build(map: CombatMap, rules: StepRules): Ground {
       northHeight: (x, y) => northHeight[y * width + x] as number,
       tileHeight: (x, y) => tileHeight[y * width + x] as number,
     },
-    fire: { width, height: map.height, westHeight, northHeight, tileHeight },
+    fire: {
+      width,
+      height: map.height,
+      westHeight,
+      northHeight,
+      tileHeight,
+      ...brokenColumns(width, map.height, broken),
+    },
     lowBeside,
     leanOut,
     piecesBefore,
@@ -311,11 +457,18 @@ function build(map: CombatMap, rules: StepRules): Ground {
 }
 
 /**
- * TCOMBAT, Step, Doors: the ground as it stands for a Combat map and its Open Doors, on which an Open Door acts as a
- * Doorway in every rule.
+ * TCOMBAT, Step, Doors, and Pieces, Voxel columns: the ground as it stands for a Combat map, its Open Doors, and the
+ * broken Voxel columns of its Pieces. An Open Door acts as a Doorway in every rule, a Piece of which no Voxel column
+ * stands is on the ground no more, and one of which some stand has the Movement, the Sight, and the Height of its
+ * kind, and stops a line only where they stand.
  */
-export function groundOf(map: CombatMap, openDoors: readonly EdgePosition[], rules: StepRules): Ground {
-  const standing = openDoors.reduce((ground, edge) => withEdgePiece(ground, edge, 'doorway'), map);
+export function groundOf(
+  map: CombatMap,
+  openDoors: readonly EdgePosition[],
+  rules: StepRules,
+  broken: readonly BrokenPiece[] = [],
+): Ground {
+  const standing = standingMap(map, openDoors, broken);
   const key = [
     standing.width,
     standing.height,
@@ -327,8 +480,9 @@ export function groundOf(map: CombatMap, openDoors: readonly EdgePosition[], rul
     standing.northEdges.join('/'),
     standing.westEdges.join('/'),
     standing.tiles.join('/'),
+    brokenKey(broken),
   ].join('|');
-  return remember(grounds, key, grounds.get(key) ?? build(standing, rules), GROUNDS_KEPT);
+  return remember(grounds, key, grounds.get(key) ?? build(standing, rules, broken), GROUNDS_KEPT);
 }
 
 export const tileIndex = (ground: Ground, tile: TilePosition): number => tile.y * ground.width + tile.x;
@@ -453,7 +607,15 @@ function seenFrom(ground: Ground, source: number): Uint32Array {
     return kept;
   }
   const { width, height, size } = ground;
-  const { westHeight, northHeight, tileHeight } = ground.fire;
+  const { westHeight, northHeight, tileHeight, westBroken, northBroken, tileGap } = ground.fire;
+  // Voxel columns: a Piece of Full Height with a broken Voxel column lets a line through its gap, so it stops none of
+  // the lines here, which keeps a Tile to which a line may lead.
+  const westOpen = (place: number): boolean =>
+    (westHeight[place] as number) < FULL_HEIGHT || westBroken[place] !== 0;
+  const northOpen = (place: number): boolean =>
+    (northHeight[place] as number) < FULL_HEIGHT || northBroken[place] !== 0;
+  const tileOpen = (tile: number): boolean =>
+    (tileHeight[tile] as number) < FULL_HEIGHT || tileGap[tile] !== 0;
   let sweep = sweeps.get(ground);
   if (sweep === undefined) {
     sweep = {
@@ -543,35 +705,26 @@ function seenFrom(ground: Ground, source: number): Uint32Array {
     // Toward east and toward west, across the west Edge of the Tile further east.
     if (x >= sourceX && x + 1 < width) {
       const to = tile + 1;
-      if (
-        (westHeight[y * (width + 1) + x + 1] as number) < FULL_HEIGHT &&
-        (tileHeight[to] as number) < FULL_HEIGHT
-      ) {
+      if (westOpen(y * (width + 1) + x + 1) && tileOpen(to)) {
         pass(to, x + 1, y, x + 1, y + 1, whole, fromLoX, fromLoY, fromHiX, fromHiY);
       }
     }
     if (x <= sourceX && x > 0) {
       const to = tile - 1;
-      if (
-        (westHeight[y * (width + 1) + x] as number) < FULL_HEIGHT &&
-        (tileHeight[to] as number) < FULL_HEIGHT
-      ) {
+      if (westOpen(y * (width + 1) + x) && tileOpen(to)) {
         pass(to, x, y, x, y + 1, whole, fromLoX, fromLoY, fromHiX, fromHiY);
       }
     }
     // Toward south and toward north, across the north Edge of the Tile further south.
     if (y >= sourceY && y + 1 < height) {
       const to = tile + width;
-      if (
-        (northHeight[(y + 1) * width + x] as number) < FULL_HEIGHT &&
-        (tileHeight[to] as number) < FULL_HEIGHT
-      ) {
+      if (northOpen((y + 1) * width + x) && tileOpen(to)) {
         pass(to, x, y + 1, x + 1, y + 1, whole, fromLoX, fromLoY, fromHiX, fromHiY);
       }
     }
     if (y <= sourceY && y > 0) {
       const to = tile - width;
-      if ((northHeight[y * width + x] as number) < FULL_HEIGHT && (tileHeight[to] as number) < FULL_HEIGHT) {
+      if (northOpen(y * width + x) && tileOpen(to)) {
         pass(to, x, y, x + 1, y, whole, fromLoX, fromLoY, fromHiX, fromHiY);
       }
     }
@@ -615,7 +768,7 @@ const KNEELING_PLACE = 5;
 const WITHOUT_LEAN: readonly number[] = [UPRIGHT_PLACE, KNEELING_PLACE];
 
 /** Whether no Piece that stops a shot stands on a Tile, or on an Edge of one, of the rectangle of Tiles given. */
-function noPieces(ground: Ground, minX: number, minY: number, maxX: number, maxY: number): boolean {
+export function noPieces(ground: Ground, minX: number, minY: number, maxX: number, maxY: number): boolean {
   const { piecesBefore: before, width } = ground;
   const row = width + 1;
   return (
@@ -899,8 +1052,9 @@ function pop(heap: number[]): number {
 /**
  * TCOMBAT, Path: the least time of a Path of a Step type from each of `starts` to every Tile, over the Steps the
  * ground allows. A Path enters no Tile marked in `blocked`, reaches no Tile later than `limit`, and the search ends
- * once `target` is reached. Among Paths of the same time the one found first stays, and Tiles are taken in the order
- * of their times and then of their indices, so the answer is the same every time.
+ * once `target` is reached. TCOMBAT, Burning Tiles, Steps: where `flames` marks the Burning Tiles, a Step of a Path
+ * goes to a Burning Tile only from a Burning Tile. Among Paths of the same time the one found first stays, and Tiles
+ * are taken in the order of their times and then of their indices, so the answer is the same every time.
  */
 function search(
   ground: Ground,
@@ -909,6 +1063,7 @@ function search(
   blocked: Uint8Array | null,
   limit: number,
   target: number,
+  flames: Uint8Array | null = null,
 ): PathField {
   const times = new Int32Array(ground.size).fill(UNREACHED);
   const from = new Int32Array(ground.size).fill(-1);
@@ -943,7 +1098,8 @@ function search(
       if (
         arrival > limit ||
         arrival >= (times[next] as number) ||
-        (blocked !== null && blocked[next] === 1)
+        (blocked !== null && blocked[next] === 1) ||
+        (flames !== null && flames[next] === 1 && flames[tile] !== 1)
       ) {
         continue;
       }
@@ -957,7 +1113,8 @@ function search(
 
 /**
  * TCOMBAT, Path: the least times of the Paths of a Step type from one Tile; see `search`. `limit` is the latest time
- * a Tile is reached at, and `target`, when given, the Tile at which the search ends.
+ * a Tile is reached at, `target`, when given, the Tile at which the search ends, and `flames`, when given, the Burning
+ * Tiles.
  */
 export function pathField(
   ground: Ground,
@@ -966,8 +1123,9 @@ export function pathField(
   blocked: Uint8Array | null,
   limit = UNREACHED - 1,
   target = -1,
+  flames: Uint8Array | null = null,
 ): PathField {
-  return search(ground, stepType, [start], blocked, limit, target);
+  return search(ground, stepType, [start], blocked, limit, target, flames);
 }
 
 /** The Tiles of the Path a field found to a Tile, in order, without the start; empty when it reached none. */

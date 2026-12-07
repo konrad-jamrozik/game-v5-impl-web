@@ -9,25 +9,26 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
-import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import { foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
+import type { Body, Posture, VoxelPoint } from './bodies.ts';
+import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
 import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
 import { facingNearest, heightOfSides, type Facing } from './geometry.ts';
-import { bodyOn, hasSight, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
+import { bodyOn, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
   SIDES,
   SIDE_NAMES,
   combatMapOfValue,
   combatMapProblems,
-  hasTile,
-  isOpenTile,
   startingAreaAt,
   startingAreaTiles,
   type CombatMap,
   type Direction,
+  type EdgePosition,
   type Side,
   type TilePosition,
 } from './map.ts';
-import type { PieceHeight } from './pieces.ts';
+import type { PieceHeight, PieceKindId } from './pieces.ts';
 import {
   SHOT_TYPE_NAMES,
   TICK,
@@ -44,7 +45,9 @@ import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical
 import {
   bodyOfUnit,
   inViewOf,
+  leanTileOf,
   lineOfFire,
+  looksAt,
   simOf,
   stateOf,
   tilesInUse,
@@ -56,6 +59,7 @@ import {
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  carriedOfValue,
   combatValuesOf,
   derivedValues,
   isFacing,
@@ -97,6 +101,8 @@ export interface TacticalContent extends TacticalBuild {
   readonly ai: TacticalAiRules;
   /** TCOMBAT, WeaponHandling: the Weapon handlings, in their authored order. */
   readonly handlings: readonly WeaponHandling[];
+  /** TCOMBAT, Explosive: the Explosives, in their authored order. */
+  readonly explosives: readonly Explosive[];
 }
 
 /** What a Tactical combat reads of the GDRs of a Game build. */
@@ -107,6 +113,7 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     rules: tacticalRulesOf(gdrs.tacticalCombatParameters),
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
     handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
+    explosives: gdrs.explosives.map(explosiveOf),
   };
 }
 
@@ -186,6 +193,7 @@ type Supplied = Pick<
   | 'exhaustionHundredths'
   | 'weaponDamage'
   | 'armor'
+  | 'explosives'
 >;
 
 /** The greatest value of Combat a state holds, so that no product of them leaves the whole numbers. */
@@ -196,6 +204,7 @@ function suppliedOf(
   side: Side,
   room: number,
   handlings: readonly WeaponHandling[],
+  explosives: readonly Explosive[],
 ): Supplied[] | Rejection {
   const sideName = SIDE_NAMES[side];
   if (!Array.isArray(value)) {
@@ -236,6 +245,15 @@ function suppliedOf(
         `${where}: its Weapon must be one that has a Weapon handling, because any other makes no shot.`,
       );
     }
+    // Combatants, Explosives: how many of each Explosive it carries, and none of one that is not named.
+    const carried =
+      entry['explosives'] === undefined ? {} : carriedOfValue(entry['explosives'], explosives, 0);
+    if (carried === null) {
+      return reject(
+        'value_out_of_range',
+        `${where}: it carries a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
+      );
+    }
     combatants.push({
       name: entry['name'],
       weapon: handling.weapon,
@@ -246,6 +264,7 @@ function suppliedOf(
       exhaustionHundredths: values.exactExhaustionHundredths,
       weaponDamage: values.weaponDamage,
       armor: values.armor,
+      explosives: carried,
     });
   }
   return combatants;
@@ -409,11 +428,12 @@ export function startTacticalCombat(
     );
   }
   const room = (side: Side): number => startingAreaTiles(map, side).length;
-  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), content.handlings);
+  const { handlings, explosives } = content;
+  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
   if (!Array.isArray(agents)) {
     return agents;
   }
-  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), content.handlings);
+  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), handlings, explosives);
   if (!Array.isArray(enemies)) {
     return enemies;
   }
@@ -437,6 +457,10 @@ export function startTacticalCombat(
     stage: 'placement',
     time: 0,
     openDoors: [],
+    explosives,
+    broken: [],
+    burning: [],
+    underWay: [],
     combatants,
     begun: null,
     aiOn: { agents: true, enemies: true },
@@ -538,11 +562,23 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const order = orderRequestOf(input['order'], sim.from.map);
       if (order === null) {
         return malformed(
-          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, or a Face with a Facing, whether to be Kneeling, and a Lean or none.',
+          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Bomb with an Explosive and a Tile.',
         );
       }
-      if (order.kind === 'goTo' && !isOpenTile(sim.from.map, order.tile)) {
+      // The ground as it stands: a Tile whose Tile object fell holds none.
+      if (order.kind === 'goTo' && sim.ground.open[tileIndex(sim.ground, order.tile)] !== 1) {
         return reject('tile_not_open', 'A Combatant goes to a Tile that holds no Tile object.');
+      }
+      if (order.kind === 'bomb') {
+        const explosive = sim.explosives.get(order.explosive);
+        if (explosive === undefined) {
+          return reject('unknown_explosive', 'The Tactical combat has no such Explosive.');
+        }
+        // Bomb: it names an Explosive the Combatant carries. What else its Release asks is read when the Release
+        // would start, and the Bomb fails where that does not hold.
+        if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
+          return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
+        }
       }
       if (order.kind === 'shoot') {
         const target = sim.byId.get(order.target);
@@ -761,6 +797,9 @@ export function tacticalStateAt(
       stage: 'placement',
       time: 0,
       openDoors: [],
+      broken: [],
+      burning: [],
+      underWay: [],
       combatants: state.begun,
       begun: null,
       aiOn: { agents: true, enemies: true },
@@ -867,7 +906,7 @@ export function tacticalPath(
   if (!isStepType(stepType)) {
     return malformed('A Path is asked for a Step type.');
   }
-  if (!unit.able || !isOpenTile(state.map, tile)) {
+  if (!unit.able || sim.ground.open[tileIndex(sim.ground, tile)] !== 1) {
     return null;
   }
   const path = pathOfGoTo(sim, unit, tileIndex(sim.ground, tile), stepType, tilesInUse(sim, unit).closed);
@@ -1098,26 +1137,12 @@ export interface SightLine {
   readonly watchedBy: boolean;
 }
 
-/** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */
-function leanTileOf(sim: Sim, unit: Unit): number {
-  if (unit.c.lean === null) {
-    return -1;
-  }
-  const toward = directionStep(unit.c.lean);
-  const tile = { x: unit.c.tile.x + toward.x, y: unit.c.tile.y + toward.y };
-  return hasTile(sim.ground.map, tile) ? tileIndex(sim.ground, tile) : -1;
-}
-
 /**
  * TCOMBAT, Field of view: a Combatant watches each Tile that lies in its Field of view and has Line of sight to a
  * Tile it looks from: the Tile it stands on and, while it has a Lean, also the Tile toward which it leans.
  */
 function watchesTile(sim: Sim, unit: Unit, tile: number): boolean {
-  if (!inViewOf(sim, unit, tileAt(sim.ground, tile))) {
-    return false;
-  }
-  const leansOver = leanTileOf(sim, unit);
-  return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
+  return inViewOf(sim, unit, tileAt(sim.ground, tile)) && looksAt(sim, unit, tile);
 }
 
 /**
@@ -1210,6 +1235,113 @@ export function sightLines(
     }
   }
   return lines;
+}
+
+/** TCOMBAT, Tactical combat in the Session API: one Piece of which a Blast would break Voxel columns. */
+export interface TacticalBlastBreak {
+  /** Where the Piece stands: the Edge of an Edge piece, or the Tile of a Tile object; the other is null. */
+  readonly edge: EdgePosition | null;
+  readonly tile: TilePosition | null;
+  readonly piece: PieceKindId;
+  /** The Voxel columns that would break, those that would break as the Piece falls among them; see `BrokenPiece`. */
+  readonly columns: readonly number[];
+  /** Whether the Piece would fall. */
+  readonly falls: boolean;
+}
+
+/** TCOMBAT, Tactical combat in the Session API: what a Bomb of a Combatant with an Explosive at a Tile would bring. */
+export type TacticalBlast =
+  | {
+      /** The rules would not let the Release start, even once the Combatant has turned and lowered its weapon. */
+      readonly allowed: false;
+      /** Why not, as a stable identifier, and as a text for whoever gives the Bomb. */
+      readonly reason: ReleaseRefusal;
+      readonly message: string;
+    }
+  | {
+      readonly allowed: true;
+      /** TCOMBAT, Glossary: the Blast point, in Voxels. */
+      readonly blastPoint: VoxelPoint;
+      /** The time from the Release to the Blast. */
+      readonly time: number;
+      /** Each Piece of which Voxel columns would break. */
+      readonly pieces: readonly TacticalBlastBreak[];
+      /** Each Combatant Able to fight that would be harmed, in the order of the Combatants, with its damage outcome. */
+      readonly harmed: readonly { readonly combatant: string; readonly damage: number }[];
+      /** The Tiles that would burn, row by row from the north and each row from the west. */
+      readonly burning: readonly TilePosition[];
+    };
+
+/** Why a Release cannot start, for whoever gives the Bomb. */
+function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive): string {
+  const { name } = unit.c;
+  switch (reason) {
+    case 'notCarried':
+      return `${name} carries no ${explosive.name}.`;
+    case 'tileObject':
+      return `A ${explosive.name} is sent to a Tile that holds no Tile object.`;
+    case 'outOfRange':
+      return `A ${explosive.name} is sent to a Tile at a distance of at most ${explosive.range ?? 0} from ${name}.`;
+    case 'noLineOfSight':
+      return `${name} has no Line of sight to that Tile.`;
+    case 'ownTile':
+      return `A ${explosive.name} is sent to another Tile than the one ${name} stands on.`;
+    case 'anotherTile':
+      return `A ${explosive.name} is set on the Tile ${name} stands on.`;
+  }
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API: what a Bomb of the Combatant with the Explosive at `tile` would bring,
+ * were its Release to take effect in this Tick and the Explosive to burst in it. It says whether the rules would let
+ * that Release start once the Combatant has turned toward `tile` and lowered its weapon, and why not where they would
+ * not. Where they would, it returns the Blast point, each Piece of which Voxel columns would break, with those Voxel
+ * columns and whether the Piece would fall, each Combatant Able to fight that would be harmed, with its damage
+ * outcome, and the Tiles that would burn. It is worked out by what a Blast is made with, and changes nothing.
+ */
+export function tacticalBlast(
+  build: TacticalBuild,
+  stateValue: unknown,
+  id: unknown,
+  explosiveId: unknown,
+  tileValue: unknown,
+): TacticalBlast | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  const sim = simOf(state, build);
+  const unit = actorOf(sim, id);
+  if (isRejected(unit)) {
+    return unit;
+  }
+  const explosive = typeof explosiveId === 'string' ? sim.explosives.get(explosiveId) : undefined;
+  if (explosive === undefined) {
+    return reject('unknown_explosive', 'The Tactical combat has no such Explosive.');
+  }
+  const tile = tileOf(tileValue, state.map);
+  if (tile === null) {
+    return malformed('A Blast is asked for a Tile of the Combat map.');
+  }
+  const reason = releaseRefusal(sim, unit, explosive, tileIndex(sim.ground, tile));
+  if (reason !== null) {
+    return { allowed: false, reason, message: refusalMessage(reason, unit, explosive) };
+  }
+  const blast = foreseenBlast(sim, unit, explosive, tile);
+  return {
+    allowed: true,
+    blastPoint: blast.place.point,
+    time: blast.time,
+    pieces: blast.breaking.pieces.map(({ edge, tile: on, piece, columns, fell }) => ({
+      edge,
+      tile: on,
+      piece,
+      columns,
+      falls: fell,
+    })),
+    harmed: blast.harmed.map(({ unit: other, damage }) => ({ combatant: other.c.id, damage })),
+    burning: [...blast.burning].sort((a, b) => a - b).map((index) => tileAt(sim.ground, index)),
+  };
 }
 
 export type { Facing };

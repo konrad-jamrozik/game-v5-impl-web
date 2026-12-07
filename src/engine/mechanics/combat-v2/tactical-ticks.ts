@@ -10,13 +10,23 @@
 import { ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { combatRating, resolveHit, retreatedCheckHolds } from '../combat/combat.ts';
+import { combatRating, damageEffects, resolveHit, retreatedCheckHolds } from '../combat/combat.ts';
+import { blastDamage, blastPlaceOf, breakingOf, burnedTiles, timeToBlast, type BlastPlace } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
+import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { hitChanceOf, shotLine, traceShot, type Seen } from './fire.ts';
 import { angleBetween, facingNearest, inFieldOfView, inScopedFieldOfView, type Facing } from './geometry.ts';
 import { areaOf, hasSight, tileAt, tileIndex, type Ground } from './ground.ts';
-import { edgePieceOn, tileObjectAt, type EdgePosition, type Side, type TilePosition } from './map.ts';
-import type { PieceKindId } from './pieces.ts';
+import {
+  DIRECTIONS,
+  edgeOf,
+  edgePieceOn,
+  tileObjectAt,
+  type EdgePosition,
+  type Side,
+  type TilePosition,
+} from './map.ts';
+import { EDGE_COLUMNS, type PieceKindId } from './pieces.ts';
 import {
   TICK,
   TIME_UNIT,
@@ -41,6 +51,7 @@ import {
   neverBrokenOff,
   refresh,
   regrounded,
+  setBurning,
   tilesInUse,
   weaponOfUnit,
   type Sim,
@@ -50,6 +61,8 @@ import {
   combatValuesOf,
   type Stance,
   type TacticalAction,
+  type TacticalBlastPiece,
+  type TacticalHarmRecord,
   type TacticalShotRecord,
   type Task,
 } from './tactical-state.ts';
@@ -167,6 +180,36 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     fires.push({ shooter, target, action, from: c.tile, to: target.c.tile, sighted });
   }
   return fires;
+}
+
+/** A Release that takes effect in a Tick, read from the state as the Tick found it. */
+interface ReleaseOfTick {
+  readonly unit: Unit;
+  readonly explosive: Explosive;
+  /** Where the Explosive leaves the Combatant, and its Blast point. */
+  readonly place: BlastPlace;
+}
+
+/**
+ * TCOMBAT, Release: the Releases that take effect in this Tick, in the order of their Combatants, each with its Blast
+ * point, which is settled by the state the Tick found: where every Combatant stands and how it holds its body. Like
+ * `firesOf`, it is called once the Tactical actions of the Tick have started and before any takes effect.
+ */
+function releasesOf(sim: Sim): ReleaseOfTick[] {
+  const releases: ReleaseOfTick[] = [];
+  const after = sim.time + TICK;
+  for (const unit of sim.units) {
+    const action = unit.c.action;
+    if (!unit.able || action === null || action.kind !== 'release' || action.ends !== after) {
+      continue;
+    }
+    const explosive = sim.explosives.get(action.explosive);
+    if (explosive !== undefined) {
+      const place = blastPlaceOf(sim, unit, explosive, action.tile, unit.c.facing);
+      releases.push({ unit, explosive, place });
+    }
+  }
+  return releases;
 }
 
 /**
@@ -324,8 +367,8 @@ function followTargets(sim: Sim): void {
  * side as the Tactical order which that Combatant has, so that two Combatants do not set off for the same Tile. The
  * Tactical AI decides for a Combatant that is Able to fight, whose side has its Tactical AI on, and that has no
  * Tactical order an Order input gave it. A decision falls due at the time kept for the Combatant, and in any case
- * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Fire, or a
- * Recover waits until that has taken effect. Once a decision is made, every delay that was running ends.
+ * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Release, a
+ * Fire, or a Recover waits until that has taken effect. Once a decision is made, every delay that was running ends.
  */
 function decideAll(sim: Sim): void {
   const decisions: (readonly [Unit, Decision])[] = [];
@@ -336,7 +379,7 @@ function decideAll(sim: Sim): void {
       !unit.able ||
       !sim.aiOn[unit.c.side] ||
       (order !== null && order.by === 'input') ||
-      (action !== null && neverBrokenOff(action))
+      (action !== null && (neverBrokenOff(action) || action.kind === 'release'))
     ) {
       continue;
     }
@@ -470,7 +513,10 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean): void {
       ? unit.at === tileIndex(sim.ground, order.tile)
       : order.kind === 'face'
         ? c.facing === order.facing && c.kneeling === order.kneeling && c.lean === order.lean && c.raised
-        : order.fired && recovered;
+        : order.kind === 'bomb'
+          ? // Bomb ends when its Release has taken effect.
+            order.fired
+          : order.fired && recovered;
   if (done) {
     if (order.kind === 'goTo') {
       // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once its Go to ends on the Tile it names.
@@ -524,10 +570,15 @@ function ownsFire(sim: Sim, unit: Unit, action: FireAction): boolean {
 
 /**
  * TCOMBAT, Tactical actions: every Tactical action under way goes on by one Tick, and those that end take effect.
- * Each Tick of an Aim narrows the Spread of the weapon. `found` is each Combatant as the Tick found it, and `fires`
- * the Fires that take effect in the Tick.
+ * Each Tick of an Aim narrows the Spread of the weapon. `found` is each Combatant as the Tick found it, `fires` the
+ * Fires that take effect in the Tick, and `releases` the Releases that do.
  */
-function progress(sim: Sim, found: readonly Standing[], fires: readonly FireOfTick[]): Progress {
+function progress(
+  sim: Sim,
+  found: readonly Standing[],
+  fires: readonly FireOfTick[],
+  releases: readonly ReleaseOfTick[],
+): Progress {
   const result: Progress = { moved: false, doorOpened: false };
   const after = sim.time + TICK;
   const rules = sim.rules;
@@ -636,6 +687,52 @@ function progress(sim: Sim, found: readonly Standing[], fires: readonly FireOfTi
       }
       case 'recover':
         break;
+      case 'release': {
+        const release = releases.find((entry) => entry.unit === unit);
+        if (release === undefined) {
+          break;
+        }
+        // Release: the Combatant carries one fewer of the Explosive, and the Explosive is under way: nothing moves
+        // it, stops it, or sets it off sooner, whatever becomes of the Combatant that sent it.
+        const { explosive, place } = release;
+        c.explosives = Object.fromEntries(
+          Object.entries(c.explosives)
+            .map(([id, count]) => [id, id === explosive.id ? count - 1 : count] as const)
+            .filter(([, count]) => count > 0),
+        );
+        const bursts = after + timeToBlast(explosive, place.from, place.point);
+        sim.underWay.push({
+          explosive: explosive.id,
+          by: c.id,
+          tile: action.tile,
+          from: place.from,
+          point: place.point,
+          over: place.over,
+          released: after,
+          bursts,
+        });
+        sim.log.push({
+          time: after,
+          kind: 'release',
+          combatant: c.id,
+          explosive: explosive.id,
+          tile: action.tile,
+          from: place.from,
+          point: place.point,
+          bursts,
+        });
+        const order = c.order;
+        if (
+          order !== null &&
+          order.kind === 'bomb' &&
+          order.explosive === explosive.id &&
+          order.tile.x === action.tile.x &&
+          order.tile.y === action.tile.y
+        ) {
+          c.order = { ...order, fired: true };
+        }
+        break;
+      }
     }
     if (action.kind !== 'aim' && action.kind !== 'fire') {
       settleOrder(sim, unit, action.kind === 'recover');
@@ -759,6 +856,201 @@ function resolveShots(
   return anyHit;
 }
 
+/** What the Blasts and the flames of a Tick came to. */
+interface Burst {
+  /** Whether a Blast or a burn harmed a Combatant. */
+  harmed: boolean;
+  /** Whether a Voxel column broke, so that the ground is another. */
+  broke: boolean;
+}
+
+/**
+ * TCOMBAT, Effects of a shot: a damage outcome above 0 of a Blast or of a burn takes from a Combatant what a shot that
+ * hits it takes: its current armor absorbs what it can, and the rest removes current health.
+ */
+function harm(sim: Sim, unit: Unit, damage: number): TacticalHarmRecord {
+  const effects = damageEffects(damage, unit.c.currentArmor, unit.c.healthHundredths);
+  const wasAble = unit.able;
+  unit.c.currentArmor -= effects.armorRemoved;
+  if (effects.healthRemovedHundredths > 0) {
+    unit.c.healthHundredths -= effects.healthRemovedHundredths;
+    refresh(sim, unit);
+  }
+  return {
+    combatant: unit.c.id,
+    damage,
+    armorRemoved: effects.armorRemoved,
+    healthRemovedHundredths: effects.healthRemovedHundredths,
+    left: unit.c.condition,
+    fell: wasAble && !unit.able,
+  };
+}
+
+/** One Blast of a Tick, with what its steps came to. */
+interface BlastOfTick {
+  readonly underWay: ExplosiveUnderWay;
+  readonly explosive: Explosive;
+  pieces: readonly TacticalBlastPiece[];
+  readonly harmed: TacticalHarmRecord[];
+  tilesSetBurning: number;
+}
+
+/**
+ * TCOMBAT, Blast: the Blasts of the Explosives that burst in this Tick, after its Fires, in the order their Releases
+ * took effect. Each step is made for all of them before the next: first each breaks its Voxel columns, and the Pieces
+ * of which more than half are broken fall; then each harms the Combatants Able to fight near it, with the Pieces as
+ * the first step left them; then each that has a `burn_radius` leaves its Burning Tiles. A Combatant that an earlier
+ * Blast of the Tick left not Able to fight is harmed by no later one.
+ */
+function blastsOf(sim: Sim, result: Burst): void {
+  const after = sim.time + TICK;
+  const blasts: BlastOfTick[] = [];
+  const stay: ExplosiveUnderWay[] = [];
+  for (const underWay of sim.underWay) {
+    const explosive = sim.explosives.get(underWay.explosive);
+    if (underWay.bursts > after || explosive === undefined) {
+      stay.push(underWay);
+    } else {
+      blasts.push({ underWay, explosive, pieces: [], harmed: [], tilesSetBurning: 0 });
+    }
+  }
+  if (blasts.length === 0) {
+    return;
+  }
+  sim.underWay = stay;
+  for (const blast of blasts) {
+    const breaking = breakingOf(sim.ground, sim.broken, blast.underWay.point, blast.explosive.breachRadius);
+    if (breaking.pieces.length > 0) {
+      blast.pieces = breaking.pieces;
+      sim.broken = breaking.broken;
+      // Every kept value that follows from the Pieces is formed again.
+      regrounded(sim);
+      result.broke = true;
+    }
+  }
+  for (const blast of blasts) {
+    const { point, over } = blast.underWay;
+    for (const unit of sim.units) {
+      if (!unit.able) {
+        continue;
+      }
+      const body = bodyOfUnit(sim, unit);
+      const damage = blastDamage(sim.ground, sim.ground.fire, blast.explosive, point, over, body);
+      if (damage > 0) {
+        blast.harmed.push(harm(sim, unit, damage));
+        result.harmed = true;
+      }
+    }
+  }
+  let burning: BurningTile[] | null = null;
+  for (const blast of blasts) {
+    const { burnRadius, burnTime } = blast.explosive;
+    if (burnRadius === null || burnTime === null) {
+      continue;
+    }
+    const tiles = burnedTiles(sim.ground, [], blast.underWay.over, blast.underWay.point, burnRadius);
+    blast.tilesSetBurning = tiles.length;
+    for (const index of tiles) {
+      burning ??= [...sim.burning];
+      const tile = tileAt(sim.ground, index);
+      const place = burning.findIndex((entry) => entry.tile.x === tile.x && entry.tile.y === tile.y);
+      const already = burning[place];
+      if (already !== undefined) {
+        // A Tile that burns already burns until the later of its two ends.
+        burning[place] = { ...already, until: Math.max(already.until, after + burnTime) };
+        continue;
+      }
+      burning.push({ tile, since: after, until: after + burnTime });
+      // TAI, Decisions: the Tile on which a Combatant stands comes to be a Burning Tile.
+      for (const unit of sim.units) {
+        if (unit.able && unit.at === index) {
+          decideBy(unit, after + sim.ai.reactionDelay);
+        }
+      }
+    }
+  }
+  if (burning !== null) {
+    setBurning(sim, burning);
+  }
+  for (const blast of blasts) {
+    sim.log.push({
+      time: after,
+      kind: 'blast',
+      explosive: blast.explosive.id,
+      by: blast.underWay.by,
+      point: blast.underWay.point,
+      tile: blast.underWay.over,
+      pieces: blast.pieces,
+      harmed: blast.harmed,
+      tilesSetBurning: blast.tilesSetBurning,
+    });
+  }
+}
+
+/**
+ * TCOMBAT, Burning Tiles: what the flames do in this Tick, after its Blasts. A Door that is no Open Door, on an Edge
+ * of a Tile that has burned for `door_burn_time`, burns through: all its Voxel columns break. And in each Tick whose
+ * time is a multiple of `burn_interval`, each Combatant Able to fight that stands on a Burning Tile takes a damage
+ * outcome of `burn_damage`. The time of a Tick is the time it leaves.
+ */
+function flamesOf(sim: Sim, result: Burst): void {
+  const after = sim.time + TICK;
+  const { burnInterval, burnDamage, doorBurnTime } = sim.rules;
+  const doors: EdgePosition[] = [];
+  for (const { tile, since } of sim.burning) {
+    if (after - since !== doorBurnTime) {
+      continue;
+    }
+    for (const direction of DIRECTIONS) {
+      const edge = edgeOf(tile, direction);
+      // On the ground as it stands an Open Door is a Doorway, so a Door there is no Open Door.
+      if (edgePieceOn(sim.ground.map, edge)?.id === 'door' && !doors.some((door) => sameEdge(door, edge))) {
+        doors.push(edge);
+      }
+    }
+  }
+  if (doors.length > 0) {
+    const all = Array.from({ length: EDGE_COLUMNS }, (_, column) => column);
+    const broken: BrokenPiece[] = sim.broken.filter(
+      (entry) => !('edge' in entry && doors.some((door) => sameEdge(door, entry.edge))),
+    );
+    sim.broken = [...broken, ...doors.map((edge): BrokenPiece => ({ edge, columns: all }))];
+    regrounded(sim);
+    result.broke = true;
+  }
+  if (burnDamage > 0 && after % burnInterval === 0) {
+    for (const unit of sim.units) {
+      if (unit.able && sim.flames[unit.at] === 1) {
+        sim.log.push({ time: after, kind: 'burn', ...harm(sim, unit, burnDamage) });
+        result.harmed = true;
+      }
+    }
+  }
+}
+
+/**
+ * TCOMBAT, Blasts: what bursts and what burns in this Tick, after its Fires: the Blasts of the Explosives that burst
+ * in it, and then what the flames do. A Tile burns until just before the time `until`, so it is a Burning Tile no
+ * more in the Tick that leaves that time.
+ */
+function burst(sim: Sim): Burst {
+  const after = sim.time + TICK;
+  const result: Burst = { harmed: false, broke: false };
+  if (sim.burning.some((tile) => tile.until <= after)) {
+    setBurning(
+      sim,
+      sim.burning.filter((tile) => tile.until > after),
+    );
+  }
+  if (sim.underWay.length > 0) {
+    blastsOf(sim, result);
+  }
+  if (sim.burning.length > 0) {
+    flamesOf(sim, result);
+  }
+  return result;
+}
+
 /**
  * TAI, Decisions: a decision falls due for a Combatant after its reaction delay when its Tile and the Tile of an
  * opponent come to have Line of sight or cease to have it, the longer delay when that opponent then stands on a Tile
@@ -818,8 +1110,14 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   decideAll(sim);
   startActions(sim);
   const fires = firesOf(sim, before);
-  const done = progress(sim, before, fires);
+  const releases = releasesOf(sim);
+  const done = progress(sim, before, fires, releases);
   const hit = resolveShots(sim, fires, groundBefore, randomOf);
+  if (done.doorOpened) {
+    regrounded(sim);
+  }
+  // Blast: it takes effect after the Fires of the Tick, on the ground as the Tactical actions of the Tick left it.
+  const burstNow = burst(sim);
 
   // From here on the time is that after the Tick, and what follows is what the effects of the Tick lead to.
   sim.time += TICK;
@@ -842,18 +1140,15 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
       }
     }
   }
-  if (done.doorOpened) {
-    regrounded(sim);
-  }
   // TAI, Retreat of the Agents' side: while its Tactical AI is on, it starts the retreat after the first Tick after
   // which the Retreated check of a Combat holds for the Combat ratings as they then stand. The Combat ratings change
-  // only by a hit, so the check is made after a Tick with one, after the first Tick, and after the first Tick with
-  // that Tactical AI turned on.
+  // only by a hit, by a Blast, and by a burn, so the check is made after a Tick with one, after the first Tick, and
+  // after the first Tick with that Tactical AI turned on.
   if (
     sim.aiMayRetreat &&
     !sim.retreating &&
     sim.aiOn.agents &&
-    (hit || found === 0 || agentsAiTurnedOnAt(sim, found))
+    (hit || burstNow.harmed || found === 0 || agentsAiTurnedOnAt(sim, found))
   ) {
     const holds = retreatedCheckHolds(
       ratingOf(sim, 'agents'),
@@ -867,7 +1162,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     }
   }
   updateTasks(sim);
-  if (done.moved || done.doorOpened || fell) {
+  if (done.moved || done.doorOpened || fell || burstNow.broke) {
     noticeSightChanges(sim, before, groundBefore);
   }
   checkEnd(sim);

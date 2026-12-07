@@ -4,6 +4,7 @@
  * shows them in its Teams pane, and the Combat simulator V2 in the setup of its Combat panel (CSIM2, Setup), which
  * offers fewer Weapons and EnemyArchetypes.
  */
+import type { ReactNode } from 'react';
 import type { CombatSimulatorContent } from '../../engine/index.ts';
 import {
   VALUE_FIELDS,
@@ -74,6 +75,9 @@ export function TeamSides(props: {
   onSite: (site: string) => void;
   onAgents: (rows: readonly AgentRow[]) => void;
   onEnemies: (rows: readonly EnemyRow[]) => void;
+  /** CSIM2, Setup, Explosives: what stands under the rows of each side; the Combat simulator has nothing there. */
+  underAgents?: ReactNode;
+  underEnemies?: ReactNode;
 }) {
   const { content, agents, enemies } = props;
   const setAgent = (index: number, row: AgentRow) => {
@@ -189,6 +193,7 @@ export function TeamSides(props: {
             </tbody>
           </table>
         </div>
+        {props.underAgents}
       </div>
 
       <div className="simulator-side">
@@ -282,6 +287,7 @@ export function TeamSides(props: {
             </tbody>
           </table>
         </div>
+        {props.underEnemies}
       </div>
     </div>
   );

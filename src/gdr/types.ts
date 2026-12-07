@@ -566,8 +566,49 @@ export type AnyGdr =
   | DetachedCombatTeamGdr
   | CombatMapGdr
   | WeaponHandlingGdr
+  | ExplosiveGdr
   | TacticalCombatParametersGdr
   | TacticalAiParametersGdr;
+
+/** TCOMBAT, Explosive, `delivery`: how an Explosive gets to its Blast point. */
+export const DELIVERIES = ['thrown', 'launched', 'set'] as const;
+
+export type Delivery = (typeof DELIVERIES)[number];
+
+/** TCOMBAT, Explosive, `blast`: how the flight and the Blast of an Explosive look and sound. */
+export const BLAST_LOOKS = ['frag', 'incendiary', 'rocket', 'charge'] as const;
+
+export type BlastLook = (typeof BLAST_LOOKS)[number];
+
+/**
+ * TCOMBAT, Explosive: what a Tactical combat reads of one Explosive. Each time is a whole number of Ticks, and each
+ * radius is in hundredths of a Tile, e.g. a `breach_radius` of 1.15 is 115.
+ */
+export interface ExplosiveGdr {
+  readonly type: 'Explosive';
+  readonly id: string;
+  readonly name: string;
+  readonly delivery: Delivery;
+  /** The greatest distance, in Tiles, of the Tile it is sent to; null exactly when `delivery` is `set`. */
+  readonly range: number | null;
+  /** How long its Release lasts. */
+  readonly releaseTime: number;
+  /** The time it flies for each Tile of the distance flown; null exactly when `delivery` is `set`. */
+  readonly flightTime: number | null;
+  /** The time from the end of its flight to its Blast. */
+  readonly fuse: number;
+  /** The distance within which its Blast breaks Voxel columns, in hundredths of a Tile. */
+  readonly breachRadius: number;
+  /** The distance within which its Blast harms Combatants, in hundredths of a Tile. */
+  readonly blastRadius: number;
+  /** The damage outcome of its Blast for a Combatant at the Blast point that it reaches whole. */
+  readonly damage: number;
+  /** The distance within which its Blast leaves flames, in hundredths of a Tile; null for one that leaves none. */
+  readonly burnRadius: number | null;
+  /** How long those Tiles burn; null exactly when `burnRadius` is. */
+  readonly burnTime: number | null;
+  readonly blast: BlastLook;
+}
 
 /** TCOMBAT, Glossary, Shot type: the six ways a Combatant shoots, in the order the specification lists them. */
 export const SHOT_TYPES = ['hipShot', 'snapShot', 'aimedShot', 'scopedShot', 'burst', 'fullAuto'] as const;
@@ -669,6 +710,12 @@ export interface TacticalCombatParametersGdr {
   readonly unseenAttackerSpread: number;
   /** The time in which the part of an Unsteadiness above 1 halves. */
   readonly unsteadinessHalfTime: number;
+  /** The time from one burn of a Combatant on a Burning Tile to the next. */
+  readonly burnInterval: number;
+  /** The damage outcome of a burn. */
+  readonly burnDamage: number;
+  /** How long a Tile burns before a Door on one of its Edges burns through. */
+  readonly doorBurnTime: number;
   /** A Tactical combat that reaches this time ends Retreated. */
   readonly timeLimit: number;
 }
@@ -802,6 +849,8 @@ export interface GdrCatalog {
   readonly combatMaps: readonly CombatMapGdr[];
   /** TCOMBAT, WeaponHandling: in their authored order. */
   readonly weaponHandlings: readonly WeaponHandlingGdr[];
+  /** TCOMBAT, Explosive: in their authored order. */
+  readonly explosives: readonly ExplosiveGdr[];
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
   readonly tacticalAiParameters: TacticalAiParametersGdr;
 }

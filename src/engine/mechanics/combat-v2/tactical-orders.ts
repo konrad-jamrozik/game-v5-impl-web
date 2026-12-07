@@ -3,6 +3,7 @@
  * time a Combatant with a Tactical order makes no Tactical action, `nextOf` says what it does next: start a Tactical
  * action, wait, or end the order, carried out or failed.
  */
+import { releaseRefusal } from './blast.ts';
 import { FACINGS, facingNearest, facingOfStep, inFieldOfView, type Facing } from './geometry.ts';
 import { leanOutAllowed, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
@@ -67,7 +68,8 @@ export function pathOfGoTo(
   if (unit.at === target) {
     return { tiles: [], time: 0 };
   }
-  const field = pathField(sim.ground, stepType, unit.at, closed, undefined, target);
+  // Burning Tiles, Steps: a Step goes to a Burning Tile only from a Burning Tile.
+  const field = pathField(sim.ground, stepType, unit.at, closed, undefined, target, sim.flames);
   const tiles = pathTo(field, target);
   return tiles.length === 0 ? null : { tiles, time: field.time[target] as number };
 }
@@ -84,6 +86,9 @@ export function pathOfGoTo(
  * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
  *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
  *   a Lean is named that it has not.
+ * - Bomb: Rotations the shorter way round until the Tile lies in its Field of view, a Lower when its weapon is raised,
+ *   then the Release. Its body stays as it is. It fails as soon as the Release cannot start whatever the Combatant
+ *   turns to: it carries none of the Explosive, or the Tile is not as the `delivery` asks.
  */
 function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolean): Next | null {
   const c = unit.c;
@@ -165,6 +170,32 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
             toward,
           )
         : start({ kind: 'aim', ...times(sim, lasts), target: target.c.id, shotType: order.shotType }, toward);
+    }
+    case 'bomb': {
+      // Bomb ends when the Release has taken effect.
+      if (fired) {
+        return DONE;
+      }
+      const explosive = sim.explosives.get(order.explosive);
+      if (
+        explosive === undefined ||
+        releaseRefusal(sim, unit, explosive, tileIndex(sim.ground, order.tile)) !== null
+      ) {
+        return FAILED;
+      }
+      // Release: it starts only while the Tile lies in the Field of view of the Combatant and its weapon is lowered.
+      if (!inFieldOfView(c.tile, c.facing, order.tile)) {
+        return rotationToward(sim, c.facing, facingNearest(order.tile.x - c.tile.x, order.tile.y - c.tile.y));
+      }
+      if (c.raised) {
+        return lower(sim, unit);
+      }
+      return start({
+        kind: 'release',
+        ...times(sim, explosive.releaseTime),
+        explosive: explosive.id,
+        tile: order.tile,
+      });
     }
   }
 }
@@ -258,7 +289,8 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
 
 /**
  * TAI, Tactical order of a decision: whether a decision gives the Tactical order the Combatant already has: a Go to
- * that names the same Tile, a Shoot at the same target by the same Shot type, or a Face that names the same.
+ * that names the same Tile, a Shoot at the same target by the same Shot type, a Face that names the same, or a Bomb
+ * with the same Explosive at the same Tile.
  */
 function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
   switch (a.kind) {
@@ -268,6 +300,10 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
       return b.kind === 'face' && a.facing === b.facing && a.kneeling === b.kneeling && a.lean === b.lean;
     case 'shoot':
       return b.kind === 'shoot' && a.target === b.target && a.shotType === b.shotType;
+    case 'bomb':
+      return (
+        b.kind === 'bomb' && a.explosive === b.explosive && a.tile.x === b.tile.x && a.tile.y === b.tile.y
+      );
   }
 }
 
@@ -287,6 +323,13 @@ function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: Tacti
       return would.kind === 'leanOut' && would.to === action.to;
     case 'aim':
       return would.kind === 'aim' && would.target === action.target && would.shotType === action.shotType;
+    case 'release':
+      return (
+        would.kind === 'release' &&
+        would.explosive === action.explosive &&
+        would.tile.x === action.tile.x &&
+        would.tile.y === action.tile.y
+      );
     default:
       return true;
   }
