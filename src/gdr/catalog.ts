@@ -1170,6 +1170,7 @@ const schemas = {
       unseen_reaction_delay: whole(1),
       rethink_time: whole(1),
       decision_interval: whole(1),
+      tiles_per_tick: whole(1),
       reach_time: whole(1),
       fine_reach_time: whole(0),
       hold_radius: whole(0),
@@ -1203,6 +1204,7 @@ const schemas = {
       unseenReactionDelay: g.unseen_reaction_delay,
       rethinkTime: g.rethink_time,
       decisionInterval: g.decision_interval,
+      tilesPerTick: g.tiles_per_tick,
       reachTime: g.reach_time,
       fineReachTime: g.fine_reach_time,
       holdRadius: g.hold_radius,
@@ -1472,6 +1474,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.expectedBurns > 20) {
     problems.push(`${owner}: expected_burns must be from 0 to 20`);
+  }
+  if (parameters.tilesPerTick > 100_000) {
+    problems.push(`${owner}: tiles_per_tick must be at most 100000`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {

@@ -64,6 +64,7 @@ import {
   looksAt,
   simOf,
   stateOf,
+  stopThinking,
   tilesInUse,
   unsteadinessAt,
   weaponOfUnit,
@@ -490,6 +491,7 @@ export function startTacticalCombat(
     aiOn: { agents: true, enemies: true },
     tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
     lastDecision: { agents: null, enemies: null },
+    thinking: { agents: null, enemies: null },
     retreating: false,
     aiMayRetreat: true,
     startRating: 0,
@@ -628,6 +630,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         }
       }
       giveOrder(sim, unit, order, 'input');
+      // TAI, Decisions: a decision under way for it ends with no Tactical order.
+      stopThinking(sim, unit);
       // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once an Order input gives it a Tactical order.
       unit.c.boundFrom = null;
       return { kind: 'order', combatant: unit.c.id, order };
@@ -671,6 +675,10 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         );
       }
       sim.aiOn[side] = on;
+      // TAI, Decisions: a decision under way ends with no Tactical order when the Tactical AI of its side is turned off.
+      if (!on) {
+        sim.thinking[side] = null;
+      }
       for (const unit of sim.units) {
         if (unit.c.side !== side || !unit.able) {
           continue;
@@ -847,6 +855,7 @@ export function tacticalStateAt(
       aiOn: { agents: true, enemies: true },
       tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
       lastDecision: { agents: null, enemies: null },
+      thinking: { agents: null, enemies: null },
       retreating: false,
       aiMayRetreat: true,
       startRating: 0,

@@ -23,6 +23,7 @@ import {
   type TacticalOrderRequest,
   type TacticalRules,
   type TacticalTactician,
+  type TacticalThinking,
 } from './tactical-state.ts';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -65,8 +66,10 @@ export interface Sim {
   readonly aiOn: Record<Side, boolean>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
-  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
+  /** TAI, Decisions: the time of the Tick in which the last decision of each side started; null until one starts. */
   readonly lastDecision: Record<Side, number | null>;
+  /** TAI, Decisions: the decision each side has under way; a change replaces it. */
+  readonly thinking: Record<Side, TacticalThinking | null>;
   retreating: boolean;
   aiMayRetreat: boolean;
   startRating: number;
@@ -109,6 +112,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     aiOn: { ...state.aiOn },
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
     lastDecision: { ...state.lastDecision },
+    thinking: { ...state.thinking },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
     startRating: state.startRating,
@@ -140,6 +144,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     aiOn: sim.aiOn,
     tacticians: sim.tacticians,
     lastDecision: sim.lastDecision,
+    thinking: sim.thinking,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
@@ -148,6 +153,17 @@ export function stateOf(sim: Sim): TacticalCombatState {
     outcome: sim.outcome,
     log: sim.log,
   };
+}
+
+/**
+ * TAI, Decisions: ends the decision under way for a Combatant with no Tactical order, where it has one: when it ceases
+ * to be Able to fight, or an Order input gives it a Tactical order.
+ */
+export function stopThinking(sim: Sim, unit: Unit): void {
+  const side = unit.c.side;
+  if (sim.thinking[side]?.combatant === unit.c.id) {
+    sim.thinking[side] = null;
+  }
 }
 
 /** Works out again what follows from the values of a Combatant, after a shot changed them. */

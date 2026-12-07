@@ -1449,6 +1449,41 @@ describe('TAI: Decisions', () => {
     );
   });
 
+  it('a decision that weighs more Candidate Tiles than tiles_per_tick gives its Tactical order in the Tick in which it weighs the last, and one that an Order input ends gives none', () => {
+    // The Agent decides alone, from the time 0, and nothing on the field moves while it thinks, so it gives the
+    // Tactical order that a decision which weighs every Tile in one Tick gives. With a quarter of its Candidate Tiles
+    // in each Tick, rounded up, it weighs the last in the Tick that finds the time 3.
+    const at0 = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
+    const atOnce = combatant(after(at0, TICK, MISSES), A1).order;
+    expect(atOnce?.by).toBe('ai');
+    const scores = scoresOf(at0, A1);
+    const tilesPerTick = Math.ceil(scores.tiles.length / 4);
+    expect(Math.ceil(scores.tiles.length / tilesPerTick)).toBe(4);
+    const content: TacticalContent = { ...CONTENT, ai: { ...AI, tilesPerTick } };
+    const state = applied(
+      begun(startedWith(field(), combatants(1), combatants(1), SEED, content), content),
+      ENEMIES_BY_HAND,
+      content,
+    );
+    const lastTick = 3 * TICK;
+    expect(combatant(after(state, lastTick, MISSES, content), A1).order).toBeNull();
+    const decided = after(state, lastTick + TICK, MISSES, content);
+    expect(combatant(decided, A1).order).toEqual({ ...atOnce, given: lastTick });
+    // An Order input given while it thinks ends it with no Tactical order: the Agent goes on with the Go to of the input.
+    expect(after(state, TICK, MISSES, content).thinking.agents?.combatant).toBe(A1);
+    const sent = applied(
+      after(state, TICK, MISSES, content),
+      { kind: 'order', combatant: A1, order: goTo(at(3, 3)) },
+      content,
+    );
+    expect(sent.thinking.agents).toBeNull();
+    expect(combatant(after(sent, lastTick, MISSES, content), A1).order).toMatchObject({
+      kind: 'goTo',
+      tile: at(3, 3),
+      by: 'input',
+    });
+  });
+
   it('a Tactical order that an Order input gave is carried out to its end before the Tactical AI decides', () => {
     // The Tactical AI has the Agent kneel where it stands, and an Order input sends it across the field.
     const state = after(applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND), TICK);

@@ -922,8 +922,10 @@ export interface TacticalAiParametersGdr {
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;
-  /** The least time from one decision of a side to its next. */
+  /** The least time from the start of one decision of a side to the start of its next. */
   readonly decisionInterval: number;
+  /** The most Candidate Tiles that a decision weighs in one Tick. */
+  readonly tilesPerTick: number;
   /** The longest time of a Path to a Candidate Tile. */
   readonly reachTime: number;
   /** The longest time of a Path to a Tile that is weighed wherever it lies. */

@@ -46,7 +46,7 @@ import {
   unsteadinessOf,
 } from './shots.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
-import { decide, type Decision } from './tactical-ai.ts';
+import { think, type Decision } from './tactical-ai.ts';
 import { command } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, type Next } from './tactical-orders.ts';
 import {
@@ -58,6 +58,7 @@ import {
   refresh,
   regrounded,
   setBurning,
+  stopThinking,
   tilesInUse,
   weaponOfUnit,
   type Sim,
@@ -384,19 +385,47 @@ function turn(sim: Sim, facings: readonly (readonly [Unit, Facing])[]): void {
 }
 
 /**
- * TAI, Decisions: each side makes at most one decision, and none in a Tick less than decision_interval after the Tick
- * of its last decision. Of the decisions of its Combatants that may be made, the one that fell due first is made, and
+ * TAI, Decisions: each side has at most one decision under way, and starts none in a Tick less than decision_interval
+ * after the Tick in which its last decision started. In a Tick a side goes on with the decision it has under way, or
+ * else may start one: of the decisions of its Combatants that may start, the one that fell due first starts, and
  * among those that fell due in the same Tick, the one of the first Combatant in the order of the Combatants; the others
- * stay due. The decisions of both sides are made by the state the Tick found, and then each Combatant is given the
- * Tactical order of its decision; so each decision counts the Tactical orders that the earlier decisions of its side
- * gave. The Tactical AI decides for a Combatant that is Able to fight, whose side has its Tactical AI on, and that has
- * no Tactical order an Order input gave it. A decision falls due at the time kept for the Combatant, and in any case
- * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Release, a
- * Fire, or a Recover waits until that has taken effect. Once a decision is made, every delay that was running ends.
+ * stay due. A decision thinks over several Ticks where it weighs more than tiles_per_tick Candidate Tiles, and ends with
+ * no Tactical order when its Combatant ceases to be Able to fight, the Tactical AI of its side is turned off, or an
+ * Order input gives its Combatant a Tactical order. The decisions of both sides think by the state the Tick found, and
+ * then each Combatant whose decision ended is given its Tactical order; so each decision counts the Tactical orders
+ * that the earlier decisions of its side gave. The Tactical AI decides for a Combatant that is Able to fight, whose
+ * side has its Tactical AI on, and that has no Tactical order an Order input gave it. A decision falls due at the time
+ * kept for the Combatant, and in any case rethink_time after its last decision; one that falls due while the
+ * Combatant makes a Step, a Rotation, a Release, a Fire, or a Recover waits until that has taken effect. Once a
+ * decision is made, every delay that was running ends.
  */
 function decideAll(sim: Sim): void {
   const decisions: (readonly [Unit, Decision])[] = [];
   for (const side of SIDES) {
+    const under = sim.thinking[side];
+    if (under !== null) {
+      const unit = sim.byId.get(under.combatant);
+      if (
+        unit === undefined ||
+        !unit.able ||
+        !sim.aiOn[side] ||
+        (unit.c.order !== null && unit.c.order.by === 'input')
+      ) {
+        // It ends with no Tactical order.
+        sim.thinking[side] = null;
+        continue;
+      }
+      const deciding = probing.on ? probeStart() : 0;
+      const thought = think(sim, unit, under);
+      if (probing.on) {
+        probeEnd('tai.decide', deciding);
+      }
+      sim.thinking[side] = thought.thinking;
+      if (thought.decision !== null) {
+        decisions.push([unit, thought.decision]);
+      }
+      continue;
+    }
     const last = sim.lastDecision[side];
     if (!sim.aiOn[side] || (last !== null && sim.time < last + sim.ai.decisionInterval)) {
       continue;
@@ -421,11 +450,15 @@ function decideAll(sim: Sim): void {
     }
     if (first !== null) {
       const deciding = probing.on ? probeStart() : 0;
-      decisions.push([first, decide(sim, first)]);
+      const thought = think(sim, first, null);
       if (probing.on) {
         probeEnd('tai.decide', deciding);
       }
       sim.lastDecision[side] = sim.time;
+      sim.thinking[side] = thought.thinking;
+      if (thought.decision !== null) {
+        decisions.push([first, thought.decision]);
+      }
     }
   }
   for (const [unit, { order: request, keepsTile }] of decisions) {
@@ -1208,6 +1241,8 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     unit.c.order = null;
     unit.c.boundFrom = null;
     unit.c.ai = { decided: unit.c.ai.decided, decideAt: null };
+    // TAI, Decisions: a decision under way for it ends with no Tactical order.
+    stopThinking(sim, unit);
     // TAI, Decisions: one of the others of its side ceases to be Able to fight.
     for (const other of sim.units) {
       if (other.able && other.c.side === unit.c.side) {
