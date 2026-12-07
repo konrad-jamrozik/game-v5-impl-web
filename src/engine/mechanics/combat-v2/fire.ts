@@ -19,6 +19,7 @@
 import { holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { TILE_VOXELS } from './pieces.ts';
+import { probeCount, probing } from './probes.ts';
 import { gridOf, pieceHolding, type TileGrid, type VoxelGround } from './voxels.ts';
 
 /** In how many upright slices what a shooter sees of a body is worked out. */
@@ -77,6 +78,9 @@ export function walkPieces(
   passOver?: TileVisit,
 ): boolean {
   const { width, height, stops, grids } = ground;
+  if (probing.on) {
+    probeCount('sight.lineWalked');
+  }
   const east = width * TILE_VOXELS;
   const south = height * TILE_VOXELS;
   let enter = from;
@@ -713,6 +717,9 @@ export function sightOf(
   slices = SLICES,
   every = 1,
 ): Seen {
+  if (probing.on) {
+    probeCount('sight.body');
+  }
   const toward = forwardOf(weapon, body);
   const forwardX = forward?.x ?? toward.x;
   const forwardY = forward?.y ?? toward.y;

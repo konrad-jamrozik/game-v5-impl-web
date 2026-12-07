@@ -42,6 +42,7 @@ import {
   type TilePosition,
 } from './map.ts';
 import { pieceCatalogOfGdrs, type PieceVoxels } from './pieces.ts';
+import { probeEnd, probeStart, probing } from './probes.ts';
 import {
   SHOT_TYPE_NAMES,
   TICK,
@@ -777,7 +778,11 @@ export function advanceTacticalCombat(
   ticks: unknown,
   randomOf: ShotRandom = seededShotRandom,
 ): TacticalCombatState | Rejection {
+  const checked = probing.on ? probeStart() : 0;
   const state = tacticalCombatStateOf(stateValue, build);
+  if (probing.on) {
+    probeEnd('state.check', checked);
+  }
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
@@ -790,9 +795,18 @@ export function advanceTacticalCombat(
   if (state.stage === 'ended' || ticks === 0) {
     return state;
   }
+  const read = probing.on ? probeStart() : 0;
   const sim = simOf(state, build);
+  if (probing.on) {
+    probeEnd('state.read', read);
+  }
   advance(sim, ticks, randomOf);
-  return stateOf(sim);
+  const written = probing.on ? probeStart() : 0;
+  const next = stateOf(sim);
+  if (probing.on) {
+    probeEnd('state.write', written);
+  }
+  return next;
 }
 
 /**

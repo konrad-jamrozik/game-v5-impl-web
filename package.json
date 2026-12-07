@@ -28,7 +28,8 @@
     "test:browser": "playwright test",
     "screens:capture": "node scripts/capture-screens.ts",
     "saves:golden": "node scripts/golden-save.ts",
-    "bodies:generate": "node scripts/generate-bodies.ts"
+    "bodies:generate": "node scripts/generate-bodies.ts",
+    "perf:tactical": "node scripts/perf-tactical.ts"
   },
   "dependencies": {
     "@tanstack/react-table": "8.21.3",

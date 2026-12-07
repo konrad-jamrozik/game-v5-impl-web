@@ -55,6 +55,7 @@ import {
   type StepType,
 } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
+import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import {
   columnAt,
   columnStands,
@@ -328,12 +329,20 @@ export function groundOf(
     brokenKey(broken),
   ].join('|');
   const kept = grounds.get(key);
-  return remember(
-    grounds,
-    key,
-    kept ?? build(standingLayout(layoutOf(map, pieces), openDoors, broken, pieces), rules, broken, pieces),
-    GROUNDS_KEPT,
+  if (kept !== undefined) {
+    return remember(grounds, key, kept, GROUNDS_KEPT);
+  }
+  const started = probing.on ? probeStart() : 0;
+  const built = build(
+    standingLayout(layoutOf(map, pieces), openDoors, broken, pieces),
+    rules,
+    broken,
+    pieces,
   );
+  if (probing.on) {
+    probeEnd('ground.build', started);
+  }
+  return remember(grounds, key, built, GROUNDS_KEPT);
 }
 
 export const tileIndex = (ground: Ground, tile: TilePosition): number => tile.y * ground.width + tile.x;
@@ -536,6 +545,9 @@ function seenFrom(ground: Ground, source: number): Uint32Array {
   const kept = ground.seen[source];
   if (kept !== undefined) {
     return kept;
+  }
+  if (probing.on) {
+    probeCount('ground.sweep');
   }
   const { width, height, size } = ground;
   // Voxel columns: a Piece with a broken Voxel column lets a line through its gap, so it stops none of the lines
@@ -794,6 +806,7 @@ function chancesAmong(
     );
     let shared = keys.map((key) => chancesInTheOpen.get(key));
     if (shared.includes(undefined)) {
+      const started = probing.on ? probeStart() : 0;
       if (chancesInTheOpen.size >= OPEN_KEPT) {
         chancesInTheOpen.clear();
       }
@@ -813,12 +826,16 @@ function chancesAmong(
         ),
       );
       keys.forEach((key, index) => chancesInTheOpen.set(key, shared[index] as Uint16Array | null));
+      if (probing.on) {
+        probeEnd('tai.hitChancesInTheOpen', started, keys.length);
+      }
     }
     return shared as (Uint16Array | null)[];
   }
+  const started = probing.on ? probeStart() : 0;
   const fromTile = { x: fromX, y: fromY };
   const toTile = { x: toX, y: toY };
-  return shooters.flatMap((shooter) =>
+  const formed = shooters.flatMap((shooter) =>
     targets.map((target) =>
       hitChances(
         sightOf(
@@ -834,6 +851,10 @@ function chancesAmong(
       ),
     ),
   );
+  if (probing.on) {
+    probeEnd('tai.hitChances', started, formed.length);
+  }
+  return formed;
 }
 
 /**

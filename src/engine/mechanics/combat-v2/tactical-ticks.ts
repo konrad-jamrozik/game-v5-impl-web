@@ -37,6 +37,7 @@ import {
   startSpread,
   unsteadinessOf,
 } from './shots.ts';
+import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import { decide, type Decision } from './tactical-ai.ts';
 import { command } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, type Next } from './tactical-orders.ts';
@@ -399,7 +400,11 @@ function decideAll(sim: Sim): void {
     }
     const due = ai.decideAt !== null && sim.time >= ai.decideAt;
     if (due || sim.time >= ai.decided + sim.ai.rethinkTime) {
+      const deciding = probing.on ? probeStart() : 0;
       const decision = decide(sim, unit);
+      if (probing.on) {
+        probeEnd('tai.decide', deciding);
+      }
       sim.decided.set(unit, decision.order);
       decisions.push([unit, decision]);
     }
@@ -931,6 +936,9 @@ function blastsOf(sim: Sim, result: Burst): void {
   if (blasts.length === 0) {
     return;
   }
+  if (probing.on) {
+    probeCount('blast', blasts.length);
+  }
   sim.underWay = stay;
   for (const blast of blasts) {
     const breaking = breakingOf(sim.ground, sim.broken, blast.underWay.point, blast.explosive.breachRadius);
@@ -1123,6 +1131,7 @@ function agentsAiTurnedOnAt(sim: Sim, time: number): boolean {
 
 /** TCOMBAT, Time: takes a Tactical combat in the fight on by one Tick. */
 export function tick(sim: Sim, randomOf: ShotRandom): void {
+  const ticked = probing.on ? probeStart() : 0;
   const found = sim.time;
   followTargets(sim);
   const before = sim.units.map((unit): Standing => ({
@@ -1133,18 +1142,39 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   }));
   const groundBefore = sim.ground;
 
+  let started = probing.on ? probeStart() : 0;
   decideAll(sim);
+  if (probing.on) {
+    probeEnd('tick.decisions', started);
+    started = probeStart();
+  }
   const facings = startActions(sim);
+  if (probing.on) {
+    probeEnd('tick.actions', started);
+    started = probeStart();
+  }
   const fires = firesOf(sim, before);
   const releases = releasesOf(sim);
   turn(sim, facings);
   const done = progress(sim, before, fires, releases);
+  if (probing.on) {
+    probeEnd('tick.progress', started);
+    started = probeStart();
+  }
   const hit = resolveShots(sim, fires, groundBefore, randomOf);
+  if (probing.on) {
+    probeEnd('tick.shots', started, fires.length);
+    started = probeStart();
+  }
   if (done.doorOpened) {
     regrounded(sim);
   }
   // Blast: it takes effect after the Fires of the Tick, on the ground as the Tactical actions of the Tick left it.
   const burstNow = burst(sim);
+  if (probing.on) {
+    probeEnd('tick.blasts', started);
+    started = probeStart();
+  }
 
   // From here on the time is that after the Tick, and what follows is what the effects of the Tick lead to.
   sim.time += TICK;
@@ -1193,8 +1223,16 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     noticeSightChanges(sim, before, groundBefore);
   }
   checkEnd(sim);
+  if (probing.on) {
+    probeEnd('tick.afterEffects', started);
+    started = probeStart();
+  }
   // TAI, Tactician of a side: it acts after every Tick, by the state as it then stands.
   command(sim);
+  if (probing.on) {
+    probeEnd('tick.tactician', started);
+    probeEnd('tick', ticked);
+  }
 }
 
 /**

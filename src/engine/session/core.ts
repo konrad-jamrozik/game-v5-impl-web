@@ -20,6 +20,7 @@ import {
   type Rejection,
   type Result,
 } from '../result.ts';
+import { probeEnd, probeStart, probing } from '../mechanics/combat-v2/probes.ts';
 import type { ActionRecord, GameRules, ShellState } from '../rules.ts';
 import {
   SAVE_FORMAT,
@@ -1645,7 +1646,12 @@ export class EngineCore<S extends ShellState> {
       return fail('invalid_input', 'There is no such operation.');
     }
     try {
-      const value = this.rules.combatSimulatorTool(tool, detach(args));
+      const detaching = probing.on ? probeStart() : 0;
+      const detached = detach(args);
+      if (probing.on) {
+        probeEnd('state.detach', detaching);
+      }
+      const value = this.rules.combatSimulatorTool(tool, detached);
       return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value);
     } catch (error) {
       return this.defectResult(error);

@@ -64,6 +64,7 @@ import {
   type Burst,
   type MapShown,
 } from './map-model.ts';
+import { inDrawing } from './frame-profile.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import type { OutlineBox } from './piece-catalogue.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
@@ -1003,11 +1004,14 @@ export async function mountMapScene(
   const draw = (): void => {
     frame = 0;
     if (!disposed) {
-      if (piecesStale) {
-        piecesStale = false;
-        showPieces();
-      }
-      renderer.render(scene, camera);
+      // PERF, Profiling a Tactical combat, In the browser: the time of drawing a frame.
+      inDrawing(() => {
+        if (piecesStale) {
+          piecesStale = false;
+          showPieces();
+        }
+        renderer.render(scene, camera);
+      });
       if (!warmed) {
         warmed = true;
         requestAnimationFrame(warmUp);
@@ -1861,8 +1865,10 @@ export async function mountMapScene(
     if (disposed || framesPut === 0) {
       return;
     }
-    sizeFrames();
-    renderer.render(scene, camera);
+    inDrawing(() => {
+      sizeFrames();
+      renderer.render(scene, camera);
+    });
     pulseFrame = requestAnimationFrame(pulse);
   };
 
@@ -2559,7 +2565,7 @@ export async function mountMapScene(
       canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
     },
     setCombatView(next) {
-      drawCombat(next);
+      inDrawing(() => drawCombat(next));
       requestDraw();
     },
     setHighlight(cover) {

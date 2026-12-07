@@ -34,6 +34,7 @@ import {
   type TilePosition,
   type WeaponHandling,
 } from '../../engine/index.ts';
+import { endFrame, inEngine, profiles, restartFrame, startFrameProfile } from '../combat-v2/frame-profile.ts';
 import {
   CATALOGUE_KEY,
   EDIT_MAP_KEY,
@@ -412,6 +413,8 @@ function MapView({
 export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const { session } = theEngine();
   const tools = session.combatSimulator;
+  // PERF, Profiling a Tactical combat, In the browser: the parameter `profile` of the address turns it on.
+  useEffect(() => (profiles(window.location.search) ? startFrameProfile() : undefined), []);
   const builtIn = useMemo<readonly CombatMap[]>(() => {
     const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
@@ -1210,7 +1213,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (now.combat.stage === 'fight') {
       let combat = now.combat;
       if (over.ticks > 0) {
-        const result = tools.advanceTacticalCombat(combat, Math.min(over.ticks, ADVANCE_MAX_TICKS));
+        const result = inEngine(() =>
+          tools.advanceTacticalCombat(combat, Math.min(over.ticks, ADVANCE_MAX_TICKS)),
+        );
         if (!result.ok) {
           setRunning(false);
           return;
@@ -1264,7 +1269,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       return undefined;
     }
     let last = performance.now();
+    restartFrame();
     let frame = requestAnimationFrame(function onFrame(now) {
+      // PERF, Profiling a Tactical combat, In the browser: the frame that ends here is the one since the last step.
+      endFrame();
       pass.current(Math.min(LONGEST_FRAME_MILLISECONDS, Math.max(0, now - last)));
       last = now;
       frame = requestAnimationFrame(onFrame);

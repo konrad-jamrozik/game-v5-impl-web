@@ -56,6 +56,7 @@ import {
 } from './ground.ts';
 import { DIRECTIONS, type Direction, type TilePosition } from './map.ts';
 import type { StepType } from './movement.ts';
+import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import {
   EXACT,
   TIME_UNIT,
@@ -502,6 +503,8 @@ interface Scoring {
  * decides by it, so what is shown is what the Tactical AI decides with.
  */
 function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
+  const scored = probing.on ? probeStart() : 0;
+  let started = scored;
   const { ground, ai, rules } = sim;
   const { size, width } = ground;
   const c = unit.c;
@@ -537,6 +540,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     return best;
   };
 
+  if (probing.on) {
+    probeEnd('tai.opponents', started);
+    started = probeStart();
+  }
   // Pull: the way left from each Tile, which follows from the Task. A way ignores every Combatant, so it is read
   // from the least times over the ground alone.
   const tactician = sim.tacticians[c.side];
@@ -613,6 +620,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Tile is less than that.
   const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
+  if (probing.on) {
+    probeEnd('tai.ways', started);
+    started = probeStart();
+  }
 
   /**
    * TAI, Sheltered Tiles and Shelter: of the opponents that count for a Tile, i.e. each whose Tile has Line of sight
@@ -708,6 +719,11 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     undefined,
     sim.flames,
   );
+  if (probing.on) {
+    probeEnd('tai.paths', started);
+    probeCount('tai.reachedTiles', field.reached.length);
+    started = probeStart();
+  }
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
     // No Burning Tile is a Candidate Tile but the one the Combatant stands on.
@@ -858,6 +874,14 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     );
   }
 
+  if (probing.on) {
+    let count = 0;
+    for (const tile of field.reached) {
+      count += weighed[tile] as number;
+    }
+    probeEnd('tai.weigh', started, count);
+  }
+
   // Candidate Tiles: a Combatant that has not made its move of the Bound goes from cover to cover: when at least one
   // of the Tiles other than the one it stands on is a Sheltered Tile for it, only the Sheltered Tiles among them are
   // Candidate Tiles.
@@ -892,6 +916,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const present = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : unit.at;
   const keeps =
     isCandidate[present] === 1 && (score[best] as number) - (score[present] as number) < ai.commitmentMargin;
+  if (probing.on) {
+    probeCount('tai.candidateTiles', candidates.length);
+    probeEnd('tai.scoreTiles', scored);
+  }
   return {
     caution,
     bound,
@@ -1217,7 +1245,11 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   // greater than every shot value. `greatest` leaves out the effective weapon damage and holds each Hit chance in
   // thousandths, each weight in hundredths, and the focus_bonus in percent, so the shot value is that × the effective
   // weapon damage / 10⁶ in the measure of a Blast value.
+  const bombing = probing.on ? probeStart() : 0;
   const bomb = bombOf(sim, unit, opponents);
+  if (probing.on) {
+    probeEnd('tai.bomb', bombing);
+  }
   if (bomb !== null && bomb.value > (greatest * c.weaponDamage) / 1_000_000) {
     return bomb.order;
   }
@@ -1315,5 +1347,10 @@ export function decide(sim: Sim, unit: Unit): Decision {
       keepsTile: false,
     };
   }
-  return { order: stayingOrder(sim, unit, scoring), keepsTile: true };
+  const started = probing.on ? probeStart() : 0;
+  const order = stayingOrder(sim, unit, scoring);
+  if (probing.on) {
+    probeEnd('tai.stayingOrder', started);
+  }
+  return { order, keepsTile: true };
 }

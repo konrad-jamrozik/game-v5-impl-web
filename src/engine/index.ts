@@ -147,6 +147,8 @@ export {
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
+// PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
+export { setTacticalProbes, takeTacticalProbes, type ProbeTotal } from './mechanics/combat-v2/probes.ts';
 export {
   BODY_COUNT,
   BODY_HEIGHT,
