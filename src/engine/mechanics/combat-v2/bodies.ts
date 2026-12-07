@@ -39,14 +39,11 @@ export const WEAPON_VOXELS: Readonly<Record<BodyStance, number>> = {
 };
 
 /**
- * TCOMBAT, Bodies, Kneeling up: a Kneeling Combatant kneels up while the top of some Piece beside its Tile is at
- * least 12 Voxels and less than 15.
+ * TCOMBAT, Bodies, Kneeling up: a Kneeling Combatant kneels up while some Piece beside its Tile has a Voxel column of
+ * which the 12th Voxel from the ground stands and stops a shot, and the 15th does not.
  */
-export const KNEELS_UP_FROM = 12;
-export const KNEELS_UP_BELOW = 15;
-
-/** TCOMBAT, Bodies, Kneeling up: whether a Kneeling Combatant kneels up beside a Piece with this top. */
-export const kneelsUpBeside = (top: number): boolean => top >= KNEELS_UP_FROM && top < KNEELS_UP_BELOW;
+export const KNEELS_UP_BEHIND = 12;
+export const KNEELS_UP_OVER = 15;
 
 /**
  * TCOMBAT, Bodies, Lean: the Weapon voxel of a body with a Lean stands 10 Voxels from the middle of its Tile toward

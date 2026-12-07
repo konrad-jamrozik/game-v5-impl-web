@@ -10,8 +10,6 @@ import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, resolveHit } from '../../src/engine/mechanics/combat/combat.ts';
 import {
   BODY_HEIGHTS,
-  KNEELS_UP_BELOW,
-  KNEELS_UP_FROM,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
@@ -27,7 +25,12 @@ import {
   lineOfSight,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { bodyOn, groundOf, weaponOn } from '../../src/engine/mechanics/combat-v2/ground.ts';
-import { allTiles, type CombatMap, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
+import {
+  allTiles,
+  edgeOf,
+  type CombatMap,
+  type TilePosition,
+} from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
   TICK,
   TIME_UNIT,
@@ -96,6 +99,7 @@ import {
   withObject,
   PIECES,
   HALF_WALL_TOP,
+  LINTEL_FROM,
   SANDBAGS_TOP,
   WALL_TOP,
 } from '../helpers/tactical-combat.ts';
@@ -1563,11 +1567,11 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     // In the open a body is 27 Voxels high, and a Kneeling Combatant would not kneel up.
     expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20 });
     expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: false });
-    // Beside a Half-wall, whose top is at least 12 and below 15, a Kneeling Combatant kneels up. Beside Sandbags,
-    // whose top is lower, it does not.
-    expect(HALF_WALL_TOP).toBeGreaterThanOrEqual(KNEELS_UP_FROM);
-    expect(HALF_WALL_TOP).toBeLessThan(KNEELS_UP_BELOW);
-    expect(SANDBAGS_TOP).toBeLessThan(KNEELS_UP_FROM);
+    // Beside a Half-wall, of whose Voxel columns the 12th Voxel from the ground stops a shot and the 15th does not, a
+    // Kneeling Combatant kneels up. Beside Sandbags, which are lower than 12 Voxels, it does not.
+    expect(HALF_WALL_TOP).toBeGreaterThanOrEqual(12);
+    expect(HALF_WALL_TOP).toBeLessThan(15);
+    expect(SANDBAGS_TOP).toBeLessThan(12);
     expect(bodyOf(state, A2)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: true });
     expect(bodyOf(state, A3).kneelsUp).toBe(false);
     // The body of a Kneeling Combatant is 17 Voxels high, and 20 where it kneels up.
@@ -1575,6 +1579,35 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     expect(bodyOf(kneeling).height).toBe(BODY_HEIGHTS.kneeling);
     expect(bodyOf(kneeling, A2).height).toBe(BODY_HEIGHTS.kneelingUp);
     expect(bodyOf(withValues(state, A3, { lean: 'east' }), A3).height).toBe(BODY_HEIGHTS.standing);
+  });
+
+  it('Kneeling up: a Kneeling Combatant kneels up under the sill of a Wall with window, while a Voxel column under its pane stands', () => {
+    // The Fixture Wall with window stops a shot up to its sill and from its lintel up, and its pane between them stops
+    // none: of each Voxel column under the pane the 12th Voxel from the ground stops a shot and the 15th does not. Of
+    // a Wall both do.
+    expect(HALF_WALL_TOP).toBeGreaterThanOrEqual(12);
+    expect(HALF_WALL_TOP).toBeLessThan(15);
+    expect(LINTEL_FROM).toBeGreaterThanOrEqual(15);
+    const edge = edgeOf(at(5, 3), 'north');
+    const map = withPiece(
+      withPiece(field(), at(5, 3), 'north', 'wall_with_window'),
+      at(5, 6),
+      'north',
+      'wall',
+    );
+    const state = begunByHand(
+      scene(map, [{ tile: at(0, 0) }, { tile: at(5, 3) }, { tile: at(5, 6) }], [{ tile: at(10, 0) }]),
+    );
+    expect(bodyOf(state, A2).kneelsUp).toBe(true);
+    expect(bodyOf(withValues(state, A2, { kneeling: true }), A2).height).toBe(BODY_HEIGHTS.kneelingUp);
+    expect(bodyOf(state, A3).kneelsUp).toBe(false);
+    expect(bodyOf(withValues(state, A3, { kneeling: true }), A3).height).toBe(BODY_HEIGHTS.kneeling);
+    // Once every Voxel column under the pane is broken, the posts beside it are left, which stop a shot at both.
+    const underPane = PIECES.form('wall_with_window')
+      .voxels.columns.filter(({ l }) => l >= 2 && l < 13)
+      .map(({ column }) => column);
+    const opened = { ...state, broken: [{ edge, columns: underPane }] };
+    expect(bodyOf(opened, A2).kneelsUp).toBe(false);
   });
 
   it('Unsteadiness: that of its Step type while it makes a Step, and 1 for a Combatant that has made none', () => {

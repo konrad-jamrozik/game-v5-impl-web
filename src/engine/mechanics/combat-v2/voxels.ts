@@ -16,7 +16,7 @@ import {
   type PieceCatalog,
   type PieceForm,
 } from './pieces.ts';
-import { kneelsUpBeside } from './bodies.ts';
+import { KNEELS_UP_BEHIND, KNEELS_UP_OVER } from './bodies.ts';
 import { brokenColumnsOf, type BrokenPiece } from './explosives.ts';
 
 /** One Piece on the ground, with where its Voxels stand. */
@@ -436,10 +436,33 @@ const SIDES_OF_A_TILE: readonly (readonly [number, number])[] = [
   [-1, 0],
 ];
 
+/** Whether the Voxel of a Voxel column of a kind that is the `nth` from the ground stops a shot. */
+const stopsShotAt = (form: PieceForm, column: number, nth: number): boolean =>
+  (((form.stops[column * COLUMN_WORDS + ((nth - 1) >> 5)] as number) >>> ((nth - 1) & 31)) & 1) === 1;
+
+/** For each kind asked for: its Voxel columns beside which a Kneeling Combatant kneels up while they stand. */
+const kneelUpColumns = new WeakMap<PieceForm, readonly number[]>();
+
 /**
- * TCOMBAT, Bodies, Kneeling up: whether a Kneeling Combatant kneels up on a Tile: the top of some Piece beside the
- * Tile is at least 12 Voxels and less than 15. An Edge piece is beside the two Tiles of its Edge, and a Tile object
- * beside each Tile that shares an Edge with a Tile it fills.
+ * TCOMBAT, Bodies, Kneeling up: whether a Piece has a Voxel column of which the 12th Voxel from the ground stands and
+ * stops a shot, and the 15th does not, e.g. a Half-wall, or a Wall with window under its sill.
+ */
+function kneelsUpBeside(piece: PlacedPiece): boolean {
+  const { form, broken } = piece;
+  let columns = kneelUpColumns.get(form);
+  if (columns === undefined) {
+    columns = form.columns.filter(
+      (column) => stopsShotAt(form, column, KNEELS_UP_BEHIND) && !stopsShotAt(form, column, KNEELS_UP_OVER),
+    );
+    kneelUpColumns.set(form, columns);
+  }
+  return broken === null ? columns.length > 0 : columns.some((column) => broken[column] === 0);
+}
+
+/**
+ * TCOMBAT, Bodies, Kneeling up: whether a Kneeling Combatant kneels up on a Tile: some Piece beside the Tile has a
+ * Voxel column of which the 12th Voxel from the ground stands and stops a shot, and the 15th does not. An Edge piece
+ * is beside the two Tiles of its Edge, and a Tile object beside each Tile that shares an Edge with a Tile it fills.
  */
 export function kneelsUpOn(ground: VoxelGround, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= ground.width || y >= ground.height) {
@@ -455,8 +478,8 @@ export function kneelsUpOn(ground: VoxelGround, x: number, y: number): boolean {
       const piece = placedOnEdge(ground, edge);
       const object = placedOnTile(ground, x + dx, y + dy);
       if (
-        (piece !== null && kneelsUpBeside(piece.top)) ||
-        (object !== null && object !== placedOnTile(ground, x, y) && kneelsUpBeside(object.top))
+        (piece !== null && kneelsUpBeside(piece)) ||
+        (object !== null && object !== placedOnTile(ground, x, y) && kneelsUpBeside(object))
       ) {
         known = 1;
         break;
@@ -548,7 +571,7 @@ export function voxelGroundAfter(ground: VoxelGround, changes: readonly PieceCha
     over: ground.over,
     stops: ground.stops.slice(),
     grids: ground.grids.slice(),
-    // Which Kneeling Combatant kneels up follows from the tops of the Pieces, so it is asked anew.
+    // Which Kneeling Combatant kneels up follows from the Voxel columns that stand, so it is asked anew.
     kneels: new Uint8Array(ground.kneels.length),
   };
   for (const tile of touched) {

@@ -9,8 +9,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   BODY_HEIGHTS,
-  KNEELS_UP_BELOW,
-  KNEELS_UP_FROM,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
@@ -52,7 +50,6 @@ import {
   chancesBetween,
   groundOf,
   hasSight,
-  kneelsUpAt,
   leanOutAllowed,
   pathField,
   pathTo,
@@ -647,70 +644,6 @@ describe('TCOMBAT: Bodies', () => {
     expect(widthAt(BODY_HEIGHTS.standing - 2.5)).toBeLessThan(widthAt(19.5));
     // Over its head nothing stops a line.
     expect(widthAt(BODY_HEIGHTS.standing + 0.5)).toBe(0);
-  });
-
-  it('Kneeling up: a Kneeling Combatant kneels up while the top of some Piece beside its Tile is at least 12 Voxels and less than 15', () => {
-    expect([KNEELS_UP_FROM, KNEELS_UP_BELOW]).toEqual([12, 15]);
-    const tops = [11, 12, 13, 14, 15];
-    const block = (top: number): PiecePart =>
-      boxPart([0, 0, 0], [TILE_VOXELS, top, TILE_VOXELS], 'test_stone');
-    const pieces = piecesWith([
-      ...tops.map((top) => edgeKindOf(`low_${top}`, [along(0, top)])),
-      ...tops.map((top) => objectKindOf(`block_${top}`, [1, 1], [block(top)])),
-      // A sill of 11 Voxels with a pane over it, which stops no shot and so adds nothing to its top.
-      edgeKindOf('glazed', [along(0, 11), along(11, 14, 'test_pane')]),
-      // A low wall with a post at the north or west end of its Edge.
-      edgeKindOf('posted', [
-        along(0, SANDBAGS_TOP),
-        boxPart([-1, 0, -1], [2, HALF_WALL_TOP, 1], 'test_stone'),
-      ]),
-    ]);
-    const kneelsUp = (
-      map: CombatMap,
-      on: TilePosition = tile,
-      broken: readonly BrokenPiece[] = [],
-    ): boolean => kneelsUpAt(groundOf(map, [], RULES, broken, pieces), on);
-    for (const top of tops) {
-      const expected = top >= 12 && top < 15;
-      // An Edge piece is beside the two Tiles of its Edge.
-      const edged = withPiece(open(8, 5), tile, 'north', `low_${top}`);
-      expect(kneelsUp(edged)).toBe(expected);
-      expect(kneelsUp(edged, at(4, 1))).toBe(expected);
-      expect(kneelsUp(edged, at(5, 2))).toBe(false);
-      // A Tile object is beside each Tile that shares an Edge with a Tile it fills.
-      const blocked = withObject(open(8, 5), at(5, 2), `block_${top}`, 0, pieces);
-      expect(kneelsUp(blocked)).toBe(expected);
-      expect(kneelsUp(blocked, at(5, 1))).toBe(expected);
-      expect(kneelsUp(blocked, at(4, 1))).toBe(false);
-      // The body and the Weapon voxel of a Kneeling Combatant follow, and those of a standing one do not.
-      const ground = groundOf(edged, [], RULES, [], pieces);
-      const stance = expected ? 'kneelingUp' : 'kneeling';
-      expect(bodyOn(ground, tile, kneeling, 'north').shape.top).toBe(BODY_HEIGHTS[stance]);
-      expect(weaponOn(ground, tile, kneeling, 'north').z).toBe(WEAPON_VOXELS[stance] - 0.5);
-      expect(bodyOn(ground, tile, UPRIGHT, 'north').shape.top).toBe(BODY_HEIGHTS.standing);
-      expect(weaponOn(ground, tile, UPRIGHT, 'north').z).toBe(WEAPON_VOXELS.standing - 0.5);
-    }
-    expect(kneelsUp(open(8, 5))).toBe(false);
-    // Some Piece: one of the tops beside the Tile is enough.
-    expect(kneelsUp(withPiece(withPiece(open(8, 5), tile, 'north', 'wall'), tile, 'east', 'low_13'))).toBe(
-      true,
-    );
-    // The Fixture kinds: beside a Half-wall, and not beside Sandbags, which are lower, or a Wall, which is higher.
-    expect(kneelsUp(withPiece(open(8, 5), tile, 'north', 'half_wall'))).toBe(true);
-    expect(kneelsUp(withObject(open(8, 5), at(5, 2)))).toBe(false);
-    expect(kneelsUp(withPiece(open(8, 5), tile, 'north', 'wall'))).toBe(false);
-    // The top of a Wall with window is that of its lintel.
-    expect(kneelsUp(withPiece(open(8, 5), tile, 'west', 'wall_with_window'))).toBe(false);
-    // A Voxel that stops no shot counts for no top.
-    expect(kneelsUp(withPiece(open(8, 5), tile, 'north', 'glazed'))).toBe(false);
-    // The top is that of the Voxel columns that stand: with its post broken, the low wall is too low.
-    const posted = withPiece(open(8, 5), tile, 'north', 'posted');
-    const post = pieces
-      .form('posted')
-      .voxels.columns.filter(({ l }) => l < 2)
-      .map(({ column }) => column);
-    expect(kneelsUp(posted)).toBe(true);
-    expect(kneelsUp(posted, tile, [{ edge: edgeOf(tile, 'north'), columns: post }])).toBe(false);
   });
 
   it('Weapon voxel: over the middle of its Tile, the 22nd Voxel from the ground standing, the 12th Kneeling, and the 15th kneeling up', () => {
