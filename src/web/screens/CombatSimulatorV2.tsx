@@ -22,6 +22,7 @@ import {
   TIME_UNIT,
   resizedCombatMap,
   type CombatMap,
+  type CombatantExposure,
   type CombatSimulatorContent,
   type Explosive,
   SIDES,
@@ -30,11 +31,13 @@ import {
   type StepType,
   type TacticalBody,
   type TacticalCombatState,
+  type Result,
   type TacticalInput,
   type TilePosition,
   type WeaponHandling,
 } from '../../engine/index.ts';
-import { endFrame, inEngine, profiles, restartFrame, startFrameProfile } from '../combat-v2/frame-profile.ts';
+import { endFrame, inWorker, profiles, restartFrame, startFrameProfile } from '../combat-v2/frame-profile.ts';
+import { TacticalRunner, type Worked } from '../combat-v2/tactical-runner.ts';
 import {
   CATALOGUE_KEY,
   EDIT_MAP_KEY,
@@ -123,6 +126,7 @@ import {
   outlookLines,
   primaryClick,
   replayMoved,
+  replayStart,
   replayedState,
   sameTile,
   scorchedTiles,
@@ -283,6 +287,21 @@ interface Fight {
   readonly extra: number;
 }
 
+/**
+ * CSIM2, Fight: one thing the Worker is asked: to run the Tactical combat on, to let 1 Time Unit pass, to play the
+ * replay on, or to take the replay to where the slider was moved; with the Tactical combat it is about by its number,
+ * the state it starts from, and, for running and playing, what of the frame is left over and the time shown before.
+ */
+interface Ask {
+  readonly kind: 'run' | 'step' | 'replay' | 'seek';
+  readonly fight: number;
+  readonly from: TacticalCombatState;
+  readonly leftover: number;
+  readonly before: number;
+  /** The time the replay is taken to. */
+  readonly time: number;
+}
+
 /** MAPED, Checks: the Map view marks no Tile while the Map editor is closed. */
 const NO_MARKS: readonly TilePosition[] = [];
 
@@ -415,8 +434,26 @@ function MapView({
 export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean; onClose: () => void }) {
   const { session } = theEngine();
   const tools = session.combatSimulator;
-  // PERF, Profiling a Tactical combat, In the browser: the parameter `profile` of the address turns it on.
-  useEffect(() => (profiles(window.location.search) ? startFrameProfile() : undefined), []);
+  /** CSIM2, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out. */
+  const runner = useRef<TacticalRunner | null>(null);
+  useEffect(() => {
+    const made = new TacticalRunner(tools);
+    runner.current = made;
+    // PERF, Profiling a Tactical combat, In the browser: the parameter `profile` of the address turns it on, in the
+    // Worker as well.
+    const profiling = profiles(window.location.search);
+    if (profiling) {
+      made.profile(true);
+    }
+    const stopProfile = profiling ? startFrameProfile() : undefined;
+    return () => {
+      stopProfile?.();
+      made.close();
+      if (runner.current === made) {
+        runner.current = null;
+      }
+    };
+  }, [tools]);
   const builtIn = useMemo<readonly CombatMap[]>(() => {
     const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
@@ -595,6 +632,29 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   const fights = useRef(0);
   /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
   const [running, setRunning] = useState(false);
+  /**
+   * CSIM2, Fight: what the Worker was asked and has not answered yet, with the Tactical combat and the state it was
+   * asked about; null when nothing is awaited. One thing is asked at a time. An answer is shown only where nothing
+   * changed the Tactical combat meanwhile, e.g. a Tactical input, a pause, or Restart combat, and is dropped otherwise.
+   */
+  const asked = useRef<Ask | null>(null);
+  /** CSIM2, Fight: the time that passed while the Worker was awaited, in milliseconds, made up once it answers. */
+  const waited = useRef(0);
+  /** CSIM2, End and replay: the time the slider was moved to last, while the replay is taken there. */
+  const sought = useRef<number | null>(null);
+  /**
+   * Runs or pauses the Tactical combat, or its replay. A pause drops the answer awaited from the Worker for running
+   * or playing on, so that the Tactical combat stays as it was shown when it was paused.
+   */
+  const setRun = (on: boolean) => {
+    if (!on) {
+      if (asked.current?.kind === 'run' || asked.current?.kind === 'replay') {
+        asked.current = null;
+      }
+      waited.current = 0;
+    }
+    setRunning(on);
+  };
   const [selected, setSelected] = useState<string | null>(null);
   /** The Tile under the pointer, while the pointer is read on the floor. */
   const [hover, setHover] = useState<TilePosition | null>(null);
@@ -766,13 +826,45 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
   }
   const plannedState = reading ? planned.current.state : null;
-  const exposures = useMemo(() => {
-    if (plannedState === null || !exposureSymbolsOn) {
-      return null;
+  // The Worker works the Exposures out, apart from the drawing: one ask at a time, for the newest planned state, and
+  // the Exposures shown are the last it answered for this Tactical combat.
+  const fightNumber = fight?.number ?? null;
+  const [exposed, setExposed] = useState<{
+    readonly number: number;
+    readonly exposures: readonly CombatantExposure[];
+  } | null>(null);
+  const exposuresWanted = useRef<{ readonly number: number; readonly state: TacticalCombatState } | null>(
+    null,
+  );
+  const exposuresAsked = useRef(false);
+  useEffect(() => {
+    if (plannedState === null || !exposureSymbolsOn || fightNumber === null) {
+      return;
     }
-    const result = tools.getExposures(plannedState);
-    return result.ok ? result.value : null;
-  }, [tools, plannedState, exposureSymbolsOn]);
+    exposuresWanted.current = { number: fightNumber, state: plannedState };
+    const askNext = (): void => {
+      const wanted = exposuresWanted.current;
+      const made = runner.current;
+      if (wanted === null || made === null || exposuresAsked.current) {
+        return;
+      }
+      exposuresAsked.current = true;
+      exposuresWanted.current = null;
+      void made.exposures(wanted.state).then((result) => {
+        exposuresAsked.current = false;
+        if (result.ok) {
+          inWorker(result.value.milliseconds, result.value.probes);
+          setExposed({ number: wanted.number, exposures: result.value.exposures });
+        }
+        askNext();
+      });
+    };
+    askNext();
+  }, [plannedState, exposureSymbolsOn, fightNumber]);
+  const exposures =
+    plannedState !== null && exposureSymbolsOn && exposed !== null && exposed.number === fightNumber
+      ? exposed.exposures
+      : null;
   const goToPaths = useMemo(() => {
     const paths = new Map<string, readonly TilePosition[]>();
     if (plannedState === null || goToMarks !== 'paths') {
@@ -1029,7 +1121,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
     showFight(null);
     keyframes.current = [];
-    setRunning(false);
+    setRun(false);
     setSelected(null);
     setHover(null);
     setDragged(null);
@@ -1135,18 +1227,55 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     if (now === null || now.combat.stage !== 'ended') {
       return;
     }
-    const replay = replayedState(tools, now.combat, [...keyframes.current, now.replay], time);
-    if (replay !== null) {
+    const shown = (replay: TacticalCombatState) => {
       showFight({
         ...now,
         replay: replay.time >= now.combat.time ? null : replay,
         extra: 0,
       });
+    };
+    const { target, state } = replayStart(now.combat, [...keyframes.current, now.replay], time);
+    if (state === null || state.time === target || runner.current === null) {
+      const replay = replayedState(tools, now.combat, [...keyframes.current, now.replay], time);
+      if (replay !== null) {
+        shown(replay);
+      }
+      return;
     }
+    // The Worker takes the replay there; while it does, the slider may move on, and the place it is at last wins.
+    sought.current = time;
+    if (asked.current !== null) {
+      return;
+    }
+    const ask: Ask = { kind: 'seek', fight: now.number, from: now.combat, leftover: 0, before: 0, time };
+    asked.current = ask;
+    void runner.current.playOn(state, now.combat.inputs, target).then((result) => {
+      if (asked.current !== ask) {
+        return;
+      }
+      asked.current = null;
+      const later = fightNow.current;
+      if (later === null || later.number !== ask.fight || later.combat !== ask.from) {
+        return;
+      }
+      const wanted = sought.current;
+      sought.current = null;
+      if (result.ok) {
+        inWorker(result.value.milliseconds, result.value.probes);
+        showFight({
+          ...later,
+          replay: result.value.state.time >= later.combat.time ? null : result.value.state,
+          extra: 0,
+        });
+      }
+      if (wanted !== null && wanted !== ask.time) {
+        seek(wanted);
+      }
+    });
   };
   /** The slider is moved by hand, which stops the replay where it is put. */
   const seekByHand = (time: number) => {
-    setRunning(false);
+    setRun(false);
     seek(time);
   };
   /** CSIM2, Fight, Run controls, Play: runs the Tactical combat or pauses it; at the end, plays the replay. */
@@ -1156,14 +1285,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       return;
     }
     if (running) {
-      setRunning(false);
+      setRun(false);
       return;
     }
     // End and replay: the replay opens at the end, from where Play starts it over.
     if (now.combat.stage === 'ended' && now.replay === null) {
       seek(0);
     }
-    setRunning(true);
+    setRun(true);
   };
   /**
    * CSIM2, Layout, Run controls, Restart combat: shows the Tactical combat again as it stood right after Begin, paused
@@ -1175,7 +1304,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     if (now === null || first === undefined) {
       return;
     }
-    setRunning(false);
+    setRun(false);
     setRejection(null);
     setHover(null);
     setPressedExplosive(null);
@@ -1190,10 +1319,53 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     if (now === null || now.combat.stage !== 'fight' || running) {
       return;
     }
-    const result = tools.advanceTacticalCombat(now.combat, STEP_TICKS);
-    if (result.ok) {
-      keyframes.current = withKeyframe(keyframes.current, result.value);
-      showFight({ ...now, combat: result.value, replay: null, extra: 0 });
+    if (runner.current === null || asked.current !== null) {
+      return;
+    }
+    const ask: Ask = { kind: 'step', fight: now.number, from: now.combat, leftover: 0, before: 0, time: 0 };
+    asked.current = ask;
+    void runner.current.advance(now.combat, STEP_TICKS).then((result) => {
+      const later = accepted(ask, result);
+      if (later !== null && result.ok) {
+        keyframes.current = withKeyframe(keyframes.current, result.value.state);
+        showFight({ ...later, combat: result.value.state, replay: null, extra: 0 });
+      }
+    });
+  };
+  /**
+   * CSIM2, Fight: the Tactical combat as it stands when the Worker answers `ask`, where nothing changed it meanwhile and
+   * the answer is to be shown; else null. The answer is no longer awaited either way.
+   */
+  const accepted = (ask: Ask, result: Result<Worked>): Fight | null => {
+    if (asked.current !== ask) {
+      return null;
+    }
+    asked.current = null;
+    const now = fightNow.current;
+    if (now === null || now.number !== ask.fight || shownOf(now) !== ask.from) {
+      return null;
+    }
+    if (!result.ok) {
+      setRun(false);
+      return null;
+    }
+    inWorker(result.value.milliseconds, result.value.probes);
+    return now;
+  };
+  /**
+   * The Map view moves on to `next` from the time `before`: SOUNDS, Tactical combat Sounds: the shots and the
+   * Explosives in between are heard, and at the end the Map view stops once it has played on.
+   */
+  const moveOn = (next: Fight, before: number) => {
+    const shown = shownOf(next);
+    const heardFrom = before / TIME_UNIT;
+    const heardTo = (shown.time + next.extra) / TIME_UNIT;
+    playShotSounds(heardShotsFrom(shown, before, shotOf), heardFrom, heardTo);
+    // SOUNDS, Tactical combat Sounds: an Explosive is heard as it is seen, by what the Map view draws of it.
+    playBlastSounds(blastsOf(next.number, shown), heardFrom, heardTo);
+    showFight(next);
+    if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
+      setRun(false);
     }
   };
   /**
@@ -1206,66 +1378,88 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   pass.current = (milliseconds) => {
     const now = fightNow.current;
     if (now === null || now.combat.stage === 'placement') {
-      setRunning(false);
+      setRun(false);
       return;
     }
+    if (asked.current !== null) {
+      // CSIM2, Fight: the Worker has not answered yet, so the Tactical combat waits for it; where the Worker cannot
+      // keep pace with the Speed, the fight runs slower. At most a frame of the longest is made up once it answers.
+      waited.current = Math.min(LONGEST_FRAME_MILLISECONDS, waited.current + milliseconds);
+      return;
+    }
+    const passed = Math.min(LONGEST_FRAME_MILLISECONDS, milliseconds + waited.current);
+    waited.current = 0;
     const from = shownOf(now);
     const before = from.time + now.extra;
-    const over = ticksOver(now.extra, milliseconds, speed);
-    let next: Fight;
+    const over = ticksOver(now.extra, passed, speed);
+    const worker = runner.current;
     if (now.combat.stage === 'fight') {
-      let combat = now.combat;
-      if (over.ticks > 0) {
-        const result = inEngine(() =>
-          tools.advanceTacticalCombat(combat, Math.min(over.ticks, ADVANCE_MAX_TICKS)),
-        );
-        if (!result.ok) {
-          setRunning(false);
+      if (over.ticks === 0 || worker === null) {
+        moveOn({ ...now, extra: over.ticks === 0 ? over.leftover : now.extra }, before);
+        return;
+      }
+      const ask: Ask = { kind: 'run', fight: now.number, from, leftover: over.leftover, before, time: 0 };
+      asked.current = ask;
+      void worker.advance(now.combat, Math.min(over.ticks, ADVANCE_MAX_TICKS)).then((result) => {
+        const later = accepted(ask, result);
+        if (later === null || !result.ok) {
           return;
         }
-        combat = result.value;
+        const combat = result.value.state;
         keyframes.current = withKeyframe(keyframes.current, combat);
-      }
-      // End and replay: the end does not cut the fight off; the Map view plays on from it.
-      next = {
-        ...now,
-        combat,
-        replay: null,
-        extra: combat.stage === 'ended' ? 0 : over.leftover,
-      };
-    } else if (now.replay === null) {
+        // End and replay: the end does not cut the fight off; the Map view plays on from it.
+        moveOn(
+          { ...later, combat, replay: null, extra: combat.stage === 'ended' ? 0 : ask.leftover },
+          ask.before,
+        );
+      });
+      return;
+    }
+    if (now.replay === null) {
       // End and replay: at the end, the Map view plays on for 10 Time Units, and then stops.
-      next = {
-        ...now,
-        extra: Math.min(PLAY_ON_TIME, over.ticks * TICK + over.leftover),
-      };
-    } else {
-      const target = Math.min(now.combat.time, from.time + over.ticks * TICK);
+      moveOn({ ...now, extra: Math.min(PLAY_ON_TIME, over.ticks * TICK + over.leftover) }, before);
+      return;
+    }
+    const target = Math.min(now.combat.time, from.time + over.ticks * TICK);
+    // What of the frame is left once the end is reached counts toward the time the Map view plays on.
+    const past = Math.max(0, from.time + over.ticks * TICK + over.leftover - now.combat.time);
+    const replayed = (replay: TacticalCombatState, at: Fight) => {
+      const atEnd = replay.time >= at.combat.time;
+      moveOn(
+        {
+          ...at,
+          replay: atEnd ? null : replay,
+          extra: atEnd ? Math.min(PLAY_ON_TIME, past) : over.leftover,
+        },
+        before,
+      );
+    };
+    const start = replayStart(now.combat, [...keyframes.current, from], target);
+    if (over.ticks === 0 || start.state === null || worker === null) {
       const replay =
         over.ticks === 0 ? from : replayedState(tools, now.combat, [...keyframes.current, from], target);
       if (replay === null) {
-        setRunning(false);
+        setRun(false);
         return;
       }
-      const atEnd = replay.time >= now.combat.time;
-      // What of the frame is left once the end is reached counts toward the time the Map view plays on.
-      const past = Math.max(0, from.time + over.ticks * TICK + over.leftover - now.combat.time);
-      next = {
-        ...now,
-        replay: atEnd ? null : replay,
-        extra: atEnd ? Math.min(PLAY_ON_TIME, past) : over.leftover,
-      };
+      replayed(replay, now);
+      return;
     }
-    const shown = shownOf(next);
-    const heardFrom = before / TIME_UNIT;
-    const heardTo = (shown.time + next.extra) / TIME_UNIT;
-    playShotSounds(heardShotsFrom(shown, before, shotOf), heardFrom, heardTo);
-    // SOUNDS, Tactical combat Sounds: an Explosive is heard as it is seen, by what the Map view draws of it.
-    playBlastSounds(blastsOf(next.number, shown), heardFrom, heardTo);
-    showFight(next);
-    if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
-      setRunning(false);
-    }
+    const ask: Ask = {
+      kind: 'replay',
+      fight: now.number,
+      from,
+      leftover: over.leftover,
+      before,
+      time: target,
+    };
+    asked.current = ask;
+    void worker.playOn(start.state, now.combat.inputs, target).then((result) => {
+      const later = accepted(ask, result);
+      if (later !== null && result.ok) {
+        replayed(result.value.state, later);
+      }
+    });
   };
   useEffect(() => {
     if (!running) {
@@ -1286,7 +1480,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   }, [running]);
 
   const endCombat = () => {
-    setRunning(false);
+    setRun(false);
     void askToConfirm({
       title: 'End the Tactical combat?',
       body: 'The Tactical combat is dropped, and the setup shows again.',
@@ -1598,7 +1792,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       event.preventDefault();
       if (running) {
         playSound(SOUND.main);
-        setRunning(false);
+        setRun(false);
       }
     } else if (
       reading &&

@@ -106,6 +106,7 @@ import {
 import { columnBoxes, heightOfVoxels, mapShown, type Box, type Burst, type MapShown } from './map-model.ts';
 import { glassBoxes, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
+import { playedOn } from './tactical-runner.ts';
 import {
   FADED_SYMBOL,
   STANCE_SYMBOLS,
@@ -1552,6 +1553,23 @@ export function replayedState(
   from: readonly (TacticalCombatState | null)[],
   time: number,
 ): TacticalCombatState | null {
+  const { target, state } = replayStart(ended, from, time);
+  if (state === null) {
+    const result = tools.getTacticalStateAt(ended, target);
+    return result.ok ? result.value : null;
+  }
+  return playedOn(tools, ended.inputs, state, target);
+}
+
+/**
+ * CSIM2, End and replay: the time the replay is taken to, a whole Tick from 0 to the end, and the state it is taken on
+ * from, as `replayedState` chooses them; null where none of `from` serves.
+ */
+export function replayStart(
+  ended: TacticalCombatState,
+  from: readonly (TacticalCombatState | null)[],
+  time: number,
+): { readonly target: number; readonly state: TacticalCombatState | null } {
   const target = Math.min(ended.time, Math.max(0, Math.floor(time / TICK) * TICK));
   let state: TacticalCombatState | null = null;
   for (const candidate of from) {
@@ -1564,31 +1582,7 @@ export function replayedState(
       state = candidate;
     }
   }
-  if (state === null) {
-    const result = tools.getTacticalStateAt(ended, target);
-    return result.ok ? result.value : null;
-  }
-  for (;;) {
-    // The Tactical inputs the state has not had yet are those after the ones it holds.
-    const record = ended.inputs[state.inputs.length];
-    const due = record !== undefined && record.time <= target;
-    const until = due ? record.time : target;
-    if (until > state.time && state.stage === 'fight') {
-      const advanced = tools.advanceTacticalCombat(state, (until - state.time) / TICK);
-      if (!advanced.ok) {
-        return null;
-      }
-      state = advanced.value;
-    }
-    if (!due || state.stage !== 'fight') {
-      return state;
-    }
-    const applied = tools.applyTacticalInput(state, record.input);
-    if (!applied.ok) {
-      return null;
-    }
-    state = applied.value;
-  }
+  return { target, state };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

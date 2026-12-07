@@ -21,7 +21,7 @@ import type {
   PlayerApi,
   TutorialBubbleView,
 } from './player-api.ts';
-import type { Result } from './result.ts';
+import { fail, isRejection, ok, type Result } from './result.ts';
 import {
   CONTROLLER,
   EngineCore,
@@ -315,7 +315,7 @@ export type * from './state/types.ts';
 export { BUILD_INFO, GAME_BUILD };
 export { gameBuildId } from './game-build.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
-export { groupDigitString } from '../kernel/index.ts';
+export { deepFreeze, groupDigitString } from '../kernel/index.ts';
 /** TUTOR, Tutorial anchors: the anchors the GUI offers, which the TutorialBubble GDRs are checked against. */
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from '../gdr/index.ts';
 /** COMPV, Article sections: the sections of the Mechanics articles, which their GDRs are checked against. */
@@ -648,6 +648,39 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
       deployAgents: (missionSite, agents) => act('deployAgents', { missionSite, agents: [...agents] }),
       advanceTurn: () => core.advanceTurn(principal),
     },
+  };
+}
+
+/** The operations of `session.combatSimulator` by which a Tactical combat goes on, and the Exposures of its states. */
+export type TacticalTools = Pick<
+  Engine['session']['combatSimulator'],
+  'advanceTacticalCombat' | 'applyTacticalInput' | 'getTacticalStateAt' | 'getExposures'
+>;
+
+/**
+ * CSIM2, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
+ * has no Session. They are the same rules over the GDRs of the Game build, so a state goes on to the same state as the
+ * Session takes it to.
+ */
+export function createTacticalTools(): TacticalTools {
+  const rules = createGameRules(bootstrapGdrCatalog());
+  const run = <T = TacticalCombatState>(tool: string, args: Record<string, unknown>): Result<T> => {
+    try {
+      const value = rules.combatSimulatorTool?.(tool, args);
+      if (value === undefined) {
+        return fail('invalid_input', 'There is no such operation.');
+      }
+      return isRejection(value) ? fail(value.code, value.message, value.reason) : ok(value as T);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return fail('engine_defect', `Engine defect: ${message}`);
+    }
+  };
+  return {
+    advanceTacticalCombat: (state, ticks) => run('advanceTacticalCombat', { state, ticks }),
+    applyTacticalInput: (state, input) => run('applyTacticalInput', { state, input }),
+    getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),
+    getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),
   };
 }
 

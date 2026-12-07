@@ -15,7 +15,7 @@ import type {
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
 } from '../../../gdr/index.ts';
-import { deepFreeze, isPermittedSeed } from '../../../kernel/index.ts';
+import { deepEqual, deepFreeze, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
@@ -1543,6 +1543,52 @@ function thinkingOfValue(
   return { combatant, started, tiles: read, scores: scores as (number | null)[] };
 }
 
+/**
+ * The lists of the Combatants at Begin that `begunOfValue` read, each with what it was read against. A state that
+ * holds such a list again, e.g. one the Combat simulator V2 made of the changes the Worker sent and the state it holds,
+ * has it taken as it is: it is frozen, so nobody changed it, and it was read against the same Game build, Combat map,
+ * Explosives, and rules, so it would be read to the same list again.
+ */
+const begunRead = new WeakMap<
+  object,
+  {
+    readonly build: TacticalBuild;
+    readonly map: CombatMap;
+    readonly explosives: readonly Explosive[];
+    readonly rules: ShotRules;
+    readonly ai: TacticalAiRules;
+  }
+>();
+
+/** The Combatants at Begin a value holds, read as `combatantsOfValue` reads them and weighed exactly; else null. */
+function begunOfValue(
+  value: unknown,
+  map: CombatMap,
+  build: TacticalBuild,
+  explosives: readonly Explosive[],
+  rules: ShotRules,
+  ai: TacticalAiRules,
+): TacticalCombatant[] | null {
+  const read = typeof value === 'object' && value !== null ? begunRead.get(value) : undefined;
+  if (
+    read !== undefined &&
+    Object.isFrozen(value) &&
+    read.build === build &&
+    read.map === map &&
+    deepEqual(read.explosives, explosives) &&
+    deepEqual(read.rules, rules) &&
+    deepEqual(read.ai, ai)
+  ) {
+    return value as TacticalCombatant[];
+  }
+  const begun = combatantsOfValue(value, map, build, explosives);
+  if (begun === null || !weighedExactly(rules, ai, begun)) {
+    return null;
+  }
+  begunRead.set(begun, { build, map, explosives, rules, ai });
+  return begun;
+}
+
 function combatantsOfValue(
   value: unknown,
   map: CombatMap,
@@ -1706,12 +1752,12 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     return null;
   }
   const combatants = combatantsOfValue(value['combatants'], map, build, explosives);
-  const begun = value['begun'] === null ? null : combatantsOfValue(value['begun'], map, build, explosives);
+  const begun =
+    value['begun'] === null ? null : begunOfValue(value['begun'], map, build, explosives, rules, ai);
   if (
     combatants === null ||
     (value['begun'] !== null && begun === null) ||
-    !weighedExactly(rules, ai, combatants) ||
-    (begun !== null && !weighedExactly(rules, ai, begun))
+    !weighedExactly(rules, ai, combatants)
   ) {
     return null;
   }
