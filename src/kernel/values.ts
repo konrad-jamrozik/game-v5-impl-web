@@ -34,9 +34,15 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return true;
 }
 
-/** A detached copy of plain data, so that a caller holding it cannot reach the original. */
+/** The values that `deepFreeze` froze: nobody can change them, so they need no copy. */
+const DEEP_FROZEN = new WeakSet<object>();
+
+/**
+ * A detached copy of plain data, so that a caller holding it cannot reach the original. A value that `deepFreeze`
+ * froze is handed back as it is, since neither the caller nor anyone else can change it.
+ */
 export function detach<T>(value: T): T {
-  if (typeof value !== 'object' || value === null) {
+  if (typeof value !== 'object' || value === null || DEEP_FROZEN.has(value)) {
     return value;
   }
   if (Array.isArray(value)) {
@@ -53,9 +59,16 @@ export function detach<T>(value: T): T {
 export function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value);
-    for (const item of Object.values(value as Record<string, unknown>)) {
-      deepFreeze(item);
+    if (Array.isArray(value)) {
+      for (let place = 0; place < value.length; place += 1) {
+        deepFreeze(value[place]);
+      }
+    } else {
+      for (const key in value) {
+        deepFreeze((value as Record<string, unknown>)[key]);
+      }
     }
+    DEEP_FROZEN.add(value);
   }
   return value;
 }

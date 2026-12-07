@@ -15,7 +15,7 @@ import type {
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
 } from '../../../gdr/index.ts';
-import { isPermittedSeed } from '../../../kernel/index.ts';
+import { deepFreeze, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
@@ -1489,6 +1489,21 @@ function timedOf(value: unknown, property: string | null): unknown[] | null {
   return wellFormed ? entries : null;
 }
 
+/**
+ * The states the engine handed out, each with the Game build it was made for. Each is frozen in depth, so nobody can
+ * change it, and the Session API takes it back with no copy and no check. A state that a caller built or changed, e.g.
+ * one read back from a save or spread into a new object, is not among them and is checked in full, since the rules
+ * act on what it holds without a defect only once it passed.
+ */
+const issued = new WeakMap<object, TacticalBuild>();
+
+/** Hands a state out of the engine: freezes it in depth and keeps that it was made for this Game build. */
+export function issue(state: TacticalCombatState, build: TacticalBuild): TacticalCombatState {
+  deepFreeze(state);
+  issued.set(state, build);
+  return state;
+}
+
 /** The Combat map that `mapInOrder` found in order last, with the kinds of Piece it was found so for. */
 let mapKept: { readonly map: CombatMap; readonly pieces: PieceCatalog } | null = null;
 
@@ -1524,6 +1539,11 @@ function mapInOrder(read: CombatMap | null, pieces: PieceCatalog): CombatMap | n
  * of a Combatant, is worked out again and not believed.
  */
 export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): TacticalCombatState | null {
+  if (typeof value === 'object' && value !== null && issued.get(value) === build) {
+    // A state that the engine handed out for this Game build is one it checked or made by the rules, and nobody can
+    // have changed it since, so it is not checked again.
+    return value as TacticalCombatState;
+  }
   if (!isRecord(value) || value['format'] !== TACTICAL_COMBAT_FORMAT) {
     return null;
   }

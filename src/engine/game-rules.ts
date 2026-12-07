@@ -29,6 +29,8 @@ import {
   tileScores,
   watchedTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
+import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
+import { isRejection, type Rejection } from './result.ts';
 import { checkGameAction } from './actions/actions.ts';
 import { advanceTurnOf, applyActionTo } from './play.ts';
 import { playPrologue } from './prologue/prologue.ts';
@@ -101,6 +103,10 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
   const tactical = tacticalContentOf(gdrs);
   // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
   const combatMaps = builtInCombatMaps(gdrs, tactical.pieces);
+  // TCOMBAT, Tactical combat in the Session API: a state is handed out frozen, so that it comes back with no copy and
+  // no check.
+  const handedOut = (value: TacticalCombatState | Rejection): TacticalCombatState | Rejection =>
+    isRejection(value) ? value : issue(value, tactical);
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -276,13 +282,13 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         );
       }
       if (tool === 'startTacticalCombat') {
-        return startTacticalCombat(tactical, args);
+        return handedOut(startTacticalCombat(tactical, args));
       }
       if (tool === 'applyTacticalInput') {
-        return applyTacticalInput(tactical, given['state'], given['input']);
+        return handedOut(applyTacticalInput(tactical, given['state'], given['input']));
       }
       if (tool === 'advanceTacticalCombat') {
-        return advanceTacticalCombat(tactical, given['state'], given['ticks']);
+        return handedOut(advanceTacticalCombat(tactical, given['state'], given['ticks']));
       }
       if (tool === 'getTileScores') {
         return tileScores(tactical, given['state'], given['combatant'], given['whole']);
@@ -300,7 +306,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return tacticalOutlook(tactical, given['state'], given['combatant'], given['tile']);
       }
       if (tool === 'getTacticalStateAt') {
-        return tacticalStateAt(tactical, given['state'], given['time']);
+        return handedOut(tacticalStateAt(tactical, given['state'], given['time']));
       }
       if (tool === 'getWatchedTiles') {
         return watchedTiles(tactical, given['state'], given['who']);

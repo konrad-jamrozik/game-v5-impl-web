@@ -1011,7 +1011,13 @@ export function exposuresOf(sim: Sim): CombatantExposure[] {
  * shot of the Combatant at what it sees of its target hits one of the others of its side: the shot is aimed at the Aim
  * point of the target, and each of the others is seen with every other body in the way, that of the target too.
  */
-function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly number[]): number[] {
+function ownSideChances(
+  sim: Sim,
+  unit: Unit,
+  seen: Seen,
+  spreads: readonly number[],
+  sights: Map<Unit, Seen>,
+): number[] {
   const chances = spreads.map(() => 0);
   const widest = spreadRadius(Math.max(...spreads));
   const { x: wx, y: wy } = seen.weapon;
@@ -1031,16 +1037,21 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
     if (ahead <= -reach || aside > (Math.abs(seen.aimA) + widest) * Math.max(ahead, 0) + 2 * reach) {
       continue;
     }
-    const bodies: Body[] = [];
-    for (const third of sim.units) {
-      if (third.able && third !== unit && third !== other) {
-        bodies.push(bodyOfUnit(sim, third));
+    // What the shot sees of the Combatant does not depend on the Spreads, so it is worked out once for every Shot type.
+    let inTheWay = sights.get(other);
+    if (inTheWay === undefined) {
+      const bodies: Body[] = [];
+      for (const third of sim.units) {
+        if (third.able && third !== unit && third !== other) {
+          bodies.push(bodyOfUnit(sim, third));
+        }
       }
+      inTheWay = sightOf(sim.ground.fire, seen.weapon, held, bodies, {
+        x: seen.forwardX,
+        y: seen.forwardY,
+      });
+      sights.set(other, inTheWay);
     }
-    const inTheWay = sightOf(sim.ground.fire, seen.weapon, held, bodies, {
-      x: seen.forwardX,
-      y: seen.forwardY,
-    });
     if (!inTheWay.visible) {
       continue;
     }
@@ -1237,9 +1248,10 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
       const order = orderOf(sim, other);
       return order !== null && order.kind === 'shoot' && order.target === foe.c.id;
     });
+    const sights = new Map<Unit, Seen>();
     for (const shotType of c.handling.shotTypes) {
       const spreads = fireSpreads(rules, c.handling, shotType, conditions);
-      const own = ownSideChances(sim, unit, seen, spreads);
+      const own = ownSideChances(sim, unit, seen, spreads, sights);
       let sum = 0;
       spreads.forEach((spread, fire) => {
         sum += 100 * hitChanceOf(seen, spread) - ai.friendlyFireWeight * (own[fire] as number);

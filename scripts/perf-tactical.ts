@@ -4,9 +4,13 @@
  * the state each Tactical combat ends in, so that a Performance change meant to change no rule is checked by equal
  * hashes before and after.
  *
- * Usage: npm run perf:tactical [-- --map <id>] [--seed <seed>] [--profile] [--slowest <n>] [--json <file>]
+ * Usage: npm run perf:tactical [-- --map <id>] [--seed <seed>] [--speed <speed>] [--profile] [--slowest <n>]
+ * [--json <file>]
  *
  * - `--map` plays only that CombatMap, `compound` or `town_block`, and `--seed` only that seed, e.g. `--seed 3`.
+ * - `--speed` advances as the Combat simulator V2 does at that Speed, e.g. `--speed 4`: each call takes the
+ *   Tactical combat on by the Ticks that pass in a frame of 1/60 s, and its time is that of a frame rather than of a
+ *   Tick. A Time Unit is then given the time of each call by the share of its Ticks that fall in it.
  * - `--profile` turns the probes on, which costs time of its own, and prints their totals for each CombatMap and
  *   those of the `--slowest` Ticks, by default 3.
  * - `--json` also writes every time measured and every hash to a file, for comparing two versions.
@@ -15,8 +19,8 @@
  * 1 to 6: 6 against 6 on the CombatMap `compound`, and 8 against 8 on `town_block`. The Agents are those of the first
  * DetachedCombatTeam, and the Enemies those of the first MissionSiteArchetype, each repeated in its order until the
  * side is full, and each Combatant carries one of each Explosive that is thrown, as the setup of the Combat simulator
- * V2 opens. Each Tick is one call of `advanceTacticalCombat`, as a frame of the Combat simulator V2 at the Speed 1×
- * makes about one, and a Time Unit is the sum of its 10 Ticks.
+ * V2 opens. Without `--speed`, each Tick is one call of `advanceTacticalCombat`, and a Time Unit is the sum of its 10
+ * Ticks.
  */
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -31,6 +35,7 @@ import {
   type TacticalCombatState,
 } from '../src/engine/index.ts';
 import { agentRowsOfTeam, enemyRow, numbersOf } from '../src/web/combat-simulator.ts';
+import { ticksOver } from '../src/web/combat-v2/combat-model.ts';
 
 /** The CombatMaps of the benchmark, each with the number of Combatants of each side. */
 const BENCHMARK: readonly { readonly map: string; readonly each: number }[] = [
@@ -48,6 +53,15 @@ const onlySeed = option('seed');
 const profile = process.argv.includes('--profile');
 const slowestShown = Number(option('slowest') ?? 3);
 const jsonFile = option('json');
+const speedOption = option('speed');
+const speed = speedOption === undefined ? null : Number(speedOption);
+if (speed !== null && !(speed > 0)) {
+  throw new Error('--speed takes a Speed above 0, e.g. 4.');
+}
+/** The time of a frame of the Combat simulator V2, in milliseconds. */
+const FRAME = 1000 / 60;
+/** What one call is called: a Tick, or a frame where `--speed` is given. */
+const call = speed === null ? 'Tick' : 'Frame';
 
 let id = 0;
 const engine = await createEngine({
@@ -148,8 +162,8 @@ function addProbes(
 }
 
 /**
- * Plays one Tactical combat to its end, one Tick at a time, keeps the slowest Ticks among `slowest`, and adds the
- * probes of every Tick to `totals`.
+ * Plays one Tactical combat to its end, one Tick a call or, with `--speed`, the Ticks of a frame a call, keeps the
+ * slowest calls among `slowest`, and adds the probes of every call to `totals`.
  */
 function play(
   mapId: string,
@@ -163,21 +177,38 @@ function play(
   const ticks: number[] = [];
   const timeUnits: number[] = [];
   let timeUnit = 0;
+  let leftover = 0;
   while (state.stage === 'fight') {
     const time = state.time;
+    let count = 1;
+    if (speed !== null) {
+      const over = ticksOver(leftover, FRAME, speed);
+      leftover = over.leftover;
+      count = over.ticks;
+      if (count === 0) {
+        continue;
+      }
+    }
     if (profile) {
       takeTacticalProbes();
     }
     const began = performance.now();
-    state = value(tools.advanceTacticalCombat(state, 1));
+    state = value(tools.advanceTacticalCombat(state, count));
     const milliseconds = performance.now() - began;
     const probes = profile ? takeTacticalProbes() : null;
     if (probes !== null) {
       addProbes(totals, probes);
     }
     ticks.push(milliseconds);
-    timeUnit += milliseconds;
-    if ((time + TICK) % TIME_UNIT === 0 || state.stage !== 'fight') {
+    // Each Tick the call made counts for an equal share of its time.
+    for (let at = time; at < state.time; at += TICK) {
+      timeUnit += milliseconds / ((state.time - time) / TICK);
+      if ((at + TICK) % TIME_UNIT === 0) {
+        timeUnits.push(timeUnit);
+        timeUnit = 0;
+      }
+    }
+    if (state.stage !== 'fight' && timeUnit > 0) {
       timeUnits.push(timeUnit);
       timeUnit = 0;
     }
@@ -193,10 +224,24 @@ function play(
     seed,
     outcome: state.outcome ?? 'none',
     endTime: state.time,
-    hash: createHash('sha256').update(JSON.stringify(state)).digest('hex'),
+    hash: createHash('sha256').update(canonicalJson(state)).digest('hex'),
     ticks,
     timeUnits,
   };
+}
+
+/**
+ * A state as JSON with the properties of each object in the order of their names, so that its hash says what the state
+ * holds and not in which order the engine happened to write its properties.
+ */
+function canonicalJson(state: TacticalCombatState): string {
+  return JSON.stringify(state, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(
+          Object.entries(item as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : item,
+  );
 }
 
 /** The mean, the 99th percentile, and the slowest of some times. */
@@ -239,8 +284,8 @@ for (const { map, each } of BENCHMARK.filter((item) => onlyMap === undefined || 
   const ticks = measures(played.flatMap((result) => result.ticks));
   const units = measures(played.flatMap((result) => result.timeUnits));
   console.log(
-    `${map} (${each} against ${each}, ${played.length} seeds): ` +
-      `Tick mean ${ms(ticks.mean)}, 99th percentile ${ms(ticks.p99)}, slowest ${ms(ticks.max)}; ` +
+    `${map} (${each} against ${each}, ${played.length} seeds${speed === null ? '' : `, Speed ${speed}×`}): ` +
+      `${call} mean ${ms(ticks.mean)}, 99th percentile ${ms(ticks.p99)}, slowest ${ms(ticks.max)}; ` +
       `Time Unit mean ${ms(units.mean)}, 99th percentile ${ms(units.p99)}, slowest ${ms(units.max)}`,
   );
   if (profile) {
@@ -249,7 +294,7 @@ for (const { map, each } of BENCHMARK.filter((item) => onlyMap === undefined || 
       console.log(line);
     }
     for (const tick of slowest) {
-      console.log(`  slowest Tick: seed ${tick.seed}, time ${tick.time}, ${ms(tick.milliseconds)}`);
+      console.log(`  slowest ${call}: seed ${tick.seed}, time ${tick.time}, ${ms(tick.milliseconds)}`);
       for (const line of probeLines(tick.probes ?? {}, '    ')) {
         console.log(line);
       }
