@@ -1031,6 +1031,7 @@ const schemas = {
       friendly_fire_weight: hundredths(0),
       cautious_reach: whole(0),
       body_offence_share: hundredths(0),
+      expected_burns: whole(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -1061,6 +1062,7 @@ const schemas = {
       friendlyFireWeight: g.friendly_fire_weight,
       cautiousReach: g.cautious_reach,
       bodyOffenceShare: g.body_offence_share,
+      expectedBurns: g.expected_burns,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1298,6 +1300,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.bodyOffenceShare > 100) {
     problems.push(`${owner}: body_offence_share must be from 0 to 1`);
+  }
+  if (parameters.expectedBurns > 20) {
+    problems.push(`${owner}: expected_burns must be from 0 to 20`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {

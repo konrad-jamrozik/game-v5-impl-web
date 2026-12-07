@@ -15,12 +15,15 @@ import {
   blastPlaceOf,
   bodyAmong,
   breakingOf,
+  burnedTiles,
   facingOnceTurned,
   inBlast,
+  middleOf,
   releaseRefusal,
   timeToBlast,
 } from './blast.ts';
-import { BODY_REACH, type Body } from './bodies.ts';
+import { BODY_REACH, type Body, type VoxelPoint } from './bodies.ts';
+import type { Explosive } from './explosives.ts';
 import {
   GRID_SIZE,
   chanceToReach,
@@ -1015,14 +1018,17 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
  * Tile of each opponent for which the rules would let the Release start once the Combatant has turned toward that Tile
  * and lowered its weapon, with that Blast value; null where none is above 0.
  *
- *     Blast value = Σ over each opponent of (damage outcome) × 10 / time
+ *     Blast value = Σ over each opponent of (damage outcome + burns) × 10 / time
+ *     burns       = expected_burns × burn_damage for an opponent on a Tile that the Blast would set burning, and 0 for
+ *                   any other
  *     time        = lower + release_time + time from the Release to the Blast + raise
  *
  * The damage outcomes are those of the Blast, were the Release to take effect in this Tick and the Explosive to burst
- * in it, with every Combatant as it stands. An opponent the middle of whose body lies within the `blast_radius` of an
- * Explosive under way, from its Blast point, counts for nothing, and a Bomb whose Blast would harm the Combatant or
- * one of the others of its side is not weighed. Every Combatant farther than `blast_radius` from the Blast point is
- * left out before any Voxel is read.
+ * in it, with every Combatant as it stands. An opponent counts for nothing while the middle of its body lies within
+ * the `blast_radius` of an Explosive under way, from its Blast point, or of the Explosive of a Bomb that one of the
+ * others of the side of the Combatant has, from the middle of the Tile that Bomb names. A Bomb whose Blast would harm
+ * the Combatant or one of the others of its side, or set burning a Tile on which one of them stands, is not weighed.
+ * Every Combatant farther than `blast_radius` from the Blast point is left out before any Voxel is read.
  */
 function bombOf(
   sim: Sim,
@@ -1031,12 +1037,47 @@ function bombOf(
 ): { readonly order: TacticalOrderRequest; readonly value: number } | null {
   const c = unit.c;
   const ground = sim.ground;
+  const burns = sim.ai.expectedBurns * sim.rules.burnDamage;
+  // Each Blast that is on its way to the opponents: that of an Explosive under way, from its Blast point, and that
+  // of the Bomb of one of the others of its side, from the middle of the Tile the Bomb names.
+  const coming: { explosive: Explosive; point: VoxelPoint }[] = [];
+  for (const underWay of sim.underWay) {
+    const sent = sim.explosives.get(underWay.explosive);
+    if (sent !== undefined) {
+      coming.push({ explosive: sent, point: underWay.point });
+    }
+  }
+  for (const other of sim.units) {
+    if (other === unit || !other.able || other.c.side !== c.side) {
+      continue;
+    }
+    const given = orderOf(sim, other);
+    if (given !== null && given.kind === 'bomb') {
+      const sent = sim.explosives.get(given.explosive);
+      if (sent !== undefined) {
+        coming.push({ explosive: sent, point: middleOf(given.tile) });
+      }
+    }
+  }
+  // The opponents that count, each with its body.
+  const counted: { unit: Unit; body: Body }[] = [];
+  for (const { unit: foe } of opponents) {
+    const body = bodyOfUnit(sim, foe);
+    if (!coming.some((blast) => inBlast(blast.explosive, blast.point, body))) {
+      counted.push({ unit: foe, body });
+    }
+  }
+  if (counted.length === 0) {
+    return null;
+  }
+  const own = sim.units.filter((other) => other.able && other.c.side === c.side);
   let order: TacticalOrderRequest | null = null;
   let greatest = 0;
   for (const explosive of sim.explosives.values()) {
     if (explosive.delivery === 'set' || (c.explosives[explosive.id] ?? 0) < 1) {
       continue;
     }
+    const { burnRadius } = explosive;
     for (const opponent of opponents) {
       if (releaseRefusal(sim, unit, explosive, opponent.at) !== null) {
         continue;
@@ -1044,37 +1085,32 @@ function bombOf(
       const tile = tileAt(ground, opponent.at);
       const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(c.tile, c.facing, tile));
       const { point, over } = place;
-      const own: Unit[] = [];
-      const reached: Unit[] = [];
-      for (const other of sim.units) {
-        if (!other.able || !inBlast(explosive, point, bodyOfUnit(sim, other))) {
-          continue;
-        }
-        if (other.c.side === c.side) {
-          own.push(other);
-        } else if (
-          !sim.underWay.some((underWay) => {
-            const sent = sim.explosives.get(underWay.explosive);
-            return sent !== undefined && inBlast(sent, underWay.point, bodyOfUnit(sim, other));
-          })
-        ) {
-          reached.push(other);
-        }
-      }
-      if (reached.length === 0) {
+      const reached = counted.filter((foe) => inBlast(explosive, point, foe.body));
+      // Flames may catch an opponent that the Blast does not reach.
+      if (reached.length === 0 && (burnRadius === null || burns === 0)) {
         continue;
       }
-      // Harm reads the Pieces as the first step of the Blast would leave them.
+      // Harm and flames read the Pieces as the first step of the Blast would leave them.
       const breaking = breakingOf(ground, sim.broken, point, explosive.breachRadius);
       const fire = fireAfter(ground.fire, breaking.pieces);
       const damageTo = (other: Unit): number =>
         blastDamage(ground, fire, explosive, point, over, bodyAmong(fire, other));
-      if (own.some((other) => damageTo(other) > 0)) {
+      if (own.some((other) => inBlast(explosive, point, bodyOfUnit(sim, other)) && damageTo(other) > 0)) {
+        continue;
+      }
+      const burning =
+        burnRadius === null ? [] : burnedTiles(ground, breaking.pieces, over, point, burnRadius);
+      if (own.some((other) => burning.includes(other.at))) {
         continue;
       }
       let damage = 0;
-      for (const other of reached) {
-        damage += damageTo(other);
+      for (const foe of reached) {
+        damage += damageTo(foe.unit);
+      }
+      for (const foe of counted) {
+        if (burning.includes(foe.unit.at)) {
+          damage += burns;
+        }
       }
       const time =
         c.handling.lower +

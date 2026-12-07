@@ -31783,7 +31783,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "cautious_reach": 2,
         "body_offence_share": {
           "$decimal": "0.7"
-        }
+        },
+        "expected_burns": 3
       }
     ]
   },
@@ -32073,7 +32074,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Explosive",
         "name": "Frag grenade",
         "delivery": "thrown",
-        "range": 10,
+        "range": 15,
         "release_time": 50,
         "flight_time": 8,
         "fuse": 60,
@@ -32091,7 +32092,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Explosive",
         "name": "Incendiary grenade",
         "delivery": "thrown",
-        "range": 10,
+        "range": 15,
         "release_time": 50,
         "flight_time": 8,
         "fuse": 0,

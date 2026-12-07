@@ -115,6 +115,8 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   // With a body_offence_share of 1 a Tile is weighed with the first body that gives the greatest Offence, unless a
   // test sets it.
   bodyOffenceShare: 100,
+  // With no expected_burns a Blast value counts the damage outcomes of the Blast alone, unless a test sets it.
+  expectedBurns: 0,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 

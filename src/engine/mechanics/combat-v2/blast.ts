@@ -38,7 +38,7 @@ const tileOver = (ground: Pick<Ground, 'width' | 'height'>, x: number, y: number
 });
 
 /** The middle of a Tile, on the ground. */
-const middleOf = (tile: TilePosition): VoxelPoint => ({
+export const middleOf = (tile: TilePosition): VoxelPoint => ({
   x: tile.x * TILE_VOXELS + TILE_VOXELS / 2,
   y: tile.y * TILE_VOXELS + TILE_VOXELS / 2,
   z: 0,

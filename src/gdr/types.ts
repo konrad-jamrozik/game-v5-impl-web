@@ -773,6 +773,8 @@ export interface TacticalAiParametersGdr {
    * taken: from 0 to 1, i.e. at most 100 hundredths.
    */
   readonly bodyOffenceShare: number;
+  /** How many burns a Blast value counts for an opponent that the flames of the Blast would catch: a whole number from 0 to 20. */
+  readonly expectedBurns: number;
 }
 
 /**
