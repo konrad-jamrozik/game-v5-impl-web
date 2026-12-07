@@ -4,11 +4,20 @@
  * objects. What stands where is read from its `Layout`, which a rule asks instead of the texts. Nothing here draws or
  * reads a browser.
  */
-import type { CombatMapEdgePiece, CombatMapGdr, CombatMapObject, GdrCatalog } from '../../../gdr/index.ts';
+import {
+  ROOF_SHAPES,
+  type CombatMapEdgePiece,
+  type CombatMapGdr,
+  type CombatMapGroundMaterial,
+  type CombatMapObject,
+  type CombatMapRoof,
+  type GdrCatalog,
+  type RoofShape,
+} from '../../../gdr/index.ts';
 import { EngineDefect, must } from '../../../kernel/index.ts';
 import { hasVariant, turnedSize, type PieceKind, type PieceKinds } from './pieces.ts';
 
-export type { CombatMapEdgePiece, CombatMapObject };
+export type { CombatMapEdgePiece, CombatMapGroundMaterial, CombatMapObject, CombatMapRoof, RoofShape };
 
 /** The version of the shape of a Combat map as a JSON value, so that a stored one can be told from a later shape. */
 export const COMBAT_MAP_FORMAT = 2;
@@ -62,6 +71,12 @@ export interface CombatMap {
   readonly startingAreas: readonly string[];
   /** The Tile objects. */
   readonly objects: readonly CombatMapObject[];
+  /** What each character of `ground` stands for. */
+  readonly groundMaterials: readonly CombatMapGroundMaterial[];
+  /** `height` texts of `width` characters: the PieceMaterial that covers the ground of each Tile, or bare ground. */
+  readonly ground: readonly string[];
+  /** The roofs. No rule of a Tactical combat reads the ground or the roofs: they say how a Combat map looks. */
+  readonly roofs: readonly CombatMapRoof[];
 }
 
 /**
@@ -126,7 +141,14 @@ export interface Layout {
   readonly areas: Uint8Array;
 }
 
-/** The Combat map a CombatMap GDR draws. */
+const emptyTexts = (count: number, length: number): string[] =>
+  Array.from({ length: Math.max(0, count) }, () => EMPTY_LETTER.repeat(Math.max(0, length)));
+
+/** TCOMBAT, CombatMap, `ground`: the ground of a Combat map of a size on which every Tile is bare. */
+const bareGround = (width: number, height: number): string[] =>
+  Number.isInteger(width) && Number.isInteger(height) ? emptyTexts(height, width) : [];
+
+/** The Combat map a CombatMap GDR draws. TCOMBAT, CombatMap, `ground`: without it, every Tile is bare. */
 export function combatMapOf(gdr: CombatMapGdr): CombatMap {
   return {
     format: COMBAT_MAP_FORMAT,
@@ -139,7 +161,33 @@ export function combatMapOf(gdr: CombatMapGdr): CombatMap {
     westEdges: gdr.westEdges,
     startingAreas: gdr.startingAreas,
     objects: gdr.objects,
+    groundMaterials: gdr.groundMaterials,
+    ground: gdr.ground ?? bareGround(gdr.width, gdr.height),
+    roofs: gdr.roofs,
   };
+}
+
+/** TCOMBAT, CombatMap, `roofs`: the Tiles a roof covers, row by row from the north. */
+export function tilesUnderRoof(roof: CombatMapRoof): TilePosition[] {
+  const tiles: TilePosition[] = [];
+  for (let y = roof.y; y < roof.y + roof.depth; y += 1) {
+    for (let x = roof.x; x < roof.x + roof.width; x += 1) {
+      tiles.push({ x, y });
+    }
+  }
+  return tiles;
+}
+
+/**
+ * TCOMBAT, CombatMap, `ground`: the identifier of the PieceMaterial that covers the ground of a Tile, or null for bare
+ * ground, and for a Tile the Combat map does not have.
+ */
+export function groundMaterialAt(map: CombatMap, tile: TilePosition): string | null {
+  const letter = map.ground[tile.y]?.[tile.x];
+  if (letter === undefined || letter === EMPTY_LETTER) {
+    return null;
+  }
+  return map.groundMaterials.find((each) => each.letter === letter)?.material ?? null;
 }
 
 const step: Readonly<Record<Direction, TilePosition>> = {
@@ -448,6 +496,29 @@ function formProblems(map: CombatMap): string[] {
       messages.push(`Tile object ${index + 1} has turns that are not 1, 2, or 3`);
     }
   });
+  const groundLetters = new Set<string>();
+  for (const { letter } of map.groundMaterials) {
+    if (!EDGE_LETTER.test(letter)) {
+      messages.push(`ground_materials names "${letter}", which is no letter and no digit`);
+    } else if (groundLetters.has(letter)) {
+      messages.push(`ground_materials names "${letter}" more than once`);
+    }
+    groundLetters.add(letter);
+  }
+  messages.push(
+    ...textProblems('ground', map.ground, map.height, map.width, new Set([EMPTY_LETTER, ...groundLetters])),
+  );
+  map.roofs.forEach((roof, index) => {
+    if (!ROOF_SHAPES.includes(roof.shape)) {
+      messages.push(`roof ${index + 1} has a shape that is not flat or gable`);
+    }
+    if (!Number.isInteger(roof.x) || !Number.isInteger(roof.y)) {
+      messages.push(`roof ${index + 1} has an x or a y that is no whole number`);
+    }
+    if (!isSize(roof.width) || !isSize(roof.depth)) {
+      messages.push(`roof ${index + 1} has a width or a depth that is no whole number of at least 1`);
+    }
+  });
   return messages;
 }
 
@@ -455,8 +526,10 @@ function formProblems(map: CombatMap): string[] {
  * TCOMBAT, CombatMap: what is wrong with the shape of a Combat map for the kinds of Piece of a Game build: what
  * `formProblems` finds, each character of `edge_pieces` that names no kind of Edge piece or no variant of its kind,
  * and each Tile object that is of no kind of Tile object, has no such variant, does not lie on the Combat map with
- * every Tile it fills, fills a Tile that another fills, or fills a Tile of a Starting area. A Combat map with no such
- * problem can be read Tile by Tile.
+ * every Tile it fills, fills a Tile that another fills, or fills a Tile of a Starting area; each character of
+ * `ground_materials` that names no PieceMaterial that covers `ground`; and each roof that names no PieceMaterial that
+ * covers `roof`, does not lie on the Combat map with every Tile it covers, or covers a Tile that another covers. A
+ * Combat map with no such problem can be read Tile by Tile.
  */
 export function combatMapShapeProblems(map: CombatMap, kinds: PieceKinds): CombatMapProblem[] {
   const messages = formProblems(map);
@@ -500,6 +573,35 @@ export function combatMapShapeProblems(map: CombatMap, kinds: PieceKinds): Comba
           tiles.push(tile);
         }
         filled.add(index);
+      }
+    });
+    for (const { letter, material } of map.groundMaterials) {
+      if (kinds.material(material)?.covers !== 'ground') {
+        messages.push(
+          `ground_materials: "${letter}" names ${material}, which is no PieceMaterial that covers ground`,
+        );
+      }
+    }
+    const roofed = new Set<number>();
+    map.roofs.forEach((roof, index) => {
+      const named = `Roof ${index + 1}`;
+      if (kinds.material(roof.material)?.covers !== 'roof') {
+        messages.push(`${named} is of ${roof.material}, which is no PieceMaterial that covers roof`);
+      }
+      const covers = tilesUnderRoof(roof);
+      if (covers.some((tile) => !hasTile(map, tile))) {
+        messages.push(`${named} does not lie on the Combat map with every Tile it covers`);
+        return;
+      }
+      for (const tile of covers) {
+        const index = tile.y * map.width + tile.x;
+        if (roofed.has(index)) {
+          messages.push(
+            `${named} covers the Tile in column ${tile.x + 1} of row ${tile.y + 1}, which another covers`,
+          );
+          tiles.push(tile);
+        }
+        roofed.add(index);
       }
     });
   }
@@ -702,10 +804,7 @@ export function withEmptyTile(map: CombatMap, kinds: PieceKinds, tile: TilePosit
   return hasTile(map, tile) ? withTilesCleared(map, kinds, [tile]) : map;
 }
 
-const emptyTexts = (count: number, length: number): string[] =>
-  Array.from({ length: count }, () => EMPTY_LETTER.repeat(length));
-
-/** A Combat map of a size that holds nothing: no Piece and no Starting area. */
+/** A Combat map of a size that holds nothing: no Piece, no Starting area, bare ground, and no roof. */
 export function emptyCombatMap(id: string, name: string, width: number, height: number): CombatMap {
   return {
     format: COMBAT_MAP_FORMAT,
@@ -718,13 +817,16 @@ export function emptyCombatMap(id: string, name: string, width: number, height: 
     westEdges: emptyTexts(height, width + 1),
     startingAreas: emptyTexts(height, width),
     objects: [],
+    groundMaterials: [],
+    ground: emptyTexts(height, width),
+    roofs: [],
   };
 }
 
 /**
  * The Combat map at another size, its north-west corner where it was: Tiles and Edges that no longer lie on it are
- * dropped with what they hold, a Tile object with every Tile it fills, and new ones hold nothing. A size outside
- * TCOMBAT, CombatMap changes nothing.
+ * dropped with what they hold, a Tile object with every Tile it fills and a roof with every Tile it covers, and new
+ * ones hold nothing and are bare. A size outside TCOMBAT, CombatMap changes nothing.
  */
 export function resizedCombatMap(
   map: CombatMap,
@@ -753,6 +855,8 @@ export function resizedCombatMap(
       const fills = kind === null ? [{ x: object.x, y: object.y }] : tilesFilled(kind, object, object.turns);
       return fills.every((tile) => hasTile({ width, height }, tile));
     }),
+    ground: fitted(map.ground, height, width),
+    roofs: map.roofs.filter((roof) => tilesUnderRoof(roof).every((tile) => hasTile({ width, height }, tile))),
   };
 }
 
@@ -809,6 +913,52 @@ function objectsOfValue(value: unknown): CombatMapObject[] | null {
   return objects;
 }
 
+/** The `groundMaterials` a value holds, or null when it holds none as a Combat map does. */
+function groundMaterialsOfValue(value: unknown): CombatMapGroundMaterial[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const materials: CombatMapGroundMaterial[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return null;
+    }
+    const { letter, material } = item;
+    if (typeof letter !== 'string' || typeof material !== 'string' || material === '') {
+      return null;
+    }
+    materials.push({ letter, material });
+  }
+  return materials;
+}
+
+/** The `roofs` a value holds, or null when it holds none as a Combat map does. */
+function roofsOfValue(value: unknown): CombatMapRoof[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const roofs: CombatMapRoof[] = [];
+  for (const item of value) {
+    if (!isRecord(item)) {
+      return null;
+    }
+    const { shape, x, y, width, depth, material } = item;
+    if (
+      (shape !== 'flat' && shape !== 'gable') ||
+      typeof x !== 'number' ||
+      typeof y !== 'number' ||
+      typeof width !== 'number' ||
+      typeof depth !== 'number' ||
+      typeof material !== 'string' ||
+      material === ''
+    ) {
+      return null;
+    }
+    roofs.push({ shape, x, y, width, depth, material });
+  }
+  return roofs;
+}
+
 const sameTexts = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((text, index) => text === b[index]);
 
@@ -842,6 +992,25 @@ export function sameCombatMap(a: CombatMap, b: CombatMap): boolean {
         object.turns === other.turns &&
         object.variant === other.variant
       );
+    }) &&
+    sameTexts(a.ground, b.ground) &&
+    a.groundMaterials.length === b.groundMaterials.length &&
+    a.groundMaterials.every((each, index) => {
+      const other = b.groundMaterials[index];
+      return other !== undefined && each.letter === other.letter && each.material === other.material;
+    }) &&
+    a.roofs.length === b.roofs.length &&
+    a.roofs.every((roof, index) => {
+      const other = b.roofs[index];
+      return (
+        other !== undefined &&
+        roof.shape === other.shape &&
+        roof.x === other.x &&
+        roof.y === other.y &&
+        roof.width === other.width &&
+        roof.depth === other.depth &&
+        roof.material === other.material
+      );
     })
   );
 }
@@ -849,7 +1018,8 @@ export function sameCombatMap(a: CombatMap, b: CombatMap): boolean {
 /**
  * The Combat map a value read from outside the Game build is, e.g. one parsed from stored JSON, or null when it is
  * not one with the properties of a CombatMap. Whether the kinds it names are kinds of the Game build, and whether it
- * is a valid Combat map, is not asked; see `combatMapShapeProblems`.
+ * is a valid Combat map, is not asked; see `combatMapShapeProblems`. A value that states no ground and no roofs, e.g.
+ * a Custom Combat map stored before a Combat map had them, has bare ground and no roof.
  */
 export function combatMapOfValue(value: unknown): CombatMap | null {
   if (!isRecord(value)) {
@@ -858,7 +1028,17 @@ export function combatMapOfValue(value: unknown): CombatMap | null {
   const { format, id, name, width, height, northEdges, westEdges, startingAreas } = value;
   const edgePieces = edgePiecesOfValue(value['edgePieces']);
   const objects = objectsOfValue(value['objects']);
+  const groundMaterials =
+    value['groundMaterials'] === undefined ? [] : groundMaterialsOfValue(value['groundMaterials']);
+  const roofs = value['roofs'] === undefined ? [] : roofsOfValue(value['roofs']);
+  const ground =
+    value['ground'] === undefined && typeof width === 'number' && typeof height === 'number'
+      ? bareGround(width, height)
+      : value['ground'];
   if (
+    groundMaterials === null ||
+    roofs === null ||
+    !isTexts(ground) ||
     format !== COMBAT_MAP_FORMAT ||
     typeof id !== 'string' ||
     id === '' ||
@@ -884,6 +1064,9 @@ export function combatMapOfValue(value: unknown): CombatMap | null {
     westEdges,
     startingAreas,
     objects,
+    groundMaterials,
+    ground,
+    roofs,
   };
   return formProblems(map).length === 0 ? map : null;
 }

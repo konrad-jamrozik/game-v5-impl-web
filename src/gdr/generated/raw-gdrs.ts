@@ -32200,6 +32200,198 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ]
             ]
           }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "g",
+              "grass"
+            ],
+            [
+              "a",
+              "asphalt"
+            ],
+            [
+              "p",
+              "paving"
+            ],
+            [
+              "c",
+              "concrete_ground"
+            ],
+            [
+              "d",
+              "dirt"
+            ],
+            [
+              "v",
+              "gravel"
+            ],
+            [
+              "s",
+              "soil"
+            ],
+            [
+              "b",
+              "floorboards"
+            ],
+            [
+              "t",
+              "floor_tiles"
+            ],
+            [
+              "k",
+              "sealed_concrete"
+            ]
+          ]
+        },
+        "ground": [
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "gggggggggggggggggggggggggggggggggggggggg",
+          "ggggggggggggggggggdddggggggggggggggggggg",
+          "ggggggggggggggggggdddggsssssggbbbbbggggg",
+          "gggggggggggddddgggdddggsssssggbbbbbggggg",
+          "gggggggggggddddggggggggsssssggbbbbbggggg",
+          "gggggggggggddddgggggggggggggggbbbbbggggg",
+          "ggggggggggggggggggggggggggggggbbbbbggggg",
+          "ggggggggggppppppppppppppppppppggdggggggg",
+          "ggggggggggppppbbbbbbkkkkkkppppggdggggggg",
+          "ggggggggggppppbbbbbbkkkkkkppppdddggggggg",
+          "ggggggggggppppbbbbbbkkkkkkppppdddggggggg",
+          "ggggggggggppppbbbbbbkkkkkkppppgddddggggg",
+          "ggggggddddppppbbbbbbkkkkkkppppgddddggggg",
+          "ggggggddddppppbbbbbbkkkkkkppppgddddggggg",
+          "ggggggddddppppttttttttttttppppgddddggggg",
+          "ggggggddddppppttttttttttttppppgddddggggg",
+          "ggggggddddppppttttttttttttppppgddddggggg",
+          "ggggggddddppppttttttttttttppppgddddggggg",
+          "ggggggddddppppttttttttttttppppgggggggggg",
+          "ggggggddddppppttttttttttttppppgggggggggg",
+          "ggggggggggppppppppppppppppppppgggggggggg",
+          "ggggggggggppppppppppppppppppppgggggggggg",
+          "gggggtttttgggggggggpppgggccccckkkkgggggg",
+          "gggggtttttvvvvvvvvvpppgggccccckkkkgggggg",
+          "gggggtttttvvvvvvvvvpppgggccccckkkkgggggg",
+          "gggggtttttvvvvvvvvvpppgggccccckkkkgggggg",
+          "gggggtttttgggggggggpppgggcccccgggggggggg",
+          "pppppppppppppppppppppppppaaaaapppppppppp",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "roofs": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "width",
+                12
+              ],
+              [
+                "depth",
+                12
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                3
+              ],
+              [
+                "width",
+                5
+              ],
+              [
+                "depth",
+                5
+              ],
+              [
+                "material",
+                "roof_tiles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                23
+              ],
+              [
+                "width",
+                5
+              ],
+              [
+                "depth",
+                5
+              ],
+              [
+                "material",
+                "roof_tiles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                23
+              ],
+              [
+                "width",
+                4
+              ],
+              [
+                "depth",
+                4
+              ],
+              [
+                "material",
+                "roof_corrugated"
+              ]
+            ]
+          }
         ]
       }
     ]
@@ -33061,6 +33253,298 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 45
+              ]
+            ]
+          }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "g",
+              "grass"
+            ],
+            [
+              "a",
+              "asphalt"
+            ],
+            [
+              "p",
+              "paving"
+            ],
+            [
+              "c",
+              "concrete_ground"
+            ],
+            [
+              "d",
+              "dirt"
+            ],
+            [
+              "v",
+              "gravel"
+            ],
+            [
+              "s",
+              "soil"
+            ],
+            [
+              "b",
+              "floorboards"
+            ],
+            [
+              "t",
+              "floor_tiles"
+            ],
+            [
+              "k",
+              "sealed_concrete"
+            ]
+          ]
+        },
+        "ground": [
+          "gggggggggggggggggaaaggggggggggggggggggggggggaaaggggggggggggggggg",
+          "gggggggggggggggggaaaggggggggggggggggggggggggaaaggggggggggggggggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvppppppppvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "ggggvvvppppppppppaaavvvvvvvvpbbbbbbpvvvvdddvaaappppppppppvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavvvvvvvvpbbbbbbpvvvvdddvaaapttttttttpvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavvvvvvvvpbbbbbbpvvvvdddvaaapttttttttpvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavdddvvvvppppppppvvvvvvvvaaapttttttttpvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavdddvvvvvvvppvvvvvvvvvvvaaapttttttttpvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavdddvvvvvvvppvvvvvvvvvvvaaapttttttttpvvvgggg",
+          "ggggvvvpbbbbbbbbpaaavvvvvvvvvvvppvvvvvvvvvvvaaapttttttttpvvvgggg",
+          "ggggvvvppppppppppaaavvvvvvvvvvvppvvvvvvvvvvvaaappppppppppvvvgggg",
+          "ggggvvvvvvvvvvvvvaaaccccccccccccccccccccccccaaavvvvvvvvvvvvvgggg",
+          "ggggdddddvvvvvvvvaaaccccccccccccccccccccccccaaavvvvsssssvvvvgggg",
+          "ggggdddddvvvvvvvvaaaccccccccccccccccccccccccaaavvvvsssssvvvvgggg",
+          "ggggdddddvvvvvvvvaaaccccttttttttkkkkkkkkccccaaavvvvsssssvvvvgggg",
+          "ggggdddddvvvvvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggdddddvvvvvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvddddvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvddddvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvddddvgggg",
+          "ggggvvvvvddddvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvddddvgggg",
+          "ggggvvvvvddddvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvddddvgggg",
+          "ggggvvvvvvvvvvvvvaaaccccttttttttkkkkkkkkccccaaavvvvvvvvddddvgggg",
+          "ggggvssssvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvssssvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvssssvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvssssvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvddddgggg",
+          "ggggvdddddvvvvvvvaaaccccbbbbbbbbkkkkkkkkccccaaavvvvvvvvvddddgggg",
+          "ggggvdddddvvvvvvvaaaccccccccccccccccccccccccaaavvvvvvvvvddddgggg",
+          "ggggvdddddvvvvvvvaaaaaaaaaaaaaaaaaaaaaaaaaaaaaavvvvvvvvvddddgggg",
+          "ggggvdddddvvvvvvvaaaaaaaaaaaaaaaaaaaaaaaaaaaaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvppppppppvaaaaaaaaaaaaaaaaaaaaaaaaaaaaaavppppppppvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvvvvppvvvvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvvvvppvvvvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvvvvppvvvvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvppppppppvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvpkkkkkkpvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavpkkkkkkpvvvvgggg",
+          "ggggvvvvppppppppvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavppppppppvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvpbbbbbbpvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "ggggvvvvvvvvvvvvvaaavvvvvvvvppppppppvvvvvvvvaaavvvvvvvvvvvvvgggg",
+          "gggggggggggggggggaaaggggggggggggggggggggggggaaaggggggggggggggggg",
+          "gggggggggggggggggaaaggggggggggggggggggggggggaaaggggggggggggggggg"
+        ],
+        "roofs": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                16
+              ],
+              [
+                "width",
+                16
+              ],
+              [
+                "depth",
+                16
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                6
+              ],
+              [
+                "width",
+                8
+              ],
+              [
+                "depth",
+                6
+              ],
+              [
+                "material",
+                "roof_corrugated"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                48
+              ],
+              [
+                "y",
+                6
+              ],
+              [
+                "width",
+                8
+              ],
+              [
+                "depth",
+                6
+              ],
+              [
+                "material",
+                "roof_corrugated"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                36
+              ],
+              [
+                "width",
+                6
+              ],
+              [
+                "depth",
+                6
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                49
+              ],
+              [
+                "y",
+                36
+              ],
+              [
+                "width",
+                6
+              ],
+              [
+                "depth",
+                6
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                3
+              ],
+              [
+                "width",
+                6
+              ],
+              [
+                "depth",
+                5
+              ],
+              [
+                "material",
+                "roof_tiles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                40
+              ],
+              [
+                "width",
+                6
+              ],
+              [
+                "depth",
+                5
+              ],
+              [
+                "material",
+                "roof_tiles"
               ]
             ]
           }
@@ -34255,6 +34739,136 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "color": "#b5a27a",
         "pattern": "sandbag",
         "breaks_as": "soft"
+      },
+      {
+        "id": "grass",
+        "type": "PieceMaterial",
+        "name": "Grass",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#527632",
+        "pattern": "grass",
+        "breaks_as": "foliage"
+      },
+      {
+        "id": "asphalt",
+        "type": "PieceMaterial",
+        "name": "Asphalt",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#3e3f42",
+        "pattern": "asphalt",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "paving",
+        "type": "PieceMaterial",
+        "name": "Paving",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#aeaba4",
+        "pattern": "paving",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "concrete_ground",
+        "type": "PieceMaterial",
+        "name": "Concrete ground",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#989690",
+        "pattern": "concrete",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "dirt",
+        "type": "PieceMaterial",
+        "name": "Dirt",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#866c4c",
+        "pattern": "dirt",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "gravel",
+        "type": "PieceMaterial",
+        "name": "Gravel",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#8c887e",
+        "pattern": "gravel",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "soil",
+        "type": "PieceMaterial",
+        "name": "Soil",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#56402c",
+        "pattern": "soil",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "floorboards",
+        "type": "PieceMaterial",
+        "name": "Wooden floor",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#aa7a4c",
+        "pattern": "floorboards",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "floor_tiles",
+        "type": "PieceMaterial",
+        "name": "Floor tiles",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#d8d2c4",
+        "pattern": "floor_tiles",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "sealed_concrete",
+        "type": "PieceMaterial",
+        "name": "Sealed concrete",
+        "covers": "ground",
+        "stops_shots": false,
+        "color": "#808684",
+        "pattern": "concrete",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "roof_gravel",
+        "type": "PieceMaterial",
+        "name": "Gravel roof",
+        "covers": "roof",
+        "stops_shots": false,
+        "color": "#646467",
+        "pattern": "gravel",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "roof_tiles",
+        "type": "PieceMaterial",
+        "name": "Roof tiles",
+        "covers": "roof",
+        "stops_shots": false,
+        "color": "#b4583e",
+        "pattern": "roof_tiles",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "roof_corrugated",
+        "type": "PieceMaterial",
+        "name": "Corrugated roof",
+        "covers": "roof",
+        "stops_shots": false,
+        "color": "#b9c0c2",
+        "pattern": "corrugated",
+        "breaks_as": "metal"
       }
     ]
   },

@@ -50,6 +50,9 @@ export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
   'blast-incendiary',
   'blast-rocket',
   'blast-charge',
+  'break-wood',
+  'break-metal',
+  'break-glass',
   'rubble',
   'flames',
 ]);

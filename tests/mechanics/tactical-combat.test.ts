@@ -37,6 +37,7 @@ import {
   type CombatMap,
   type CombatMapEdgePiece,
   type CombatMapObject,
+  type CombatMapRoof,
   type Side,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
@@ -44,7 +45,9 @@ import {
   TILE_SIZE_METRES,
   TILE_VOXELS,
   pieceCatalogOfGdrs,
+  type PieceCover,
   type PieceKind,
+  type PieceMaterial,
 } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { EngineDefect } from '../../src/kernel/index.ts';
 import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
@@ -109,6 +112,9 @@ function mapOf(draft: Draft): CombatMap {
     westEdges: draft.west.map((row) => row.join('')),
     startingAreas: draft.areas.map((row) => row.join('')),
     objects: draft.objects,
+    groundMaterials: [],
+    ground: rows(draft.height, draft.width).map((row) => row.join('')),
+    roofs: [],
   };
 }
 
@@ -528,6 +534,99 @@ describe('TCOMBAT: CombatMap', () => {
         gdr['objects'] = [{ $entries: [...rawObject(tileObject.id, 10, 10).$entries, ['turns', 4]] }];
       }),
     ).toThrow();
+  });
+
+  it('ground_materials, ground, and roofs: each names a PieceMaterial that covers it, the ground has a character for each Tile, and every roof lies on the Combat map, no two over the same Tile', () => {
+    const material = (id: string, covers: PieceCover): PieceMaterial => ({
+      id,
+      name: id,
+      covers,
+      stopsShots: false,
+      color: '#808080',
+      pattern: 'plain',
+      breaksAs: 'masonry',
+    });
+    const kinds = piecesWith([], [material('test_grass', 'ground'), material('test_roofing', 'roof')]);
+    const map = mapOf(blank(4, 3));
+    const shapeOf = (changed: Partial<CombatMap>) => combatMapShapeProblems({ ...map, ...changed }, kinds);
+    const grass = [{ letter: 'g', material: 'test_grass' }];
+    // Bare ground and no roof, and a ground of which some Tiles are covered.
+    expect(shapeOf({})).toEqual([]);
+    expect(shapeOf({ groundMaterials: grass, ground: ['gg..', '....', '...g'] })).toEqual([]);
+    // `ground` has `height` texts of `width` characters, each `.` or a character of `ground_materials`.
+    expect(shapeOf({ groundMaterials: grass, ground: ['gg..', '....'] })).toHaveLength(1);
+    expect(shapeOf({ groundMaterials: grass, ground: ['gg.', '....', '....'] })).toHaveLength(1);
+    expect(shapeOf({ ground: ['g...', '....', '....'] })).toHaveLength(1);
+    // A character is a letter or a digit, and stands for one PieceMaterial, which covers `ground`.
+    expect(shapeOf({ groundMaterials: [{ letter: '7', material: 'test_grass' }] })).toEqual([]);
+    expect(shapeOf({ groundMaterials: [{ letter: '#', material: 'test_grass' }] })).toHaveLength(1);
+    expect(shapeOf({ groundMaterials: [...grass, ...grass] })).toHaveLength(1);
+    for (const id of ['test_stone', 'test_roofing', 'no_such_material']) {
+      expect(shapeOf({ groundMaterials: [{ letter: 'g', material: id }] })).toHaveLength(1);
+    }
+    // A roof is `flat` or `gable`, of a PieceMaterial that covers `roof`.
+    const roof = (x: number, y: number, width: number, depth: number): CombatMapRoof => ({
+      shape: 'flat',
+      x,
+      y,
+      width,
+      depth,
+      material: 'test_roofing',
+    });
+    const withRoofs = (...roofs: CombatMapRoof[]) => shapeOf({ roofs });
+    expect(withRoofs(roof(0, 0, 2, 3), { ...roof(2, 1, 2, 2), shape: 'gable' })).toEqual([]);
+    expect(withRoofs({ ...roof(0, 0, 2, 2), shape: 'dome' as 'flat' })).toHaveLength(1);
+    for (const id of ['test_stone', 'test_grass', 'no_such_material']) {
+      expect(withRoofs({ ...roof(0, 0, 2, 2), material: id })).toHaveLength(1);
+    }
+    // It lies on the Combat map with every Tile it covers, and covers at least one.
+    expect(withRoofs(roof(0, 0, 4, 3))).toEqual([]);
+    expect(withRoofs(roof(1, 0, 4, 3))).toHaveLength(1);
+    expect(withRoofs(roof(0, 1, 4, 3))).toHaveLength(1);
+    expect(withRoofs(roof(-1, 0, 2, 2))).toHaveLength(1);
+    expect(withRoofs(roof(0, 0, 0, 2))).toHaveLength(1);
+    expect(withRoofs(roof(0, 0, 1.5, 2))).toHaveLength(1);
+    // No two cover the same Tile.
+    const shared = withRoofs(roof(0, 0, 2, 2), roof(1, 1, 2, 2));
+    expect(shared).toHaveLength(1);
+    expect(shared[0]!.tiles).toEqual([{ x: 1, y: 1 }]);
+    expect(withRoofs(roof(0, 0, 2, 2), roof(2, 0, 2, 2))).toEqual([]);
+  });
+
+  it('a CombatMap of the Game build: without ground every Tile is bare, and a ground or a roof of a PieceMaterial that does not cover it is a defect', () => {
+    const bare = mapsWith((gdr) => {
+      delete gdr['ground_materials'];
+      delete gdr['ground'];
+      delete gdr['roofs'];
+    })()[0]!;
+    expect(bare.ground).toEqual(emptyCombatMap(bare.id, bare.name, bare.width, bare.height).ground);
+    expect([bare.groundMaterials, bare.roofs]).toEqual([[], []]);
+    const brick = gdrs.pieceMaterials.find((material) => material.covers === 'piece')!.id;
+    const roofing = gdrs.pieceMaterials.find((material) => material.covers === 'roof')!.id;
+    const rawRoof = (material: string, shape = 'flat') => ({
+      $entries: Object.entries({ shape, x: 0, y: 0, width: 2, depth: 2, material }),
+    });
+    expect(
+      mapsWith((gdr) => {
+        gdr['roofs'] = [rawRoof(roofing, 'gable')];
+      }),
+    ).not.toThrow();
+    expect(
+      mapsWith((gdr) => {
+        gdr['roofs'] = [rawRoof(brick)];
+      }),
+    ).toThrow(EngineDefect);
+    expect(
+      mapsWith((gdr) => {
+        gdr['roofs'] = [rawRoof(roofing, 'dome')];
+      }),
+    ).toThrow();
+    expect(
+      mapsWith((gdr) => {
+        gdr['ground_materials'] = { $entries: [['g', roofing]] };
+        delete gdr['ground'];
+      }),
+    ).toThrow(EngineDefect);
   });
 
   it('getCombatMaps returns every CombatMap with all its properties, in the order of their identifiers', async () => {

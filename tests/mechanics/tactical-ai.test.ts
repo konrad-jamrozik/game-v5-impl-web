@@ -97,6 +97,7 @@ import {
   shootAt,
   standing,
   started,
+  gameMapOfPieces,
   startedWith,
   walled,
   withPiece,
@@ -1017,8 +1018,7 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on, with the body it has', () => {
-    const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
-    const placed = startedWith(map, combatants(3), combatants(3));
+    const placed = startedWith(gameMapOfPieces(), combatants(3), combatants(3));
     // Outside the fight no Combatant has one.
     expect(exposures(CONTENT, placed)).toEqual([]);
     const state = after(begun(placed), 6 * TIME_UNIT, MISSES);
@@ -1042,7 +1042,7 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('what getTileScores shows is what the Tactical AI decides with', () => {
-    const state = begun(startedWith(builtInCombatMaps(gdrs, GAME_PIECES)[0]!, combatants(3), combatants(3)));
+    const state = begun(startedWith(gameMapOfPieces(), combatants(3), combatants(3)));
     for (const { id, tile } of state.combatants) {
       // Only this Combatant makes a decision in the first Tick, so it decides on the state as Begin left it, and
       // counts no Tactical order that a decision made before its own gave.
@@ -1638,7 +1638,7 @@ describe('TAI: a Tactical combat that the Tactical AI plays', () => {
     ['3 against 3 around a line of Walls with a Doorway', () => begun(started(walled(5), 3, 3))],
     [
       '3 against 3 on a Combat map of the Game build',
-      () => begun(startedWith(builtInCombatMaps(gdrs, GAME_PIECES)[0]!, combatants(3), combatants(3))),
+      () => begun(startedWith(gameMapOfPieces(), combatants(3), combatants(3))),
     ],
   ];
 

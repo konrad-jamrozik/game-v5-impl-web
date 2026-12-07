@@ -10,6 +10,7 @@ import {
   blastSoundsBetween,
   explosiveMoments,
   playBlastSounds,
+  type ExplosiveMoment,
   type HeardExplosive,
 } from '../../src/web/combat-v2/blast-sounds.ts';
 import { blastEffectsOf } from '../../src/web/combat-v2/combat-model.ts';
@@ -41,6 +42,7 @@ const heard = (values: Partial<HeardExplosive> = {}): HeardExplosive => ({
   releasedAt: 5,
   burstsAt: 19,
   burst: true,
+  broke: [],
   fell: false,
   burns: null,
   ...values,
@@ -68,6 +70,24 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
     }
   });
 
+  it('Breaking: plays break-glass as the Blast bursts, and break-wood and break-metal 1 Time Unit after it', () => {
+    const breaking = (broke: HeardExplosive['broke']): ExplosiveMoment[] =>
+      explosiveMoments(heard({ broke })).filter((moment) => moment.sound.startsWith('break-'));
+    expect(breaking([])).toEqual([]);
+    // What breaks as masonry, as foliage, or as what is soft has no Sound of its own.
+    expect(breaking(['masonry', 'foliage', 'soft'])).toEqual([]);
+    expect(breaking(['glass'])).toEqual([{ at: 19, sound: 'break-glass' }]);
+    expect(breaking(['metal', 'masonry', 'glass', 'wood'])).toEqual([
+      { at: 19, sound: 'break-glass' },
+      { at: 20, sound: 'break-wood' },
+      { at: 20, sound: 'break-metal' },
+    ]);
+    // None before the Tactical log holds its Blast.
+    expect(explosiveMoments(heard({ burst: false, broke: ['glass'] }))).toEqual([
+      { at: 5, sound: 'release-thrown' },
+    ]);
+  });
+
   it('Rubble: plays rubble once, 2 Time Units after a Blast that made at least one Piece fall', () => {
     expect(RUBBLE_AFTER).toBe(2);
     expect(explosiveMoments(heard({ fell: true })).slice(2)).toEqual([{ at: 21, sound: 'rubble' }]);
@@ -91,7 +111,8 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
   it('names only Sounds of the Sound set, which are played as the Combat replay Sounds are', () => {
     for (const delivery of ['thrown', 'launched', 'set'] as const) {
       for (const look of ['frag', 'incendiary', 'rocket', 'charge'] as const) {
-        for (const moment of explosiveMoments(heard({ delivery, look, fell: true, burns: 70 }))) {
+        const all = { delivery, look, broke: ['wood', 'metal', 'glass'], fell: true, burns: 70 } as const;
+        for (const moment of explosiveMoments(heard(all))) {
           expect(EXPLOSIVE_SOUNDS.has(moment.sound)).toBe(true);
           expect(REPLAY_SOUNDS.has(moment.sound)).toBe(false);
         }
@@ -106,6 +127,9 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
         'blast-incendiary',
         'blast-rocket',
         'blast-charge',
+        'break-wood',
+        'break-metal',
+        'break-glass',
         'rubble',
         'flames',
       ].sort(),

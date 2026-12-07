@@ -10,6 +10,7 @@
 import type {
   GdrCatalog,
   PieceAxis,
+  PieceCover,
   PieceKindGdr,
   PieceMaterialGdr,
   PiecePartGdr,
@@ -21,7 +22,7 @@ import type {
 } from '../../../gdr/index.ts';
 import { EngineDefect, must } from '../../../kernel/index.ts';
 
-export type { PieceAxis, PiecePattern, PiecePlace, PieceRubble, PieceShapeName };
+export type { PieceAxis, PieceCover, PiecePattern, PiecePlace, PieceRubble, PieceShapeName };
 
 /** Whether something passes: a Combatant for Movement, a straight line for Sight. */
 export type Passage = 'open' | 'blocked';
@@ -70,6 +71,8 @@ export interface PieceMaterial {
   readonly id: string;
   /** The display name, e.g. "Red brick". */
   readonly name: string;
+  /** What is made of it: the parts of a PieceKind, the ground of a Tile, or a roof. */
+  readonly covers: PieceCover;
   /** Whether a Voxel of it stops a shot. */
   readonly stopsShots: boolean;
   /** Its colour, as `#` and six hexadecimal digits. */
@@ -101,6 +104,7 @@ export function pieceMaterialOf(gdr: PieceMaterialGdr): PieceMaterial {
   return {
     id: gdr.id,
     name: gdr.name,
+    covers: gdr.covers,
     stopsShots: gdr.stopsShots,
     color: gdr.color,
     pattern: gdr.pattern,
@@ -354,10 +358,12 @@ export function formPiece(
   return { kind, voxels, fromL, fromW, lengthL, lengthW, columns, filled, stops, tops, top };
 }
 
-/** What a rule of a Combat map reads of the kinds of Piece: each by its identifier. */
+/** What a rule of a Combat map reads of the kinds of Piece and of the PieceMaterials: each by its identifier. */
 export interface PieceKinds {
   /** The kind of Piece with an identifier, or null when the Game build has none. */
   readonly kind: (id: string) => PieceKind | null;
+  /** The PieceMaterial with an identifier, or null when the Game build has none. */
+  readonly material: (id: string) => PieceMaterial | null;
 }
 
 /** The kinds of Piece and the PieceMaterials of a Game build, with the Voxels of each kind. */
@@ -368,7 +374,6 @@ export interface PieceCatalog extends PieceKinds {
   readonly kinds: readonly PieceKind[];
   /** TCOMBAT, PieceMaterial: every PieceMaterial, in their authored order. */
   readonly materials: readonly PieceMaterial[];
-  readonly material: (id: string) => PieceMaterial | null;
   /** The Voxels of a kind of the catalogue, formed once. */
   readonly form: (id: string) => PieceForm;
 }

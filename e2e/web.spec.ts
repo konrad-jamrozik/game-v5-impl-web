@@ -1148,6 +1148,42 @@ test('CSIM2, View options: the screen opens again with the Combat map and the se
   await expect(id(page, 'combat-seed')).toHaveValue('41');
 });
 
+test('CSIM2, Layout: the Look button and the Roofs button switch, and the screen opens again as both were left', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  // Look, Roofs: the screen opens in the textured look with roofs shown. Walls are cut down as it opens, and no roof
+  // is drawn then, so the Roofs button is disabled.
+  await expect(id(page, 'sim2-look')).toContainText('Flat colours');
+  await expect(id(page, 'sim2-roofs')).toContainText('Hide roofs');
+  await expect(id(page, 'sim2-roofs')).toBeDisabled();
+  await id(page, 'sim2-walls').click();
+  await id(page, 'sim2-roofs').click();
+  await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
+  // The R key presses the Roofs button.
+  await page.keyboard.press('r');
+  await expect(id(page, 'sim2-roofs')).toContainText('Hide roofs');
+  await page.keyboard.press('r');
+  await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
+  // The look of flat colours draws no roof, so the Roofs button is disabled in it.
+  await id(page, 'sim2-look').click();
+  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  await expect(id(page, 'sim2-roofs')).toBeDisabled();
+  // The F key presses the Look button.
+  await page.keyboard.press('f');
+  await expect(id(page, 'sim2-look')).toContainText('Flat colours');
+  await page.keyboard.press('f');
+  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  // View options: the screen opens with the look and the roofs as they were left, once both are stored.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"textured\\":false');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"roofsShown\\":false');
+  await page.reload();
+  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  await id(page, 'sim2-look').click();
+  await expect(id(page, 'sim2-look')).toContainText('Flat colours');
+  await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
+});
+
 test('CSIM2, Opening the Combat simulator V2: the developer tools show its button on the Main menu', async ({
   page,
 }) => {

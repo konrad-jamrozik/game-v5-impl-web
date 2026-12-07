@@ -38,6 +38,7 @@ import {
   type Facing,
   type Layout,
   type PieceCatalog,
+  type PieceRubble,
   type ShotType,
   type Side,
   type SightLine,
@@ -95,12 +96,14 @@ import {
 import {
   chunksOf,
   scorchOf,
+  specksOf,
   type BlastEffect,
   type BlastHarm,
   type FlameTile,
   type ScorchedTile,
 } from './blast-effects.ts';
-import { columnBoxes, heightOfVoxels, mapShown, type MapShown } from './map-model.ts';
+import { columnBoxes, heightOfVoxels, mapShown, type Box, type Burst, type MapShown } from './map-model.ts';
+import { glassBoxes, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
@@ -1177,7 +1180,7 @@ export const BOMB_HELP_LINE =
  * broken Pieces, the rubble, the scorch, and the flames over the Burning Tiles.
  */
 export const BLAST_HELP_LINE =
-  'An Explosive bursts in a Blast at its Blast point. A Piece is drawn only where its Voxel columns stand: where a Blast broke some of them, the Piece ends in a ragged edge darkened by soot, and a Piece that fell is gone. What a Blast broke lies on the floor as rubble, in the colour of its Piece, and the floor around the Blast point is scorched. Flames stand over each Burning Tile, and die down over the last 15 Time Units for which it burns; its floor stays scorched. Rubble and scorch act on nothing, and stay until the Tactical combat is dropped.';
+  'An Explosive bursts in a Blast at its Blast point. A Piece is drawn only where its Voxel columns stand: where a Blast broke some of them, the Piece is cut along those that stand, in flat faces darkened by soot, and a Piece that fell is gone. A roof is drawn no more within the breach radius of a Blast, and glass shatters within its blast radius. What a Blast broke lies on the floor as rubble, which looks like the PieceMaterial it was, and the floor around the Blast point is scorched. Flames stand over each Burning Tile, and die down over the last 15 Time Units for which it burns; its floor stays scorched. Rubble and scorch act on nothing, and stay until the Tactical combat is dropped.';
 
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1193,7 +1196,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
+    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
   },
 ];
 
@@ -2259,6 +2262,23 @@ export function blastEffectsOf(
   const explosives = new Map(state.explosives.map((explosive) => [explosive.id, explosive]));
   const known = new Map((kept ?? []).map((effect) => [effect.index, effect]));
   const effects: BlastEffect[] = [];
+  /** The Blasts of the entries read so far, by which a roof and glass are told that an earlier Blast took. */
+  const before: Burst[] = [];
+  const breaksAs = (material: string): PieceRubble | null => pieces.material(material)?.breaksAs ?? null;
+  /** The `breaks_as` of what a Blast broke, without one twice. */
+  const brokeOf = (broken: readonly Box[], shattered: readonly Box[]): PieceRubble[] => {
+    const made = new Set<PieceRubble>();
+    for (const box of broken) {
+      const rubble = breaksAs(box.material);
+      if (rubble !== null) {
+        made.add(rubble);
+      }
+    }
+    if (shattered.length > 0) {
+      made.add('glass');
+    }
+    return [...made];
+  };
   /** The Releases whose Blast the entries read so far do not hold, each with its place among `effects`. */
   const open: { readonly place: number; readonly entry: TacticalLogEntry & { readonly kind: 'release' } }[] =
     [];
@@ -2294,6 +2314,7 @@ export function blastEffectsOf(
               from: scenePointOfVoxels(entry.from),
               point: scenePointOfVoxels(entry.point),
               chunks: [],
+              broke: [],
               scorch: [],
               fell: false,
               burns: null,
@@ -2314,6 +2335,37 @@ export function blastEffectsOf(
     const burstsAt = entry.time / TIME_UNIT;
     const had = known.get(of);
     const point = scenePointOfVoxels(entry.point);
+    const burst: Burst = {
+      x: point.x,
+      z: point.z,
+      breachRadius: sizes.breachRadius,
+      blastRadius: sizes.blastRadius,
+    };
+    const made = (): Pick<BlastEffect, 'chunks' | 'broke'> => {
+      const within = (box: Box, of: Burst): boolean =>
+        Math.hypot(box.x - of.x, box.z - of.z) <= of.blastRadius;
+      // Breaking: the Voxel columns it broke, and what it broke of a roof. Glass: every Voxel of glass within its
+      // blast radius shatters into specks, also where its Voxel column broke.
+      const broken = entry.pieces.flatMap((piece) => columnBoxes(shown(), piece));
+      const shattered = glassBoxes(shown()).filter(
+        (box) => within(box, burst) && !before.some((earlier) => within(box, earlier)),
+      );
+      const seed = { seed: of, point: { x: point.x, z: point.z } };
+      return {
+        chunks: [
+          ...chunksOf(
+            [
+              ...broken.filter((box) => breaksAs(box.material) !== 'glass'),
+              ...roofBoxes(shown(), burst, before),
+            ],
+            { ...seed, breachRadius: sizes.breachRadius, look: sizes.look },
+            state.map,
+          ),
+          ...specksOf(shattered, { ...seed, blastRadius: sizes.blastRadius }, state.map),
+        ],
+        broke: brokeOf(broken, shattered),
+      };
+    };
     const effect: BlastEffect =
       had !== undefined && had.burst && had.burstsAt === burstsAt
         ? had
@@ -2329,16 +2381,7 @@ export function blastEffectsOf(
             burst: true,
             from: release === undefined ? point : scenePointOfVoxels(release.entry.from),
             point,
-            chunks: chunksOf(
-              entry.pieces.flatMap((piece) => columnBoxes(shown(), piece)),
-              {
-                seed: of,
-                point: { x: point.x, z: point.z },
-                breachRadius: sizes.breachRadius,
-                look: sizes.look,
-              },
-              state.map,
-            ),
+            ...made(),
             scorch: scorchOf(of, { x: point.x, z: point.z }, sizes.breachRadius),
             fell: entry.pieces.some((piece) => piece.fell),
             burns:
@@ -2346,6 +2389,7 @@ export function blastEffectsOf(
                 ? explosive.burnTime / TIME_UNIT
                 : null,
           };
+    before.push(burst);
     if (release === undefined) {
       effects.push(effect);
     } else {

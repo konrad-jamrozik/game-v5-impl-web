@@ -7,7 +7,7 @@
  *
  * East is +x, south is +z, and up is +y, in metres, as in `combat-view.ts`.
  */
-import type { BlastLook, Delivery, TilePosition } from '../../engine/index.ts';
+import type { BlastLook, Delivery, PieceRubble, TilePosition } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
 import type { FloorPoint, ScenePoint, Solid } from './combat-view.ts';
 import type { Box } from './map-model.ts';
@@ -112,10 +112,15 @@ export interface BlastShape {
   readonly colour: ShapeColour;
 }
 
-/** A chunk as it is drawn: its solid, the `color` of the PieceMaterial it is of, and how dark it is, from 0 to 1. */
+/**
+ * A chunk as it is drawn: its solid, the PieceMaterial it is of, by its identifier and by its `color`, a number of
+ * its own, by which it shows a place of the pattern of its PieceMaterial, and how dark it is, from 0 to 1.
+ */
 export interface BlastSolid {
   readonly solid: Solid;
   readonly colour: string;
+  readonly material: string;
+  readonly place: number;
   readonly shade: number;
 }
 
@@ -147,8 +152,10 @@ export interface BlastParts {
  * its Voxel columns stood, flies from the Blast point, falls, tumbles, hops once, and comes to lie as rubble.
  */
 export interface BlastChunk {
-  /** The `color` of the PieceMaterial it is of, and how dark the soot leaves it. */
+  /** The PieceMaterial it is of, by its `color` and by its identifier, a number of its own, and how dark the soot leaves it. */
   readonly colour: string;
+  readonly material: string;
+  readonly place: number;
   readonly shade: number;
   /** Its size: across, along its length, which is upright while it stands, and through. */
   readonly sizeX: number;
@@ -272,8 +279,11 @@ export function chunksOf(
         z: Math.min(bounds.height - 0.15, Math.max(0.15, from.z + Math.sin(away) * speed * flown)),
       };
       const shade = clamp01(1 - 0.5 * near * (0.5 + 0.5 * chance(9)) - 0.1 * chance(11));
+      const own = blast.seed * 977 + chunks.length;
       chunks.push({
         colour: box.colour,
+        material: box.material,
+        place: own,
         shade,
         ...chunk,
         from,
@@ -294,12 +304,86 @@ export function chunksOf(
             pitch: lyingPitch,
           },
           colour: box.colour,
+          material: box.material,
+          place: own,
           shade,
         },
       });
     }
   }
   return chunks;
+}
+
+/** Glass: a Blast throws at most this many specks of glass. */
+export const SPECKS_OF_A_BLAST = 140;
+/** Glass: a speck is about this large and this thin, in metres, and a pane gives one for each so many metres of its height. */
+const SPECK = { size: 0.06, thin: 0.015, every: 0.16 } as const;
+
+/**
+ * CSIM2, Blasts on the Map view, Glass: the specks into which the glass shatters that `boxes` holds, each box a part
+ * of a Voxel column. A speck flies from the Blast point, the further the nearer it stood, falls, and lies flat on the
+ * floor. None comes to lie outside the Combat map.
+ */
+export function specksOf(
+  boxes: readonly Box[],
+  blast: { readonly seed: number; readonly point: FloorPoint; readonly blastRadius: number },
+  bounds: { readonly width: number; readonly height: number },
+): BlastChunk[] {
+  const counts = boxes.map((box) => Math.max(1, Math.round(box.sizeY / SPECK.every)));
+  const every = Math.max(1, Math.ceil(counts.reduce((sum, count) => sum + count, 0) / SPECKS_OF_A_BLAST));
+  const specks: BlastChunk[] = [];
+  let place = 0;
+  boxes.forEach((box, index) => {
+    const parts = counts[index] ?? 1;
+    for (let part = 0; part < parts; part += 1) {
+      place += 1;
+      if ((place - 1) % every !== 0) {
+        continue;
+      }
+      const own = blast.seed * 613 + specks.length;
+      const chance = (salt: number): number => hash(own, salt + 40);
+      const from: ScenePoint = {
+        x: box.x + (chance(1) - 0.5) * box.sizeX,
+        y: box.y - box.sizeY / 2 + (box.sizeY / parts) * (part + chance(2)),
+        z: box.z + (chance(3) - 0.5) * box.sizeZ,
+      };
+      const dx = from.x - blast.point.x;
+      const dz = from.z - blast.point.z;
+      const far = Math.hypot(dx, dz);
+      const near = clamp01(1 - far / Math.max(0.01, blast.blastRadius));
+      const away = (far > 0.01 ? Math.atan2(dz, dx) : chance(4) * FULL_TURN) + (chance(5) - 0.5) * 0.9;
+      const size = SPECK.size * (0.5 + chance(6));
+      const speck = { sizeX: size, sizeY: size * (0.6 + 0.8 * chance(7)), sizeZ: SPECK.thin };
+      // As it lies: flat on the floor, turned any way.
+      const lyingPitch = Math.PI / 2;
+      const low = clearOf(speck, lyingPitch);
+      const rise = (0.02 + 0.07 * chance(8)) * (0.4 + near);
+      const lands = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * Math.max(0, from.y - low))) / GRAVITY;
+      const speed = (0.03 + 0.16 * near) * (0.4 + chance(9));
+      const rest = {
+        x: Math.min(bounds.width - 0.05, Math.max(0.05, from.x + Math.cos(away) * speed * lands)),
+        z: Math.min(bounds.height - 0.05, Math.max(0.05, from.z + Math.sin(away) * speed * lands)),
+      };
+      const look = { colour: box.colour, material: box.material, place: own, shade: 1 };
+      specks.push({
+        ...look,
+        ...speck,
+        from,
+        turn: chance(10) * FULL_TURN,
+        speed: { x: (rest.x - from.x) / lands, z: (rest.z - from.z) / lands },
+        rise,
+        lands,
+        hop: 0,
+        rests: lands,
+        tumble: lyingPitch + FULL_TURN * Math.round(2 * chance(11)),
+        lying: {
+          solid: { x: rest.x, y: low, z: rest.z, ...speck, turn: chance(12) * FULL_TURN, pitch: lyingPitch },
+          ...look,
+        },
+      });
+    }
+  });
+  return specks;
 }
 
 /**
@@ -331,6 +415,8 @@ export function chunkSolid(chunk: BlastChunk, age: number): BlastSolid {
       pitch,
     },
     colour: chunk.colour,
+    material: chunk.material,
+    place: chunk.place,
     shade: chunk.shade,
   };
 }
@@ -361,8 +447,13 @@ export interface BlastEffect {
   /** Size: its `breach_radius` and its `blast_radius`, in metres. */
   readonly breachRadius: number;
   readonly blastRadius: number;
-  /** Breaking: the chunks of the Voxel columns its Blast broke. */
+  /** Breaking, and Glass: the chunks of what its Blast broke, and the specks of the glass it shattered. */
   readonly chunks: readonly BlastChunk[];
+  /**
+   * SOUNDS, Tactical combat Sounds, Breaking: each `breaks_as` of the PieceMaterials of the Voxels its Blast broke,
+   * with `glass` also where it only shattered glass.
+   */
+  readonly broke: readonly PieceRubble[];
   /** The marks of soot its Blast left on the floor. */
   readonly scorch: readonly BlastScorch[];
   /** SOUNDS, Tactical combat Sounds, Rubble: whether its Blast made at least one Piece fall. */

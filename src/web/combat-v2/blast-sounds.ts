@@ -6,7 +6,7 @@
  * at one moment, at most 6 at the same time, and the shift in pitch, which follows from the place of the Release in
  * the Tactical log.
  */
-import type { BlastLook, Delivery } from '../../engine/index.ts';
+import type { BlastLook, Delivery, PieceRubble } from '../../engine/index.ts';
 import { playReplaySound } from '../sound-player.ts';
 import { heardTogether, type SoundMoment } from '../sounds.ts';
 
@@ -21,12 +21,19 @@ export interface HeardExplosive {
   readonly burstsAt: number;
   /** Whether the Tactical log holds its Blast. */
   readonly burst: boolean;
+  /**
+   * Each `breaks_as` of the PieceMaterials of the Voxels its Blast broke, with `glass` also where it only shattered
+   * glass.
+   */
+  readonly broke: readonly PieceRubble[];
   /** Whether its Blast made at least one Piece fall. */
   readonly fell: boolean;
   /** For how many Time Units the Tiles its Blast set burning burn, or null when it set none burning. */
   readonly burns: number | null;
 }
 
+/** SOUNDS, Tactical combat Sounds, Breaking: `break-wood` and `break-metal` are heard this many Time Units after the Blast. */
+export const BREAK_AFTER = 1;
 /** SOUNDS, Tactical combat Sounds, Rubble: `rubble` is heard this many Time Units after the Blast. */
 export const RUBBLE_AFTER = 2;
 /** SOUNDS, Tactical combat Sounds, Flames: `flames` is heard again every this many Time Units. */
@@ -41,8 +48,9 @@ export interface ExplosiveMoment {
 /**
  * SOUNDS, Tactical combat Sounds: the moments of one Explosive and the Sound of each: the `release-` Sound of its
  * `delivery` as its Release takes effect; and once it has burst, the `blast-` Sound of its `blast` as it bursts,
- * `rubble` once 2 Time Units later when its Blast made a Piece fall, and `flames` as its Blast leaves Burning Tiles
- * and again every 15 Time Units while one of them burns.
+ * `break-glass` with it where its Blast broke or shattered glass, `break-wood` and `break-metal` 1 Time Unit later
+ * where it broke what is made of wood or of metal, `rubble` once 2 Time Units later when its Blast made a Piece fall,
+ * and `flames` as its Blast leaves Burning Tiles and again every 15 Time Units while one of them burns.
  */
 export function explosiveMoments(explosive: HeardExplosive): ExplosiveMoment[] {
   const moments: ExplosiveMoment[] = [{ at: explosive.releasedAt, sound: `release-${explosive.delivery}` }];
@@ -50,6 +58,14 @@ export function explosiveMoments(explosive: HeardExplosive): ExplosiveMoment[] {
     return moments;
   }
   moments.push({ at: explosive.burstsAt, sound: `blast-${explosive.look}` });
+  if (explosive.broke.includes('glass')) {
+    moments.push({ at: explosive.burstsAt, sound: 'break-glass' });
+  }
+  for (const made of ['wood', 'metal'] as const) {
+    if (explosive.broke.includes(made)) {
+      moments.push({ at: explosive.burstsAt + BREAK_AFTER, sound: `break-${made}` });
+    }
+  }
   if (explosive.fell) {
     moments.push({ at: explosive.burstsAt + RUBBLE_AFTER, sound: 'rubble' });
   }

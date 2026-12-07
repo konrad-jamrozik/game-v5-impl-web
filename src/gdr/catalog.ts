@@ -11,9 +11,11 @@ import {
   BLAST_LOOKS,
   DELIVERIES,
   PIECE_AXES,
+  PIECE_COVERS,
   PIECE_PATTERNS,
   PIECE_RUBBLES,
   PIECE_SHAPES,
+  ROOF_SHAPES,
   SHOT_TYPES,
   SHOT_TYPE_KEYS,
   WEAPON_SHOTS,
@@ -884,6 +886,20 @@ const schemas = {
           }),
         )
         .optional(),
+      ground_materials: entries(id).optional(),
+      ground: z.array(z.string()).optional(),
+      roofs: z
+        .array(
+          mapping({
+            shape: z.enum(ROOF_SHAPES),
+            x: z.int(),
+            y: z.int(),
+            width: z.int(),
+            depth: z.int(),
+            material: id,
+          }),
+        )
+        .optional(),
     })
     .transform((g) => ({
       type: g.type,
@@ -905,6 +921,16 @@ const schemas = {
         y: object.y,
         turns: object.turns ?? (0 as const),
         variant: object.variant ?? null,
+      })),
+      groundMaterials: (g.ground_materials ?? []).map(([letter, material]) => ({ letter, material })),
+      ground: g.ground ?? null,
+      roofs: (g.roofs ?? []).map((roof) => ({
+        shape: roof.shape,
+        x: roof.x,
+        y: roof.y,
+        width: roof.width,
+        depth: roof.depth,
+        material: roof.material,
       })),
     })),
   // TCOMBAT, PieceKind: the exhaustive properties of a PieceKind. What relates them, e.g. which a kind of Edge piece
@@ -964,6 +990,7 @@ const schemas = {
       id,
       type: z.literal('PieceMaterial'),
       name,
+      covers: z.enum(PIECE_COVERS).optional(),
       stops_shots: z.boolean(),
       color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       pattern: z.enum(PIECE_PATTERNS),
@@ -973,6 +1000,7 @@ const schemas = {
       type: g.type,
       id: g.id,
       name: g.name,
+      covers: g.covers ?? ('piece' as const),
       stopsShots: g.stops_shots,
       color: g.color,
       pattern: g.pattern,
@@ -1531,12 +1559,20 @@ const PIECE_OVERHANG_MAX = 30;
  * the three, lies within the frame of its kind, reaches no higher than 120 Voxels, has an `axis` exactly when it is a
  * `cylinder`, a `taper` only as a `box` or a `cylinder` whose `axis` is `y`, and names a PieceMaterial. Each variant
  * has an `id` no other of its kind has, and puts only a PieceMaterial with the same `stops_shots` in place of a
- * PieceMaterial of the parts.
+ * PieceMaterial of the parts. A part, and so a variant, names only a PieceMaterial that covers `piece`, and a
+ * PieceMaterial that covers `ground` or `roof` stops no shot.
  */
 function pieceProblems(kinds: readonly PieceKindGdr[], materials: readonly PieceMaterialGdr[]): string[] {
   const problems: string[] = [];
   const materialOf = new Map(materials.map((material) => [material.id, material]));
   const kindOf = new Map(kinds.map((kind) => [kind.id, kind]));
+  for (const material of materials) {
+    if (material.covers !== 'piece' && material.stopsShots) {
+      problems.push(
+        `PieceMaterial ${material.id}: stops_shots must be false where it covers ${material.covers}`,
+      );
+    }
+  }
   for (const kind of kinds) {
     const owner = `PieceKind ${kind.id}`;
     const onEdge = kind.standsOn === 'edge';
@@ -1590,8 +1626,11 @@ function pieceProblems(kinds: readonly PieceKindGdr[], materials: readonly Piece
           problems.push(`${where}: each number of taper must be from 0 to 1`);
         }
       }
-      if (!materialOf.has(part.material)) {
+      const material = materialOf.get(part.material);
+      if (material === undefined) {
         problems.push(`${where}: material ${part.material} is not a PieceMaterial`);
+      } else if (material.covers !== 'piece') {
+        problems.push(`${where}: material ${part.material} covers ${material.covers}, not piece`);
       }
     });
     const ofParts = new Set(kind.parts.map((part) => part.material));
@@ -1615,6 +1654,8 @@ function pieceProblems(kinds: readonly PieceKindGdr[], materials: readonly Piece
         const other = materialOf.get(to);
         if (other === undefined) {
           problems.push(`${where}: ${to} is not a PieceMaterial`);
+        } else if (other.covers !== 'piece') {
+          problems.push(`${where}: ${to} covers ${other.covers}, not piece`);
         } else if (one !== undefined && one.stopsShots !== other.stopsShots) {
           problems.push(`${where}: ${to} must have the stops_shots of ${from}, whose place it takes`);
         }

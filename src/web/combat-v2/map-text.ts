@@ -2,16 +2,22 @@
  * MAPED, Export and import: a Combat map as the text of one CombatMap GDR file, and the Combat map such a text draws.
  * The text written is the file as the Content designer authors it: the identifier, the Type, and the properties of
  * TCOMBAT, CombatMap, each text of a list in single quotes, and each character of `edge_pieces` and each Tile object on
- * a line of its own, e.g. `W: { kind: wall }` and `- { kind: sandbags, x: 19, y: 3 }`. The reader takes what such a file
- * holds, i.e. properties with one value each, lists of texts, quoted or not, and these lines, with comments; it is not
- * a reader of all of YAML, which the Game build does not hold. Nothing here reads a browser.
+ * a line of its own, e.g. `W: { kind: wall }` and `- { kind: sandbags, x: 19, y: 3 }`. The ground and the roofs follow
+ * where the Combat map has them: each character of `ground_materials` and each roof on a line of its own, e.g.
+ * `g: grass` and `- { shape: flat, x: 2, y: 3, width: 6, depth: 4, material: roof_gravel }`. The reader takes what such
+ * a file holds, i.e. properties with one value each, lists of texts, quoted or not, and these lines, with comments; it
+ * is not a reader of all of YAML, which the Game build does not hold. Nothing here reads a browser.
  */
 import {
   COMBAT_MAP_FORMAT,
+  COMBAT_MAP_MAX_SIZE,
   combatMapShapeProblems,
+  emptyCombatMap,
   type CombatMap,
   type CombatMapEdgePiece,
+  type CombatMapGroundMaterial,
   type CombatMapObject,
+  type CombatMapRoof,
   type PieceKinds,
 } from '../../engine/index.ts';
 
@@ -80,6 +86,44 @@ function objectLines(map: CombatMap): string[] {
   ];
 }
 
+/**
+ * TCOMBAT, CombatMap, `ground_materials` and `ground`: what each character that the ground of some Tile holds stands
+ * for, and the ground. A Combat map on which every Tile is bare states neither.
+ */
+function groundLines(map: CombatMap): string[] {
+  const used = new Set(map.ground.flatMap((text) => Array.from(text)));
+  const materials = map.groundMaterials.filter((each) => used.has(each.letter));
+  if (materials.length === 0) {
+    return [];
+  }
+  return [
+    'ground_materials:',
+    ...materials.map(({ letter, material }) => `  ${letterKey(letter)}: ${material}`),
+    ...list('ground', map.ground),
+  ];
+}
+
+/** TCOMBAT, CombatMap, `roofs`: the roofs. A Combat map with no roof does not state the property. */
+function roofLines(map: CombatMap): string[] {
+  if (map.roofs.length === 0) {
+    return [];
+  }
+  return [
+    'roofs:',
+    ...map.roofs.map(
+      ({ shape, x, y, width, depth, material }) =>
+        `  - ${braces([
+          ['shape', shape],
+          ['x', x],
+          ['y', y],
+          ['width', width],
+          ['depth', depth],
+          ['material', material],
+        ])}`,
+    ),
+  ];
+}
+
 /** MAPED, Export: the Combat map as the text of one CombatMap GDR file. */
 export function combatMapText(map: CombatMap): string {
   return [
@@ -93,6 +137,8 @@ export function combatMapText(map: CombatMap): string {
     ...list('west_edges', map.westEdges),
     ...list('starting_areas', map.startingAreas),
     ...objectLines(map),
+    ...groundLines(map),
+    ...roofLines(map),
     '',
   ].join('\n');
 }
@@ -138,14 +184,24 @@ function bracesOf(raw: string): Map<string, string> | null {
   return properties;
 }
 
-/** The properties of a CombatMap that hold one value, a list of texts, the characters of the Edges, and the Tile objects. */
+/**
+ * The properties of a CombatMap that hold one value, a list of texts, the characters of the Edges, the Tile objects,
+ * the characters of the ground, and the roofs.
+ */
 const VALUES = ['id', 'type', 'name', 'width', 'height'];
-const TEXT_LISTS = ['north_edges', 'west_edges', 'starting_areas'];
+const GROUND = 'ground';
+const TEXT_LISTS = ['north_edges', 'west_edges', 'starting_areas', GROUND];
 const EDGE_PIECES = 'edge_pieces';
 const OBJECTS = 'objects';
-const PROPERTIES = [...VALUES, EDGE_PIECES, ...TEXT_LISTS, OBJECTS];
-/** TCOMBAT, CombatMap, `objects`: a Combat map with no Tile object need not state the property. */
-const REQUIRED = PROPERTIES.filter((name) => name !== 'id' && name !== OBJECTS);
+const GROUND_MATERIALS = 'ground_materials';
+const ROOFS = 'roofs';
+const PROPERTIES = [...VALUES, EDGE_PIECES, ...TEXT_LISTS, OBJECTS, GROUND_MATERIALS, ROOFS];
+/**
+ * TCOMBAT, CombatMap: a Combat map with no Tile object need not state `objects`, one on which every Tile is bare
+ * states no `ground` and no `ground_materials`, and one with no roof no `roofs`.
+ */
+const OPTIONAL = ['id', OBJECTS, GROUND_MATERIALS, GROUND, ROOFS];
+const REQUIRED = PROPERTIES.filter((name) => !OPTIONAL.includes(name));
 
 const fails = (message: string): ImportResult => ({ ok: false, message });
 
@@ -198,6 +254,30 @@ function objectOf(raw: string): CombatMapObject | string {
   return { kind, x, y, turns, variant: properties.get('variant') ?? null };
 }
 
+/** The roof a line of `roofs` holds in braces; a text saying what is wrong otherwise. */
+function roofOf(raw: string): CombatMapRoof | string {
+  const properties = bracesOf(raw);
+  if (properties === null) {
+    return `a roof of "${ROOFS}" is written on one line, e.g. - { shape: flat, x: 2, y: 1, width: 4, depth: 3, material: roof_gravel }`;
+  }
+  const unknown = [...properties.keys()].find(
+    (name) => !['shape', 'x', 'y', 'width', 'depth', 'material'].includes(name),
+  );
+  if (unknown !== undefined) {
+    return `a roof has no property "${unknown}"`;
+  }
+  const shape = properties.get('shape');
+  const material = properties.get('material');
+  const [x, y, width, depth] = ['x', 'y', 'width', 'depth'].map((name) => wholeNumber(properties.get(name)));
+  if (shape !== 'flat' && shape !== 'gable') {
+    return 'the "shape" of a roof is flat or gable';
+  }
+  if (material === undefined || x == null || y == null || width == null || depth == null) {
+    return 'a roof states its "material", and its "x", its "y", its "width", and its "depth" as whole numbers';
+  }
+  return { shape, x, y, width, depth, material };
+}
+
 /**
  * MAPED, Import: the Combat map that the text of one CombatMap GDR file draws, with the identifier `id` in place of
  * the file's. A text that is not one CombatMap with the properties of a CombatMap, for the kinds of Piece of the Game
@@ -208,7 +288,9 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
   const lists = new Map<string, string[]>();
   let edgePieces: CombatMapEdgePiece[] | null = null;
   let objects: CombatMapObject[] | null = null;
-  /** The property whose lines are being read: a list of texts, the characters of the Edges, or the Tile objects. */
+  let groundMaterials: CombatMapGroundMaterial[] | null = null;
+  let roofs: CombatMapRoof[] | null = null;
+  /** The property whose lines are being read: a list of texts, or the lines of one of the four above. */
   let open: string | null = null;
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
@@ -217,7 +299,14 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
       continue;
     }
     if (line.trim() === '---') {
-      if (values.size > 0 || lists.size > 0 || edgePieces !== null || objects !== null) {
+      if (
+        values.size > 0 ||
+        lists.size > 0 ||
+        edgePieces !== null ||
+        objects !== null ||
+        groundMaterials !== null ||
+        roofs !== null
+      ) {
         return fails(`${where} starts a second GDR; the text holds one CombatMap.`);
       }
       continue;
@@ -232,6 +321,14 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
         objects.push(object);
         continue;
       }
+      if (open === ROOFS && roofs !== null) {
+        const roof = roofOf(item[1] ?? '');
+        if (typeof roof === 'string') {
+          return fails(`${where}: ${roof}.`);
+        }
+        roofs.push(roof);
+        continue;
+      }
       const texts = open === null ? undefined : lists.get(open);
       const value = valueText(item[1] ?? '');
       if (texts === undefined || value === null) {
@@ -243,6 +340,16 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
     const indented = /^\s+(\S+?)\s*:(.*)$/.exec(line);
     if (indented !== null) {
       const letter = valueText(indented[1] ?? '');
+      if (open === GROUND_MATERIALS && groundMaterials !== null && letter !== null) {
+        const material = valueText(indented[2] ?? '');
+        if (material === null || material === '') {
+          return fails(
+            `${where}: "${letter}" of "${GROUND_MATERIALS}" names no PieceMaterial, e.g. ${letter}: grass.`,
+          );
+        }
+        groundMaterials.push({ letter, material });
+        continue;
+      }
       if (open !== EDGE_PIECES || edgePieces === null || letter === null) {
         return fails(`${where} is not read: "${line.trim()}".`);
       }
@@ -265,7 +372,9 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
       values.has(name) ||
       lists.has(name) ||
       (name === EDGE_PIECES && edgePieces !== null) ||
-      (name === OBJECTS && objects !== null)
+      (name === OBJECTS && objects !== null) ||
+      (name === GROUND_MATERIALS && groundMaterials !== null) ||
+      (name === ROOFS && roofs !== null)
     ) {
       return fails(`${where} states "${name}" a second time.`);
     }
@@ -284,6 +393,18 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
       }
       open = name;
       objects = [];
+    } else if (name === GROUND_MATERIALS) {
+      if (value !== '' && value !== '{}') {
+        return fails(`${where}: "${name}" holds one character on each line after it, e.g. g: grass.`);
+      }
+      open = name;
+      groundMaterials = [];
+    } else if (name === ROOFS) {
+      if (value !== '' && value !== '[]') {
+        return fails(`${where}: "${name}" is a list of roofs, one on each line after it.`);
+      }
+      open = name;
+      roofs = [];
     } else if (TEXT_LISTS.includes(name)) {
       if (value !== '' && value !== '[]') {
         return fails(`${where}: "${name}" is a list of texts, one on each line after it.`);
@@ -324,6 +445,14 @@ export function combatMapOfText(text: string, id: string, kinds: PieceKinds): Im
     westEdges: lists.get('west_edges') ?? [],
     startingAreas: lists.get('starting_areas') ?? [],
     objects: objects ?? [],
+    groundMaterials: groundMaterials ?? [],
+    // TCOMBAT, CombatMap, `ground`: without it, every Tile is bare. A size no Combat map has is reported below.
+    ground:
+      lists.get(GROUND) ??
+      (width <= COMBAT_MAP_MAX_SIZE && height <= COMBAT_MAP_MAX_SIZE
+        ? emptyCombatMap(id, '', width, height).ground
+        : []),
+    roofs: roofs ?? [],
   };
   const shape = combatMapShapeProblems(map, kinds)[0];
   if (shape !== undefined) {

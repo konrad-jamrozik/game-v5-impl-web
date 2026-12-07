@@ -994,6 +994,44 @@ describe('TCOMBAT: PieceKind and PieceMaterial as GDRs', () => {
     expect(materialWith({ texture: 'rough' })).toThrow();
   });
 
+  it('PieceMaterial: covers is piece, ground, or roof, and piece without it; a part and a variant name only one that covers piece, and one that covers ground or roof stops no shot', () => {
+    const ground = gdrs.pieceMaterials.find((material) => material.covers === 'ground')!.id;
+    const roof = gdrs.pieceMaterials.find((material) => material.covers === 'roof')!.id;
+    // The first PieceMaterial of the Game build states no `covers`, stops a shot, and is one of the parts of a kind.
+    const first = gdrs.pieceMaterials[0]!;
+    const raw = RAW_GDR_FILES.flatMap((file) => file.gdrs as Raw[]).find((gdr) => gdr['id'] === first.id)!;
+    expect(['covers' in raw, first.covers, first.stopsShots]).toEqual([false, 'piece', true]);
+    expect(materialWith({ covers: 'piece' })).not.toThrow();
+    expect(materialWith({ covers: 'wall' })).toThrow();
+    // `stops_shots` is `false` where the PieceMaterial covers `ground` or `roof`.
+    for (const covers of ['ground', 'roof']) {
+      expect(materialWith({ covers })).toThrow(
+        new RegExp(`stops_shots must be false where it covers ${covers}`),
+      );
+      expect(gdrs.pieceMaterials.some((material) => material.covers === covers && material.stopsShots)).toBe(
+        false,
+      );
+    }
+    // A part names only a PieceMaterial that covers `piece`, and so does a variant.
+    expect(edgeParts({ material: ground })).toThrow(/covers ground, not piece/);
+    expect(edgeParts({ material: roof })).toThrow(/covers roof, not piece/);
+    const variant = entries({ id: 'other', name: 'Other look', materials: entries({ [STONE]: ground }) });
+    expect(edgeWith({ parts: [rawPart({})], variants: [variant] })).toThrow(/covers ground, not piece/);
+    // What the ground and a roof show.
+    for (const pattern of [
+      'grass',
+      'asphalt',
+      'paving',
+      'dirt',
+      'gravel',
+      'floorboards',
+      'floor_tiles',
+      'roof_tiles',
+    ]) {
+      expect(materialWith({ pattern })).not.toThrow();
+    }
+  });
+
   it('getPieceKinds, getPieceMaterials, and getPieceVoxels return the kinds of Piece of the Game build and their Voxels', async () => {
     const { engine } = await startEngine();
     const { combatSimulator } = engine.session;

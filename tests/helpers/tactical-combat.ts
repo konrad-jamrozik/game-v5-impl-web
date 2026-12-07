@@ -4,7 +4,9 @@
  * hundredths of a Time Unit.
  */
 import {
+  builtInCombatMaps,
   edgeOf,
+  EMPTY_LETTER,
   emptyCombatMap,
   layoutOf,
   startingAreaTiles,
@@ -281,6 +283,7 @@ export const TEST_MATERIALS: readonly PieceMaterial[] = [
   {
     id: 'test_stone',
     name: 'Test stone',
+    covers: 'piece',
     stopsShots: true,
     color: '#808080',
     pattern: 'concrete',
@@ -289,6 +292,7 @@ export const TEST_MATERIALS: readonly PieceMaterial[] = [
   {
     id: 'test_plaster',
     name: 'Test plaster',
+    covers: 'piece',
     stopsShots: true,
     color: '#f0e8d8',
     pattern: 'plaster',
@@ -297,6 +301,7 @@ export const TEST_MATERIALS: readonly PieceMaterial[] = [
   {
     id: 'test_pane',
     name: 'Test pane',
+    covers: 'piece',
     stopsShots: false,
     color: '#9fc4d4',
     pattern: 'window',
@@ -305,6 +310,7 @@ export const TEST_MATERIALS: readonly PieceMaterial[] = [
   {
     id: 'test_leaf',
     name: 'Test leaf',
+    covers: 'piece',
     stopsShots: true,
     color: '#3f6d54',
     pattern: 'door',
@@ -313,6 +319,7 @@ export const TEST_MATERIALS: readonly PieceMaterial[] = [
   {
     id: 'test_sack',
     name: 'Test sack',
+    covers: 'piece',
     stopsShots: true,
     color: '#b5a27a',
     pattern: 'sandbag',
@@ -424,6 +431,21 @@ export const GAME_PIECES: PieceCatalog = pieceCatalogOfGdrs(gdrs);
 
 /** What a test that plays on a CombatMap of the Game build reads: the Fixture values, with the kinds of the Game build. */
 export const GAME_MAP_CONTENT: TacticalContent = { ...CONTENT, pieces: GAME_PIECES };
+
+/**
+ * The first CombatMap of the Game build for a test that plays on it with the Fixture kinds: with its Edge pieces, its
+ * Tile objects, and its Starting areas, and without its ground and its roofs, which no rule reads and which name
+ * PieceMaterials of the Game build.
+ */
+export const gameMapOfPieces = (): CombatMap => {
+  const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
+  return {
+    ...map,
+    groundMaterials: [],
+    ground: map.ground.map((row) => EMPTY_LETTER.repeat(row.length)),
+    roofs: [],
+  };
+};
 
 export const at = (x: number, y: number): TilePosition => ({ x, y });
 

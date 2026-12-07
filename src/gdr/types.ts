@@ -527,9 +527,27 @@ export const PIECE_PATTERNS = [
   'shelving',
   'screen',
   'hazard_stripes',
+  'grass',
+  'asphalt',
+  'paving',
+  'dirt',
+  'gravel',
+  'floorboards',
+  'floor_tiles',
+  'roof_tiles',
 ] as const;
 
 export type PiecePattern = (typeof PIECE_PATTERNS)[number];
+
+/** TCOMBAT, PieceMaterial, `covers`: what is made of a PieceMaterial. */
+export const PIECE_COVERS = ['piece', 'ground', 'roof'] as const;
+
+export type PieceCover = (typeof PIECE_COVERS)[number];
+
+/** TCOMBAT, CombatMap, `roofs`: the shapes of a roof. */
+export const ROOF_SHAPES = ['flat', 'gable'] as const;
+
+export type RoofShape = (typeof ROOF_SHAPES)[number];
 
 /** TCOMBAT, PieceMaterial, `breaks_as`: what a PieceMaterial breaks into. */
 export const PIECE_RUBBLES = ['masonry', 'wood', 'metal', 'glass', 'foliage', 'soft'] as const;
@@ -595,12 +613,35 @@ export interface PieceMaterialGdr {
   readonly type: 'PieceMaterial';
   readonly id: string;
   readonly name: string;
+  /** What is made of it: the parts of a PieceKind, the ground of a Tile, or a roof; `piece` where the GDR gives none. */
+  readonly covers: PieceCover;
   /** Whether a Voxel of it stops a shot. */
   readonly stopsShots: boolean;
   /** Its colour, as `#` and six hexadecimal digits. */
   readonly color: string;
   readonly pattern: PiecePattern;
   readonly breaksAs: PieceRubble;
+}
+
+/** TCOMBAT, CombatMap, `ground_materials`: what one character of `ground` stands for. */
+export interface CombatMapGroundMaterial {
+  /** The character, a letter or a digit. */
+  readonly letter: string;
+  /** The identifier of a PieceMaterial that covers `ground`. */
+  readonly material: string;
+}
+
+/** TCOMBAT, CombatMap, `roofs`: one roof. */
+export interface CombatMapRoof {
+  readonly shape: RoofShape;
+  /** The Tile at its north-west corner. */
+  readonly x: number;
+  readonly y: number;
+  /** How many Tiles it covers from west to east, and from north to south. */
+  readonly width: number;
+  readonly depth: number;
+  /** The identifier of a PieceMaterial that covers `roof`. */
+  readonly material: string;
 }
 
 /** TCOMBAT, CombatMap, `edge_pieces`: what one character of `north_edges` and `west_edges` stands for. */
@@ -649,6 +690,12 @@ export interface CombatMapGdr {
   readonly startingAreas: readonly string[];
   /** The Tile objects, in the authored order. */
   readonly objects: readonly CombatMapObject[];
+  /** What each character of `ground` stands for, in the authored order. */
+  readonly groundMaterials: readonly CombatMapGroundMaterial[];
+  /** `height` texts of `width` characters: the ground of each Tile; null where the GDR gives none, so every Tile is bare. */
+  readonly ground: readonly string[] | null;
+  /** The roofs, in the authored order. */
+  readonly roofs: readonly CombatMapRoof[];
 }
 
 /** COMBAT, DetachedCombatTeam: a ready-made team of Agents for a Detached Combat; Display content, read by no rule. */

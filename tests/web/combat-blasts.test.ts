@@ -45,17 +45,12 @@ import {
   withExplosiveCount,
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
-  SOOT,
-  STUB_HEIGHT,
   VOXEL,
-  heightOfVoxels,
   indoorTiles,
   mapBoxes,
   mapShown,
   pieceCatalogOfTools,
-  sootBoxes,
   type Box,
-  type SootBox,
 } from '../../src/web/combat-v2/map-model.ts';
 import { MAP_PALETTE } from '../../src/web/combat-v2/palette.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -583,115 +578,6 @@ describe('CSIM2: Drawing of the Pieces, broken Voxel columns', () => {
       left.some((box) => Math.abs(box.x - 6) < box.sizeX / 2 && Math.abs(box.z - 4.5) < box.sizeZ / 2),
     ).toBe(false);
     expect(voxelsIn(left)).toBe((3 * 2 * (T + 2) - 2 * 4) * WALL_TOP);
-  });
-
-  const sootOf = (broken: readonly BrokenPiece[]): SootBox[] =>
-    sootBoxes(mapShown(map, PIECES, [], broken), { cutWalls: false, view: VIEW });
-
-  it('a Piece of which every Voxel column stands, or none, has no soot', () => {
-    expect(sootOf([])).toEqual([]);
-    expect(sootBoxes(mapShown(map, PIECES), { cutWalls: false, view: VIEW })).toEqual([]);
-    expect(sootOf([{ edge: wall, columns: PIECES.form('wall').columns }])).toEqual([]);
-    expect(sootOf([{ tile: sandbags, columns: PIECES.form('sandbags').columns }])).toEqual([]);
-    // Where no Piece stands, nothing is darkened.
-    expect(sootOf([{ edge: edgeOf(at(0, 0), 'north'), columns: across(3) }])).toEqual([]);
-  });
-
-  it('an Edge piece ends in a ragged edge darkened by soot on each side of a gap, and the gap stays a gap', () => {
-    // Three Voxel columns of the Wall are broken in both of its rows: what stands ends 5 Voxels along its Edge and
-    // starts again 8 Voxels along it.
-    const soot = sootOf([{ edge: wall, columns: across(5, 6, 7) }]);
-    const high = heightOfVoxels(WALL_TOP);
-    const teeth = Math.round(high / SOOT.tooth);
-    // Each of the two rows of the Wall has an end on each side of the gap.
-    expect(soot).toHaveLength(4 * teeth);
-    const west = soot.filter((box) => box.x < 2.4);
-    const east = soot.filter((box) => box.x > 2.4);
-    expect([west.length, east.length]).toEqual([2 * teeth, 2 * teeth]);
-    const ends = { west: (2 * T + 5) * VOXEL, east: (2 * T + 8) * VOXEL };
-    // The teeth of both sides never close the gap.
-    expect(SOOT.reach).toBeLessThan(VOXEL / 2);
-    for (const box of west) {
-      // Each tooth reaches into the gap by less than half a Voxel column, and lies over the end of what stands.
-      const reach = box.x + box.sizeX / 2 - ends.west;
-      const over = ends.west - (box.x - box.sizeX / 2);
-      expect(reach).toBeGreaterThan(0);
-      expect(reach).toBeLessThanOrEqual(SOOT.reach + 1e-9);
-      expect(over).toBeGreaterThan(0);
-      expect(over).toBeLessThanOrEqual(SOOT.over + 1e-9);
-    }
-    for (const box of east) {
-      const reach = ends.east - (box.x - box.sizeX / 2);
-      expect(reach).toBeGreaterThan(0);
-      expect(reach).toBeLessThanOrEqual(SOOT.reach + 1e-9);
-      expect(box.x + box.sizeX / 2 - ends.east).toBeGreaterThan(0);
-    }
-    // The teeth of an end of a row stand one above the other, from the floor to the top of the Wall.
-    for (const side of [west, east]) {
-      for (const row of [T - 1, T]) {
-        const stacked = side
-          .filter((box) => Math.abs(box.z - (row + 0.5) * VOXEL) < 1e-9)
-          .toSorted((a, b) => a.y - b.y);
-        expect(stacked).toHaveLength(teeth);
-        expect(stacked[0]!.y - stacked[0]!.sizeY / 2).toBeCloseTo(0, 9);
-        expect(stacked.at(-1)!.y + stacked.at(-1)!.sizeY / 2).toBeCloseTo(high, 9);
-        stacked.slice(1).forEach((box, index) => {
-          expect(box.y - box.sizeY / 2).toBeCloseTo(stacked[index]!.y + stacked[index]!.sizeY / 2, 9);
-        });
-        // Ragged: the teeth do not all reach as far.
-        expect(new Set(stacked.map((box) => box.sizeX.toFixed(4))).size).toBeGreaterThan(3);
-        // The soot stands out from the Wall, so that it is drawn over it.
-        for (const box of stacked) {
-          expect(box.sizeZ).toBeCloseTo(VOXEL + SOOT.proud, 9);
-        }
-      }
-    }
-    // Voxel columns broken at an end of the Wall leave one ragged edge, and the same gap is always drawn the same.
-    expect(sootOf([{ edge: wall, columns: across(-1, 0, 1, 2) }])).toHaveLength(2 * teeth);
-    expect(sootOf([{ edge: wall, columns: across(5, 6, 7) }])).toEqual(soot);
-  });
-
-  it('a Tile object is dark on each side of a standing Voxel column that faces a broken one', () => {
-    // Three Voxel columns at the west side of the Sandbags are broken: those of the seventh, eighth, and ninth row.
-    const soot = sootOf([{ tile: sandbags, columns: onTile([0, 6], [0, 7], [0, 8]) }]);
-    // Five sides face them: of the Voxel column east of each, of the one north of them, and of the one south of them.
-    const teeth = Math.max(1, Math.round(heightOfVoxels(SANDBAGS_TOP) / SOOT.tooth));
-    expect(soot).toHaveLength(5 * teeth);
-    // Each side is dark from the floor to the top of the Sandbags.
-    expect(soot.reduce((sum, box) => sum + box.sizeY, 0)).toBeCloseTo(5 * heightOfVoxels(SANDBAGS_TOP), 9);
-    for (const box of soot) {
-      expect(box.y - box.sizeY / 2).toBeGreaterThanOrEqual(-1e-9);
-      expect(box.y + box.sizeY / 2).toBeLessThanOrEqual(heightOfVoxels(SANDBAGS_TOP) + 1e-9);
-    }
-    // All of it lies at the gap: within 2 Voxel columns of the west side of the Tile of the Sandbags, beside the three
-    // rows or in the row before them or after them.
-    for (const box of soot) {
-      const [west, east, north, south] = reachOf(box);
-      expect(west).toBeGreaterThan(4 * T - 1);
-      expect(east).toBeLessThan(4 * T + 3);
-      expect(north).toBeGreaterThan(4);
-      expect(south).toBeLessThan(11);
-    }
-  });
-
-  it('the soot on an Edge piece that is cut down is no higher than its stub', () => {
-    // A room of one Tile whose south Wall has a gap, seen from the south-east with walls cut down.
-    let room = open(5, 5);
-    for (const side of ['north', 'east', 'south', 'west'] as const) {
-      room = withPiece(room, at(2, 2), side, 'wall');
-    }
-    const broken: BrokenPiece[] = [{ edge: edgeOf(at(2, 2), 'south'), columns: across(5, 6, 7) }];
-    const shown = mapShown(room, PIECES, [], broken);
-    const cut = sootBoxes(shown, { cutWalls: true, view: VIEW });
-    expect(cut.length).toBeGreaterThan(0);
-    for (const box of cut) {
-      expect(box.y + box.sizeY / 2).toBeLessThanOrEqual(STUB_HEIGHT + 1e-9);
-    }
-    const standing = sootBoxes(shown, { cutWalls: false, view: VIEW });
-    expect(Math.max(...standing.map((box) => box.y + box.sizeY / 2))).toBeCloseTo(
-      heightOfVoxels(WALL_TOP),
-      9,
-    );
   });
 });
 

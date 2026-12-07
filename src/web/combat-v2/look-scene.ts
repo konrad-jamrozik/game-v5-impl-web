@@ -1,0 +1,763 @@
+/**
+ * CSIM2, Drawing of the Pieces, Textured: the part of the three.js scene of the Map view that draws the textured
+ * look, and what both looks share of it: the ground of the Tiles, the soot of the Blasts, and the chunks that look
+ * like their PieceMaterial. It holds no rule and decides nothing of what is drawn: the shapes come from `map-look.ts`
+ * and the patterns from `patterns.ts`.
+ *
+ * The shapes of the Pieces of a Combat map are handed to the graphics hardware once. A Tactical combat changes only
+ * a few small pictures that the graphics hardware reads while it draws, and the few faces that a change adds, so that
+ * a Blast builds nothing of the Combat map again.
+ */
+import type * as Three from 'three';
+import { edgePieceOn, type EdgePosition, type PieceCatalog } from '../../engine/index.ts';
+import {
+  SOOT_DARK,
+  SOOT_POINTS,
+  changedGeometry,
+  columnTexels,
+  columnTexelsSize,
+  lookGeometry,
+  lookLayers,
+  pieceStates,
+  sootTexels,
+  WHITE_LAYER,
+  type LookGeometry,
+  type LookMesh,
+} from './map-look.ts';
+import { STUB_HEIGHT, VOXEL, viewQuarter, type Burst, type DrawOptions, type MapShown } from './map-model.ts';
+import {
+  PATTERNS,
+  PATTERN_SIZE,
+  colourBytes,
+  groundEdgeOf,
+  materialTexels,
+  patternHash,
+} from './patterns.ts';
+
+/** The states of the Pieces are held in a picture this many points wide. */
+const STATES_ACROSS = 1024;
+/** CSIM2, Drawing of the Pieces: the ground is painted with at most this many points along a side of a Tile. */
+const GROUND_POINTS_MOST = 48;
+/** The picture of the ground is at most this many points along its longer side. */
+const GROUND_SIZE_MOST = 3072;
+/** A face along which a broken Piece is cut is this bright, beside what stands. */
+const CUT_FACE_TONE = 0.45;
+/** A kerb beside a road is this wide, in Tiles, and has this colour. */
+const KERB = { width: 0.1, colour: '#b3b0a6', joint: 0.5 } as const;
+
+const glsl = (value: number): string => value.toFixed(8);
+
+const LOOK_VERTEX_PARS = `
+attribute vec4 aLook;
+uniform sampler2D uStates;
+varying vec3 vLookUv;
+varying vec3 vLookAt;
+varying vec3 vLookNormal;
+flat varying vec3 vLookIs;
+`;
+
+/** A Piece that is gone is drawn nowhere; the rest tells each point of a face what it is. */
+const LOOK_VERTEX_MAIN = `
+float lookState = aLook.z < 0.5 ? 0.0 : floor(texelFetch(uStates, ivec2(int(mod(aLook.z, ${glsl(STATES_ACROSS)})), int(floor(aLook.z / ${glsl(STATES_ACROSS)}))), 0).r * 255.0 + 0.5);
+vLookIs = vec3(aLook.z < 0.5 ? -1.0 : aLook.y, aLook.w, lookState);
+vLookUv = vec3(uv, aLook.x);
+vLookAt = position;
+vLookNormal = normal;
+if (mod(lookState, 2.0) > 0.5) {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}
+`;
+
+const LOOK_FRAGMENT_PARS = `
+uniform sampler2DArray uLayers;
+uniform sampler2D uColumns;
+uniform sampler2D uSoot;
+uniform vec2 uMapSize;
+varying vec3 vLookUv;
+varying vec3 vLookAt;
+varying vec3 vLookNormal;
+flat varying vec3 vLookIs;
+`;
+
+/**
+ * What is drawn no more: a Piece cut down above its stub, a Piece over its broken Voxel columns, glass that a Blast
+ * shattered, and a roof that a Blast broke. A point of a side is taken for the Voxel column half a Voxel behind it.
+ */
+const LOOK_GONE = `
+if (vLookIs.z > 1.5 && vLookAt.y > ${glsl(STUB_HEIGHT + 0.0002)}) discard;
+bool lookRoof = mod(floor(vLookIs.y / 4.0), 2.0) > 0.5;
+vec2 lookOn = vLookAt.xz;
+float lookLean = length(vLookNormal.xz);
+if (lookLean > 0.3 && !lookRoof) lookOn -= vLookNormal.xz / lookLean * ${glsl(VOXEL / 2)};
+ivec2 lookCell = clamp(ivec2(floor(lookOn / ${glsl(VOXEL)})) + 1, ivec2(0), textureSize(uColumns, 0) - 1);
+vec2 lookColumn = floor(texelFetch(uColumns, lookCell, 0).rg * 255.0 + 0.5);
+if (vLookIs.x > -0.5 && mod(floor(lookColumn.r / exp2(vLookIs.x)), 2.0) > 0.5) discard;
+if (mod(floor(vLookIs.y / 2.0), 2.0) > 0.5 && mod(lookColumn.g, 2.0) > 0.5) discard;
+if (lookRoof && mod(floor(lookColumn.g / 2.0), 2.0) > 0.5) discard;
+`;
+
+/** The pattern of the PieceMaterial of a face, darkened by the soot the Blasts left there. */
+const LOOK_COLOUR = `
+vec4 lookTexel = texture(uLayers, vLookUv);
+float lookSoot = texture2D(uSoot, vLookAt.xz / uMapSize).r;
+lookTexel.rgb *= (1.0 - ${glsl(SOOT_DARK)} * lookSoot) * (mod(floor(vLookIs.y / 8.0), 2.0) > 0.5 ? ${glsl(CUT_FACE_TONE)} : 1.0);
+diffuseColor *= lookTexel;
+`;
+
+const SOOT_VERTEX_PARS = `
+uniform vec2 uMapSize;
+varying vec2 vSootAt;
+`;
+const SOOT_VERTEX_MAIN = `
+vec4 sootAt = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  sootAt = instanceMatrix * sootAt;
+#endif
+vSootAt = (modelMatrix * sootAt).xz / uMapSize;
+`;
+const SOOT_FRAGMENT_PARS = `
+uniform sampler2D uSoot;
+varying vec2 vSootAt;
+`;
+const SOOT_COLOUR = `
+#include <map_fragment>
+diffuseColor.rgb *= 1.0 - ${glsl(SOOT_DARK)} * texture2D(uSoot, vSootAt).r;
+`;
+
+const CHUNK_VERTEX_PARS = `
+attribute vec4 aChunk;
+attribute vec4 aChunkLie;
+varying vec3 vChunkUv;
+`;
+/** Each face of a chunk shows the pattern of its PieceMaterial to scale, from a place of its own. */
+const CHUNK_VERTEX_MAIN = `
+vec3 chunkAt = position * aChunk.yzw;
+vec2 chunkOn = abs(normal.x) > 0.5 ? chunkAt.zy : (abs(normal.y) > 0.5 ? chunkAt.xz : chunkAt.xy);
+vChunkUv = vec3(chunkOn / aChunkLie.xy + aChunkLie.zw, aChunk.x);
+`;
+const CHUNK_FRAGMENT_PARS = `
+uniform sampler2DArray uLayers;
+varying vec3 vChunkUv;
+`;
+const CHUNK_COLOUR = `
+diffuseColor.rgb *= texture(uLayers, vChunkUv).rgb;
+`;
+
+/** CSIM2, Blasts on the Map view, Breaking: the chunks and the rubble, each drawn as its PieceMaterial looks. */
+export interface ChunkPool {
+  begin(): void;
+  /**
+   * One chunk: where it is and how it is turned, how bright it is, the layer of its PieceMaterial, how large it is,
+   * how many metres show its pattern once, and a number of its own, by which it shows a place of its pattern.
+   */
+  put(
+    matrix: Three.Matrix4,
+    colour: Three.Color,
+    layer: number,
+    size: readonly [number, number, number],
+    repeat: readonly [number, number],
+    place: number,
+  ): void;
+  end(): void;
+}
+
+export interface LookScene {
+  /** What the textured look draws of the Pieces and the roofs. */
+  readonly group: Three.Group;
+  /** The chunks and the rubble of both looks. */
+  readonly chunks: ChunkPool;
+  /** The layer of a PieceMaterial and how its pattern lies, for a chunk of it. */
+  layerOf(material: string): { readonly layer: number; readonly repeat: readonly [number, number] };
+  /**
+   * Shows the Pieces and the roofs of what is shown in the textured look. Of the Combat map shown before, only what
+   * changed is made again: the states of its Pieces, its broken Voxel columns, and the faces a change adds.
+   */
+  setPieces(shown: MapShown, options: DrawOptions, bursts: readonly Burst[]): void;
+  /** Shows the soot of the Blasts that have burst, in both looks. */
+  setSoot(map: { readonly width: number; readonly height: number }, bursts: readonly Burst[]): void;
+  /** Whether the textured look is drawn, and whether its roofs are. */
+  setShown(textured: boolean, roofs: boolean): void;
+  /** Lets a material of the flat look show the soot of the Blasts. */
+  sooted<Material extends Three.Material>(material: Material): Material;
+  /**
+   * The picture of the ground of the Combat map shown, with its first row in the north: in the textured look each
+   * Tile shows its PieceMaterial, which blends into the ground beside it, and in the flat look its plain `color`.
+   * Bare ground is the plain floor.
+   */
+  groundPicture(shown: MapShown, textured: boolean): Three.Texture;
+  dispose(): void;
+}
+
+/** Mounts what draws the textured look. `chunksInto` is the group that holds what a Tactical combat draws. */
+export function mountLook(
+  THREE: typeof Three,
+  options: { readonly floor: string; readonly textureSizeMost: number; readonly chunksInto: Three.Group },
+): LookScene {
+  const group = new THREE.Group();
+
+  const dataTexture = (
+    data: Uint8Array<ArrayBuffer>,
+    width: number,
+    height: number,
+    format: Three.PixelFormat,
+    smooth: boolean,
+  ): Three.DataTexture => {
+    const texture = new THREE.DataTexture(data, width, height, format, THREE.UnsignedByteType);
+    texture.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+    texture.minFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+    texture.unpackAlignment = 1;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  /** Writes other numbers into a picture, which is made anew where its size changed. */
+  const written = (
+    texture: Three.DataTexture,
+    data: Uint8Array<ArrayBuffer>,
+    width: number,
+    height: number,
+    format: Three.PixelFormat,
+    smooth: boolean,
+  ): Three.DataTexture => {
+    const image = texture.image as unknown as { data: Uint8Array; width: number; height: number };
+    if (image.width === width && image.height === height) {
+      image.data.set(data);
+      texture.needsUpdate = true;
+      return texture;
+    }
+    texture.dispose();
+    return dataTexture(data, width, height, format, smooth);
+  };
+
+  const uniforms = {
+    uLayers: { value: null as Three.DataArrayTexture | null },
+    uColumns: { value: dataTexture(new Uint8Array(2), 1, 1, THREE.RGFormat, false) },
+    uStates: { value: dataTexture(new Uint8Array(STATES_ACROSS), STATES_ACROSS, 1, THREE.RedFormat, false) },
+    uSoot: { value: dataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, true) },
+    uMapSize: { value: new THREE.Vector2(1, 1) },
+  };
+
+  type Patch = 'look' | 'depth' | 'soot' | 'chunk';
+  const patched = <Material extends Three.Material>(material: Material, patch: Patch): Material => {
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      const [vertexPars, vertexMain, fragmentPars, fragmentMain] =
+        patch === 'soot'
+          ? [SOOT_VERTEX_PARS, SOOT_VERTEX_MAIN, SOOT_FRAGMENT_PARS, SOOT_COLOUR]
+          : patch === 'chunk'
+            ? [CHUNK_VERTEX_PARS, CHUNK_VERTEX_MAIN, CHUNK_FRAGMENT_PARS, CHUNK_COLOUR]
+            : [
+                LOOK_VERTEX_PARS,
+                LOOK_VERTEX_MAIN,
+                LOOK_FRAGMENT_PARS,
+                patch === 'depth' ? LOOK_GONE : `${LOOK_GONE}${LOOK_COLOUR}`,
+              ];
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${vertexPars}`)
+        .replace('#include <project_vertex>', `#include <project_vertex>\n${vertexMain}`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${fragmentPars}`)
+        .replace('#include <map_fragment>', fragmentMain);
+    };
+    material.customProgramCacheKey = () => `combat-map-look:${patch}`;
+    return material;
+  };
+
+  const materials = {
+    solid: patched(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 'look'),
+    /** What is seen through casts no shadow, and is drawn after what stands behind it. */
+    seen: patched(
+      new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false }),
+      'look',
+    ),
+    /** A roof is seen from below as well, where a Blast broke it open. */
+    roof: patched(new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide }), 'look'),
+    /** What casts the shadows: nothing where nothing is drawn. */
+    depth: patched(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'depth'),
+    roofDepth: patched(
+      new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }),
+      'depth',
+    ),
+    chunk: patched(new THREE.MeshLambertMaterial({ color: '#ffffff' }), 'chunk'),
+  };
+
+  const meshOf = (
+    material: Three.Material,
+    depth: Three.Material | null,
+    order: number,
+  ): Three.Mesh<Three.BufferGeometry, Three.Material> => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    mesh.castShadow = depth !== null;
+    mesh.receiveShadow = depth !== null;
+    if (depth !== null) {
+      mesh.customDepthMaterial = depth;
+    }
+    mesh.renderOrder = order;
+    // A Piece that is gone is drawn nowhere, so the bounds of its faces say nothing.
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    group.add(mesh);
+    return mesh;
+  };
+  const meshes = {
+    solid: meshOf(materials.solid, materials.depth, 0),
+    changed: meshOf(materials.solid, materials.depth, 0),
+    roofs: meshOf(materials.roof, materials.roofDepth, 0),
+    seen: meshOf(materials.seen, null, 1),
+  };
+  const fill = (mesh: Three.Mesh<Three.BufferGeometry, Three.Material>, faces: LookMesh): void => {
+    mesh.geometry.dispose();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(faces.positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(faces.normals, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(faces.uvs, 2));
+    geometry.setAttribute('aLook', new THREE.BufferAttribute(faces.looks, 4));
+    geometry.setIndex(new THREE.BufferAttribute(faces.indices, 1));
+    mesh.geometry = geometry;
+    mesh.userData['faces'] = faces.indices.length;
+  };
+  const hasFaces = (mesh: Three.Mesh): boolean => ((mesh.userData['faces'] as number | undefined) ?? 0) > 0;
+
+  // The layers of the PieceMaterials: one picture for the Game build.
+  let layersOf: PieceCatalog | null = null;
+  const showLayers = (pieces: PieceCatalog): void => {
+    if (layersOf === pieces) {
+      return;
+    }
+    layersOf = pieces;
+    const layers = lookLayers(pieces);
+    uniforms.uLayers.value?.dispose();
+    const texture = new THREE.DataArrayTexture(layers.texels(), PATTERN_SIZE, PATTERN_SIZE, layers.count);
+    texture.format = THREE.RGBAFormat;
+    texture.type = THREE.UnsignedByteType;
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
+    texture.needsUpdate = true;
+    uniforms.uLayers.value = texture;
+  };
+
+  let textured = true;
+  let roofsShown = true;
+  const showMeshes = (): void => {
+    meshes.solid.visible = textured && hasFaces(meshes.solid);
+    meshes.changed.visible = textured && hasFaces(meshes.changed);
+    meshes.seen.visible = textured && hasFaces(meshes.seen);
+    meshes.roofs.visible = textured && roofsShown && hasFaces(meshes.roofs);
+  };
+
+  /** What is drawn, by which a change is told from none. */
+  let drawn: {
+    geometry: LookGeometry;
+    shown: MapShown | null;
+    cut: string;
+    broken: unknown;
+    bursts: unknown;
+  } | null = null;
+  let sootOf: { width: number; height: number; bursts: unknown } | null = null;
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Chunks
+
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  let chunkCapacity = 256;
+  let chunksPut = 0;
+  const chunkMeshOf = (): Three.InstancedMesh<Three.BufferGeometry, Three.Material> => {
+    const geometry = unitBox.clone();
+    geometry.setAttribute(
+      'aChunk',
+      new THREE.InstancedBufferAttribute(new Float32Array(chunkCapacity * 4), 4),
+    );
+    geometry.setAttribute(
+      'aChunkLie',
+      new THREE.InstancedBufferAttribute(new Float32Array(chunkCapacity * 4), 4),
+    );
+    const mesh = new THREE.InstancedMesh(geometry, materials.chunk, chunkCapacity);
+    mesh.count = 0;
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    options.chunksInto.add(mesh);
+    return mesh;
+  };
+  let chunkMesh = chunkMeshOf();
+  const chunkNumbers = (name: 'aChunk' | 'aChunkLie'): Three.InstancedBufferAttribute =>
+    chunkMesh.geometry.getAttribute(name) as Three.InstancedBufferAttribute;
+  const chunks: ChunkPool = {
+    begin() {
+      chunksPut = 0;
+    },
+    put(matrix, colour, layer, size, repeat, place) {
+      if (chunksPut === chunkCapacity) {
+        const small = chunkMesh;
+        const smallIs = chunkNumbers('aChunk').array;
+        const smallLies = chunkNumbers('aChunkLie').array;
+        chunkCapacity *= 2;
+        chunkMesh = chunkMeshOf();
+        chunkMesh.instanceMatrix.array.set(small.instanceMatrix.array);
+        if (small.instanceColor !== null) {
+          chunkMesh.instanceColor?.array.set(small.instanceColor.array);
+        }
+        chunkNumbers('aChunk').array.set(smallIs);
+        chunkNumbers('aChunkLie').array.set(smallLies);
+        options.chunksInto.remove(small);
+        small.geometry.dispose();
+        small.dispose();
+      }
+      chunkMesh.setMatrixAt(chunksPut, matrix);
+      chunkMesh.setColorAt(chunksPut, colour);
+      chunkNumbers('aChunk').setXYZW(chunksPut, layer, size[0], size[1], size[2]);
+      chunkNumbers('aChunkLie').setXYZW(
+        chunksPut,
+        repeat[0],
+        repeat[1],
+        patternHash(place, 1, 7),
+        patternHash(place, 2, 7),
+      );
+      chunksPut += 1;
+    },
+    end() {
+      chunkMesh.count = chunksPut;
+      chunkMesh.visible = chunksPut > 0;
+      chunkMesh.instanceMatrix.needsUpdate = true;
+      if (chunkMesh.instanceColor !== null) {
+        chunkMesh.instanceColor.needsUpdate = true;
+      }
+      chunkNumbers('aChunk').needsUpdate = true;
+      chunkNumbers('aChunkLie').needsUpdate = true;
+    },
+  };
+
+  // ------------------------------------------------------------------------------------------------------------
+  // The ground
+
+  /** The pictures of the ground kept, with what they were painted from. */
+  let ground: {
+    key: string;
+    textured: Three.Texture | null;
+    flat: Three.DataTexture;
+  } | null = null;
+
+  /** The PieceMaterial of the ground of each Tile, row by row from the north; null for bare ground. */
+  const groundOf = (shown: MapShown): (string | null)[] => {
+    const letters = new Map(shown.map.groundMaterials.map((each) => [each.letter, each.material]));
+    const ids: (string | null)[] = [];
+    for (let y = 0; y < shown.layout.height; y += 1) {
+      const row = shown.map.ground[y] ?? '';
+      for (let x = 0; x < shown.layout.width; x += 1) {
+        ids.push(letters.get(row[x] ?? '') ?? null);
+      }
+    }
+    return ids;
+  };
+
+  /**
+   * Paints the ground: each Tile in the pattern of its PieceMaterial, bare ground as the plain floor. Ground that
+   * grows, e.g. grass, lies in patches over the ground beside it; a kerb lies along a road; and nothing crosses an
+   * Edge on which an Edge piece stands, e.g. the Wall between a floor and a yard.
+   */
+  const paintGround = (shown: MapShown, ids: readonly (string | null)[]): HTMLCanvasElement => {
+    const { width, height } = shown.layout;
+    const points = Math.max(
+      8,
+      Math.min(
+        GROUND_POINTS_MOST,
+        Math.floor(Math.min(GROUND_SIZE_MOST, options.textureSizeMost) / Math.max(width, height)),
+      ),
+    );
+    const picture = document.createElement('canvas');
+    picture.width = width * points;
+    picture.height = height * points;
+    const pen = picture.getContext('2d');
+    if (pen === null) {
+      return picture;
+    }
+    pen.fillStyle = options.floor;
+    pen.fillRect(0, 0, picture.width, picture.height);
+    const fills = new Map<string, CanvasPattern | string>();
+    const fillOf = (id: string): CanvasPattern | string => {
+      let made = fills.get(id);
+      if (made === undefined) {
+        const material = shown.pieces.material(id);
+        made = '#ff00ff';
+        if (material !== null) {
+          const once = document.createElement('canvas');
+          once.width = PATTERN_SIZE;
+          once.height = PATTERN_SIZE;
+          const texels = new ImageData(PATTERN_SIZE, PATTERN_SIZE);
+          texels.data.set(materialTexels(material, true));
+          once.getContext('2d')?.putImageData(texels, 0, 0);
+          const [along, up] = PATTERNS[material.pattern].repeat;
+          const sized = document.createElement('canvas');
+          sized.width = Math.max(1, Math.round(along * points));
+          sized.height = Math.max(1, Math.round(up * points));
+          const sizedPen = sized.getContext('2d');
+          if (sizedPen !== null) {
+            sizedPen.imageSmoothingQuality = 'high';
+            sizedPen.drawImage(once, 0, 0, sized.width, sized.height);
+            made = pen.createPattern(sized, 'repeat') ?? material.color;
+          }
+        }
+        fills.set(id, made);
+      }
+      return made;
+    };
+    const at = (x: number, y: number): string | null => ids[y * width + x] ?? null;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const id = at(x, y);
+        if (id !== null) {
+          pen.fillStyle = fillOf(id);
+          pen.fillRect(x * points, y * points, points, points);
+        }
+      }
+    }
+    const edgeOfGround = (id: string | null) => {
+      const material = id === null ? null : shown.pieces.material(id);
+      return material === null ? { grows: 0, patches: 0, kerb: false } : groundEdgeOf(material.pattern);
+    };
+    /**
+     * What crosses the Edge between two Tiles beside each other: `toward` is 1 where the second lies east of the
+     * first, and 0 where it lies south of it.
+     */
+    const meet = (x: number, y: number, toward: 0 | 1): void => {
+      const otherX = x + toward;
+      const otherY = y + 1 - toward;
+      const here = at(x, y);
+      const there = at(otherX, otherY);
+      const edge: EdgePosition = { line: toward === 1 ? 'west' : 'north', x: otherX, y: otherY };
+      if (here === there || edgePieceOn(shown.layout, edge) !== null) {
+        return;
+      }
+      const hereEdge = edgeOfGround(here);
+      const thereEdge = edgeOfGround(there);
+      // Along the Edge, and from it into a Tile: `side` is -1 for the first Tile and 1 for the second.
+      const spot = (along: number, into: number, side: number): readonly [number, number] =>
+        toward === 1
+          ? [(otherX + side * into) * points, (y + along) * points]
+          : [(x + along) * points, (otherY + side * into) * points];
+      if (hereEdge.kerb === true || thereEdge.kerb === true) {
+        if (hereEdge.kerb === true && thereEdge.kerb === true) {
+          return;
+        }
+        // The kerb lies on the ground beside the road.
+        const side = hereEdge.kerb === true ? 1 : -1;
+        const [fromX, fromY] = spot(0, 0, side);
+        const [toX, toY] = spot(1, KERB.width, side);
+        pen.fillStyle = KERB.colour;
+        pen.fillRect(
+          Math.min(fromX, toX),
+          Math.min(fromY, toY),
+          Math.abs(toX - fromX),
+          Math.abs(toY - fromY),
+        );
+        pen.strokeStyle = 'rgba(0, 0, 0, 0.3)';
+        pen.lineWidth = 1;
+        pen.beginPath();
+        for (const into of [0, KERB.width]) {
+          const [ax, ay] = spot(0, into, side);
+          const [bx, by] = spot(1, into, side);
+          pen.moveTo(ax, ay);
+          pen.lineTo(bx, by);
+        }
+        for (let joint = 0; joint < 1; joint += KERB.joint) {
+          const [ax, ay] = spot(joint, 0, side);
+          const [bx, by] = spot(joint, KERB.width, side);
+          pen.moveTo(ax, ay);
+          pen.lineTo(bx, by);
+        }
+        pen.stroke();
+        return;
+      }
+      const grows = Math.max(hereEdge.grows, thereEdge.grows);
+      if (grows <= 0) {
+        return;
+      }
+      // The ground that grows further lies in patches over the other.
+      const hereOver = hereEdge.grows >= thereEdge.grows;
+      const over = hereOver ? here : there;
+      const top = hereOver ? hereEdge : thereEdge;
+      const side = hereOver ? 1 : -1;
+      if (over === null) {
+        return;
+      }
+      pen.save();
+      pen.beginPath();
+      pen.rect((hereOver ? otherX : x) * points, (hereOver ? otherY : y) * points, points, points);
+      pen.clip();
+      pen.fillStyle = fillOf(over);
+      pen.beginPath();
+      const seed = (y * width + x) * 2 + toward;
+      for (let patch = 0; patch < top.patches; patch += 1) {
+        const reach = top.grows * (0.35 + 0.65 * patternHash(seed, patch, 1));
+        const radius = Math.max(0.03, reach * (0.5 + 0.5 * patternHash(seed, patch, 2)));
+        const along = (patch + patternHash(seed, patch, 3)) / top.patches;
+        const [px, py] = spot(along, reach - radius, side);
+        pen.moveTo(px + radius * points, py);
+        pen.arc(px, py, radius * points, 0, Math.PI * 2);
+      }
+      pen.fill();
+      pen.restore();
+    };
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (x + 1 < width) {
+          meet(x, y, 1);
+        }
+        if (y + 1 < height) {
+          meet(x, y, 0);
+        }
+      }
+    }
+    return picture;
+  };
+
+  const groundPictures = (
+    shown: MapShown,
+  ): { readonly textured: Three.Texture | null; readonly flat: Three.DataTexture } => {
+    const ids = groundOf(shown);
+    const { width, height } = shown.layout;
+    // What the picture is painted from: the ground of each Tile, and the Edges on which an Edge piece stands.
+    const walls = [...shown.layout.northEdges, ...shown.layout.westEdges]
+      .map((piece) => (piece === null ? '.' : '#'))
+      .join('');
+    const key = `${String(width)}x${String(height)}|${ids.map((id) => id ?? '').join(',')}|${walls}`;
+    if (ground !== null && ground.key === key) {
+      return ground;
+    }
+    ground?.textured?.dispose();
+    ground?.flat.dispose();
+    const floor = colourBytes(options.floor);
+    const colours = new Uint8Array(width * height * 4);
+    ids.forEach((id, index) => {
+      const material = id === null ? null : shown.pieces.material(id);
+      const [red, green, blue] = id === null ? floor : colourBytes(material?.color ?? '#ff00ff');
+      colours.set([red, green, blue, 255], index * 4);
+    });
+    const flat = dataTexture(colours, width, height, THREE.RGBAFormat, false);
+    flat.colorSpace = THREE.SRGBColorSpace;
+    let painted: Three.Texture | null = null;
+    if (ids.some((id) => id !== null)) {
+      painted = new THREE.CanvasTexture(paintGround(shown, ids));
+      painted.flipY = false;
+      painted.colorSpace = THREE.SRGBColorSpace;
+      painted.anisotropy = 4;
+    }
+    ground = { key, textured: painted, flat };
+    return ground;
+  };
+
+  return {
+    group,
+    chunks,
+    layerOf(material) {
+      if (layersOf === null) {
+        return { layer: WHITE_LAYER, repeat: [1, 1] };
+      }
+      const of = layersOf.material(material);
+      return {
+        layer: lookLayers(layersOf).layerOf(material, false),
+        repeat: of === null ? [1, 1] : PATTERNS[of.pattern].repeat,
+      };
+    },
+    setPieces(shown, drawOptions, bursts) {
+      showLayers(shown.pieces);
+      const geometry = lookGeometry(shown);
+      const fresh = drawn === null || drawn.geometry !== geometry;
+      if (fresh) {
+        fill(meshes.solid, geometry.solid);
+        fill(meshes.seen, geometry.seen);
+        fill(meshes.roofs, geometry.roofMesh);
+        uniforms.uMapSize.value.set(shown.layout.width, shown.layout.height);
+        drawn = { geometry, shown: null, cut: '', broken: null, bursts: null };
+      }
+      const now = drawn as NonNullable<typeof drawn>;
+      const cut = drawOptions.cutWalls ? viewQuarter(drawOptions.view) : 'whole';
+      if (now.shown !== shown || now.cut !== cut) {
+        const states = pieceStates(shown, geometry, drawOptions);
+        const rows = Math.max(1, Math.ceil(states.length / STATES_ACROSS));
+        const numbers = new Uint8Array(STATES_ACROSS * rows);
+        numbers.set(states);
+        uniforms.uStates.value = written(
+          uniforms.uStates.value,
+          numbers,
+          STATES_ACROSS,
+          rows,
+          THREE.RedFormat,
+          false,
+        );
+        fill(meshes.changed, changedGeometry(shown, geometry, drawOptions));
+        now.shown = shown;
+        now.cut = cut;
+      }
+      if (now.broken !== shown.broken || now.bursts !== bursts) {
+        const size = columnTexelsSize(shown.layout);
+        uniforms.uColumns.value = written(
+          uniforms.uColumns.value,
+          columnTexels(shown, bursts),
+          size.width,
+          size.height,
+          THREE.RGFormat,
+          false,
+        );
+        now.broken = shown.broken;
+        now.bursts = bursts;
+      }
+      showMeshes();
+    },
+    setSoot(map, bursts) {
+      if (
+        sootOf !== null &&
+        sootOf.width === map.width &&
+        sootOf.height === map.height &&
+        sootOf.bursts === bursts
+      ) {
+        return;
+      }
+      sootOf = { width: map.width, height: map.height, bursts };
+      uniforms.uMapSize.value.set(map.width, map.height);
+      uniforms.uSoot.value = written(
+        uniforms.uSoot.value,
+        sootTexels(map, bursts),
+        map.width * SOOT_POINTS,
+        map.height * SOOT_POINTS,
+        THREE.RedFormat,
+        true,
+      );
+    },
+    setShown(nextTextured, nextRoofs) {
+      textured = nextTextured;
+      roofsShown = nextRoofs;
+      showMeshes();
+    },
+    sooted: (material) => patched(material, 'soot'),
+    groundPicture(shown, wantTextured) {
+      const pictures = groundPictures(shown);
+      return wantTextured ? (pictures.textured ?? pictures.flat) : pictures.flat;
+    },
+    dispose() {
+      for (const mesh of Object.values(meshes)) {
+        group.remove(mesh);
+        mesh.geometry.dispose();
+      }
+      options.chunksInto.remove(chunkMesh);
+      chunkMesh.geometry.dispose();
+      chunkMesh.dispose();
+      unitBox.dispose();
+      for (const material of Object.values(materials)) {
+        material.dispose();
+      }
+      uniforms.uLayers.value?.dispose();
+      uniforms.uColumns.value.dispose();
+      uniforms.uStates.value.dispose();
+      uniforms.uSoot.value.dispose();
+      ground?.textured?.dispose();
+      ground?.flat.dispose();
+    },
+  };
+}

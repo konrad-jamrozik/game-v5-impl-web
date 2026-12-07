@@ -1,7 +1,8 @@
 /**
  * CSIM2, Map view: the three.js scene that draws a Combat map, as a plain module that React only mounts, as the globe
  * is. It loads three.js when it is first mounted, draws a frame only when something changed, and holds no rule: what
- * is drawn comes from `map-model.ts` and where the camera stands from `camera.ts`.
+ * is drawn comes from `map-model.ts` and `map-look.ts`, and where the camera stands from `camera.ts`. The textured
+ * look of the Pieces, the ground, the soot, and the chunks are drawn by `look-scene.ts`.
  */
 import type * as Three from 'three';
 import type { Layout, Side, TilePosition } from '../../engine/index.ts';
@@ -48,8 +49,17 @@ import {
 } from './combat-view.ts';
 import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts.ts';
 import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
+import { mountLook } from './look-scene.ts';
 import type { Cover } from './map-editor.ts';
-import { mapBoxes, sootBoxes, startingAreaTints, viewQuarter, type Box, type MapShown } from './map-model.ts';
+import { WHITE_LAYER } from './map-look.ts';
+import {
+  mapBoxes,
+  startingAreaTints,
+  viewQuarter,
+  type Box,
+  type Burst,
+  type MapShown,
+} from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
@@ -120,6 +130,10 @@ export interface MapSceneHandle {
   setMarks(tiles: readonly TilePosition[]): void;
   /** CSIM2, Walls cut down: turns cutting walls down on or off. */
   setCutWalls(on: boolean): void;
+  /** CSIM2, Drawing of the Pieces: shows the textured look, or the look of flat colours. */
+  setTextured(on: boolean): void;
+  /** CSIM2, Drawing of the Pieces, Roof: shows the roofs, or hides them. */
+  setRoofs(on: boolean): void;
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
   resetView(): void;
   /** CSIM2, Camera, Turn: the Q key turns it one step to the left, and the E key one step to the right. */
@@ -142,6 +156,14 @@ export function webgl2Offered(): boolean {
 /** How high above the floor the tints and the grid lie, so that they do not flicker against it. */
 const TINT_LIFT = 0.004;
 const GRID_LIFT = 0.008;
+/** CSIM2, Drawing of the Pieces: over the patterns of the ground the thin lines of the grid are dark, and this opaque. */
+const GRID_OVER_PATTERNS = { colour: '#0b0b0a', opacity: 0.3 } as const;
+
+/**
+ * CSIM2, Drawing of the Pieces, Starting area: how much of the floor under them the stripes hide, over bare ground and
+ * over ground that a PieceMaterial covers, on which they must stand out more to be read.
+ */
+const STRIPES_OPACITY = { plain: 0.55, covered: 0.9 } as const;
 
 /** MAPED, Strokes: the highlight of an Edge is a strip along it, this wide and this high, in metres. */
 const HIGHLIGHT_WIDTH = 0.26;
@@ -286,6 +308,9 @@ export async function mountMapScene(
   options: {
     map: MapShown;
     cutWalls: boolean;
+    /** CSIM2, Drawing of the Pieces: whether the look is the textured one, and whether roofs are shown. */
+    textured: boolean;
+    roofs: boolean;
     palette: MapPalette;
     /**
      * MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is
@@ -301,6 +326,14 @@ export async function mountMapScene(
   /** What stands where on the Combat map shown, from which the scene reads its size and its Starting areas. */
   let map: Layout = shown.layout;
   let cutWalls = options.cutWalls;
+  let textured = options.textured;
+  let roofsShown = options.roofs;
+  /**
+   * CSIM2, Blasts on the Map view: the Blasts of the Tactical combat drawn that have burst at the time drawn, by
+   * which glass is drawn no more, a roof is broken, and what stands near is darkened by soot.
+   */
+  let bursts: readonly Burst[] = [];
+  let burstsKey = '';
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -338,35 +371,53 @@ export async function mountMapScene(
   /** CSIM2: the Tactical combat drawn over the Combat map. */
   const combat = new THREE.Group();
   scene.add(ground, pieces, marks, combat, highlight);
+  /** CSIM2, Drawing of the Pieces: the textured look, and what both looks share of it. */
+  const look = mountLook(THREE, {
+    floor: palette.floor,
+    textureSizeMost: renderer.capabilities.maxTextureSize,
+    chunksInto: combat,
+  });
+  scene.add(look.group);
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitTile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   /**
-   * CSIM2, Drawing of the Pieces: one material for each `color` of a PieceMaterial, flat in colour, and another for
-   * each that is seen through.
+   * CSIM2, Drawing of the Pieces, Flat colours: one material for each `color` of a PieceMaterial, flat in colour, and
+   * another for each that is seen through. Each shows the soot of the Blasts.
    */
   const pieceMaterials = new Map<string, Three.MeshLambertMaterial>();
   const materialOf = (colour: string, seeThrough: boolean): Three.MeshLambertMaterial => {
     const key = `${colour}${seeThrough ? ':through' : ''}`;
     let material = pieceMaterials.get(key);
     if (material === undefined) {
-      material = seeThrough
-        ? new THREE.MeshLambertMaterial({
-            color: colour,
-            transparent: true,
-            opacity: SEE_THROUGH_OPACITY,
-            depthWrite: false,
-          })
-        : new THREE.MeshLambertMaterial({ color: colour });
+      material = look.sooted(
+        seeThrough
+          ? new THREE.MeshLambertMaterial({
+              color: colour,
+              transparent: true,
+              opacity: SEE_THROUGH_OPACITY,
+              depthWrite: false,
+            })
+          : new THREE.MeshLambertMaterial({ color: colour }),
+      );
       pieceMaterials.set(key, material);
     }
     return material;
   };
-  const floorMaterial = new THREE.MeshLambertMaterial({ color: palette.floor });
+  // CSIM2, Drawing of the Pieces: the floor shows the picture of the ground of the look, in which bare ground is the
+  // plain floor.
+  const floorMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const gridMaterial = new THREE.LineBasicMaterial({ color: palette.grid });
+  const gridOverPatterns = new THREE.LineBasicMaterial({
+    color: GRID_OVER_PATTERNS.colour,
+    transparent: true,
+    opacity: GRID_OVER_PATTERNS.opacity,
+    depthWrite: false,
+  });
   /**
    * CSIM2, Drawing of the Pieces, Starting area: diagonal stripes, two to a Tile, which run on from one Tile to the
-   * next. The picture is white, so that each side gives it its grey.
+   * next. The picture is white, so that each side gives it its grey, and each stripe has a dark rim, by which it is
+   * told from the pattern of the ground under it, e.g. from grass and from paving alike.
    */
   const stripes = ((): Three.CanvasTexture => {
     const size = 64;
@@ -375,13 +426,18 @@ export async function mountMapScene(
     picture.height = size;
     const pen = picture.getContext('2d');
     if (pen !== null) {
-      pen.strokeStyle = '#ffffff';
-      pen.lineWidth = size / 8;
-      for (let start = -size; start <= size * 2; start += size / 2) {
-        pen.beginPath();
-        pen.moveTo(start, 0);
-        pen.lineTo(start - size, size);
-        pen.stroke();
+      for (const [colour, width] of [
+        ['#1a1a1a', size / 5],
+        ['#ffffff', size / 8],
+      ] as const) {
+        pen.strokeStyle = colour;
+        pen.lineWidth = width;
+        for (let start = -size; start <= size * 2; start += size / 2) {
+          pen.beginPath();
+          pen.moveTo(start, 0);
+          pen.lineTo(start - size, size);
+          pen.stroke();
+        }
       }
     }
     const texture = new THREE.CanvasTexture(picture);
@@ -393,14 +449,14 @@ export async function mountMapScene(
       color: palette.startingAreas.agents,
       map: stripes,
       transparent: true,
-      opacity: 0.55,
+      opacity: STRIPES_OPACITY.plain,
       depthWrite: false,
     }),
     enemies: new THREE.MeshBasicMaterial({
       color: palette.startingAreas.enemies,
       map: stripes,
       transparent: true,
-      opacity: 0.55,
+      opacity: STRIPES_OPACITY.plain,
       depthWrite: false,
     }),
   };
@@ -508,7 +564,7 @@ export async function mountMapScene(
   const coneGeometry = new THREE.ConeGeometry(0.5, 1, 14).rotateX(Math.PI / 2);
   const blastRingGeometry = new THREE.RingGeometry(0.9, 1, 72).rotateX(-Math.PI / 2);
   const scorchTexture = ((): Three.CanvasTexture => {
-    const size = 128;
+    const size = 256;
     const picture = document.createElement('canvas');
     picture.width = size;
     picture.height = size;
@@ -534,6 +590,31 @@ export async function mountMapScene(
           0.7,
         );
       }
+      // Streaks of soot run out from its middle, each as long and as wide as its place has it.
+      pen.lineCap = 'round';
+      for (let streak = 0; streak < 34; streak += 1) {
+        const chance = (salt: number): number => {
+          const value = Math.sin(streak * 127.1 + salt * 311.7) * 43758.5453;
+          return value - Math.floor(value);
+        };
+        const angle = (streak / 34) * Math.PI * 2 + (chance(1) - 0.5) * 0.4;
+        const from = size * (0.06 + 0.1 * chance(2));
+        const to = size * (0.3 + 0.19 * chance(3));
+        const fade = pen.createLinearGradient(
+          size / 2 + Math.cos(angle) * from,
+          size / 2 + Math.sin(angle) * from,
+          size / 2 + Math.cos(angle) * to,
+          size / 2 + Math.sin(angle) * to,
+        );
+        fade.addColorStop(0, `rgba(255, 255, 255, ${String(0.35 + 0.4 * chance(4))})`);
+        fade.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        pen.strokeStyle = fade;
+        pen.lineWidth = size * (0.008 + 0.022 * chance(5));
+        pen.beginPath();
+        pen.moveTo(size / 2 + Math.cos(angle) * from, size / 2 + Math.sin(angle) * from);
+        pen.lineTo(size / 2 + Math.cos(angle) * to, size / 2 + Math.sin(angle) * to);
+        pen.stroke();
+      }
     }
     return new THREE.CanvasTexture(picture);
   })();
@@ -546,8 +627,6 @@ export async function mountMapScene(
       opacity: SCORCH_OPACITY,
       depthWrite: false,
     }),
-    /** The soot on the ragged edge of a broken Piece. */
-    soot: new THREE.MeshLambertMaterial({ color: palette.combat.blast.soot }),
     /** The flash of a Blast over the whole Map view. */
     flash: new THREE.MeshBasicMaterial({
       color: '#ffffff',
@@ -773,8 +852,25 @@ export async function mountMapScene(
     scene.add(light);
     return light;
   });
-  /** Fire: the puffs of smoke, each a ball with its own opacity, made when first needed and kept. */
-  const smokePuffs: Three.Mesh<Three.BufferGeometry, Three.MeshLambertMaterial>[] = [];
+  /**
+   * Fire: the puffs of smoke, each a ball with its own opacity. The first is in the scene from the start, so that no
+   * frame waits for the graphics card when smoke first rises; the others are made when first needed, and all are kept.
+   */
+  const smokePuff = (): Three.Mesh<Three.BufferGeometry, Three.MeshLambertMaterial> => {
+    const mesh = new THREE.Mesh(
+      ballGeometry,
+      new THREE.MeshLambertMaterial({
+        color: palette.combat.smoke,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    mesh.renderOrder = 10;
+    mesh.visible = false;
+    scene.add(mesh);
+    return mesh;
+  };
+  const smokePuffs = [smokePuff()];
 
   /** The tints of Tiles: one picture with a point for each Tile, laid over the floor of the Combat map shown. */
   let tileTints: {
@@ -799,11 +895,57 @@ export async function mountMapScene(
 
   const aspect = (): number => (host.clientHeight > 0 ? host.clientWidth / host.clientHeight : 1);
 
+  /** Whether the Pieces drawn may differ from what is to be shown, so that they are looked at before the next frame. */
+  let piecesStale = true;
   const draw = (): void => {
     frame = 0;
     if (!disposed) {
+      if (piecesStale) {
+        piecesStale = false;
+        showPieces();
+      }
       renderer.render(scene, camera);
+      if (!warmed) {
+        warmed = true;
+        requestAnimationFrame(warmUp);
+      }
     }
+  };
+  /**
+   * CSIM2, Blasts on the Map view: no frame waits for the graphics card to be made ready for what the frame shows
+   * first, e.g. the fireball, the chunks, and the flames of the first Blast. So once the scene is first drawn, all
+   * that it holds is drawn once more, whether it is shown or not, onto one point of the Map view, since what is
+   * drawn elsewhere than on the Map view makes the graphics card ready for another output. The frame as it is shown
+   * is drawn over it at once.
+   */
+  let warmed = false;
+  const warmUp = (): void => {
+    if (disposed) {
+      return;
+    }
+    const hidden: Three.Object3D[] = [];
+    const culled: Three.Object3D[] = [];
+    scene.traverse((object) => {
+      if (!object.visible) {
+        hidden.push(object);
+        object.visible = true;
+      }
+      if (object.frustumCulled) {
+        culled.push(object);
+        object.frustumCulled = false;
+      }
+    });
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    renderer.render(scene, camera);
+    renderer.setScissorTest(false);
+    for (const object of hidden) {
+      object.visible = false;
+    }
+    for (const object of culled) {
+      object.frustumCulled = true;
+    }
+    renderer.render(scene, camera);
   };
   /** Draws one frame soon; several changes before it share the frame. */
   const requestDraw = (): void => {
@@ -824,14 +966,21 @@ export async function mountMapScene(
     }
   };
 
+  /** What the boxes of the flat look were built from, by which a change is told from none. */
+  let boxesOf: { shown: MapShown; cut: string; bursts: readonly Burst[] } | null = null;
   /**
-   * CSIM2, Drawing of the Pieces: the boxes of one `color` are one instanced mesh, and those that are seen through
-   * another, so a whole Combat map is a few draws.
+   * CSIM2, Drawing of the Pieces, Flat colours: the boxes of one `color` are one instanced mesh, and those that are
+   * seen through another, so a whole Combat map is a few draws.
    */
   const buildPieces = (): void => {
+    const cut = cutWalls ? viewQuarter(viewDirection(view)) : 'whole';
+    if (boxesOf !== null && boxesOf.shown === shown && boxesOf.cut === cut && boxesOf.bursts === bursts) {
+      return;
+    }
+    boxesOf = { shown, cut, bursts };
     emptyGroup(pieces, false);
     const byLook = new Map<string, Box[]>();
-    for (const box of mapBoxes(shown, { cutWalls, view: viewDirection(view) })) {
+    for (const box of mapBoxes(shown, { cutWalls, view: viewDirection(view), bursts })) {
       const key = `${box.colour}${box.seeThrough ? ':through' : ''}`;
       const boxes = byLook.get(key);
       if (boxes === undefined) {
@@ -858,38 +1007,69 @@ export async function mountMapScene(
       mesh.renderOrder = first.seeThrough ? 1 : 0;
       pieces.add(mesh);
     }
-    // Where some Voxel columns of a Piece are broken, it ends in a ragged edge darkened by soot.
-    const soot = sootBoxes(shown, { cutWalls, view: viewDirection(view) });
-    if (soot.length > 0) {
-      const mesh = new THREE.InstancedMesh(unitBox, blastMaterials.soot, soot.length);
-      soot.forEach((box, index) => {
-        matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
-        mesh.setMatrixAt(index, matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.receiveShadow = true;
-      pieces.add(mesh);
+  };
+
+  /**
+   * CSIM2, Drawing of the Pieces: shows the Pieces of what is shown in the look of the Map view. In the textured look
+   * the shapes of a Combat map are made once, and a change makes only what it changed; in the look of flat colours
+   * the boxes are built again. Where some Voxel columns of a Piece are broken, what stands beside the gap is darkened
+   * by the soot of the Blast, in both looks.
+   */
+  const showPieces = (): void => {
+    look.setSoot(map, bursts);
+    if (textured) {
+      look.setPieces(shown, { cutWalls, view: viewDirection(view) }, bursts);
+    } else {
+      buildPieces();
     }
-    quarter = viewQuarter(viewDirection(view));
+    pieces.visible = !textured;
+    // Walls cut down: while walls are cut down, no roof is drawn.
+    look.setShown(textured, roofsShown && !cutWalls);
+  };
+  /** Has the Pieces looked at before the next frame, which several changes share. */
+  const markPieces = (): void => {
+    piecesStale = true;
+    requestDraw();
   };
 
   const buildGround = (): void => {
     emptyGroup(ground, true);
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(map.width, map.height).rotateX(-Math.PI / 2),
-      floorMaterial,
+    // The picture of the ground has its first row in the north.
+    const floorGeometry = new THREE.BufferGeometry();
+    floorGeometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(
+        new Float32Array([0, 0, 0, map.width, 0, 0, 0, 0, map.height, map.width, 0, map.height]),
+        3,
+      ),
     );
-    floor.position.set(map.width / 2, 0, map.height / 2);
+    floorGeometry.setAttribute(
+      'normal',
+      new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3),
+    );
+    floorGeometry.setAttribute(
+      'uv',
+      new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), 2),
+    );
+    floorGeometry.setIndex([0, 2, 1, 2, 3, 1]);
+    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
     floor.receiveShadow = true;
+    const picture = look.groundPicture(shown, textured);
+    floorMaterial.map = picture;
+    floorMaterial.needsUpdate = true;
+    // The thin lines of the grid are dark over the patterns of the ground, so that they are seen on each of them.
+    const covered = shown.map.ground.some((row) => /[^.]/.test(row));
+    const patterned = textured && covered;
     const grid = new THREE.LineSegments(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gridPositions(map), 3)),
-      gridMaterial,
+      patterned ? gridOverPatterns : gridMaterial,
     );
     ground.add(floor, grid);
 
     const tints = startingAreaTints(map);
     const matrix = new THREE.Matrix4();
     for (const side of ['agents', 'enemies'] as const) {
+      tintMaterials[side].opacity = covered ? STRIPES_OPACITY.covered : STRIPES_OPACITY.plain;
       const tiles = tints.filter((tint) => tint.side === side);
       if (tiles.length === 0) {
         continue;
@@ -1530,6 +1710,22 @@ export async function mountMapScene(
     for (const pool of smokePools) {
       pool.begin();
     }
+    look.chunks.begin();
+    // Blasts on the Map view: the Blasts that have burst at the time drawn, in the order of their Releases.
+    const burst = (view?.blasts ?? []).filter(
+      (blast) => blast.burst && view !== null && view.time >= blast.burstsAt,
+    );
+    const nextKey = burst.map((blast) => blast.index).join(',');
+    if (nextKey !== burstsKey) {
+      burstsKey = nextKey;
+      bursts = burst.map((blast) => ({
+        x: blast.point.x,
+        z: blast.point.z,
+        breachRadius: blast.breachRadius,
+        blastRadius: blast.blastRadius,
+      }));
+      piecesStale = true;
+    }
     symbolsPut = 0;
     stripsPut = 0;
     namesPut = 0;
@@ -1590,11 +1786,25 @@ export async function mountMapScene(
         for (const shape of blasts.shapes) {
           putShape(shape);
         }
+        // Breaking: in the textured look a chunk shows the pattern of its PieceMaterial, and in the look of flat
+        // colours its plain `color`.
         for (const chunk of blasts.chunks) {
-          putSolid(
-            pools.chunks,
-            chunk.solid,
-            drawn.colour.copy(chunkColourOf(chunk.colour)).multiplyScalar(chunk.shade),
+          const { solid } = chunk;
+          const lies = textured
+            ? look.layerOf(chunk.material)
+            : { layer: WHITE_LAYER, repeat: [1, 1] as const };
+          drawn.position.set(solid.x, solid.y, solid.z);
+          drawn.scale.set(solid.sizeX, solid.sizeY, solid.sizeZ);
+          drawn.quaternion.setFromEuler(drawn.euler.set(solid.pitch, solid.turn, 0, 'YXZ'));
+          look.chunks.put(
+            drawn.matrix.compose(drawn.position, drawn.quaternion, drawn.scale),
+            textured
+              ? drawn.colour.setScalar(chunk.shade)
+              : drawn.colour.copy(chunkColourOf(chunk.colour)).multiplyScalar(chunk.shade),
+            lies.layer,
+            [solid.sizeX, solid.sizeY, solid.sizeZ],
+            lies.repeat,
+            chunk.place,
           );
         }
         for (const mark of blasts.scorch) {
@@ -1817,17 +2027,8 @@ export async function mountMapScene(
     effects.smoke.slice(0, SMOKE_PUFFS).forEach((puff, index) => {
       let mesh = smokePuffs[index];
       if (mesh === undefined) {
-        mesh = new THREE.Mesh(
-          ballGeometry,
-          new THREE.MeshLambertMaterial({
-            color: palette.combat.smoke,
-            transparent: true,
-            depthWrite: false,
-          }),
-        );
-        mesh.renderOrder = 10;
+        mesh = smokePuff();
         smokePuffs.push(mesh);
-        scene.add(mesh);
       }
       mesh.visible = true;
       mesh.position.set(puff.at.x, puff.at.y, puff.at.z);
@@ -1907,6 +2108,7 @@ export async function mountMapScene(
     for (const pool of smokePools) {
       pool.end();
     }
+    look.chunks.end();
     for (const pool of Object.values(pools)) {
       pool.end();
     }
@@ -1943,7 +2145,8 @@ export async function mountMapScene(
     sizeFrames();
     // CSIM2, Walls cut down: the cut-down Pieces follow the camera as it turns.
     if (viewQuarter(viewDirection(view)) !== quarter) {
-      buildPieces();
+      quarter = viewQuarter(viewDirection(view));
+      piecesStale = true;
     }
     requestDraw();
   };
@@ -2157,9 +2360,13 @@ export async function mountMapScene(
     },
     updateMap(next) {
       const resized = next.layout.width !== map.width || next.layout.height !== map.height;
+      // A Tactical combat changes which Doors are open and which Voxel columns are broken, and nothing of the ground.
+      const sameGround = next.layout === shown.layout;
       shown = next;
       map = next.layout;
-      showGround();
+      if (!sameGround) {
+        showGround();
+      }
       quarter = '';
       // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.
       setView(resized ? { ...openingView(map, aspect()), azimuth: view.azimuth } : view);
@@ -2188,8 +2395,18 @@ export async function mountMapScene(
     },
     setCutWalls(on) {
       cutWalls = on;
-      buildPieces();
-      requestDraw();
+      markPieces();
+    },
+    setTextured(on) {
+      if (textured !== on) {
+        textured = on;
+        showGround();
+        markPieces();
+      }
+    },
+    setRoofs(on) {
+      roofsShown = on;
+      markPieces();
     },
     resetView() {
       setView(openingView(map, aspect()));
@@ -2244,12 +2461,10 @@ export async function mountMapScene(
       camera.remove(flashSheet);
       flashSheet.geometry.dispose();
       scene.remove(camera);
-      for (const material of [
-        blastMaterials.scorch,
-        blastMaterials.soot,
-        blastMaterials.flash,
-        ...blastMaterials.smoke,
-      ]) {
+      look.dispose();
+      scene.remove(look.group);
+      gridOverPatterns.dispose();
+      for (const material of [blastMaterials.scorch, blastMaterials.flash, ...blastMaterials.smoke]) {
         material.dispose();
       }
       scorchTexture.dispose();

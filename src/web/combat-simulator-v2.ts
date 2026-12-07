@@ -43,6 +43,33 @@ export function wallsButtonLabel(cutWalls: boolean): string {
 /** CSIM2, Layout, Walls: the key that presses the button. */
 export const WALLS_KEY = 'W';
 
+/** CSIM2, Layout, Look: what the button reads, which is the look that pressing it shows. */
+export function lookButtonLabel(textured: boolean): string {
+  return textured ? 'Flat colours' : 'Textures';
+}
+
+/** CSIM2, Layout, Look: the key that presses the button. */
+export const LOOK_KEY = 'F';
+
+/** CSIM2, Layout, Roofs: what the button reads, which is what pressing it does. */
+export function roofsButtonLabel(roofsShown: boolean): string {
+  return roofsShown ? 'Hide roofs' : 'Show roofs';
+}
+
+/** CSIM2, Layout, Roofs: the key that presses the button. */
+export const ROOFS_KEY = 'R';
+
+/**
+ * CSIM2, Layout, Roofs: why the button is disabled, which its tooltip says: the Map view draws no roof either way in
+ * the look of flat colours and while walls are cut down. Null while it is enabled.
+ */
+export function roofsDisabledReason(textured: boolean, cutWalls: boolean): string | null {
+  if (!textured) {
+    return 'The look of flat colours draws no roof';
+  }
+  return cutWalls ? 'No roof is drawn while walls are cut down' : null;
+}
+
 /** CSIM2, Layout: the heading of the legend, with the arrow that says whether it is expanded. */
 export function legendHeading(expanded: boolean): string {
   return `${expanded ? '▾' : '▸'} Legend`;

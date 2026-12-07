@@ -27,6 +27,7 @@ import {
   type EdgePosition,
   type PieceCatalog,
   type PieceKind,
+  type PieceMaterial,
   type TilePosition,
 } from '../../src/engine/index.ts';
 import { combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
@@ -991,12 +992,83 @@ describe('MAPED: Export and import', () => {
       westEdges: ['W.H'],
       startingAreas: ['A.'],
       objects: [{ kind: 'sandbags', x: 1, y: 0, turns: 0, variant: null }],
+      // A text that states no ground and no roof: every Tile is bare.
+      groundMaterials: [],
+      ground: ['..'],
+      roofs: [],
     };
     expect(combatMapOfText(text, 'custom:1', PIECES)).toEqual({ ok: true, map: tiny });
     // A Combat map with no Tile object need not state `objects`.
     const without = text.replace(/objects:\r\n.*\r\n/, '');
     expect(without).not.toContain('objects');
     expect(combatMapOfText(without, 'custom:1', PIECES)).toEqual({ ok: true, map: { ...tiny, objects: [] } });
+  });
+
+  it('Export, Import, and resizing keep the ground and the roofs of a Combat map', () => {
+    const material = (id: string, covers: 'ground' | 'roof'): PieceMaterial => ({
+      id,
+      name: id,
+      covers,
+      stopsShots: false,
+      color: '#808080',
+      pattern: 'plain',
+      breaksAs: 'masonry',
+    });
+    const kinds = piecesWith([], [material('test_grass', 'ground'), material('test_roofing', 'roof')]);
+    const map: CombatMap = {
+      ...BLANK,
+      groundMaterials: [
+        { letter: 'g', material: 'test_grass' },
+        { letter: '2', material: 'test_grass' },
+      ],
+      ground: ['gg....', 'g.....', '....22', '....22'],
+      roofs: [
+        { shape: 'flat', x: 0, y: 0, width: 2, depth: 2, material: 'test_roofing' },
+        { shape: 'gable', x: 3, y: 1, width: 3, depth: 3, material: 'test_roofing' },
+      ],
+    };
+    const text = combatMapText(map);
+    expect(text.split('\n').slice(-12)).toEqual([
+      'ground_materials:',
+      '  g: test_grass',
+      "  '2': test_grass",
+      'ground:',
+      "  - 'gg....'",
+      "  - 'g.....'",
+      "  - '....22'",
+      "  - '....22'",
+      'roofs:',
+      '  - { shape: flat, x: 0, y: 0, width: 2, depth: 2, material: test_roofing }',
+      '  - { shape: gable, x: 3, y: 1, width: 3, depth: 3, material: test_roofing }',
+      '',
+    ]);
+    expect(combatMapOfText(text, 'custom:9', kinds)).toEqual({ ok: true, map: { ...map, id: 'custom:9' } });
+    // A Combat map with bare ground and no roof states neither.
+    expect(combatMapText(BLANK)).not.toMatch(/ground|roofs/);
+    // What a text names must cover what it is named for, and a roof lies on the Combat map.
+    expect(combatMapOfText(text, 'custom:9', PIECES).ok).toBe(false);
+    expect(
+      combatMapOfText(text.replace('width: 3, depth: 3', 'width: 4, depth: 3'), 'custom:9', kinds).ok,
+    ).toBe(false);
+    // A stroke of a Brush changes neither.
+    const stroke = stroked(map, 'wall', pickNear(map, 2, 1, 'north'));
+    expect([stroke.ground, stroke.groundMaterials, stroke.roofs]).toEqual([
+      map.ground,
+      map.groundMaterials,
+      map.roofs,
+    ]);
+    // A smaller size keeps the ground of the Tiles left, and each roof that still lies on the Combat map.
+    const smaller = resizedCombatMap(map, kinds, 5, 3);
+    expect(smaller.ground).toEqual(['gg...', 'g....', '....2']);
+    expect(smaller.roofs).toEqual([map.roofs[0]]);
+    expect(resizedCombatMap(map, kinds, 7, 5).ground).toEqual([
+      ...map.ground.map((row) => `${row}.`),
+      '.......',
+    ]);
+    // A Custom Combat map stored before a Combat map had ground and roofs is read with bare ground and no roof.
+    const { groundMaterials: _materials, ground: _ground, roofs: _roofs, ...earlier } = BLANK;
+    expect(combatMapsOfText(JSON.stringify([earlier]))).toEqual([BLANK]);
+    expect(combatMapsOfText(customMapsText([map]))).toEqual([map]);
   });
 
   it('Import: the Custom Combat map made need not be valid, and gets a name no other has', () => {

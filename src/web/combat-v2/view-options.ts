@@ -41,6 +41,10 @@ export interface ViewOptions {
   readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
   readonly cutWalls: boolean;
+  /** Layout, Look: whether the look of the Map view is the textured one, and not that of flat colours. */
+  readonly textured: boolean;
+  /** Layout, Roofs: whether roofs are shown. */
+  readonly roofsShown: boolean;
   /** Layout: whether the legend is expanded. */
   readonly legendExpanded: boolean;
   /** Layout, Panel: whether the Combat panel is wide, narrow, or hidden. */
@@ -80,6 +84,8 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   seed: OPENING_SEED,
   logExpanded: false,
   cutWalls: true,
+  textured: true,
+  roofsShown: true,
   legendExpanded: true,
   panel: OPENING_PANEL_CHOICE,
   speed: OPENING_SPEED,
@@ -162,6 +168,8 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     seed: textOr(held['seed'], opening.seed),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
+    textured: onOff(held['textured'], opening.textured),
+    roofsShown: onOff(held['roofsShown'], opening.roofsShown),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,

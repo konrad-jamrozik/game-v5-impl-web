@@ -59,6 +59,7 @@ const effect = (values: Partial<BlastEffect> = {}): BlastEffect => ({
   landsAt: 10,
   burstsAt: 16,
   burst: true,
+  broke: [],
   from: { x: 2.6, y: 1.4, z: 2.5 },
   point: { x: 8.5, y: 0, z: 2.5 },
   breachRadius: 1.15,
