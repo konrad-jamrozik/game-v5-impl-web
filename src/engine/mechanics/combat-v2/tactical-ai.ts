@@ -347,6 +347,63 @@ function gcd(a: number, b: number): number {
   return x;
 }
 
+/**
+ * TAI, Offence and Exposure: the threat map of a side, for one opponent of it as that opponent stands: the Damage rate
+ * of the opponent against a Combatant of the side on each Tile with each body. The body of every Combatant is the
+ * same, so it does not depend on which Combatant of the side stands there, and every decision of the side reads it.
+ * It holds while the opponent keeps its Tile, its body, its Weapon handling, its effective skill, and its effective
+ * weapon damage, and while the ground keeps its Pieces, which a Voxel column that breaks or a Door that opens changes.
+ */
+interface Threat {
+  readonly at: number;
+  readonly posture: number;
+  readonly handling: WeaponHandling;
+  readonly skill: number;
+  readonly damage: number;
+  /** The Hit chances of the opponent at each body on each Tile, and of each body on each Tile at it. */
+  readonly shoots: ChanceRow;
+  readonly shotAt: ChanceRow;
+  /** At `10 × tile + body`: the Damage rate of the opponent at that body on that Tile, in hundredths; -1 while unknown. */
+  readonly rates: Int32Array;
+}
+
+/** The threat maps by the ground they read, each by the id of the opponent. */
+const threatsKept = new WeakMap<Ground, Map<string, Threat>>();
+
+/** The threat map for an opponent as it stands, made anew where what it depends on has changed. */
+function threatOf(sim: Sim, foe: Unit, posture: number, plans: ShooterPlans): Threat {
+  const { ground } = sim;
+  let kept = threatsKept.get(ground);
+  if (kept === undefined) {
+    kept = new Map();
+    threatsKept.set(ground, kept);
+  }
+  const c = foe.c;
+  const known = kept.get(c.id);
+  if (
+    known !== undefined &&
+    known.at === foe.at &&
+    known.posture === posture &&
+    known.handling === c.handling &&
+    known.skill === plans.skill &&
+    known.damage === plans.damage
+  ) {
+    return known;
+  }
+  const threat: Threat = {
+    at: foe.at,
+    posture,
+    handling: c.handling,
+    skill: plans.skill,
+    damage: plans.damage,
+    shoots: chanceRow(ground, true, foe.at, posture),
+    shotAt: chanceRow(ground, false, foe.at, posture),
+    rates: new Int32Array(ground.size * 10).fill(-1),
+  };
+  kept.set(c.id, threat);
+  return threat;
+}
+
 /** An opponent as the Tile scores of one Combatant read it. */
 interface Opponent {
   readonly unit: Unit;
@@ -361,6 +418,8 @@ interface Opponent {
   /** The Hit chances of it at each body on each Tile, and of each body on each Tile at it. */
   readonly shoots: ChanceRow;
   readonly shotAt: ChanceRow;
+  /** The threat map of the side of the Combatant for it: its Damage rates, as `Threat` keeps them. */
+  readonly rates: Int32Array;
   /** 1 + the number of the others of the side of the Combatant to whose Tile its Tile has Line of sight. */
   readonly shared: number;
   /** Its part of the common denominator of an Exposure: that denominator / `shared`. */
@@ -396,6 +455,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
   const { ground, rules } = sim;
   const { width } = ground;
   const opponents = foes.map((foe): Opponent => {
+    // Only the others seen are worked out for each Combatant; the rest is read from the threat map of its side.
     let seen = 0;
     for (const other of others) {
       if (hasSight(ground, foe.at, other.at)) {
@@ -404,6 +464,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
     }
     const plans = plansOf(sim, foe);
     const posture = postureIndex(postureOf(foe));
+    const threat = threatOf(sim, foe, posture, plans);
     return {
       unit: foe,
       at: foe.at,
@@ -412,8 +473,9 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
       posture,
       plans: foe.c.kneeling ? plans.kneeling : plans.standing,
       damage: plans.damage,
-      shoots: chanceRow(ground, true, foe.at, posture),
-      shotAt: chanceRow(ground, false, foe.at, posture),
+      shoots: threat.shoots,
+      shotAt: threat.shotAt,
+      rates: threat.rates,
       shared: 1 + seen,
       weight: 1,
     };
@@ -447,8 +509,14 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
       // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
       return 0;
     }
-    const row = opponent.shoots;
-    return rateIn(row, chancesIn(ground, row, tile, posture), opponent.plans, opponent.damage);
+    const place = tile * 10 + posture;
+    let rate = opponent.rates[place] as number;
+    if (rate < 0) {
+      const row = opponent.shoots;
+      rate = rateIn(row, chancesIn(ground, row, tile, posture), opponent.plans, opponent.damage);
+      opponent.rates[place] = rate;
+    }
+    return rate;
   };
 
   const exposureAt = (tile: number, posture: number): number => {
