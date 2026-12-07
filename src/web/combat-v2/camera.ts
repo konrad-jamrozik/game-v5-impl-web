@@ -4,7 +4,8 @@
  * the side it looks from, and how much of the floor fits the height of the Map view. Nothing here reads a browser.
  * East is +x, south is +z, and up is +y, in metres.
  */
-import { WALL_HEIGHT } from './map-model.ts';
+/** The opening view leaves room for what stands this high on a Combat map, in metres, e.g. a Wall. */
+export const WALL_HEIGHT = 2.5;
 
 /** The size of a Combat map in Tiles, which are 1 metre on a side. */
 export interface MapSize {

@@ -1328,6 +1328,133 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   await expect(id(page, 'changed-settings')).toContainText('Custom Combat maps: 1 Combat map (default none)');
 });
 
+/**
+ * The text of a CombatMap GDR file as TCOMBAT, CombatMap, has it: a Combat map 10 Tiles wide and 4 high, with a nook of
+ * two Tiles that has a Wall and a Door on its north side and a Wall on its west and on its east side, Sandbags on one
+ * Tile, and the Starting area of each side in a row of its own.
+ */
+const DRAWN_MAP = [
+  'id: yard',
+  'type: CombatMap',
+  'name: Yard',
+  'width: 10',
+  'height: 4',
+  'edge_pieces:',
+  '  W: { kind: wall }',
+  '  D: { kind: door }',
+  'north_edges:',
+  "  - '..........'",
+  "  - '....WD....'",
+  "  - '..........'",
+  "  - '..........'",
+  "  - '..........'",
+  'west_edges:',
+  "  - '...........'",
+  "  - '....W.W....'",
+  "  - '...........'",
+  "  - '...........'",
+  'starting_areas:',
+  "  - 'AAAAAAAA..'",
+  "  - '..........'",
+  "  - '..........'",
+  "  - '..EEEEEEEE'",
+  'objects:',
+  '  - { kind: sandbags, x: 8, y: 1 }',
+  '',
+].join('\n');
+
+/** Makes a Custom Combat map of the text of a CombatMap GDR file in the Map editor, which is open, and shows it. */
+async function importMap(page: Page, text: string): Promise<void> {
+  await id(page, 'maped-import').click();
+  await id(page, 'maped-import-text').fill(text);
+  await id(page, 'maped-import-ok').click();
+  await expect(id(page, 'maped-import-dialog')).toHaveCount(0);
+}
+
+test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is imported, changed, exported, kept, and fought on', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-edit-map').click();
+  // Import: a text in the earlier format, which drew what each Tile holds as `tiles`, makes nothing.
+  await id(page, 'maped-import').click();
+  await id(page, 'maped-import-text').fill(DRAWN_MAP.replace('starting_areas:', 'tiles:'));
+  await id(page, 'maped-import-ok').click();
+  await expect(id(page, 'maped-import-problem')).toHaveText('Line 20: a CombatMap has no property "tiles".');
+  await id(page, 'maped-import-cancel').click();
+  // A text with the properties of a CombatMap makes a Custom Combat map, here a valid one.
+  await importMap(page, DRAWN_MAP);
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
+  await expect(id(page, 'maped-checks').locator('li')).toHaveText([
+    "Room to stand, Agents' side ✓",
+    "Room to stand, Enemies' side ✓",
+    'One ground ✓',
+  ]);
+  // Export: the text that was imported, with each character of an Edge beside its kind, and each Tile object.
+  await id(page, 'maped-export').click();
+  await expect(id(page, 'maped-export-text')).toHaveValue(DRAWN_MAP);
+  await id(page, 'maped-export-close').click();
+  // Size: 8 Tiles wide, the Sandbags in column 8 are dropped with their Tile, and the Starting area of the Enemies'
+  // side loses 2 of its 8 Tiles. Undo brings both back.
+  await id(page, 'maped-width').fill('8');
+  await id(page, 'maped-resize').click();
+  await expect(id(page, 'maped-check-roomToStand-enemies')).toHaveText(
+    "Room to stand, Enemies' side: 6 of 8 Tiles",
+  );
+  await id(page, 'maped-export').click();
+  expect(await id(page, 'maped-export-text').inputValue()).toContain('objects: []');
+  await id(page, 'maped-export-close').click();
+  await id(page, 'maped-undo').click();
+  await expect(id(page, 'maped-check-roomToStand-enemies')).toHaveText("Room to stand, Enemies' side ✓");
+  await id(page, 'maped-export').click();
+  await expect(id(page, 'maped-export-text')).toHaveValue(DRAWN_MAP);
+  await id(page, 'maped-export-close').click();
+  // The Global configuration keeps it with the kind of each Tile object, so it outlasts the Session.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"kind\\":\\"sandbags\\"');
+  await page.reload();
+  await id(page, 'sim2-map').selectOption({ label: 'Yard' });
+  // Try it: a Tactical combat is fought on it.
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-try-it').click();
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await id(page, 'combat-step').click();
+  await expect(id(page, 'combat-time')).toHaveText('1 TU');
+});
+
+test('CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown, and each Starting area', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  const areas = ["Starting area of the Agents' side", "Starting area of the Enemies' side"];
+  const legend = async (): Promise<string[]> =>
+    (await id(page, 'map-legend-entries').locator('li').allTextContents())
+      .map((text) => text.trim())
+      .toSorted();
+  // A Combat map that holds nothing: no kind of Piece stands on it.
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-new').click();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Custom map');
+  await expect.poll(legend).toEqual(areas);
+  // One with a Wall, a Door, and Sandbags: these three kinds, each by the `name` of its PieceKind, beside its colour.
+  await importMap(page, DRAWN_MAP);
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText('Yard');
+  await expect.poll(legend).toEqual(['Door', 'Sandbags', 'Wall', ...areas].toSorted());
+  const colours = await id(page, 'map-legend-entries')
+    .locator('li .map-legend-colour')
+    .evaluateAll((items) => items.map((item) => getComputedStyle(item).color));
+  expect(colours).toHaveLength(5);
+  expect(colours.every((colour) => colour.startsWith('rgb'))).toBe(true);
+  // The Map view of this browser, which offers no WebGL 2, shows its message for a Combat map of either kind.
+  await expect(id(page, 'map-view-message')).toHaveText(
+    'The Map view needs WebGL 2, which this browser does not offer.',
+  );
+});
+
 /** CSIM2, Fight, Time line: the time the Combat panel reads, in Time Units. */
 async function combatTime(page: Page): Promise<number> {
   const line = (await id(page, 'combat-time').textContent()) ?? '';

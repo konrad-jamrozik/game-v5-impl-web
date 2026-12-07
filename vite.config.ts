@@ -208,6 +208,7 @@ const generated = [
   'dist/',
   '.data/',
   'src/gdr/generated/',
+  'src/engine/mechanics/combat-v2/generated/',
   'src/web/globe/',
   'test-results/',
   'playwright-report/',

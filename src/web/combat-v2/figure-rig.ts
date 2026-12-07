@@ -15,13 +15,15 @@
  *   while its right hand keeps its weapon.
  * - **Fallen:** it sinks onto its left side and curls up, lets go of its weapon, and lies on the floor of its Tile.
  *
- * The rig works in centimetres in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
- * `figure-parts.ts` models the parts, and gives each part to the scene in metres. Nothing here reads the page.
+ * The rig works in centimetres of the model in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
+ * `figure-parts.ts` models the parts, and gives each part to the scene in metres, each `CENTIMETRE` long. Nothing here
+ * reads the page.
  */
 import type { StepType } from '../../engine/index.ts';
 import { explosiveShapes, type BlastShape } from './blast-effects.ts';
 import type { FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
 import {
+  CENTIMETRE,
   IDENTITY,
   ORIGIN,
   X,
@@ -263,6 +265,9 @@ export interface Gait {
   readonly pumps: boolean;
 }
 
+/** How wide a Tile is, in centimetres of the model. */
+const TILE = 1 / CENTIMETRE;
+
 /**
  * CSIM2, Combatants on the Map view, Step: the gait that tells each Step type. In a Cautious step a figure walks with
  * its knees bent and its upper body still, in a Standard step it jogs, leaning forward, and in a Sprint step it runs,
@@ -270,7 +275,7 @@ export interface Gait {
  */
 export const GAITS: Readonly<Record<StepType, Gait>> = {
   cautious: {
-    pace: 200 / 3,
+    pace: (2 * TILE) / 3,
     planted: 0.62,
     front: 0.5,
     lift: 7,
@@ -285,7 +290,7 @@ export const GAITS: Readonly<Record<StepType, Gait>> = {
     pumps: false,
   },
   standard: {
-    pace: 100,
+    pace: TILE,
     planted: 0.38,
     front: 0.42,
     lift: 19,
@@ -300,7 +305,7 @@ export const GAITS: Readonly<Record<StepType, Gait>> = {
     pumps: false,
   },
   sprint: {
-    pace: 400 / 3,
+    pace: (4 * TILE) / 3,
     planted: 0.3,
     front: 0.38,
     lift: 31,
@@ -319,8 +324,6 @@ export const GAITS: Readonly<Record<StepType, Gait>> = {
 /** A figure comes into its gait over this much ground from where it stood, and out of it over as much, in Tiles. */
 export const GAIT_RAMP = 0.25;
 
-/** How wide a Tile is, in centimetres. */
-const TILE = 100;
 /** A figure that goes sets each foot this far outside its hip, where one that stands has its feet farther apart. */
 const TRACK = 1.5;
 /** A leg reaches this share of its length, so that its knee stays bent. */
@@ -877,13 +880,18 @@ function posedOf(pose: FigurePose): Posed {
   const { gait, strength, beat } = going;
   // Kneeling and Lean: a figure that falls lets go of both as it lets go of its weapon.
   const upheld = 1 - eased(clamp01(fallen * 2));
-  const knelt = kneelingOf(skeleton, bootOf(pose.build), going.hips, Math.max(0, pose.kneel) * 100 * upheld);
+  const knelt = kneelingOf(
+    skeleton,
+    bootOf(pose.build),
+    going.hips,
+    (Math.max(0, pose.kneel) / CENTIMETRE) * upheld,
+  );
   const down = knelt === null ? 0 : knelt.down;
   // How far out it holds its weapon, in its own frame.
   const out: Vec3 =
     pose.lean === null
       ? ORIGIN
-      : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), 100 * upheld);
+      : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), upheld / CENTIMETRE);
   const far = lengthOf(out);
   const plain = knelt === null && far <= 0;
   // Its pelvis: lowered and back while it kneels, and out and a little lower while it leans.
@@ -1121,12 +1129,10 @@ function posedOf(pose: FigurePose): Posed {
 const CHEST = 132;
 
 /** CSIM2, Sight: the Sight lines run between figures at the height of their shoulders, in metres. */
-export const SHOULDER_HEIGHT = 1.43;
+export const SHOULDER_HEIGHT = 143 * CENTIMETRE;
 
 // ---------------------------------------------------------------------------------------------------------------
 // In the scene
-
-const CENTIMETRE = 0.01;
 
 /** A point of a figure as a point of the scene: the figure stands on the middle of its place and faces its Facing. */
 function scenePoint(pose: FigurePose, point: Vec3): ScenePoint {

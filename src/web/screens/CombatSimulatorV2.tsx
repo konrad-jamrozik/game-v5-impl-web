@@ -18,7 +18,6 @@ import {
   TICK,
   TIME_UNIT,
   resizedCombatMap,
-  type BrokenPiece,
   type CombatMap,
   type CombatSimulatorContent,
   type Explosive,
@@ -143,6 +142,7 @@ import {
   CUSTOM_MAPS_SETTING,
   OPENING_BRUSH,
   brushOf,
+  brushesOf,
   canRedo,
   canUndo,
   clickErased,
@@ -169,6 +169,7 @@ import {
   type EditHistory,
   type Stroke,
 } from '../combat-v2/map-editor.ts';
+import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
 import {
   mountMapScene,
   webgl2Offered,
@@ -195,7 +196,6 @@ import { CombatPanel } from './CombatPanel.tsx';
 import { HelpNote } from './HelpNote.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
-const LEGEND = legendEntries(MAP_PALETTE);
 const BLAST_LEGEND = blastLegendEntries(MAP_PALETTE);
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
@@ -213,14 +213,18 @@ const LONGEST_FRAME_MILLISECONDS = 100;
 
 /** What the Map view shows, which the scene is told once it is mounted and at every later change. */
 interface Shown {
-  readonly map: CombatMap;
-  /** CSIM2, Drawing of the Pieces: the broken Voxel columns of the Pieces of the Combat map shown. */
-  readonly broken: readonly BrokenPiece[];
+  /** The identifier of the Combat map shown. */
+  readonly id: string;
+  /**
+   * CSIM2, Drawing of the Pieces: what the Map view shows of the Combat map: its Pieces, which of its Doors are Open
+   * Doors, and the broken Voxel columns of its Pieces.
+   */
+  readonly map: MapShown;
   readonly cutWalls: boolean;
   /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
   readonly editing: boolean;
-  /** MAPED, Checks: whether the Map view marks the Tiles a failed check is about. */
-  readonly marking: boolean;
+  /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
+  readonly marks: readonly TilePosition[];
   /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
   readonly acting: boolean;
   /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
@@ -240,8 +244,8 @@ interface Fight {
   readonly extra: number;
 }
 
-/** CSIM2, Drawing of the Pieces: the broken Voxel columns of a Combat map on which no Tactical combat is shown. */
-const NO_BROKEN: readonly BrokenPiece[] = [];
+/** MAPED, Checks: the Map view marks no Tile while the Map editor is closed. */
+const NO_MARKS: readonly TilePosition[] = [];
 
 const shownOf = (fight: Fight): TacticalCombatState =>
   fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
@@ -284,11 +288,11 @@ function MapView({
       mounted = handle;
       scene.current = handle;
       const now = latest.current;
-      handle.setMap(now.map, now.broken);
-      drawn.current = now.map.id;
+      handle.setMap(now.map);
+      drawn.current = now.id;
       handle.setCutWalls(now.cutWalls);
       handle.setEditing(now.editing);
-      handle.setMarks(now.marking ? markedTiles(now.map) : []);
+      handle.setMarks(now.marks);
       handle.setActing(now.acting);
       handle.setCombatView(now.combat);
     });
@@ -300,21 +304,21 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { map, broken, cutWalls, editing, marking, acting, combat } = shown;
+  const { id, map, cutWalls, editing, marks, acting, combat } = shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
       return;
     }
     // Another Combat map is shown in the opening view; a change of the one shown keeps the camera where it stands.
-    if (drawn.current === map.id) {
-      handle.updateMap(map, broken);
+    if (drawn.current === id) {
+      handle.updateMap(map);
     } else {
-      handle.setMap(map, broken);
-      drawn.current = map.id;
+      handle.setMap(map);
+      drawn.current = id;
       handle.setHighlight(null);
     }
-  }, [map, broken, scene]);
+  }, [id, map, scene]);
   useEffect(() => {
     scene.current?.setCutWalls(cutWalls);
   }, [cutWalls, scene]);
@@ -325,8 +329,8 @@ function MapView({
     }
   }, [editing, scene]);
   useEffect(() => {
-    scene.current?.setMarks(marking ? markedTiles(map) : []);
-  }, [marking, map, scene]);
+    scene.current?.setMarks(marks);
+  }, [marks, scene]);
   useEffect(() => {
     scene.current?.setActing(acting);
   }, [acting, scene]);
@@ -350,6 +354,13 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
   }, [tools]);
+  // TCOMBAT, PieceKind: the kinds of Piece and the PieceMaterials of the Game build, each kind with its Voxels, by
+  // which the Map view draws a Piece and the Map editor makes its Brushes.
+  const pieces = useMemo(() => pieceCatalogOfTools(tools), [tools]);
+  const brushes = useMemo(() => brushesOf(pieces), [pieces]);
+  // TCOMBAT, CombatMap, `edge_pieces`: an Edge piece of a Custom Combat map takes the character that the CombatMaps
+  // of the Game build give its kind, where that one is free.
+  const edgeCharacters = useMemo(() => builtIn.flatMap((item) => item.edgePieces), [builtIn]);
   const configuration = useSnapshot().configuration;
   // MAPED, Custom Combat maps: a Global configuration setting, which every change the Map editor makes sets.
   const customsValue = settingValue(configuration, CUSTOM_MAPS_SETTING);
@@ -450,7 +461,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (kept !== null && kept.entries === state.log.length) {
       return kept.effects;
     }
-    const effects = blastEffectsOf(state, kept?.most.effects ?? null);
+    const effects = blastEffectsOf(state, pieces, kept?.most.effects ?? null);
     const entries = state.log.length;
     blastsKept.current = {
       number,
@@ -527,7 +538,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const custom = map !== null && customs.some((item) => item.id === map.id);
   const drawing = editing && custom;
   // CSIM2, Setup: a Tactical combat is fought only on a valid Combat map, which the checks of a Combat map tell.
-  const mapValid = useMemo(() => map !== null && mapChecks(map).every((check) => check.holds), [map]);
+  const mapValid = useMemo(
+    () => map !== null && mapChecks(map, pieces).every((check) => check.holds),
+    [map, pieces],
+  );
+  /** What the Map view shows of the Combat map selected while no Tactical combat is shown on it. */
+  const mapPlain = useMemo(() => (map === null ? null : mapShown(map, pieces)), [map, pieces]);
+  // MAPED, Checks: the Map view marks each Tile a failed check is about while the Map editor is open.
+  const marks = useMemo(
+    () => (editing && map !== null ? markedTiles(map, pieces) : NO_MARKS),
+    [editing, map, pieces],
+  );
   const history =
     map === null ? null : steps !== null && steps.id === map.id ? steps.history : historyOf(map);
 
@@ -576,8 +597,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
 
   // CSIM2, Setup, Opening: the teams the setup opens with fit the Combat map shown, until a row is changed.
   const shownTeams = useMemo(
-    () => teams ?? (content === null ? null : openingTeams(content, map)),
-    [teams, content, map],
+    () => teams ?? (content === null ? null : openingTeams(content, mapPlain?.layout ?? null)),
+    [teams, content, mapPlain],
   );
   const tactical = fight?.combat ?? null;
   /** The state shown: the Tactical combat as it stands, or once it has ended as it stood at the time of the slider. */
@@ -729,10 +750,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     return result.ok
       ? {
           readout: blastReadout(tactical, bombWith, tile, result.value),
-          preview: blastPreviewOf(tactical, bombWith, result.value),
+          preview: blastPreviewOf(tactical, pieces, bombWith, result.value),
         }
       : null;
-  }, [tools, fighting, tactical, bombWith, actorId, blastX, blastY]);
+  }, [tools, pieces, fighting, tactical, bombWith, actorId, blastX, blastY]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);
@@ -795,7 +816,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     logKept.current?.number !== fight.number ||
     logKept.current.lines.length !== tactical.log.length
   ) {
-    logKept.current = { number: fight.number, lines: logLines(tactical) };
+    logKept.current = { number: fight.number, lines: logLines(tactical, pieces) };
   }
   // CSIM2, Log lines: the pressed line, and the Combatants it names, which the Map view marks.
   const pressed = fight !== null && pressedLine?.number === fight.number ? pressedLine.index : null;
@@ -825,6 +846,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       ? null
       : combatViewAt({
           state: drawnState,
+          pieces,
           time: drawnState.time + fight.extra,
           selected,
           shotOf,
@@ -837,15 +859,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           blasts: blastsOf(fight.number, drawnState),
           scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
         });
-  // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway and a Piece
-  // stands only where its Voxel columns do. The ground is built again only when another Door is open or another Voxel
-  // column is broken: the Doors of one Tactical combat open, and its Voxel columns break, in one order.
+  // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Piece of the kind
+  // its Door opens as and a Piece stands only where its Voxel columns do. The ground is built again only when another
+  // Door is open or another Voxel column is broken: the Doors of one Tactical combat open, and its Voxel columns break,
+  // in one order.
   const groundKept = useRef<{
     number: number;
     doors: number;
     columns: number;
-    map: CombatMap;
-    broken: readonly BrokenPiece[];
+    map: MapShown;
   } | null>(null);
   if (!showing || fight === null) {
     groundKept.current = null;
@@ -860,11 +882,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         number: fight.number,
         doors: shownState.openDoors.length,
         columns,
-        map: shownMapOf(shownState),
-        broken: shownState.broken,
+        map: shownMapOf(shownState, pieces),
       };
     }
   }
+  /** What the Map view shows of the Combat map: the ground of the Tactical combat shown, or the Combat map selected. */
+  const shownMap = groundKept.current?.map ?? mapPlain;
+  // CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area.
+  const mapLegend = useMemo(
+    () => legendEntries(MAP_PALETTE, shownMap === null ? [] : legendPieces(shownMap)),
+    [shownMap],
+  );
 
   const drop = () => {
     if (fightNow.current !== null) {
@@ -920,7 +948,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (map === null || content === null) {
       return;
     }
-    const setup = teams ?? openingTeams(content, map);
+    const setup = teams ?? openingTeams(content, mapPlain?.layout ?? null);
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
     const used = fightNow.current === null ? seed : seedAfter(seed);
     const result = tools.startTacticalCombat(
@@ -1211,11 +1239,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       // MAPED, Erasing by click: a click of the secondary mouse button erases what is under the pointer, whichever
       // Brush is selected, as one step. A drag with that button turned the camera, and is no click.
       if (event.button === 'secondary' && event.point !== null) {
-        change(clickErased(map, event.point.x, event.point.z));
+        change(clickErased(map, pieces, event.point.x, event.point.z));
       }
       return false;
     }
-    const brush = brushOf(brushId);
+    const brush = brushOf(brushes, brushId);
     const { point } = event;
     if (event.kind === 'cancel' || point === null) {
       if (event.kind === 'cancel' || stroke.current === null) {
@@ -1235,7 +1263,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         const done = stroke.current;
         stroke.current = null;
         // A Stroke changes the Custom Combat map when the button is released, as one change.
-        change(strokeApplied(map, done));
+        change(strokeApplied(map, done, pieces, edgeCharacters));
       }
     }
     handle.setHighlight(
@@ -1437,7 +1465,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // that shade, and while it draws Sight lines, their three looks. Once a Blast has burst in the Tactical combat
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
-    ...LEGEND,
+    ...mapLegend,
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
@@ -1802,16 +1830,16 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
           <section className="map-view" aria-label="Map view">
-            {map === null ? (
+            {map === null || shownMap === null ? (
               <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
             ) : (
               <MapView
                 shown={{
-                  map: groundKept.current?.map ?? map,
-                  broken: groundKept.current?.broken ?? NO_BROKEN,
+                  id: map.id,
+                  map: shownMap,
                   cutWalls,
                   editing: drawing,
-                  marking: editing,
+                  marks,
                   acting: showing,
                   combat: drawnCombat,
                 }}
@@ -1895,8 +1923,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           <CombatMapEditorPanel
             map={map}
             custom={custom}
+            pieces={pieces}
+            brushes={brushes}
             brush={brushId}
-            checks={mapChecks(map)}
+            checks={mapChecks(map, pieces)}
             canUndo={canUndo(history)}
             canRedo={canRedo(history)}
             onBrush={setBrushId}
@@ -1928,7 +1958,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               return true;
             }}
             onResize={(width, height) => {
-              change(resizedCombatMap(map, width, height));
+              change(resizedCombatMap(map, pieces, width, height));
             }}
             onUndo={undo}
             onRedo={redo}
@@ -2104,7 +2134,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       {dialog === 'import' ? (
         <ImportMapDialog
           onImport={(text) => {
-            const read = combatMapOfText(text, 'imported');
+            const read = combatMapOfText(text, 'imported', pieces);
             if (!read.ok) {
               return read.message;
             }

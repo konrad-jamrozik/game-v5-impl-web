@@ -11,30 +11,31 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   TILE_VOXELS,
   bodyOf,
+  bodyVoxels,
   weaponPoint,
   type VoxelPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
 import { breakingOf, voxelsOf, voxelsReached } from '../../src/engine/mechanics/combat-v2/blast.ts';
 import {
-  standingMap,
+  standingLayout,
   type BrokenPiece,
   type Explosive,
 } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import { traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import { lineOfSight } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { fireAfter, groundOf } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import { groundOf } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import {
   edgeOf,
   edgePieceOn,
   tileObjectAt,
-  withTileObject,
   type CombatMap,
   type Direction,
   type EdgePosition,
+  type Layout,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { EDGE_COLUMNS, TILE_COLUMNS } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import { gridOf, voxelGroundAfter, type VoxelGround } from '../../src/engine/mechanics/combat-v2/voxels.ts';
 import {
   advanceTacticalCombat,
   startTacticalCombat,
@@ -83,6 +84,11 @@ import {
   withPiece,
   withValues,
   type Placed,
+  layout,
+  withObject,
+  PIECES,
+  HALF_WALL_TOP,
+  SANDBAGS_TOP,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -114,8 +120,69 @@ const middleOf = (tile: TilePosition): VoxelPoint => ({
   z: 0,
 });
 
-/** Every Voxel column of an Edge piece. */
-const WHOLE_EDGE = Array.from({ length: EDGE_COLUMNS }, (_, column) => column);
+/**
+ * How many Voxel columns an Edge piece has along its Edge, where its parts reach a Voxel past either end of the Edge,
+ * as those of every Fixture kind of Edge piece do. It is 2 Voxels thick, so it has twice as many Voxel columns.
+ */
+const EDGE_LENGTH = TILE_VOXELS + 2;
+
+/** Every Voxel column of such an Edge piece: the row on the far side of its Edge from the Tile, then the near one. */
+const WHOLE_EDGE = Array.from({ length: 2 * EDGE_LENGTH }, (_, column) => column);
+
+/**
+ * The two Voxel columns of an Edge piece that stand `along` whole Voxels from the start of its Edge, one in each of its
+ * two rows; −1 for those a Voxel before the Edge starts.
+ */
+const acrossAt = (along: number): readonly [number, number] => [along + 1, EDGE_LENGTH + along + 1];
+
+/** The middle of a Voxel column of an Edge piece, as seen from above, in Voxels. */
+function columnMiddle(edge: EdgePosition, column: number): { readonly x: number; readonly y: number } {
+  const along = (column % EDGE_LENGTH) - 1 + 0.5;
+  const across = Math.floor(column / EDGE_LENGTH) - 1 + 0.5;
+  return edge.line === 'north'
+    ? { x: edge.x * TILE_VOXELS + along, y: edge.y * TILE_VOXELS + across }
+    : { x: edge.x * TILE_VOXELS + across, y: edge.y * TILE_VOXELS + along };
+}
+
+/** TCOMBAT, Blast, Breaking: the Voxel columns of such an Edge piece whose middles lie at most a radius, in Tiles, from a point. */
+const columnsWithin = (edge: EdgePosition, point: VoxelPoint, radius: number): number[] =>
+  WHOLE_EDGE.filter((column) => {
+    const middle = columnMiddle(edge, column);
+    return Math.hypot(middle.x - point.x, middle.y - point.y) <= radius * TILE_VOXELS;
+  });
+
+type Triple = readonly [number, number, number];
+
+/**
+ * Where the straight line from one point to another enters a box: how far along the line, from 0 at its start to 1 at
+ * its end; null where the line stays outside the box.
+ */
+function entersBox(start: Triple, end: Triple, from: Triple, to: Triple): number | null {
+  let enters = 0;
+  let leaves = 1;
+  for (const axis of [0, 1, 2] as const) {
+    const way = end[axis] - start[axis];
+    if (way === 0) {
+      if (start[axis] <= from[axis] || start[axis] >= to[axis]) {
+        return null;
+      }
+      continue;
+    }
+    const one = (from[axis] - start[axis]) / way;
+    const other = (to[axis] - start[axis]) / way;
+    enters = Math.max(enters, Math.min(one, other));
+    leaves = Math.min(leaves, Math.max(one, other));
+  }
+  return enters < leaves ? enters : null;
+}
+
+/** Whether two grounds stop the same lines: over each Tile the same standing Voxels that stop a shot. */
+function expectSameLines(one: VoxelGround, other: VoxelGround): void {
+  expect(one.stops).toEqual(other.stops);
+  for (let tile = 0; tile < one.width * one.height; tile += 1) {
+    expect(gridOf(one, tile)).toEqual(gridOf(other, tile));
+  }
+}
 
 type Entry<Kind extends TacticalLogEntry['kind']> = Extract<TacticalLogEntry, { kind: Kind }>;
 
@@ -163,9 +230,9 @@ function refusal(
 const burstsAt = (explosive: Explosive, tilesFlown: number): number =>
   explosive.releaseTime + Math.floor((explosive.flightTime ?? 0) * tilesFlown) + explosive.fuse;
 
-/** The Combat map of a state as it stands. */
-const standingOf = (state: TacticalCombatState): CombatMap =>
-  standingMap(state.map, state.openDoors, state.broken);
+/** What stands where on the Combat map of a state. */
+const standingOf = (state: TacticalCombatState): Layout =>
+  standingLayout(layout(state.map), state.openDoors, state.broken, PIECES);
 
 /** The broken Voxel columns a state holds of the Edge piece on an Edge of a Tile; null where it holds none. */
 function brokenOn(state: TacticalCombatState, tile: TilePosition, side: Direction): readonly number[] | null {
@@ -228,7 +295,7 @@ describe('TCOMBAT: Release', () => {
   const target = at(7, 5);
   const state = begunByHand(scene(field(), [carrier(from, TEST_FRAG)], [AWAY]));
   const given = ordered(state, A1, bomb(TEST_FRAG, target));
-  const weapon = weaponPoint(from, { kneeling: false, lean: null }, 'east', 0);
+  const weapon = weaponPoint(from, { kneeling: false, lean: null }, 'east', false);
   // The worked example: a flight_time of 8 and a fuse of 60, thrown at the Tile 5 columns east of its own.
   const flight = 40;
   const releasedAt = TEST_FRAG.releaseTime;
@@ -342,7 +409,9 @@ describe('TCOMBAT: Release', () => {
     const released = after(ordered(kneeling, A1, bomb(TEST_FRAG, target)), releasedAt);
     expect(combatant(released, A1)).toMatchObject({ kneeling: true, explosives: {} });
     // It leaves the middle of the Weapon voxel, which a Kneeling body has lower.
-    expect(released.underWay[0]!.from).toEqual(weaponPoint(from, { kneeling: true, lean: null }, 'east', 0));
+    expect(released.underWay[0]!.from).toEqual(
+      weaponPoint(from, { kneeling: true, lean: null }, 'east', false),
+    );
     expect(released.underWay[0]!.from.z).toBeLessThan(weapon.z);
   });
 
@@ -351,9 +420,9 @@ describe('TCOMBAT: Release', () => {
     // window in row 4, and Sandbags lie on a Tile of row 7.
     let map = field(14);
     map = withPiece(map, at(4, 2), 'east', 'wall');
-    map = withPiece(map, at(4, 3), 'east', 'halfWall');
-    map = withPiece(map, at(4, 4), 'east', 'wallWithWindow');
-    map = withTileObject(map, at(5, 7), 'sandbags');
+    map = withPiece(map, at(4, 3), 'east', 'half_wall');
+    map = withPiece(map, at(4, 4), 'east', 'wall_with_window');
+    map = withObject(map, at(5, 7));
     const placed = begunByHand(
       scene(
         map,
@@ -375,12 +444,12 @@ describe('TCOMBAT: Release', () => {
       expect(refusal(thrower, A1, TEST_FRAG, at(11, 6))).toBeNull();
       expect(refusal(thrower, A1, TEST_FRAG, at(12, 6))).toBe('outOfRange');
       // 10 columns east and 4 rows south is a distance of 10.77, which is 10 rounded down.
-      expect(lineOfSight(map, at(1, 3), at(11, 7))).toBe(true);
+      expect(lineOfSight(layout(map), at(1, 3), at(11, 7))).toBe(true);
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(11, 7))).toBeNull();
     });
 
     it('thrown: with Line of sight, so over a Half-wall and through a window, and not over a Wall', () => {
-      expect(lineOfSight(map, at(1, 2), at(6, 2))).toBe(false);
+      expect(lineOfSight(layout(map), at(1, 2), at(6, 2))).toBe(false);
       expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBe('noLineOfSight');
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(6, 3))).toBeNull();
       expect(refusal(on(at(1, 4)), A1, TEST_FRAG, at(6, 4))).toBeNull();
@@ -397,8 +466,8 @@ describe('TCOMBAT: Release', () => {
       const state = begunByHand(
         scene(cornered, [{ ...carrier(corner, TEST_FRAG), values: { facing: 'north' } }], [AWAY]),
       );
-      expect(lineOfSight(cornered, corner, target)).toBe(false);
-      expect(lineOfSight(cornered, at(5, 3), target)).toBe(true);
+      expect(lineOfSight(layout(cornered), corner, target)).toBe(false);
+      expect(lineOfSight(layout(cornered), at(5, 3), target)).toBe(true);
       expect(refusal(state, A1, TEST_FRAG, target)).toBe('noLineOfSight');
       // With a Lean east it looks from the Tile east of its own too.
       const body = { kneeling: true, lean: 'east' } as const;
@@ -407,7 +476,7 @@ describe('TCOMBAT: Release', () => {
       // The Explosive leaves the middle of the Weapon voxel of the body it has.
       const released = after(ordered(leaning, A1, bomb(TEST_FRAG, target)), TEST_FRAG.releaseTime);
       expect(released.underWay).toMatchObject([
-        { tile: target, from: weaponPoint(corner, body, 'north', 0), point: middleOf(target) },
+        { tile: target, from: weaponPoint(corner, body, 'north', false), point: middleOf(target) },
       ]);
       expect(combatant(released, A1)).toMatchObject(body);
     });
@@ -484,44 +553,47 @@ describe('TCOMBAT: Blast, Breaking', () => {
   const tile = at(6, 5);
   let map = field();
   for (const side of ['north', 'south', 'west'] as const) {
-    map = withPiece(map, tile, side, 'halfWall');
+    map = withPiece(map, tile, side, 'half_wall');
   }
   map = withPiece(map, tile, 'east', 'door');
   map = withPiece(map, at(5, 5), 'north', 'wall');
   map = withPiece(map, at(6, 4), 'west', 'wall');
-  map = withPiece(map, at(7, 5), 'north', 'wallWithWindow');
+  map = withPiece(map, at(7, 5), 'north', 'wall_with_window');
   map = withPiece(map, at(4, 5), 'north', 'wall');
   const state = begunByHand(scene(map, [carrier(at(2, 5), TEST_FRAG)], [AWAY]));
   const burst = after(ordered(state, A1, bomb(TEST_FRAG, tile)), burstsAt(TEST_FRAG, 4));
   /** The Pieces that fall, in the order of the Tactical log: those on west Edges, then those on north Edges. */
   const fallen: readonly (readonly [EdgePosition, string])[] = [
     [edgeOf(at(6, 4), 'west'), 'wall'],
-    [edgeOf(tile, 'west'), 'halfWall'],
+    [edgeOf(tile, 'west'), 'half_wall'],
     [edgeOf(tile, 'east'), 'door'],
     [edgeOf(at(5, 5), 'north'), 'wall'],
-    [edgeOf(tile, 'north'), 'halfWall'],
-    [edgeOf(at(7, 5), 'north'), 'wallWithWindow'],
-    [edgeOf(tile, 'south'), 'halfWall'],
+    [edgeOf(tile, 'north'), 'half_wall'],
+    [edgeOf(at(7, 5), 'north'), 'wall_with_window'],
+    [edgeOf(tile, 'south'), 'half_wall'],
   ];
 
-  it('the worked example: it breaks every Voxel column of the four Edge pieces of its Tile, and 4 of 7 of each that runs out from a corner, which falls', () => {
+  it('the worked example: it breaks every Voxel column of the four Edge pieces of its Tile, and more than half of those of each that runs out from a corner, which falls', () => {
     expect(TEST_FRAG.breachRadius).toBe(115);
-    const ground = groundOf(map, [], RULES);
+    const ground = groundOf(map, [], RULES, [], PIECES);
+    // Every Fixture kind of Edge piece has a Voxel column at each place of its two rows.
+    for (const [, kind] of fallen) {
+      expect(PIECES.form(kind).columns).toEqual(WHOLE_EDGE);
+    }
     // The first step alone, without the falling: the Voxel columns whose middles lie at most 1.15 Tiles away.
-    const within = (edge: EdgePosition): number[] =>
-      WHOLE_EDGE.filter((column) => {
-        const x = edge.line === 'west' ? edge.x * TILE_VOXELS : edge.x * TILE_VOXELS + column + 0.5;
-        const y = edge.line === 'west' ? edge.y * TILE_VOXELS + column + 0.5 : edge.y * TILE_VOXELS;
-        return Math.hypot(x - middleOf(tile).x, y - middleOf(tile).y) <= 1.15 * TILE_VOXELS;
-      });
+    const within = (edge: EdgePosition): number[] => columnsWithin(edge, middleOf(tile), 1.15);
     for (const side of ['north', 'east', 'south', 'west'] as const) {
       expect(within(edgeOf(tile, side))).toEqual(WHOLE_EDGE);
     }
-    // The farthest Voxel column of an Edge piece of the Tile is 0.66 Tiles away.
-    expect(Math.hypot(3.5, 3) / TILE_VOXELS).toBeCloseTo(0.66, 2);
-    expect(within(edgeOf(at(5, 5), 'north'))).toEqual([3, 4, 5, 6]);
-    expect(within(edgeOf(at(6, 4), 'west'))).toEqual([3, 4, 5, 6]);
-    expect(within(edgeOf(at(7, 5), 'north'))).toEqual([0, 1, 2, 3]);
+    // The farthest Voxel column of an Edge piece of the Tile, the outer one a Voxel past a corner, is at most 0.76
+    // Tiles away.
+    const half = TILE_VOXELS / 2;
+    expect(Math.hypot(half + 0.5, half + 0.5) / TILE_VOXELS).toBeLessThanOrEqual(0.76);
+    // Of each Edge piece that runs out from a corner, more than half of the Voxel columns lie that near.
+    for (const edge of [edgeOf(at(5, 5), 'north'), edgeOf(at(6, 4), 'west'), edgeOf(at(7, 5), 'north')]) {
+      expect(within(edge).length).toBeGreaterThan(WHOLE_EDGE.length / 2);
+      expect(within(edge).length).toBeLessThan(WHOLE_EDGE.length);
+    }
     expect(within(edgeOf(at(4, 5), 'north'))).toEqual([]);
 
     const breaking = breakingOf(ground, [], middleOf(tile), TEST_FRAG.breachRadius);
@@ -548,11 +620,11 @@ describe('TCOMBAT: Blast, Breaking', () => {
     expect(burst.broken).toEqual(fallen.map(([edge]) => ({ edge, columns: WHOLE_EDGE })));
     const stands = standingOf(burst);
     for (const [edge] of fallen) {
-      expect(edgePieceOn(state.map, edge)).not.toBeNull();
+      expect(edgePieceOn(layout(state.map), edge)).not.toBeNull();
       expect(edgePieceOn(stands, edge)).toBeNull();
     }
     // The Wall a Tile farther west stands whole.
-    expect(edgePieceOn(stands, edgeOf(at(4, 5), 'north'))?.id).toBe('wall');
+    expect(edgePieceOn(stands, edgeOf(at(4, 5), 'north'))?.kind.id).toBe('wall');
     // The state holds the Combat map as it was at the start.
     expect(burst.map).toEqual(state.map);
   });
@@ -584,46 +656,86 @@ describe('TCOMBAT: Blast, Breaking', () => {
   describe('a Piece that keeps Voxel columns', () => {
     // A Wall on the west Edge of the Tile in column 5 of row 2, and Sandbags on the Tile east of it.
     const edge = edgeOf(at(5, 2), 'west');
-    const wallMap = withTileObject(withPiece(field(), at(5, 2), 'west', 'wall'), at(6, 2), 'sandbags');
-    const ground = groundOf(wallMap, [], RULES);
-    /** A point on the ground beside the Wall, `along` Voxels south of its north end and a Voxel west of it. */
-    const beside = (along: number): VoxelPoint => ({
-      x: edge.x * TILE_VOXELS - 1,
+    const wallMap = withObject(withPiece(field(), at(5, 2), 'west', 'wall'), at(6, 2));
+    const ground = groundOf(wallMap, [], RULES, [], PIECES);
+    /** A point on the ground on the Edge of the Wall, `along` Voxels south of its north end. */
+    const onEdge = (along: number): VoxelPoint => ({
+      x: edge.x * TILE_VOXELS,
       y: edge.y * TILE_VOXELS + along,
       z: 0,
     });
-    // A radius of 0.18 Tiles, i.e. 1.26 Voxels, reaches from such a point the Voxel columns whose middles lie within
-    // 0.77 Voxels of it along the Wall: one or two of them.
-    const SMALL = 18;
+    // A radius of 0.06 Tiles, i.e. 0.9 Voxels, reaches from such a point the Voxel columns whose middles lie within
+    // 0.74 Voxels of it along the Wall: from the middle of a Voxel, the one of either row beside it.
+    const SMALL = 6;
+    // A radius of 0.2 Tiles, i.e. 3 Voxels, reaches those within 2.95 Voxels of it along the Wall: 5 of either row.
+    const MIDDLING = 20;
+    /** The Voxel columns of both rows of the Wall, from one place along it to another. */
+    const acrossFrom = (first: number, last: number): number[] => {
+      const columns: number[] = [];
+      for (let along = first; along <= last; along += 1) {
+        columns.push(...acrossAt(along));
+      }
+      return columns.sort((a, b) => a - b);
+    };
+    const standsAfter = (broken: readonly BrokenPiece[]): Layout =>
+      standingLayout(layout(wallMap), [], broken, PIECES);
 
     it('breaks only the Voxel columns within the breach_radius, and stands while at most half of them are broken', () => {
-      const first = breakingOf(ground, [], beside(3.5), SMALL);
-      expect(first.pieces).toEqual([{ edge, tile: null, piece: 'wall', columns: [3], fell: false }]);
-      expect(first.broken).toEqual([{ edge, columns: [3] }]);
-      // Earlier Blasts count: with two more it has three of seven broken, and stands.
-      const second = breakingOf(groundOf(wallMap, [], RULES, first.broken), first.broken, beside(1), SMALL);
-      expect(second.pieces).toEqual([{ edge, tile: null, piece: 'wall', columns: [0, 1], fell: false }]);
-      expect(second.broken).toEqual([{ edge, columns: [0, 1, 3] }]);
-      expect(edgePieceOn(standingMap(wallMap, [], second.broken), edge)?.id).toBe('wall');
-      // A Blast that reaches only broken Voxel columns breaks nothing.
-      const again = breakingOf(groundOf(wallMap, [], RULES, second.broken), second.broken, beside(1), SMALL);
-      expect(again).toEqual({ broken: second.broken, pieces: [] });
-      // With a fourth it has more than half broken, and falls: its other Voxel columns break too.
-      const third = breakingOf(
-        groundOf(wallMap, [], RULES, second.broken),
-        second.broken,
-        beside(6.5),
-        SMALL,
+      expect(columnsWithin(edge, onEdge(3.5), SMALL / 100)).toEqual(acrossFrom(3, 3));
+      expect(columnsWithin(edge, onEdge(10.5), MIDDLING / 100)).toEqual(acrossFrom(8, 12));
+      const first = breakingOf(ground, [], onEdge(3.5), SMALL);
+      expect(first.pieces).toEqual([
+        { edge, tile: null, piece: 'wall', columns: acrossFrom(3, 3), fell: false },
+      ]);
+      expect(first.broken).toEqual([{ edge, columns: acrossFrom(3, 3) }]);
+      // Earlier Blasts count: with ten more it has 12 of 34 broken, and stands.
+      const second = breakingOf(
+        groundOf(wallMap, [], RULES, first.broken, PIECES),
+        first.broken,
+        onEdge(10.5),
+        MIDDLING,
       );
-      expect(third.pieces).toEqual([{ edge, tile: null, piece: 'wall', columns: [2, 4, 5, 6], fell: true }]);
+      expect(second.pieces).toEqual([
+        { edge, tile: null, piece: 'wall', columns: acrossFrom(8, 12), fell: false },
+      ]);
+      const twelve = [...acrossFrom(3, 3), ...acrossFrom(8, 12)].sort((a, b) => a - b);
+      expect(second.broken).toEqual([{ edge, columns: twelve }]);
+      expect(2 * twelve.length).toBeLessThanOrEqual(WHOLE_EDGE.length);
+      expect(edgePieceOn(standsAfter(second.broken), edge)?.kind.id).toBe('wall');
+      // A Blast that reaches only broken Voxel columns breaks nothing.
+      const again = breakingOf(
+        groundOf(wallMap, [], RULES, second.broken, PIECES),
+        second.broken,
+        onEdge(10.5),
+        MIDDLING,
+      );
+      expect(again).toEqual({ broken: second.broken, pieces: [], changes: [] });
+      // With eight more it has more than half broken, and falls: its other Voxel columns break too.
+      expect(columnsWithin(edge, onEdge(5.5), MIDDLING / 100)).toEqual(acrossFrom(3, 7));
+      expect(2 * (twelve.length + acrossFrom(4, 7).length)).toBeGreaterThan(WHOLE_EDGE.length);
+      const third = breakingOf(
+        groundOf(wallMap, [], RULES, second.broken, PIECES),
+        second.broken,
+        onEdge(5.5),
+        MIDDLING,
+      );
+      expect(third.pieces).toEqual([
+        {
+          edge,
+          tile: null,
+          piece: 'wall',
+          columns: WHOLE_EDGE.filter((column) => !twelve.includes(column)),
+          fell: true,
+        },
+      ]);
       expect(third.broken).toEqual([{ edge, columns: WHOLE_EDGE }]);
-      expect(edgePieceOn(standingMap(wallMap, [], third.broken), edge)).toBeNull();
+      expect(edgePieceOn(standsAfter(third.broken), edge)).toBeNull();
     });
 
     it('a gap in a Wall lets a line through, and nothing else', () => {
-      const gap: readonly BrokenPiece[] = [{ edge, columns: [3] }];
-      const holed = groundOf(wallMap, [], RULES, gap);
-      const weapon: VoxelPoint = { x: edge.x * TILE_VOXELS - 10, y: 0, z: 10 };
+      const gap: readonly BrokenPiece[] = [{ edge, columns: acrossFrom(3, 3) }];
+      const holed = groundOf(wallMap, [], RULES, gap, PIECES);
+      const weapon: VoxelPoint = { x: edge.x * TILE_VOXELS - 10, y: 0, z: SANDBAGS_TOP + 2 };
       /** What stops a level line toward the east, `along` Voxels south of the north end of the Wall. */
       const stopOf = (along: number): string =>
         traceShot(holed.fire, { ...weapon, y: edge.y * TILE_VOXELS + along }, { dx: 1, dy: 0, dz: 0 }, [])
@@ -636,24 +748,33 @@ describe('TCOMBAT: Blast, Breaking', () => {
         traceShot(ground.fire, { ...weapon, y: edge.y * TILE_VOXELS + 3.5 }, { dx: 1, dy: 0, dz: 0 }, []).stop
           .kind,
       ).toBe('edge');
+      // A Wall of which one of its two rows is broken there lets no line through.
+      const thinned = groundOf(wallMap, [], RULES, [{ edge, columns: [acrossAt(3)[0]] }], PIECES);
+      expect(
+        traceShot(thinned.fire, { ...weapon, y: edge.y * TILE_VOXELS + 3.5 }, { dx: 1, dy: 0, dz: 0 }, [])
+          .stop.kind,
+      ).toBe('edge');
       // The Wall keeps the Movement and the Sight of its kind.
-      expect(holed.map).toEqual(ground.map);
-      expect(lineOfSight(holed.map, at(4, 2), at(5, 2))).toBe(false);
+      expect(edgePieceOn(standsAfter(gap), edge)).toEqual(edgePieceOn(layout(wallMap), edge));
+      expect(lineOfSight(standsAfter(gap), at(4, 2), at(5, 2))).toBe(false);
     });
 
-    it('a Tile object is 49 Voxel columns, 7 rows of 7, and stops a line only where they stand', () => {
+    it('a Tile object has a Voxel column over each Voxel of the ground it stands on, and stops a line only where they stand', () => {
       const sandbags = at(6, 2);
-      // A Blast on the middle of the west Edge of the Tile of the Sandbags, with a radius of 0.2 Tiles, i.e. 1.4
+      const all = PIECES.form('sandbags').columns;
+      expect(all).toHaveLength(TILE_VOXELS * TILE_VOXELS);
+      // A Blast on the middle of the west Edge of the Tile of the Sandbags, with a radius of 0.09 Tiles, i.e. 1.35
       // Voxels, reaches the middles of the three Voxel columns of its west row nearest to that point, at 0.5 and at
       // 1.12 Voxels, and none of the next row, the nearest of which is 1.5 Voxels away.
-      const point: VoxelPoint = { x: sandbags.x * TILE_VOXELS, y: sandbags.y * TILE_VOXELS + 3.5, z: 0 };
-      const broke = breakingOf(ground, [], point, 20);
-      const columns = [2, 3, 4].map((row) => row * EDGE_COLUMNS);
+      const half = TILE_VOXELS / 2;
+      const point: VoxelPoint = { x: sandbags.x * TILE_VOXELS, y: sandbags.y * TILE_VOXELS + half, z: 0 };
+      const broke = breakingOf(ground, [], point, 9);
+      // The Voxel columns of a Tile object are numbered row by row from the north, each row from the west.
+      const columns = [-1, 0, 1].map((row) => (Math.floor(half) + row) * TILE_VOXELS);
       expect(broke.pieces).toEqual([{ edge: null, tile: sandbags, piece: 'sandbags', columns, fell: false }]);
-      expect(TILE_COLUMNS).toBe(49);
-      expect(tileObjectAt(standingMap(wallMap, [], broke.broken), sandbags)?.id).toBe('sandbags');
+      expect(tileObjectAt(standsAfter(broke.broken), sandbags)?.kind.id).toBe('sandbags');
       // A line low over the ground from the west is stopped a Voxel farther east where the Voxel column is broken.
-      const holed = groundOf(wallMap, [], RULES, broke.broken);
+      const holed = groundOf(wallMap, [], RULES, broke.broken, PIECES);
       const low = (fire: typeof holed.fire, along: number): number =>
         traceShot(
           fire,
@@ -661,27 +782,28 @@ describe('TCOMBAT: Blast, Breaking', () => {
           { dx: 1, dy: 0, dz: 0 },
           [],
         ).at.x;
-      expect(low(ground.fire, 3.5)).toBe(sandbags.x * TILE_VOXELS);
-      expect(low(holed.fire, 3.5)).toBe(sandbags.x * TILE_VOXELS + 1);
+      expect(low(ground.fire, half)).toBe(sandbags.x * TILE_VOXELS);
+      expect(low(holed.fire, half)).toBe(sandbags.x * TILE_VOXELS + 1);
       expect(low(holed.fire, 0.5)).toBe(sandbags.x * TILE_VOXELS);
-      // More than half of the 49 broken: it falls, and its Tile holds no Tile object.
-      const all = breakingOf(ground, [], middleOf(sandbags), 100);
-      expect(all.pieces).toMatchObject([{ tile: sandbags, fell: true }]);
-      expect(all.pieces[0]!.columns).toHaveLength(TILE_COLUMNS);
-      expect(tileObjectAt(standingMap(wallMap, [], all.broken), sandbags)).toBeNull();
+      // More than half of them broken: it falls, and its Tile holds no Tile object.
+      const whole = breakingOf(ground, [], middleOf(sandbags), 40);
+      expect(whole.pieces).toMatchObject([{ tile: sandbags, fell: true }]);
+      expect(whole.pieces[0]!.columns).toEqual(all);
+      expect(tileObjectAt(standsAfter(whole.broken), sandbags)).toBeNull();
     });
 
     it('what stops a line after a Blast is formed the same way from the Pieces it broke as from the state it leaves', () => {
       for (const [point, radius] of [
-        [beside(3.5), SMALL],
-        [beside(1), 60],
-        [middleOf(at(6, 2)), 55],
+        [onEdge(3.5), SMALL],
+        [onEdge(1), 60],
+        [middleOf(at(6, 2)), 40],
         [middleOf(at(5, 2)), TEST_ROCKET.breachRadius],
       ] as const) {
         const breaking = breakingOf(ground, [], point, radius);
         expect(breaking.pieces.length).toBeGreaterThan(0);
-        expect(fireAfter(ground.fire, breaking.pieces)).toEqual(
-          groundOf(wallMap, [], RULES, breaking.broken).fire,
+        expectSameLines(
+          voxelGroundAfter(ground.fire, breaking.changes),
+          groundOf(wallMap, [], RULES, breaking.broken, PIECES).fire,
         );
       }
     });
@@ -725,16 +847,38 @@ describe('TCOMBAT: Blast, Harm', () => {
     );
   });
 
-  it('the worked example: behind a Half-wall on the west Edge of its Tile it takes 5, the Half-wall hiding 555 of its 814 Voxels', () => {
-    const map = withPiece(field(), at(7, 2), 'west', 'halfWall');
-    const ground = groundOf(map, [], RULES);
-    const body = bodyOf(at(7, 2), { kneeling: false, lean: null }, 0);
-    expect(voxelsOf(body)).toBe(814);
-    expect(voxelsReached(ground, ground.fire, middleOf(blast), blast, body)).toBe(814 - 555);
-    expect(Math.floor((40 * (1 - 2 / 3.5) * 259) / 814)).toBe(5);
+  it('the worked example: behind a Half-wall on the west Edge of its Tile it takes Round down(17.14… × Voxels reached / Voxels of its body)', () => {
+    const map = withPiece(field(), at(7, 2), 'west', 'half_wall');
+    const ground = groundOf(map, [], RULES, [], PIECES);
     const { before, burst } = played(map, [{ tile: at(7, 2) }, AWAY]);
-    expect(before.harmed).toEqual([{ combatant: E1, damage: 5 }]);
-    expect(harmedOf(burst)).toMatchObject([{ combatant: E1, damage: 5, healthRemovedHundredths: 500 }]);
+    const body = bodyOf(at(7, 2), { kneeling: false, lean: null }, combatant(burst, E1).facing, false);
+    // The Half-wall fills a box: 2 Voxels thick astride its Edge, from a Voxel before the Edge to a Voxel past it,
+    // and from the ground to its top. A Voxel of the body is reached when the straight line from the Blast point to
+    // its middle passes outside that box.
+    const boxFrom: Triple = [7 * TILE_VOXELS - 1, 2 * TILE_VOXELS - 1, 0];
+    const boxTo: Triple = [7 * TILE_VOXELS + 1, 3 * TILE_VOXELS + 1, HALF_WALL_TOP];
+    const point = middleOf(blast);
+    const start: Triple = [point.x, point.y, point.z];
+    const middles = bodyVoxels(body);
+    const all = middles.length / 3;
+    let reached = 0;
+    for (let voxel = 0; voxel < all; voxel += 1) {
+      const middle: Triple = [middles[3 * voxel]!, middles[3 * voxel + 1]!, middles[3 * voxel + 2]!];
+      if (entersBox(start, middle, boxFrom, boxTo) === null) {
+        reached += 1;
+      }
+    }
+    expect(voxelsOf(body)).toBe(all);
+    // The Blast point lies low, so the Half-wall hides the lower part of the body and not its upper part.
+    expect(reached).toBeGreaterThan(0);
+    expect(reached).toBeLessThan(all);
+    const thrownFrom = weaponPoint(thrower.tile, { kneeling: false, lean: null }, 'east', false);
+    expect(voxelsReached(ground.fire, point, thrownFrom, body)).toBe(reached);
+    const damage = Math.floor((40 * (1 - 2 / 3.5) * reached) / all);
+    expect(damage).toBeGreaterThan(0);
+    expect(damage).toBeLessThan(17);
+    expect(before.harmed).toEqual([{ combatant: E1, damage }]);
+    expect(harmedOf(burst)).toMatchObject([{ combatant: E1, damage, healthRemovedHundredths: 100 * damage }]);
     // The Half-wall is farther than the breach_radius, and stands.
     expect(burst.broken).toEqual([]);
   });
@@ -814,7 +958,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     // An Enemy stands 2 Tiles east of the first Blast, behind a Half-wall on the west Edge of its Tile. The second
     // Explosive bursts on the Tile south-west of the Enemy: the Half-wall runs out from a corner of that Tile, so
     // this Blast makes it fall.
-    const map = withPiece(field(), at(7, 2), 'west', 'halfWall');
+    const map = withPiece(field(), at(7, 2), 'west', 'half_wall');
     const second = at(6, 3);
     const two = (enemy: Placed) => {
       const state = begunByHand(scene(map, [thrower, { ...carrier(at(2, 3), TEST_FRAG) }], [enemy, AWAY]));
@@ -832,7 +976,7 @@ describe('TCOMBAT: Blast, Harm', () => {
         [A2, burstTime, second],
       ]);
       expect(blasts[1]!.pieces).toEqual([
-        { edge: edgeOf(at(7, 2), 'west'), tile: null, piece: 'halfWall', columns: WHOLE_EDGE, fell: true },
+        { edge: edgeOf(at(7, 2), 'west'), tile: null, piece: 'half_wall', columns: WHOLE_EDGE, fell: true },
       ]);
       // Without the Half-wall the first Blast harms the Enemy as in the open: 17, and not 5.
       expect(blasts[0]!.pieces).toEqual([]);
@@ -859,7 +1003,7 @@ describe('TCOMBAT: Blast, Harm', () => {
 describe('TCOMBAT: Release, launched', () => {
   const from = at(1, 2);
   const target = at(8, 2);
-  const weapon = weaponPoint(from, { kneeling: false, lean: null }, 'east', 0);
+  const weapon = weaponPoint(from, { kneeling: false, lean: null }, 'east', false);
   /** A line of Walls from north to south on the east side of column 4, with a Doorway in its last row. */
   const walls = (): CombatMap => {
     let map = field();
@@ -883,32 +1027,49 @@ describe('TCOMBAT: Release, launched', () => {
     const map = walls();
     // An Enemy stands behind the Wall, a Tile and a half from where the Explosive meets it.
     const state = launcherOn(map, [{ tile: at(6, 2) }, AWAY]);
-    // The line from the middle of the Weapon voxel to the middle of the Tile on the ground meets the Wall half-way.
-    const wallX = 5 * TILE_VOXELS;
-    const point = { x: wallX, y: weapon.y, z: weapon.z / 2 };
+    // The line from the middle of the Weapon voxel to the middle of the Tile on the ground meets the west side of
+    // the Wall, which stands a Voxel west of its Edge.
+    const wallX = 5 * TILE_VOXELS - 1;
+    const share = (wallX - weapon.x) / (middleOf(target).x - weapon.x);
+    const point = { x: wallX, y: weapon.y, z: weapon.z * (1 - share) };
     const flown = (wallX - weapon.x) / TILE_VOXELS;
-    expect(flown).toBe(3.5);
     const before = foreseen(state, A1, TEST_ROCKET, target);
     expect(before.blastPoint.x).toBeCloseTo(point.x, 9);
     expect(before.blastPoint.y).toBeCloseTo(point.y, 9);
     expect(before.blastPoint.z).toBeCloseTo(point.z, 9);
     expect(before.time).toBe(Math.floor(TEST_ROCKET.flightTime! * flown) + TEST_ROCKET.fuse);
 
-    // A breach_radius of 1.9 Tiles, i.e. 13.3 Voxels, from the middle of the Wall in row 2: every Voxel column of
-    // the Walls in rows 1 to 3, and the three nearest of those in rows 0 and 4, which stand.
+    // A breach_radius of 1.9 Tiles from that point: the Walls of which it breaks more than half of the Voxel columns
+    // fall, e.g. the one it met, and the others stand with the gap it broke.
     expect(TEST_ROCKET.breachRadius).toBe(190);
-    expect(before.pieces).toEqual([
-      { edge: edgeOf(at(5, 0), 'west'), tile: null, piece: 'wall', columns: [4, 5, 6], falls: false },
-      { edge: edgeOf(at(5, 1), 'west'), tile: null, piece: 'wall', columns: WHOLE_EDGE, falls: true },
-      { edge: edgeOf(at(5, 2), 'west'), tile: null, piece: 'wall', columns: WHOLE_EDGE, falls: true },
-      { edge: edgeOf(at(5, 3), 'west'), tile: null, piece: 'wall', columns: WHOLE_EDGE, falls: true },
-      { edge: edgeOf(at(5, 4), 'west'), tile: null, piece: 'wall', columns: [0, 1, 2], falls: false },
-    ]);
-    // The Blast takes the shield away before it harms: it reaches the whole body behind the Wall that fell. The
-    // Combatant that launched it stands 3.5 Tiles away, at the blast_radius, and is not harmed.
-    expect(before.harmed).toEqual([
-      { combatant: E1, damage: Math.floor(TEST_ROCKET.damage * (1 - 1.5 / 3.5)) },
-    ]);
+    const pieces = [0, 1, 2, 3, 4, 5, 6].flatMap((row) => {
+      const edge = edgeOf(at(5, row), 'west');
+      const within = columnsWithin(edge, point, 1.9);
+      const falls = 2 * within.length > WHOLE_EDGE.length;
+      return within.length === 0
+        ? []
+        : [{ edge, tile: null, piece: 'wall', columns: falls ? WHOLE_EDGE : within, falls }];
+    });
+    const standing = pieces.filter((piece) => !piece.falls);
+    expect(pieces.filter((piece) => piece.falls).map((piece) => piece.edge)).toContainEqual(
+      edgeOf(at(5, 2), 'west'),
+    );
+    expect(standing.length).toBeGreaterThan(0);
+    expect(before.pieces).toEqual(pieces);
+    // The Blast takes the shield away before it harms: it reaches the whole body behind the Wall that fell, and
+    // that of the Combatant that launched it, which stands just within the blast_radius.
+    const harmOn = (tile: TilePosition): number =>
+      Math.floor(
+        TEST_ROCKET.damage *
+          (1 - Math.abs(middleOf(tile).x - point.x) / TILE_VOXELS / (TEST_ROCKET.blastRadius / 100)),
+      );
+    expect(harmOn(at(6, 2))).toBeGreaterThan(harmOn(from));
+    expect(before.harmed).toEqual(
+      [
+        { combatant: A1, damage: harmOn(from) },
+        { combatant: E1, damage: harmOn(at(6, 2)) },
+      ].filter((harm) => harm.damage > 0),
+    );
 
     const burst = after(ordered(state, A1, bomb(TEST_ROCKET, target)), TEST_ROCKET.releaseTime + before.time);
     const [entry] = entriesOf(burst, 'blast');
@@ -918,12 +1079,14 @@ describe('TCOMBAT: Release, launched', () => {
     expect(entry!.harmed.map(({ combatant: id, damage }) => ({ combatant: id, damage }))).toEqual(
       before.harmed,
     );
-    // The Walls of rows 0 and 4 stand with a gap, and keep their Movement and their Sight.
-    expect(brokenOn(burst, at(5, 0), 'west')).toEqual([4, 5, 6]);
-    expect(brokenOn(burst, at(5, 4), 'west')).toEqual([0, 1, 2]);
-    expect(edgePieceOn(standingOf(burst), edgeOf(at(5, 0), 'west'))?.id).toBe('wall');
+    // The Walls that stand have a gap, and keep their Movement and their Sight.
+    for (const { edge, columns } of standing) {
+      const beside = at(edge.x, edge.y);
+      expect(brokenOn(burst, beside, 'west')).toEqual(columns);
+      expect(edgePieceOn(standingOf(burst), edge)?.kind.id).toBe('wall');
+      expect(lineOfSight(standingOf(burst), at(beside.x - 1, beside.y), beside)).toBe(false);
+    }
     expect(edgePieceOn(standingOf(burst), edgeOf(at(5, 2), 'west'))).toBeNull();
-    expect(lineOfSight(standingOf(burst), at(4, 0), at(5, 0))).toBe(false);
     expect(lineOfSight(standingOf(burst), from, at(6, 2))).toBe(true);
   });
 
@@ -931,18 +1094,33 @@ describe('TCOMBAT: Release, launched', () => {
     // An Enemy stands in the open in the way, 3 Tiles east of the Combatant.
     const state = launcherOn(field(), [{ tile: at(4, 2) }, AWAY]);
     const before = foreseen(state, A1, TEST_ROCKET, target);
-    // Its body is 7 Voxels wide where the line meets it, so the line meets it 3.5 Voxels before its middle.
-    const metX = middleOf(at(4, 2)).x - 3.5;
+    // The line from the middle of the Weapon voxel to the middle of the Tile on the ground meets the first Voxel of
+    // that body that it passes through.
+    const body = bodyOf(at(4, 2), { kneeling: false, lean: null }, combatant(state, E1).facing, false);
+    const start: Triple = [weapon.x, weapon.y, weapon.z];
+    const end: Triple = [middleOf(target).x, middleOf(target).y, 0];
+    const middles = bodyVoxels(body);
+    let share = Infinity;
+    for (let voxel = 0; voxel < middles.length / 3; voxel += 1) {
+      const [x, y, z] = [middles[3 * voxel]!, middles[3 * voxel + 1]!, middles[3 * voxel + 2]!];
+      const enters = entersBox(start, end, [x - 0.5, y - 0.5, z - 0.5], [x + 0.5, y + 0.5, z + 0.5]);
+      share = Math.min(share, enters ?? Infinity);
+    }
+    expect(share).toBeLessThan(1);
+    const metX = weapon.x + share * (end[0] - weapon.x);
+    expect(Math.abs(metX - middleOf(at(4, 2)).x)).toBeLessThan(TILE_VOXELS / 2 + 1);
     expect(before.blastPoint.x).toBeCloseTo(metX, 9);
-    expect(before.blastPoint.z).toBeCloseTo(
-      weapon.z * (1 - (metX - weapon.x) / (middleOf(target).x - weapon.x)),
-      9,
-    );
+    expect(before.blastPoint.z).toBeCloseTo(weapon.z * (1 - share), 9);
     expect(before.time).toBe(Math.floor((TEST_ROCKET.flightTime! * (metX - weapon.x)) / TILE_VOXELS));
+    // The distance of each from the Blast point is that of the middle of its Tile.
+    const harmOn = (tile: TilePosition): number =>
+      Math.floor(
+        TEST_ROCKET.damage *
+          (1 - Math.abs(middleOf(tile).x - metX) / TILE_VOXELS / (TEST_ROCKET.blastRadius / 100)),
+      );
     expect(before.harmed).toEqual([
-      // The Combatant that launched it stands 2.5 Tiles from the Blast point.
-      { combatant: A1, damage: Math.floor(TEST_ROCKET.damage * (1 - 2.5 / 3.5)) },
-      { combatant: E1, damage: Math.floor(TEST_ROCKET.damage * (1 - 0.5 / 3.5)) },
+      { combatant: A1, damage: harmOn(from) },
+      { combatant: E1, damage: harmOn(at(4, 2)) },
     ]);
     const burst = after(ordered(state, A1, bomb(TEST_ROCKET, target)), TEST_ROCKET.releaseTime + before.time);
     expect(entriesOf(burst, 'blast')[0]!.harmed.map((harm) => [harm.combatant, harm.damage])).toEqual(
@@ -1005,13 +1183,13 @@ describe('TCOMBAT: Burning Tiles', () => {
     // Sandbags lie on a Tile south-east of the Blast.
     let map = field();
     for (let y = 3; y < map.height; y += 1) {
-      map = withPiece(map, at(6, y), 'east', y === blast.y ? 'wallWithWindow' : 'wall');
+      map = withPiece(map, at(6, y), 'east', y === blast.y ? 'wall_with_window' : 'wall');
     }
     map = withPiece(map, at(7, 5), 'north', 'wall');
     for (const side of ['west', 'east', 'south'] as const) {
       map = withPiece(map, at(5, 3), side, 'wall');
     }
-    map = withTileObject(map, at(6, 6), 'sandbags');
+    map = withObject(map, at(6, 6));
     const state = begunByHand(scene(map, [thrower], [AWAY]));
     const expected = without(inRadius(), at(7, 4), at(5, 3), at(6, 6));
     expect(expected).toHaveLength(18);
@@ -1024,17 +1202,25 @@ describe('TCOMBAT: Burning Tiles', () => {
   });
 
   it('the flames go by the Pieces as the first step of the Blast left them', () => {
-    // A Wall on the east Edge of the Tile of the Blast, with Walls north and south of it: the Blast breaks every
-    // Voxel column of the first, which lies within its breach_radius of 0.75, and its flames go on through the gap.
+    // A Wall on the east Edge of the Tile of the Blast, with Walls north and south of it: the Blast breaks more than
+    // half of the Voxel columns of the first, which so falls, and a few of the Walls beside it, which stand, and its
+    // flames go on through the gap.
     let map = field();
     for (let y = 3; y < map.height; y += 1) {
       map = withPiece(map, at(5, y), 'east', 'wall');
     }
     const state = begunByHand(scene(map, [thrower], [AWAY]));
     const burst = throwAt(state);
-    expect(entriesOf(burst, 'blast')[0]!.pieces).toEqual([
-      { edge: edgeOf(blast, 'east'), tile: null, piece: 'wall', columns: WHOLE_EDGE, fell: true },
-    ]);
+    const pieces = [3, 4, 5, 6, 7].flatMap((row) => {
+      const edge = edgeOf(at(5, row), 'east');
+      const within = columnsWithin(edge, middleOf(blast), TEST_INCENDIARY.breachRadius / 100);
+      const fell = 2 * within.length > WHOLE_EDGE.length;
+      return within.length === 0
+        ? []
+        : [{ edge, tile: null, piece: 'wall', columns: fell ? WHOLE_EDGE : within, fell }];
+    });
+    expect(pieces.filter((piece) => piece.fell).map((piece) => piece.edge)).toEqual([edgeOf(blast, 'east')]);
+    expect(entriesOf(burst, 'blast')[0]!.pieces).toEqual(pieces);
     expect(burningOf(burst)).toEqual(inRadius());
     expect(foreseen(state, A1, TEST_INCENDIARY, blast).burning).toEqual(inRadius());
   });
@@ -1064,24 +1250,25 @@ describe('TCOMBAT: Burning Tiles', () => {
       return { before, entry: entriesOf(burst, 'blast')[0]!, stands: standingOf(burst) };
     };
 
-    // A line of Walls on the east side of column 4 stops it on the east Edge of the Tile in column 4 of row 2.
+    // A line of Walls on the east side of column 4 stops it on the west side of the Wall on the east Edge of the Tile
+    // in column 4 of row 2, a Voxel west of that Edge.
     let walls = field();
     for (let y = 0; y < walls.height; y += 1) {
       walls = withPiece(walls, at(4, y), 'east', y === walls.height - 1 ? 'doorway' : 'wall');
     }
     const onEdge = launched(walls, at(8, 2));
     expect(onEdge.entry.tile).toEqual(at(4, 2));
-    expect(onEdge.before.blastPoint.x).toBeCloseTo(5 * TILE_VOXELS, 9);
-    expect(edgePieceOn(onEdge.stands, edgeOf(at(4, 2), 'east'))?.id).toBe('wall');
+    expect(onEdge.before.blastPoint.x).toBeCloseTo(5 * TILE_VOXELS - 1, 9);
+    expect(edgePieceOn(onEdge.stands, edgeOf(at(4, 2), 'east'))?.kind.id).toBe('wall');
     // The Tiles west of the Wall whose centres lie at most 1.5 Tiles from the Blast point, and none east of it.
     expect(onEdge.before.burning).toEqual([at(4, 1), at(3, 2), at(4, 2), at(4, 3)]);
     expect(onEdge.entry.tilesSetBurning).toBe(4);
 
     // Sandbags on the Tile it is launched at stop it on their west side: it came to them over the Tile west of them.
-    const onObject = launched(withTileObject(field(), at(6, 2), 'sandbags'), at(6, 2));
+    const onObject = launched(withObject(field(), at(6, 2)), at(6, 2));
     expect(onObject.entry.tile).toEqual(at(5, 2));
     expect(onObject.before.blastPoint.x).toBeCloseTo(6 * TILE_VOXELS, 9);
-    expect(tileObjectAt(onObject.stands, at(6, 2))?.id).toBe('sandbags');
+    expect(tileObjectAt(onObject.stands, at(6, 2))?.kind.id).toBe('sandbags');
     // The flames enter no Tile that holds a Tile object, and go round it to the Tiles north and south of it.
     expect(onObject.before.burning).not.toContainEqual(at(6, 2));
     expect(onObject.before.burning).toEqual([at(5, 1), at(6, 1), at(4, 2), at(5, 2), at(5, 3), at(6, 3)]);
@@ -1226,7 +1413,7 @@ describe('TCOMBAT: Burning Tiles', () => {
       expect(burst.broken).toEqual([]);
       const before = after(burst, RULES.doorBurnTime - TICK);
       expect(before.broken).toEqual([]);
-      expect(edgePieceOn(standingOf(before), door)?.id).toBe('door');
+      expect(edgePieceOn(standingOf(before), door)?.kind.id).toBe('door');
       const through = after(before, TICK);
       expect(through.time).toBe(burstAt + RULES.doorBurnTime);
       expect(through.broken).toEqual([{ edge: door, columns: WHOLE_EDGE }]);
@@ -1239,7 +1426,7 @@ describe('TCOMBAT: Burning Tiles', () => {
       const open = { ...burst, openDoors: [door] };
       const later = after(open, RULES.doorBurnTime + TICK);
       expect(later.broken).toEqual([]);
-      expect(edgePieceOn(standingOf(later), door)?.id).toBe('doorway');
+      expect(edgePieceOn(standingOf(later), door)?.kind.id).toBe('doorway');
     });
   });
 });
@@ -1278,8 +1465,8 @@ describe('TCOMBAT: Blasts in the state and in the Tactical log', () => {
     ]);
     expect(entriesOf(end, 'blast').map((entry) => [entry.time, entry.explosive])).toEqual([
       [burstsAt(TEST_INCENDIARY, 4), TEST_INCENDIARY.id],
-      // The Wall stops it 7.5 Tiles from the middle of the Weapon voxel.
-      [burstsAt(TEST_ROCKET, 7.5), TEST_ROCKET.id],
+      // The Wall stops it a Voxel before its Edge, which lies 7.5 Tiles from the middle of the Weapon voxel.
+      [burstsAt(TEST_ROCKET, 7.5 - 1 / TILE_VOXELS), TEST_ROCKET.id],
       [SECOND + burstsAt(TEST_FRAG, 3), TEST_FRAG.id],
     ]);
     // The Enemy burns in each Tick whose time is a multiple of burn_interval until the second Blast fells it.
@@ -1336,7 +1523,8 @@ describe('TCOMBAT: Blasts in the state and in the Tactical log', () => {
     ).toBe(false);
     for (const broken of [
       'none',
-      [{ edge, columns: [7] }],
+      // A Voxel column that the kind of the Piece has not.
+      [{ edge, columns: [WHOLE_EDGE.length] }],
       [{ edge, columns: [2, 1] }],
       [{ edge, columns: [1, 1] }],
       [

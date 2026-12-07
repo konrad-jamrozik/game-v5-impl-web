@@ -11,15 +11,8 @@ import {
   type ExplosiveGdr,
 } from '../../../gdr/index.ts';
 import type { VoxelPoint } from './bodies.ts';
-import {
-  edgePieceOn,
-  withEdgePiece,
-  withEmptyTile,
-  type CombatMap,
-  type EdgePosition,
-  type TilePosition,
-} from './map.ts';
-import { EDGE_COLUMNS, TILE_COLUMNS } from './pieces.ts';
+import type { EdgePiece, EdgePosition, Layout, TileObject, TilePosition } from './map.ts';
+import { hasVariant, type PieceCatalog, type PieceForm } from './pieces.ts';
 
 export { BLAST_LOOKS, DELIVERIES, type BlastLook, type Delivery };
 
@@ -75,20 +68,38 @@ export const EXPLOSIVES_CARRIED_MAX = 9;
 
 /**
  * TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of one Piece: of the Edge piece on an Edge, or of the Tile
- * object on a Tile, each in ascending order. A Voxel column of an Edge piece is named by its place along the Edge,
- * from 0 at its west end or its north end, and one of a Tile object by 7 × its row from the north + its place from
- * the west. A Piece of which every Voxel column is listed is on the Combat map no more.
+ * object whose north-west Tile is given, each in ascending order. A Voxel column is named by its number in the frame
+ * of the kind of the Piece, as `PieceVoxels` of `pieces.ts` numbers them, and those of a Tile object are counted
+ * before it is turned. Every kind of Edge piece has the one frame, so a Voxel column of a Door keeps its number once
+ * the Door is an Open Door. A Piece of which no Voxel column stands is on the Combat map no more.
  */
 export type BrokenPiece =
   | { readonly edge: EdgePosition; readonly columns: readonly number[] }
   | { readonly tile: TilePosition; readonly columns: readonly number[] };
 
-/** How many Voxel columns the Piece of an entry has, by where it stands. */
-export const columnsOfBroken = (piece: BrokenPiece): number =>
-  'edge' in piece ? EDGE_COLUMNS : TILE_COLUMNS;
+/** Whether every Voxel column of a kind is among the broken ones given, so that nothing of a Piece of it stands. */
+export function nothingStands(form: PieceForm, broken: readonly number[]): boolean {
+  if (broken.length < form.columns.length) {
+    return false;
+  }
+  const gone = new Set(broken);
+  return form.columns.every((column) => gone.has(column));
+}
 
-/** TCOMBAT, Blast, Breaking: whether no Voxel column of the Piece of an entry stands, so that the Piece is gone. */
-export const isGone = (piece: BrokenPiece): boolean => piece.columns.length >= columnsOfBroken(piece);
+/**
+ * TCOMBAT, Blast, Breaking: whether a Piece of a kind falls, i.e. more than half of its Voxel columns are among the
+ * broken ones given.
+ */
+export function fallsWith(form: PieceForm, broken: readonly number[]): boolean {
+  const gone = new Set(broken);
+  let count = 0;
+  for (const column of form.columns) {
+    if (gone.has(column)) {
+      count += 1;
+    }
+  }
+  return 2 * count > form.columns.length;
+}
 
 /** TCOMBAT, Burning Tiles: one Burning Tile: it burns from the time `since` until just before the time `until`. */
 export interface BurningTile {
@@ -119,30 +130,103 @@ export interface ExplosiveUnderWay {
   readonly bursts: number;
 }
 
+/** The place of an Edge among the Edge pieces of a layout that run its way. */
+const edgePlace = (layout: Layout, edge: EdgePosition): number =>
+  edge.line === 'north' ? edge.y * layout.width + edge.x : edge.y * (layout.width + 1) + edge.x;
+
 /**
- * TCOMBAT, Pieces: the Combat map as it stands: without each Piece of which no Voxel column stands, and with every
- * Open Door as a Doorway, as which it acts in every rule.
+ * TCOMBAT, Step, Doors: a Door as an Open Door: a Piece of the kind that the kind of the Door opens as, which keeps
+ * its variant where that kind has one with the same `id`. Null for a Piece that is no Door.
  */
-export function standingMap(
-  map: CombatMap,
+export function openedDoor(piece: EdgePiece, pieces: PieceCatalog): EdgePiece | null {
+  const opened = piece.kind.opensAs === null ? null : pieces.kind(piece.kind.opensAs);
+  if (opened === null) {
+    return null;
+  }
+  return {
+    kind: opened,
+    variant: piece.variant !== null && hasVariant(opened, piece.variant) ? piece.variant : null,
+    open: true,
+  };
+}
+
+/**
+ * TCOMBAT, Pieces: the Pieces of a Combat map as they stand: every Open Door as a Piece of the kind its Door opens as,
+ * which it is in every rule, and without each Piece of which no Voxel column stands. `layout` holds the Pieces as the
+ * Combat map has them.
+ */
+export function standingLayout(
+  layout: Layout,
   openDoors: readonly EdgePosition[],
   broken: readonly BrokenPiece[],
-): CombatMap {
-  let standing = map;
-  for (const piece of broken) {
-    if (!isGone(piece)) {
-      continue;
-    }
-    standing =
-      'edge' in piece ? withEdgePiece(standing, piece.edge, null) : withEmptyTile(standing, piece.tile);
+  pieces: PieceCatalog,
+): Layout {
+  if (openDoors.length === 0 && broken.length === 0) {
+    return layout;
   }
+  const northEdges = layout.northEdges.slice();
+  const westEdges = layout.westEdges.slice();
+  const edgesOf = (edge: EdgePosition): (EdgePiece | null)[] =>
+    edge.line === 'north' ? northEdges : westEdges;
   for (const edge of openDoors) {
-    // A Door that burned through or fell is no Door any more, so it is no Open Door either.
-    if (edgePieceOn(standing, edge)?.id === 'door') {
-      standing = withEdgePiece(standing, edge, 'doorway');
+    const place = edgePlace(layout, edge);
+    const piece = edgesOf(edge)[place] ?? null;
+    const opened = piece === null ? null : openedDoor(piece, pieces);
+    if (opened !== null) {
+      edgesOf(edge)[place] = opened;
     }
   }
-  return standing;
+  const gone = new Set<TileObject>();
+  for (const entry of broken) {
+    if ('edge' in entry) {
+      const place = edgePlace(layout, entry.edge);
+      const piece = edgesOf(entry.edge)[place] ?? null;
+      if (piece !== null && nothingStands(pieces.form(piece.kind.id), entry.columns)) {
+        edgesOf(entry.edge)[place] = null;
+      }
+    } else {
+      const object = layout.objects.find((each) => each.x === entry.tile.x && each.y === entry.tile.y);
+      if (object !== undefined && nothingStands(pieces.form(object.kind.id), entry.columns)) {
+        gone.add(object);
+      }
+    }
+  }
+  if (gone.size === 0) {
+    return { ...layout, northEdges, westEdges };
+  }
+  const objects = layout.objects.filter((object) => !gone.has(object));
+  const objectOn = new Int32Array(layout.objectOn.length).fill(-1);
+  objects.forEach((object, place) => {
+    for (let y = object.y; y < object.y + object.depth; y += 1) {
+      for (let x = object.x; x < object.x + object.width; x += 1) {
+        objectOn[y * layout.width + x] = place;
+      }
+    }
+  });
+  return { ...layout, northEdges, westEdges, objects, objectOn };
+}
+
+/** The broken Voxel columns of the Piece on an Edge or of the Tile object whose north-west Tile is given; none where none. */
+export function brokenColumnsOf(
+  broken: readonly BrokenPiece[],
+  where: { readonly edge: EdgePosition } | { readonly tile: TilePosition },
+): readonly number[] {
+  for (const entry of broken) {
+    if ('edge' in entry && 'edge' in where) {
+      if (
+        entry.edge.line === where.edge.line &&
+        entry.edge.x === where.edge.x &&
+        entry.edge.y === where.edge.y
+      ) {
+        return entry.columns;
+      }
+    } else if ('tile' in entry && 'tile' in where) {
+      if (entry.tile.x === where.tile.x && entry.tile.y === where.tile.y) {
+        return entry.columns;
+      }
+    }
+  }
+  return [];
 }
 
 /** The broken Voxel columns of a state as one text, by which two grounds are told apart. */

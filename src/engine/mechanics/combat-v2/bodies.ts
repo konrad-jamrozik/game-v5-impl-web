@@ -1,43 +1,59 @@
 /**
  * TCOMBAT, Bodies: the body of a Combatant and its Weapon voxel, measured in Voxels. A place is given in Voxels from
  * the north-west corner of the Combat map, `x` toward east and `y` toward south, and a height from the ground, so the
- * Tile in column `c` of row `r` lies from 7c to 7c + 7 and from 7r to 7r + 7.
+ * Tile in column `c` of row `r` lies from 15c to 15c + 15 and from 15r to 15r + 15.
+ *
+ * The bodies of a Game build are data: `generated/bodies.ts` holds them as `npm run bodies:generate` makes them from
+ * the figure by which a Combatant is drawn. Nothing here reads the figure.
  */
-import type { Facing } from './geometry.ts';
-import type { Direction, TilePosition } from './map.ts';
+import { must } from '../../../kernel/index.ts';
+import { BODY_DATA } from './generated/bodies.ts';
+import { FACINGS, type Facing } from './geometry.ts';
+import { DIRECTIONS, type Direction, type TilePosition } from './map.ts';
+import { TILE_VOXELS } from './pieces.ts';
 
-/** TCOMBAT, Glossary, Voxel: a Tile is 7 Voxels long and 7 wide. */
-export const TILE_VOXELS = 7;
+export { TILE_VOXELS };
 
-/** TCOMBAT, Bodies, Body: a body is 22 Voxels high. */
-export const BODY_HEIGHT = 22;
+/** TCOMBAT, Bodies: the three ways a body is high: standing, Kneeling, and kneeling up. */
+export const BODY_STANCES = ['standing', 'kneeling', 'kneelingUp'] as const;
+export type BodyStance = (typeof BODY_STANCES)[number];
 
-/** TCOMBAT, Bodies, Kneeling: the body of a Kneeling Combatant is 14 Voxels high in the open. */
-export const KNEELING_HEIGHT = 14;
+/** TCOMBAT, Bodies, Height: a standing body is 27 Voxels high, a Kneeling one 17, and one that kneels up 20. */
+export const BODY_HEIGHTS: Readonly<Record<BodyStance, number>> = {
+  standing: 27,
+  kneeling: 17,
+  kneelingUp: 20,
+};
 
-/** TCOMBAT, Bodies, Kneeling: by how much a Kneeling body is at least higher than the highest low Piece beside it. */
-export const KNEELING_CLEARANCE = 5;
-
-/** TCOMBAT, Bodies, Weapon voxel: the Weapon voxel is 4 Voxels below the top of the body. */
-export const WEAPON_BELOW_TOP = 4;
-
-/** TCOMBAT, Bodies, Lean: how far a Lean moves the body, and how much further and toward the front the Weapon voxel. */
-export const LEAN_SHIFT = 3;
-export const WEAPON_LEAN_SHIFT = 2;
-export const WEAPON_FRONT_SHIFT = 2;
+/** TCOMBAT, Bodies, Height: a standing body is 27 Voxels high. */
+export const BODY_HEIGHT = BODY_HEIGHTS.standing;
 
 /**
- * TCOMBAT, Bodies, Body: the column seen from above, as three rectangles around its middle, each by half its size
- * toward east and toward south: rows of 3, 5, 7, 7, 7, 5, and 3 Voxels.
+ * TCOMBAT, Bodies, Weapon voxel: the Weapon voxel is the 22nd Voxel from the ground for a standing body, the 12th for
+ * a Kneeling one, and the 15th for one that kneels up.
  */
-export const BODY_PARTS: readonly (readonly [number, number])[] = [
-  [3.5, 1.5],
-  [2.5, 2.5],
-  [1.5, 3.5],
-];
+export const WEAPON_VOXELS: Readonly<Record<BodyStance, number>> = {
+  standing: 22,
+  kneeling: 12,
+  kneelingUp: 15,
+};
 
-/** Further than this from the middle of a body no point of it lies. */
-export const BODY_REACH = 4;
+/**
+ * TCOMBAT, Bodies, Kneeling up: a Kneeling Combatant kneels up while the top of some Piece beside its Tile is at
+ * least 12 Voxels and less than 15.
+ */
+export const KNEELS_UP_FROM = 12;
+export const KNEELS_UP_BELOW = 15;
+
+/** TCOMBAT, Bodies, Kneeling up: whether a Kneeling Combatant kneels up beside a Piece with this top. */
+export const kneelsUpBeside = (top: number): boolean => top >= KNEELS_UP_FROM && top < KNEELS_UP_BELOW;
+
+/**
+ * TCOMBAT, Bodies, Lean: the Weapon voxel of a body with a Lean stands 10 Voxels from the middle of its Tile toward
+ * the direction of the Lean, and 4 Voxels toward the front.
+ */
+export const WEAPON_LEAN_SHIFT = 10;
+export const WEAPON_FRONT_SHIFT = 4;
 
 /** How a Combatant holds its body: whether it is Kneeling, and its Lean, if any. */
 export interface Posture {
@@ -48,18 +64,145 @@ export interface Posture {
 /** The body of a Combatant that neither kneels nor leans. */
 export const UPRIGHT: Posture = { kneeling: false, lean: null };
 
-/** A body: the middle of its column, in Voxels, and its height. */
-export interface Body {
-  readonly x: number;
-  readonly y: number;
-  readonly height: number;
-}
+/** TCOMBAT, Bodies: how high a body is, by whether it is Kneeling and whether a Kneeling one kneels up on its Tile. */
+export const stanceOf = (kneeling: boolean, kneelsUp: boolean): BodyStance =>
+  kneeling ? (kneelsUp ? 'kneelingUp' : 'kneeling') : 'standing';
 
 /** A point, in Voxels. */
 export interface VoxelPoint {
   readonly x: number;
   readonly y: number;
   readonly z: number;
+}
+
+/**
+ * TCOMBAT, Bodies, Bodies of a Game build: one body, as the Voxels it fills around the Tile of its Combatant. Its
+ * Voxel columns lie in a rectangle that starts `x0` Voxels east and `y0` Voxels south of the north-west corner of
+ * that Tile, either of which is below 0 or above 14 where the body reaches out of its Tile, e.g. with a Lean.
+ */
+export interface BodyShape {
+  readonly x0: number;
+  readonly y0: number;
+  /** How many Voxel columns the rectangle has from west to east, and from north to south. */
+  readonly width: number;
+  readonly depth: number;
+  /** For each place of the rectangle, at `row × width + column`: the bit `z` for a Voxel of the body at the height `z`. */
+  readonly masks: Uint32Array;
+  /**
+   * The same as runs of Voxels that stand over one another: those of a place are the pairs of `runs` from
+   * `runAt[place]` up to `runAt[place + 1]`, each the height at which a run starts and the one at which it ends.
+   */
+  readonly runAt: Uint16Array;
+  readonly runs: Uint8Array;
+  /** How high the body is: one more than the height of its highest Voxel. */
+  readonly top: number;
+  /** How many Voxels the body has. */
+  readonly voxels: number;
+  /**
+   * The corners of its Voxel columns that reach farthest in each row, as pairs of `x` and `y` in the frame of the
+   * rectangle: no Voxel column of the body lies outside what they span.
+   */
+  readonly outline: Int16Array;
+}
+
+const digit = (text: string, at: number): number => Number.parseInt(text.charAt(at), 36);
+
+/**
+ * One body of `generated/bodies.ts`: its rectangle as `x0,y0,width,depth`, a colon, and its places row by row from
+ * the north, each from the west, separated by commas. A place is its runs one after the other, each as two digits of
+ * base 36: the height at which the run starts, and the height at which it ends. E.g. `7,0,1,2:0r,` is a body one Voxel
+ * column wide whose north Voxel column stands 27 Voxels high over the middle of the north rim of its Tile.
+ */
+export function bodyShapeOf(text: string): BodyShape {
+  const [frame = '', places = ''] = text.split(':');
+  const [x0 = 0, y0 = 0, width = 0, depth = 0] = frame.split(',').map(Number);
+  const columns = places.split(',');
+  if (columns.length !== width * depth) {
+    throw new Error(`A body of the Game build holds ${columns.length} places for ${width} by ${depth}`);
+  }
+  const masks = new Uint32Array(width * depth);
+  const runAt = new Uint16Array(width * depth + 1);
+  const runs: number[] = [];
+  const outline: number[] = [];
+  let top = 0;
+  let voxels = 0;
+  columns.forEach((column, place) => {
+    runAt[place] = runs.length / 2;
+    for (let at = 0; at + 1 < column.length; at += 2) {
+      const from = digit(column, at);
+      const to = digit(column, at + 1);
+      runs.push(from, to);
+      for (let z = from; z < to; z += 1) {
+        masks[place] = (masks[place] as number) | (1 << z);
+      }
+      top = Math.max(top, to);
+      voxels += to - from;
+    }
+  });
+  runAt[width * depth] = runs.length / 2;
+  for (let row = 0; row < depth; row += 1) {
+    let west = -1;
+    let east = -1;
+    for (let column = 0; column < width; column += 1) {
+      if (masks[row * width + column] !== 0) {
+        west = west < 0 ? column : west;
+        east = column;
+      }
+    }
+    if (west >= 0) {
+      outline.push(west, row, east + 1, row, west, row + 1, east + 1, row + 1);
+    }
+  }
+  return {
+    x0,
+    y0,
+    width,
+    depth,
+    masks,
+    runAt,
+    runs: Uint8Array.from(runs),
+    top,
+    voxels,
+    outline: Int16Array.from(outline),
+  };
+}
+
+let shapes: readonly BodyShape[] | null = null;
+
+/** How many bodies a Game build holds: for each of 3 ways it is high and each of 8 Facings, no Lean or one of four. */
+export const BODY_COUNT = BODY_STANCES.length * FACINGS.length * (1 + DIRECTIONS.length);
+
+/** The place of a body among the bodies of a Game build. */
+export const bodyIndex = (stance: BodyStance, facing: Facing, lean: Direction | null): number =>
+  (BODY_STANCES.indexOf(stance) * FACINGS.length + FACINGS.indexOf(facing)) * (1 + DIRECTIONS.length) +
+  (lean === null ? 0 : 1 + DIRECTIONS.indexOf(lean));
+
+/** TCOMBAT, Bodies, Bodies of a Game build: every body, by its place. */
+export function bodyShapes(): readonly BodyShape[] {
+  if (shapes === null) {
+    if (BODY_DATA.length !== BODY_COUNT) {
+      throw new Error(
+        `The Game build holds ${BODY_DATA.length} bodies, and ${BODY_COUNT} ways to hold a body`,
+      );
+    }
+    shapes = BODY_DATA.map(bodyShapeOf);
+  }
+  return shapes;
+}
+
+/** TCOMBAT, Bodies, Bodies of a Game build: the body of one way a Combatant holds itself. */
+export const bodyShape = (stance: BodyStance, facing: Facing, lean: Direction | null): BodyShape =>
+  must(bodyShapes()[bodyIndex(stance, facing, lean)], 'a body');
+
+/** The body of a Combatant on its Tile: its Voxels, placed on the Combat map. */
+export interface Body {
+  readonly shape: BodyShape;
+  /** The north-west corner of the rectangle of its Voxel columns, in Voxels. */
+  readonly x: number;
+  readonly y: number;
+  /** The middle of the body as a Blast measures to it and as a shooter turns to it: the middle of its Tile. */
+  readonly midX: number;
+  readonly midY: number;
 }
 
 const DIRECTION_STEPS: Readonly<Record<Direction, TilePosition>> = {
@@ -75,24 +218,62 @@ export function directionStep(direction: Direction): TilePosition {
 }
 
 /**
- * TCOMBAT, Bodies: how high a body is: 22 Voxels, and for a Kneeling Combatant 14, or 5 more than the highest Piece
- * beside its Tile whose Height is a number where that is more. `lowBeside` is that Height, 0 where none stands there.
+ * TCOMBAT, Bodies: the body of a Combatant on a Tile that holds itself so and has that Facing. `kneelsUp` says
+ * whether a Kneeling Combatant kneels up on that Tile.
  */
-export function bodyHeight(kneeling: boolean, lowBeside: number): number {
-  return kneeling ? Math.max(KNEELING_HEIGHT, lowBeside + KNEELING_CLEARANCE) : BODY_HEIGHT;
+export function bodyOf(tile: TilePosition, posture: Posture, facing: Facing, kneelsUp: boolean): Body {
+  const shape = bodyShape(stanceOf(posture.kneeling, kneelsUp), facing, posture.lean);
+  return {
+    shape,
+    x: tile.x * TILE_VOXELS + shape.x0,
+    y: tile.y * TILE_VOXELS + shape.y0,
+    midX: tile.x * TILE_VOXELS + TILE_VOXELS / 2,
+    midY: tile.y * TILE_VOXELS + TILE_VOXELS / 2,
+  };
+}
+
+/** Whether a body has a Voxel at a place, each coordinate a whole number of Voxels. */
+export function bodyHolds(body: Body, x: number, y: number, z: number): boolean {
+  const { shape } = body;
+  const column = x - body.x;
+  const row = y - body.y;
+  return (
+    column >= 0 &&
+    row >= 0 &&
+    column < shape.width &&
+    row < shape.depth &&
+    z >= 0 &&
+    z < 32 &&
+    (((shape.masks[row * shape.width + column] as number) >>> z) & 1) === 1
+  );
 }
 
 /**
- * TCOMBAT, Bodies: the body of a Combatant on a Tile: an upright column on the middle of its Tile, which a Lean moves
- * 3 Voxels toward its direction.
+ * TCOMBAT, Bodies: whether the Weapon voxel of another Combatant, given by its middle, lies in a body. Such a body
+ * stops no line from that Weapon voxel, and none of those lines reaches it, so that a Combatant that leans over
+ * another neither shoots into it nor has a Line of fire to it.
  */
-export function bodyOf(tile: TilePosition, posture: Posture, lowBeside: number): Body {
-  const lean = posture.lean === null ? { x: 0, y: 0 } : DIRECTION_STEPS[posture.lean];
-  return {
-    x: tile.x * TILE_VOXELS + TILE_VOXELS / 2 + lean.x * LEAN_SHIFT,
-    y: tile.y * TILE_VOXELS + TILE_VOXELS / 2 + lean.y * LEAN_SHIFT,
-    height: bodyHeight(posture.kneeling, lowBeside),
-  };
+export const holdsWeapon = (body: Body, weapon: VoxelPoint): boolean =>
+  bodyHolds(body, Math.floor(weapon.x), Math.floor(weapon.y), Math.floor(weapon.z));
+
+/** The middles of the Voxels of a body, one after the other as `x`, `y`, and `z`. */
+export function bodyVoxels(body: Body): Float64Array {
+  const { shape } = body;
+  const middles = new Float64Array(shape.voxels * 3);
+  let at = 0;
+  for (let place = 0; place < shape.masks.length; place += 1) {
+    const x = body.x + (place % shape.width) + 0.5;
+    const y = body.y + Math.floor(place / shape.width) + 0.5;
+    for (let run = shape.runAt[place] as number; run < (shape.runAt[place + 1] as number); run += 1) {
+      for (let z = shape.runs[2 * run] as number; z < (shape.runs[2 * run + 1] as number); z += 1) {
+        middles[at] = x;
+        middles[at + 1] = y;
+        middles[at + 2] = z + 0.5;
+        at += 3;
+      }
+    }
+  }
+  return middles;
 }
 
 /**
@@ -111,26 +292,40 @@ export function frontOf(lean: Direction, facing: Facing): Direction | null {
 }
 
 /**
- * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a Combatant: in the middle of its body, 4 Voxels
- * below its top. A Lean moves it, beyond the body, 2 Voxels further toward the Lean and 2 Voxels toward the front.
+ * TCOMBAT, Bodies, Lean: how far the Weapon voxel of a body with a Lean stands from the middle of its Tile, in Voxels
+ * toward east and toward south: 10 toward the Lean and 4 toward the front. Nothing for a body with no Lean.
+ */
+export function weaponReach(
+  lean: Direction | null,
+  facing: Facing,
+): { readonly x: number; readonly y: number } {
+  if (lean === null) {
+    return { x: 0, y: 0 };
+  }
+  const toward = DIRECTION_STEPS[lean];
+  const front = frontOf(lean, facing);
+  const ahead = front === null ? { x: 0, y: 0 } : DIRECTION_STEPS[front];
+  return {
+    x: toward.x * WEAPON_LEAN_SHIFT + ahead.x * WEAPON_FRONT_SHIFT,
+    y: toward.y * WEAPON_LEAN_SHIFT + ahead.y * WEAPON_FRONT_SHIFT,
+  };
+}
+
+/**
+ * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a Combatant: over the middle of its Tile, the 22nd
+ * Voxel from the ground for a standing body, the 12th for a Kneeling one, and the 15th for one that kneels up. A Lean
+ * moves it 10 Voxels toward the Lean and 4 Voxels toward the front.
  */
 export function weaponPoint(
   tile: TilePosition,
   posture: Posture,
   facing: Facing,
-  lowBeside: number,
+  kneelsUp: boolean,
 ): VoxelPoint {
-  const body = bodyOf(tile, posture, lowBeside);
-  const z = body.height - WEAPON_BELOW_TOP - 0.5;
-  if (posture.lean === null) {
-    return { x: body.x, y: body.y, z };
-  }
-  const lean = DIRECTION_STEPS[posture.lean];
-  const front = frontOf(posture.lean, facing);
-  const toward = front === null ? { x: 0, y: 0 } : DIRECTION_STEPS[front];
+  const reach = weaponReach(posture.lean, facing);
   return {
-    x: body.x + lean.x * WEAPON_LEAN_SHIFT + toward.x * WEAPON_FRONT_SHIFT,
-    y: body.y + lean.y * WEAPON_LEAN_SHIFT + toward.y * WEAPON_FRONT_SHIFT,
-    z,
+    x: tile.x * TILE_VOXELS + TILE_VOXELS / 2 + reach.x,
+    y: tile.y * TILE_VOXELS + TILE_VOXELS / 2 + reach.y,
+    z: WEAPON_VOXELS[stanceOf(posture.kneeling, kneelsUp)] - 0.5,
   };
 }

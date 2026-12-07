@@ -23,7 +23,7 @@ import {
   exposureSeverity,
   healthBarHex,
 } from '../../src/web/combat-v2/symbols.ts';
-import { at, begunByHand, field, goTo, ordered, scene } from '../helpers/tactical-combat.ts';
+import { PIECES, at, begunByHand, field, goTo, ordered, scene } from '../helpers/tactical-combat.ts';
 
 const noShot = (): null => null;
 
@@ -78,6 +78,7 @@ const viewOf = (
 ) =>
   combatViewAt({
     state,
+    pieces: PIECES,
     time: state.time,
     selected,
     shotOf: noShot,
@@ -128,6 +129,7 @@ describe('CSIM2: Symbols', () => {
     // The frame stands around a Combatant that a pressed line names, also one that is not Able to fight.
     const marked = combatViewAt({
       state,
+      pieces: PIECES,
       time: state.time,
       selected: null,
       shotOf: noShot,

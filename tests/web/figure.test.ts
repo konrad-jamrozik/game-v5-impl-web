@@ -25,6 +25,7 @@ import {
   partBuilder,
   sub,
   turnFromTo,
+  CENTIMETRE,
   turnX,
   turnY,
   turnZ,
@@ -96,7 +97,7 @@ const strideAt = (
 ): FigureStride => ({ stepType, covered, ahead });
 
 /** The ground a figure covers over one cycle of its legs, which is two paces, in Tiles. */
-const cycleOf = (stepType: StepType): number => (2 * GAITS[stepType].pace) / 100;
+const cycleOf = (stepType: StepType): number => 2 * GAITS[stepType].pace * CENTIMETRE;
 
 /** Ground covered at which a figure is in the whole of its gait. */
 const WELL_GOING = 2;
@@ -198,12 +199,20 @@ function barrelOf(figure: FigurePose): { ahead: number; left: number; up: number
 
 /** The middle of a hand of a figure: the end of its forearm. */
 function handOf(figure: FigurePose, side: 'Left' | 'Right'): ScenePoint {
-  return placedPoint(partOf(figure, `forearm${side}`), [0, -skeletonOf(figure.build).forearm / 100, 0]);
+  return placedPoint(partOf(figure, `forearm${side}`), [
+    0,
+    -skeletonOf(figure.build).forearm * CENTIMETRE,
+    0,
+  ]);
 }
 
 /** A point of the weapon of a figure, given in centimetres in the frame of the weapon, as a point of the scene. */
 function onWeapon(figure: FigurePose, point: Vec3): ScenePoint {
-  return placedPoint(partOf(figure, 'weapon'), [point[0] / 100, point[1] / 100, point[2] / 100]);
+  return placedPoint(partOf(figure, 'weapon'), [
+    point[0] * CENTIMETRE,
+    point[1] * CENTIMETRE,
+    point[2] * CENTIMETRE,
+  ]);
 }
 
 const apart = (a: ScenePoint, b: ScenePoint): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -213,7 +222,11 @@ function toeOf(figure: FigurePose, side: 'Left' | 'Right'): ScenePoint {
   const skeleton = skeletonOf(figure.build);
   const key = side === 'Left' ? 'left' : 'right';
   const front = most(skeleton.sole[key].map((corner) => corner[2]));
-  return placedPoint(partOf(figure, `foot${side}`), [0, -skeleton.ankle[key][1] / 100, front / 100]);
+  return placedPoint(partOf(figure, `foot${side}`), [
+    0,
+    -skeleton.ankle[key][1] * CENTIMETRE,
+    front * CENTIMETRE,
+  ]);
 }
 
 /** How far ahead of the middle of its pelvis the neck of a figure is: the more, the more it leans forward. */
@@ -308,18 +321,18 @@ describe('CSIM2: Combatants on the Map view, the kit a figure is modelled with',
     expect(turnFromTo(Z, Z)).toEqual(IDENTITY);
   });
 
-  it('builds a box of flat faces that face away from its middle, in metres around the point it turns on', () => {
+  it('builds a box of flat faces that face away from its middle, each centimetre of the model `CENTIMETRE` long, around the point it turns on', () => {
     const part = partBuilder();
     part.material(3);
     part.box([0, 10, 0], [20, 30, 40]);
     const mesh = part.build([0, 10, 0]);
     const corners = cornersOfMesh(mesh);
-    expect(least(corners.map((corner) => corner[0]))).toBeCloseTo(-0.1);
-    expect(most(corners.map((corner) => corner[0]))).toBeCloseTo(0.1);
-    expect(least(corners.map((corner) => corner[1]))).toBeCloseTo(-0.15);
-    expect(most(corners.map((corner) => corner[1]))).toBeCloseTo(0.15);
-    expect(least(corners.map((corner) => corner[2]))).toBeCloseTo(-0.2);
-    expect(most(corners.map((corner) => corner[2]))).toBeCloseTo(0.2);
+    expect(least(corners.map((corner) => corner[0]))).toBeCloseTo(-10 * CENTIMETRE, 6);
+    expect(most(corners.map((corner) => corner[0]))).toBeCloseTo(10 * CENTIMETRE, 6);
+    expect(least(corners.map((corner) => corner[1]))).toBeCloseTo(-15 * CENTIMETRE, 6);
+    expect(most(corners.map((corner) => corner[1]))).toBeCloseTo(15 * CENTIMETRE, 6);
+    expect(least(corners.map((corner) => corner[2]))).toBeCloseTo(-20 * CENTIMETRE, 6);
+    expect(most(corners.map((corner) => corner[2]))).toBeCloseTo(20 * CENTIMETRE, 6);
     expect([...mesh.materials].every((material) => material === 3)).toBe(true);
     // Each of its six faces is two triangles or more, and each corner of a face says the direction of that face.
     const triangles = trianglesOf(mesh);
@@ -344,8 +357,8 @@ describe('CSIM2: Combatants on the Map view, the kit a figure is modelled with',
     const mesh = part.build([0, 0, 0]);
     const corners = cornersOfMesh(mesh);
     const normals = cornersOfMesh({ ...mesh, positions: mesh.normals });
-    expect(most(corners.map((corner) => corner[1]))).toBeCloseTo(0.2);
-    expect(most(corners.map((corner) => corner[0]))).toBeCloseTo(0.1);
+    expect(most(corners.map((corner) => corner[1]))).toBeCloseTo(20 * CENTIMETRE, 6);
+    expect(most(corners.map((corner) => corner[0]))).toBeCloseTo(10 * CENTIMETRE, 6);
     corners.forEach((corner, index) => {
       // Each corner says a direction of the length 1, away from the middle.
       expect(lengthOf(normals[index]!)).toBeCloseTo(1, 5);
@@ -354,14 +367,14 @@ describe('CSIM2: Combatants on the Map view, the kit a figure is modelled with',
     // Its side shares its corners between its triangles, where a box gives each face its own.
     expect(mesh.indices.length).toBeGreaterThan(corners.length * 3);
 
-    // A box 40 long ahead, turned to the left and moved a metre to the left, is 40 long from side to side there.
+    // A box 40 long ahead, turned to the left and moved 100 to the left, is 40 long from side to side there.
     const framed = partBuilder();
     framed.frame(turnY(90), [100, 0, 0]);
     framed.box([0, 0, 0], [20, 30, 40]);
     const placed = cornersOfMesh(framed.build([0, 0, 0]));
-    expect(least(placed.map((corner) => corner[0]))).toBeCloseTo(0.8);
-    expect(most(placed.map((corner) => corner[0]))).toBeCloseTo(1.2);
-    expect(most(placed.map((corner) => corner[2]))).toBeCloseTo(0.1);
+    expect(least(placed.map((corner) => corner[0]))).toBeCloseTo(80 * CENTIMETRE, 6);
+    expect(most(placed.map((corner) => corner[0]))).toBeCloseTo(120 * CENTIMETRE, 6);
+    expect(most(placed.map((corner) => corner[2]))).toBeCloseTo(10 * CENTIMETRE, 6);
   });
 });
 
@@ -509,7 +522,7 @@ describe('CSIM2: Combatants on the Map view, the parts of a figure', () => {
       expect(most(along) - least(along), shot).toBeCloseTo(weaponLength(shot), 1);
       const { muzzle } = weaponHold(shot, 'vest');
       expect(muzzle[0], shot).toBe(0);
-      expect(muzzle[2] / 100, shot).toBeCloseTo(most(along), 2);
+      expect(muzzle[2] * CENTIMETRE, shot).toBeCloseTo(most(along), 2);
       expect(weaponLength(shot), shot).toBeGreaterThan(0.1);
       expect(weaponLength(shot), shot).toBeLessThan(1);
       for (const long of SHOT_KINDS.filter((other) => !short.includes(other))) {
@@ -577,7 +590,7 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         const hips = seenBy(figure, jointPoint(figure, 'torso'));
         expect(hips.ahead).toBeCloseTo(0, 9);
         expect(hips.left).toBeCloseTo(0, 9);
-        expect(hips.up).toBeCloseTo(skeletonOf(build).root[1] / 100, 9);
+        expect(hips.up).toBeCloseTo(skeletonOf(build).root[1] * CENTIMETRE, 9);
         const neck = seenBy(figure, jointPoint(figure, 'head'));
         expect(neck.ahead).toBeCloseTo(0, 9);
         expect(neck.left).toBeCloseTo(0, 9);
@@ -726,7 +739,7 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         kicks[2]!.back.ahead - kicks[0]!.back.ahead,
         kicks[2]!.back.up - kicks[0]!.back.up,
       );
-      expect(moved, shot).toBeCloseTo(hold.kickBack / 100, 2);
+      expect(moved, shot).toBeCloseTo(hold.kickBack * CENTIMETRE, 2);
     }
     expectSameParts(poseOf({ raised: 1, kick: 4 }), poseOf({ raised: 1, kick: 1 }));
     expectSameParts(poseOf({ raised: 1, kick: -2 }), poseOf({ raised: 1, kick: 0 }));
@@ -763,7 +776,7 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
       expect(seenBy(knelt, jointPoint(knelt, 'footRight')).ahead, build).toBeLessThan(down.ahead - 0.2);
       const ahead = seenBy(knelt, jointPoint(knelt, 'footLeft'));
       expect(ahead.ahead, build).toBeGreaterThan(down.ahead);
-      expect(ahead.up, build).toBeCloseTo(skeletonOf(build).ankle.left[1] / 100, 2);
+      expect(ahead.up, build).toBeCloseTo(skeletonOf(build).ankle.left[1] * CENTIMETRE, 2);
       // It stays on its Tile.
       expect(outOfTile(knelt, cornersOf(knelt, 'body')), build).toBeLessThanOrEqual(0);
     }
@@ -862,15 +875,15 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
           expect(spot - spots[index]!, name).toBeCloseTo(cycleOf(stepType), 6);
         });
         // Swinging, its ankle rises as far as its gait lifts it.
-        const ankle = skeletonOf('vest').ankle.left[1] / 100;
+        const ankle = skeletonOf('vest').ankle.left[1] * CENTIMETRE;
         const heights = figures.map((figure) => jointPoint(figure, `foot${side}`).y);
-        expect(most(heights) - ankle, name).toBeCloseTo(gait.lift / 100, 2);
+        expect(most(heights) - ankle, name).toBeCloseTo(gait.lift * CENTIMETRE, 2);
         return spots;
       };
       // The two feet are set down in turn, a pace apart.
       const spots = [...setDown('Left'), ...setDown('Right')].toSorted((a, b) => a - b);
       spots.slice(1).forEach((spot, index) => {
-        expect(spot - spots[index]!, stepType).toBeCloseTo(gait.pace / 100, 6);
+        expect(spot - spots[index]!, stepType).toBeCloseTo(gait.pace * CENTIMETRE, 6);
       });
     }
   });
@@ -893,11 +906,11 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         // Its hips are lowered for bent knees, and rise and fall with the paces in one smooth wave.
         const rest = jointPoint(poseOf({ build }), 'torso').y;
         const hips = figures.map((figure) => jointPoint(figure, 'torso').y);
-        expect(most(hips), name).toBeLessThanOrEqual(rest - (gait.sink - gait.bob) / 100 + 1e-9);
-        expect(least(hips), name).toBeGreaterThanOrEqual(rest - (gait.sink + gait.bob) / 100 - 1e-9);
-        expect(most(hips) - least(hips), name).toBeCloseTo((2 * gait.bob) / 100, 3);
+        expect(most(hips), name).toBeLessThanOrEqual(rest - (gait.sink - gait.bob) * CENTIMETRE + 1e-9);
+        expect(least(hips), name).toBeGreaterThanOrEqual(rest - (gait.sink + gait.bob) * CENTIMETRE - 1e-9);
+        expect(most(hips) - least(hips), name).toBeCloseTo(2 * gait.bob * CENTIMETRE, 3);
         // Between two moments they move no farther than the steepest of such a wave does: nothing jolts them.
-        const steepest = ((gait.bob / 100) * 4 * Math.PI) / moments;
+        const steepest = (gait.bob * CENTIMETRE * 4 * Math.PI) / moments;
         hips.slice(1).forEach((height, index) => {
           expect(Math.abs(height - hips[index]!), name).toBeLessThanOrEqual(steepest + 1e-9);
         });
@@ -926,7 +939,9 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         expect(apart(handOf(figure, 'Right'), onWeapon(figure, hold.grip)), shot).toBeLessThan(0.005);
       }
       const muzzles = careful.map((figure) => muzzlePoint(figure).y);
-      expect(most(muzzles) - least(muzzles), shot).toBeLessThanOrEqual((2 * GAITS.cautious.bob) / 100 + 1e-9);
+      expect(most(muzzles) - least(muzzles), shot).toBeLessThanOrEqual(
+        2 * GAITS.cautious.bob * CENTIMETRE + 1e-9,
+      );
       // Standard step and Sprint step: its weapon is lowered, and the hand that fires it holds it.
       for (const stepType of ['standard', 'sprint'] as const) {
         for (const figure of goingOver(stepType, { shot }).filter((_, moment) => moment % 20 === 0)) {
@@ -1174,7 +1189,7 @@ describe('CSIM2: Combatants on the Map view, Release', () => {
     expect(Math.abs(high.to.y - high.from.y)).toBeLessThan(0.01);
     expect(middleOf(high).y).toBeGreaterThan(SHOULDER_HEIGHT - 0.05);
     expect(high.to.x - high.from.x).toBeCloseTo(lengthOfTube(high), 6);
-    expect(lengthOfTube(high)).toBeCloseTo(0.84, 9);
+    expect(lengthOfTube(high)).toBeCloseTo(84 * CENTIMETRE, 9);
     // The tube rises all the way as it is lifted.
     expect(rising([0.05, 0.2, 0.35, 0.5, 0.55].map((share) => middleOf(tubeOf(share)).y))).toBe(true);
     // Once it has launched, it lowers the tube again.

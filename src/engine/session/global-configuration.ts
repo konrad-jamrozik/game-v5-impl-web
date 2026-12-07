@@ -187,7 +187,7 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     name: 'Custom Combat maps',
     gameBuildDefault: '[]',
     permitted:
-      'A JSON list of Combat maps, each with the size and the texts of a CombatMap, and each with a name no other has',
+      'A JSON list of Combat maps, each with the properties of a CombatMap, and each with a name no other has',
     isPermitted: (value): value is SettingValue => combatMapsOfText(value) !== null,
   },
   // VIS, Screen limit: whether every screen is drawn at the size of the Reference window, centred in the window.

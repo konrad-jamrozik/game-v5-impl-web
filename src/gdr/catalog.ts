@@ -7,7 +7,17 @@ import { z } from 'zod';
 import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
-import { BLAST_LOOKS, DELIVERIES, SHOT_TYPES, SHOT_TYPE_KEYS, WEAPON_SHOTS } from './types.ts';
+import {
+  BLAST_LOOKS,
+  DELIVERIES,
+  PIECE_AXES,
+  PIECE_PATTERNS,
+  PIECE_RUBBLES,
+  PIECE_SHAPES,
+  SHOT_TYPES,
+  SHOT_TYPE_KEYS,
+  WEAPON_SHOTS,
+} from './types.ts';
 import type {
   ShotType,
   AgentParametersGdr,
@@ -15,6 +25,8 @@ import type {
   BackgroundArtworkGdr,
   CombatMapGdr,
   ExplosiveGdr,
+  PieceKindGdr,
+  PieceMaterialGdr,
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
   WeaponHandlingGdr,
@@ -90,6 +102,32 @@ const signedHundredths = z
 /** A nested mapping, with its authored key order. */
 const entries = <T extends z.ZodType>(value: T) =>
   z.strictObject({ $entries: z.array(z.tuple([z.string(), value])) }).transform((map) => map.$entries);
+/**
+ * A nested mapping read as an object with the properties given, each at most once; a key it does not name, or one
+ * named twice, is a data defect.
+ */
+const mapping = <S extends Record<string, z.ZodType>>(shape: S) =>
+  entries(z.unknown()).transform((pairs, context) => {
+    if (new Set(pairs.map(([key]) => key)).size !== pairs.length) {
+      context.addIssue({ code: 'custom', message: 'A mapping names each key at most once' });
+      return z.NEVER;
+    }
+    const parsed = z.strictObject(shape).safeParse(Object.fromEntries(pairs));
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        context.addIssue({ code: 'custom', message: issue.message, path: issue.path });
+      }
+      return z.NEVER;
+    }
+    return parsed.data;
+  });
+/**
+ * TCOMBAT, PieceKind: a number of Voxels that need not be whole, e.g. a place in a part. It measures the ground and
+ * not an amount of the game, so it is read as a floating-point number.
+ */
+const measure = z
+  .union([z.int(), z.strictObject({ $decimal: z.string().regex(/^[+-]?\d+\.\d+$/) })])
+  .transform((value) => (typeof value === 'number' ? value : Number(value.$decimal)));
 /**
  * EFFECT, Effect list format: a list, possibly empty, of Effects, each a map with exactly one key, its Effect kind,
  * and no two of one Effect kind. The value of each Effect by its Effect kind; the order of the Effects has no
@@ -822,8 +860,8 @@ const schemas = {
         armor: group.armor,
       })),
     })),
-  // TCOMBAT, CombatMap: the exhaustive properties of a CombatMap. What its texts must hold to draw a valid Combat map
-  // is checked by the engine, which owns the Pieces and their Letters.
+  // TCOMBAT, CombatMap: the exhaustive properties of a CombatMap. What its texts and its Tile objects must hold to
+  // draw a valid Combat map is checked by the engine, which owns the rules of a Combat map.
   CombatMap: z
     .strictObject({
       id,
@@ -831,9 +869,21 @@ const schemas = {
       name,
       width: z.int(),
       height: z.int(),
+      edge_pieces: entries(mapping({ kind: id, variant: id.optional() })),
       north_edges: z.array(z.string()),
       west_edges: z.array(z.string()),
-      tiles: z.array(z.string()),
+      starting_areas: z.array(z.string()),
+      objects: z
+        .array(
+          mapping({
+            kind: id,
+            x: z.int(),
+            y: z.int(),
+            turns: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+            variant: id.optional(),
+          }),
+        )
+        .optional(),
     })
     .transform((g) => ({
       type: g.type,
@@ -841,9 +891,92 @@ const schemas = {
       name: g.name,
       width: g.width,
       height: g.height,
+      edgePieces: g.edge_pieces.map(([letter, piece]) => ({
+        letter,
+        kind: piece.kind,
+        variant: piece.variant ?? null,
+      })),
       northEdges: g.north_edges,
       westEdges: g.west_edges,
-      tiles: g.tiles,
+      startingAreas: g.starting_areas,
+      objects: (g.objects ?? []).map((object) => ({
+        kind: object.kind,
+        x: object.x,
+        y: object.y,
+        turns: object.turns ?? (0 as const),
+        variant: object.variant ?? null,
+      })),
+    })),
+  // TCOMBAT, PieceKind: the exhaustive properties of a PieceKind. What relates them, e.g. which a kind of Edge piece
+  // has and a kind of Tile object has not, is checked by `pieceProblems`.
+  PieceKind: z
+    .strictObject({
+      id,
+      type: z.literal('PieceKind'),
+      name,
+      stands_on: z.enum(['edge', 'tiles']),
+      size: z.tuple([z.int().min(1).max(12), z.int().min(1).max(12)]).optional(),
+      movement: z.enum(['open', 'blocked']).optional(),
+      sight: z.enum(['open', 'blocked']),
+      shelters: z.boolean(),
+      opens_as: id.optional(),
+      parts: z
+        .array(
+          mapping({
+            shape: z.enum(PIECE_SHAPES),
+            from: z.tuple([measure, measure, measure]),
+            to: z.tuple([measure, measure, measure]),
+            axis: z.enum(PIECE_AXES).optional(),
+            taper: z.tuple([measure, measure]).optional(),
+            material: id,
+          }),
+        )
+        .min(1),
+      variants: z.array(mapping({ id, name, materials: entries(id) })).optional(),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      standsOn: g.stands_on,
+      size: g.stands_on === 'tiles' ? (g.size ?? ([1, 1] as const)) : (g.size ?? null),
+      movement: g.movement ?? null,
+      sight: g.sight,
+      shelters: g.shelters,
+      opensAs: g.opens_as ?? null,
+      parts: g.parts.map((part) => ({
+        shape: part.shape,
+        from: part.from,
+        to: part.to,
+        axis: part.axis ?? null,
+        taper: part.taper ?? null,
+        material: part.material,
+      })),
+      variants: (g.variants ?? []).map((variant) => ({
+        id: variant.id,
+        name: variant.name,
+        materials: variant.materials,
+      })),
+    })),
+  // TCOMBAT, PieceMaterial: the exhaustive properties of a PieceMaterial.
+  PieceMaterial: z
+    .strictObject({
+      id,
+      type: z.literal('PieceMaterial'),
+      name,
+      stops_shots: z.boolean(),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      pattern: z.enum(PIECE_PATTERNS),
+      breaks_as: z.enum(PIECE_RUBBLES),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      stopsShots: g.stops_shots,
+      color: g.color,
+      pattern: g.pattern,
+      breaksAs: g.breaks_as,
     })),
   // TCOMBAT, WeaponHandling: each time is a whole number of Ticks of at least 1, and each other number that is no
   // whole number is read into its whole number of hundredths. A Spread and the `tracking` are more than 0, so at
@@ -1382,6 +1515,115 @@ function weaponHandlingProblems(
   return problems;
 }
 
+/** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
+const TILE_VOXELS = 15;
+
+/** TCOMBAT, PieceKind: no part reaches higher than this many Voxels. */
+const PIECE_HEIGHT_MAX = 120;
+
+/** TCOMBAT, PieceKind: a part of a kind of Tile object lies at most this many Voxels outside its Tiles. */
+const PIECE_OVERHANG_MAX = 30;
+
+/**
+ * TCOMBAT, PieceKind and PieceMaterial: the rules that relate the values of a PieceKind, and its references. A kind of
+ * Edge piece has a `movement` and no `size`, and a kind of Tile object neither a `movement` nor an `opens_as`.
+ * `opens_as` names a kind of Edge piece without `opens_as`. Each part has `from` with the lesser number along each of
+ * the three, lies within the frame of its kind, reaches no higher than 120 Voxels, has an `axis` exactly when it is a
+ * `cylinder`, a `taper` only as a `box` or a `cylinder` whose `axis` is `y`, and names a PieceMaterial. Each variant
+ * has an `id` no other of its kind has, and puts only a PieceMaterial with the same `stops_shots` in place of a
+ * PieceMaterial of the parts.
+ */
+function pieceProblems(kinds: readonly PieceKindGdr[], materials: readonly PieceMaterialGdr[]): string[] {
+  const problems: string[] = [];
+  const materialOf = new Map(materials.map((material) => [material.id, material]));
+  const kindOf = new Map(kinds.map((kind) => [kind.id, kind]));
+  for (const kind of kinds) {
+    const owner = `PieceKind ${kind.id}`;
+    const onEdge = kind.standsOn === 'edge';
+    if (onEdge && kind.size !== null) {
+      problems.push(`${owner}: only a kind of Tile object has a size`);
+    }
+    if (onEdge !== (kind.movement !== null)) {
+      problems.push(`${owner}: movement must be present exactly for a kind of Edge piece`);
+    }
+    if (kind.opensAs !== null) {
+      const opened = kindOf.get(kind.opensAs);
+      if (!onEdge) {
+        problems.push(`${owner}: only a kind of Edge piece has opens_as`);
+      } else if (opened === undefined || opened.standsOn !== 'edge' || opened.opensAs !== null) {
+        problems.push(`${owner}: opens_as ${kind.opensAs} is not a kind of Edge piece without opens_as`);
+      }
+    }
+    // The frame of the kind: along `l` and along `w`, how far a part may lie.
+    const [width, depth] = kind.size ?? [1, 1];
+    const [minL, maxL, minW, maxW] = onEdge
+      ? [-1, TILE_VOXELS + 1, -1, 1]
+      : [
+          -PIECE_OVERHANG_MAX,
+          TILE_VOXELS * width + PIECE_OVERHANG_MAX,
+          -PIECE_OVERHANG_MAX,
+          TILE_VOXELS * depth + PIECE_OVERHANG_MAX,
+        ];
+    kind.parts.forEach((part, index) => {
+      const where = `${owner}: part ${index + 1}`;
+      const [fromL, fromY, fromW] = part.from;
+      const [toL, toY, toW] = part.to;
+      if (!(fromL < toL && fromY < toY && fromW < toW)) {
+        problems.push(`${where} must have from with the lesser number along each of l, y, and w`);
+      }
+      if (fromL < minL || toL > maxL || fromW < minW || toW > maxW) {
+        problems.push(
+          `${where} must lie within ${minL} to ${maxL} along l and within ${minW} to ${maxW} along w`,
+        );
+      }
+      if (fromY < 0 || toY > PIECE_HEIGHT_MAX) {
+        problems.push(`${where} must lie from the ground up to at most ${PIECE_HEIGHT_MAX} Voxels`);
+      }
+      if ((part.shape === 'cylinder') !== (part.axis !== null)) {
+        problems.push(`${where}: axis must be present exactly for a cylinder`);
+      }
+      if (part.taper !== null) {
+        if (!(part.shape === 'box' || (part.shape === 'cylinder' && part.axis === 'y'))) {
+          problems.push(`${where}: only a box, or a cylinder whose axis is y, has a taper`);
+        }
+        if (part.taper.some((share) => share < 0 || share > 1)) {
+          problems.push(`${where}: each number of taper must be from 0 to 1`);
+        }
+      }
+      if (!materialOf.has(part.material)) {
+        problems.push(`${where}: material ${part.material} is not a PieceMaterial`);
+      }
+    });
+    const ofParts = new Set(kind.parts.map((part) => part.material));
+    const variantIds = new Set<string>();
+    for (const variant of kind.variants) {
+      const where = `${owner}: variant ${variant.id}`;
+      if (variantIds.has(variant.id)) {
+        problems.push(`${where}: another variant of the kind has that id`);
+      }
+      variantIds.add(variant.id);
+      const replaced = new Set<string>();
+      for (const [from, to] of variant.materials) {
+        if (!ofParts.has(from)) {
+          problems.push(`${where}: ${from} is no PieceMaterial of the parts`);
+        }
+        if (replaced.has(from)) {
+          problems.push(`${where}: ${from} is named more than once`);
+        }
+        replaced.add(from);
+        const one = materialOf.get(from);
+        const other = materialOf.get(to);
+        if (other === undefined) {
+          problems.push(`${where}: ${to} is not a PieceMaterial`);
+        } else if (one !== undefined && one.stopsShots !== other.stopsShots) {
+          problems.push(`${where}: ${to} must have the stops_shots of ${from}, whose place it takes`);
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 /** TCOMBAT, Explosive: the greatest radius of an Explosive, in hundredths of a Tile. */
 const EXPLOSIVE_RADIUS_MAX = 2000;
 
@@ -1691,6 +1933,11 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const combatMaps = [...all<CombatMapGdr>('CombatMap')].sort((a, b) =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
+  // TCOMBAT, PieceKind: in the order of their identifiers. PieceMaterial: in their authored order.
+  const pieceKinds = [...all<PieceKindGdr>('PieceKind')].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  const pieceMaterials = all<PieceMaterialGdr>('PieceMaterial');
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const explosives = all<ExplosiveGdr>('Explosive');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
@@ -1773,6 +2020,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   }
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
   problems.push(...explosiveProblems(explosives));
+  problems.push(...pieceProblems(pieceKinds, pieceMaterials));
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
   for (const item of [...weapons.values(), ...armors.values()]) {
@@ -2057,6 +2305,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     nameLists,
     detachedCombatTeams,
     combatMaps,
+    pieceKinds,
+    pieceMaterials,
     weaponHandlings,
     explosives,
     tacticalCombatParameters,

@@ -55,6 +55,7 @@ import {
   walled,
   withValues,
   type Placed,
+  GAME_PIECES,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -572,8 +573,11 @@ describe('TAI: Burning Tiles', () => {
     const going = combatant(after(deciding, TICK, MISSES, UNBOUND), E1);
     expect(going.order).toMatchObject({ kind: 'goTo', by: 'ai' });
     expect(going.order?.kind === 'goTo' && isBurning(burst, going.order.tile)).toBe(false);
-    // Three Sprint steps take it out of the burn_radius from anywhere within it.
-    const out = after(deciding, 3 * RULES.sprintStep.diagonalStepTime + TICK, MISSES, UNBOUND);
+    // The Sprint steps of that Go to, one for each Tile of the way over open ground, take it out of the flames.
+    const target = going.order?.kind === 'goTo' ? going.order.tile : IN_FLAMES;
+    const steps = Math.max(Math.abs(target.x - IN_FLAMES.x), Math.abs(target.y - IN_FLAMES.y));
+    expect(steps).toBeGreaterThan(0);
+    const out = after(deciding, steps * RULES.sprintStep.diagonalStepTime + TICK, MISSES, UNBOUND);
     expect(isBurning(out, combatant(out, E1).tile)).toBe(false);
   });
 
@@ -642,7 +646,7 @@ describe('TAI: a Tactical combat in which the Combatants carry Explosives', () =
     const weapon = content.handlings[0]!.weapon;
     const explosives = Object.fromEntries(content.explosives.map((explosive) => [explosive.id, 1]));
     expect(content.explosives.length).toBeGreaterThan(0);
-    const map = builtInCombatMaps(gdrs)[0]!;
+    const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
     const start = begun(
       startedWith(
         map,

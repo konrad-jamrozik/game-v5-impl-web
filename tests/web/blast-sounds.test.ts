@@ -23,6 +23,7 @@ import {
   replaySoundRate,
 } from '../../src/web/sounds.ts';
 import {
+  PIECES,
   TEST_INCENDIARY,
   after,
   at,
@@ -220,10 +221,10 @@ describe('SOUNDS: Tactical combat Sounds, Explosives as the Tactical combat play
     const releasedAt = TEST_INCENDIARY.releaseTime / TIME_UNIT;
     const burstsAt = bursts / TIME_UNIT;
     // Before its Release takes effect the Tactical log holds nothing of it, and nothing is heard.
-    expect(blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime - TICK))).toEqual([]);
-    const underWay = blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime));
+    expect(blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime - TICK), PIECES)).toEqual([]);
+    const underWay = blastEffectsOf(after(sent, TEST_INCENDIARY.releaseTime), PIECES);
     expect(sounds(underWay, 0, 400)).toEqual(['release-thrown']);
-    const burst = blastEffectsOf(after(sent, bursts));
+    const burst = blastEffectsOf(after(sent, bursts), PIECES);
     expect(burst).toHaveLength(1);
     expect(burst[0]).toMatchObject({
       delivery: 'thrown',

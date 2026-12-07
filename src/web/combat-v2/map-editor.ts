@@ -6,7 +6,6 @@
 import {
   COMBAT_MAP_FORMAT,
   DIRECTIONS,
-  PIECE_KINDS,
   SIDES,
   SIDE_NAMES,
   STARTING_AREA_MIN_TILES,
@@ -17,6 +16,8 @@ import {
   emptyCombatMap,
   hasEdge,
   hasTile,
+  layoutOf,
+  sameCombatMap,
   startingAreaAt,
   startingAreaTiles,
   tileObjectAt,
@@ -25,12 +26,15 @@ import {
   withStartingArea,
   withTileObject,
   type CombatMap,
+  type CombatMapEdgePiece,
   type Direction,
   type EdgePosition,
-  type PieceKindId,
+  type PieceCatalog,
   type Side,
   type TilePosition,
 } from '../../engine/index.ts';
+import { colourOfKind } from './map-model.ts';
+import { MAP_PALETTE } from './palette.ts';
 
 /** MAPED, Map controls, New: a new Custom Combat map is named "Custom map" and is 40 Tiles wide and 32 high. */
 export const NEW_MAP_NAME = 'Custom map';
@@ -49,11 +53,15 @@ export const CUSTOM_MAPS_SETTING = 'customCombatMaps';
 // ---------------------------------------------------------------------------------------------------------------
 // Brushes
 
-export type BrushId = PieceKindId | 'eraseEdge' | 'room' | Side | 'eraseTile';
+/**
+ * A Brush is named by the identifier of the kind of Piece it puts, or by `eraseEdge`, `room`, the side of the Starting
+ * area it makes, or `eraseTile`.
+ */
+export type BrushId = string;
 
 /** What a Brush puts, which is also what gives it its colour of the Map view; null for a Brush that erases. */
 export type BrushPuts =
-  | { readonly kind: 'piece'; readonly piece: PieceKindId }
+  | { readonly kind: 'piece'; readonly piece: string }
   | { readonly kind: 'area'; readonly side: Side }
   | null;
 
@@ -65,37 +73,81 @@ export interface Brush {
   readonly puts: BrushPuts;
 }
 
-const pieceBrushes = (standsOn: 'edge' | 'tile'): Brush[] =>
-  PIECE_KINDS.filter((kind) => kind.standsOn === standsOn).map((kind) => ({
-    id: kind.id,
-    name: kind.name,
-    on: standsOn,
-    puts: { kind: 'piece', piece: kind.id },
-  }));
+/**
+ * MAPED, Brushes: the kinds of Piece that have a Brush, by their identifiers, in the order of the table of the Brushes:
+ * the kinds of Edge piece, and then the kinds of Tile object. A Brush reads the `name` of its kind.
+ */
+export const BRUSH_KINDS: readonly string[] = [
+  'wall',
+  'wall_with_window',
+  'door',
+  'doorway',
+  'half_wall',
+  'sandbags',
+];
+
+/** MAPED, Brushes: Room puts a Wall, i.e. a Piece of this kind. */
+export const ROOM_KIND = 'wall';
 
 /**
- * MAPED, Brushes: the list of Brushes, in the order of its table: one for each kind of Edge piece, Erase Edge, Room,
- * one for each kind of Tile object, one for each Starting area, and Erase Tile.
+ * MAPED, Brushes: the list of Brushes, in the order of its table: one for each kind of Edge piece that has one, Erase
+ * Edge, Room, one for each kind of Tile object that has one, one for each Starting area, and Erase Tile. `pieces` are
+ * the kinds of Piece of the Game build; a kind that it lacks has no Brush.
  */
-export const BRUSHES: readonly Brush[] = [
-  ...pieceBrushes('edge'),
-  { id: 'eraseEdge', name: 'Erase Edge', on: 'edge', puts: null },
-  { id: 'room', name: 'Room', on: 'room', puts: { kind: 'piece', piece: 'wall' } },
-  ...pieceBrushes('tile'),
-  ...SIDES.map((side): Brush => ({
-    id: side,
-    name: `Starting area of the ${SIDE_NAMES[side]}`,
-    on: 'tile',
-    puts: { kind: 'area', side },
-  })),
-  { id: 'eraseTile', name: 'Erase Tile', on: 'tile', puts: null },
-];
+export function brushesOf(pieces: PieceCatalog): Brush[] {
+  const pieceBrushes = (standsOn: 'edge' | 'tiles'): Brush[] =>
+    BRUSH_KINDS.flatMap((id): Brush[] => {
+      const kind = pieces.kind(id);
+      return kind === null || kind.standsOn !== standsOn
+        ? []
+        : [
+            {
+              id: kind.id,
+              name: kind.name,
+              on: standsOn === 'edge' ? 'edge' : 'tile',
+              puts: { kind: 'piece', piece: kind.id },
+            },
+          ];
+    });
+  const room = pieces.kind(ROOM_KIND);
+  return [
+    ...pieceBrushes('edge'),
+    { id: 'eraseEdge', name: 'Erase Edge', on: 'edge', puts: null },
+    ...(room === null || room.standsOn !== 'edge'
+      ? []
+      : [{ id: 'room', name: 'Room', on: 'room', puts: { kind: 'piece', piece: room.id } } as const]),
+    ...pieceBrushes('tiles'),
+    ...SIDES.map((side): Brush => ({
+      id: side,
+      name: `Starting area of the ${SIDE_NAMES[side]}`,
+      on: 'tile',
+      puts: { kind: 'area', side },
+    })),
+    { id: 'eraseTile', name: 'Erase Tile', on: 'tile', puts: null },
+  ];
+}
+
+/**
+ * MAPED, Brushes: each Brush stands beside the colour its Piece or Starting area has on the Map view; for a kind of
+ * Piece that is the colour of most of its Voxels, as in the legend. A Brush that erases has none.
+ */
+export function brushColour(brush: Brush, pieces: PieceCatalog): string | null {
+  if (brush.puts === null) {
+    return null;
+  }
+  if (brush.puts.kind === 'area') {
+    return MAP_PALETTE.startingAreas[brush.puts.side];
+  }
+  const kind = pieces.kind(brush.puts.piece);
+  return kind === null ? null : colourOfKind(pieces, kind);
+}
 
 /** MAPED, Brushes: the Map editor opens with Wall. */
 export const OPENING_BRUSH: BrushId = 'wall';
 
-export function brushOf(id: BrushId): Brush {
-  const brush = BRUSHES.find((item) => item.id === id);
+/** The Brush of a list with an identifier; where the list has none, its first Brush. */
+export function brushOf(brushes: readonly Brush[], id: BrushId): Brush {
+  const brush = brushes.find((item) => item.id === id) ?? brushes[0];
   if (brush === undefined) {
     throw new Error(`no Brush ${id}`);
   }
@@ -242,8 +294,18 @@ export function hoverCover(brush: Brush, pick: Pick): Cover {
   return strokeCover(strokeStarted(brush, pick));
 }
 
-/** MAPED, Brushes: the Combat map after a Stroke, as the table of the Brushes says for its Brush. */
-export function strokeApplied(map: CombatMap, stroke: Stroke): CombatMap {
+/**
+ * MAPED, Brushes: the Combat map after a Stroke, as the table of the Brushes says for its Brush. `pieces` are the kinds
+ * of Piece of the Game build. TCOMBAT, CombatMap, `edge_pieces`: an Edge piece of a kind that no character of the Combat
+ * map stands for yet gets one by itself, the one that the first of `preferred` gives the kind where it is free, e.g.
+ * those of the CombatMaps of the Game build.
+ */
+export function strokeApplied(
+  map: CombatMap,
+  stroke: Stroke,
+  pieces: PieceCatalog,
+  preferred: readonly CombatMapEdgePiece[] = [],
+): CombatMap {
   const cover = strokeCover(stroke);
   const { brush } = stroke;
   let next = map;
@@ -253,20 +315,21 @@ export function strokeApplied(map: CombatMap, stroke: Stroke): CombatMap {
         continue;
       }
       if (brush.puts === null) {
-        next = withEmptyTile(next, tile);
+        next = withEmptyTile(next, pieces, tile);
       } else if (brush.puts.kind === 'area') {
-        next = withStartingArea(next, tile, brush.puts.side);
+        next = withStartingArea(next, pieces, tile, brush.puts.side);
       } else {
-        next = withTileObject(next, tile, brush.puts.piece);
+        next = withTileObject(next, pieces, tile, { kind: brush.puts.piece });
       }
     }
     return next;
   }
   // An Edge Brush puts its Edge piece or erases; Room puts a Wall on the outline.
-  const piece = brush.puts !== null && brush.puts.kind === 'piece' ? brush.puts.piece : null;
+  const piece =
+    brush.puts !== null && brush.puts.kind === 'piece' ? { kind: brush.puts.piece, variant: null } : null;
   for (const edge of cover.edges) {
     if (hasEdge(next, edge)) {
-      next = withEdgePiece(next, edge, piece);
+      next = withEdgePiece(next, edge, piece, preferred);
     }
   }
   return next;
@@ -287,18 +350,20 @@ export const ERASE_EDGE_REACH = 0.25;
  * finds something to erase, and gives the Combat map itself when none does: the Edge piece of the Edge under the
  * pointer while the pointer is at most `ERASE_EDGE_REACH` from that Edge; what the Tile under the pointer holds, as the
  * Erase Tile Brush removes it; the Edge piece of the Edge under the pointer. A click off the Combat map is on nothing.
+ * `pieces` are the kinds of Piece of the Game build.
  */
-export function clickErased(map: CombatMap, x: number, z: number): CombatMap {
+export function clickErased(map: CombatMap, pieces: PieceCatalog, x: number, z: number): CombatMap {
   if (x < 0 || z < 0 || x > map.width || z > map.height) {
     return map;
   }
+  const layout = layoutOf(map, pieces);
   const { tile, edge, edgeDistance } = nearestEdgeAt(map, x, z);
-  const holdsEdgePiece = hasEdge(map, edge) && edgePieceOn(map, edge) !== null;
+  const holdsEdgePiece = hasEdge(map, edge) && edgePieceOn(layout, edge) !== null;
   if (holdsEdgePiece && edgeDistance <= ERASE_EDGE_REACH) {
     return withEdgePiece(map, edge, null);
   }
-  if (tileObjectAt(map, tile) !== null || startingAreaAt(map, tile) !== null) {
-    return withEmptyTile(map, tile);
+  if (tileObjectAt(layout, tile) !== null || startingAreaAt(layout, tile) !== null) {
+    return withEmptyTile(map, pieces, tile);
   }
   return holdsEdgePiece ? withEdgePiece(map, edge, null) : map;
 }
@@ -311,21 +376,6 @@ export interface EditHistory {
   readonly past: readonly CombatMap[];
   readonly present: CombatMap;
   readonly future: readonly CombatMap[];
-}
-
-const sameTexts = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((text, index) => text === b[index]);
-
-/** Whether two Combat maps are equal in everything but their identifier. */
-export function sameCombatMap(a: CombatMap, b: CombatMap): boolean {
-  return (
-    a.name === b.name &&
-    a.width === b.width &&
-    a.height === b.height &&
-    sameTexts(a.northEdges, b.northEdges) &&
-    sameTexts(a.westEdges, b.westEdges) &&
-    sameTexts(a.tiles, b.tiles)
-  );
 }
 
 export function historyOf(map: CombatMap): EditHistory {
@@ -477,17 +527,18 @@ export interface MapCheck {
 
 /**
  * MAPED, Checks: the checks of a valid Combat map, Room to stand once for each side and One ground, as the engine's
- * own check of a Combat map finds them.
+ * own check of a Combat map finds them for the kinds of Piece of the Game build, `pieces`.
  */
-export function mapChecks(map: CombatMap): MapCheck[] {
-  const problems = combatMapProblems(map);
+export function mapChecks(map: CombatMap, pieces: PieceCatalog): MapCheck[] {
+  const problems = combatMapProblems(map, pieces);
+  const layout = layoutOf(map, pieces);
   const roomToStand = SIDES.map((side): MapCheck => {
     const fails = problems.some((problem) => problem.kind === 'roomToStand' && problem.side === side);
     return {
       key: `roomToStand-${side}`,
       name: `Room to stand, ${SIDE_NAMES[side]}`,
       holds: !fails,
-      count: fails ? `${startingAreaTiles(map, side).length} of ${STARTING_AREA_MIN_TILES} Tiles` : '',
+      count: fails ? `${startingAreaTiles(layout, side).length} of ${STARTING_AREA_MIN_TILES} Tiles` : '',
     };
   });
   const cutOff = problems.find((problem) => problem.kind === 'oneGround');
@@ -514,10 +565,10 @@ export function checkLine(check: MapCheck): string {
  * MAPED, Checks: the Tiles the Map view marks: each Tile a failed check is about, once: every Tile of a Starting area
  * that has too few, and every open Tile cut off from the largest ground.
  */
-export function markedTiles(map: CombatMap): TilePosition[] {
+export function markedTiles(map: CombatMap, pieces: PieceCatalog): TilePosition[] {
   const marked: TilePosition[] = [];
   const seen = new Set<number>();
-  for (const problem of combatMapProblems(map)) {
+  for (const problem of combatMapProblems(map, pieces)) {
     for (const tile of problem.tiles) {
       const key = tile.y * map.width + tile.x;
       if (!seen.has(key)) {

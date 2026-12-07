@@ -6,17 +6,28 @@
 import {
   edgeOf,
   emptyCombatMap,
+  layoutOf,
   startingAreaTiles,
   withEdgePiece,
   withStartingArea,
+  withTileObject,
   type CombatMap,
   type Direction,
+  type Layout,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
-import type { PieceKindId } from '../../src/engine/mechanics/combat-v2/pieces.ts';
+import {
+  pieceCatalogOf,
+  pieceCatalogOfGdrs,
+  type PieceCatalog,
+  type PieceKind,
+  type PieceMaterial,
+  type PiecePart,
+  type PiecePlace,
+} from '../../src/engine/mechanics/combat-v2/pieces.ts';
 import { TICK, type ShotType, type WeaponHandling } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   advanceTacticalCombat,
@@ -255,15 +266,164 @@ export const TEST_CHARGE: Explosive = {
   blast: 'charge',
 };
 
+/** A part of a Fixture kind of Piece: a box of one PieceMaterial from one corner to the opposite one. */
+export const boxPart = (from: PiecePlace, to: PiecePlace, material: string): PiecePart => ({
+  shape: 'box',
+  from,
+  to,
+  axis: null,
+  taper: null,
+  material,
+});
+
+/** Fixture PieceMaterials: one that stops a shot for each look, and a pane that stops none. */
+export const TEST_MATERIALS: readonly PieceMaterial[] = [
+  {
+    id: 'test_stone',
+    name: 'Test stone',
+    stopsShots: true,
+    color: '#808080',
+    pattern: 'concrete',
+    breaksAs: 'masonry',
+  },
+  {
+    id: 'test_plaster',
+    name: 'Test plaster',
+    stopsShots: true,
+    color: '#f0e8d8',
+    pattern: 'plaster',
+    breaksAs: 'masonry',
+  },
+  {
+    id: 'test_pane',
+    name: 'Test pane',
+    stopsShots: false,
+    color: '#9fc4d4',
+    pattern: 'window',
+    breaksAs: 'glass',
+  },
+  {
+    id: 'test_leaf',
+    name: 'Test leaf',
+    stopsShots: true,
+    color: '#3f6d54',
+    pattern: 'door',
+    breaksAs: 'wood',
+  },
+  {
+    id: 'test_sack',
+    name: 'Test sack',
+    stopsShots: true,
+    color: '#b5a27a',
+    pattern: 'sandbag',
+    breaksAs: 'soft',
+  },
+];
+
+/** How high the Fixture kinds stand, in Voxels: a Wall, the sill of a window and a Half-wall, a lintel, and Sandbags. */
+export const WALL_TOP = 38;
+export const HALF_WALL_TOP = 13;
+export const LINTEL_FROM = 30;
+export const SANDBAGS_TOP = 8;
+
+const edgeKind = (
+  id: string,
+  name: string,
+  values: Pick<PieceKind, 'movement' | 'sight' | 'shelters' | 'parts'> & Partial<Pick<PieceKind, 'opensAs'>>,
+): PieceKind => ({
+  id,
+  name,
+  standsOn: 'edge',
+  size: null,
+  opensAs: null,
+  variants: [{ id: 'plaster', name: 'Plaster', materials: [['test_stone', 'test_plaster']] }],
+  ...values,
+});
+
+/** The posts and the lintel that a Fixture Door and a Fixture Doorway share. */
+const DOOR_FRAME: readonly PiecePart[] = [
+  boxPart([-1, 0, -1], [1, LINTEL_FROM, 1], 'test_stone'),
+  boxPart([14, 0, -1], [16, LINTEL_FROM, 1], 'test_stone'),
+  boxPart([-1, LINTEL_FROM, -1], [16, WALL_TOP, 1], 'test_stone'),
+];
+
+/**
+ * Fixture kinds of Piece, so that no test depends on the kinds of the Game build: a Wall that stops every line, a Wall
+ * with a window that a shot passes between its sill and its lintel, a Door that opens as a Doorway, a Half-wall whose
+ * top is where a Kneeling Combatant kneels up, and Sandbags on one Tile that are lower than that.
+ */
+export const TEST_KINDS: readonly PieceKind[] = [
+  edgeKind('door', 'Door', {
+    movement: 'open',
+    sight: 'blocked',
+    shelters: true,
+    opensAs: 'doorway',
+    parts: [...DOOR_FRAME, boxPart([1, 0, -1], [14, LINTEL_FROM, 1], 'test_leaf')],
+  }),
+  edgeKind('doorway', 'Doorway', { movement: 'open', sight: 'open', shelters: false, parts: DOOR_FRAME }),
+  edgeKind('half_wall', 'Half-wall', {
+    movement: 'blocked',
+    sight: 'open',
+    shelters: true,
+    parts: [boxPart([-1, 0, -1], [16, HALF_WALL_TOP, 1], 'test_stone')],
+  }),
+  {
+    id: 'sandbags',
+    name: 'Sandbags',
+    standsOn: 'tiles',
+    size: [1, 1],
+    movement: null,
+    sight: 'open',
+    shelters: true,
+    opensAs: null,
+    parts: [boxPart([0, 0, 0], [15, SANDBAGS_TOP, 15], 'test_sack')],
+    variants: [],
+  },
+  edgeKind('wall', 'Wall', {
+    movement: 'blocked',
+    sight: 'blocked',
+    shelters: true,
+    parts: [boxPart([-1, 0, -1], [16, WALL_TOP, 1], 'test_stone')],
+  }),
+  edgeKind('wall_with_window', 'Wall with window', {
+    movement: 'blocked',
+    sight: 'open',
+    shelters: true,
+    parts: [
+      boxPart([-1, 0, -1], [16, HALF_WALL_TOP, 1], 'test_stone'),
+      boxPart([-1, HALF_WALL_TOP, -1], [2, LINTEL_FROM, 1], 'test_stone'),
+      boxPart([13, HALF_WALL_TOP, -1], [16, LINTEL_FROM, 1], 'test_stone'),
+      boxPart([2, HALF_WALL_TOP, -1], [13, LINTEL_FROM, 1], 'test_pane'),
+      boxPart([-1, LINTEL_FROM, -1], [16, WALL_TOP, 1], 'test_stone'),
+    ],
+  }),
+];
+
+/** The catalogue of the Fixture kinds of Piece and the Fixture PieceMaterials. */
+export const PIECES: PieceCatalog = pieceCatalogOf(TEST_KINDS, TEST_MATERIALS);
+
+/** A catalogue of the Fixture kinds with more kinds, e.g. a table that a test makes, and more PieceMaterials. */
+export const piecesWith = (
+  kinds: readonly PieceKind[],
+  materials: readonly PieceMaterial[] = [],
+): PieceCatalog => pieceCatalogOf([...TEST_KINDS, ...kinds], [...TEST_MATERIALS, ...materials]);
+
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
 export const CONTENT: TacticalContent = {
   combatParameters: gdrs.combatParameters,
   agentParameters: gdrs.agentParameters,
+  pieces: PIECES,
   rules: RULES,
   ai: AI,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
   explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
 };
+
+/** The kinds of Piece of the Game build, which a CombatMap of the Game build names. */
+export const GAME_PIECES: PieceCatalog = pieceCatalogOfGdrs(gdrs);
+
+/** What a test that plays on a CombatMap of the Game build reads: the Fixture values, with the kinds of the Game build. */
+export const GAME_MAP_CONTENT: TacticalContent = { ...CONTENT, pieces: GAME_PIECES };
 
 export const at = (x: number, y: number): TilePosition => ({ x, y });
 
@@ -271,12 +431,30 @@ export const at = (x: number, y: number): TilePosition => ({ x, y });
 export const open = (width: number, height: number): CombatMap =>
   emptyCombatMap('test_map', 'Test map', width, height);
 
+/** What stands where on a Combat map, with the Fixture kinds of Piece. */
+export const layout = (map: CombatMap): Layout => layoutOf(map, PIECES);
+
+/** A Combat map with an Edge piece of a Fixture kind on one side of a Tile, or with none there for null. */
 export const withPiece = (
   map: CombatMap,
   tile: TilePosition,
   side: Direction,
-  piece: PieceKindId,
-): CombatMap => withEdgePiece(map, edgeOf(tile, side), piece);
+  piece: string | null,
+  variant: string | null = null,
+): CombatMap => withEdgePiece(map, edgeOf(tile, side), piece === null ? null : { kind: piece, variant });
+
+/** A Combat map with a Tile object of a Fixture kind, Sandbags unless another is named, whose north-west Tile is `tile`. */
+export const withObject = (
+  map: CombatMap,
+  tile: TilePosition,
+  kind = 'sandbags',
+  turns: 0 | 1 | 2 | 3 = 0,
+  pieces: PieceCatalog = PIECES,
+): CombatMap => withTileObject(map, pieces, tile, { kind, turns });
+
+/** A Combat map with a Tile in the Starting area of a side. */
+export const withArea = (map: CombatMap, tile: TilePosition, side: 'agents' | 'enemies'): CombatMap =>
+  withStartingArea(map, PIECES, tile, side);
 
 /**
  * A Combat map `width` Tiles wide and 8 high that holds nothing but its two Starting areas: the first two columns of
@@ -286,8 +464,8 @@ export function field(width = 12): CombatMap {
   let map = open(width, 8);
   for (let y = 0; y < 4; y += 1) {
     for (const x of [0, 1]) {
-      map = withStartingArea(map, at(x, y), 'agents');
-      map = withStartingArea(map, at(width - 2 + x, y), 'enemies');
+      map = withArea(map, at(x, y), 'agents');
+      map = withArea(map, at(width - 2 + x, y), 'enemies');
     }
   }
   return map;
@@ -364,7 +542,7 @@ export function startedWith(
   return {
     ...state,
     combatants: state.combatants.map((item) => {
-      const tile = startingAreaTiles(map, item.side)[places[item.side]]!;
+      const tile = startingAreaTiles(layoutOf(map, content.pieces), item.side)[places[item.side]]!;
       places[item.side] += 1;
       return { ...item, tile, taskTile: tile };
     }),

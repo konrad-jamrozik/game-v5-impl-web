@@ -1,8 +1,8 @@
 /**
- * TCOMBAT: what the ground of a Combat map decides between two Tiles: the Facing of a direction, Line of sight, the
- * Height of the sides of a Tile, where a Lean out is allowed, and the Field of view. Every answer but the Field of
- * view of a Scoped shot is computed in whole numbers, so that it is the same on every machine. A Combat map handed in
- * is the ground as it stands: an Open Door is a Doorway on it.
+ * TCOMBAT: what the ground of a Combat map decides between two Tiles: the Facing of a direction, Line of sight, where
+ * a Lean out is allowed, and the Field of view. Every answer but the Field of view of a Scoped shot is computed in
+ * whole numbers, so that it is the same on every machine. The Pieces handed in are those of the ground as it stands:
+ * an Open Door is a Piece of the kind its Door opens as.
  */
 import { must } from '../../../kernel/index.ts';
 import {
@@ -10,12 +10,12 @@ import {
   edgePieceOn,
   hasTile,
   neighbourTile,
+  objectBeside,
   tileObjectAt,
-  type CombatMap,
   type Direction,
+  type Layout,
   type TilePosition,
 } from './map.ts';
-import { pieceHeightOf, stopsBelow, type PieceHeight } from './pieces.ts';
 
 /** TCOMBAT, Glossary: the direction a Combatant looks toward. */
 export type Facing =
@@ -125,12 +125,12 @@ export interface SightGround {
   readonly tileBlocked: (x: number, y: number) => boolean;
 }
 
-/** Where Sight is Blocked on a Combat map, read from the Combat map each time. */
-export function sightGroundOf(map: CombatMap): SightGround {
+/** Where Sight is Blocked among the Pieces of a Combat map, read from them each time. */
+export function sightGroundOf(map: Layout): SightGround {
   return {
-    westBlocked: (x, y) => edgePieceOn(map, { line: 'west', x, y })?.sight === 'blocked',
-    northBlocked: (x, y) => edgePieceOn(map, { line: 'north', x, y })?.sight === 'blocked',
-    tileBlocked: (x, y) => tileObjectAt(map, { x, y })?.sight === 'blocked',
+    westBlocked: (x, y) => edgePieceOn(map, { line: 'west', x, y })?.kind.sight === 'blocked',
+    northBlocked: (x, y) => edgePieceOn(map, { line: 'north', x, y })?.kind.sight === 'blocked',
+    tileBlocked: (x, y) => tileObjectAt(map, { x, y })?.kind.sight === 'blocked',
   };
 }
 
@@ -212,50 +212,21 @@ export function lineOfSightOn(
 }
 
 /** TCOMBAT, Line of sight: whether two Tiles of a Combat map have Line of sight; see `lineOfSightOn`. */
-export function lineOfSight(map: CombatMap, a: TilePosition, b: TilePosition): boolean {
+export function lineOfSight(map: Layout, a: TilePosition, b: TilePosition): boolean {
   return hasTile(map, a) && hasTile(map, b) && lineOfSightOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
 }
 
 /**
- * TCOMBAT, Pieces, Height: the greater of two Heights: Full is greater than every number, and every number greater
- * than None.
- */
-export function greaterHeight(a: PieceHeight, b: PieceHeight): PieceHeight {
-  return pieceHeightOf(Math.max(stopsBelow({ stops: a }), stopsBelow({ stops: b })));
-}
-
-/**
- * TCOMBAT, Tactical combat in the Session API: the Height of a side of a Tile: the greater of the Height of the Edge
- * piece on the Edge of that side and the Height of the Tile object on the Tile beyond that Edge; None with neither.
- */
-export function heightOfSide(map: CombatMap, tile: TilePosition, side: Direction): PieceHeight {
-  const beyond = neighbourTile(map, tile, side);
-  return greaterHeight(
-    edgePieceAt(map, tile, side)?.stops ?? 'none',
-    beyond === null ? 'none' : (tileObjectAt(map, beyond)?.stops ?? 'none'),
-  );
-}
-
-/** The Height of each of the four sides of a Tile. */
-export function heightOfSides(map: CombatMap, tile: TilePosition): Record<Direction, PieceHeight> {
-  return {
-    north: heightOfSide(map, tile, 'north'),
-    east: heightOfSide(map, tile, 'east'),
-    south: heightOfSide(map, tile, 'south'),
-    west: heightOfSide(map, tile, 'west'),
-  };
-}
-
-/**
  * TCOMBAT, Kneeling and Lean: whether the ground allows a Lean out from a Tile toward a direction: the Edge that way
- * holds no Edge piece or one whose Height is None, and the Tile beyond it is a Tile of the Combat map that holds no
- * Tile object.
+ * holds no Edge piece or one whose Movement and Sight are both Open, e.g. a Doorway, and the Tile beyond it is a Tile
+ * of the Combat map that holds no Tile object.
  */
-export function leanAllowed(map: CombatMap, tile: TilePosition, direction: Direction): boolean {
+export function leanAllowed(map: Layout, tile: TilePosition, direction: Direction): boolean {
   const beyond = neighbourTile(map, tile, direction);
+  const piece = edgePieceAt(map, tile, direction);
   return (
     beyond !== null &&
-    stopsBelow(edgePieceAt(map, tile, direction)) === 0 &&
+    (piece === null || (piece.kind.movement === 'open' && piece.kind.sight === 'open')) &&
     tileObjectAt(map, beyond) === null
   );
 }
@@ -266,7 +237,7 @@ export function leanAllowed(map: CombatMap, tile: TilePosition, direction: Direc
  * the Tile and none on that side of the Tile toward which the Lean goes. A Piece stands on a side of a Tile when it is
  * the Edge piece of that Edge or the Tile object of the Tile beyond it.
  */
-export function leansPastCorner(map: CombatMap, tile: TilePosition, direction: Direction): boolean {
+export function leansPastCorner(map: Layout, tile: TilePosition, direction: Direction): boolean {
   const beyond = neighbourTile(map, tile, direction);
   if (beyond === null || !leanAllowed(map, tile, direction)) {
     return false;
@@ -274,8 +245,8 @@ export function leansPastCorner(map: CombatMap, tile: TilePosition, direction: D
   const blockedOn = (of: TilePosition, side: Direction): boolean => {
     const next = neighbourTile(map, of, side);
     return (
-      edgePieceAt(map, of, side)?.sight === 'blocked' ||
-      (next !== null && tileObjectAt(map, next)?.sight === 'blocked')
+      edgePieceAt(map, of, side)?.kind.sight === 'blocked' ||
+      (next !== null && tileObjectAt(map, next)?.kind.sight === 'blocked')
     );
   };
   const square: readonly Direction[] =
@@ -286,38 +257,14 @@ export function leansPastCorner(map: CombatMap, tile: TilePosition, direction: D
 }
 
 /**
- * TCOMBAT, Pieces, Height: how high the Pieces of a ground stop a shot, in Voxels as `stopsBelow` gives them: of the
- * Edge piece on the west Edge and on the north Edge of a Tile, and of the Tile object on it.
- */
-export interface HeightGround {
-  readonly westHeight: (x: number, y: number) => number;
-  readonly northHeight: (x: number, y: number) => number;
-  readonly tileHeight: (x: number, y: number) => number;
-}
-
-/** How high the Pieces of a Combat map stop a shot, read from the Combat map each time. */
-export function heightGroundOf(map: CombatMap): HeightGround {
-  return {
-    westHeight: (x, y) => stopsBelow(edgePieceOn(map, { line: 'west', x, y })),
-    northHeight: (x, y) => stopsBelow(edgePieceOn(map, { line: 'north', x, y })),
-    tileHeight: (x, y) => stopsBelow(tileObjectAt(map, { x, y })),
-  };
-}
-
-/**
  * TAI, Sheltered Tiles: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`: a Piece
- * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose Height is not None, which is not
- * beside `from`, and which the straight line between the centres of the two Tiles meets. Where that line passes
- * exactly through a corner of four Tiles, each of the two ways around the corner must hold such a Piece. The line is
- * walked as `lineOfSightOn` walks it.
+ * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
+ * beside `from`, and which the straight line between the centres of the two Tiles meets: the line crosses its Edge or
+ * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways
+ * around the corner must hold such a Piece. The line is walked as `lineOfSightOn` walks it.
  */
-export function shelterOnLine(
-  ground: HeightGround,
-  fromX: number,
-  fromY: number,
-  toX: number,
-  toY: number,
-): boolean {
+export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: number, toY: number): boolean {
+  const { width, height, northEdges, westEdges, objects, objectOn } = map;
   const ax = 2 * fromX + 1;
   const ay = 2 * fromY + 1;
   const dx = 2 * (toX - fromX);
@@ -326,20 +273,26 @@ export function shelterOnLine(
   const isTo = (x: number, y: number): boolean => x === toX && y === toY;
   // An Edge piece is beside the two Tiles of its Edge.
   const west = (column: number, row: number): boolean =>
-    ground.westHeight(column, row) > 0 &&
+    westEdges[row * (width + 1) + column]?.kind.shelters === true &&
     (isTo(column - 1, row) || isTo(column, row)) &&
     !(isFrom(column - 1, row) || isFrom(column, row));
   const north = (column: number, row: number): boolean =>
-    ground.northHeight(column, row) > 0 &&
+    northEdges[row * width + column]?.kind.shelters === true &&
     (isTo(column, row - 1) || isTo(column, row)) &&
     !(isFrom(column, row - 1) || isFrom(column, row));
-  // A Tile object is beside the four Tiles that share an Edge with its Tile. The two Tiles the line joins hold none.
-  const over = (x: number, y: number): boolean =>
-    !isFrom(x, y) &&
-    !isTo(x, y) &&
-    ground.tileHeight(x, y) > 0 &&
-    Math.abs(x - toX) + Math.abs(y - toY) === 1 &&
-    Math.abs(x - fromX) + Math.abs(y - fromY) !== 1;
+  // A Tile object is beside each Tile that shares an Edge with a Tile it fills. The two Tiles the line joins hold none.
+  const over = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= width || y >= height) {
+      return false;
+    }
+    const object = objects[objectOn[y * width + x] as number];
+    return (
+      object !== undefined &&
+      object.kind.shelters &&
+      objectBeside(object, toX, toY) &&
+      !objectBeside(object, fromX, fromY)
+    );
+  };
 
   // The grid lines that run from north to south, each between two columns.
   for (let column = Math.min(fromX, toX) + 1; column <= Math.max(fromX, toX); column += 1) {
@@ -378,8 +331,8 @@ export function shelterOnLine(
 }
 
 /** TAI, Sheltered Tiles: whether a Tile of a Combat map shelters a Combatant against one on another; see `shelterOnLine`. */
-export function sheltersAgainst(map: CombatMap, tile: TilePosition, from: TilePosition): boolean {
-  return shelterOnLine(heightGroundOf(map), from.x, from.y, tile.x, tile.y);
+export function sheltersAgainst(map: Layout, tile: TilePosition, from: TilePosition): boolean {
+  return shelterOnLine(map, from.x, from.y, tile.x, tile.y);
 }
 
 /**

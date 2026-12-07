@@ -1,9 +1,10 @@
 /**
- * CSIM2, Drawing of the Pieces: the one flat colour of each kind of Piece, of each Starting area, and of the floor.
- * The Map view and its legend read the same colours. The panel of a Door is Accent, and the Starting areas take the
- * colours the game already gives the two sides, Positive and Danger (VIS, Colours).
+ * CSIM2, Drawing of the Pieces: the flat colour of each Starting area and of the floor, and of what the Map view
+ * draws of a Tactical combat. The Map view and its legend read the same colours. A Piece has the `color` of each
+ * PieceMaterial of its Voxels, which the Game build holds, so none is here. The Starting areas take the colours the
+ * game already gives the two sides, Positive and Danger (VIS, Colours).
  */
-import type { PieceKindId, Side } from '../../engine/index.ts';
+import type { Side } from '../../engine/index.ts';
 import type { ShapeColour } from './blast-effects.ts';
 import type { LineLook, TintColour } from './combat-view.ts';
 import type { FigureMaterial } from './figure-parts.ts';
@@ -15,7 +16,6 @@ export interface MapPalette {
   readonly floor: string;
   /** The thin lines of the grid of Tiles. */
   readonly grid: string;
-  readonly pieces: Readonly<Record<PieceKindId, string>>;
   /** CSIM2, Glossary: the Side colour of each side. */
   readonly areas: Readonly<Record<Side, string>>;
   /** The stripes on the floor of each Starting area: a grey slightly tinted with the Side colour of its side. */
@@ -89,14 +89,6 @@ export const MAP_PALETTE: MapPalette = {
   background: '#0d0d0b',
   floor: '#3b3a33',
   grid: '#55524a',
-  pieces: {
-    wall: '#d8d2c2',
-    wallWithWindow: '#8fb8d6',
-    door: '#ff7a1a',
-    doorway: '#5cc8b4',
-    halfWall: '#9c978a',
-    sandbags: '#c9a24a',
-  },
   areas: {
     agents: '#b7c77a',
     enemies: '#ff7f78',

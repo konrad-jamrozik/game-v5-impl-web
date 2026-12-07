@@ -6,13 +6,12 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  EDGE_COLUMNS,
   EXPLOSIVES_CARRIED_MAX,
   TICK,
-  TILE_SIZE_METRES,
+  TILE_VOXELS,
   TIME_UNIT,
   edgeOf,
-  withTileObject,
+  layoutOf,
   type BrokenPiece,
   type Explosive,
   type TacticalCombatState,
@@ -46,35 +45,45 @@ import {
   withExplosiveCount,
 } from '../../src/web/combat-v2/combat-model.ts';
 import {
-  EDGE_THICKNESS,
-  HALF_WALL_HEIGHT,
-  SANDBAGS_HEIGHT,
-  SANDBAGS_WIDTH,
   SOOT,
-  WALL_HEIGHT,
+  STUB_HEIGHT,
+  VOXEL,
+  heightOfVoxels,
   indoorTiles,
   mapBoxes,
+  mapShown,
+  pieceCatalogOfTools,
   sootBoxes,
-  standingStretches,
   type Box,
   type SootBox,
 } from '../../src/web/combat-v2/map-model.ts';
 import { MAP_PALETTE } from '../../src/web/combat-v2/palette.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
+  HALF_WALL_TOP,
+  PIECES,
+  SANDBAGS_TOP,
   TEST_CHARGE,
   TEST_FRAG,
   TEST_INCENDIARY,
+  TEST_MATERIALS,
   TEST_ROCKET,
+  WALL_TOP,
   after,
   at,
   begunByHand,
   combatant,
   field,
+  open,
   ordered,
   scene,
+  withObject,
   withPiece,
 } from '../helpers/tactical-combat.ts';
+
+/** The colours of two Fixture PieceMaterials: that of the Fixture Edge pieces, and that of the Fixture Sandbags. */
+const STONE = TEST_MATERIALS.find((material) => material.id === 'test_stone')!.color;
+const SACK = TEST_MATERIALS.find((material) => material.id === 'test_sack')!.color;
 
 type Entry<Kind extends TacticalLogEntry['kind']> = Extract<TacticalLogEntry, { kind: Kind }>;
 type BlastEntry = Entry<'blast'>;
@@ -228,7 +237,7 @@ describe('CSIM2: Setup, Explosives', () => {
     const content = ok(tools.getContent());
     const explosives = ok(tools.getExplosives());
     const map = ok(tools.getCombatMaps())[0]!;
-    const teams = openingTeams(content, map);
+    const teams = openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools)));
     // As the fields open: one of each thrown Explosive, and none of any other.
     const opening = Object.fromEntries(
       explosives.filter((explosive) => explosive.delivery === 'thrown').map((explosive) => [explosive.id, 1]),
@@ -271,7 +280,7 @@ describe('CSIM2: Setup, Explosives', () => {
 
 describe('CSIM2: Log lines, Explosives', () => {
   const state: TacticalCombatState = { ...fight(), explosives: NAMED };
-  const line = (entry: TacticalLogEntry): string => logLine(state, entry);
+  const line = (entry: TacticalLogEntry): string => logLine(state, PIECES, entry);
 
   it('reads a Release by the delivery of its Explosive, with the Tile the Explosive was sent to', () => {
     expect(line(release(300, 'frag_grenade'))).toBe('300 · Agent 1 throws a Frag grenade at (12, 7)');
@@ -370,7 +379,7 @@ describe('CSIM2: Log lines, Explosives', () => {
       burn('enemies-2'),
       burn('agents-3'),
     ];
-    const lines = logLines({ ...state, log, time: 600 });
+    const lines = logLines({ ...state, log, time: 600 }, PIECES);
     expect(lines.map((item) => item.tone)).toEqual([
       // An Order input and a Release: Text.
       'plain',
@@ -418,7 +427,7 @@ describe('CSIM2: Log lines, Explosives', () => {
     const sent = ordered(fight(), 'agents-1', bomb(TEST_INCENDIARY.id, at(8, 3)));
     const end = after(sent, 200);
     // The lines from the Order input on, which follows the inputs that begin the fight by hand.
-    const lines = logLines(end);
+    const lines = logLines(end, PIECES);
     const from = lines.findIndex((item) => item.text.includes('is ordered'));
     const texts = lines.slice(from).map((item) => item.text);
     const name = TEST_INCENDIARY.name;
@@ -439,104 +448,110 @@ describe('CSIM2: Log lines, Explosives', () => {
 
 describe('CSIM2: Drawing of the Pieces, broken Voxel columns', () => {
   const VIEW = { x: -1, z: -1 } as const;
-  /** A field 6 by 4 with a Wall on the north Edge of (3, 2), a Half-wall on the west Edge of (2, 3), and Sandbags on (5, 1). */
-  const map = withTileObject(
-    withPiece(withPiece(field(6), at(2, 1), 'north', 'wall'), at(1, 2), 'west', 'halfWall'),
+  const T = TILE_VOXELS;
+  /** A Combat map 6 by 4 with a Wall on the north Edge of (3, 2), a Half-wall on the west Edge of (2, 3), and Sandbags on (5, 1). */
+  const map = withObject(
+    withPiece(withPiece(open(6, 4), at(2, 1), 'north', 'wall'), at(1, 2), 'west', 'half_wall'),
     at(4, 0),
-    'sandbags',
   );
   const wall = edgeOf(at(2, 1), 'north');
   const halfWall = edgeOf(at(1, 2), 'west');
-  const isPost = (box: Box): boolean =>
-    Number.isInteger(box.x) &&
-    Number.isInteger(box.z) &&
-    box.sizeX === EDGE_THICKNESS &&
-    box.sizeZ === EDGE_THICKNESS;
+  const sandbags = at(4, 0);
   const boxesOf = (broken: readonly BrokenPiece[]): Box[] =>
-    mapBoxes(map, { cutWalls: false, view: VIEW, broken });
-  /** The boxes of one colour that are no corner post, each by the stretch it covers from west to east and its height. */
-  const along = (boxes: readonly Box[], colour: string): number[][] =>
-    boxes
-      .filter((box) => !isPost(box) && box.colour === colour)
-      .map((box) => [box.x - box.sizeX / 2, box.x + box.sizeX / 2, box.y + box.sizeY / 2]);
-  const postsOf = (boxes: readonly Box[]): string[] =>
-    boxes
-      .filter(isPost)
-      .map((box) => `${box.x},${box.z} ${box.colour}`)
-      .sort();
-  const close = (actual: number[][], expected: number[][]): void => {
-    expect(actual).toHaveLength(expected.length);
-    actual.forEach((values, place) => {
-      values.forEach((value, index) => expect(value).toBeCloseTo(expected[place]![index]!, 9));
-    });
-  };
-  const column = TILE_SIZE_METRES / EDGE_COLUMNS;
-  const post = EDGE_THICKNESS / 2;
+    mapBoxes(mapShown(map, PIECES, [], broken), { cutWalls: false, view: VIEW });
+  /** Where a box lies, in Voxels: from west to east, from north to south, and from the ground up. */
+  const reachOf = (box: Pick<Box, 'x' | 'y' | 'z' | 'sizeX' | 'sizeY' | 'sizeZ'>): number[] =>
+    [
+      box.x - box.sizeX / 2,
+      box.x + box.sizeX / 2,
+      box.z - box.sizeZ / 2,
+      box.z + box.sizeZ / 2,
+      box.y - box.sizeY / 2,
+      box.y + box.sizeY / 2,
+    ].map((metres) => Math.round((metres / VOXEL) * 1e6) / 1e6);
+  /** The boxes of the Wall, which lie on its line, of the Half-wall, and of the Sandbags. */
+  const ofWall = (boxes: readonly Box[]): number[][] =>
+    boxes.map(reachOf).filter(([, , north, south]) => north === T - 1 && south === T + 1);
+  const ofHalfWall = (boxes: readonly Box[]): number[][] =>
+    boxes.map(reachOf).filter(([west, east]) => west === T - 1 && east === T + 1);
+  const ofSandbags = (boxes: readonly Box[]): Box[] => boxes.filter((box) => box.colour === SACK);
+  /** How many Voxels some boxes hold. */
+  const voxelsIn = (boxes: readonly Box[]): number =>
+    Math.round(boxes.reduce((sum, box) => sum + box.sizeX * box.sizeY * box.sizeZ, 0) / VOXEL ** 3);
+  /**
+   * The numbers of the Voxel columns of a kind of Edge piece at some places along its Edge, in both of its rows: the
+   * place 0 is the first Voxel of its Edge, and -1 the one before it.
+   */
+  const across = (...along: number[]): number[] => along.flatMap((l) => [l + 1, T + 2 + l + 1]);
+  /** The numbers of the Voxel columns of the Fixture Sandbags at some places of their Tile, each west to east and north to south. */
+  const onTile = (...places: (readonly [number, number])[]): number[] => places.map(([l, w]) => w * T + l);
 
-  it('the stretches over which the Voxel columns of a row of 7 stand', () => {
-    const seventh = (count: number): number => count / EDGE_COLUMNS;
-    expect(standingStretches([])).toEqual([{ from: 0, to: 1 }]);
-    expect(standingStretches([3])).toEqual([
-      { from: 0, to: seventh(3) },
-      { from: seventh(4), to: 1 },
-    ]);
-    expect(standingStretches([0, 1, 2])).toEqual([{ from: seventh(3), to: 1 }]);
-    expect(standingStretches([0, 6])).toEqual([{ from: seventh(1), to: seventh(6) }]);
-    expect(standingStretches([1, 3, 5])).toHaveLength(4);
-    expect(standingStretches([0, 1, 2, 3, 4, 5, 6])).toEqual([]);
+  it('a Voxel column of an Edge piece has its number in the frame of its kind: 17 along its Edge and 2 across it', () => {
+    const form = PIECES.form('wall');
+    expect(form.columns).toHaveLength((T + 2) * 2);
+    expect(across(-1, 0, T)).toEqual([0, T + 2, 1, T + 3, T + 1, 2 * T + 3]);
+    expect(form.columns).toEqual(expect.arrayContaining(across(-1, 0, 7, T)));
+    expect(PIECES.form('sandbags').columns).toEqual(expect.arrayContaining(onTile([0, 0], [T - 1, T - 1])));
+    expect(onTile([T - 1, T - 1])).toEqual([T * T - 1]);
   });
 
   it('draws a Piece whole while none of its Voxel columns is broken', () => {
-    expect(boxesOf([])).toEqual(mapBoxes(map, { cutWalls: false, view: VIEW }));
-    close(along(boxesOf([]), 'wall'), [[2 + post, 3 - post, WALL_HEIGHT]]);
-    expect(postsOf(boxesOf([]))).toEqual(['1,2 halfWall', '1,3 halfWall', '2,1 wall', '3,1 wall'].sort());
+    expect(boxesOf([])).toEqual(mapBoxes(mapShown(map, PIECES), { cutWalls: false, view: VIEW }));
+    expect(ofWall(boxesOf([]))).toEqual([[2 * T - 1, 3 * T + 1, T - 1, T + 1, 0, WALL_TOP]]);
+    expect(ofHalfWall(boxesOf([]))).toEqual([[T - 1, T + 1, 2 * T - 1, 3 * T + 1, 0, HALF_WALL_TOP]]);
+    expect(ofSandbags(boxesOf([])).map(reachOf)).toEqual([[4 * T, 5 * T, 0, T, 0, SANDBAGS_TOP]]);
   });
 
   it('draws an Edge piece only where its Voxel columns stand, so that a gap is seen to be a gap', () => {
-    // The fourth Voxel column of the Wall is broken: the Wall is drawn on either side of it.
-    const gap = boxesOf([{ edge: wall, columns: [3] }]);
-    close(along(gap, 'wall'), [
-      [2 + post, 2 + 3 * column, WALL_HEIGHT],
-      [2 + 4 * column, 3 - post, WALL_HEIGHT],
+    // Three Voxel columns of the Wall are broken in both of its rows: the Wall is drawn on either side of them.
+    const gap = boxesOf([{ edge: wall, columns: across(5, 6, 7) }]);
+    expect(ofWall(gap)).toEqual([
+      [2 * T - 1, 2 * T + 5, T - 1, T + 1, 0, WALL_TOP],
+      [2 * T + 8, 3 * T + 1, T - 1, T + 1, 0, WALL_TOP],
     ]);
-    // Its corner posts stand, as the Voxel columns at its ends do, and no other Piece is drawn otherwise.
-    expect(postsOf(gap)).toEqual(postsOf(boxesOf([])));
-    expect(along(gap, 'halfWall')).toEqual(along(boxesOf([]), 'halfWall'));
-    expect(along(gap, 'sandbags')).toEqual(along(boxesOf([]), 'sandbags'));
+    // No other Piece is drawn otherwise.
+    expect(ofHalfWall(gap)).toEqual(ofHalfWall(boxesOf([])));
+    expect(ofSandbags(gap)).toEqual(ofSandbags(boxesOf([])));
+    // Broken in its north row alone, the Wall stands there in its south row: half as thick.
+    const half = boxesOf([{ edge: wall, columns: across(5, 6, 7).filter((column) => column < T + 2) }]);
+    expect(ofWall(half)).toHaveLength(0);
+    const thin = half.map(reachOf).filter(([west, east]) => west === 2 * T - 1 && east === 3 * T + 1);
+    expect(thin).toEqual([[2 * T - 1, 3 * T + 1, T, T + 1, 0, WALL_TOP]]);
+    expect(voxelsIn(half.filter((box) => box.colour === STONE && box.z < 1.5))).toBe(
+      (2 * (T + 2) - 3) * WALL_TOP,
+    );
   });
 
-  it('a corner post stands at an end of an Edge piece only where the Voxel column at that end stands', () => {
-    // The first three Voxel columns of the Wall, from its west end, and the last of the Half-wall, at its south end.
+  it('an Edge piece ends where the Voxel columns at its end are broken', () => {
+    // The Voxel columns of the Wall from before its west end to the third of its Edge, and the last two of the
+    // Half-wall, at and past its south end.
     const ends = boxesOf([
-      { edge: wall, columns: [0, 1, 2] },
-      { edge: halfWall, columns: [6] },
+      { edge: wall, columns: across(-1, 0, 1, 2) },
+      { edge: halfWall, columns: across(T - 1, T) },
     ]);
-    close(along(ends, 'wall'), [[2 + 3 * column, 3 - post, WALL_HEIGHT]]);
-    expect(postsOf(ends)).toEqual(['1,2 halfWall', '3,1 wall']);
-    // The Half-wall runs from north to south: it is drawn from its north post to its last Voxel column.
-    const [low] = ends.filter((box) => !isPost(box) && box.colour === 'halfWall');
-    expect(low!.z - low!.sizeZ / 2).toBeCloseTo(2 + post, 9);
-    expect(low!.z + low!.sizeZ / 2).toBeCloseTo(2 + 6 * column, 9);
-    expect(low!.y + low!.sizeY / 2).toBeCloseTo(HALF_WALL_HEIGHT, 9);
+    expect(ofWall(ends)).toEqual([[2 * T + 3, 3 * T + 1, T - 1, T + 1, 0, WALL_TOP]]);
+    // The Half-wall runs from north to south: it is drawn from before its north end to its last Voxel column but one.
+    expect(ofHalfWall(ends)).toEqual([[T - 1, T + 1, 2 * T - 1, 3 * T - 1, 0, HALF_WALL_TOP]]);
   });
 
-  it('draws a Tile object row by row, each row over the Voxel columns of it that stand', () => {
-    // Three Voxel columns of the west side of the Sandbags are broken: those of the third, fourth, and fifth row.
-    const broken = [2, 3, 4].map((row) => row * EDGE_COLUMNS);
-    const boxes = boxesOf([{ tile: at(4, 0), columns: broken }]).filter((box) => box.colour === 'sandbags');
-    expect(boxes).toHaveLength(EDGE_COLUMNS);
-    const rim = (TILE_SIZE_METRES - SANDBAGS_WIDTH) / 2;
-    boxes.forEach((box, row) => {
-      const gapped = row >= 2 && row <= 4;
-      expect(box.x - box.sizeX / 2).toBeCloseTo(4 + (gapped ? column : rim), 9);
-      expect(box.x + box.sizeX / 2).toBeCloseTo(5 - rim, 9);
-      expect(box.y + box.sizeY / 2).toBeCloseTo(SANDBAGS_HEIGHT, 9);
-    });
-    // Together they cover what the Sandbags cover whole, less the three Voxel columns.
-    const area = boxes.reduce((sum, box) => sum + box.sizeX * box.sizeZ, 0);
-    expect(area).toBeCloseTo(SANDBAGS_WIDTH ** 2 - 3 * (column - rim) * column, 9);
-    expect(boxes[0]!.z - boxes[0]!.sizeZ / 2).toBeCloseTo(rim, 9);
-    expect(boxes.at(-1)!.z + boxes.at(-1)!.sizeZ / 2).toBeCloseTo(1 - rim, 9);
+  it('draws a Tile object only where its Voxel columns stand', () => {
+    // Three Voxel columns at the west side of the Sandbags are broken: those of the seventh, eighth, and ninth row.
+    const broken = onTile([0, 6], [0, 7], [0, 8]);
+    const boxes = ofSandbags(boxesOf([{ tile: sandbags, columns: broken }]));
+    // Together they hold what the Sandbags hold whole, less the three Voxel columns.
+    expect(voxelsIn(boxes)).toBe((T * T - 3) * SANDBAGS_TOP);
+    const covers = (x: number, z: number): boolean =>
+      boxes
+        .map(reachOf)
+        .some(([west, east, north, south]) => x >= west! && x < east! && z >= north! && z < south!);
+    for (const row of [6, 7, 8]) {
+      expect(covers(4 * T, row)).toBe(false);
+      expect(covers(4 * T + 1, row)).toBe(true);
+    }
+    expect(covers(4 * T, 5)).toBe(true);
+    expect(covers(4 * T, 9)).toBe(true);
+    // A few boxes, whatever number of Voxel columns stand: the rows north of the gap, those beside it, and those south.
+    expect(boxes).toHaveLength(3);
   });
 
   it('a Piece that fell is gone, and what is indoors follows the Pieces as they stand', () => {
@@ -548,110 +563,135 @@ describe('CSIM2: Drawing of the Pieces, broken Voxel columns', () => {
     const east = edgeOf(at(5, 4), 'east');
     const standing: TacticalCombatState = { ...fight(), map: room };
     const indoorsOf = (state: TacticalCombatState): number =>
-      indoorTiles(shownMapOf(state)).filter((indoors) => indoors).length;
+      indoorTiles(shownMapOf(state, PIECES)).filter((indoors) => indoors).length;
     const wallsOf = (state: TacticalCombatState): number =>
-      mapBoxes(shownMapOf(state), { cutWalls: false, view: VIEW, broken: state.broken }).filter(
-        (box) => !isPost(box),
-      ).length;
+      mapBoxes(shownMapOf(state, PIECES), { cutWalls: false, view: VIEW }).length;
     expect(brokenColumnCount(standing)).toBe(0);
     expect([indoorsOf(standing), wallsOf(standing)]).toEqual([1, 4]);
     // A Wall with a gap stands, so the room is indoors, and the Wall is drawn in two parts.
-    const gapped: TacticalCombatState = { ...standing, broken: [{ edge: east, columns: [2, 3] }] };
-    expect(brokenColumnCount(gapped)).toBe(2);
+    const gapped: TacticalCombatState = { ...standing, broken: [{ edge: east, columns: across(6, 7) }] };
+    expect(brokenColumnCount(gapped)).toBe(4);
     expect([indoorsOf(gapped), wallsOf(gapped)]).toEqual([1, 5]);
     // A Wall of which no Voxel column stands is on the Combat map no more: the room is open to the rim.
-    const fallen: TacticalCombatState = {
-      ...standing,
-      broken: [{ edge: east, columns: [0, 1, 2, 3, 4, 5, 6] }],
-    };
-    expect(brokenColumnCount(fallen)).toBe(EDGE_COLUMNS);
-    expect([indoorsOf(fallen), wallsOf(fallen)]).toEqual([0, 3]);
+    const all = PIECES.form('wall').columns;
+    const fallen: TacticalCombatState = { ...standing, broken: [{ edge: east, columns: all }] };
+    expect(brokenColumnCount(fallen)).toBe(all.length);
+    expect(indoorsOf(fallen)).toBe(0);
+    // The three Walls that stand, two of which now have the Voxels of the corners they shared with the fourth.
+    const left = mapBoxes(shownMapOf(fallen, PIECES), { cutWalls: false, view: VIEW });
+    expect(
+      left.some((box) => Math.abs(box.x - 6) < box.sizeX / 2 && Math.abs(box.z - 4.5) < box.sizeZ / 2),
+    ).toBe(false);
+    expect(voxelsIn(left)).toBe((3 * 2 * (T + 2) - 2 * 4) * WALL_TOP);
   });
 
   const sootOf = (broken: readonly BrokenPiece[]): SootBox[] =>
-    sootBoxes(map, { cutWalls: false, view: VIEW, broken });
+    sootBoxes(mapShown(map, PIECES, [], broken), { cutWalls: false, view: VIEW });
 
   it('a Piece of which every Voxel column stands, or none, has no soot', () => {
     expect(sootOf([])).toEqual([]);
-    expect(sootBoxes(map, { cutWalls: false, view: VIEW })).toEqual([]);
-    expect(sootOf([{ edge: wall, columns: [0, 1, 2, 3, 4, 5, 6] }])).toEqual([]);
-    expect(sootOf([{ tile: at(4, 0), columns: Array.from({ length: 49 }, (_, index) => index) }])).toEqual(
-      [],
-    );
+    expect(sootBoxes(mapShown(map, PIECES), { cutWalls: false, view: VIEW })).toEqual([]);
+    expect(sootOf([{ edge: wall, columns: PIECES.form('wall').columns }])).toEqual([]);
+    expect(sootOf([{ tile: sandbags, columns: PIECES.form('sandbags').columns }])).toEqual([]);
     // Where no Piece stands, nothing is darkened.
-    expect(sootOf([{ edge: edgeOf(at(0, 0), 'north'), columns: [3] }])).toEqual([]);
+    expect(sootOf([{ edge: edgeOf(at(0, 0), 'north'), columns: across(3) }])).toEqual([]);
   });
 
   it('an Edge piece ends in a ragged edge darkened by soot on each side of a gap, and the gap stays a gap', () => {
-    // The fourth Voxel column of the Wall is broken: what stands ends at 3 sevenths and starts again at 4 sevenths.
-    const soot = sootOf([{ edge: wall, columns: [3] }]);
-    const teeth = Math.round(WALL_HEIGHT / SOOT.tooth);
-    expect(soot).toHaveLength(2 * teeth);
-    const west = soot.filter((box) => box.x < 2.5);
-    const east = soot.filter((box) => box.x > 2.5);
-    expect([west.length, east.length]).toEqual([teeth, teeth]);
-    const ends = { west: 2 + 3 * column, east: 2 + 4 * column };
+    // Three Voxel columns of the Wall are broken in both of its rows: what stands ends 5 Voxels along its Edge and
+    // starts again 8 Voxels along it.
+    const soot = sootOf([{ edge: wall, columns: across(5, 6, 7) }]);
+    const high = heightOfVoxels(WALL_TOP);
+    const teeth = Math.round(high / SOOT.tooth);
+    // Each of the two rows of the Wall has an end on each side of the gap.
+    expect(soot).toHaveLength(4 * teeth);
+    const west = soot.filter((box) => box.x < 2.4);
+    const east = soot.filter((box) => box.x > 2.4);
+    expect([west.length, east.length]).toEqual([2 * teeth, 2 * teeth]);
+    const ends = { west: (2 * T + 5) * VOXEL, east: (2 * T + 8) * VOXEL };
+    // The teeth of both sides never close the gap.
+    expect(SOOT.reach).toBeLessThan(VOXEL / 2);
     for (const box of west) {
       // Each tooth reaches into the gap by less than half a Voxel column, and lies over the end of what stands.
       const reach = box.x + box.sizeX / 2 - ends.west;
       const over = ends.west - (box.x - box.sizeX / 2);
       expect(reach).toBeGreaterThan(0);
-      expect(reach).toBeLessThanOrEqual(SOOT.reach);
-      expect(SOOT.reach).toBeLessThan(column / 2);
+      expect(reach).toBeLessThanOrEqual(SOOT.reach + 1e-9);
       expect(over).toBeGreaterThan(0);
-      expect(over).toBeLessThanOrEqual(SOOT.over);
+      expect(over).toBeLessThanOrEqual(SOOT.over + 1e-9);
     }
     for (const box of east) {
       const reach = ends.east - (box.x - box.sizeX / 2);
       expect(reach).toBeGreaterThan(0);
-      expect(reach).toBeLessThanOrEqual(SOOT.reach);
+      expect(reach).toBeLessThanOrEqual(SOOT.reach + 1e-9);
       expect(box.x + box.sizeX / 2 - ends.east).toBeGreaterThan(0);
     }
-    // The teeth of an end stand one above the other, from the floor to the top of the Wall.
+    // The teeth of an end of a row stand one above the other, from the floor to the top of the Wall.
     for (const side of [west, east]) {
-      const stacked = side.toSorted((a, b) => a.y - b.y);
-      expect(stacked[0]!.y - stacked[0]!.sizeY / 2).toBeCloseTo(0, 9);
-      expect(stacked.at(-1)!.y + stacked.at(-1)!.sizeY / 2).toBeCloseTo(WALL_HEIGHT, 9);
-      stacked.slice(1).forEach((box, index) => {
-        expect(box.y - box.sizeY / 2).toBeCloseTo(stacked[index]!.y + stacked[index]!.sizeY / 2, 9);
-      });
-      // Ragged: the teeth do not all reach as far.
-      expect(new Set(side.map((box) => box.sizeX.toFixed(4))).size).toBeGreaterThan(3);
-      // The soot stands out from the Wall, so that it is drawn over it, on the line of the Wall.
-      for (const box of side) {
-        expect(box.sizeZ).toBeCloseTo(EDGE_THICKNESS + SOOT.proud, 9);
-        expect(box.z).toBeCloseTo(1, 9);
+      for (const row of [T - 1, T]) {
+        const stacked = side
+          .filter((box) => Math.abs(box.z - (row + 0.5) * VOXEL) < 1e-9)
+          .toSorted((a, b) => a.y - b.y);
+        expect(stacked).toHaveLength(teeth);
+        expect(stacked[0]!.y - stacked[0]!.sizeY / 2).toBeCloseTo(0, 9);
+        expect(stacked.at(-1)!.y + stacked.at(-1)!.sizeY / 2).toBeCloseTo(high, 9);
+        stacked.slice(1).forEach((box, index) => {
+          expect(box.y - box.sizeY / 2).toBeCloseTo(stacked[index]!.y + stacked[index]!.sizeY / 2, 9);
+        });
+        // Ragged: the teeth do not all reach as far.
+        expect(new Set(stacked.map((box) => box.sizeX.toFixed(4))).size).toBeGreaterThan(3);
+        // The soot stands out from the Wall, so that it is drawn over it.
+        for (const box of stacked) {
+          expect(box.sizeZ).toBeCloseTo(VOXEL + SOOT.proud, 9);
+        }
       }
     }
     // Voxel columns broken at an end of the Wall leave one ragged edge, and the same gap is always drawn the same.
-    expect(sootOf([{ edge: wall, columns: [0, 1, 2] }])).toHaveLength(teeth);
-    expect(sootOf([{ edge: wall, columns: [3] }])).toEqual(soot);
+    expect(sootOf([{ edge: wall, columns: across(-1, 0, 1, 2) }])).toHaveLength(2 * teeth);
+    expect(sootOf([{ edge: wall, columns: across(5, 6, 7) }])).toEqual(soot);
   });
 
   it('a Tile object is dark on each side of a standing Voxel column that faces a broken one', () => {
-    // Three Voxel columns of the west side of the Sandbags are broken: those of the third, fourth, and fifth row.
-    const broken = [2, 3, 4].map((row) => row * EDGE_COLUMNS);
-    const soot = sootOf([{ tile: at(4, 0), columns: broken }]);
+    // Three Voxel columns at the west side of the Sandbags are broken: those of the seventh, eighth, and ninth row.
+    const soot = sootOf([{ tile: sandbags, columns: onTile([0, 6], [0, 7], [0, 8]) }]);
     // Five sides face them: of the Voxel column east of each, of the one north of them, and of the one south of them.
-    // Each has a dark side as high as the Sandbags, and what is left of the broken Voxel column before it, lower.
-    expect(soot).toHaveLength(10);
-    const sides = soot.filter((_, index) => index % 2 === 0);
-    const left = soot.filter((_, index) => index % 2 === 1);
-    for (const box of sides) {
-      expect(box.sizeY).toBeCloseTo(SANDBAGS_HEIGHT + SOOT.proud, 9);
-    }
-    for (const box of left) {
-      expect(box.sizeY).toBeGreaterThan(0);
-      expect(box.sizeY).toBeLessThan(SANDBAGS_HEIGHT);
-      expect(box.y).toBeCloseTo(box.sizeY / 2, 9);
-    }
-    // All of it lies on the Tile of the Sandbags.
+    const teeth = Math.max(1, Math.round(heightOfVoxels(SANDBAGS_TOP) / SOOT.tooth));
+    expect(soot).toHaveLength(5 * teeth);
+    // Each side is dark from the floor to the top of the Sandbags.
+    expect(soot.reduce((sum, box) => sum + box.sizeY, 0)).toBeCloseTo(5 * heightOfVoxels(SANDBAGS_TOP), 9);
     for (const box of soot) {
-      expect(box.x - box.sizeX / 2).toBeGreaterThan(4);
-      expect(box.x + box.sizeX / 2).toBeLessThan(5);
-      expect(box.z - box.sizeZ / 2).toBeGreaterThan(0);
-      expect(box.z + box.sizeZ / 2).toBeLessThan(1);
+      expect(box.y - box.sizeY / 2).toBeGreaterThanOrEqual(-1e-9);
+      expect(box.y + box.sizeY / 2).toBeLessThanOrEqual(heightOfVoxels(SANDBAGS_TOP) + 1e-9);
     }
+    // All of it lies at the gap: within 2 Voxel columns of the west side of the Tile of the Sandbags, beside the three
+    // rows or in the row before them or after them.
+    for (const box of soot) {
+      const [west, east, north, south] = reachOf(box);
+      expect(west).toBeGreaterThan(4 * T - 1);
+      expect(east).toBeLessThan(4 * T + 3);
+      expect(north).toBeGreaterThan(4);
+      expect(south).toBeLessThan(11);
+    }
+  });
+
+  it('the soot on an Edge piece that is cut down is no higher than its stub', () => {
+    // A room of one Tile whose south Wall has a gap, seen from the south-east with walls cut down.
+    let room = open(5, 5);
+    for (const side of ['north', 'east', 'south', 'west'] as const) {
+      room = withPiece(room, at(2, 2), side, 'wall');
+    }
+    const broken: BrokenPiece[] = [{ edge: edgeOf(at(2, 2), 'south'), columns: across(5, 6, 7) }];
+    const shown = mapShown(room, PIECES, [], broken);
+    const cut = sootBoxes(shown, { cutWalls: true, view: VIEW });
+    expect(cut.length).toBeGreaterThan(0);
+    for (const box of cut) {
+      expect(box.y + box.sizeY / 2).toBeLessThanOrEqual(STUB_HEIGHT + 1e-9);
+    }
+    const standing = sootBoxes(shown, { cutWalls: false, view: VIEW });
+    expect(Math.max(...standing.map((box) => box.y + box.sizeY / 2))).toBeCloseTo(
+      heightOfVoxels(WALL_TOP),
+      9,
+    );
   });
 });
 
@@ -659,6 +699,7 @@ describe('CSIM2: Blasts on the Map view', () => {
   const viewOf = (state: TacticalCombatState, scorched?: readonly ScorchedTile[]) =>
     combatViewAt({
       state,
+      pieces: PIECES,
       time: state.time,
       selected: null,
       shotOf: () => null,
@@ -722,32 +763,37 @@ describe('CSIM2: Blasts on the Map view', () => {
   it('an Explosive that stands as it stood is not made again, so that its chunks are cut once', () => {
     const sent = ordered(fight(), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
     const bursts = TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse;
-    const underWay = blastEffectsOf(after(sent, TEST_FRAG.releaseTime));
-    const later = blastEffectsOf(after(sent, bursts - TICK), underWay);
+    const underWay = blastEffectsOf(after(sent, TEST_FRAG.releaseTime), PIECES);
+    const later = blastEffectsOf(after(sent, bursts - TICK), PIECES, underWay);
     expect(later[0]).toBe(underWay[0]);
-    const burst = blastEffectsOf(after(sent, bursts), later);
+    const burst = blastEffectsOf(after(sent, bursts), PIECES, later);
     expect(burst[0]).not.toBe(underWay[0]);
-    expect(blastEffectsOf(after(sent, bursts + 200), burst)[0]).toBe(burst[0]);
+    expect(blastEffectsOf(after(sent, bursts + 200), PIECES, burst)[0]).toBe(burst[0]);
     // The replay shows an earlier state of the same Tactical log: what was kept of a later one serves it.
-    expect(blastEffectsOf(after(sent, bursts - TICK), burst)).toEqual(later);
+    expect(blastEffectsOf(after(sent, bursts - TICK), PIECES, burst)).toEqual(later);
   });
 
   it('Breaking: the Voxel columns a Blast broke fly as chunks in the colour of their Piece, and it tells whether a Piece fell', () => {
     // A Wall and a Half-wall on the Edges of the Tile the Explosive is thrown at, and Sandbags beside it.
-    const map = withTileObject(
-      withPiece(withPiece(field(), at(8, 2), 'north', 'wall'), at(8, 2), 'south', 'halfWall'),
+    const map = withObject(
+      withPiece(withPiece(field(), at(8, 2), 'north', 'wall'), at(8, 2), 'south', 'half_wall'),
       at(9, 2),
-      'sandbags',
     );
     const sent = ordered(fight(map), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
     const burst = after(sent, TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse);
     const entry = blastOf(burst);
     expect(entry.pieces.length).toBeGreaterThan(0);
     const [effect] = viewOf(burst).blasts;
-    // A chunk of each kind of Piece of which the Blast broke Voxel columns, and of no other.
-    expect(new Set(effect!.chunks.map((chunk) => chunk.colour))).toEqual(
-      new Set(entry.pieces.map((broken) => broken.piece)),
+    // A chunk in the `color` of the PieceMaterial of each Piece of which the Blast broke Voxel columns, and no other.
+    const coloursOf = (kind: string): string[] =>
+      PIECES.form(kind).voxels.materials.map((material) => PIECES.material(material)!.color);
+    expect(new Set(entry.pieces.map((broken) => broken.piece))).toEqual(
+      new Set(['wall', 'half_wall', 'sandbags']),
     );
+    expect(new Set(effect!.chunks.map((chunk) => chunk.colour))).toEqual(
+      new Set(entry.pieces.flatMap((broken) => coloursOf(broken.piece))),
+    );
+    expect(new Set(effect!.chunks.map((chunk) => chunk.colour))).toEqual(new Set([STONE, SACK]));
     expect(effect!.fell).toBe(entry.pieces.some((broken) => broken.fell));
     // Each chunk stands where a Voxel column stood: on the Tile of the Blast or on one beside it.
     expect(effect!.chunks.length).toBeGreaterThanOrEqual(entry.pieces.length);

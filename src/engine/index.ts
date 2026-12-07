@@ -54,6 +54,7 @@ import type {
 import type { Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { CombatMap, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
+import type { PieceKind, PieceMaterial, PieceVoxels } from './mechanics/combat-v2/pieces.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
@@ -83,6 +84,7 @@ export {
   allTiles,
   combatMapOfValue,
   combatMapProblems,
+  combatMapShapeProblems,
   combatMapsOfText,
   edgeOf,
   edgePieceAt,
@@ -90,20 +92,29 @@ export {
   emptyCombatMap,
   hasEdge,
   hasTile,
+  layoutOf,
   neighbourTile,
   resizedCombatMap,
+  sameCombatMap,
   startingAreaAt,
   startingAreaTiles,
   tileObjectAt,
+  tilesFilled,
   withEdgePiece,
   withEmptyTile,
   withStartingArea,
   withTileObject,
   type CombatMap,
+  type CombatMapEdgePiece,
+  type CombatMapObject,
   type CombatMapProblem,
   type Direction,
+  type EdgePiece,
+  type EdgePieceName,
   type EdgePosition,
+  type Layout,
   type Side,
+  type TileObject,
   type TilePosition,
 } from './mechanics/combat-v2/map.ts';
 export {
@@ -125,10 +136,18 @@ export {
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
 export {
+  BODY_COUNT,
   BODY_HEIGHT,
+  BODY_HEIGHTS,
+  BODY_STANCES,
   TILE_VOXELS,
   UPRIGHT,
+  WEAPON_VOXELS,
+  bodyIndex,
+  stanceOf,
   weaponPoint,
+  weaponReach,
+  type BodyStance,
   type Posture,
   type VoxelPoint,
 } from './mechanics/combat-v2/bodies.ts';
@@ -166,7 +185,9 @@ export {
 } from './mechanics/combat-v2/tactical-state.ts';
 export {
   EXPLOSIVES_CARRIED_MAX,
-  standingMap,
+  brokenColumnsOf,
+  openedDoor,
+  standingLayout,
   type BlastLook,
   type BrokenPiece,
   type BurningTile,
@@ -197,14 +218,24 @@ export type {
   TileScores,
 } from './mechanics/combat-v2/tactical-ai.ts';
 export {
-  EDGE_COLUMNS,
-  PIECE_KINDS,
   TILE_SIZE_METRES,
-  pieceKind,
+  hasVariant,
+  pieceCatalogOf,
+  shownMaterial,
+  turnedPlace,
+  turnedSize,
   type Passage,
-  type PieceHeight,
+  type PieceCatalog,
   type PieceKind,
-  type PieceKindId,
+  type PieceKinds,
+  type PieceMaterial,
+  type PiecePart,
+  type PiecePattern,
+  type PieceRubble,
+  type PieceVariant,
+  type PieceVoxelColumn,
+  type PieceVoxelRun,
+  type PieceVoxels,
 } from './mechanics/combat-v2/pieces.ts';
 export type {
   DetachedAgentEntry,
@@ -359,6 +390,15 @@ export interface Engine {
        * radius is in hundredths of a Tile.
        */
       getExplosives(): Result<readonly Explosive[]>;
+      /** TCOMBAT, PieceKind: every PieceKind of the Game build with all its properties, in the order of their identifiers. */
+      getPieceKinds(): Result<readonly PieceKind[]>;
+      /** TCOMBAT, PieceMaterial: every PieceMaterial of the Game build with all its properties, in their authored order. */
+      getPieceMaterials(): Result<readonly PieceMaterial[]>;
+      /**
+       * TCOMBAT, PieceKind: the Voxels of one kind of Piece, by its identifier, each with its place in the frame of the
+       * kind and its PieceMaterial, so that whoever draws a Piece forms no Voxel again.
+       */
+      getPieceVoxels(kind: string): Result<PieceVoxels>;
       /** TCOMBAT, Tactical combat in the Session API: the state of a new Tactical combat at the start of Placement. */
       startTacticalCombat(setup: TacticalCombatSetup): Result<TacticalCombatState>;
       /**
@@ -398,8 +438,8 @@ export interface Engine {
       ): Result<readonly TacticalShotOption[]>;
       /**
        * What would hold for a Combatant on a Tile, with its body as it is: for each of the four sides of the Tile, the
-       * greater of the Height of the Edge piece on its Edge and the Height of the Tile object on the Tile beyond it,
-       * and whether the rules allow a Lean out across it; and each Combatant of the other side that is Able to fight
+       * greater of the top of the Edge piece on its Edge and the top of the Tile object on the Tile beyond it, and
+       * whether the rules allow a Lean out across it; and each Combatant of the other side that is Able to fight
        * and would have a Line of fire to it, with the share of its body that one would see and whether the Tile lies
        * in the Field of view of that one.
        */
@@ -432,8 +472,9 @@ export interface Engine {
        */
       getSightLines(state: TacticalCombatState, combatant: string): Result<readonly SightLine[]>;
       /**
-       * What the rules hold of the body and the weapon of each Combatant, for whoever draws it: how high its body is
-       * and how high it is while Kneeling on its Tile, its Unsteadiness, and the Aim point of the Aim it is making.
+       * What the rules hold of the body and the weapon of each Combatant, for whoever draws it: whether it kneels up,
+       * or would while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it
+       * is making.
        */
       getTacticalBodies(state: TacticalCombatState): Result<readonly TacticalBody[]>;
       /**
@@ -728,6 +769,12 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           }) as Result<readonly TacticalBody[]>,
         getExplosives: () =>
           core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
+        getPieceKinds: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getPieceKinds', null) as Result<readonly PieceKind[]>,
+        getPieceMaterials: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getPieceMaterials', null) as Result<readonly PieceMaterial[]>,
+        getPieceVoxels: (kind) =>
+          core.combatSimulatorTool(CONTROLLER, 'getPieceVoxels', { kind }) as Result<PieceVoxels>,
         getTacticalBlast: (state, combatant, explosive, tile) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalBlast', {
             state,

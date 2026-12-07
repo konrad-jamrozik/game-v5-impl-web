@@ -15,7 +15,6 @@ import {
   type Delivery,
   type Direction,
   type Facing,
-  type PieceHeight,
   type Side,
   type StepType,
   type TilePosition,
@@ -515,8 +514,7 @@ export { COMBATANT_HEIGHT };
 
 /**
  * A point given in Voxels, as the rules measure the place at which a shot leaves a weapon or ends, as a point of the
- * scene. A height in Voxels is drawn beside the height of a Combatant, so that a shot that ends on a body ends on its
- * figure.
+ * scene. The Map view draws the rules to scale, so that a shot that ends on a body ends on its figure.
  */
 export function scenePointOfVoxels(point: VoxelPoint): ScenePoint {
   return {
@@ -550,18 +548,18 @@ const BAR_PLACES: Readonly<Record<Direction, { dx: number; dz: number; alongX: b
 
 /**
  * CSIM2, Orders by pointer, Outlook: each side of the Tile on which a Piece stands that stops a shot is marked by a
- * bar along its Edge, as high as the Height of that Piece beside the height of a Combatant, and as high as a
- * Combatant where the Height is Full.
+ * bar along its Edge, as high as the top of that Piece, and no higher than a standing body. `top` is that top, in
+ * Voxels, and 0 where no such Piece stands.
  */
 export function outlookBars(
   tile: TilePosition,
-  sides: Readonly<Record<Direction, { readonly height: PieceHeight }>>,
+  sides: Readonly<Record<Direction, { readonly top: number }>>,
 ): OutlookBar[] {
   const centre = centreOf(tile);
   const bars: OutlookBar[] = [];
   for (const side of ['north', 'east', 'south', 'west'] as const) {
-    const { height } = sides[side];
-    if (height === 'none' || height === 0) {
+    const { top } = sides[side];
+    if (top <= 0) {
       continue;
     }
     const place = BAR_PLACES[side];
@@ -571,7 +569,7 @@ export function outlookBars(
       x: centre.x + place.dx * out,
       z: centre.z + place.dz * out,
       sizeX: place.alongX ? OUTLOOK_BAR_LENGTH : OUTLOOK_BAR_THICKNESS,
-      sizeY: height === 'full' ? COMBATANT_HEIGHT : heightOfVoxels(Math.min(height, BODY_HEIGHT)),
+      sizeY: heightOfVoxels(Math.min(top, BODY_HEIGHT)),
       sizeZ: place.alongX ? OUTLOOK_BAR_THICKNESS : OUTLOOK_BAR_LENGTH,
     });
   }

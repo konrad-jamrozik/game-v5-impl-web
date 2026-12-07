@@ -87,7 +87,7 @@ export interface Sim {
 
 /** Opens a state that `tacticalCombatStateOf` passed. */
 export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
-  const ground = groundOf(state.map, state.openDoors, state.rules, state.broken);
+  const ground = groundOf(state.map, state.openDoors, state.rules, state.broken, build.pieces);
   const units = state.combatants.map((combatant, place): Unit => ({
     place,
     c: { ...combatant },
@@ -166,7 +166,7 @@ export function refresh(sim: Sim, unit: Unit): void {
 
 /** The ground as it stands after a Door opened or a Voxel column broke. */
 export function regrounded(sim: Sim): void {
-  sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules, sim.broken);
+  sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules, sim.broken, sim.build.pieces);
   bodiesChanged(sim);
 }
 
@@ -200,7 +200,7 @@ export function leanTileOf(sim: Sim, unit: Unit): number {
   }
   const toward = directionStep(unit.c.lean);
   const tile = { x: unit.c.tile.x + toward.x, y: unit.c.tile.y + toward.y };
-  return hasTile(sim.ground.map, tile) ? tileIndex(sim.ground, tile) : -1;
+  return hasTile(sim.ground, tile) ? tileIndex(sim.ground, tile) : -1;
 }
 
 /**
@@ -216,7 +216,8 @@ export function looksAt(sim: Sim, unit: Unit, tile: number): boolean {
 export const postureOf = (unit: Unit): Posture => ({ kneeling: unit.c.kneeling, lean: unit.c.lean });
 
 /** TCOMBAT, Bodies: the body of a Combatant as it stands. */
-export const bodyOfUnit = (sim: Sim, unit: Unit): Body => bodyOn(sim.ground, unit.c.tile, postureOf(unit));
+export const bodyOfUnit = (sim: Sim, unit: Unit): Body =>
+  bodyOn(sim.ground, unit.c.tile, postureOf(unit), unit.c.facing);
 
 /**
  * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a shooter that looks or shoots at a Combatant on

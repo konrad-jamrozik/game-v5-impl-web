@@ -1,11 +1,19 @@
 /**
  * MAPED, Export and import: a Combat map as the text of one CombatMap GDR file, and the Combat map such a text draws.
  * The text written is the file as the Content designer authors it: the identifier, the Type, and the properties of
- * TCOMBAT, CombatMap, each text of a list in single quotes. The reader takes what such a file holds, i.e. properties
- * with one value each and lists of texts, quoted or not, with comments; it is not a reader of all of YAML, which the
- * Game build does not hold. Nothing here reads a browser.
+ * TCOMBAT, CombatMap, each text of a list in single quotes, and each character of `edge_pieces` and each Tile object on
+ * a line of its own, e.g. `W: { kind: wall }` and `- { kind: sandbags, x: 19, y: 3 }`. The reader takes what such a file
+ * holds, i.e. properties with one value each, lists of texts, quoted or not, and these lines, with comments; it is not
+ * a reader of all of YAML, which the Game build does not hold. Nothing here reads a browser.
  */
-import { COMBAT_MAP_FORMAT, combatMapProblems, type CombatMap } from '../../engine/index.ts';
+import {
+  COMBAT_MAP_FORMAT,
+  combatMapShapeProblems,
+  type CombatMap,
+  type CombatMapEdgePiece,
+  type CombatMapObject,
+  type PieceKinds,
+} from '../../engine/index.ts';
 
 /**
  * MAPED, Export: the identifier in the text: the name in lowercase, with each run of characters other than letters
@@ -29,6 +37,49 @@ const list = (property: string, texts: readonly string[]): string[] => [
   ...texts.map((text) => `  - '${text}'`),
 ];
 
+/** The properties of one line in braces, e.g. `{ kind: wall, variant: tan_brick }`. */
+const braces = (properties: readonly (readonly [string, string | number])[]): string =>
+  `{ ${properties.map(([name, value]) => `${name}: ${value}`).join(', ')} }`;
+
+/** A character of `edge_pieces` as YAML reads it as text: a letter as it is, and a digit in single quotes. */
+const letterKey = (letter: string): string => (/^[A-Za-z]$/.test(letter) ? letter : `'${letter}'`);
+
+/** TCOMBAT, CombatMap, `edge_pieces`: what each character that some Edge of the Combat map holds stands for. */
+function edgePieceLines(map: CombatMap): string[] {
+  const used = new Set([...map.northEdges, ...map.westEdges].flatMap((text) => Array.from(text)));
+  const pieces = map.edgePieces.filter((piece) => used.has(piece.letter));
+  if (pieces.length === 0) {
+    return ['edge_pieces: {}'];
+  }
+  return [
+    'edge_pieces:',
+    ...pieces.map(
+      ({ letter, kind, variant }) =>
+        `  ${letterKey(letter)}: ${braces([['kind', kind], ...(variant === null ? [] : [['variant', variant] as const])])}`,
+    ),
+  ];
+}
+
+/** TCOMBAT, CombatMap, `objects`: the Tile objects, each with its `turns` where it is turned and its `variant` where it has one. */
+function objectLines(map: CombatMap): string[] {
+  if (map.objects.length === 0) {
+    return ['objects: []'];
+  }
+  return [
+    'objects:',
+    ...map.objects.map(
+      ({ kind, x, y, turns, variant }) =>
+        `  - ${braces([
+          ['kind', kind],
+          ['x', x],
+          ['y', y],
+          ...(turns === 0 ? [] : [['turns', turns] as const]),
+          ...(variant === null ? [] : [['variant', variant] as const]),
+        ])}`,
+    ),
+  ];
+}
+
 /** MAPED, Export: the Combat map as the text of one CombatMap GDR file. */
 export function combatMapText(map: CombatMap): string {
   return [
@@ -37,9 +88,11 @@ export function combatMapText(map: CombatMap): string {
     `name: ${scalar(map.name)}`,
     `width: ${map.width}`,
     `height: ${map.height}`,
+    ...edgePieceLines(map),
     ...list('north_edges', map.northEdges),
     ...list('west_edges', map.westEdges),
-    ...list('tiles', map.tiles),
+    ...list('starting_areas', map.startingAreas),
+    ...objectLines(map),
     '',
   ].join('\n');
 }
@@ -62,8 +115,37 @@ function valueText(raw: string): string | null {
   return text.replace(/\s+#.*$/, '');
 }
 
-const PROPERTIES = ['id', 'type', 'name', 'width', 'height', 'north_edges', 'west_edges', 'tiles'];
-const LISTS = new Set(['north_edges', 'west_edges', 'tiles']);
+/**
+ * The properties that one line holds in braces, e.g. `{ kind: wall, variant: tan_brick }`, each with its value as
+ * text; null for a line that is not such braces or that states a property twice.
+ */
+function bracesOf(raw: string): Map<string, string> | null {
+  const match = /^\{(.*)\}\s*(?:#.*)?$/.exec(raw.trim());
+  if (match === null) {
+    return null;
+  }
+  const properties = new Map<string, string>();
+  const inner = (match[1] ?? '').trim();
+  for (const part of inner === '' ? [] : inner.split(',')) {
+    const property = /^\s*([A-Za-z_]+)\s*:(.*)$/.exec(part);
+    const value = property === null ? null : valueText(property[2] ?? '');
+    const name = property?.[1] ?? '';
+    if (value === null || value === '' || properties.has(name)) {
+      return null;
+    }
+    properties.set(name, value);
+  }
+  return properties;
+}
+
+/** The properties of a CombatMap that hold one value, a list of texts, the characters of the Edges, and the Tile objects. */
+const VALUES = ['id', 'type', 'name', 'width', 'height'];
+const TEXT_LISTS = ['north_edges', 'west_edges', 'starting_areas'];
+const EDGE_PIECES = 'edge_pieces';
+const OBJECTS = 'objects';
+const PROPERTIES = [...VALUES, EDGE_PIECES, ...TEXT_LISTS, OBJECTS];
+/** TCOMBAT, CombatMap, `objects`: a Combat map with no Tile object need not state the property. */
+const REQUIRED = PROPERTIES.filter((name) => name !== 'id' && name !== OBJECTS);
 
 const fails = (message: string): ImportResult => ({ ok: false, message });
 
@@ -71,15 +153,63 @@ function wholeNumber(text: string | undefined): number | null {
   return text !== undefined && /^\d+$/.test(text) ? Number(text) : null;
 }
 
+/** The Edge piece a line of `edge_pieces` holds in braces, for its character; a text saying what is wrong otherwise. */
+function edgePieceOf(letter: string, raw: string): CombatMapEdgePiece | string {
+  const properties = bracesOf(raw);
+  if (properties === null) {
+    return `"${letter}" of "${EDGE_PIECES}" is written on one line, e.g. ${letter}: { kind: wall }`;
+  }
+  const unknown = [...properties.keys()].find((name) => name !== 'kind' && name !== 'variant');
+  if (unknown !== undefined) {
+    return `"${letter}" of "${EDGE_PIECES}" has no property "${unknown}"`;
+  }
+  const kind = properties.get('kind');
+  if (kind === undefined) {
+    return `"${letter}" of "${EDGE_PIECES}" states no "kind"`;
+  }
+  return { letter, kind, variant: properties.get('variant') ?? null };
+}
+
+/** The Tile object a line of `objects` holds in braces; a text saying what is wrong otherwise. */
+function objectOf(raw: string): CombatMapObject | string {
+  const properties = bracesOf(raw);
+  if (properties === null) {
+    return `a Tile object of "${OBJECTS}" is written on one line, e.g. - { kind: sandbags, x: 2, y: 1 }`;
+  }
+  const unknown = [...properties.keys()].find(
+    (name) => !['kind', 'x', 'y', 'turns', 'variant'].includes(name),
+  );
+  if (unknown !== undefined) {
+    return `a Tile object has no property "${unknown}"`;
+  }
+  const kind = properties.get('kind');
+  const x = wholeNumber(properties.get('x'));
+  const y = wholeNumber(properties.get('y'));
+  if (kind === undefined || x === null || y === null) {
+    return 'a Tile object states its "kind", and its "x" and its "y" as whole numbers';
+  }
+  // TCOMBAT, CombatMap, `objects`: a Tile object that is not turned states no `turns`.
+  const stated = properties.get('turns');
+  const turns =
+    stated === undefined ? 0 : stated === '1' ? 1 : stated === '2' ? 2 : stated === '3' ? 3 : null;
+  if (turns === null) {
+    return 'the "turns" of a Tile object are 1, 2, or 3';
+  }
+  return { kind, x, y, turns, variant: properties.get('variant') ?? null };
+}
+
 /**
  * MAPED, Import: the Combat map that the text of one CombatMap GDR file draws, with the identifier `id` in place of
- * the file's. A text that is not one CombatMap with the size and the texts of a CombatMap gives the first thing wrong
- * with it instead. Whether the Combat map is valid is not asked.
+ * the file's. A text that is not one CombatMap with the properties of a CombatMap, for the kinds of Piece of the Game
+ * build, `kinds`, gives the first thing wrong with it instead. Whether the Combat map is valid is not asked.
  */
-export function combatMapOfText(text: string, id: string): ImportResult {
+export function combatMapOfText(text: string, id: string, kinds: PieceKinds): ImportResult {
   const values = new Map<string, string>();
   const lists = new Map<string, string[]>();
-  let open: string[] | null = null;
+  let edgePieces: CombatMapEdgePiece[] | null = null;
+  let objects: CombatMapObject[] | null = null;
+  /** The property whose lines are being read: a list of texts, the characters of the Edges, or the Tile objects. */
+  let open: string | null = null;
   const lines = text.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
     const where = `Line ${index + 1}`;
@@ -87,18 +217,40 @@ export function combatMapOfText(text: string, id: string): ImportResult {
       continue;
     }
     if (line.trim() === '---') {
-      if (values.size > 0 || lists.size > 0) {
+      if (values.size > 0 || lists.size > 0 || edgePieces !== null || objects !== null) {
         return fails(`${where} starts a second GDR; the text holds one CombatMap.`);
       }
       continue;
     }
     const item = /^\s*-(?:\s+(.*))?$/.exec(line);
     if (item !== null) {
+      if (open === OBJECTS && objects !== null) {
+        const object = objectOf(item[1] ?? '');
+        if (typeof object === 'string') {
+          return fails(`${where}: ${object}.`);
+        }
+        objects.push(object);
+        continue;
+      }
+      const texts = open === null ? undefined : lists.get(open);
       const value = valueText(item[1] ?? '');
-      if (open === null || value === null) {
+      if (texts === undefined || value === null) {
         return fails(`${where} is not read: "${line.trim()}".`);
       }
-      open.push(value);
+      texts.push(value);
+      continue;
+    }
+    const indented = /^\s+(\S+?)\s*:(.*)$/.exec(line);
+    if (indented !== null) {
+      const letter = valueText(indented[1] ?? '');
+      if (open !== EDGE_PIECES || edgePieces === null || letter === null) {
+        return fails(`${where} is not read: "${line.trim()}".`);
+      }
+      const piece = edgePieceOf(letter, indented[2] ?? '');
+      if (typeof piece === 'string') {
+        return fails(`${where}: ${piece}.`);
+      }
+      edgePieces.push(piece);
       continue;
     }
     const property = /^([A-Za-z_]+):(.*)$/.exec(line);
@@ -109,16 +261,35 @@ export function combatMapOfText(text: string, id: string): ImportResult {
     if (!PROPERTIES.includes(name)) {
       return fails(`${where}: a CombatMap has no property "${name}".`);
     }
-    if (values.has(name) || lists.has(name)) {
+    if (
+      values.has(name) ||
+      lists.has(name) ||
+      (name === EDGE_PIECES && edgePieces !== null) ||
+      (name === OBJECTS && objects !== null)
+    ) {
       return fails(`${where} states "${name}" a second time.`);
     }
     const value = valueText(property[2] ?? '');
-    if (LISTS.has(name)) {
+    if (name === EDGE_PIECES) {
+      if (value !== '' && value !== '{}') {
+        return fails(
+          `${where}: "${name}" holds one character on each line after it, e.g. W: { kind: wall }.`,
+        );
+      }
+      open = name;
+      edgePieces = [];
+    } else if (name === OBJECTS) {
+      if (value !== '' && value !== '[]') {
+        return fails(`${where}: "${name}" is a list of Tile objects, one on each line after it.`);
+      }
+      open = name;
+      objects = [];
+    } else if (TEXT_LISTS.includes(name)) {
       if (value !== '' && value !== '[]') {
         return fails(`${where}: "${name}" is a list of texts, one on each line after it.`);
       }
-      open = [];
-      lists.set(name, open);
+      open = name;
+      lists.set(name, []);
     } else {
       if (value === null || value === '') {
         return fails(`${where}: "${name}" has no value.`);
@@ -128,7 +299,9 @@ export function combatMapOfText(text: string, id: string): ImportResult {
     }
   }
 
-  const missing = PROPERTIES.find((name) => name !== 'id' && !values.has(name) && !lists.has(name));
+  const missing = REQUIRED.find(
+    (name) => !values.has(name) && !lists.has(name) && !(name === EDGE_PIECES && edgePieces !== null),
+  );
   if (missing !== undefined) {
     return fails(`The text states no "${missing}".`);
   }
@@ -146,11 +319,13 @@ export function combatMapOfText(text: string, id: string): ImportResult {
     name: values.get('name') ?? '',
     width,
     height,
+    edgePieces: edgePieces ?? [],
     northEdges: lists.get('north_edges') ?? [],
     westEdges: lists.get('west_edges') ?? [],
-    tiles: lists.get('tiles') ?? [],
+    startingAreas: lists.get('starting_areas') ?? [],
+    objects: objects ?? [],
   };
-  const shape = combatMapProblems(map).find((problem) => problem.kind === 'shape');
+  const shape = combatMapShapeProblems(map, kinds)[0];
   if (shape !== undefined) {
     const message = shape.message;
     return fails(`${message.charAt(0).toUpperCase()}${message.slice(1)}.`);

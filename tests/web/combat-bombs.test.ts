@@ -5,11 +5,10 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  EDGE_COLUMNS,
-  TILE_SIZE_METRES,
+  TILE_VOXELS,
   edgeOf,
-  withTileObject,
   type Explosive,
+  type PieceKind,
   type TacticalBlast,
   type TacticalCombatState,
   type TilePosition,
@@ -34,30 +33,38 @@ import {
   ringStretches,
   type BlastPreview,
 } from '../../src/web/combat-v2/combat-view.ts';
-import {
-  EDGE_THICKNESS,
-  SANDBAGS_HEIGHT,
-  SANDBAGS_WIDTH,
-  WALL_HEIGHT,
-  WINDOW_HEAD,
-  WINDOW_SILL,
-  columnBoxes,
-} from '../../src/web/combat-v2/map-model.ts';
+import { VOXEL, columnBoxes, heightOfVoxels, mapShown, type Box } from '../../src/web/combat-v2/map-model.ts';
 import {
   CONTENT,
+  HALF_WALL_TOP,
+  LINTEL_FROM,
+  PIECES,
+  SANDBAGS_TOP,
   TEST_CHARGE,
   TEST_FRAG,
   TEST_INCENDIARY,
+  TEST_MATERIALS,
   TEST_ROCKET,
+  WALL_TOP,
   after,
   applied,
   at,
   begunByHand,
+  boxPart,
   combatant,
   field,
+  open,
+  piecesWith,
   scene,
+  withObject,
   withPiece,
 } from '../helpers/tactical-combat.ts';
+
+/** The colour of a Fixture PieceMaterial. */
+const colourOf = (id: string): string => TEST_MATERIALS.find((material) => material.id === id)!.color;
+const STONE = colourOf('test_stone');
+const PLASTER = colourOf('test_plaster');
+const SACK = colourOf('test_sack');
 
 /** The Explosives of the examples of CSIM2, each with the values of a Fixture Explosive. */
 const NAMED: readonly Explosive[] = [
@@ -305,7 +312,7 @@ describe('CSIM2: Orders by pointer, Blast', () => {
       expect(blast.reason).toBe(reason);
       expect(blastReadout(state, explosive.id, tile, blast)).toEqual({ text: blast.message, refused: true });
       expect(blast.message).toContain(explosive.name);
-      expect(blastPreviewOf(state, explosive.id, blast)).toBeNull();
+      expect(blastPreviewOf(state, PIECES, explosive.id, blast)).toBeNull();
     }
     // A thrown Explosive may be sent to the Tile its Combatant stands on, which its Blast then harms.
     const own = blastOf(state, 'agents-1', TEST_FRAG, at(2, 2));
@@ -324,7 +331,7 @@ describe('CSIM2: Orders by pointer, Blast', () => {
     if (!blast.allowed) {
       throw new Error(blast.message);
     }
-    const preview = blastPreviewOf(state, TEST_FRAG.id, blast)!;
+    const preview = blastPreviewOf(state, PIECES, TEST_FRAG.id, blast)!;
     // The Blast point of a thrown Explosive is the middle of its Tile, and the radii are in Tiles, which are metres.
     expect(preview.at).toEqual({ x: 8.5, z: 2.5 });
     expect(preview.breachRadius).toBe(1.15);
@@ -337,7 +344,7 @@ describe('CSIM2: Orders by pointer, Blast', () => {
         edge: edgeOf(at(8, 2), 'north'),
         tile: null,
         piece: 'wall',
-        columns: [0, 1, 2, 3, 4, 5, 6],
+        columns: PIECES.form('wall').columns,
         falls: true,
       },
     ]);
@@ -345,18 +352,22 @@ describe('CSIM2: Orders by pointer, Blast', () => {
     const [box] = preview.columns as [BlastPreview['columns'][number]];
     expect(box.x).toBeCloseTo(8.5, 9);
     expect(box.z).toBeCloseTo(2, 9);
-    expect(box.y).toBeCloseTo(WALL_HEIGHT / 2, 9);
-    expect(box.sizeX).toBeGreaterThan(TILE_SIZE_METRES - EDGE_THICKNESS);
-    expect(box.sizeX).toBeLessThan(TILE_SIZE_METRES);
-    expect(box.sizeY).toBeGreaterThan(WALL_HEIGHT);
-    expect(box.sizeZ).toBeGreaterThan(EDGE_THICKNESS);
+    expect(box.y).toBeCloseTo(heightOfVoxels(WALL_TOP) / 2, 9);
+    // The Wall is 2 Voxels thick and reaches a Voxel past each end of its Edge.
+    const [long, high, thick] = [(TILE_VOXELS + 2) * VOXEL, heightOfVoxels(WALL_TOP), 2 * VOXEL];
+    expect(box.sizeX).toBeGreaterThan(long);
+    expect(box.sizeX).toBeLessThan(long + VOXEL);
+    expect(box.sizeY).toBeGreaterThan(high);
+    expect(box.sizeY).toBeLessThan(high + VOXEL);
+    expect(box.sizeZ).toBeGreaterThan(thick);
+    expect(box.sizeZ).toBeLessThan(thick + VOXEL);
     expect([box.turn, box.pitch]).toEqual([0, 0]);
     // The Explosive that leaves flames: each Tile that would burn, as the rules return them.
     const flames = blastOf(state, 'agents-1', TEST_INCENDIARY, at(8, 4));
     if (!flames.allowed) {
       throw new Error(flames.message);
     }
-    const burning = blastPreviewOf(state, TEST_INCENDIARY.id, flames)!;
+    const burning = blastPreviewOf(state, PIECES, TEST_INCENDIARY.id, flames)!;
     expect(burning.burning).toEqual(flames.burning);
     expect(burning.burning.length).toBeGreaterThan(0);
     expect(burning.breachRadius).toBe(0.75);
@@ -365,6 +376,7 @@ describe('CSIM2: Orders by pointer, Blast', () => {
     const viewOf = (blastPreview: BlastPreview | null) =>
       combatViewAt({
         state,
+        pieces: PIECES,
         time: state.time,
         selected: 'agents-1',
         shotOf: () => null,
@@ -375,60 +387,109 @@ describe('CSIM2: Orders by pointer, Blast', () => {
     expect(combatViewOf([]).blastPreview).toBeNull();
   });
 
-  it('the boxes of Voxel columns: those of an Edge piece along its Edge, and those of a Tile object row by row', () => {
-    const column = TILE_SIZE_METRES / EDGE_COLUMNS;
-    // The third and the fourth Voxel column of a Wall on a north Edge are one box, and the last one another.
-    const wall = columnBoxes({
+  it('the boxes of Voxel columns: those of an Edge piece astride its Edge, and those of a Tile object as it is turned', () => {
+    const T = TILE_VOXELS;
+    // A Wall with the variant of plaster, a Half-wall on a west Edge, a Wall with window, a Door with that variant,
+    // Sandbags, and a plank of 2 by 1 Tiles after one quarter turn.
+    const plank: PieceKind = {
+      ...PIECES.kind('sandbags')!,
+      id: 'plank',
+      size: [2, 1],
+      parts: [boxPart([0, 0, 0], [2 * T, 4, T], 'test_sack')],
+    };
+    const pieces = piecesWith([plank]);
+    let map = withPiece(open(8, 4), at(2, 1), 'north', 'wall', 'plaster');
+    map = withPiece(map, at(1, 2), 'west', 'half_wall');
+    map = withPiece(map, at(4, 2), 'north', 'wall_with_window');
+    map = withPiece(map, at(6, 2), 'north', 'door', 'plaster');
+    map = withObject(map, at(4, 0));
+    map = withObject(map, at(7, 0), 'plank', 1, pieces);
+    const shown = mapShown(map, pieces);
+    /** Where a box lies, in Voxels: from west to east, from north to south, and from the ground up. */
+    const reachOf = (box: Box): number[] =>
+      [
+        box.x - box.sizeX / 2,
+        box.x + box.sizeX / 2,
+        box.z - box.sizeZ / 2,
+        box.z + box.sizeZ / 2,
+        box.y - box.sizeY / 2,
+        box.y + box.sizeY / 2,
+      ].map((metres) => Math.round((metres / VOXEL) * 1e6) / 1e6);
+    /** The numbers of the Voxel columns of a kind of Edge piece at some places along its Edge, in both of its rows. */
+    const across = (...along: number[]): number[] => along.flatMap((l) => [l + 1, T + 2 + l + 1]);
+    // The third and the fourth Voxel column along the Edge of a Wall are one box, and the seventh is another, each
+    // in the colour that the variant of the Wall gives it.
+    const wall = columnBoxes(shown, {
       edge: edgeOf(at(2, 1), 'north'),
       tile: null,
       piece: 'wall',
-      columns: [2, 3, 6],
+      columns: across(2, 3, 6),
     });
-    expect(wall).toHaveLength(2);
-    expect(wall[0]!.x - wall[0]!.sizeX / 2).toBeCloseTo(2 + 2 * column, 9);
-    expect(wall[0]!.x + wall[0]!.sizeX / 2).toBeCloseTo(2 + 4 * column, 9);
-    expect(wall[0]).toMatchObject({ colour: 'wall', z: 1, sizeY: WALL_HEIGHT, sizeZ: EDGE_THICKNESS });
-    // The Voxel column at an end of the Edge stops where the corner post stands.
-    expect(wall[1]!.x - wall[1]!.sizeX / 2).toBeCloseTo(2 + 6 * column, 9);
-    expect(wall[1]!.x + wall[1]!.sizeX / 2).toBeCloseTo(3 - EDGE_THICKNESS / 2, 9);
-    // An Edge piece on a west Edge runs from north to south.
-    const [west] = columnBoxes({
+    expect(wall.map(reachOf)).toEqual([
+      [2 * T + 2, 2 * T + 4, T - 1, T + 1, 0, WALL_TOP],
+      [2 * T + 6, 2 * T + 7, T - 1, T + 1, 0, WALL_TOP],
+    ]);
+    expect(wall.map((box) => box.colour)).toEqual([PLASTER, PLASTER]);
+    // An Edge piece on a west Edge runs from north to south: the Voxel columns before and at its north end.
+    const west = columnBoxes(shown, {
       edge: edgeOf(at(1, 2), 'west'),
       tile: null,
-      piece: 'halfWall',
-      columns: [0],
+      piece: 'half_wall',
+      columns: across(-1, 0),
     });
-    expect(west!.x).toBe(1);
-    expect(west!.z - west!.sizeZ / 2).toBeCloseTo(2 + EDGE_THICKNESS / 2, 9);
-    expect(west!.z + west!.sizeZ / 2).toBeCloseTo(2 + column, 9);
-    // A Voxel column of a Wall with window holds the Wall under its opening and the Wall over it.
-    const window = columnBoxes({
-      edge: edgeOf(at(2, 1), 'north'),
+    expect(west.map(reachOf)).toEqual([[T - 1, T + 1, 2 * T - 1, 2 * T + 1, 0, HALF_WALL_TOP]]);
+    expect(west[0]!.colour).toBe(STONE);
+    // A Voxel column of a Wall with window holds its sill, its pane, which is seen through, and its lintel.
+    const window = columnBoxes(shown, {
+      edge: edgeOf(at(4, 2), 'north'),
       tile: null,
-      piece: 'wallWithWindow',
-      columns: [3],
+      piece: 'wall_with_window',
+      columns: across(7),
     });
-    expect(window.map((box) => [box.y - box.sizeY / 2, box.y + box.sizeY / 2])).toEqual([
-      [0, WINDOW_SILL],
-      [WINDOW_HEAD, WALL_HEIGHT],
+    expect(window.map((box) => [...reachOf(box).slice(4), box.seeThrough])).toEqual([
+      [0, HALF_WALL_TOP, false],
+      [HALF_WALL_TOP, LINTEL_FROM, true],
+      [LINTEL_FROM, WALL_TOP, false],
     ]);
-    // A Tile object: the Voxel column is 7 times its row from the north and its place from the west.
-    const map = withTileObject(field(), at(4, 0), 'sandbags');
-    expect(map.width).toBe(12);
-    const bags = columnBoxes({ edge: null, tile: at(4, 0), piece: 'sandbags', columns: [8, 9, 15, 48] });
-    expect(bags).toHaveLength(3);
-    const rim = (TILE_SIZE_METRES - SANDBAGS_WIDTH) / 2;
-    // The second and the third of the second row are one box.
-    expect(bags[0]!.x - bags[0]!.sizeX / 2).toBeCloseTo(4 + column, 9);
-    expect(bags[0]!.x + bags[0]!.sizeX / 2).toBeCloseTo(4 + 3 * column, 9);
-    expect(bags[0]!.z - bags[0]!.sizeZ / 2).toBeCloseTo(column, 9);
-    expect(bags[0]!.z + bags[0]!.sizeZ / 2).toBeCloseTo(2 * column, 9);
-    expect(bags[0]).toMatchObject({ colour: 'sandbags', sizeY: SANDBAGS_HEIGHT });
-    // The second of the third row.
-    expect(bags[1]!.z - bags[1]!.sizeZ / 2).toBeCloseTo(2 * column, 9);
-    // The last of the last row reaches no farther out than the Sandbags are drawn.
-    expect(bags[2]!.x + bags[2]!.sizeX / 2).toBeCloseTo(5 - rim, 9);
-    expect(bags[2]!.z + bags[2]!.sizeZ / 2).toBeCloseTo(1 - rim, 9);
+    // The Voxel columns of an Open Door are those of the kind it is once opened, with the variant of the Door.
+    const doorway = columnBoxes(shown, {
+      edge: edgeOf(at(6, 2), 'north'),
+      tile: null,
+      piece: 'doorway',
+      columns: across(-1, 7),
+    });
+    expect(doorway.map(reachOf)).toEqual([
+      [6 * T - 1, 6 * T, 2 * T - 1, 2 * T + 1, 0, WALL_TOP],
+      [6 * T + 7, 6 * T + 8, 2 * T - 1, 2 * T + 1, LINTEL_FROM, WALL_TOP],
+    ]);
+    expect(doorway.map((box) => box.colour)).toEqual([PLASTER, PLASTER]);
+    // A Tile object: the number of a Voxel column is 15 times its row from the north plus its place from the west.
+    const bags = columnBoxes(shown, {
+      edge: null,
+      tile: at(4, 0),
+      piece: 'sandbags',
+      columns: [T + 1, T + 2, 2 * T + 1, T * T - 1],
+    });
+    expect(bags.map(reachOf)).toEqual([
+      // The second and the third of the second row are one box.
+      [4 * T + 1, 4 * T + 3, 1, 2, 0, SANDBAGS_TOP],
+      // The second of the third row.
+      [4 * T + 1, 4 * T + 2, 2, 3, 0, SANDBAGS_TOP],
+      // The last of the last row.
+      [5 * T - 1, 5 * T, T - 1, T, 0, SANDBAGS_TOP],
+    ]);
+    expect(bags.every((box) => box.colour === SACK)).toBe(true);
+    // A Tile object that is turned: its Voxel columns are named as it is before it is turned. The last of the first
+    // row of the plank lies at the east end of its north side, which one quarter turn brings to its south-east.
+    const turned = columnBoxes(shown, { edge: null, tile: at(7, 0), piece: 'plank', columns: [2 * T - 1] });
+    expect(turned.map(reachOf)).toEqual([[8 * T - 1, 8 * T, 2 * T - 1, 2 * T, 0, 4]]);
+    // A kind that the Game build has not has no box, and neither have no Voxel columns.
+    expect(columnBoxes(shown, { edge: null, tile: at(0, 0), piece: 'no_such_kind', columns: [0] })).toEqual(
+      [],
+    );
+    expect(
+      columnBoxes(shown, { edge: edgeOf(at(2, 1), 'north'), tile: null, piece: 'wall', columns: [] }),
+    ).toEqual([]);
   });
 
   it('a ring of the preview is drawn as straight stretches that close it around the Blast point', () => {

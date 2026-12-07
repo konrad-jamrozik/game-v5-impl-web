@@ -2,15 +2,10 @@
  * CSIM2: what the Combat simulator V2 decides without drawing: when the Main menu shows its button, which address
  * opens the game at it, and what its legend names. Nothing here reads a browser.
  */
-import {
-  PIECE_KINDS,
-  SIDES,
-  SIDE_NAMES,
-  type GlobalConfigurationReport,
-  type Side,
-} from '../engine/index.ts';
+import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
 import { WATCHED_STEPS } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
+import type { LegendPiece } from './combat-v2/map-model.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
@@ -83,13 +78,17 @@ export interface LegendEntry {
   readonly dark?: boolean;
 }
 
-/** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
-export function legendEntries(palette: MapPalette): LegendEntry[] {
+/**
+ * CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area, each
+ * beside its colour, which for a kind is that of most of its Voxels. `pieces` are those kinds, as `legendPieces`
+ * gives them.
+ */
+export function legendEntries(palette: MapPalette, pieces: readonly LegendPiece[]): LegendEntry[] {
   return [
-    ...PIECE_KINDS.map((kind) => ({
+    ...pieces.map((kind) => ({
       key: kind.id,
       name: kind.name,
-      colour: palette.pieces[kind.id],
+      colour: kind.colour,
       opacity: 1,
       line: null,
     })),

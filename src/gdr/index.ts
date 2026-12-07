@@ -6,7 +6,16 @@ export { buildGdrCatalog, COMBAT_GDR_VALUE_NAMES, withCombatGdrValues, type RawG
 export { RAW_GDR_FILES };
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from './tutorial-bubbles.ts';
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from './compendium-articles.ts';
-export { BLAST_LOOKS, DELIVERIES, SHOT_TYPES, SHOT_TYPE_KEYS } from './types.ts';
+export {
+  BLAST_LOOKS,
+  DELIVERIES,
+  PIECE_AXES,
+  PIECE_PATTERNS,
+  PIECE_RUBBLES,
+  PIECE_SHAPES,
+  SHOT_TYPES,
+  SHOT_TYPE_KEYS,
+} from './types.ts';
 export type * from './types.ts';
 
 let bootstrap: GdrCatalog | null = null;

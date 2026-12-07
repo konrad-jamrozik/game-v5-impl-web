@@ -22,7 +22,7 @@ import {
   releaseRefusal,
   timeToBlast,
 } from './blast.ts';
-import { BODY_REACH, type Body, type VoxelPoint } from './bodies.ts';
+import type { Body, VoxelPoint } from './bodies.ts';
 import type { Explosive } from './explosives.ts';
 import {
   GRID_SIZE,
@@ -42,7 +42,6 @@ import {
   chancesBetween,
   chancesIn,
   distanceField,
-  fireAfter,
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
@@ -94,6 +93,7 @@ import {
   type TacticalOrderRequest,
   type Task,
 } from './tactical-state.ts';
+import { voxelGroundAfter } from './voxels.ts';
 
 /** TAI: every Path and every way of these rules is measured in Standard steps. */
 const STEP_TYPE: StepType = 'standard';
@@ -982,13 +982,15 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
       continue;
     }
     const held = bodyOfUnit(sim, other);
-    // Only a body in front of the Weapon voxel that reaches into the widest of the Spreads can be hit.
-    const ahead = (held.x - wx) * seen.forwardX + (held.y - wy) * seen.forwardY;
-    const aside = Math.abs((held.x - wx) * seen.forwardY - (held.y - wy) * seen.forwardX);
-    if (
-      ahead <= -BODY_REACH ||
-      aside > (Math.abs(seen.aimA) + widest) * Math.max(ahead, 0) + 2 * BODY_REACH
-    ) {
+    // Only a body in front of the Weapon voxel that reaches into the widest of the Spreads can be hit. No Voxel of a
+    // body lies farther from the middle of its Tile than the farthest corner of the rectangle of its Voxel columns.
+    const reach = Math.hypot(
+      Math.max(held.midX - held.x, held.x + held.shape.width - held.midX),
+      Math.max(held.midY - held.y, held.y + held.shape.depth - held.midY),
+    );
+    const ahead = (held.midX - wx) * seen.forwardX + (held.midY - wy) * seen.forwardY;
+    const aside = Math.abs((held.midX - wx) * seen.forwardY - (held.midY - wy) * seen.forwardX);
+    if (ahead <= -reach || aside > (Math.abs(seen.aimA) + widest) * Math.max(ahead, 0) + 2 * reach) {
       continue;
     }
     const bodies: Body[] = [];
@@ -1092,9 +1094,9 @@ function bombOf(
       }
       // Harm and flames read the Pieces as the first step of the Blast would leave them.
       const breaking = breakingOf(ground, sim.broken, point, explosive.breachRadius);
-      const fire = fireAfter(ground.fire, breaking.pieces);
+      const fire = voxelGroundAfter(ground.fire, breaking.changes);
       const damageTo = (other: Unit): number =>
-        blastDamage(ground, fire, explosive, point, over, bodyAmong(fire, other));
+        blastDamage(fire, explosive, point, place.from, bodyAmong(fire, other));
       if (own.some((other) => inBlast(explosive, point, bodyOfUnit(sim, other)) && damageTo(other) > 0)) {
         continue;
       }

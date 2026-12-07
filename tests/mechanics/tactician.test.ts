@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { lineOfSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { withTileObject, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import type { TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import { tileScores, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
@@ -34,6 +34,8 @@ import {
   startedWith,
   withPiece,
   withValues,
+  layout,
+  withObject,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -298,7 +300,7 @@ describe('TAI: Bounding overwatch', () => {
   it('Keeping its Tile: in the open, it also weighs the Sheltered Tiles within shelter_reach, and goes to one', () => {
     // Sandbags two Tiles east of the Overwatching Agent: the Tile between them shelters it against the Enemy.
     const BEHIND = at(COVERING.x + 1, COVERING.y);
-    const map = withTileObject(field(32), at(COVERING.x + 2, COVERING.y), 'sandbags');
+    const map = withObject(field(32), at(COVERING.x + 2, COVERING.y));
     const fight = (tile: TilePosition): TacticalCombatState =>
       applied(begun(scene(map, [{ tile: FROM }, { tile }], [{ tile: at(29, 3) }])), ENEMIES_BY_HAND);
     // A state holds the values of the fight.
@@ -445,10 +447,10 @@ describe('TAI: Sheltered Tiles', () => {
     state: TacticalCombatState,
     tile: TilePosition,
     enemies: readonly TilePosition[],
-  ): boolean[] => enemies.map((from) => sheltersAgainst(state.map, tile, from));
+  ): boolean[] => enemies.map((from) => sheltersAgainst(layout(state.map), tile, from));
 
   it('the worked example: a Tile west of Sandbags, and a second opponent south of it', () => {
-    const map = withTileObject(field(24), at(9, 3), 'sandbags');
+    const map = withObject(field(24), at(9, 3));
     // Its only opponent stands 10 columns east of the Tile.
     const one = fight(map, [at(18, 3)]);
     const scores = scoresOf(one, A1);
@@ -466,7 +468,7 @@ describe('TAI: Sheltered Tiles', () => {
     // A second opponent has Line of sight to the Tile from 3 Tiles straight south of it, where no Piece stands
     // between them.
     const two = fight(map, [at(18, 3), at(8, 6)]);
-    expect(lineOfSight(map, at(8, 6), BEHIND)).toBe(true);
+    expect(lineOfSight(layout(map), at(8, 6), BEHIND)).toBe(true);
     expect(shelteredOn(two, BEHIND, [at(18, 3), at(8, 6)])).toEqual([true, false]);
     // It is no Sheltered Tile any more. No Tile in reach is
     // sheltered against both, so the Combatant weighs them all.
@@ -491,10 +493,10 @@ describe('TAI: Sheltered Tiles', () => {
     const state = fight(map, [at(18, 3)]);
     const scores = scoresOf(state, A1);
     expect(scores.bound).toBe('moveToMake');
-    expect([lineOfSight(map, at(18, 3), hidden), lineOfSight(map, at(18, 3), at(7, 4))]).toEqual([
-      false,
-      false,
-    ]);
+    expect([
+      lineOfSight(layout(map), at(18, 3), hidden),
+      lineOfSight(layout(map), at(18, 3), at(7, 4)),
+    ]).toEqual([false, false]);
     // The Wall beside the Tile shelters it against the Enemy, and one Tile further west no Piece stands beside it.
     expect(shelteredOn(state, hidden, [at(18, 3)])).toEqual([true]);
     expect(shelteredOn(state, at(7, 4), [at(18, 3)])).toEqual([false]);
@@ -511,7 +513,7 @@ describe('TAI: Decisions of one Tick', () => {
     const content = { ...CONTENT, ai: { ...UNBOUND.ai, spacingPenalty: 0 } };
     const cover = at(2, 3);
     const placed = scene(
-      withPiece(field(), cover, 'east', 'halfWall'),
+      withPiece(field(), cover, 'east', 'half_wall'),
       [{ tile: at(2, 2) }, { tile: at(2, 4) }],
       [{ tile: at(10, 3), setup: { effectiveWeaponDamage: 40 } }],
     );

@@ -1,15 +1,15 @@
 /**
- * TCOMBAT, Step: the Steps the ground allows, the Step types a Step is made by, and how long each Step lasts. A Combat
- * map handed in is the ground as it stands: an Open Door is a Doorway on it, so every Door on it is still closed.
- * Times are in hundredths of a Time Unit.
+ * TCOMBAT, Step: the Steps the ground allows, the Step types a Step is made by, and how long each Step lasts. The
+ * Pieces handed in are those of the ground as it stands: an Open Door is a Piece of the kind its Door opens as, so
+ * every Door among them is still closed. Times are in hundredths of a Time Unit.
  */
 import { facingOfStep } from './geometry.ts';
 import {
   edgePieceOn,
   hasTile,
   tileObjectAt,
-  type CombatMap,
   type EdgePosition,
+  type Layout,
   type TilePosition,
 } from './map.ts';
 
@@ -79,9 +79,9 @@ export interface GroundStep {
  * - Straight Step: across an Edge that holds no Edge piece or one whose Movement is Open.
  * - Diagonal Step: none of the Edges that meet at the corner holds an Edge piece, and neither of the two other Tiles
  *   at the corner holds a Tile object.
- * - Doors: a straight Step across an Edge with a Door opens it.
+ * - Doors: a straight Step across an Edge with a Door, i.e. a Piece of a kind that names what it opens as, opens it.
  */
-export function allowedStep(map: CombatMap, from: TilePosition, to: TilePosition): AllowedStep | null {
+export function allowedStep(map: Layout, from: TilePosition, to: TilePosition): AllowedStep | null {
   if (facingOfStep(from, to) === null || !hasTile(map, from) || !hasTile(map, to)) {
     return null;
   }
@@ -94,10 +94,10 @@ export function allowedStep(map: CombatMap, from: TilePosition, to: TilePosition
         ? { line: 'west', x: Math.max(from.x, to.x), y: from.y }
         : { line: 'north', x: from.x, y: Math.max(from.y, to.y) };
     const piece = edgePieceOn(map, edge);
-    if (piece !== null && piece.movement === 'blocked') {
+    if (piece !== null && piece.kind.movement === 'blocked') {
       return null;
     }
-    return { diagonal: false, opens: piece?.id === 'door' ? edge : null };
+    return { diagonal: false, opens: piece !== null && piece.kind.opensAs !== null ? edge : null };
   }
   // The corner the two Tiles share, as a point of the grid, and the four Edges that meet there.
   const cornerX = Math.max(from.x, to.x);
@@ -138,7 +138,7 @@ export function stepTimeOf(rules: StepRules, stepType: StepType, step: AllowedSt
  * decides it, with its time, or null when the ground does not allow it; see `allowedStep`.
  */
 export function groundStep(
-  map: CombatMap,
+  map: Layout,
   from: TilePosition,
   to: TilePosition,
   rules: StepRules,

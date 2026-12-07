@@ -10,13 +10,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap } from '../../src/engine/index.ts';
 import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
-import {
-  edgeOf,
-  startingAreaAt,
-  startingAreaTiles,
-  withStartingArea,
-  withTileObject,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+import { edgeOf, startingAreaAt, startingAreaTiles } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
   STEP_TYPES,
   madeRaised,
@@ -73,6 +67,9 @@ import {
   startedWith,
   withPiece,
   withValues,
+  layout,
+  withObject,
+  withArea,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -102,7 +99,7 @@ describe('TCOMBAT: Combatants', () => {
       expect(state.time).toBe(0);
       expect(state.combatants.map((item) => item.id)).toEqual([A1, A2, E1, E2]);
       for (const item of state.combatants) {
-        expect(startingAreaAt(map, item.tile)).toBe(item.side);
+        expect(startingAreaAt(layout(map), item.tile)).toBe(item.side);
         // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
         expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
         expect(item).toMatchObject({ raised: false, order: null, action: null, taskTile: item.tile });
@@ -127,7 +124,7 @@ describe('TCOMBAT: Combatants', () => {
     for (const count of [3, 8]) {
       const state = startedAsDrawn(map, combatants(count), combatants(1));
       const tiles = state.combatants.filter((item) => item.side === 'agents').map((item) => item.tile);
-      expect(tiles.every((tile) => startingAreaAt(map, tile) === 'agents')).toBe(true);
+      expect(tiles.every((tile) => startingAreaAt(layout(map), tile) === 'agents')).toBe(true);
       expect(new Set(tiles.map((tile) => `${tile.x},${tile.y}`)).size).toBe(count);
       // The first two were put down with room.
       expect(tileDistance(tiles[0]!, tiles[1]!)).toBeGreaterThan(1);
@@ -139,15 +136,15 @@ describe('TCOMBAT: Combatants', () => {
     let map = open(12, 20);
     for (let y = 0; y < 20; y += 1) {
       for (const x of [0, 1, 2]) {
-        map = withStartingArea(map, at(x, y), 'agents');
-        map = withStartingArea(map, at(9 + x, y), 'enemies');
+        map = withArea(map, at(x, y), 'agents');
+        map = withArea(map, at(9 + x, y), 'enemies');
       }
     }
     return map;
   };
 
   it('Starting locations: the Tiles of a Starting area at most 6 columns and 6 rows from a Tile of it', () => {
-    const area = startingAreaTiles(strips(), 'agents');
+    const area = startingAreaTiles(layout(strips()), 'agents');
     expect(area).toHaveLength(60);
     // Around a Tile in the middle of the strip: 3 columns of the 13 rows from 6 north of it to 6 south of it.
     const middle = startingLocation(area, at(0, 10), 4);
@@ -178,7 +175,7 @@ describe('TCOMBAT: Combatants', () => {
       const state = startedAsDrawn(map, combatants(3), combatants(3), seed);
       for (const side of ['agents', 'enemies'] as const) {
         const tiles = state.combatants.filter((item) => item.side === side).map((item) => item.tile);
-        expect(tiles.every((tile) => startingAreaAt(map, tile) === side)).toBe(true);
+        expect(tiles.every((tile) => startingAreaAt(layout(map), tile) === side)).toBe(true);
         // A Starting location spans 13 rows, so no two Combatants of a side start more than 12 rows apart.
         const rows = tiles.map((tile) => tile.y);
         expect(Math.max(...rows) - Math.min(...rows)).toBeLessThanOrEqual(12);
@@ -733,9 +730,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
     // A Face fails when the rules do not allow its Lean out: toward the rim of the Combat map.
     const failed = after(ordered(raised, A1, face('east', false, 'north')), TICK);
     expect(combatant(failed, A1)).toMatchObject({ lean: null, order: null, action: null });
-    let map = withPiece(field(), at(2, 2), 'north', 'halfWall');
+    let map = withPiece(field(), at(2, 2), 'north', 'half_wall');
     map = withPiece(map, at(2, 2), 'east', 'doorway');
-    map = withTileObject(map, at(2, 3), 'sandbags');
+    map = withObject(map, at(2, 3));
     const there = begunByHand(standing(started(map, 1, 1), A1, at(2, 2), { raised: true }));
     const leans = (lean: 'north' | 'east' | 'south' | 'west') =>
       combatant(after(ordered(there, A1, face('east', false, lean)), leanTime), A1).lean;
@@ -814,9 +811,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(8);
+    expect(state.format).toBe(9);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [7, 6, 9]) {
+    for (const format of [8, 7, 10]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -929,7 +926,7 @@ describe('TCOMBAT: Tactical inputs', () => {
     );
     expect(order(A1, { kind: 'face', facing: 'up', kneeling: false, lean: null })).toBe('malformed_input');
     expect(order(A1, null)).toBe('no_tactical_order');
-    const blocked = begunByHand(started(withTileObject(field(), at(5, 5), 'sandbags'), 1, 1));
+    const blocked = begunByHand(started(withObject(field(), at(5, 5)), 1, 1));
     expect(rejected(blocked, { kind: 'order', combatant: A1, order: goTo(at(5, 5)) })).toBe('tile_not_open');
   });
 
@@ -1125,7 +1122,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     expect(ok(simulator.getTacticalPath(state, A1, tile, 'standard'))).toEqual({ tiles: [], time: 0 });
     expect(ok(simulator.getTacticalShots(state, A1, tile))).toBeInstanceOf(Array);
     const outlook = ok(simulator.getTacticalOutlook(state, A1, tile));
-    expect(outlook.sides.north).toEqual({ height: expect.anything(), leanOut: expect.any(Boolean) });
+    expect(outlook.sides.north).toEqual({ top: expect.any(Number), leanOut: expect.any(Boolean) });
     expect(outlook.sighted).toBeInstanceOf(Array);
     expect(ok(simulator.getTacticalBodies(state)).map((body) => body.combatant)).toEqual(
       state.combatants.map((item) => item.id),
@@ -1153,7 +1150,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
       const depth = (tile: { readonly x: number }, side: 'agents' | 'enemies'): number =>
         side === 'agents' ? tile.x : map.width - 1 - tile.x;
       for (const side of ['agents', 'enemies'] as const) {
-        const area = startingAreaTiles(map, side);
+        const area = startingAreaTiles(layout(map), side);
         expect(area.length, `${map.name}, ${side}`).toBeGreaterThan(4 * map.height - 4);
         expect(area.length, `${map.name}, ${side}`).toBeLessThanOrEqual(4 * map.height);
         expect(area.every((tile) => depth(tile, side) < 4)).toBe(true);

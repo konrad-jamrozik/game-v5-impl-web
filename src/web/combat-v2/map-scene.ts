@@ -4,7 +4,7 @@
  * is drawn comes from `map-model.ts` and where the camera stands from `camera.ts`.
  */
 import type * as Three from 'three';
-import type { BrokenPiece, CombatMap, PieceKindId, Side, TilePosition } from '../../engine/index.ts';
+import type { Layout, Side, TilePosition } from '../../engine/index.ts';
 import {
   keyTurn,
   TURN_PER_PIXEL,
@@ -49,7 +49,7 @@ import {
 import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts.ts';
 import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
 import type { Cover } from './map-editor.ts';
-import { mapBoxes, sootBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
+import { mapBoxes, sootBoxes, startingAreaTints, viewQuarter, type Box, type MapShown } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
@@ -90,15 +90,15 @@ export interface MapPointerEvent {
 
 export interface MapSceneHandle {
   /**
-   * Shows another Combat map, in the opening view. `broken` names the broken Voxel columns of its Pieces, of which
-   * each is drawn only where its Voxel columns stand (CSIM2, Drawing of the Pieces).
+   * Shows another Combat map, in the opening view. What is shown names the Open Doors and the broken Voxel columns of
+   * its Pieces, of which each is drawn only where its Voxel columns stand (CSIM2, Drawing of the Pieces).
    */
-  setMap(map: CombatMap, broken?: readonly BrokenPiece[]): void;
+  setMap(shown: MapShown): void;
   /**
    * MAPED: shows the Combat map shown as a change left it, with the camera where it stands. CSIM2: so it shows the
    * Combat map of a Tactical combat as it stands, once a Door opened or a Blast broke Voxel columns.
    */
-  updateMap(map: CombatMap, broken?: readonly BrokenPiece[]): void;
+  updateMap(shown: MapShown): void;
   /**
    * MAPED, Opening the Map editor: while on, the pointer events are reported and the cursor is that of drawing. The
    * listener takes each press of the primary mouse button as a Stroke, so the middle one alone pans the camera.
@@ -258,12 +258,15 @@ const SHOT_LIGHT_POWER = 5;
 const SHOT_LIGHT_REACH = 6;
 const SHOT_LIGHT_DECAY = 1.2;
 
+/** CSIM2, Drawing of the Pieces: a PieceMaterial that is seen through is this opaque. */
+const SEE_THROUGH_OPACITY = 0.4;
+
 /** MAPED, Checks: the cross on a marked Tile: two bars of this length, width, and height, in metres. */
 const MARK_LENGTH = 0.8;
 const MARK_WIDTH = 0.1;
 const MARK_HEIGHT = 0.03;
 
-function gridPositions(map: CombatMap): Float32Array {
+function gridPositions(map: Pick<Layout, 'width' | 'height'>): Float32Array {
   const positions: number[] = [];
   for (let x = 0; x <= map.width; x += 1) {
     positions.push(x, GRID_LIFT, 0, x, GRID_LIFT, map.height);
@@ -281,7 +284,7 @@ function gridPositions(map: CombatMap): Float32Array {
 export async function mountMapScene(
   host: HTMLElement,
   options: {
-    map: CombatMap;
+    map: MapShown;
     cutWalls: boolean;
     palette: MapPalette;
     /**
@@ -293,9 +296,10 @@ export async function mountMapScene(
 ): Promise<MapSceneHandle> {
   const THREE = await import('three');
   const { palette } = options;
-  let map = options.map;
-  /** The broken Voxel columns of the Pieces of the Combat map shown. */
-  let broken: readonly BrokenPiece[] = [];
+  /** What is shown of the Combat map, with its Open Doors and the broken Voxel columns of its Pieces. */
+  let shown = options.map;
+  /** What stands where on the Combat map shown, from which the scene reads its size and its Starting areas. */
+  let map: Layout = shown.layout;
   let cutWalls = options.cutWalls;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -337,12 +341,24 @@ export async function mountMapScene(
 
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const unitTile = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const pieceMaterials = new Map<PieceKindId, Three.MeshLambertMaterial>();
-  const materialOf = (colour: PieceKindId): Three.MeshLambertMaterial => {
-    let material = pieceMaterials.get(colour);
+  /**
+   * CSIM2, Drawing of the Pieces: one material for each `color` of a PieceMaterial, flat in colour, and another for
+   * each that is seen through.
+   */
+  const pieceMaterials = new Map<string, Three.MeshLambertMaterial>();
+  const materialOf = (colour: string, seeThrough: boolean): Three.MeshLambertMaterial => {
+    const key = `${colour}${seeThrough ? ':through' : ''}`;
+    let material = pieceMaterials.get(key);
     if (material === undefined) {
-      material = new THREE.MeshLambertMaterial({ color: palette.pieces[colour] });
-      pieceMaterials.set(colour, material);
+      material = seeThrough
+        ? new THREE.MeshLambertMaterial({
+            color: colour,
+            transparent: true,
+            opacity: SEE_THROUGH_OPACITY,
+            depthWrite: false,
+          })
+        : new THREE.MeshLambertMaterial({ color: colour });
+      pieceMaterials.set(key, material);
     }
     return material;
   };
@@ -567,14 +583,16 @@ export async function mountMapScene(
       pack: colourOf(palette.combat.blast.shapes.pack),
       tube: colourOf(palette.combat.blast.shapes.tube),
     } satisfies Record<BlastShape['colour'], Three.Color>,
-    pieces: {
-      wall: colourOf(palette.pieces.wall),
-      wallWithWindow: colourOf(palette.pieces.wallWithWindow),
-      door: colourOf(palette.pieces.door),
-      doorway: colourOf(palette.pieces.doorway),
-      halfWall: colourOf(palette.pieces.halfWall),
-      sandbags: colourOf(palette.pieces.sandbags),
-    } satisfies Record<PieceKindId, Three.Color>,
+  };
+  /** Breaking: a chunk has the `color` of the PieceMaterial it is of. */
+  const chunkColours = new Map<string, Three.Color>();
+  const chunkColourOf = (colour: string): Three.Color => {
+    let made = chunkColours.get(colour);
+    if (made === undefined) {
+      made = colourOf(colour);
+      chunkColours.set(colour, made);
+    }
+    return made;
   };
   /** The flash of a Blast over the whole Map view: a sheet before the camera, which goes with it. */
   const flashSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blastMaterials.flash);
@@ -806,27 +824,42 @@ export async function mountMapScene(
     }
   };
 
-  /** CSIM2, Drawing of the Pieces: each kind of Piece is one instanced mesh, so a whole Combat map is a few draws. */
+  /**
+   * CSIM2, Drawing of the Pieces: the boxes of one `color` are one instanced mesh, and those that are seen through
+   * another, so a whole Combat map is a few draws.
+   */
   const buildPieces = (): void => {
     emptyGroup(pieces, false);
-    const byColour = new Map<PieceKindId, Box[]>();
-    for (const box of mapBoxes(map, { cutWalls, view: viewDirection(view), broken })) {
-      byColour.set(box.colour, [...(byColour.get(box.colour) ?? []), box]);
+    const byLook = new Map<string, Box[]>();
+    for (const box of mapBoxes(shown, { cutWalls, view: viewDirection(view) })) {
+      const key = `${box.colour}${box.seeThrough ? ':through' : ''}`;
+      const boxes = byLook.get(key);
+      if (boxes === undefined) {
+        byLook.set(key, [box]);
+      } else {
+        boxes.push(box);
+      }
     }
     const matrix = new THREE.Matrix4();
-    for (const [colour, boxes] of byColour) {
-      const mesh = new THREE.InstancedMesh(unitBox, materialOf(colour), boxes.length);
+    for (const boxes of byLook.values()) {
+      const [first] = boxes;
+      if (first === undefined) {
+        continue;
+      }
+      const mesh = new THREE.InstancedMesh(unitBox, materialOf(first.colour, first.seeThrough), boxes.length);
       boxes.forEach((box, index) => {
         matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
         mesh.setMatrixAt(index, matrix);
       });
       mesh.instanceMatrix.needsUpdate = true;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+      // What is seen through casts no shadow, and is drawn after what stands behind it.
+      mesh.castShadow = !first.seeThrough;
+      mesh.receiveShadow = !first.seeThrough;
+      mesh.renderOrder = first.seeThrough ? 1 : 0;
       pieces.add(mesh);
     }
     // Where some Voxel columns of a Piece are broken, it ends in a ragged edge darkened by soot.
-    const soot = sootBoxes(map, { cutWalls, view: viewDirection(view), broken });
+    const soot = sootBoxes(shown, { cutWalls, view: viewDirection(view) });
     if (soot.length > 0) {
       const mesh = new THREE.InstancedMesh(unitBox, blastMaterials.soot, soot.length);
       soot.forEach((box, index) => {
@@ -1561,7 +1594,7 @@ export async function mountMapScene(
           putSolid(
             pools.chunks,
             chunk.solid,
-            drawn.colour.copy(blastColours.pieces[chunk.colour]).multiplyScalar(chunk.shade),
+            drawn.colour.copy(chunkColourOf(chunk.colour)).multiplyScalar(chunk.shade),
           );
         }
         for (const mark of blasts.scorch) {
@@ -2117,15 +2150,15 @@ export async function mountMapScene(
   showMap();
 
   return {
-    setMap(next, nextBroken = []) {
-      map = next;
-      broken = nextBroken;
+    setMap(next) {
+      shown = next;
+      map = next.layout;
       showMap();
     },
-    updateMap(next, nextBroken = []) {
-      const resized = next.width !== map.width || next.height !== map.height;
-      map = next;
-      broken = nextBroken;
+    updateMap(next) {
+      const resized = next.layout.width !== map.width || next.layout.height !== map.height;
+      shown = next;
+      map = next.layout;
       showGround();
       quarter = '';
       // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.

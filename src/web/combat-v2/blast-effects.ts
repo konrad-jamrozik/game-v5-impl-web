@@ -7,16 +7,10 @@
  *
  * East is +x, south is +z, and up is +y, in metres, as in `combat-view.ts`.
  */
-import type {
-  BlastLook,
-  Delivery,
-  PieceKindId,
-  TacticalBlastPiece,
-  TilePosition,
-} from '../../engine/index.ts';
+import type { BlastLook, Delivery, TilePosition } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
 import type { FloorPoint, ScenePoint, Solid } from './combat-view.ts';
-import { columnBoxes } from './map-model.ts';
+import type { Box } from './map-model.ts';
 import { FLASH_LEAST, SHOT_TIMES, type ShotHarm } from './shot-effects.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -118,10 +112,10 @@ export interface BlastShape {
   readonly colour: ShapeColour;
 }
 
-/** A chunk as it is drawn: its solid, the kind of the Piece whose colour it has, and how dark it is, from 0 to 1. */
+/** A chunk as it is drawn: its solid, the `color` of the PieceMaterial it is of, and how dark it is, from 0 to 1. */
 export interface BlastSolid {
   readonly solid: Solid;
-  readonly colour: PieceKindId;
+  readonly colour: string;
   readonly shade: number;
 }
 
@@ -149,12 +143,12 @@ export interface BlastParts {
 // Chunks and rubble
 
 /**
- * CSIM2, Blasts on the Map view, Breaking: one chunk, a part of a Voxel column that a Blast broke. It stands where
- * its Voxel column stood, flies from the Blast point, falls, tumbles, hops once, and comes to lie as rubble.
+ * CSIM2, Blasts on the Map view, Breaking: one chunk, a part of the Voxel columns that a Blast broke. It stands where
+ * its Voxel columns stood, flies from the Blast point, falls, tumbles, hops once, and comes to lie as rubble.
  */
 export interface BlastChunk {
-  /** The kind of the Piece it is of, whose colour it has, and how dark the soot leaves it. */
-  readonly colour: PieceKindId;
+  /** The `color` of the PieceMaterial it is of, and how dark the soot leaves it. */
+  readonly colour: string;
   readonly shade: number;
   /** Its size: across, along its length, which is upright while it stands, and through. */
   readonly sizeX: number;
@@ -179,8 +173,12 @@ export interface BlastChunk {
 /** Breaking: a Blast throws at most this many chunks, and the Map view draws at most this many chunks and rubble. */
 export const CHUNKS_OF_A_BLAST = 220;
 export const RUBBLE_MOST = 1500;
-/** Breaking: a chunk is about this long, in metres, where the Blast breaks few enough Voxel columns. */
+/**
+ * Breaking: a chunk is about this long, in metres, where the Blast breaks few enough Voxel columns, and about this
+ * share of that across.
+ */
 const CHUNK_LENGTH = 0.5;
+const CHUNK_WIDTH = 0.6;
 
 /** How high the middle of a chunk is at least while it is tipped this far, so that it never sinks into the floor. */
 function clearOf(chunk: Pick<BlastChunk, 'sizeY' | 'sizeZ'>, pitch: number): number {
@@ -188,14 +186,15 @@ function clearOf(chunk: Pick<BlastChunk, 'sizeY' | 'sizeZ'>, pitch: number): num
 }
 
 /**
- * CSIM2, Blasts on the Map view, Breaking: the chunks of the Voxel columns that a Blast broke. Each Voxel column is
- * cut along its height into chunks, fewer and longer the more Voxel columns broke, and of more Voxel columns than a
- * Blast throws chunks only some are thrown. A chunk near the Blast point flies far and tumbles, and one that only
- * fell with its Piece drops where it stood. None comes to lie outside the Combat map, which is `width` Tiles wide and
- * `height` high. `seed` tells one Blast from another, so that each throws its chunks its own way.
+ * CSIM2, Blasts on the Map view, Breaking: the chunks of the Voxel columns that a Blast broke, which `boxes` holds as
+ * `columnBoxes` of `map-model.ts` draws them standing. Each box is cut along its length and along its height into
+ * chunks, fewer and longer the more broke, and of more boxes than a Blast throws chunks only some are thrown. A chunk
+ * near the Blast point flies far and tumbles, and one that only fell with its Piece drops where it stood. None comes
+ * to lie outside the Combat map, which is `width` Tiles wide and `height` high. `seed` tells one Blast from another, so
+ * that each throws its chunks its own way.
  */
 export function chunksOf(
-  pieces: readonly Pick<TacticalBlastPiece, 'edge' | 'tile' | 'piece' | 'columns'>[],
+  boxes: readonly Box[],
   blast: {
     readonly seed: number;
     readonly point: FloorPoint;
@@ -204,37 +203,45 @@ export function chunksOf(
   },
   bounds: { readonly width: number; readonly height: number },
 ): BlastChunk[] {
-  const columns = pieces.flatMap((piece) =>
-    piece.columns.flatMap((column) =>
-      columnBoxes({ ...piece, columns: [column] }).map((box) => ({
-        box,
-        // A box of an Edge piece on a west line is as thick toward the east as one on a north line is toward the south.
-        turned: piece.edge?.line === 'west',
-      })),
-    ),
-  );
-  if (columns.length === 0) {
+  if (boxes.length === 0) {
     return [];
   }
-  // As long as the chunks may be for the Blast to throw no more than it may; then only some Voxel columns are thrown.
+  // A box that is longer toward the south than toward the east is cut along that length, and its chunks are turned.
+  const columns = boxes.map((box) => ({ box, turned: box.sizeZ > box.sizeX }));
+  // As long as the chunks may be for the Blast to throw no more than it may; then only some boxes are thrown.
   let length = CHUNK_LENGTH;
   const cuts = (high: number): number => Math.max(1, Math.round(high / length));
-  const count = (): number => columns.reduce((sum, { box }) => sum + cuts(box.sizeY), 0);
+  const across = (long: number): number => Math.max(1, Math.round(long / (length * CHUNK_WIDTH)));
+  const count = (): number =>
+    columns.reduce(
+      (sum, { box, turned }) => sum + cuts(box.sizeY) * across(turned ? box.sizeZ : box.sizeX),
+      0,
+    );
   while (count() > CHUNKS_OF_A_BLAST && length < 4) {
     length *= 1.25;
   }
-  const every = Math.max(1, Math.ceil(columns.length / CHUNKS_OF_A_BLAST));
+  const every = Math.max(1, Math.ceil(count() / CHUNKS_OF_A_BLAST));
   const power = LOOKS[blast.look].throw;
   const chunks: BlastChunk[] = [];
-  columns.forEach(({ box, turned }, place) => {
-    if (place % every !== 0) {
-      return;
-    }
+  let place = 0;
+  for (const { box, turned } of columns) {
+    const long = turned ? box.sizeZ : box.sizeX;
+    const wide = across(long);
     const parts = cuts(box.sizeY);
     const high = box.sizeY / parts;
-    for (let part = 0; part < parts; part += 1) {
+    for (let piece = 0; piece < wide * parts; piece += 1) {
+      place += 1;
+      if ((place - 1) % every !== 0) {
+        continue;
+      }
+      const part = piece % parts;
+      const along = -long / 2 + (long / wide) * (Math.floor(piece / parts) + 0.5);
       const chance = (salt: number): number => hash(blast.seed * 977 + chunks.length, salt);
-      const from: ScenePoint = { x: box.x, y: box.y - box.sizeY / 2 + high * (part + 0.5), z: box.z };
+      const from: ScenePoint = {
+        x: box.x + (turned ? 0 : along),
+        y: box.y - box.sizeY / 2 + high * (part + 0.5),
+        z: box.z + (turned ? along : 0),
+      };
       const dx = from.x - blast.point.x;
       const dz = from.z - blast.point.z;
       const far = Math.hypot(dx, dz);
@@ -242,7 +249,7 @@ export function chunksOf(
       const near = clamp01(1 - far / Math.max(0.01, blast.breachRadius));
       const away = (far > 0.01 ? Math.atan2(dz, dx) : chance(1) * FULL_TURN) + (chance(2) - 0.5) * 1.1;
       const chunk = {
-        sizeX: (turned ? box.sizeZ : box.sizeX) * Math.min(every, 2),
+        sizeX: (long / wide) * Math.min(every, 2),
         sizeY: high,
         sizeZ: turned ? box.sizeX : box.sizeZ,
       };
@@ -291,7 +298,7 @@ export function chunksOf(
         },
       });
     }
-  });
+  }
   return chunks;
 }
 

@@ -8,6 +8,7 @@
  */
 import type { ShotKind } from '../combat-replay.ts';
 import {
+  CENTIMETRE,
   IDENTITY,
   ORIGIN,
   Y,
@@ -975,7 +976,7 @@ function weaponBack(shot: ShotKind): number {
 
 /** How long a weapon is, from its butt or the end of its grip to its muzzle, in metres. */
 export function weaponLength(shot: ShotKind): number {
-  return (WEAPONS[shot].muzzle[2] + weaponBack(shot)) / 100;
+  return (WEAPONS[shot].muzzle[2] + weaponBack(shot)) * CENTIMETRE;
 }
 
 const holds = new Map<string, WeaponHold>();

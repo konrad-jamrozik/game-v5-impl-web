@@ -18,6 +18,7 @@ import {
   tacticalOutlook,
   tacticalPath,
   exposures,
+  pieceVoxels,
   sightLines,
   tacticalBlast,
   tacticalBodies,
@@ -94,10 +95,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
-  // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
-  const combatMaps = builtInCombatMaps(gdrs);
   // TCOMBAT and TAI: what a Tactical combat reads of the Game build.
   const tactical = tacticalContentOf(gdrs);
+  // TCOMBAT, CombatMap: built once, so that a CombatMap that is not a valid Combat map is reported when the game starts.
+  const combatMaps = builtInCombatMaps(gdrs, tactical.pieces);
   return {
     gameBuild: GAME_BUILD,
     presets: gdrs.campaignConfigurations.map((preset) => ({
@@ -247,6 +248,15 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getExplosives') {
         return tactical.explosives;
+      }
+      if (tool === 'getPieceKinds') {
+        return tactical.pieces.kinds;
+      }
+      if (tool === 'getPieceMaterials') {
+        return tactical.pieces.materials;
+      }
+      if (tool === 'getPieceVoxels') {
+        return pieceVoxels(tactical, given['kind']);
       }
       if (tool === 'getTacticalBlast') {
         return tacticalBlast(tactical, given['state'], given['combatant'], given['explosive'], given['tile']);

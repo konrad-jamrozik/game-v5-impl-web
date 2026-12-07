@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   BODY_HEIGHT,
+  BODY_HEIGHTS,
   SIDE_NAMES,
   STANCE_NAMES,
   STEP_TYPES,
@@ -14,6 +15,7 @@ import {
   TILE_VOXELS,
   TIME_UNIT,
   UPRIGHT,
+  layoutOf,
   startingAreaTiles,
   weaponPoint,
   type ShotType,
@@ -128,6 +130,7 @@ import {
   type TileTint,
 } from '../../src/web/combat-v2/combat-view.ts';
 import { BUILD_ARMOR } from '../../src/web/combat-v2/figure-parts.ts';
+import { heightOfVoxels, pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { muzzlePoint } from '../../src/web/combat-v2/figure-rig.ts';
 import { SHOT_EFFECT_TIME } from '../../src/web/combat-v2/shot-effects.ts';
 import { exposureOpacity } from '../../src/web/combat-v2/symbols.ts';
@@ -135,6 +138,7 @@ import { enemyRowsOfSite, numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   PARAMETERS,
+  PIECES,
   TEST_CARBINE,
   after,
   applied,
@@ -145,6 +149,7 @@ import {
   face,
   field,
   goTo,
+  layout,
   open,
   ordered,
   scene,
@@ -222,7 +227,7 @@ const poseOf = (
  * has it take, unless `values` say otherwise.
  */
 const shotMade = (values: Partial<ShotEntry> = {}): ShotEntry => ({
-  at: { x: 59.5, y: 24.5, z: 18 },
+  at: { x: 127.5, y: 52.5, z: 18 },
   hit: 'target',
   combatant: 'enemies-2',
   piece: null,
@@ -237,7 +242,7 @@ const shotMade = (values: Partial<ShotEntry> = {}): ShotEntry => ({
 /** A shot that hit no Combatant: one that nothing stopped, unless `values` say otherwise. */
 const strayShot = (values: Partial<ShotEntry> = {}): ShotEntry =>
   shotMade({
-    at: { x: 84, y: 28, z: 18 },
+    at: { x: 180, y: 60, z: 18 },
     hit: 'nothing',
     combatant: null,
     damage: null,
@@ -257,7 +262,7 @@ const fire = (time: number, values: Partial<FireEntry> = {}): FireEntry => ({
   fire: 0,
   from: at(2, 2),
   to: at(8, 3),
-  muzzle: { x: 17.5, y: 17.5, z: 18 },
+  muzzle: { x: 37.5, y: 37.5, z: 21.5 },
   spread: 7.8,
   hitChance: 266,
   shots: [shotMade()],
@@ -567,7 +572,7 @@ describe('CSIM2: Fight', () => {
     expect(bodyButtons(given, null)[2]!.input).toEqual(faceOf(false, 'east'));
     // A Lean button is disabled where the outlook says that the rules allow no Lean out that way, but not the one of
     // the Lean the Combatant has, which takes that Lean away.
-    const side = (leanOut: boolean) => ({ height: 'none', leanOut }) as const;
+    const side = (leanOut: boolean) => ({ top: 0, leanOut }) as const;
     const outlook: TacticalOutlook = {
       sides: { north: side(false), east: side(false), south: side(true), west: side(true) },
       sighted: [],
@@ -645,17 +650,17 @@ describe('CSIM2: Setup', () => {
       enemies: Array.from({ length: enemies }, () => base.enemies[0]!),
     });
     const map = field();
-    const room = startingAreaTiles(map, 'enemies').length;
+    const room = startingAreaTiles(layout(map), 'enemies').length;
     const fixture = {
       ...content,
       missionSiteArchetypes: [sized('crowded', room + 1), sized('full', room), sized('small', 1)],
     };
-    const teams = openingTeams(fixture, map);
+    const teams = openingTeams(fixture, layout(map));
     expect(teams.team).toBe(content.teams[0]!.id);
     expect(teams.site).toBe('full');
     expect(teams.enemies).toHaveLength(room);
     // A Combat map with no Starting area has room for none, and the first of all is taken.
-    expect(openingTeams(fixture, open(4, 4)).site).toBe('crowded');
+    expect(openingTeams(fixture, layout(open(4, 4))).site).toBe('crowded');
     expect(openingTeams(fixture, null).site).toBe('crowded');
   });
 
@@ -689,7 +694,7 @@ describe('CSIM2: Setup', () => {
     const tools = engine.session.combatSimulator;
     const content = ok(tools.getContent());
     for (const map of ok(tools.getCombatMaps())) {
-      const teams = openingTeams(content, map);
+      const teams = openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools)));
       const setup = tacticalSetupOf(content, map, teams, OPENING_SEED);
       expect(setup.seed).toBe(OPENING_SEED);
       expect(setup.agents.map((agent) => agent.weapon)).toEqual(teams.agents.map((row) => row.weapon));
@@ -1069,6 +1074,7 @@ describe('CSIM2: Combatants on the Map view', () => {
     const view = (aimLines: boolean) =>
       combatViewAt({
         state: aiming,
+        pieces: PIECES,
         time: middle,
         selected: null,
         shotOf: noShot,
@@ -1103,12 +1109,20 @@ describe('CSIM2: Combatants on the Map view', () => {
     const kneeling = doing(ordered(fight(), 'agents-1', face('east', true)), 'agents-1', 'kneel');
     const kneel = actionOf(kneeling, 'agents-1');
     const body = bodiesOf(kneeling).find((item) => item.combatant === 'agents-1')!;
-    // The body of a Kneeling Combatant is lower than one that stands, and its figure is as much lower in proportion.
+    // The body of a Kneeling Combatant is lower than one that stands, and its figure is as much lower, at the scale
+    // of the Map view. In the open it does not kneel up.
     expect(body.height).toBe(BODY_HEIGHT);
-    expect(body.kneelingHeight).toBeLessThan(BODY_HEIGHT);
-    const drop = kneelingDrop(body.kneelingHeight);
-    expect(drop).toBeCloseTo(((BODY_HEIGHT - body.kneelingHeight) / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
-    expect(kneelingDrop(BODY_HEIGHT)).toBe(0);
+    expect(body.kneelsUp).toBe(false);
+    const drop = kneelingDrop(false);
+    expect(drop).toBeCloseTo(heightOfVoxels(BODY_HEIGHTS.standing - BODY_HEIGHTS.kneeling), 9);
+    expect(drop).toBeGreaterThan(0);
+    // Where it kneels up it is higher: lower than a figure that stands by less.
+    expect(kneelingDrop(true)).toBeCloseTo(
+      heightOfVoxels(BODY_HEIGHTS.standing - BODY_HEIGHTS.kneelingUp),
+      9,
+    );
+    expect(kneelingDrop(true)).toBeLessThan(drop);
+    expect(kneelingDrop(true)).toBeGreaterThan(0);
     const kneelOf = (state: TacticalCombatState, time: number): number =>
       poseOf(state, time, 'agents-1', null, bodiesOf(state)).kneel;
     expect(kneelOf(kneeling, kneel.started)).toBe(0);
@@ -1128,12 +1142,12 @@ describe('CSIM2: Combatants on the Map view', () => {
   });
 
   it('Lean: the figure bends out over its Lean out as far as its Weapon voxel moves, and back over its Lean back', () => {
-    // Agent 1 faces east, so its front is east: a Lean to the north moves its Weapon voxel 5 Voxels north and 2 east.
+    // Agent 1 faces east, so its front is east: a Lean to the north moves its Weapon voxel 10 Voxels north and 4 east.
     const reach = leanReach('north', 'east');
-    expect(reach.x).toBeCloseTo(2 / TILE_VOXELS, 9);
-    expect(reach.z).toBeCloseTo(-5 / TILE_VOXELS, 9);
+    expect(reach.x).toBeCloseTo(4 / TILE_VOXELS, 9);
+    expect(reach.z).toBeCloseTo(-10 / TILE_VOXELS, 9);
     // A Combatant that faces along its Lean has no front to either side of it.
-    expect(leanReach('east', 'east').x).toBeCloseTo(5 / TILE_VOXELS, 9);
+    expect(leanReach('east', 'east').x).toBeCloseTo(10 / TILE_VOXELS, 9);
     expect(leanReach('east', 'east').z).toBeCloseTo(0, 9);
     const leaning = doing(ordered(fight(), 'agents-1', face('east', false, 'north')), 'agents-1', 'leanOut');
     const leanOut = actionOf(leaning, 'agents-1');
@@ -1167,13 +1181,13 @@ describe('CSIM2: Combatants on the Map view', () => {
   it('Fire: the figure of a shooter is posed from its Weapon voxel, so that a shot leaves the muzzle as drawn', () => {
     const state = fight();
     const shooter = combatant(state, 'agents-1');
-    const upright = weaponPoint(at(2, 2), UPRIGHT, shooter.facing, 0);
+    const upright = weaponPoint(at(2, 2), UPRIGHT, shooter.facing, false);
     const standing = firingPose(shooter, at(2, 2), at(8, 3), 'rifle', upright);
     expect(standing).toMatchObject({ x: 2, y: 2, kneel: 0, lean: null, raised: 1, kick: 0, fallen: 0 });
     expect(standing.facing).toBeCloseTo(Math.atan2(6, 1), 9);
     // A Weapon voxel that is lower and further out is that of a Kneeling Combatant with a Lean: the figure is as
     // much lower, holds its weapon as far out, and turns to its target from there.
-    const knelt = weaponPoint(at(2, 2), { kneeling: true, lean: 'north' }, shooter.facing, 0);
+    const knelt = weaponPoint(at(2, 2), { kneeling: true, lean: 'north' }, shooter.facing, false);
     const posed = firingPose(shooter, at(2, 2), at(8, 3), 'rifle', knelt);
     expect(posed.kneel).toBeCloseTo(((upright.z - knelt.z) / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
     expect(posed.kneel).toBeGreaterThan(0);
@@ -1237,8 +1251,8 @@ describe('CSIM2: Combatants on the Map view', () => {
     const seen = shotEffectsAt(state, made, noShot);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ firedAt: made / TIME_UNIT, index: 1, targetId: 'enemies-2', hit: true });
-    // The shot is drawn to the point at which it ended: 7 Voxels are a Tile, and the 22 Voxels of a body the height
-    // of a Combatant.
+    // The shot is drawn to the point at which it ended: 15 Voxels are a Tile, and the Voxels of a standing body the
+    // height of a figure.
     expect(seen[0]!.target.x).toBeCloseTo(8.5, 9);
     expect(seen[0]!.target.z).toBeCloseTo(3.5, 9);
     expect(seen[0]!.target.y).toBeCloseTo((18 / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
@@ -1256,8 +1270,8 @@ describe('CSIM2: Combatants on the Map view', () => {
     const several = fire(552, {
       shots: [
         shotMade(),
-        strayShot({ at: { x: 49, y: 21, z: 9 }, hit: 'piece', piece: 'halfWall' }),
-        shotMade({ at: { x: 73.5, y: 45.5, z: 12 }, hit: 'combatant', combatant: 'enemies-1' }),
+        strayShot({ at: { x: 105, y: 45, z: 9 }, hit: 'piece', piece: 'half_wall' }),
+        shotMade({ at: { x: 157.5, y: 97.5, z: 12 }, hit: 'combatant', combatant: 'enemies-1' }),
       ],
     });
     const seen = shotEffectsAt(logged(fight(), [several], 552), 552, noShot);
@@ -1426,7 +1440,7 @@ describe('CSIM2: Orders by pointer', () => {
 
   it('Outlook: the readout names each Combatant with a Line of fire to the selected one, and then each it could shoot', () => {
     const state = fight();
-    const side = { height: 'none', leanOut: false } as const;
+    const side = { top: 0, leanOut: false } as const;
     const outlook: TacticalOutlook = {
       sides: { north: side, east: side, south: side, west: side },
       sighted: [{ combatant: 'enemies-2', share: 0.5, inItsFieldOfView: true }],
@@ -1441,7 +1455,7 @@ describe('CSIM2: Orders by pointer', () => {
 
 describe('CSIM2: Log lines', () => {
   const state = fight();
-  const line = (entry: TacticalLogEntry): string => logLine(state, entry);
+  const line = (entry: TacticalLogEntry): string => logLine(state, PIECES, entry);
 
   it('reads a Fire with its Spread, its Hit chance, and what its shot hit, as the worked example does', () => {
     const head = '552 · Agent 1 → Soldier 2: Snap shot, Spread 7.8°, 26.6%';
@@ -1466,7 +1480,7 @@ describe('CSIM2: Log lines', () => {
     expect(line(fire(552, { shots: [other] }))).toBe(`${head}, hits Soldier 1: armor −2, health −5`);
     // A shot that hit no Combatant tells what stopped it, or that nothing did.
     const stopped = (piece: ShotEntry['piece']) => fire(552, { shots: [strayShot({ hit: 'piece', piece })] });
-    expect(line(stopped('halfWall'))).toBe(`${head}, stopped by a Half-wall`);
+    expect(line(stopped('half_wall'))).toBe(`${head}, stopped by a Half-wall`);
     expect(line(stopped('sandbags'))).toBe(`${head}, stopped by Sandbags`);
     expect(line(fire(552, { shots: [strayShot({ hit: 'ground' })] }))).toBe(`${head}, into the ground`);
     expect(line(fire(552, { shots: [strayShot()] }))).toBe(`${head}, flies past`);
@@ -1589,7 +1603,7 @@ describe('CSIM2: Log lines', () => {
       fire(552),
       { time: 552, kind: 'task', combatant: 'enemies-2', task: 'fallingBack' },
     ];
-    const lines = logLines(logged(state, log, 600));
+    const lines = logLines(logged(state, log, 600), PIECES);
     expect(lines.map((item) => [item.index, item.time])).toEqual([
       [0, 0],
       [1, 552],
@@ -1616,7 +1630,7 @@ describe('CSIM2: Log lines', () => {
       { time: 560, kind: 'input', input: { kind: 'setStance', side: 'agents', stance: null } },
       { time: 600, kind: 'end', outcome: 'Won' },
     ];
-    const lines = logLines(logged(state, log, 600));
+    const lines = logLines(logged(state, log, 600), PIECES);
     expect(lines.map((item) => item.tone)).toEqual([
       'plain',
       'positive',
@@ -1652,6 +1666,7 @@ describe('CSIM2: Log lines', () => {
         ],
         600,
       ),
+      PIECES,
     );
     expect(mixed.map((item) => item.tone)).toEqual(['danger', 'danger', 'positive']);
     expect(mixed.map((item) => item.combatants)).toEqual([
@@ -1661,7 +1676,9 @@ describe('CSIM2: Log lines', () => {
     ]);
     // The end is Positive for Won, and Danger otherwise.
     for (const outcome of ['Wiped', 'Retreated'] as const) {
-      expect(logLines(logged(state, [{ time: 600, kind: 'end', outcome }], 600))[0]!.tone).toBe('danger');
+      expect(logLines(logged(state, [{ time: 600, kind: 'end', outcome }], 600), PIECES)[0]!.tone).toBe(
+        'danger',
+      );
     }
   });
 });
@@ -1992,7 +2009,14 @@ describe('CSIM2: End and replay', () => {
     const content = ok(tools.getContent());
     const map = ok(tools.getCombatMaps())[0]!;
     const placing = ok(
-      tools.startTacticalCombat(tacticalSetupOf(content, map, openingTeams(content, map), OPENING_SEED)),
+      tools.startTacticalCombat(
+        tacticalSetupOf(
+          content,
+          map,
+          openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools))),
+          OPENING_SEED,
+        ),
+      ),
     );
     let state = ok(tools.applyTacticalInput(placing, { kind: 'begin' }));
     let keyframes: readonly TacticalCombatState[] = [state];

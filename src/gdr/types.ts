@@ -491,10 +491,145 @@ export interface RankGdr {
   readonly count: 1 | 2 | 3 | null;
 }
 
+/** TCOMBAT, PieceKind, `shape`: the simple solids a part of a kind of Piece is. */
+export const PIECE_SHAPES = ['box', 'cylinder', 'ellipsoid'] as const;
+
+export type PieceShapeName = (typeof PIECE_SHAPES)[number];
+
+/** TCOMBAT, PieceKind, `axis`: the directions of the frame of a kind along which a `cylinder` runs. */
+export const PIECE_AXES = ['l', 'y', 'w'] as const;
+
+export type PieceAxis = (typeof PIECE_AXES)[number];
+
+/** TCOMBAT, PieceMaterial, `pattern`: what the surface of a PieceMaterial shows. */
+export const PIECE_PATTERNS = [
+  'plain',
+  'brick',
+  'plaster',
+  'concrete',
+  'corrugated',
+  'metal',
+  'wood',
+  'planks',
+  'crate',
+  'sandbag',
+  'fabric',
+  'leaves',
+  'needles',
+  'flowers',
+  'bark',
+  'soil',
+  'glass',
+  'window',
+  'wire_mesh',
+  'door',
+  'roller_door',
+  'shelving',
+  'screen',
+  'hazard_stripes',
+] as const;
+
+export type PiecePattern = (typeof PIECE_PATTERNS)[number];
+
+/** TCOMBAT, PieceMaterial, `breaks_as`: what a PieceMaterial breaks into. */
+export const PIECE_RUBBLES = ['masonry', 'wood', 'metal', 'glass', 'foliage', 'soft'] as const;
+
+export type PieceRubble = (typeof PIECE_RUBBLES)[number];
+
+/** A place in the frame of a kind of Piece, `[l, y, w]`, in Voxels, which need not be whole. */
+export type PiecePlace = readonly [number, number, number];
+
+/** TCOMBAT, PieceKind: one part of the Voxels of a kind of Piece: a simple solid of one PieceMaterial. */
+export interface PiecePartGdr {
+  readonly shape: PieceShapeName;
+  /** Two opposite corners of the box that bounds the part, `from` with the lesser number along each of the three. */
+  readonly from: PiecePlace;
+  readonly to: PiecePlace;
+  /** For a `cylinder`: the direction along which it runs; null for every other shape. */
+  readonly axis: PieceAxis | null;
+  /** The shares of its length along `l` and along `w` that the part keeps at its top; null where it does not narrow. */
+  readonly taper: readonly [number, number] | null;
+  /** The identifier of its PieceMaterial. */
+  readonly material: string;
+}
+
+/** TCOMBAT, PieceKind, `variants`: another look of a kind of Piece. */
+export interface PieceVariantGdr {
+  readonly id: string;
+  readonly name: string;
+  /** For some PieceMaterials of the parts, the PieceMaterial that takes its place, in their authored order. */
+  readonly materials: readonly (readonly [string, string])[];
+}
+
 /**
- * TCOMBAT, CombatMap: a Combat map the Game build offers, drawn as text with one character for each Tile or Edge;
- * Display content, read by no rule of a Campaign. Whether its texts draw a valid Combat map is checked where the
- * Combat map is built from it, in the engine.
+ * TCOMBAT, PieceKind: one kind of Piece: where a Piece of it stands, which Voxels it fills, and how it acts on movement
+ * and on sight. It has the purpose of a CombatMap.
+ */
+export interface PieceKindGdr {
+  readonly type: 'PieceKind';
+  readonly id: string;
+  readonly name: string;
+  /** `edge` for a kind of Edge piece, or `tiles` for a kind of Tile object. */
+  readonly standsOn: 'edge' | 'tiles';
+  /**
+   * For a kind of Tile object: how many Tiles it fills from west to east and from north to south while it is not
+   * turned, 1 by 1 where the GDR gives none; null for a kind of Edge piece.
+   */
+  readonly size: readonly [number, number] | null;
+  /** For a kind of Edge piece: whether a Combatant passes it; null for a kind of Tile object. */
+  readonly movement: 'open' | 'blocked' | null;
+  /** Whether a Line of sight crosses it. */
+  readonly sight: 'open' | 'blocked';
+  /** Whether the Tactical AI takes a Piece of the kind for one that shelters. */
+  readonly shelters: boolean;
+  /** For a Door: the identifier of the kind that a Piece of this kind is once it is opened; null otherwise. */
+  readonly opensAs: string | null;
+  /** The parts that make up its Voxels, at least one. */
+  readonly parts: readonly PiecePartGdr[];
+  /** The other looks the kind comes in. */
+  readonly variants: readonly PieceVariantGdr[];
+}
+
+/** TCOMBAT, PieceMaterial: what a Voxel is made of. It has the purpose of a CombatMap. */
+export interface PieceMaterialGdr {
+  readonly type: 'PieceMaterial';
+  readonly id: string;
+  readonly name: string;
+  /** Whether a Voxel of it stops a shot. */
+  readonly stopsShots: boolean;
+  /** Its colour, as `#` and six hexadecimal digits. */
+  readonly color: string;
+  readonly pattern: PiecePattern;
+  readonly breaksAs: PieceRubble;
+}
+
+/** TCOMBAT, CombatMap, `edge_pieces`: what one character of `north_edges` and `west_edges` stands for. */
+export interface CombatMapEdgePiece {
+  /** The character, a letter or a digit. */
+  readonly letter: string;
+  /** The identifier of a PieceKind of Edge piece. */
+  readonly kind: string;
+  /** The `id` of a variant of that kind, or null where the Edge piece has none. */
+  readonly variant: string | null;
+}
+
+/** TCOMBAT, CombatMap, `objects`: one Tile object. */
+export interface CombatMapObject {
+  /** The identifier of a PieceKind of Tile object. */
+  readonly kind: string;
+  /** The Tile at the north-west corner of the Tiles it fills. */
+  readonly x: number;
+  readonly y: number;
+  /** The quarter turns by which it is turned, clockwise as seen from above: 0 where it is not turned. */
+  readonly turns: 0 | 1 | 2 | 3;
+  /** The `id` of a variant of its kind, or null where it has none. */
+  readonly variant: string | null;
+}
+
+/**
+ * TCOMBAT, CombatMap: a Combat map the Game build offers, with its Edge pieces and its Starting areas drawn as text,
+ * one character for each Edge or Tile, and its Tile objects listed; Display content, read by no rule of a Campaign.
+ * Whether it draws a valid Combat map is checked where the Combat map is built from it, in the engine.
  */
 export interface CombatMapGdr {
   readonly type: 'CombatMap';
@@ -504,12 +639,16 @@ export interface CombatMapGdr {
   readonly width: number;
   /** The number of Tiles from north to south. */
   readonly height: number;
+  /** What each character of `northEdges` and `westEdges` stands for, in the authored order. */
+  readonly edgePieces: readonly CombatMapEdgePiece[];
   /** `height` + 1 texts of `width` characters: the north Edges of each row, and last the south ones of the last row. */
   readonly northEdges: readonly string[];
   /** `height` texts of `width` + 1 characters: the west Edges of each row, and last its east Edge. */
   readonly westEdges: readonly string[];
-  /** `height` texts of `width` characters: what each Tile holds. */
-  readonly tiles: readonly string[];
+  /** `height` texts of `width` characters: the Starting area each Tile belongs to. */
+  readonly startingAreas: readonly string[];
+  /** The Tile objects, in the authored order. */
+  readonly objects: readonly CombatMapObject[];
 }
 
 /** COMBAT, DetachedCombatTeam: a ready-made team of Agents for a Detached Combat; Display content, read by no rule. */
@@ -565,6 +704,8 @@ export type AnyGdr =
   | NameListGdr
   | DetachedCombatTeamGdr
   | CombatMapGdr
+  | PieceKindGdr
+  | PieceMaterialGdr
   | WeaponHandlingGdr
   | ExplosiveGdr
   | TacticalCombatParametersGdr
@@ -849,6 +990,10 @@ export interface GdrCatalog {
   readonly detachedCombatTeams: readonly DetachedCombatTeamGdr[];
   /** TCOMBAT, CombatMap: every CombatMap, in the order of their identifiers. */
   readonly combatMaps: readonly CombatMapGdr[];
+  /** TCOMBAT, PieceKind: every PieceKind, in the order of their identifiers. */
+  readonly pieceKinds: readonly PieceKindGdr[];
+  /** TCOMBAT, PieceMaterial: every PieceMaterial, in their authored order. */
+  readonly pieceMaterials: readonly PieceMaterialGdr[];
   /** TCOMBAT, WeaponHandling: in their authored order. */
   readonly weaponHandlings: readonly WeaponHandlingGdr[];
   /** TCOMBAT, Explosive: in their authored order. */

@@ -10,16 +10,24 @@ import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
 import { foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
-import type { Body, Posture, VoxelPoint } from './bodies.ts';
+import {
+  BODY_HEIGHTS,
+  directionStep,
+  stanceOf as stanceOfBody,
+  type Body,
+  type Posture,
+  type VoxelPoint,
+} from './bodies.ts';
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
 import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
-import { facingNearest, heightOfSides, type Facing } from './geometry.ts';
-import { bodyOn, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
+import { facingNearest, type Facing } from './geometry.ts';
+import { bodyOn, kneelsUpAt, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
   SIDES,
   SIDE_NAMES,
   combatMapOfValue,
   combatMapProblems,
+  layoutOf,
   startingAreaAt,
   startingAreaTiles,
   type CombatMap,
@@ -28,7 +36,7 @@ import {
   type Side,
   type TilePosition,
 } from './map.ts';
-import type { PieceHeight, PieceKindId } from './pieces.ts';
+import { pieceCatalogOfGdrs, type PieceVoxels } from './pieces.ts';
 import {
   SHOT_TYPE_NAMES,
   TICK,
@@ -93,6 +101,7 @@ import {
   type ShotRandom,
 } from './tactical-ticks.ts';
 import { command } from './tactician.ts';
+import { topOfSide } from './voxels.ts';
 
 /** What a Tactical combat reads of a Game build. */
 export interface TacticalContent extends TacticalBuild {
@@ -110,6 +119,7 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
   return {
     combatParameters: gdrs.combatParameters,
     agentParameters: gdrs.agentParameters,
+    pieces: pieceCatalogOfGdrs(gdrs),
     rules: tacticalRulesOf(gdrs.tacticalCombatParameters),
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
     handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
@@ -151,8 +161,11 @@ export interface TacticalSighting {
 
 /** One side of a Tile, as an outlook tells it. */
 export interface TacticalOutlookSide {
-  /** The greater of the Height of the Edge piece on its Edge and the Height of the Tile object on the Tile beyond it. */
-  readonly height: PieceHeight;
+  /**
+   * The greater of the top of the Edge piece on its Edge and the top of the Tile object on the Tile beyond it, in
+   * Voxels; 0 with neither.
+   */
+  readonly top: number;
   /** Whether the rules allow a Lean out across it. */
   readonly leanOut: boolean;
 }
@@ -337,11 +350,12 @@ function combatantsAtStart(
   seed: string,
 ): TacticalCombatant[] {
   const combatants: TacticalCombatant[] = [];
+  const layout = layoutOf(map, build.pieces);
   // The Starting locations and the Tiles are drawn from one source: the Tile of the Starting location of each side,
   // and then the Tiles in the order in which the Combatants are put down.
   const roll = seededRandom(seedRng(`${seed}#placement`), []);
   const startOf = (side: Side): readonly TilePosition[] => {
-    const area = startingAreaTiles(map, side);
+    const area = startingAreaTiles(layout, side);
     const middle = middleTiles(area);
     const around = must(
       middle[roll.uniform('tcombat.startingLocation', 0, middle.length - 1)],
@@ -418,16 +432,17 @@ export function startTacticalCombat(
   }
   const map = combatMapOfValue(setup['map']);
   if (map === null) {
-    return malformed('The setup must hold a Combat map with the size and the texts of a CombatMap.');
+    return malformed('The setup must hold a Combat map with the properties of a CombatMap.');
   }
-  const problems = combatMapProblems(map);
+  const problems = combatMapProblems(map, content.pieces);
   if (problems.length > 0) {
     return reject(
       'invalid_combat_map',
       `The Combat map is not valid: ${problems.map((problem) => problem.message).join(' ')}`,
     );
   }
-  const room = (side: Side): number => startingAreaTiles(map, side).length;
+  const layout = layoutOf(map, content.pieces);
+  const room = (side: Side): number => startingAreaTiles(layout, side).length;
   const { handlings, explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
   if (!Array.isArray(agents)) {
@@ -476,7 +491,11 @@ export function startTacticalCombat(
 }
 
 /** Placement, Place: any Tile of the Starting area of its side on which no other Combatant stands. */
-function place(state: TacticalCombatState, input: Record<string, unknown>): TacticalCombatState | Rejection {
+function place(
+  state: TacticalCombatState,
+  input: Record<string, unknown>,
+  build: TacticalBuild,
+): TacticalCombatState | Rejection {
   const combatant = state.combatants.find((item) => item.id === input['combatant']);
   if (combatant === undefined) {
     return reject('unknown_combatant', NO_SUCH_COMBATANT);
@@ -486,7 +505,7 @@ function place(state: TacticalCombatState, input: Record<string, unknown>): Tact
   if (tile === null || !isFacing(facing)) {
     return malformed('A Combatant is placed on a Tile of the Combat map, with a Facing.');
   }
-  if (startingAreaAt(state.map, tile) !== combatant.side) {
+  if (startingAreaAt(layoutOf(state.map, build.pieces), tile) !== combatant.side) {
     return reject(
       'outside_starting_area',
       `${combatant.name} is placed on a Tile of the Starting area of the ${SIDE_NAMES[combatant.side]}.`,
@@ -697,7 +716,7 @@ function applied(
   if (state.stage === 'placement') {
     switch (input['kind']) {
       case 'place':
-        return place(state, input);
+        return place(state, input, build);
       case 'begin':
         return begin(state, build);
       case 'order':
@@ -1018,8 +1037,8 @@ export function tacticalShots(
 
 /**
  * TCOMBAT, Tactical combat in the Session API: what would hold for the Combatant on `tile`, with its body as it is:
- * for each of the four sides of the Tile, the greater of the Height of the Edge piece on its Edge and the Height of the
- * Tile object on the Tile beyond it, and whether the rules allow a Lean out across it; and each Combatant of the other
+ * for each of the four sides of the Tile, the greater of the top of the Edge piece on its Edge and the top of the Tile
+ * object on the Tile beyond it, and whether the rules allow a Lean out across it; and each Combatant of the other
  * side that is Able to fight and would have a Line of fire to it, in the order of that side, with the share of its
  * body that one would see and whether the Tile lies in the Field of view of that one.
  */
@@ -1043,12 +1062,14 @@ export function tacticalOutlook(
     return unit;
   }
   const at = tileIndex(sim.ground, tile);
-  const heights = heightOfSides(sim.ground.map, tile);
-  const sideOf = (direction: Direction): TacticalOutlookSide => ({
-    height: heights[direction],
-    leanOut: leanOutAllowed(sim.ground, at, direction),
-  });
-  const body = bodyOn(sim.ground, tile, postureOn(sim, unit, at));
+  const sideOf = (direction: Direction): TacticalOutlookSide => {
+    const toward = directionStep(direction);
+    return {
+      top: topOfSide(sim.ground.fire, tile.x, tile.y, toward.x, toward.y),
+      leanOut: leanOutAllowed(sim.ground, at, direction),
+    };
+  };
+  const body = bodyOn(sim.ground, tile, postureOn(sim, unit, at), unit.c.facing);
   const sighted: TacticalSighting[] = [];
   for (const other of sim.units) {
     if (other.c.side === unit.c.side || !other.able || other.at === at) {
@@ -1072,10 +1093,10 @@ export function tacticalOutlook(
 /** What the rules hold of the body and the weapon of one Combatant, for whoever draws it. */
 export interface TacticalBody {
   readonly combatant: string;
-  /** TCOMBAT, Bodies: how high its body is, in Voxels. */
+  /** TCOMBAT, Bodies, Kneeling up: whether it kneels up, or would while Kneeling on its Tile. */
+  readonly kneelsUp: boolean;
+  /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, and 20 kneeling up. */
   readonly height: number;
-  /** TCOMBAT, Bodies, Kneeling: how high its body is on its Tile while it is Kneeling, in Voxels. */
-  readonly kneelingHeight: number;
   /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
   readonly unsteadiness: number;
   /**
@@ -1086,9 +1107,9 @@ export interface TacticalBody {
 }
 
 /**
- * What the rules hold of the body and the weapon of each Combatant, in their order: how high its body is and how high
- * it is while Kneeling on its Tile, its Unsteadiness, and the Aim point of the Aim it is making. It draws no random
- * outcome.
+ * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
+ * while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it is making. It
+ * draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1102,15 +1123,14 @@ export function tacticalBodies(
   return sim.units.map((unit): TacticalBody => {
     const { c } = unit;
     const target = c.action !== null && c.action.kind === 'aim' ? sim.byId.get(c.action.target) : undefined;
+    const kneelsUp = kneelsUpAt(sim.ground, c.tile);
     return {
       combatant: c.id,
-      height: bodyOfUnit(sim, unit).height,
-      kneelingHeight: bodyOn(sim.ground, c.tile, { kneeling: true, lean: null }).height,
+      kneelsUp,
+      height: BODY_HEIGHTS[stanceOfBody(c.kneeling, kneelsUp)],
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
       aimPoint:
-        target === undefined || !unit.able || !target.able
-          ? null
-          : aimPointOf(lineOfFire(sim, unit, target), bodyOfUnit(sim, target)),
+        target === undefined || !unit.able || !target.able ? null : aimPointOf(lineOfFire(sim, unit, target)),
     };
   });
 }
@@ -1242,7 +1262,7 @@ export interface TacticalBlastBreak {
   /** Where the Piece stands: the Edge of an Edge piece, or the Tile of a Tile object; the other is null. */
   readonly edge: EdgePosition | null;
   readonly tile: TilePosition | null;
-  readonly piece: PieceKindId;
+  readonly piece: string;
   /** The Voxel columns that would break, those that would break as the Piece falls among them; see `BrokenPiece`. */
   readonly columns: readonly number[];
   /** Whether the Piece would fall. */
@@ -1342,6 +1362,17 @@ export function tacticalBlast(
     harmed: blast.harmed.map(({ unit: other, damage }) => ({ combatant: other.c.id, damage })),
     burning: [...blast.burning].sort((a, b) => a - b).map((index) => tileAt(sim.ground, index)),
   };
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `getPieceVoxels`: the Voxels of a kind of Piece of the Game build, each
+ * with its place in the frame of the kind and its PieceMaterial, or a rejection of an identifier that names no kind.
+ */
+export function pieceVoxels(build: TacticalBuild, kind: unknown): PieceVoxels | Rejection {
+  if (typeof kind !== 'string' || build.pieces.kind(kind) === null) {
+    return reject('unknown_piece_kind', 'The Game build has no such kind of Piece.');
+  }
+  return build.pieces.form(kind).voxels;
 }
 
 export type { Facing };

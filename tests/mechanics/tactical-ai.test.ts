@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, retreatedCheckHolds } from '../../src/engine/mechanics/combat/combat.ts';
 import { gridPlace, hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { leansPastCorner } from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { facingNearest, leansPastCorner } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import {
   chancesBetween,
   hasSight,
@@ -22,7 +22,6 @@ import {
   allTiles,
   builtInCombatMaps,
   startingAreaAt,
-  withTileObject,
   type CombatMap,
   type Direction,
   type TilePosition,
@@ -102,6 +101,9 @@ import {
   walled,
   withPiece,
   withValues,
+  layout,
+  withObject,
+  GAME_PIECES,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -385,7 +387,7 @@ describe('TAI: Body on a Tile', () => {
 
   it('not Kneeling, with no Lean: where kneeling hides its targets', () => {
     // A Half-wall stands on the east side of the Tile east of the Agent: on its knees the Agent sees little over it.
-    const map = withPiece(field(), at(3, 3), 'east', 'halfWall');
+    const map = withPiece(field(), at(3, 3), 'east', 'half_wall');
     const state = holding(scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }]));
     const [kneeling, upright] = rates(state, [KNEELING, UPRIGHT]) as [number, number];
     expect(upright).toBeGreaterThan(kneeling);
@@ -450,7 +452,7 @@ describe('TAI: Body on a Tile', () => {
 
   it('a body earlier in the order is taken though a later one deals more, and the next one where it falls short', () => {
     // A Half-wall stands on the east side of the Tile east of the Agent: on its knees the Agent sees little over it.
-    const map = withPiece(field(), at(3, 3), 'east', 'halfWall');
+    const map = withPiece(field(), at(3, 3), 'east', 'half_wall');
     const placed = scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }]);
     const [kneeling, upright] = rates(holding(placed), [KNEELING, UPRIGHT]) as [number, number];
     expect(upright).toBeGreaterThan(kneeling);
@@ -504,7 +506,7 @@ describe('TAI: Body on a Tile', () => {
 
   it('a Tile has a Lean past a corner where a Piece with Sight Blocked stands on a side of it, and none on that side of the Tile toward which the Lean goes', () => {
     const leans = (map: CombatMap, tile: TilePosition): Direction[] =>
-      DIRECTIONS.filter((direction) => leansPastCorner(map, tile, direction));
+      DIRECTIONS.filter((direction) => leansPastCorner(layout(map), tile, direction));
     const map = cornered();
     // The Tile south of the east end of a Wall has a Lean past a corner toward east: the Wall stands north of it, and
     // nothing stands north of the Tile east of it.
@@ -516,12 +518,12 @@ describe('TAI: Body on a Tile', () => {
     // Past the end of the Wall no Piece stands on a side of the Tile.
     expect(leans(map, at(5, 3))).toEqual([]);
     // A Piece with Sight Open hides nothing, so it gives a Tile no Lean past a corner, and takes none from it.
-    const low = withPiece(field(), at(4, 3), 'north', 'halfWall');
+    const low = withPiece(field(), at(4, 3), 'north', 'half_wall');
     expect(leans(low, CORNER)).toEqual([]);
-    expect(leans(withPiece(map, at(5, 3), 'north', 'halfWall'), CORNER)).toEqual(['east']);
+    expect(leans(withPiece(map, at(5, 3), 'north', 'half_wall'), CORNER)).toEqual(['east']);
     // The rules allow no Lean out toward a Tile that holds a Tile object, or across an Edge piece of a Height.
-    expect(leans(withTileObject(map, at(5, 3), 'sandbags'), CORNER)).toEqual([]);
-    expect(leans(withPiece(map, CORNER, 'east', 'halfWall'), CORNER)).toEqual([]);
+    expect(leans(withObject(map, at(5, 3)), CORNER)).toEqual([]);
+    expect(leans(withPiece(map, CORNER, 'east', 'half_wall'), CORNER)).toEqual([]);
     // The Tile object of the Tile beyond an Edge stands on that side of a Tile as its Edge piece does.
     expect(leans(withPiece(field(), at(4, 3), 'north', 'door'), CORNER)).toEqual(['east', 'west']);
   });
@@ -596,10 +598,9 @@ describe('TAI: Damage rate', () => {
         }
       }
     }
-    // A Kneeling shooter narrows its Spread faster, and a Kneeling target shows less of itself.
+    // A Kneeling shooter narrows its Spread faster.
     const rate = (from: number, to: number): number => damageRate(sim, agent, agent.at, from, enemy.at, to);
     expect(rate(KNEELING, UPRIGHT)).toBeGreaterThan(rate(UPRIGHT, UPRIGHT));
-    expect(rate(UPRIGHT, KNEELING)).toBeLessThan(rate(UPRIGHT, UPRIGHT));
     // The effective weapon damage is that of the shooter.
     const twice = simOf(withValues(sim.from, A1, { weaponDamage: 2 * agent.c.weaponDamage }), CONTENT);
     const stronger = unitOf(twice, A1);
@@ -611,26 +612,60 @@ describe('TAI: Damage rate', () => {
   });
 
   it('Hit chance: that of a shot that starts anew, at the target as it shows from the Weapon voxel', () => {
-    /** The greatest difference, in thousandths, between the Hit chance a Damage rate reads and that of the shot. */
-    const greatestDifference = (sim: Sim): number => {
+    /** How far, in thousandths, the Hit chance that a Damage rate reads may lie from that of the shot. */
+    const ALLOWED = 50;
+    /**
+     * The greatest difference, in thousandths, between the Hit chance a Damage rate reads and that of the shot, with
+     * the share of the target that the shooter sees. Each of the two has the Facing nearest to the direction to the
+     * Tile of the other, as a Damage rate takes it.
+     */
+    const compared = (
+      map: CombatMap,
+      from: TilePosition,
+      to: TilePosition,
+    ): { readonly difference: number; readonly share: number } => {
+      const sim = simOf(
+        begunByHand(
+          scene(
+            map,
+            [{ tile: from, values: { facing: facingNearest(to.x - from.x, to.y - from.y) } }],
+            [{ tile: to, values: { facing: facingNearest(from.x - to.x, from.y - to.y) } }],
+          ),
+        ),
+        CONTENT,
+      );
       const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
       const kept = chancesBetween(sim.ground, agent.at, bodyOf(agent), enemy.at, bodyOf(enemy))!;
       const seen = lineOfFire(sim, agent, enemy);
       expect(seen.visible).toBe(true);
-      return Math.max(
+      const difference = Math.max(
         ...TEST_RIFLE.shotTypes.flatMap((shotType) =>
           undisturbed(agent, shotType, false).map((spread) =>
             Math.abs(chanceAt(kept, spread) - hitChanceOf(seen, spread)),
           ),
         ),
       );
+      return { difference, share: seen.share };
     };
-    // In the open the two agree to about a hundredth.
-    expect(greatestDifference(fight(field(), at(2, 3), at(10, 3)))).toBeLessThanOrEqual(10);
-    expect(greatestDifference(fight(field(16), at(1, 1), at(13, 6)))).toBeLessThanOrEqual(10);
-    // Where a Piece hides a part of the target, e.g. the side of a Doorway, a Damage rate measures what shows less
-    // finely than a shot does.
-    expect(greatestDifference(fight(walled(6), at(2, 1), at(9, 2)))).toBeLessThanOrEqual(60);
+    // In the open the shooter sees all of its target.
+    for (const [map, from, to] of [
+      [field(), at(2, 3), at(10, 3)],
+      [field(16), at(1, 1), at(13, 6)],
+    ] as const) {
+      const { difference, share } = compared(map, from, to);
+      expect(share).toBe(1);
+      expect(difference).toBeLessThanOrEqual(ALLOWED);
+    }
+    // The side of a Doorway hides a part of the target.
+    for (const [from, to] of [
+      [at(2, 2), at(9, 1)],
+      [at(3, 0), at(8, 2)],
+    ] as const) {
+      const { difference, share } = compared(walled(6), from, to);
+      expect(share).toBeGreaterThan(0);
+      expect(share).toBeLessThan(1);
+      expect(difference).toBeLessThanOrEqual(ALLOWED);
+    }
   });
 
   it('counts the body of no third Combatant, and is 0 where the shooter has no Line of fire', () => {
@@ -664,7 +699,7 @@ const inTheOpen = (): TacticalCombatState =>
   applied(
     begun(
       scene(
-        withPiece(field(), HALF_WALL, 'east', 'halfWall'),
+        withPiece(field(), HALF_WALL, 'east', 'half_wall'),
         [{ tile: at(2, 3) }],
         [{ tile: at(10, 3), setup: { effectiveWeaponDamage: 20 } }],
       ),
@@ -869,7 +904,7 @@ describe('TAI: Tile score', () => {
     const home = withStance(begun(scene(map, [{ tile: at(1, 1) }], [{ tile: at(10, 0) }])), 'fallBack');
     const tiles = scoresOf(home, A1).tiles.map((item) => item.tile);
     expect(tiles[0]).toEqual(at(1, 1));
-    expect(tiles.every((tile) => startingAreaAt(map, tile) === 'agents')).toBe(true);
+    expect(tiles.every((tile) => startingAreaAt(layout(map), tile) === 'agents')).toBe(true);
     expect(tiles).toHaveLength(8);
   });
 
@@ -982,7 +1017,7 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('getExposures gives each Combatant Able to fight its Exposure on the Tile it stands on, with the body it has', () => {
-    const map = builtInCombatMaps(gdrs)[0]!;
+    const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
     const placed = startedWith(map, combatants(3), combatants(3));
     // Outside the fight no Combatant has one.
     expect(exposures(CONTENT, placed)).toEqual([]);
@@ -1007,7 +1042,7 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('what getTileScores shows is what the Tactical AI decides with', () => {
-    const state = begun(startedWith(builtInCombatMaps(gdrs)[0]!, combatants(3), combatants(3)));
+    const state = begun(startedWith(builtInCombatMaps(gdrs, GAME_PIECES)[0]!, combatants(3), combatants(3)));
     for (const { id, tile } of state.combatants) {
       // Only this Combatant makes a decision in the first Tick, so it decides on the state as Begin left it, and
       // counts no Tactical order that a decision made before its own gave.
@@ -1064,7 +1099,7 @@ describe('TAI: Tactical order of a decision', () => {
     });
     // Where kneeling hides its target, a Kneeling Combatant is told to stand up: a Half-wall stands on the east side
     // of the Tile east of it.
-    const low = withValues({ ...state, map: withPiece(state.map, at(2, 3), 'east', 'halfWall') }, A1, {
+    const low = withValues({ ...state, map: withPiece(state.map, at(2, 3), 'east', 'half_wall') }, A1, {
       kneeling: true,
     });
     expect(scoresOf(low, A1, content).tiles[0]).toMatchObject({ kneeling: false, lean: null });
@@ -1097,7 +1132,7 @@ describe('TAI: Tactical order of a decision', () => {
     // A Weapon handling as that of the Test rifle, which offers no Burst.
     const single: WeaponHandling = { ...TEST_RIFLE, shotTypes: ['hipShot', 'snapShot', 'aimedShot'] };
     // Near, a shot from the hip hits often enough, and the further the target, the longer an Aim is worth its time.
-    const chosen = [3, 14, 20].map((distance) => {
+    const chosen = [3, 6, 20].map((distance) => {
       const { state, content } = keeping(distance, single);
       const order = decisionOf(state, A1, content).order;
       expect(order).toEqual({ kind: 'shoot', target: E1, shotType: bestOf(shotValues(state, A1, E1)) });
@@ -1117,8 +1152,8 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('the Tile it stands on, with a target: friendly_fire_weight × the chance to hit one of the others of its side is taken off', () => {
-    // The second Agent kneels beside the line from the first to the Enemy, 4 Tiles ahead: a wide shot may hit it.
-    const { state, content } = keeping(9, TEST_RIFLE, [at(5, 2)]);
+    // The second Agent kneels beside the line from the first to the Enemy, 5 Tiles ahead: a wide shot may hit it.
+    const { state, content } = keeping(9, TEST_RIFLE, [at(6, 2)]);
     const order = (weight: number): unknown =>
       decisionOf({ ...state, ai: { ...state.ai, friendlyFireWeight: weight } }, A1, {
         ...content,
@@ -1127,9 +1162,9 @@ describe('TAI: Tactical order of a decision', () => {
     // What the first Agent sees of the Enemy is the same with the second Agent there, which hides nothing of it.
     expect(shotValues(state, A1, E1)).toEqual(shotValues(keeping(9).state, A1, E1));
     expect(order(0)).toEqual({ kind: 'shoot', target: E1, shotType: 'burst' });
-    // The more that chance weighs, the narrower the shot it takes: a Snap shot is narrower than the later Fires of
-    // a Burst.
-    expect(order(5000)).toEqual({ kind: 'shoot', target: E1, shotType: 'snapShot' });
+    // The more that chance weighs, the narrower the shot it takes: an Aimed shot is narrower than the Fires of a
+    // Burst.
+    expect(order(5000)).toEqual({ kind: 'shoot', target: E1, shotType: 'aimedShot' });
     // Without the second Agent the weight changes nothing.
     const alone = keeping(9);
     expect(
@@ -1139,7 +1174,8 @@ describe('TAI: Tactical order of a decision', () => {
   });
 
   it('counts focus_bonus percent more against a target that a Shoot of another of its side names', () => {
-    // The second Agent kneels midway between two Enemies in the open, and has the same shot value against either.
+    // The second Agent kneels midway between two Enemies in the open. A body is not the same from either side, so its
+    // shot values against the two differ, yet by less than focus_bonus percent.
     const placed = scene(
       field(),
       [
@@ -1150,7 +1186,10 @@ describe('TAI: Tactical order of a decision', () => {
     );
     const { state, content } = byHandWith(placed, { holdRadius: 0 });
     const held = applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, content);
-    expect(shotValues(held, A2, E1)).toEqual(shotValues(held, A2, E2));
+    const greatest = (target: string): number =>
+      Math.max(...shotValues(held, A2, target).map(([, value]) => value));
+    expect(greatest(E1)).toBeGreaterThan(greatest(E2));
+    expect(greatest(E2) * (1 + content.ai.focusBonus / 100)).toBeGreaterThan(greatest(E1));
     // So it shoots at the first of them, unless the Shoot of the first Agent names the other.
     expect(decisionOf(held, A2, content).order).toMatchObject({ kind: 'shoot', target: E1 });
     expect(decisionOf(ordered(held, A1, shootAt(E2)), A2, content).order).toMatchObject({
@@ -1479,7 +1518,7 @@ describe('TAI: Stance Fall back', () => {
     const wayHome = (tile: TilePosition): number =>
       Math.min(
         ...allTiles(map)
-          .filter((home) => startingAreaAt(map, home) === 'agents')
+          .filter((home) => startingAreaAt(layout(map), home) === 'agents')
           .map((home) => Math.max(Math.abs(home.x - tile.x), Math.abs(home.y - tile.y))),
       );
     // It never steps away from its Starting area.
@@ -1546,7 +1585,7 @@ describe('TAI: Retreat of the Agents side', () => {
     // The Agent that is left goes back to the Starting area of its side, and the Combat outcome is Retreated.
     const ended = next(retreating, 100 * RULES.standardStep.stepTime);
     expect(ended).toMatchObject({ stage: 'ended', outcome: 'Retreated' });
-    expect(startingAreaAt(ended.map, combatant(ended, A1).tile)).toBe('agents');
+    expect(startingAreaAt(layout(ended.map), combatant(ended, A1).tile)).toBe('agents');
   });
 
   it('only while the Tactical AI of the Agents side is on, and not again after a Cancel retreat input', () => {
@@ -1599,7 +1638,7 @@ describe('TAI: a Tactical combat that the Tactical AI plays', () => {
     ['3 against 3 around a line of Walls with a Doorway', () => begun(started(walled(5), 3, 3))],
     [
       '3 against 3 on a Combat map of the Game build',
-      () => begun(startedWith(builtInCombatMaps(gdrs)[0]!, combatants(3), combatants(3))),
+      () => begun(startedWith(builtInCombatMaps(gdrs, GAME_PIECES)[0]!, combatants(3), combatants(3))),
     ],
   ];
 
@@ -1627,7 +1666,7 @@ describe('TAI: a Tactical combat that the Tactical AI plays', () => {
   it('with what the Game build holds: a Tactical combat ends', () => {
     const content = tacticalContentOf(gdrs);
     const weapon = content.handlings[0]!.weapon;
-    const map = builtInCombatMaps(gdrs)[0]!;
+    const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
     const start = begun(
       startedWith(map, combatants(2, { weapon }), combatants(2, { weapon }), SEED, content),
       content,

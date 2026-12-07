@@ -4,8 +4,8 @@
  * ellipsoid, a slab with rounded corners, and a box. The kit knows nothing of a figure: `figure-parts.ts` models the
  * body and the weapons with it, and the scene in `map-scene.ts` draws what it builds.
  *
- * A part is modelled in centimetres, with +y up and +z ahead of the figure, and built in metres. Nothing here reads the
- * page, so a part is built and tested without a browser.
+ * A part is modelled in centimetres of the model, see `CENTIMETRE`, with +y up and +z ahead of the figure, and built
+ * in metres. Nothing here reads the page, so a part is built and tested without a browser.
  */
 
 export type Vec3 = readonly [number, number, number];
@@ -127,6 +127,11 @@ export interface PartMesh {
   readonly normals: Float32Array;
   readonly materials: Uint8Array;
   readonly indices: Uint32Array;
+  /**
+   * Where the triangles of each shape of the part start among `indices`, in the order the shapes were made. Each shape
+   * is a skin closed at both ends, so a point lies in the part when it lies within the triangles of one of them.
+   */
+  readonly shapes: Uint32Array;
 }
 
 /** One cross-section of a skin: its middle, its two axes, and how far it reaches along each. */
@@ -185,13 +190,19 @@ export interface PartBuilder {
 const CORNERS = 12;
 const RINGS = 6;
 
-const CENTIMETRE = 0.01;
+/**
+ * CSIM2, Drawing of the Pieces: a figure is as high as the 27 Voxels of a standing body, i.e. 1.8 metres. A figure in
+ * a vest and a helmet is modelled 185 centimetres high, so a centimetre of the model is built this many metres long,
+ * and everything of a figure and its weapon keeps its proportions.
+ */
+export const CENTIMETRE = 1.8 / 185;
 
 export function partBuilder(): PartBuilder {
   const positions: number[] = [];
   const normals: number[] = [];
   const materials: number[] = [];
   const indices: number[] = [];
+  const shapes: number[] = [];
   let made = 0;
   let turn: Mat3 = IDENTITY;
   let origin: Vec3 = ORIGIN;
@@ -233,6 +244,7 @@ export function partBuilder(): PartBuilder {
   };
 
   const skin = (stations: readonly Station[], look: SkinLook = {}): void => {
+    shapes.push(indices.length);
     const n = look.n ?? CORNERS;
     const exp = look.exp ?? 2;
     const phase = look.phase ?? 0;
@@ -378,6 +390,7 @@ export function partBuilder(): PartBuilder {
         normals: facing,
         materials: Uint8Array.from(materials),
         indices: Uint32Array.from(indices),
+        shapes: Uint32Array.from(shapes),
       };
     },
   };

@@ -1,20 +1,22 @@
 /**
  * Tests of CSIM2: Opening the Combat simulator V2, the legend of Layout, and of the Map view its Drawing of the
  * Pieces, its Camera, and Walls cut down, on the modules that decide them without a browser.
+ *
+ * The kinds of Piece of these tests are Fixture kinds, so that no test depends on the kinds of the Game build.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
   BODY_HEIGHT,
-  COMBAT_MAP_FORMAT,
-  PIECE_KINDS,
-  SIDES,
   TILE_SIZE_METRES,
-  pieceKind,
+  TILE_VOXELS,
+  edgeOf,
+  type BrokenPiece,
   type CombatMap,
+  type EdgePosition,
   type GlobalConfigurationReport,
-  type PieceKindId,
+  type PieceCatalog,
+  type PieceKind,
 } from '../../src/engine/index.ts';
-import { EMPTY_LETTER, combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   COMBAT_SIMULATOR_V2_QUERY,
@@ -50,97 +52,127 @@ import {
 } from '../../src/web/combat-v2/camera.ts';
 import {
   COMBATANT_HEIGHT,
-  EDGE_THICKNESS,
-  DOOR_HEIGHT,
-  HALF_WALL_HEIGHT,
-  SANDBAGS_HEIGHT,
   STUB_HEIGHT,
-  WALL_HEIGHT,
-  WINDOW_HEAD,
-  WINDOW_SILL,
-  edgeParts,
+  VOXEL,
+  colourOfKind,
   heightOfVoxels,
   indoorTiles,
+  legendPieces,
   mapBoxes,
+  mapShown,
+  pieceCatalogOfTools,
   startingAreaTints,
   viewQuarter,
   type Box,
+  type DrawOptions,
 } from '../../src/web/combat-v2/map-model.ts';
 import { MAP_PALETTE } from '../../src/web/combat-v2/palette.ts';
+import { ok, startEngine } from '../helpers/engine.ts';
+import {
+  GAME_PIECES,
+  HALF_WALL_TOP,
+  LINTEL_FROM,
+  PIECES,
+  SANDBAGS_TOP,
+  TEST_KINDS,
+  TEST_MATERIALS,
+  WALL_TOP,
+  at,
+  boxPart,
+  open,
+  piecesWith,
+  withArea,
+  withObject,
+  withPiece,
+} from '../helpers/tactical-combat.ts';
 import { gdrs } from '../helpers/game.ts';
+import { combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
 
-const letterOf = (id: PieceKindId): string => pieceKind(id).letter;
+/** The colour of a Fixture PieceMaterial. */
+const colourOf = (id: string): string => TEST_MATERIALS.find((material) => material.id === id)!.color;
+const STONE = colourOf('test_stone');
+const PLASTER = colourOf('test_plaster');
+const PANE = colourOf('test_pane');
+const LEAF = colourOf('test_leaf');
+const SACK = colourOf('test_sack');
 
-/** The four kinds of Piece that Walls cut down names, and the two that are never cut down. */
-const CUT_DOWN_KINDS: readonly PieceKindId[] = ['wall', 'wallWithWindow', 'door', 'doorway'];
+/** The Fixture kinds of Edge piece. */
+const EDGE_KINDS = TEST_KINDS.filter((kind) => kind.standsOn === 'edge');
+
+/** Every Piece at its full height, seen from the south-east. */
+const STANDING: DrawOptions = { cutWalls: false, view: { x: -1, z: -1 } };
+/** Walls cut down, seen from the south-east. */
+const CUT: DrawOptions = { cutWalls: true, view: { x: -1, z: -1 } };
+
+/** The boxes of the Pieces of a Combat map. */
+const boxesOf = (
+  map: CombatMap,
+  options: DrawOptions = STANDING,
+  openDoors: readonly EdgePosition[] = [],
+  broken: readonly BrokenPiece[] = [],
+  pieces: PieceCatalog = PIECES,
+): Box[] => mapBoxes(mapShown(map, pieces, openDoors, broken), options);
 
 /**
  * A Combat map `width` by `height` that holds one room: the Tiles from column `left` to `right` and from row `top` to
- * `bottom`, counted from 0, closed in by `piece` on every Edge around them.
+ * `bottom`, counted from 0, closed in by an Edge piece of one kind on every Edge around them.
  */
 function roomMap(
   size: { width: number; height: number },
   room: { left: number; right: number; top: number; bottom: number },
-  piece: PieceKindId = 'wall',
+  kind = 'wall',
 ): CombatMap {
-  const empty = (count: number, length: number): string[][] =>
-    Array.from({ length: count }, () => Array.from({ length }, () => EMPTY_LETTER));
-  const north = empty(size.height + 1, size.width);
-  const west = empty(size.height, size.width + 1);
+  let map = open(size.width, size.height);
   for (let x = room.left; x <= room.right; x += 1) {
-    north[room.top]![x] = letterOf(piece);
-    north[room.bottom + 1]![x] = letterOf(piece);
+    map = withPiece(map, at(x, room.top), 'north', kind);
+    map = withPiece(map, at(x, room.bottom), 'south', kind);
   }
   for (let y = room.top; y <= room.bottom; y += 1) {
-    west[y]![room.left] = letterOf(piece);
-    west[y]![room.right + 1] = letterOf(piece);
+    map = withPiece(map, at(room.left, y), 'west', kind);
+    map = withPiece(map, at(room.right, y), 'east', kind);
   }
-  return {
-    format: COMBAT_MAP_FORMAT,
-    id: 'test_map',
-    name: 'Test map',
-    width: size.width,
-    height: size.height,
-    northEdges: north.map((row) => row.join('')),
-    westEdges: west.map((row) => row.join('')),
-    tiles: empty(size.height, size.width).map((row) => row.join('')),
-  };
-}
-
-/** The same Combat map with one character of one of its texts replaced. */
-function withLetter(
-  map: CombatMap,
-  list: 'northEdges' | 'westEdges' | 'tiles',
-  row: number,
-  column: number,
-  letter: string,
-): CombatMap {
-  const texts = [...map[list]];
-  texts[row] = texts[row]!.slice(0, column) + letter + texts[row]!.slice(column + 1);
-  return { ...map, [list]: texts };
+  return map;
 }
 
 /** A Combat map 5 by 5 whose middle Tile is a room of one Tile. */
 const ONE_ROOM = roomMap({ width: 5, height: 5 }, { left: 2, right: 2, top: 2, bottom: 2 });
 
-const indoorsOf = (map: CombatMap): string[] =>
-  indoorTiles(map).flatMap((indoors, index) =>
+const indoorsOf = (
+  map: CombatMap,
+  openDoors: readonly EdgePosition[] = [],
+  broken: readonly BrokenPiece[] = [],
+  pieces: PieceCatalog = PIECES,
+): string[] =>
+  indoorTiles(mapShown(map, pieces, openDoors, broken)).flatMap((indoors, index) =>
     indoors ? [`${index % map.width},${Math.floor(index / map.width)}`] : [],
   );
 
 const top = (box: Box): number => box.y + box.sizeY / 2;
 const bottom = (box: Box): number => box.y - box.sizeY / 2;
 
-/** A corner post is the box that stands on a corner of the grid of Tiles, as thick as an Edge piece each way. */
-const isPost = (box: Box): boolean =>
-  Number.isInteger(box.x) &&
-  Number.isInteger(box.z) &&
-  box.sizeX === EDGE_THICKNESS &&
-  box.sizeZ === EDGE_THICKNESS;
-const withoutPosts = (boxes: readonly Box[]): Box[] => boxes.filter((box) => !isPost(box));
-/** The corner posts as text, each by its corner, its colour, and its height. */
-const postsOf = (boxes: readonly Box[]): string[] =>
-  boxes.filter(isPost).map((box) => `${box.x},${box.z} ${box.colour} ${top(box)}`);
+/** Where a box lies, in Voxels: from west to east, from north to south, and from the ground up. */
+const reachOf = (box: Box): number[] =>
+  [
+    box.x - box.sizeX / 2,
+    box.x + box.sizeX / 2,
+    box.z - box.sizeZ / 2,
+    box.z + box.sizeZ / 2,
+    bottom(box),
+    top(box),
+  ].map((metres) => Math.round((metres / VOXEL) * 1e6) / 1e6);
+
+/** How many Voxels some boxes hold. */
+const voxelsIn = (boxes: readonly Box[]): number =>
+  Math.round(boxes.reduce((sum, box) => sum + box.sizeX * box.sizeY * box.sizeZ, 0) / VOXEL ** 3);
+
+/** How high the boxes over a point of the floor reach, in metres; 0 where none stands there. */
+const heightAt = (boxes: readonly Box[], x: number, z: number): number =>
+  Math.max(
+    0,
+    ...boxes
+      .filter((box) => Math.abs(box.x - x) < box.sizeX / 2 && Math.abs(box.z - z) < box.sizeZ / 2)
+      .map(top),
+  );
 
 /** Whether two boxes share more than a face. */
 function overlap(first: Box, second: Box): boolean {
@@ -152,6 +184,25 @@ function overlap(first: Box, second: Box): boolean {
     along(first.y, first.sizeY, second.y, second.sizeY) &&
     along(first.z, first.sizeZ, second.z, second.sizeZ)
   );
+}
+
+/** The pairs of boxes that are drawn into each other, as text. */
+function clashesOf(drawn: readonly Box[]): string[] {
+  // Along one axis, the boxes are sorted so that only those that may reach each other are compared.
+  const boxes = [...drawn].sort((a, b) => a.x - a.sizeX / 2 - (b.x - b.sizeX / 2));
+  const clashes: string[] = [];
+  boxes.forEach((box, index) => {
+    for (let next = index + 1; next < boxes.length; next += 1) {
+      const other = boxes[next]!;
+      if (other.x - other.sizeX / 2 >= box.x + box.sizeX / 2) {
+        break;
+      }
+      if (overlap(box, other)) {
+        clashes.push(`${box.colour} at ${box.x},${box.z} and ${other.colour} at ${other.x},${other.z}`);
+      }
+    }
+  });
+  return clashes;
 }
 
 function configuration(values: Readonly<Record<string, boolean>>): GlobalConfigurationReport {
@@ -221,14 +272,87 @@ describe('CSIM2: Layout', () => {
     expect(LEGEND_KEY).toBe('L');
   });
 
-  it('names each kind of Piece and each Starting area in the legend, each beside a colour of its own', () => {
-    const legend = legendEntries(MAP_PALETTE);
+  it('names each kind of Piece that stands on the Combat map shown, in the order of the kinds, and each Starting area', () => {
+    // A Wall with window, Sandbags, and a Half-wall: three of the Fixture kinds.
+    let map = withPiece(open(4, 3), at(1, 1), 'north', 'wall_with_window');
+    map = withObject(map, at(3, 0));
+    map = withPiece(map, at(1, 2), 'west', 'half_wall');
+    const pieces = legendPieces(mapShown(map, PIECES));
+    const standing = ['half_wall', 'sandbags', 'wall_with_window'];
+    expect(pieces.map((piece) => piece.id)).toEqual(
+      PIECES.kinds.map((kind) => kind.id).filter((id) => standing.includes(id)),
+    );
+    const legend = legendEntries(MAP_PALETTE, pieces);
     expect(legend.map((entry) => entry.name)).toEqual([
-      ...PIECE_KINDS.map((kind) => kind.name),
+      ...pieces.map((piece) => PIECES.kind(piece.id)!.name),
       "Starting area of the Agents' side",
       "Starting area of the Enemies' side",
     ]);
-    expect(new Set(legend.map((entry) => entry.colour)).size).toBe(PIECE_KINDS.length + SIDES.length);
+    expect(legend.map((entry) => entry.colour)).toEqual([
+      ...pieces.map((piece) => piece.colour),
+      MAP_PALETTE.startingAreas.agents,
+      MAP_PALETTE.startingAreas.enemies,
+    ]);
+    // A Starting area is shown as it is drawn: in stripes.
+    expect(legend.map((entry) => entry.striped === true)).toEqual([false, false, false, true, true]);
+    // A Combat map that holds no Piece names the two Starting areas alone.
+    expect(legendEntries(MAP_PALETTE, legendPieces(mapShown(open(4, 3), PIECES)))).toHaveLength(2);
+  });
+
+  it('shows a kind of Piece in the colour of most of its Voxels', () => {
+    // A Wall with window has more Voxels of its stone than of its pane, and a Door more of its leaf than of its
+    // posts and its lintel.
+    expect(colourOfKind(PIECES, PIECES.kind('wall_with_window')!)).toBe(STONE);
+    expect(colourOfKind(PIECES, PIECES.kind('door')!)).toBe(LEAF);
+    expect(colourOfKind(PIECES, PIECES.kind('sandbags')!)).toBe(SACK);
+    // A kind that is a pane with a thin frame is shown in the colour of the pane.
+    const glazed: PieceKind = {
+      ...PIECES.kind('wall')!,
+      id: 'glazed',
+      name: 'Glazed',
+      variants: [],
+      parts: [
+        boxPart([-1, 0, -1], [16, WALL_TOP, 1], 'test_stone'),
+        boxPart([0, 1, -1], [15, WALL_TOP - 1, 1], 'test_pane'),
+      ],
+    };
+    const pieces = piecesWith([glazed]);
+    expect(colourOfKind(pieces, glazed)).toBe(PANE);
+    const map = withPiece(open(3, 3), at(1, 1), 'north', 'glazed');
+    expect(legendPieces(mapShown(map, pieces))).toEqual([{ id: 'glazed', name: 'Glazed', colour: PANE }]);
+  });
+
+  it('names an Open Door by the kind it is once opened, and no Piece that fell', () => {
+    const edge = edgeOf(at(1, 1), 'north');
+    const map = withPiece(open(3, 3), at(1, 1), 'north', 'door');
+    const idsOf = (openDoors: readonly EdgePosition[], broken: readonly BrokenPiece[]): string[] =>
+      legendPieces(mapShown(map, PIECES, openDoors, broken)).map((piece) => piece.id);
+    expect(idsOf([], [])).toEqual(['door']);
+    expect(idsOf([edge], [])).toEqual(['doorway']);
+    // A Door of which some Voxel columns are broken stands, and one of which none stands is gone.
+    const columns = PIECES.form('door').columns;
+    expect(idsOf([], [{ edge, columns: columns.slice(1) }])).toEqual(['door']);
+    expect(idsOf([], [{ edge, columns }])).toEqual([]);
+  });
+
+  it('reads the kinds of Piece of the Game build through the Session API, each with its Voxels', async () => {
+    const { engine } = await startEngine();
+    const pieces = pieceCatalogOfTools(engine.session.combatSimulator);
+    expect(pieces.kinds).toEqual(ok(engine.session.combatSimulator.getPieceKinds()));
+    expect(pieces.materials).toEqual(ok(engine.session.combatSimulator.getPieceMaterials()));
+    for (const kind of pieces.kinds) {
+      // The very Voxels that `getPieceVoxels` returned, so that the screen forms none again.
+      expect(pieces.form(kind.id).voxels).toBe(ok(engine.session.combatSimulator.getPieceVoxels(kind.id)));
+    }
+    // Every kind of the legend of a CombatMap of the Game build has a name and a colour of a PieceMaterial.
+    for (const map of ok(engine.session.combatSimulator.getCombatMaps())) {
+      const legend = legendPieces(mapShown(map, pieces));
+      expect(legend.length).toBeGreaterThan(0);
+      for (const piece of legend) {
+        expect(piece.name).not.toBe('');
+        expect(pieces.materials.map((material) => material.color)).toContain(piece.colour);
+      }
+    }
   });
 
   it('names what a Blast leaves on the Map view in the legend, each beside its colour', () => {
@@ -246,141 +370,197 @@ describe('CSIM2: Layout', () => {
     ]);
     expect(MAP_PALETTE.combat.burning).not.toBe(MAP_PALETTE.combat.blast.scorch);
     // Each has a key of its own among all entries of the legend, and none is a line.
-    const keys = [...legendEntries(MAP_PALETTE), ...legend].map((entry) => entry.key);
+    const pieces = legendPieces(mapShown(ONE_ROOM, PIECES));
+    const keys = [...legendEntries(MAP_PALETTE, pieces), ...legend].map((entry) => entry.key);
     expect(new Set(keys).size).toBe(keys.length);
     expect(legend.every((entry) => entry.line === null && entry.opacity === 1)).toBe(true);
     // The scorch and the soot are about as dark as the legend itself: their patches have an outline to be seen by.
     expect(legend.map((entry) => entry.dark === true)).toEqual([false, true, true]);
-    expect(legendEntries(MAP_PALETTE).some((entry) => entry.dark === true)).toBe(false);
+    expect(legendEntries(MAP_PALETTE, pieces).some((entry) => entry.dark === true)).toBe(false);
   });
 });
 
 describe('CSIM2: Drawing of the Pieces', () => {
-  const reach = (parts: ReturnType<typeof edgeParts>) => ({
-    bottom: Math.min(...parts.map((part) => part.bottom)),
-    top: Math.max(...parts.map((part) => part.top)),
+  /** How many Voxels a kind has. */
+  const voxelsOf = (pieces: PieceCatalog, kind: string): number =>
+    pieces
+      .form(kind)
+      .voxels.columns.reduce(
+        (sum, column) => sum + column.runs.reduce((all, [from, to]) => all + to - from, 0),
+        0,
+      );
+
+  it('draws the rules to scale: a Voxel is a cube of one fifteenth of a metre, and a figure is as high as a standing body', () => {
+    expect(TILE_VOXELS).toBe(15);
+    expect(VOXEL).toBe(TILE_SIZE_METRES / 15);
+    expect(heightOfVoxels(TILE_VOXELS)).toBe(TILE_SIZE_METRES);
+    expect(BODY_HEIGHT).toBe(27);
+    expect(COMBATANT_HEIGHT).toBe(heightOfVoxels(BODY_HEIGHT));
   });
-  /** Whether no part stands in the middle of the Edge between two heights. */
-  const openBetween = (parts: ReturnType<typeof edgeParts>, low: number, high: number): boolean =>
-    parts.every(
-      (part) =>
-        part.to <= TILE_SIZE_METRES / 2 ||
-        part.from >= TILE_SIZE_METRES / 2 ||
-        part.top <= low ||
-        part.bottom >= high,
+
+  it('draws a Piece as the Voxels of its kind: an Edge piece astride its Edge, and a Tile object over its Tile', () => {
+    // A Wall on the north Edge of the Tile in column 2 of row 1, a Half-wall on the west Edge of the Tile in column
+    // 1 of row 2, and Sandbags on the Tile in column 3 of row 0.
+    let map = withPiece(open(4, 3), at(2, 1), 'north', 'wall');
+    map = withPiece(map, at(1, 2), 'west', 'half_wall');
+    map = withObject(map, at(3, 0));
+    const boxes = boxesOf(map);
+    // The faces of neighbouring Voxels are joined: each of the three is one box.
+    expect(boxes).toHaveLength(3);
+    const [halfWall, wall, sandbags] = boxes as [Box, Box, Box];
+    const T = TILE_VOXELS;
+    // 2 Voxels thick, and a Voxel past each end of its Edge.
+    expect(reachOf(wall)).toEqual([2 * T - 1, 3 * T + 1, T - 1, T + 1, 0, WALL_TOP]);
+    expect(reachOf(halfWall)).toEqual([T - 1, T + 1, 2 * T - 1, 3 * T + 1, 0, HALF_WALL_TOP]);
+    expect(reachOf(sandbags)).toEqual([3 * T, 4 * T, 0, T, 0, SANDBAGS_TOP]);
+    // Each in the `color` of its PieceMaterial, and none of them seen through.
+    expect(boxes.map((box) => box.colour)).toEqual([STONE, STONE, SACK]);
+    expect(boxes.some((box) => box.seeThrough)).toBe(false);
+    // In metres: the Wall is as high as its Voxels are, and its middle lies on the middle of its Edge.
+    expect(top(wall)).toBeCloseTo(heightOfVoxels(WALL_TOP), 9);
+    expect(bottom(wall)).toBeCloseTo(0, 9);
+    expect(wall.x).toBeCloseTo(2.5, 9);
+    expect(wall.z).toBeCloseTo(1, 9);
+  });
+
+  it('draws each Voxel in the color of its PieceMaterial, and a pattern of glass, window, or wire mesh is seen through', () => {
+    const map = withPiece(open(3, 3), at(1, 1), 'north', 'wall_with_window');
+    const boxes = boxesOf(map);
+    const T = TILE_VOXELS;
+    // The pane, between the sill and the lintel and between the two posts.
+    const panes = boxes.filter((box) => box.seeThrough);
+    expect(panes).toHaveLength(1);
+    expect(panes[0]!.colour).toBe(PANE);
+    expect(reachOf(panes[0]!)).toEqual([T + 2, T + 13, T - 1, T + 1, HALF_WALL_TOP, LINTEL_FROM]);
+    // Everything else is its stone: the two posts from the ground to the top, the sill, and the lintel.
+    const stone = boxes.filter((box) => !box.seeThrough);
+    expect(stone.every((box) => box.colour === STONE)).toBe(true);
+    expect(stone.map(reachOf)).toEqual(
+      expect.arrayContaining([
+        [T - 1, T + 2, T - 1, T + 1, 0, WALL_TOP],
+        [T + 13, T + 16, T - 1, T + 1, 0, WALL_TOP],
+        [T + 2, T + 13, T - 1, T + 1, 0, HALF_WALL_TOP],
+        [T + 2, T + 13, T - 1, T + 1, LINTEL_FROM, WALL_TOP],
+      ]),
     );
-
-  it('draws a Wall as one box 2.5 metres high along its Edge', () => {
-    expect(WALL_HEIGHT).toBe(2.5);
-    const parts = edgeParts('wall', false);
-    expect(parts).toHaveLength(1);
-    expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
-    // It runs from the corner post at one end of its Edge to the corner post at the other.
-    expect(parts[0]!.from).toBeCloseTo(EDGE_THICKNESS / 2);
-    expect(parts[0]!.to).toBeCloseTo(TILE_SIZE_METRES - EDGE_THICKNESS / 2);
+    expect(boxes).toHaveLength(5);
+    // No Voxel is drawn twice, and none is left out.
+    expect(voxelsIn(boxes)).toBe(voxelsOf(PIECES, 'wall_with_window'));
+    expect(clashesOf(boxes)).toEqual([]);
+    // Each of the three patterns that are seen through, and one that is not.
+    for (const pattern of ['glass', 'window', 'wire_mesh', 'concrete'] as const) {
+      const pieces = piecesWith(
+        [
+          {
+            ...PIECES.kind('wall')!,
+            id: 'screen',
+            variants: [],
+            parts: [boxPart([0, 0, -1], [15, 20, 1], 'test_screen')],
+          },
+        ],
+        [{ ...TEST_MATERIALS[0]!, id: 'test_screen', pattern }],
+      );
+      const [screen] = boxesOf(withPiece(open(3, 3), at(1, 1), 'north', 'screen'), STANDING, [], [], pieces);
+      expect(screen!.seeThrough).toBe(pattern !== 'concrete');
+    }
   });
 
-  it('draws every height of the rules to its figures: the 22 Voxels of a Combatant are the height of a figure', () => {
-    expect(heightOfVoxels(BODY_HEIGHT)).toBe(COMBATANT_HEIGHT);
-    expect(heightOfVoxels(BODY_HEIGHT / 2)).toBe(COMBATANT_HEIGHT / 2);
-    // A Half-wall is half as high as a figure, and Sandbags about a third: each as high as its Height.
-    const voxelsOf = (id: PieceKindId): number => Number(pieceKind(id).stops);
-    expect(HALF_WALL_HEIGHT).toBe(heightOfVoxels(voxelsOf('halfWall')));
-    expect(HALF_WALL_HEIGHT).toBe(COMBATANT_HEIGHT / 2);
-    expect(SANDBAGS_HEIGHT).toBe(heightOfVoxels(voxelsOf('sandbags')));
-    expect(Math.round((SANDBAGS_HEIGHT / COMBATANT_HEIGHT) * 3)).toBe(1);
-  });
-
-  it('draws a Wall with window as a Wall with an opening from the height of a Half-wall to 2 metres above the floor', () => {
-    expect([WINDOW_SILL, WINDOW_HEAD]).toEqual([HALF_WALL_HEIGHT, 2]);
-    const parts = edgeParts('wallWithWindow', false);
-    expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
-    expect(openBetween(parts, WINDOW_SILL, WINDOW_HEAD)).toBe(true);
-    expect(openBetween(parts, 0, WINDOW_SILL)).toBe(false);
-    expect(openBetween(parts, WINDOW_HEAD, WALL_HEIGHT)).toBe(false);
-  });
-
-  it('draws a Door as a panel 2 metres high in Accent, between posts and under a lintel as high as a Wall', () => {
-    expect(DOOR_HEIGHT).toBe(2);
-    const parts = edgeParts('door', false);
-    const panel = parts.filter((part) => part.colour === 'door');
-    expect(panel).toHaveLength(1);
-    expect([panel[0]!.bottom, panel[0]!.top]).toEqual([0, DOOR_HEIGHT]);
-    expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
-    expect(openBetween(parts, 0, DOOR_HEIGHT)).toBe(false);
-    // VIS, Colours: Accent.
-    expect(MAP_PALETTE.pieces.door).toBe('#ff7a1a');
-  });
-
-  it('draws a Doorway as the posts and the lintel of a Door, with nothing between them', () => {
-    const door = edgeParts('door', false).filter((part) => part.colour !== 'door');
-    const doorway = edgeParts('doorway', false);
-    const shape = (parts: typeof door) =>
-      parts.map(({ from, to, bottom: low, top: high }) => [from, to, low, high]);
-    expect(shape(doorway)).toEqual(shape(door));
-    expect(openBetween(doorway, 0, DOOR_HEIGHT)).toBe(true);
-  });
-
-  it('draws a Half-wall as one box along its Edge, half as high as a figure', () => {
-    const parts = edgeParts('halfWall', false);
-    expect(parts).toHaveLength(1);
-    expect(reach(parts)).toEqual({ bottom: 0, top: HALF_WALL_HEIGHT });
-  });
-
-  it('places the box of an Edge piece on its Edge, and of Sandbags on their Tile', () => {
-    const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    // The north Edge of the Tile in column 3 of row 2, the west Edge of the Tile in column 2 of row 3, and
-    // Sandbags on the Tile in column 4 of row 1.
-    let map = withLetter(blank, 'northEdges', 1, 2, letterOf('wall'));
-    map = withLetter(map, 'westEdges', 2, 1, letterOf('halfWall'));
-    map = withLetter(map, 'tiles', 0, 3, letterOf('sandbags'));
-    const boxes = mapBoxes(map, { cutWalls: false, view: { x: -1, z: -1 } });
-    const pieces = withoutPosts(boxes);
-    expect(pieces).toHaveLength(3);
-    const [wall, halfWall, sandbags] = pieces as [Box, Box, Box];
-    const between = TILE_SIZE_METRES - EDGE_THICKNESS;
-    expect([wall.colour, wall.x, wall.z]).toEqual(['wall', 2.5, 1]);
-    expect(wall.sizeX).toBeCloseTo(between);
-    expect(wall.sizeZ).toBe(EDGE_THICKNESS);
-    expect([halfWall.colour, halfWall.x, halfWall.z]).toEqual(['halfWall', 1, 2.5]);
-    expect(halfWall.sizeZ).toBeCloseTo(between);
-    expect(halfWall.sizeX).toBe(EDGE_THICKNESS);
-    expect([sandbags.colour, sandbags.x, sandbags.z]).toEqual(['sandbags', 3.5, 0.5]);
-    // Sandbags are a third as high as a figure.
-    expect(bottom(sandbags)).toBeCloseTo(0, 9);
-    expect(top(sandbags)).toBeCloseTo(SANDBAGS_HEIGHT, 9);
-    // A corner post stands at each end of each Edge piece, as high as it, in its colour.
-    expect(postsOf(boxes).sort()).toEqual(
-      [
-        `2,1 wall ${WALL_HEIGHT}`,
-        `3,1 wall ${WALL_HEIGHT}`,
-        `1,2 halfWall ${HALF_WALL_HEIGHT}`,
-        `1,3 halfWall ${HALF_WALL_HEIGHT}`,
-      ].sort(),
+  it('draws a Piece with a variant in the color of the PieceMaterial that the variant puts in place of the one of its part', () => {
+    const plain = boxesOf(withPiece(open(3, 3), at(1, 1), 'north', 'wall_with_window'));
+    const plastered = boxesOf(withPiece(open(3, 3), at(1, 1), 'north', 'wall_with_window', 'plaster'));
+    // The same boxes, with its stone in the colour of plaster, and its pane as it was.
+    expect(plastered.map(reachOf)).toEqual(plain.map(reachOf));
+    expect(plastered.map((box) => box.colour)).toEqual(
+      plain.map((box) => (box.colour === STONE ? PLASTER : box.colour)),
     );
+    expect(plastered.some((box) => box.colour === PANE)).toBe(true);
   });
 
-  it('stands a corner post where Edge pieces end, as high as the highest of them and in its colour', () => {
-    const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    // Along one line, from the west: a Half-wall, a Wall, a Door, and a Doorway.
-    let map = blank;
-    (['halfWall', 'wall', 'door', 'doorway'] as const).forEach((kind, column) => {
-      map = withLetter(map, 'northEdges', 1, column, letterOf(kind));
+  it('draws a Tile object over the Tiles it fills, turned by its quarter turns', () => {
+    // A kind of 2 by 1 Tiles: a low slab over both, and a post over the north-west corner of its west Tile.
+    const marker: PieceKind = {
+      ...PIECES.kind('sandbags')!,
+      id: 'marker',
+      size: [2, 1],
+      parts: [
+        boxPart([0, 0, 0], [2 * TILE_VOXELS, 4, TILE_VOXELS], 'test_sack'),
+        boxPart([0, 4, 0], [3, 20, 3], 'test_stone'),
+      ],
+    };
+    const pieces = piecesWith([marker]);
+    const T = TILE_VOXELS;
+    const drawn = (turns: 0 | 1 | 2 | 3): Box[] =>
+      boxesOf(withObject(open(6, 6), at(2, 2), 'marker', turns, pieces), STANDING, [], [], pieces);
+    const postOf = (boxes: readonly Box[]): number[] => reachOf(boxes.find((box) => box.colour === STONE)!);
+    const slabOf = (boxes: readonly Box[]): number[] => {
+      const slab = boxes.filter((box) => box.colour === SACK);
+      return [
+        Math.min(...slab.map((box) => reachOf(box)[0]!)),
+        Math.max(...slab.map((box) => reachOf(box)[1]!)),
+        Math.min(...slab.map((box) => reachOf(box)[2]!)),
+        Math.max(...slab.map((box) => reachOf(box)[3]!)),
+      ];
+    };
+    // Not turned: 2 Tiles from west to east, with the post at the north-west.
+    expect(slabOf(drawn(0))).toEqual([2 * T, 4 * T, 2 * T, 3 * T]);
+    expect(postOf(drawn(0))).toEqual([2 * T, 2 * T + 3, 2 * T, 2 * T + 3, 4, 20]);
+    // One quarter turn, clockwise as seen from above: 2 Tiles from north to south, with the post at the north-east.
+    expect(slabOf(drawn(1))).toEqual([2 * T, 3 * T, 2 * T, 4 * T]);
+    expect(postOf(drawn(1))).toEqual([3 * T - 3, 3 * T, 2 * T, 2 * T + 3, 4, 20]);
+    // Two: the post at the south-east of its east Tile. Three: at the south-west of its south Tile.
+    expect(postOf(drawn(2))).toEqual([4 * T - 3, 4 * T, 3 * T - 3, 3 * T, 4, 20]);
+    expect(postOf(drawn(3))).toEqual([2 * T, 2 * T + 3, 4 * T - 3, 4 * T, 4, 20]);
+    for (const turns of [0, 1, 2, 3] as const) {
+      expect(voxelsIn(drawn(turns))).toBe(voxelsOf(pieces, 'marker'));
+      expect(clashesOf(drawn(turns))).toEqual([]);
+    }
+  });
+
+  it('draws a Voxel that two Edge pieces share at a corner once', () => {
+    // Along one line, from the west: a Half-wall, a Wall, a Door, and a Doorway, and a Wall that runs south from the
+    // west end of the line. Each reaches a Voxel past the ends of its Edge.
+    let map = open(5, 3);
+    (['half_wall', 'wall', 'door', 'doorway'] as const).forEach((kind, column) => {
+      map = withPiece(map, at(column, 1), 'north', kind);
     });
-    expect(postsOf(mapBoxes(map, { cutWalls: false, view: { x: -1, z: -1 } }))).toEqual([
-      `0,1 halfWall ${HALF_WALL_HEIGHT}`,
-      // A Wall is higher than a Half-wall.
-      `1,1 wall ${WALL_HEIGHT}`,
-      // The posts of a Door are a Wall's.
-      `2,1 wall ${WALL_HEIGHT}`,
-      // A Door and a Doorway are as high as each other, and the Wall, whose colour the posts of a Door have, comes
-      // first in the table of Pieces.
-      `3,1 wall ${WALL_HEIGHT}`,
-      `4,1 doorway ${WALL_HEIGHT}`,
-    ]);
+    map = withPiece(map, at(0, 1), 'west', 'wall');
+    const boxes = boxesOf(map);
+    expect(clashesOf(boxes)).toEqual([]);
+    // Where a low Piece and a high one meet, the Voxels of the high one stand over the corner.
+    expect(heightAt(boxes, 1, 1)).toBeCloseTo(heightOfVoxels(WALL_TOP), 9);
+    expect(heightAt(boxes, 0.5, 1)).toBeCloseTo(heightOfVoxels(HALF_WALL_TOP), 9);
+    expect(heightAt(boxes, 0, 1)).toBeCloseTo(heightOfVoxels(WALL_TOP), 9);
+    // As many Voxels as the five have, less those that two of them have: 2 by 2 Voxel columns at each corner at
+    // which two meet, as high as the lower of the two.
+    const all = ['half_wall', 'wall', 'door', 'doorway', 'wall'].reduce(
+      (sum, kind) => sum + voxelsOf(PIECES, kind),
+      0,
+    );
+    const shared = 4 * (HALF_WALL_TOP + HALF_WALL_TOP + WALL_TOP + WALL_TOP);
+    expect(voxelsIn(boxes)).toBe(all - shared);
   });
 
-  it('draws no two boxes of a Combat map of the Game build into each other, from any side', () => {
+  it('joins the faces of neighbouring Voxels, so that a large Combat map is a few boxes for each Piece', () => {
+    // A Combat map of 64 by 48 Tiles with, on every fourth Tile of every second row, a Wall on its north Edge and a
+    // Wall with window on its west Edge, and Sandbags on the Tile 2 Tiles east of it, which no Edge piece reaches.
+    let map = open(64, 48);
+    let tiles = 0;
+    for (let y = 1; y < 48; y += 2) {
+      for (let x = 1; x < 64; x += 4) {
+        map = withPiece(map, at(x, y), 'north', 'wall');
+        map = withPiece(map, at(x, y), 'west', 'wall_with_window');
+        map = withObject(map, at(x + 2, y));
+        tiles += 1;
+      }
+    }
+    expect(3 * tiles).toBeGreaterThan(1000);
+    const boxes = boxesOf(map);
+    // A Wall with window is 5 boxes, and a Wall and Sandbags are 1 each, whatever number of Voxels each has.
+    expect(boxes).toHaveLength(tiles * (5 + 1 + 1));
+    expect(clashesOf(boxes)).toEqual([]);
+  });
+
+  it('draws no two boxes of a Combat map of the Game build into each other, from any side, and leaves no Voxel out', () => {
     for (const map of gdrs.combatMaps.map(combatMapOf)) {
       for (const cutWalls of [false, true]) {
         for (const view of [
@@ -389,48 +569,64 @@ describe('CSIM2: Drawing of the Pieces', () => {
           { x: 1, z: 1 },
           { x: -1, z: 1 },
         ]) {
-          // Along each axis, the boxes are sorted so that only those that may reach each other are compared.
-          const boxes = mapBoxes(map, { cutWalls, view }).sort(
-            (a, b) => a.x - a.sizeX / 2 - (b.x - b.sizeX / 2),
-          );
-          const clashes: string[] = [];
-          boxes.forEach((box, at) => {
-            for (let next = at + 1; next < boxes.length; next += 1) {
-              const other = boxes[next]!;
-              if (other.x - other.sizeX / 2 >= box.x + box.sizeX / 2) {
-                break;
-              }
-              if (overlap(box, other)) {
-                clashes.push(
-                  `${box.colour} at ${box.x},${box.z} and ${other.colour} at ${other.x},${other.z}`,
-                );
-              }
-            }
-          });
-          expect(clashes).toEqual([]);
+          const boxes = boxesOf(map, { cutWalls, view }, [], [], GAME_PIECES);
+          expect(boxes.length).toBeGreaterThan(0);
+          expect(clashesOf(boxes)).toEqual([]);
         }
       }
     }
   });
 
   it('draws an Edge piece on the south rim and on the east rim of the Combat map', () => {
-    const blank = roomMap({ width: 4, height: 3 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    const south = mapBoxes(withLetter(blank, 'northEdges', 3, 0, letterOf('wall')), {
-      cutWalls: true,
-      view: { x: -1, z: -1 },
-    });
-    expect(withoutPosts(south).map((box) => [box.x, box.z, top(box)])).toEqual([[0.5, 3, WALL_HEIGHT]]);
-    const east = mapBoxes(withLetter(blank, 'westEdges', 1, 4, letterOf('wall')), {
-      cutWalls: true,
-      view: { x: -1, z: -1 },
-    });
-    expect(withoutPosts(east).map((box) => [box.x, box.z, top(box)])).toEqual([[4, 1.5, WALL_HEIGHT]]);
+    const T = TILE_VOXELS;
+    const south = boxesOf(withPiece(open(4, 3), at(0, 2), 'south', 'wall'), CUT);
+    expect(south.map(reachOf)).toEqual([[-1, T + 1, 3 * T - 1, 3 * T + 1, 0, WALL_TOP]]);
+    const east = boxesOf(withPiece(open(4, 3), at(3, 1), 'east', 'wall'), CUT);
+    expect(east.map(reachOf)).toEqual([[4 * T - 1, 4 * T + 1, T - 1, 2 * T + 1, 0, WALL_TOP]]);
+  });
+
+  it('Open Door: the Voxels of the kind it is once opened, and its leaf swung open against the Edge piece beside it', () => {
+    const T = TILE_VOXELS;
+    // A Door on the north Edge of the Tile in column 2 of row 1, with a Wall on the Edge west of it on its line.
+    const edge = edgeOf(at(2, 1), 'north');
+    const map = withPiece(withPiece(open(5, 3), at(2, 1), 'north', 'door'), at(1, 1), 'north', 'wall');
+    const closed = boxesOf(map);
+    const opened = boxesOf(map, STANDING, [edge]);
+    const leafOf = (boxes: readonly Box[]): number[][] =>
+      boxes.filter((box) => box.colour === LEAF).map(reachOf);
+    // Closed, its leaf stands between its posts, under its lintel.
+    expect(leafOf(closed)).toEqual([[2 * T + 1, 2 * T + 14, T - 1, T + 1, 0, LINTEL_FROM]]);
+    // Open, the leaf has made half a turn around its west end: it lies flat against the south face of the Wall.
+    expect(leafOf(opened)).toEqual([[2 * T - 12, 2 * T + 1, T + 1, T + 3, 0, LINTEL_FROM]]);
+    // What is left on its Edge is what a Doorway is: nothing stands between its posts under its lintel.
+    const doorway = boxesOf(
+      withPiece(withPiece(open(5, 3), at(2, 1), 'north', 'doorway'), at(1, 1), 'north', 'wall'),
+    );
+    expect(opened.filter((box) => box.colour !== LEAF).map(reachOf)).toEqual(doorway.map(reachOf));
+    expect(heightAt(opened, 2.5, 1)).toBeCloseTo(heightOfVoxels(WALL_TOP), 9);
+    const overMiddle = opened.filter(
+      (box) => Math.abs(box.x - 2.5) < box.sizeX / 2 && Math.abs(box.z - 1) < box.sizeZ / 2,
+    );
+    expect(overMiddle.map(reachOf)).toEqual([[2 * T + 1, 2 * T + 14, T - 1, T + 1, LINTEL_FROM, WALL_TOP]]);
+    // As many Voxels as when it is closed.
+    expect(voxelsIn(opened)).toBe(voxelsIn(closed));
+    expect(clashesOf(opened)).toEqual([]);
+    // With no Edge piece west of it and one east of it, the leaf turns around its east end.
+    const eastward = withPiece(withPiece(open(5, 3), at(2, 1), 'north', 'door'), at(3, 1), 'north', 'wall');
+    expect(leafOf(boxesOf(eastward, STANDING, [edge]))).toEqual([
+      [3 * T - 1, 3 * T + 12, T + 1, T + 3, 0, LINTEL_FROM],
+    ]);
+    // A Door with a variant opens as a Doorway with it, where that kind has it.
+    const plastered = withPiece(open(5, 3), at(2, 1), 'north', 'door', 'plaster');
+    const colours = new Set(boxesOf(plastered, STANDING, [edge]).map((box) => box.colour));
+    expect([...colours].sort()).toEqual([LEAF, PLASTER].sort());
   });
 
   it('tints the floor of the Tiles of each Starting area', () => {
-    const blank = roomMap({ width: 3, height: 2 }, { left: 0, right: -1, top: 0, bottom: -1 });
-    const map = { ...blank, tiles: ['A.E', 'A..'] };
-    expect(startingAreaTints(map)).toEqual([
+    let map = withArea(open(3, 2), at(0, 0), 'agents');
+    map = withArea(map, at(2, 0), 'enemies');
+    map = withArea(map, at(0, 1), 'agents');
+    expect(startingAreaTints(mapShown(map, PIECES).layout)).toEqual([
       { side: 'agents', tile: { x: 0, y: 0 } },
       { side: 'enemies', tile: { x: 2, y: 0 } },
       { side: 'agents', tile: { x: 0, y: 1 } },
@@ -439,23 +635,41 @@ describe('CSIM2: Drawing of the Pieces', () => {
 });
 
 describe('CSIM2: Walls cut down', () => {
-  it('a Tile is indoors when every way from it to the rim crosses one of the four', () => {
-    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'edge')) {
-      const map = roomMap({ width: 5, height: 5 }, { left: 2, right: 2, top: 2, bottom: 2 }, kind.id);
-      expect(indoorsOf(map)).toEqual(CUT_DOWN_KINDS.includes(kind.id) ? ['2,2'] : []);
+  /** A kind of Edge piece that is one box of a height in Voxels along its Edge. */
+  const fence = (height: number): PieceKind => ({
+    ...PIECES.kind('half_wall')!,
+    id: `fence_${height}`,
+    variants: [],
+    parts: [boxPart([-1, 0, -1], [16, height, 1], 'test_stone')],
+  });
+
+  it('a Tile is indoors when every way from it to the rim crosses an Edge piece whose top is higher than a standing body', () => {
+    const room = { left: 2, right: 2, top: 2, bottom: 2 };
+    for (const kind of EDGE_KINDS) {
+      const map = roomMap({ width: 5, height: 5 }, room, kind.id);
+      expect(indoorsOf(map)).toEqual(PIECES.form(kind.id).top > BODY_HEIGHT ? ['2,2'] : []);
     }
+    // A Wall, a Door, and a Doorway with its lintel are such Pieces, and a Half-wall is none.
+    expect(indoorsOf(roomMap({ width: 5, height: 5 }, room, 'doorway'))).toEqual(['2,2']);
+    expect(indoorsOf(roomMap({ width: 5, height: 5 }, room, 'half_wall'))).toEqual([]);
+    // As high as a standing body is not higher than it.
+    const pieces = piecesWith([fence(BODY_HEIGHT), fence(BODY_HEIGHT + 1)]);
+    const fenced = (height: number): string[] =>
+      indoorsOf(roomMap({ width: 5, height: 5 }, room, `fence_${height}`), [], [], pieces);
+    expect(fenced(BODY_HEIGHT)).toEqual([]);
+    expect(fenced(BODY_HEIGHT + 1)).toEqual(['2,2']);
   });
 
   it('a room with a gap in its walls is outdoors, and Sandbags close no gap', () => {
     const room = roomMap({ width: 6, height: 5 }, { left: 1, right: 3, top: 1, bottom: 3 });
     expect(indoorsOf(room)).toHaveLength(9);
-    const gap = withLetter(room, 'westEdges', 2, 1, EMPTY_LETTER);
+    const gap = withPiece(room, at(1, 2), 'west', null);
     expect(indoorsOf(gap)).toEqual([]);
     // Sandbags on the Tile outside the gap leave the room outdoors.
-    expect(indoorsOf(withLetter(gap, 'tiles', 2, 0, letterOf('sandbags')))).toEqual([]);
+    expect(indoorsOf(withObject(gap, at(0, 2)))).toEqual([]);
     // A Half-wall in the gap does not close it, and a Doorway does.
-    expect(indoorsOf(withLetter(gap, 'westEdges', 2, 1, letterOf('halfWall')))).toEqual([]);
-    expect(indoorsOf(withLetter(gap, 'westEdges', 2, 1, letterOf('doorway')))).toHaveLength(9);
+    expect(indoorsOf(withPiece(gap, at(1, 2), 'west', 'half_wall'))).toEqual([]);
+    expect(indoorsOf(withPiece(gap, at(1, 2), 'west', 'doorway'))).toHaveLength(9);
   });
 
   it('a room against the rim of the Combat map is indoors', () => {
@@ -463,75 +677,127 @@ describe('CSIM2: Walls cut down', () => {
     expect(indoorsOf(map)).toEqual(['0,0', '1,0', '0,1', '1,1']);
   });
 
-  it('cuts down the walls between the camera and the room, and leaves the walls behind it standing', () => {
+  it('what is indoors follows the Pieces as they stand: a room that a Blast opens to the rim is indoors no more', () => {
+    const edge = edgeOf(at(2, 2), 'south');
+    const columns = PIECES.form('wall').columns;
+    // While a Voxel column of the Wall stands, its top is higher than a standing body.
+    expect(indoorsOf(ONE_ROOM, [], [{ edge, columns: columns.slice(1) }])).toEqual(['2,2']);
+    expect(indoorsOf(ONE_ROOM, [], [{ edge, columns }])).toEqual([]);
+    // An Open Door has its lintel still.
+    const withDoor = withPiece(ONE_ROOM, at(2, 2), 'south', 'door');
+    expect(indoorsOf(withDoor, [edge])).toEqual(['2,2']);
+    // A kind that is as low as a Half-wall but for one high post: with the Voxel columns of its post broken, its top
+    // is no higher than a standing body.
+    const stepped: PieceKind = {
+      ...PIECES.kind('wall')!,
+      id: 'stepped',
+      variants: [],
+      parts: [
+        boxPart([-1, 0, -1], [16, HALF_WALL_TOP, 1], 'test_stone'),
+        boxPart([-1, HALF_WALL_TOP, -1], [2, WALL_TOP, 1], 'test_stone'),
+      ],
+    };
+    const pieces = piecesWith([stepped]);
+    const post = pieces
+      .form('stepped')
+      .voxels.columns.filter(({ l }) => l < 2)
+      .map(({ column }) => column);
+    const withStep = withPiece(ONE_ROOM, at(2, 2), 'south', 'stepped');
+    expect(indoorsOf(withStep, [], [], pieces)).toEqual(['2,2']);
+    expect(indoorsOf(withStep, [], [{ edge, columns: post.slice(1) }], pieces)).toEqual(['2,2']);
+    expect(indoorsOf(withStep, [], [{ edge, columns: post }], pieces)).toEqual([]);
+  });
+
+  it('cuts down the walls between the camera and the room to a stub 0.3 metres high, and leaves the walls behind it standing', () => {
     // The camera stands in the south-east and looks to the north-west.
-    const boxes = mapBoxes(ONE_ROOM, { cutWalls: true, view: { x: -1, z: -1 } });
-    const heightAt = (x: number, z: number) => top(boxes.find((box) => box.x === x && box.z === z)!);
+    const boxes = boxesOf(ONE_ROOM, CUT);
+    const full = heightOfVoxels(WALL_TOP);
     expect(STUB_HEIGHT).toBe(0.3);
     // South and east of the room: the Tile on the side away from the camera is the room.
-    expect(heightAt(2.5, 3)).toBe(STUB_HEIGHT);
-    expect(heightAt(3, 2.5)).toBe(STUB_HEIGHT);
+    expect(heightAt(boxes, 2.5, 3)).toBeCloseTo(STUB_HEIGHT, 9);
+    expect(heightAt(boxes, 3, 2.5)).toBeCloseTo(STUB_HEIGHT, 9);
     // North and west of the room: the Tile on the side away from the camera is outdoors.
-    expect(heightAt(2.5, 2)).toBe(WALL_HEIGHT);
-    expect(heightAt(2, 2.5)).toBe(WALL_HEIGHT);
+    expect(heightAt(boxes, 2.5, 2)).toBeCloseTo(full, 9);
+    expect(heightAt(boxes, 2, 2.5)).toBeCloseTo(full, 9);
+    expect(clashesOf(boxes)).toEqual([]);
   });
 
   it('follows the camera as it turns', () => {
-    const fromNorthWest = mapBoxes(ONE_ROOM, { cutWalls: true, view: { x: 1, z: 1 } });
-    const heightAt = (x: number, z: number) => top(fromNorthWest.find((box) => box.x === x && box.z === z)!);
-    expect(heightAt(2.5, 2)).toBe(STUB_HEIGHT);
-    expect(heightAt(2, 2.5)).toBe(STUB_HEIGHT);
-    expect(heightAt(2.5, 3)).toBe(WALL_HEIGHT);
-    expect(heightAt(3, 2.5)).toBe(WALL_HEIGHT);
+    const fromNorthWest = boxesOf(ONE_ROOM, { cutWalls: true, view: { x: 1, z: 1 } });
+    const full = heightOfVoxels(WALL_TOP);
+    expect(heightAt(fromNorthWest, 2.5, 2)).toBeCloseTo(STUB_HEIGHT, 9);
+    expect(heightAt(fromNorthWest, 2, 2.5)).toBeCloseTo(STUB_HEIGHT, 9);
+    expect(heightAt(fromNorthWest, 2.5, 3)).toBeCloseTo(full, 9);
+    expect(heightAt(fromNorthWest, 3, 2.5)).toBeCloseTo(full, 9);
     // The boxes change only when the camera crosses a quarter.
     expect(viewQuarter({ x: 0.9, z: 0.1 })).toBe(viewQuarter({ x: 0.1, z: 0.9 }));
     expect(viewQuarter({ x: 0.1, z: 0.9 })).not.toBe(viewQuarter({ x: -0.1, z: 0.9 }));
   });
 
-  it('cuts down each of the four to a stub, and never a Half-wall', () => {
-    for (const kind of PIECE_KINDS.filter((item) => item.standsOn === 'edge')) {
+  it('cuts down each Edge piece whose top is higher than a standing body, and never a Half-wall or a Tile object', () => {
+    for (const kind of EDGE_KINDS) {
       // A room of Walls whose south Edge holds this kind of Piece instead.
-      const map = withLetter(ONE_ROOM, 'northEdges', 3, 2, kind.letter);
-      const south = withoutPosts(mapBoxes(map, { cutWalls: true, view: { x: -1, z: -1 } })).filter(
-        (box) => box.z === 3 && box.sizeZ <= EDGE_THICKNESS,
-      );
-      const highest = Math.max(...south.map(top));
-      if (CUT_DOWN_KINDS.includes(kind.id)) {
-        expect(highest).toBe(STUB_HEIGHT);
+      const map = withPiece(ONE_ROOM, at(2, 2), 'south', kind.id);
+      // How high what stands on that Edge between its ends reaches, e.g. the lintel of a Doorway.
+      const highest = (options: DrawOptions): number =>
+        Math.max(
+          0,
+          ...boxesOf(map, options)
+            .filter((box) => Math.abs(box.z - 3) < box.sizeZ / 2 && box.x > 2 && box.x < 3)
+            .map(top),
+        );
+      const full = heightOfVoxels(PIECES.form(kind.id).top);
+      expect(highest(STANDING)).toBeCloseTo(full, 9);
+      if (PIECES.form(kind.id).top > BODY_HEIGHT) {
+        // Nothing of it is left above the stub, e.g. no lintel of a Doorway.
+        expect(highest(CUT)).toBeLessThanOrEqual(STUB_HEIGHT + 1e-9);
       } else {
         // The Half-wall leaves the Tile outdoors, and stands as it is.
-        expect(highest).toBe(HALF_WALL_HEIGHT);
+        expect(highest(CUT)).toBeCloseTo(full, 9);
       }
     }
+    // A Wall cut down is a stub of 0.3 metres.
+    expect(heightAt(boxesOf(ONE_ROOM, CUT), 2.5, 3)).toBeCloseTo(STUB_HEIGHT, 9);
+    // A Tile object that is higher than a standing body, in a room of 3 by 3 Tiles: it stands at its full height.
+    const cabinet: PieceKind = {
+      ...PIECES.kind('sandbags')!,
+      id: 'cabinet',
+      parts: [boxPart([0, 0, 0], [15, BODY_HEIGHT + 5, 15], 'test_stone')],
+    };
+    const pieces = piecesWith([cabinet]);
+    const room = roomMap({ width: 5, height: 5 }, { left: 1, right: 3, top: 1, bottom: 3 });
+    const furnished = boxesOf(withObject(room, at(2, 3), 'cabinet', 0, pieces), CUT, [], [], pieces);
+    expect(heightAt(furnished, 2.5, 3.5)).toBeCloseTo(heightOfVoxels(BODY_HEIGHT + 5), 9);
+    expect(heightAt(furnished, 2.5, 4)).toBeCloseTo(STUB_HEIGHT, 9);
   });
 
   it('cuts nothing down while Cut walls is unchecked', () => {
-    const boxes = mapBoxes(ONE_ROOM, { cutWalls: false, view: { x: -1, z: -1 } });
-    expect(withoutPosts(boxes)).toHaveLength(4);
-    expect(boxes.every((box) => top(box) === WALL_HEIGHT)).toBe(true);
+    const boxes = boxesOf(ONE_ROOM, STANDING);
+    expect(boxes).toHaveLength(4);
+    for (const box of boxes) {
+      expect(top(box)).toBeCloseTo(heightOfVoxels(WALL_TOP), 9);
+    }
   });
 
-  it('cuts a corner post down only where every Edge piece that ends at it is cut down', () => {
+  it('the corner at which a Piece cut down meets one that stands is as high as the one that stands', () => {
     // The camera stands in the south-east: the south and the east wall of the room are cut down.
-    const posts = postsOf(mapBoxes(ONE_ROOM, { cutWalls: true, view: { x: -1, z: -1 } }));
-    expect(posts.sort()).toEqual(
-      [
-        `2,2 wall ${WALL_HEIGHT}`,
-        `3,2 wall ${WALL_HEIGHT}`,
-        `2,3 wall ${WALL_HEIGHT}`,
-        `3,3 wall ${STUB_HEIGHT}`,
-      ].sort(),
-    );
+    const boxes = boxesOf(ONE_ROOM, CUT);
+    const full = heightOfVoxels(WALL_TOP);
+    expect(heightAt(boxes, 2, 2)).toBeCloseTo(full, 9);
+    expect(heightAt(boxes, 3, 2)).toBeCloseTo(full, 9);
+    expect(heightAt(boxes, 2, 3)).toBeCloseTo(full, 9);
+    // Where the two that are cut down meet, nothing stands higher than a stub.
+    expect(heightAt(boxes, 3, 3)).toBeCloseTo(STUB_HEIGHT, 9);
   });
 
   it('cuts nothing down across the way the camera looks along', () => {
     // The camera looks straight to the north, up to the rounding of its angle: the south wall is cut down, and the
     // east and the west wall, which it sees from their ends, stand.
-    const boxes = mapBoxes(ONE_ROOM, { cutWalls: true, view: { x: -6e-17, z: -1 } });
-    const heightAt = (x: number, z: number) => top(boxes.find((box) => box.x === x && box.z === z)!);
-    expect(heightAt(2.5, 3)).toBe(STUB_HEIGHT);
-    expect(heightAt(2, 2.5)).toBe(WALL_HEIGHT);
-    expect(heightAt(3, 2.5)).toBe(WALL_HEIGHT);
+    const boxes = boxesOf(ONE_ROOM, { cutWalls: true, view: { x: -6e-17, z: -1 } });
+    const full = heightOfVoxels(WALL_TOP);
+    expect(heightAt(boxes, 2.5, 3)).toBeCloseTo(STUB_HEIGHT, 9);
+    expect(heightAt(boxes, 2, 2.5)).toBeCloseTo(full, 9);
+    expect(heightAt(boxes, 3, 2.5)).toBeCloseTo(full, 9);
     expect(viewQuarter({ x: -6e-17, z: -1 })).toBe(viewQuarter({ x: 6e-17, z: -1 }));
   });
 });
@@ -592,7 +858,7 @@ describe('CSIM2: Camera', () => {
           { x: 0, z: size.height },
           { x: size.width, z: size.height },
         ]) {
-          for (const height of [0, WALL_HEIGHT]) {
+          for (const height of [0, heightOfVoxels(WALL_TOP)]) {
             const dx = corner.x - camera.targetX;
             const dz = corner.z - camera.targetZ;
             const across = dx * right.x + dz * right.z;

@@ -9,11 +9,15 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, resolveHit } from '../../src/engine/mechanics/combat/combat.ts';
 import {
-  BODY_HEIGHT,
-  KNEELING_CLEARANCE,
-  KNEELING_HEIGHT,
+  BODY_HEIGHTS,
+  KNEELS_UP_BELOW,
+  KNEELS_UP_FROM,
   TILE_VOXELS,
   UPRIGHT,
+  WEAPON_VOXELS,
+  bodyOf as bodyAt,
+  holdsWeapon,
+  weaponPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
 import { hitChanceOf, sightOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import {
@@ -23,12 +27,7 @@ import {
   lineOfSight,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { bodyOn, groundOf, weaponOn } from '../../src/engine/mechanics/combat-v2/ground.ts';
-import {
-  allTiles,
-  withTileObject,
-  type CombatMap,
-  type TilePosition,
-} from '../../src/engine/mechanics/combat-v2/map.ts';
+import { allTiles, type CombatMap, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
   TICK,
   TIME_UNIT,
@@ -93,6 +92,12 @@ import {
   walled,
   withPiece,
   withValues,
+  layout,
+  withObject,
+  PIECES,
+  HALF_WALL_TOP,
+  SANDBAGS_TOP,
+  WALL_TOP,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -305,9 +310,15 @@ describe('TCOMBAT: Shots', () => {
   });
 
   it('a Line of fire is a question about bodies: a shot reaches a Combatant whose Tile has no Line of sight', () => {
-    // The Enemy stands behind the Wall beside the Doorway, and its body shows past the frame.
-    const beside = begunByHand(scene(walled(), [{ tile: at(1, 1) }], [{ tile: at(4, 0) }]));
-    expect(lineOfSight(beside.map, at(1, 1), at(4, 0))).toBe(false);
+    // The Agent stands behind the north end of a Wall, which hides the Enemy from its Tile, and leans past that end.
+    const beside = begunByHand(
+      scene(
+        walledFrom(),
+        [{ tile: at(3, 2), values: { facing: 'east', lean: 'north' } }],
+        [{ tile: at(7, 2) }],
+      ),
+    );
+    expect(lineOfSight(layout(beside.map), at(3, 2), at(7, 2))).toBe(false);
     const fired = after(ordered(beside, A1, shootAt(E1)), FIRST_FIRE, MISSES);
     expect(firesOf(fired).map((fire) => [fire.shooter, fire.target, fire.time])).toEqual([
       [A1, E1, FIRST_FIRE],
@@ -764,22 +775,27 @@ describe('TCOMBAT: What a shot hits', () => {
     const fire = firesOf(fired)[0]!;
     expect(fire.shots).toHaveLength(1);
     expect(fire.shots[0]).toMatchObject({ hit: 'target', combatant: E1, piece: null });
-    // It left the middle of the Weapon voxel, and ended on the near side of the body of its target.
-    expect(fire.muzzle).toEqual({ x: 3.5, y: 3 * 7 + 3.5, z: 17.5 });
-    expect(fire.shots[0]!.at.x).toBeCloseTo(70, 6);
-    expect(fire.shots[0]!.at.y).toBeCloseTo(24.5, 6);
-    expect(fire.shots[0]!.at.z).toBeGreaterThan(0);
-    expect(fire.shots[0]!.at.z).toBeLessThan(22);
+    // It left the middle of the Weapon voxel: over the middle of the Tile, the 22nd Voxel from the ground.
+    const middle = TILE_VOXELS / 2;
+    expect(fire.muzzle).toEqual({ x: middle, y: 3 * TILE_VOXELS + middle, z: WEAPON_VOXELS.standing - 0.5 });
+    // It ended on the near side of the body of its target, which faces the shooter: west of the middle of its Tile,
+    // or just west of the Tile where a hand reaches out of it.
+    const { at: end } = fire.shots[0]!;
+    expect(end.x).toBeGreaterThan(10 * TILE_VOXELS - 2);
+    expect(end.x).toBeLessThan(10 * TILE_VOXELS + middle);
+    expect(Math.abs(end.y - (3 * TILE_VOXELS + middle))).toBeLessThan(middle);
+    expect(end.z).toBeGreaterThan(0);
+    expect(end.z).toBeLessThan(BODY_HEIGHTS.standing);
   });
 
   it('Hit chance: follows from the Aim point, the Spread of the shot, and what stands in the way', () => {
     const state = range(field(14), [{ tile: at(10, 3) }]);
     const fire = firesOf(after(ordered(state, A1, shootAt(E1)), 31, MISSES))[0]!;
-    const ground = groundOf(state.map, [], RULES);
+    const ground = groundOf(state.map, [], RULES, [], PIECES);
     const seen = sightOf(
       ground.fire,
-      weaponOn(ground, at(0, 3), UPRIGHT, 'east'),
-      bodyOn(ground, at(10, 3), UPRIGHT),
+      weaponOn(ground, at(0, 3), UPRIGHT, combatant(state, A1).facing),
+      bodyOn(ground, at(10, 3), UPRIGHT, combatant(state, E1).facing),
       [],
     );
     expect(fire.spread).toBeCloseTo(SNAP_SPREAD, 9);
@@ -791,11 +807,11 @@ describe('TCOMBAT: What a shot hits', () => {
   });
 
   it('What it hits: the worked example of a target that kneels behind Sandbags', () => {
-    const map = withTileObject(field(14), at(9, 3), 'sandbags');
+    const map = withObject(field(14), at(4, 3));
     const state = range(map, [
-      { tile: at(10, 3), values: { kneeling: true } },
+      { tile: at(5, 3), values: { kneeling: true } },
       // Another Enemy stands behind the target.
-      { tile: at(12, 3) },
+      { tile: at(7, 3) },
     ]);
     const shot = (randomOf: ShotRandom) => hitsOf(after(ordered(state, A1, shootAt(E1)), 31, randomOf))[0];
     // Aimed at the middle of the half that shows over them, it hits the target.
@@ -832,14 +848,25 @@ describe('TCOMBAT: What a shot hits', () => {
   });
 
   it('Bodies: a Combatant that leans over the Tile on which another stands does not shoot into it, and keeps its Line of fire', () => {
-    // The first Agent leans east, over the Tile on which the second stands: its Weapon voxel lies in that body.
+    // The first Agent leans east, over the Tile on which the second stands and faces it: its Weapon voxel lies in
+    // that body.
     const state = begunByHand(
       scene(
         field(14),
-        [{ tile: at(0, 3), values: { raised: true, lean: 'east' } }, { tile: at(1, 3) }],
+        [
+          { tile: at(0, 3), values: { raised: true, lean: 'east', facing: 'east' } },
+          { tile: at(1, 3), values: { facing: 'west' } },
+        ],
         [{ tile: at(10, 3) }],
       ),
     );
+    const [leaner, other] = [combatant(state, A1), combatant(state, A2)];
+    expect(
+      holdsWeapon(
+        bodyAt(other.tile, { kneeling: false, lean: null }, other.facing, false),
+        weaponPoint(leaner.tile, { kneeling: false, lean: 'east' }, leaner.facing, false),
+      ),
+    ).toBe(true);
     // It would have each shot of its Weapon handling at the Enemy.
     expect(shotsOf(state).map((shot) => shot.shotType)).toEqual(TEST_RIFLE.shotTypes);
     expect(shotsOf(state).every((shot) => shot.target === E1)).toBe(true);
@@ -854,8 +881,8 @@ describe('TCOMBAT: What a shot hits', () => {
   });
 
   it('What it hits: a Piece, the ground, or nothing', () => {
-    const wall = withPiece(field(14), at(11, 3), 'east', 'wall');
-    const state = range(wall, [{ tile: at(10, 3) }]);
+    const wall = withPiece(field(14), at(6, 3), 'east', 'wall');
+    const state = range(wall, [{ tile: at(5, 3) }]);
     // High over the target, the shot ends at the Wall behind it.
     expect(hitsOf(after(ordered(state, A1, shootAt(E1, 'hipShot')), TICK, straying(90)))[0]).toEqual([
       'piece',
@@ -869,7 +896,7 @@ describe('TCOMBAT: What a shot hits', () => {
     expect(firesOf(grounded)[0]!.shots[0]!.at.z).toBeCloseTo(0, 6);
     const flown = after(ordered(open, A1, shootAt(E1, 'hipShot')), TICK, straying(90));
     expect(hitsOf(flown)[0]).toEqual(['nothing', null, null]);
-    expect(firesOf(flown)[0]!.shots[0]!.at.x).toBeCloseTo(14 * 7, 6);
+    expect(firesOf(flown)[0]!.shots[0]!.at.x).toBeCloseTo(14 * TILE_VOXELS, 6);
   });
 
   it('pellets: near its target most of the shots of a Fire hit, and far from it few do', () => {
@@ -973,7 +1000,7 @@ describe('TCOMBAT: What a shot hits', () => {
     });
 
     it('at a target that kneels behind Sandbags', () => {
-      const map = withTileObject(field(16), at(12, 3), 'sandbags');
+      const map = withObject(field(16), at(12, 3));
       const kneeling = { tile: at(13, 3), values: { kneeling: true } };
       const { hit, chance } = shares(map, { tile: at(1, 3) }, kneeling);
       expect(chance).toBeGreaterThan(0.05);
@@ -984,15 +1011,15 @@ describe('TCOMBAT: What a shot hits', () => {
     });
 
     it('at a target seen past a corner', () => {
-      // The shooter stands behind the north end of the Wall and leans past it, and the corner hides about half of
-      // the target.
+      // The shooter stands behind the north end of the Wall and leans past it, and the corner hides a part of the
+      // target.
       const leaning: Standing = { tile: at(3, 2), values: { lean: 'north', facing: 'east' } };
-      const { hit, chance } = shares(walledFrom(16), leaning, { tile: at(9, 7) });
+      const { hit, chance } = shares(walledFrom(16), leaning, { tile: at(8, 3) });
       expect(chance).toBeGreaterThan(0.05);
       expect(chance).toBeLessThan(0.9);
       expect(Math.abs(hit - chance)).toBeLessThan(0.02);
       // With no Wall there, the shot hits more often.
-      expect(chance).toBeLessThan(shares(field(16), leaning, { tile: at(9, 7) }).chance);
+      expect(chance).toBeLessThan(shares(field(16), leaning, { tile: at(8, 3) }).chance);
     });
   });
 });
@@ -1023,7 +1050,7 @@ describe('TCOMBAT: Effects of a shot', () => {
       fire: 0,
       from: at(0, 0),
       to: at(10, 0),
-      muzzle: { x: 3.5, y: 3.5, z: 17.5 },
+      muzzle: { x: TILE_VOXELS / 2, y: TILE_VOXELS / 2, z: WEAPON_VOXELS.standing - 0.5 },
       spread: fire.spread,
       // The Hit chance is that of a shot with the Spread the weapon has in the Tick of the Fire.
       hitChance: option.fires[0]!.hitChance,
@@ -1191,7 +1218,9 @@ describe('TCOMBAT: what a Combatant watches', () => {
    */
   const watches = (id: string, tile: TilePosition): boolean => {
     const watcher = combatant(state, id);
-    return inFieldOfView(watcher.tile, watcher.facing, tile) && lineOfSight(state.map, watcher.tile, tile);
+    return (
+      inFieldOfView(watcher.tile, watcher.facing, tile) && lineOfSight(layout(state.map), watcher.tile, tile)
+    );
   };
   const tilesOf = (
     who: unknown,
@@ -1269,8 +1298,8 @@ describe('TCOMBAT: what a Combatant watches', () => {
     const leaning = withValues(behind, A1, { lean: 'north' });
 
     it('a Combatant looks also from the Tile toward which it leans, and so watches the Tiles along the Wall', () => {
-      expect(lineOfSight(map, at(3, 2), at(5, 3))).toBe(false);
-      expect(lineOfSight(map, at(3, 1), at(5, 3))).toBe(true);
+      expect(lineOfSight(layout(map), at(3, 2), at(5, 3))).toBe(false);
+      expect(lineOfSight(layout(map), at(3, 1), at(5, 3))).toBe(true);
       expect(has(tilesOf({ combatant: A1 }, behind), 5, 3)).toBe(false);
       expect(has(tilesOf({ combatant: A1 }, leaning), 5, 3)).toBe(true);
       // Its Field of view is counted from the Tile it stands on: the Tile toward which it leans lies outside it.
@@ -1368,9 +1397,9 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
   });
 
   it('the body of another Combatant in the way leaves no Line of fire', () => {
-    // The second Enemy stands behind the first in the same row.
-    const row = withValues(state, E2, { tile: at(11, 0) });
-    expect(new Set(shotsOf(row).map((shot) => shot.target))).toEqual(new Set([E1]));
+    // The second Enemy stands on the Tile east of the Agent, in the row of the first, and hides all of it.
+    const row = withValues(state, E2, { tile: at(1, 0) });
+    expect(new Set(shotsOf(row).map((shot) => shot.target))).toEqual(new Set([E2]));
   });
 
   it('the Weapon handling of the Combatant decides the Shot types', () => {
@@ -1414,7 +1443,7 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
     expect(shotsOf(kneeling, at(2, 2))[1]!.fires[0]!.spread).toBeCloseTo(1.5 + 12.5 * 0.5 ** 1.5, 9);
     // Behind the end of a Wall, a Lean past it gives the shots that the Tile itself does not.
     const behind = begunByHand(
-      scene(walledFrom(), [{ tile: at(3, 2), values: { facing: 'east' } }], [{ tile: at(7, 4) }]),
+      scene(walledFrom(), [{ tile: at(3, 2), values: { facing: 'east' } }], [{ tile: at(7, 2) }]),
     );
     expect(shotsOf(behind)).toEqual([]);
     const leaning = withValues(behind, A1, { lean: 'north' });
@@ -1439,28 +1468,28 @@ describe('TCOMBAT: the outlook a Combatant would have on a Tile', () => {
   const outlookOf = (state: TacticalCombatState, tile: TilePosition, id = A1): TacticalOutlook =>
     tacticalOutlook(CONTENT, state, id, tile) as TacticalOutlook;
 
-  it('the sides of the Tile: the Height of each, and whether the rules allow a Lean out across it', () => {
-    let map = withPiece(field(), at(5, 3), 'north', 'halfWall');
+  it('the sides of the Tile: the top of the Piece on each, and whether the rules allow a Lean out across it', () => {
+    let map = withPiece(field(), at(5, 3), 'north', 'half_wall');
     map = withPiece(map, at(5, 3), 'east', 'wall');
-    map = withTileObject(map, at(5, 4), 'sandbags');
+    map = withObject(map, at(5, 4));
     const state = begunByHand(started(map, 1, 1));
     expect(outlookOf(state, at(5, 3)).sides).toEqual({
-      north: { height: 11, leanOut: false },
-      east: { height: 'full', leanOut: false },
-      south: { height: 7, leanOut: false },
-      west: { height: 'none', leanOut: true },
+      north: { top: HALF_WALL_TOP, leanOut: false },
+      east: { top: WALL_TOP, leanOut: false },
+      south: { top: SANDBAGS_TOP, leanOut: false },
+      west: { top: 0, leanOut: true },
     });
-    // At the rim of the Combat map no side has a Height, and no Lean out goes past it.
+    // At the rim of the Combat map no side has a Piece, and no Lean out goes past it.
     expect(outlookOf(state, at(0, 0)).sides).toEqual({
-      north: { height: 'none', leanOut: false },
-      east: { height: 'none', leanOut: true },
-      south: { height: 'none', leanOut: true },
-      west: { height: 'none', leanOut: false },
+      north: { top: 0, leanOut: false },
+      east: { top: 0, leanOut: true },
+      south: { top: 0, leanOut: true },
+      west: { top: 0, leanOut: false },
     });
   });
 
   it('each opponent that would have a Line of fire to it, with the share of its body that one would see', () => {
-    const map = withTileObject(field(), at(4, 0), 'sandbags');
+    const map = withObject(field(), at(4, 0));
     const state = begunByHand(
       scene(
         map,
@@ -1502,8 +1531,8 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
 
   /** Agent 1 in the open, Agent 2 behind a Half-wall, Agent 3 behind Sandbags, and an Enemy east of Agent 1. */
   const stood = (): TacticalCombatState => {
-    let map = withPiece(field(), at(5, 3), 'north', 'halfWall');
-    map = withTileObject(map, at(5, 6), 'sandbags');
+    let map = withPiece(field(), at(5, 3), 'north', 'half_wall');
+    map = withObject(map, at(5, 6));
     return begunByHand(
       scene(
         map,
@@ -1527,21 +1556,25 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     return now;
   };
 
-  it('Bodies: how high its body is, and how high it is while it is Kneeling on its Tile', () => {
+  it('Bodies: how high its body is, and whether it kneels up, or would while Kneeling on its Tile', () => {
     const state = stood();
     // One for each Combatant, in their order.
     expect(bodiesOf(state).map((body) => body.combatant)).toEqual(state.combatants.map((item) => item.id));
-    // In the open a body is 22 Voxels high, and that of a Kneeling Combatant 14.
-    expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHT, kneelingHeight: KNEELING_HEIGHT });
-    // Beside a Half-wall, whose Height is 11, a Kneeling body is 5 Voxels higher than it. Beside Sandbags, whose
-    // Height is 7, that would be less than 14, so it is 14.
-    expect(bodyOf(state, A2)).toMatchObject({ height: BODY_HEIGHT, kneelingHeight: 11 + KNEELING_CLEARANCE });
-    expect(bodyOf(state, A3).kneelingHeight).toBe(KNEELING_HEIGHT);
-    // The body of a Kneeling Combatant is as high as that, and a Lean changes no height.
+    // In the open a body is 27 Voxels high, and a Kneeling Combatant would not kneel up.
+    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20 });
+    expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: false });
+    // Beside a Half-wall, whose top is at least 12 and below 15, a Kneeling Combatant kneels up. Beside Sandbags,
+    // whose top is lower, it does not.
+    expect(HALF_WALL_TOP).toBeGreaterThanOrEqual(KNEELS_UP_FROM);
+    expect(HALF_WALL_TOP).toBeLessThan(KNEELS_UP_BELOW);
+    expect(SANDBAGS_TOP).toBeLessThan(KNEELS_UP_FROM);
+    expect(bodyOf(state, A2)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: true });
+    expect(bodyOf(state, A3).kneelsUp).toBe(false);
+    // The body of a Kneeling Combatant is 17 Voxels high, and 20 where it kneels up.
     const kneeling = withValues(withValues(state, A1, { kneeling: true }), A2, { kneeling: true });
-    expect(bodyOf(kneeling).height).toBe(KNEELING_HEIGHT);
-    expect(bodyOf(kneeling, A2).height).toBe(11 + KNEELING_CLEARANCE);
-    expect(bodyOf(withValues(state, A3, { lean: 'east' }), A3).height).toBe(BODY_HEIGHT);
+    expect(bodyOf(kneeling).height).toBe(BODY_HEIGHTS.kneeling);
+    expect(bodyOf(kneeling, A2).height).toBe(BODY_HEIGHTS.kneelingUp);
+    expect(bodyOf(withValues(state, A3, { lean: 'east' }), A3).height).toBe(BODY_HEIGHTS.standing);
   });
 
   it('Unsteadiness: that of its Step type while it makes a Step, and 1 for a Combatant that has made none', () => {
@@ -1562,7 +1595,7 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     expect(Math.abs(point.x - (10 * TILE_VOXELS + TILE_VOXELS / 2))).toBeLessThan(0.5);
     expect(Math.abs(point.y - TILE_VOXELS / 2)).toBeLessThan(TILE_VOXELS / 2);
     expect(point.z).toBeGreaterThan(0);
-    expect(point.z).toBeLessThan(BODY_HEIGHT);
+    expect(point.z).toBeLessThan(BODY_HEIGHTS.standing);
     // Reading it draws no random outcome: the same state gives the same point.
     expect(bodyOf(aiming).aimPoint).toEqual(point);
     expect(bodyOf(aiming, E1).aimPoint).toBeNull();

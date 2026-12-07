@@ -4,9 +4,8 @@
  * simulator V2 hands it and reports what the Game designer asks for; the rules are in `combat-v2/map-editor.ts`.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { COMBAT_MAP_MAX_SIZE, type CombatMap } from '../../engine/index.ts';
-import { BRUSHES, checkLine, type Brush, type BrushId, type MapCheck } from '../combat-v2/map-editor.ts';
-import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import { COMBAT_MAP_MAX_SIZE, type CombatMap, type PieceCatalog } from '../../engine/index.ts';
+import { brushColour, checkLine, type Brush, type BrushId, type MapCheck } from '../combat-v2/map-editor.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button } from '../ui.tsx';
@@ -15,16 +14,6 @@ import { Button } from '../ui.tsx';
 export const NOT_EDITED_LINE = 'A Combat map of the Game build is not edited. Duplicate it to edit a copy.';
 
 const NOT_CUSTOM = 'A Combat map of the Game build is not edited';
-
-/** MAPED, Brushes: each Brush stands beside the colour its Piece or Starting area has on the Map view. */
-function brushColour(brush: Brush): string | null {
-  if (brush.puts === null) {
-    return null;
-  }
-  return brush.puts.kind === 'piece'
-    ? MAP_PALETTE.pieces[brush.puts.piece]
-    : MAP_PALETTE.startingAreas[brush.puts.side];
-}
 
 /** A field that hands its text over when it loses the focus or Enter is pressed; a text not taken gives way again. */
 function CommitField(props: {
@@ -142,6 +131,10 @@ export function CombatMapEditorPanel(props: {
   map: CombatMap;
   /** Whether the Combat map shown is a Custom Combat map; a CombatMap of the Game build is not edited. */
   custom: boolean;
+  /** The kinds of Piece and the PieceMaterials of the Game build, which give a Brush of a Piece its colour. */
+  pieces: PieceCatalog;
+  /** MAPED, Brushes: the list of Brushes. */
+  brushes: readonly Brush[];
   brush: BrushId;
   checks: readonly MapCheck[];
   canUndo: boolean;
@@ -199,8 +192,8 @@ export function CombatMapEditorPanel(props: {
       <section className="map-editor-part" aria-label="Brushes">
         <h2 className="label">Brushes</h2>
         <div className="map-editor-brushes" role="radiogroup" aria-label="Brush">
-          {BRUSHES.map((brush) => {
-            const colour = brushColour(brush);
+          {props.brushes.map((brush) => {
+            const colour = brushColour(brush, props.pieces);
             return (
               <button
                 key={brush.id}

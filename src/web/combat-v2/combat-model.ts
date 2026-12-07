@@ -9,7 +9,7 @@
  * in Time Units.
  */
 import {
-  BODY_HEIGHT,
+  BODY_HEIGHTS,
   DIRECTIONS,
   EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
@@ -25,9 +25,8 @@ import {
   TIME_UNIT,
   UPRIGHT,
   facingNearest,
-  pieceKind,
   rotatedFacing,
-  standingMap,
+  stanceOf,
   startingAreaTiles,
   timeUnitsOf,
   weaponPoint,
@@ -37,7 +36,8 @@ import {
   type Direction,
   type Explosive,
   type Facing,
-  type PieceKindId,
+  type Layout,
+  type PieceCatalog,
   type ShotType,
   type Side,
   type SightLine,
@@ -100,7 +100,7 @@ import {
   type FlameTile,
   type ScorchedTile,
 } from './blast-effects.ts';
-import { columnBoxes, heightOfVoxels } from './map-model.ts';
+import { columnBoxes, heightOfVoxels, mapShown, type MapShown } from './map-model.ts';
 import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
@@ -254,7 +254,7 @@ export function offeredEnemyArchetypes(
  * CSIM2, Setup, Opening: the first DetachedCombatTeam, and the first MissionSiteArchetype whose Enemies number at most
  * the Tiles of the Starting area of the Enemies' side on the Combat map shown; the first of all when none does.
  */
-export function openingTeams(content: CombatSimulatorContent, map: CombatMap | null): TeamsSetup {
+export function openingTeams(content: CombatSimulatorContent, map: Layout | null): TeamsSetup {
   const team = content.teams[0]?.id ?? '';
   const room = map === null ? 0 : startingAreaTiles(map, 'enemies').length;
   const site =
@@ -410,11 +410,12 @@ export function tacticalSetupOf(
 export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical combat is fought on it.';
 
 /**
- * CSIM2, Combat panel: the Combat map a Tactical combat is drawn on: its own as it stands, with each Open Door as a
- * Doorway, so that what the Combatants walk through is seen open, and without each Piece that fell.
+ * CSIM2, Combat panel: what the Map view shows of the Combat map of a Tactical combat: its Pieces, which of its Doors
+ * are Open Doors, so that what the Combatants walk through is seen open, and which Voxel columns are broken. `pieces`
+ * are the kinds of Piece and the PieceMaterials of the Game build.
  */
-export function shownMapOf(state: TacticalCombatState): CombatMap {
-  return standingMap(state.map, state.openDoors, state.broken);
+export function shownMapOf(state: TacticalCombatState, pieces: PieceCatalog): MapShown {
+  return mapShown(state.map, pieces, state.openDoors, state.broken);
 }
 
 /**
@@ -1016,6 +1017,7 @@ const PREVIEW_MARGIN = 0.03;
  */
 export function blastPreviewOf(
   state: TacticalCombatState,
+  pieces: PieceCatalog,
   explosive: string,
   blast: TacticalBlast,
 ): BlastPreview | null {
@@ -1024,12 +1026,13 @@ export function blastPreviewOf(
     return null;
   }
   const point = scenePointOfVoxels(blast.blastPoint);
+  const shown = shownMapOf(state, pieces);
   return {
     at: { x: point.x, z: point.z },
     breachRadius: sent.breachRadius / 100,
     blastRadius: sent.blastRadius / 100,
     columns: blast.pieces.flatMap((piece) =>
-      columnBoxes(piece).map((box) => ({
+      columnBoxes(shown, piece).map((box) => ({
         x: box.x,
         y: box.y,
         z: box.z,
@@ -1207,9 +1210,12 @@ function harmText(shots: readonly TacticalShotRecord[]): string {
   return `${armor > 0 ? `armor ${MINUS}${armor}, ` : ''}health ${MINUS}${pointsText(health)}`;
 }
 
-/** CSIM2, Log lines: the Piece that stopped a shot, e.g. "stopped by a Half-wall" or "stopped by Sandbags". */
-function stoppedBy(piece: PieceKindId | null): string {
-  const name = piece === null ? 'Piece' : pieceKind(piece).name;
+/**
+ * CSIM2, Log lines: the Piece that stopped a shot, by the `name` of its kind, e.g. "stopped by a Half-wall" or "stopped
+ * by Sandbags".
+ */
+function stoppedBy(pieces: PieceCatalog, piece: string | null): string {
+  const name = (piece === null ? null : pieces.kind(piece)?.name) ?? 'Piece';
   return name.endsWith('s') ? `stopped by ${name}` : `stopped by a ${name}`;
 }
 
@@ -1229,7 +1235,7 @@ function shotsByCombatant(entry: TacticalFireRecord): Map<string, TacticalShotRe
  * health −9", or, for a Fire of several shots, "…, 26.6%, 3 of 8 hit: armor −4, health −9; 1 hits Soldier 5: health
  * −3". A Fire that leaves a Combatant it hit dead or Incapacitated ends by saying so.
  */
-function fireText(state: TacticalCombatState, entry: TacticalFireRecord): string {
+function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: TacticalFireRecord): string {
   const head = `${nameOf(state, entry.shooter)} → ${nameOf(state, entry.target)}: ${SHOT_TYPE_NAMES[entry.shotType]}`;
   const [first] = entry.shots;
   if (first === undefined || entry.spread === null || entry.hitChance === null) {
@@ -1252,7 +1258,7 @@ function fireText(state: TacticalCombatState, entry: TacticalFireRecord): string
         : first.combatant !== null
           ? `hits ${nameOf(state, first.combatant)}: ${harmText([first])}`
           : first.hit === 'piece'
-            ? stoppedBy(first.piece)
+            ? stoppedBy(pieces, first.piece)
             : first.hit === 'ground'
               ? 'into the ground'
               : 'flies past';
@@ -1342,8 +1348,11 @@ function inputText(state: TacticalCombatState, input: TacticalInput): string {
   }
 }
 
-/** CSIM2, Log lines: what the line of one entry of the Tactical log reads after its time. */
-export function logText(state: TacticalCombatState, entry: TacticalLogEntry): string {
+/**
+ * CSIM2, Log lines: what the line of one entry of the Tactical log reads after its time. `pieces` are the kinds of
+ * Piece of the Game build, by whose `name` a line names the Piece that stopped a shot.
+ */
+export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry: TacticalLogEntry): string {
   switch (entry.kind) {
     case 'input':
       return inputText(state, entry.input);
@@ -1354,7 +1363,7 @@ export function logText(state: TacticalCombatState, entry: TacticalLogEntry): st
     case 'end':
       return entry.outcome;
     case 'fire':
-      return fireText(state, entry);
+      return fireText(state, pieces, entry);
     case 'release':
       return `${nameOf(state, entry.combatant)} ${RELEASE_VERBS[deliveryOf(state, entry.explosive)].done} ${explosiveText(state, entry.explosive)} at ${tileName(entry.tile)}`;
     case 'blast':
@@ -1365,8 +1374,8 @@ export function logText(state: TacticalCombatState, entry: TacticalLogEntry): st
 }
 
 /** CSIM2, Log lines: the line of one entry of the Tactical log, which opens with its time in Ticks, e.g. "552 ·". */
-export function logLine(state: TacticalCombatState, entry: TacticalLogEntry): string {
-  return `${groupDigits(entry.time)} · ${logText(state, entry)}`;
+export function logLine(state: TacticalCombatState, pieces: PieceCatalog, entry: TacticalLogEntry): string {
+  return `${groupDigits(entry.time)} · ${logText(state, pieces, entry)}`;
 }
 
 /**
@@ -1426,11 +1435,11 @@ export interface LogLine {
 }
 
 /** CSIM2, Log lines: the lines of the Tactical log, from the Begin input on, in its order; the part shows the latest first. */
-export function logLines(state: TacticalCombatState): LogLine[] {
+export function logLines(state: TacticalCombatState, pieces: PieceCatalog): LogLine[] {
   return state.log.map((entry, index) => ({
     index,
     time: entry.time,
-    text: logLine(state, entry),
+    text: logLine(state, pieces, entry),
     tone: logTone(state, entry),
     combatants: logCombatants(entry),
   }));
@@ -1970,17 +1979,18 @@ const ANY_TILE: TilePosition = { x: 0, y: 0 };
  * voxel for that Lean and its Facing.
  */
 export function leanReach(lean: Direction, facing: Facing): FloorPoint {
-  const without = weaponPoint(ANY_TILE, UPRIGHT, facing, 0);
-  const leaning = weaponPoint(ANY_TILE, { kneeling: false, lean }, facing, 0);
+  const without = weaponPoint(ANY_TILE, UPRIGHT, facing, false);
+  const leaning = weaponPoint(ANY_TILE, { kneeling: false, lean }, facing, false);
   return { x: (leaning.x - without.x) / TILE_VOXELS, z: (leaning.y - without.y) / TILE_VOXELS };
 }
 
 /**
  * CSIM2, Combatants on the Map view, Kneeling and Lean: how much lower than a figure that stands the figure of a
- * Combatant is while it is Kneeling, in metres, by how high its body then is, in Voxels.
+ * Combatant is while it is Kneeling, in metres: by as much as its body is lower than a standing one, which is less
+ * where it kneels up. The bodies of the rules are made of the figure lowered by exactly this.
  */
-export const kneelingDrop = (kneelingHeight: number): number =>
-  heightOfVoxels(Math.max(0, BODY_HEIGHT - kneelingHeight));
+export const kneelingDrop = (kneelsUp: boolean): number =>
+  heightOfVoxels(BODY_HEIGHTS.standing - BODY_HEIGHTS[stanceOf(true, kneelsUp)]);
 
 /**
  * CSIM2, Combatants on the Map view: the figure of each Combatant at a time, by what it does then.
@@ -2051,10 +2061,10 @@ export function figurePoses(
     const aimPoint = action?.kind === 'aim' ? (body?.aimPoint ?? null) : null;
     // Release: it throws, launches, or goes down and sets the Explosive on the floor, and comes back from it.
     const release = ableToFight(combatant) ? releaseOf(state, combatant, time) : null;
-    const kneel = body === undefined ? 0 : kneelingDrop(body.kneelingHeight) * knelt;
+    const kneel = body === undefined ? 0 : kneelingDrop(body.kneelsUp) * knelt;
     const drop =
       release?.delivery === 'set'
-        ? (body === undefined ? SET_DROP : kneelingDrop(body.kneelingHeight)) * setDown(release)
+        ? (body === undefined ? SET_DROP : kneelingDrop(body.kneelsUp)) * setDown(release)
         : 0;
     return {
       id: combatant.id,
@@ -2099,7 +2109,7 @@ export function firingPose(
   shot: ShotKind,
   weapon: VoxelPoint,
 ): FigurePose {
-  const upright = weaponPoint(tile, UPRIGHT, combatant.facing, 0);
+  const upright = weaponPoint(tile, UPRIGHT, combatant.facing, false);
   const out = { x: (weapon.x - upright.x) / TILE_VOXELS, z: (weapon.y - upright.y) / TILE_VOXELS };
   const leans = out.x !== 0 || out.z !== 0;
   const from = { x: tile.x + out.x, z: tile.y + out.z };
@@ -2240,8 +2250,12 @@ const sameVoxels = (a: VoxelPoint, b: VoxelPoint): boolean => a.x === b.x && a.y
  */
 export function blastEffectsOf(
   state: TacticalCombatState,
+  pieces: PieceCatalog,
   kept: readonly BlastEffect[] | null = null,
 ): BlastEffect[] {
+  // The Pieces as the Combat map has them, from which a broken Piece has its variant and a Tile object its turns.
+  let placed: MapShown | null = null;
+  const shown = (): MapShown => (placed ??= mapShown(state.map, pieces));
   const explosives = new Map(state.explosives.map((explosive) => [explosive.id, explosive]));
   const known = new Map((kept ?? []).map((effect) => [effect.index, effect]));
   const effects: BlastEffect[] = [];
@@ -2316,7 +2330,7 @@ export function blastEffectsOf(
             from: release === undefined ? point : scenePointOfVoxels(release.entry.from),
             point,
             chunks: chunksOf(
-              entry.pieces,
+              entry.pieces.flatMap((piece) => columnBoxes(shown(), piece)),
               {
                 seed: of,
                 point: { x: point.x, z: point.z },
@@ -3131,6 +3145,8 @@ export const NO_READINGS: ViewReadings = {
  */
 export function combatViewAt(input: {
   readonly state: TacticalCombatState;
+  /** The kinds of Piece and the PieceMaterials of the Game build, of whose Voxels the chunks of a Blast are cut. */
+  readonly pieces: PieceCatalog;
   readonly time: number;
   readonly selected: string | null;
   readonly shotOf: ShotOf;
@@ -3198,7 +3214,7 @@ export function combatViewAt(input: {
       marked: input.marked ?? [],
     }),
     // Blasts on the Map view: the Explosives, the flames, and the scorch as they stand at the time of the state.
-    blasts: input.blasts ?? blastEffectsOf(state),
+    blasts: input.blasts ?? blastEffectsOf(state, input.pieces),
     flames,
     scorched: input.scorched ?? flames,
     harms: blastHarmsAt(state, time, harms),

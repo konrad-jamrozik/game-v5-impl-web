@@ -7,16 +7,23 @@
  * A place is in Voxels, as `bodies.ts` gives it, a radius is in hundredths of a Tile, and a distance of a Blast is
  * the distance between two points as seen from above.
  */
-import { BODY_PARTS, TILE_VOXELS, bodyOf, type Body, type VoxelPoint } from './bodies.ts';
-import { columnsOfBroken, type BrokenPiece, type Explosive } from './explosives.ts';
-import { piecesHorizon, traceShot, type FireGround } from './fire.ts';
+import { TILE_VOXELS, bodyHolds, bodyOf, type Body, type VoxelPoint } from './bodies.ts';
+import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
+import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
 import { FACINGS, facingNearest, inFieldOfView, type Facing } from './geometry.ts';
-import { fireAfter, lowBesideOf, noPieces, tileAt, weaponOn, type Ground } from './ground.ts';
-import { edgePieceOn, tileObjectAt, type EdgePosition, type TilePosition } from './map.ts';
-import type { PieceKindId } from './pieces.ts';
+import { tileAt, weaponOn, type Ground } from './ground.ts';
+import type { EdgePosition, TilePosition } from './map.ts';
 import { tileDistance } from './shots.ts';
 import { bodyOfUnit, looksAt, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
+import {
+  columnPlace,
+  kneelsUpOn,
+  placedOnTile,
+  voxelGroundAfter,
+  type PieceChange,
+  type VoxelGround,
+} from './voxels.ts';
 
 /** How far, in Voxels, a point that lies on a Piece or on a body is taken back to the side it was reached from. */
 const NUDGE = 1e-6;
@@ -32,7 +39,11 @@ const lessThan = (dx: number, dy: number, radius: number): boolean =>
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 /** The Tile over which a point lies, and the nearest Tile of the ground for a point beyond its rim. */
-const tileOver = (ground: Pick<Ground, 'width' | 'height'>, x: number, y: number): TilePosition => ({
+const tileOver = (
+  ground: { readonly width: number; readonly height: number },
+  x: number,
+  y: number,
+): TilePosition => ({
   x: clamp(Math.floor(x / TILE_VOXELS), 0, ground.width - 1),
   y: clamp(Math.floor(y / TILE_VOXELS), 0, ground.height - 1),
 });
@@ -111,8 +122,8 @@ export interface BlastPlace {
   /** TCOMBAT, Glossary: the Blast point. */
   readonly point: VoxelPoint;
   /**
-   * The Tile of the Blast point: the Tile over which that point lies, or, for a point on an Edge, on a Tile object, or
-   * on a body, the Tile over which the Explosive came to it.
+   * The Tile of the Blast point: the Tile over which that point lies, or, for a point on an Edge or on a Tile object,
+   * the Tile over which the Explosive came to it.
    */
   readonly over: TilePosition;
 }
@@ -121,8 +132,8 @@ export interface BlastPlace {
  * TCOMBAT, Release, The Blast point: where an Explosive that a Combatant with `facing` sends to a Tile bursts, with
  * every Combatant as it stands. A `thrown` and a `set` Explosive bursts on the middle of the Tile, on the ground. A
  * `launched` one bursts where the first thing stops the straight line from the middle of the Weapon voxel of the
- * Combatant to the middle of the Tile on the ground: a Voxel column or the body of another Combatant Able to fight, as
- * either stops a shot, and otherwise the ground at the end of that line.
+ * Combatant to the middle of the Tile on the ground: a Voxel of a Piece or the body of another Combatant Able to
+ * fight, as either stops a shot, and otherwise the ground at the end of that line.
  */
 export function blastPlaceOf(
   sim: Sim,
@@ -159,16 +170,19 @@ export function blastPlaceOf(
   }
   // The Tile over which the Explosive came to what stopped it: the one its line was over just before.
   let reached = Math.hypot(end.at.x - from.x, end.at.y - from.y);
-  if (stop.kind === 'tile') {
-    // A Tile object fills its Tile, so the line was over another Tile until it came over that one.
-    const west = stop.tile.x * TILE_VOXELS;
-    const north = stop.tile.y * TILE_VOXELS;
+  const object = stop.kind === 'tile' ? placedOnTile(ground.fire, stop.tile.x, stop.tile.y)?.object : null;
+  if (object !== null && object !== undefined) {
+    // A Tile object fills its Tiles, so the line was over another Tile until it came over one of those.
+    const west = object.x * TILE_VOXELS;
+    const north = object.y * TILE_VOXELS;
+    const east = west + object.width * TILE_VOXELS;
+    const south = north + object.depth * TILE_VOXELS;
     let enters = 0;
     if (dx !== 0) {
-      enters = Math.max(enters, Math.min((west - from.x) / dx, (west + TILE_VOXELS - from.x) / dx));
+      enters = Math.max(enters, Math.min((west - from.x) / dx, (east - from.x) / dx));
     }
     if (dy !== 0) {
-      enters = Math.max(enters, Math.min((north - from.y) / dy, (north + TILE_VOXELS - from.y) / dy));
+      enters = Math.max(enters, Math.min((north - from.y) / dy, (south - from.y) / dy));
     }
     reached = Math.min(reached, enters);
   }
@@ -194,10 +208,12 @@ export interface Breaking {
   /** The broken Voxel columns of the Pieces once the Blast has broken its own. */
   readonly broken: readonly BrokenPiece[];
   /**
-   * Each Piece of which the Blast broke a Voxel column: the Edge pieces on west Edges, then those on north Edges,
-   * then the Tile objects, each row by row from the north and each row from the west.
+   * Each Piece of which the Blast broke a Voxel column: the Edge pieces on west Edges, then those on north Edges, each
+   * row by row from the north and each row from the west, then the Tile objects in the order of the Combat map.
    */
   readonly pieces: readonly TacticalBlastPiece[];
+  /** The same Pieces by their places among the Pieces of the ground, for `voxelGroundAfter`. */
+  readonly changes: readonly PieceChange[];
 }
 
 const sameEdge = (a: EdgePosition, b: EdgePosition): boolean =>
@@ -215,197 +231,201 @@ export function breakingOf(
   point: VoxelPoint,
   radius: number,
 ): Breaking {
-  const { width, height, fire, map } = ground;
+  const { width, fire } = ground;
   const reach = (radius * TILE_VOXELS) / 100;
-  const from = tileOver(ground, point.x - reach, point.y - reach);
-  const to = tileOver(ground, point.x + reach, point.y + reach);
-  // Where no Piece that stops a shot stands near the Blast point, nothing has a Voxel column to break.
-  if (noPieces(ground, from.x, from.y, to.x, to.y)) {
-    return { broken, pieces: [] };
+  // An Edge piece reaches a Voxel past each end of its Edge, so the Pieces of the Tiles one further out are asked too.
+  const from = tileOver(ground, point.x - reach - TILE_VOXELS, point.y - reach - TILE_VOXELS);
+  const to = tileOver(ground, point.x + reach + TILE_VOXELS, point.y + reach + TILE_VOXELS);
+  const near = new Set<number>();
+  for (let y = from.y; y <= to.y; y += 1) {
+    for (let x = from.x; x <= to.x; x += 1) {
+      near.add(fire.westPiece[y * (width + 1) + x] as number);
+      near.add(fire.westPiece[y * (width + 1) + x + 1] as number);
+      near.add(fire.northPiece[y * width + x] as number);
+      near.add(fire.northPiece[(y + 1) * width + x] as number);
+      near.add(fire.objectPiece[y * width + x] as number);
+    }
+  }
+  near.delete(-1);
+  if (near.size === 0) {
+    return { broken, pieces: [], changes: [] };
   }
   const pieces: TacticalBlastPiece[] = [];
+  const changes: PieceChange[] = [];
   const next = [...broken];
-  /** Breaks the Voxel columns `inReach` of one Piece, and those that break as it falls. */
-  const breaks = (
-    edge: EdgePosition | null,
-    tile: TilePosition | null,
-    piece: string | undefined,
-    inReach: readonly number[],
-  ): void => {
-    if (inReach.length === 0 || piece === undefined) {
-      return;
+  for (const place of [...near].sort((a, b) => a - b)) {
+    const piece = fire.pieces[place];
+    if (
+      piece === null ||
+      piece === undefined ||
+      point.x + reach < piece.minX ||
+      point.x - reach > piece.maxX ||
+      point.y + reach < piece.minY ||
+      point.y - reach > piece.maxY
+    ) {
+      continue;
     }
-    const place = next.findIndex((entry) =>
+    const { form } = piece;
+    const inReach: number[] = [];
+    for (const column of form.columns) {
+      if (piece.broken !== null && piece.broken[column] === 1) {
+        continue;
+      }
+      const [x, y] = columnPlace(piece, column);
+      if (atMost(x + 0.5 - point.x, y + 0.5 - point.y, radius)) {
+        inReach.push(column);
+      }
+    }
+    if (inReach.length === 0) {
+      continue;
+    }
+    const edge = piece.edge;
+    const tile = piece.object === null ? null : { x: piece.object.x, y: piece.object.y };
+    const index = next.findIndex((entry) =>
       'edge' in entry
         ? edge !== null && sameEdge(entry.edge, edge)
         : tile !== null && entry.tile.x === tile.x && entry.tile.y === tile.y,
     );
-    const earlier = place < 0 ? [] : (next[place] as BrokenPiece).columns;
-    const fresh = inReach.filter((column) => !earlier.includes(column));
-    if (fresh.length === 0) {
-      return;
-    }
-    const entry: BrokenPiece =
-      edge !== null ? { edge, columns: [] } : { tile: tile as TilePosition, columns: [] };
-    const all = columnsOfBroken(entry);
+    const earlier = index < 0 ? [] : (next[index] as BrokenPiece).columns;
+    const before = new Set(earlier);
     // Falls: more than half of its Voxel columns are broken.
-    const fell = (earlier.length + fresh.length) * 2 > all;
-    const columns = fell
-      ? Array.from({ length: all }, (_, column) => column)
-      : [...earlier, ...fresh].sort((a, b) => a - b);
+    const fell = fallsWith(form, [...earlier, ...inReach]);
+    const fresh = fell ? form.columns.filter((column) => !before.has(column)) : inReach;
+    const columns = [...earlier, ...fresh].sort((a, b) => a - b);
     const now: BrokenPiece = edge !== null ? { edge, columns } : { tile: tile as TilePosition, columns };
-    if (place < 0) {
+    if (index < 0) {
       next.push(now);
     } else {
-      next[place] = now;
+      next[index] = now;
     }
-    pieces.push({
-      edge,
-      tile,
-      piece: piece as PieceKindId,
-      columns: fell ? columns.filter((column) => !earlier.includes(column)) : fresh,
-      fell,
-    });
-  };
-  const columnsOf = (middle: (column: number) => readonly [number, number], count: number): number[] => {
-    const inReach: number[] = [];
-    for (let column = 0; column < count; column += 1) {
-      const [x, y] = middle(column);
-      if (atMost(x - point.x, y - point.y, radius)) {
-        inReach.push(column);
-      }
-    }
-    return inReach;
-  };
-  // An Edge piece is 7 Voxel columns side by side along its Edge, each with its middle on the Edge.
-  for (let y = from.y; y <= to.y; y += 1) {
-    for (let x = from.x; x <= to.x + 1; x += 1) {
-      if (fire.westHeight[y * (width + 1) + x] !== 0) {
-        const edge: EdgePosition = { line: 'west', x, y };
-        const inReach = columnsOf((column) => [x * TILE_VOXELS, y * TILE_VOXELS + column + 0.5], TILE_VOXELS);
-        breaks(edge, null, edgePieceOn(map, edge)?.id, inReach);
-      }
-    }
+    pieces.push({ edge, tile, piece: form.kind.id, columns: fresh, fell });
+    changes.push({ place, columns: fresh, fell });
   }
-  for (let y = from.y; y <= Math.min(to.y + 1, height); y += 1) {
-    for (let x = from.x; x <= to.x; x += 1) {
-      if (fire.northHeight[y * width + x] !== 0) {
-        const edge: EdgePosition = { line: 'north', x, y };
-        const inReach = columnsOf((column) => [x * TILE_VOXELS + column + 0.5, y * TILE_VOXELS], TILE_VOXELS);
-        breaks(edge, null, edgePieceOn(map, edge)?.id, inReach);
-      }
-    }
-  }
-  // A Tile object is 49 of them, 7 rows of 7 on its Tile.
-  for (let y = from.y; y <= to.y; y += 1) {
-    for (let x = from.x; x <= to.x; x += 1) {
-      if (fire.tileHeight[y * width + x] !== 0) {
-        const tile = { x, y };
-        const inReach = columnsOf(
-          (column) => [
-            x * TILE_VOXELS + (column % TILE_VOXELS) + 0.5,
-            y * TILE_VOXELS + Math.floor(column / TILE_VOXELS) + 0.5,
-          ],
-          TILE_VOXELS * TILE_VOXELS,
-        );
-        breaks(null, tile, tileObjectAt(map, tile)?.id, inReach);
-      }
-    }
-  }
-  return pieces.length === 0 ? { broken, pieces } : { broken: next, pieces };
+  return pieces.length === 0 ? { broken, pieces, changes } : { broken: next, pieces, changes };
 }
 
 /**
- * TCOMBAT, Bodies: the body of a Combatant as it stands on a ground whose Pieces stop a line as `fire` says, e.g. once
- * the first step of a Blast has broken some of them: a Kneeling body is as high as the Pieces then beside its Tile
- * have it.
+ * TCOMBAT, Bodies: the body of a Combatant as it stands on a ground whose Pieces stand as `fire` says, e.g. once the
+ * first step of a Blast has broken some of them: a Kneeling Combatant kneels up where the Pieces then beside its Tile
+ * have it do so.
  */
-export function bodyAmong(fire: FireGround, unit: Unit): Body {
-  return bodyOf(unit.c.tile, postureOf(unit), lowBesideOf(fire, unit.c.tile.x, unit.c.tile.y));
+export function bodyAmong(fire: VoxelGround, unit: Unit): Body {
+  const posture = postureOf(unit);
+  const { tile, facing } = unit.c;
+  return bodyOf(tile, posture, facing, posture.kneeling && kneelsUpOn(fire, tile.x, tile.y));
 }
-
-/** TCOMBAT, Bodies, Body: where the Voxels of one layer of a body lie around its middle: 37 of them. */
-const BODY_COLUMNS: readonly (readonly [number, number])[] = (() => {
-  const columns: (readonly [number, number])[] = [];
-  for (let y = -3; y <= 3; y += 1) {
-    for (let x = -3; x <= 3; x += 1) {
-      if (BODY_PARTS.some(([halfX, halfY]) => Math.abs(x) < halfX && Math.abs(y) < halfY)) {
-        columns.push([x, y]);
-      }
-    }
-  }
-  return columns;
-})();
 
 /** TCOMBAT, Blast, Harm: how many Voxels a body has. */
-export const voxelsOf = (body: Body): number => BODY_COLUMNS.length * body.height;
+export const voxelsOf = (body: Body): number => body.shape.voxels;
 
-/** Whether a point lies inside a body, or on it. */
-function holds(body: Body, point: VoxelPoint): boolean {
-  return (
-    point.z <= body.height + NUDGE &&
-    BODY_PARTS.some(
-      ([halfX, halfY]) =>
-        Math.abs(point.x - body.x) <= halfX + NUDGE && Math.abs(point.y - body.y) <= halfY + NUDGE,
-    )
-  );
+/** How many bits of a word are set. */
+function bitsOf(word: number): number {
+  let bits = word - ((word >>> 1) & 0x55555555);
+  bits = (bits & 0x33333333) + ((bits >>> 2) & 0x33333333);
+  return (((bits + (bits >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
 }
 
 /**
- * TCOMBAT, Blast, Harm: how many Voxels of a body a Blast reaches. A Voxel is reached when no Voxel column stands in
- * the straight line from the Blast point to the middle of that Voxel, with the Pieces as `fire` has them. No body
- * stops such a line, and a Blast point inside a body reaches all of it. `over` is the Tile of the Blast point: a Blast
- * point that lies on an Edge of it, or on the side of a Tile object beyond one, is taken to lie over that Tile, so
- * that the Piece it lies on shields what stands behind it. `ground`, where it is given, is a ground of which `fire`
- * holds no Piece more, and saves the work where no Piece stands near.
+ * While the lines to the Voxels of one Voxel column of a body are walked: the height they start at, and those that
+ * nothing has stopped so far, as bits by the heights of their Voxels.
  */
-export function voxelsReached(
-  ground: Ground | null,
-  fire: FireGround,
-  point: VoxelPoint,
-  over: TilePosition,
-  body: Body,
-): number {
-  const total = voxelsOf(body);
-  if (holds(body, point)) {
-    return total;
-  }
-  const west = over.x * TILE_VOXELS;
-  const north = over.y * TILE_VOXELS;
-  const onOver =
-    point.x >= west - NUDGE &&
-    point.x <= west + TILE_VOXELS + NUDGE &&
-    point.y >= north - NUDGE &&
-    point.y <= north + TILE_VOXELS + NUDGE;
-  const x = onOver ? clamp(point.x, west + NUDGE, west + TILE_VOXELS - NUDGE) : point.x;
-  const y = onOver ? clamp(point.y, north + NUDGE, north + TILE_VOXELS - NUDGE) : point.y;
-  if (ground !== null) {
-    const from = tileOver(
-      ground,
-      Math.min(x, body.x - TILE_VOXELS / 2),
-      Math.min(y, body.y - TILE_VOXELS / 2),
-    );
-    const to = tileOver(
-      ground,
-      Math.max(x, body.x + TILE_VOXELS / 2 - NUDGE),
-      Math.max(y, body.y + TILE_VOXELS / 2 - NUDGE),
-    );
-    if (noPieces(ground, from.x, from.y, to.x, to.y)) {
-      return total;
+let startZ = 0;
+let unstopped = 0;
+
+/** `walkPieces` for those lines: a run of Voxels of a Piece stops each line that passes through it. */
+const stopLines: ColumnVisit = (grid, place, near, far) => {
+  const from = Math.max(near, 0);
+  const end = grid.first[place + 1] as number;
+  for (let run = grid.first[place] as number; run < end; run += 1) {
+    const bottom = grid.runs[2 * run] as number;
+    const top = grid.runs[2 * run + 1] as number;
+    for (let left = unstopped; left !== 0; left &= left - 1) {
+      const bit = left & -left;
+      // The line to the middle of the Voxel at the height of this bit, where it enters the Voxel column and leaves it.
+      const rise = 31 - Math.clz32(bit) + 0.5 - startZ;
+      const enters = startZ + rise * from;
+      const leaves = startZ + rise * far;
+      if (Math.max(enters, leaves) > bottom && Math.min(enters, leaves) < top) {
+        unstopped &= ~bit;
+      }
     }
   }
+  return unstopped === 0;
+};
+
+/**
+ * TCOMBAT, Blast, Harm: how many Voxels of a body a Blast reaches. A Voxel is reached when no Voxel of a Piece stops
+ * the straight line from the Blast point to the middle of that Voxel, with the Pieces as `fire` has them. No body stops
+ * such a line, and a Blast point inside a body reaches all of it. `from` is where the Explosive left its Combatant: a
+ * Blast point that lies on a Voxel of a Piece or of a body is one the Explosive came to from there, so it lies before
+ * that Voxel of the Piece, which shields what stands behind it, and in that Voxel of the body.
+ */
+export function voxelsReached(fire: VoxelGround, point: VoxelPoint, from: VoxelPoint, body: Body): number {
+  const { shape } = body;
+  let dx = point.x - from.x;
+  let dy = point.y - from.y;
+  let dz = point.z - from.z;
+  const length = Math.hypot(dx, dy, dz);
+  if (length > 0) {
+    dx /= length;
+    dy /= length;
+    dz /= length;
+  } else {
+    dz = -1;
+  }
+  if (
+    bodyHolds(
+      body,
+      Math.floor(point.x + dx * NUDGE),
+      Math.floor(point.y + dy * NUDGE),
+      Math.max(0, Math.floor(point.z + dz * NUDGE)),
+    )
+  ) {
+    return shape.voxels;
+  }
+  const px = point.x - dx * NUDGE;
+  const py = point.y - dy * NUDGE;
+  const pz = Math.max(0, point.z - dz * NUDGE);
+  // Where no Voxel that stops a shot stands over a Tile between the Blast point and the body, every line is free.
+  const first = tileOver(fire, Math.min(px, body.x), Math.min(py, body.y));
+  const last = tileOver(
+    fire,
+    Math.max(px, body.x + shape.width - NUDGE),
+    Math.max(py, body.y + shape.depth - NUDGE),
+  );
+  let open = true;
+  for (let y = first.y; open && y <= last.y; y += 1) {
+    for (let x = first.x; x <= last.x; x += 1) {
+      if (fire.stops[y * fire.width + x] === 1) {
+        open = false;
+        break;
+      }
+    }
+  }
+  if (open) {
+    return shape.voxels;
+  }
   let reached = 0;
-  for (const [aside, ahead] of BODY_COLUMNS) {
-    // Every Voxel of one upright stack of the body lies in one direction as seen from above, so the Pieces hide of
-    // it what lies below one slope: the Voxels whose middles a line reaches only lower than a Piece stands.
-    const horizon = piecesHorizon(fire, x, y, point.z, body.x + aside - x, body.y + ahead - y, 1, true);
-    const hidden =
-      horizon === Infinity
-        ? body.height
-        : horizon === -Infinity
-          ? 0
-          : clamp(Math.ceil(horizon + point.z - 0.5 - 1e-9), 0, body.height);
-    reached += body.height - hidden;
+  for (let place = 0; place < shape.masks.length; place += 1) {
+    const mask = shape.masks[place] as number;
+    if (mask === 0) {
+      continue;
+    }
+    // Every Voxel of one Voxel column of the body lies in one direction as seen from above, so the Pieces on the way
+    // are walked once for all of them.
+    const x = body.x + (place % shape.width) + 0.5;
+    const y = body.y + Math.floor(place / shape.width) + 0.5;
+    if (x === px && y === py) {
+      for (let left = mask; left !== 0; left &= left - 1) {
+        const z = 31 - Math.clz32(left & -left) + 0.5;
+        reached += lineIsFree(fire, { x: px, y: py, z: pz }, { x, y, z }) ? 1 : 0;
+      }
+      continue;
+    }
+    startZ = pz;
+    unstopped = mask;
+    walkPieces(fire, px, py, x - px, y - py, 0, 1, stopLines);
+    reached += bitsOf(unstopped);
   }
   return reached;
 }
@@ -413,19 +433,18 @@ export function voxelsReached(
 /**
  * TCOMBAT, Blast, Harm: the damage outcome of the Blast of an Explosive for a Combatant with this body:
  * Round down(damage × (1 − distance / blast_radius) × Voxels reached / Voxels of its body), and 0 for a body whose
- * middle lies at `blast_radius` from the Blast point or farther. No Voxel is read for a body that the Blast does not
- * harm whatever it reaches of it.
+ * middle lies at `blast_radius` from the Blast point or farther. The middle of a body is the middle of the Tile of its
+ * Combatant. No Voxel is read for a body that the Blast does not harm whatever it reaches of it.
  */
 export function blastDamage(
-  ground: Ground | null,
-  fire: FireGround,
+  fire: VoxelGround,
   explosive: Explosive,
   point: VoxelPoint,
-  over: TilePosition,
+  from: VoxelPoint,
   body: Body,
 ): number {
-  const dx = body.x - point.x;
-  const dy = body.y - point.y;
+  const dx = body.midX - point.x;
+  const dy = body.midY - point.y;
   const radius = explosive.blastRadius;
   if (!lessThan(dx, dy, radius)) {
     return 0;
@@ -436,13 +455,16 @@ export function blastDamage(
     return 0;
   }
   const total = voxelsOf(body);
-  const reached = voxelsReached(ground, fire, point, over, body);
+  if (total === 0) {
+    return 0;
+  }
+  const reached = voxelsReached(fire, point, from, body);
   return Math.floor((explosive.damage * nearer * reached) / (radius * total) + 1e-9);
 }
 
 /** Whether the middle of a body lies within the `blast_radius` of an Explosive from a Blast point. */
 export function inBlast(explosive: Explosive, point: VoxelPoint, body: Body): boolean {
-  return lessThan(body.x - point.x, body.y - point.y, explosive.blastRadius);
+  return lessThan(body.midX - point.x, body.midY - point.y, explosive.blastRadius);
 }
 
 /**
@@ -460,12 +482,18 @@ export function burnedTiles(
   point: VoxelPoint,
   radius: number,
 ): number[] {
-  const { width, height, sightGround } = ground;
+  const { width, height, sightGround, layout } = ground;
   const gone = fell.filter((piece) => piece.fell);
   const edgeGone = (line: EdgePosition['line'], x: number, y: number): boolean =>
     gone.some((piece) => piece.edge !== null && sameEdge(piece.edge, { line, x, y }));
-  const tileGone = (x: number, y: number): boolean =>
-    gone.some((piece) => piece.tile !== null && piece.tile.x === x && piece.tile.y === y);
+  // A Tile object that fell is gone from every Tile it filled.
+  const tileGone = (x: number, y: number): boolean => {
+    const object = layout.objects[layout.objectOn[y * width + x] as number];
+    return (
+      object !== undefined &&
+      gone.some((piece) => piece.tile !== null && piece.tile.x === object.x && piece.tile.y === object.y)
+    );
+  };
   const burns = (x: number, y: number): boolean =>
     x >= 0 &&
     y >= 0 &&
@@ -525,13 +553,13 @@ export function foreseenBlast(sim: Sim, unit: Unit, explosive: Explosive, tile: 
   const ground = sim.ground;
   const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(unit.c.tile, unit.c.facing, tile));
   const breaking = breakingOf(ground, sim.broken, place.point, explosive.breachRadius);
-  const fire = fireAfter(ground.fire, breaking.pieces);
+  const fire = voxelGroundAfter(ground.fire, breaking.changes);
   const harmed: { unit: Unit; damage: number }[] = [];
   for (const other of sim.units) {
     if (!other.able) {
       continue;
     }
-    const damage = blastDamage(ground, fire, explosive, place.point, place.over, bodyAmong(fire, other));
+    const damage = blastDamage(fire, explosive, place.point, place.from, bodyAmong(fire, other));
     if (damage > 0) {
       harmed.push({ unit: other, damage });
     }

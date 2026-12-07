@@ -24,7 +24,6 @@ import {
   BLAST_LOOKS,
   DELIVERIES,
   EXPLOSIVES_CARRIED_MAX,
-  columnsOfBroken,
   type BlastLook,
   type BrokenPiece,
   type BurningTile,
@@ -37,16 +36,21 @@ import {
   DIRECTIONS,
   SIDES,
   combatMapOfValue,
+  combatMapShapeProblems,
+  edgePieceOn,
   hasEdge,
   hasTile,
+  layoutOf,
+  sameCombatMap,
   type CombatMap,
   type Direction,
   type EdgePosition,
+  type Layout,
   type Side,
   type TilePosition,
 } from './map.ts';
 import { STEP_TYPES, type StepType, type StepTypeTimes } from './movement.ts';
-import { PIECE_KINDS, type PieceKindId } from './pieces.ts';
+import type { PieceCatalog } from './pieces.ts';
 import {
   EXACT,
   SHOT_TYPES,
@@ -61,12 +65,14 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 8;
+export const TACTICAL_COMBAT_FORMAT = 9;
 
-/** The values of Combat of the Game build that a Tactical combat reads. */
+/** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
 export interface TacticalBuild {
   readonly combatParameters: CombatParametersGdr;
   readonly agentParameters: AgentParametersGdr;
+  /** TCOMBAT, PieceKind and PieceMaterial: the kinds of Piece of the Game build, with the Voxels of each. */
+  readonly pieces: PieceCatalog;
 }
 
 /**
@@ -387,7 +393,7 @@ export interface TacticalShotRecord {
   /** The Combatant it hit; null where it hit none. */
   readonly combatant: string | null;
   /** The kind of the Piece that stopped it; null where none did. */
-  readonly piece: PieceKindId | null;
+  readonly piece: string | null;
   /** The damage outcome; null where it hit no Combatant. */
   readonly damage: number | null;
   readonly armorRemoved: number;
@@ -423,7 +429,7 @@ export interface TacticalBlastPiece {
   /** Where the Piece stood: the Edge of an Edge piece, or the Tile of a Tile object; the other is null. */
   readonly edge: EdgePosition | null;
   readonly tile: TilePosition | null;
-  readonly piece: PieceKindId;
+  readonly piece: string;
   /** The Voxel columns of it that the Blast broke, those that broke as it fell among them; see `BrokenPiece`. */
   readonly columns: readonly number[];
   /** Whether the Piece fell, so that it is on the Combat map no more. */
@@ -705,11 +711,6 @@ export const isLean = (value: unknown): value is Direction | null => value === n
 export const isMeasure = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
-const PIECE_KIND_IDS: readonly string[] = PIECE_KINDS.map((kind) => kind.id);
-
-export const isPieceKindId = (value: unknown): value is PieceKindId =>
-  PIECE_KIND_IDS.includes(value as string);
-
 export const isSide = (value: unknown): value is Side => SIDES.includes(value as Side);
 
 export const isShotType = (value: unknown): value is ShotType => SHOT_TYPES.includes(value as ShotType);
@@ -964,8 +965,16 @@ function pointOfValue(value: unknown, map: CombatMap): VoxelPoint | null {
     : null;
 }
 
-/** TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces a value holds, or null. */
-function brokenOfValue(value: unknown, map: CombatMap): BrokenPiece[] | null {
+/**
+ * TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces a value holds, or null. Each entry is of a
+ * Piece that the Combat map holds, and each of its Voxel columns a number of the frame of the kind of that Piece.
+ */
+function brokenOfValue(
+  value: unknown,
+  map: CombatMap,
+  layout: Layout,
+  pieces: PieceCatalog,
+): BrokenPiece[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
@@ -984,7 +993,14 @@ function brokenOfValue(value: unknown, map: CombatMap): BrokenPiece[] | null {
       edge !== null
         ? { edge, columns: entry['columns'] as number[] }
         : { tile: tile as TilePosition, columns: entry['columns'] as number[] };
-    const most = columnsOfBroken(piece);
+    const kind =
+      edge !== null
+        ? edgePieceOn(layout, edge)?.kind
+        : layout.objects.find((object) => object.x === tile?.x && object.y === tile.y)?.kind;
+    if (kind === undefined) {
+      return null;
+    }
+    const most = pieces.form(kind.id).filled.length;
     // The Voxel columns stand in ascending order, each at most once, and each Piece has one entry.
     const ascending = piece.columns.every(
       (column, place, all) =>
@@ -1459,6 +1475,34 @@ function timedOf(value: unknown, property: string | null): unknown[] | null {
   return wellFormed ? entries : null;
 }
 
+/** The Combat map that `mapInOrder` found in order last, with the kinds of Piece it was found so for. */
+let mapKept: { readonly map: CombatMap; readonly pieces: PieceCatalog } | null = null;
+
+/**
+ * The Combat map read from a value, where it names only kinds of Piece of the Game build and no two of its Tile
+ * objects fill one Tile; else null. A Tactical combat hands the same Combat map to one operation after another, so
+ * where the value holds again what the last one held, that Combat map itself is handed back: what the engine keeps
+ * for a Combat map, e.g. where its Pieces stand, is then formed once for a Tactical combat and not for each operation.
+ */
+function mapInOrder(read: CombatMap | null, pieces: PieceCatalog): CombatMap | null {
+  if (read === null) {
+    return null;
+  }
+  if (
+    mapKept !== null &&
+    mapKept.pieces === pieces &&
+    mapKept.map.id === read.id &&
+    sameCombatMap(mapKept.map, read)
+  ) {
+    return mapKept.map;
+  }
+  if (combatMapShapeProblems(read, pieces).length > 0) {
+    return null;
+  }
+  mapKept = { map: read, pieces };
+  return read;
+}
+
 /**
  * The Tactical combat state a value handed to an operation is, or null when it is not one. It checks what the rules
  * rely on, e.g. that every Combatant stands on a Tile of the Combat map and no two that are Able to fight on one, so
@@ -1469,7 +1513,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   if (!isRecord(value) || value['format'] !== TACTICAL_COMBAT_FORMAT) {
     return null;
   }
-  const map = combatMapOfValue(value['map']);
+  // The Combat map names only kinds of Piece of the Game build, and no two of its Tile objects fill one Tile.
+  const map = mapInOrder(combatMapOfValue(value['map']), build.pieces);
   const rules = rulesOf(value['rules']);
   const ai = aiRulesOf(value['ai']);
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
@@ -1508,7 +1553,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     doors.push(edge);
   }
   const explosives = explosivesOfValue(value['explosives']);
-  const broken = brokenOfValue(value['broken'], map);
+  const broken = brokenOfValue(value['broken'], map, layoutOf(map, build.pieces), build.pieces);
   const burning = burningOfValue(value['burning'], map);
   const underWay = explosives === null ? null : underWayOfValue(value['underWay'], map, explosives);
   if (explosives === null || broken === null || burning === null || underWay === null) {

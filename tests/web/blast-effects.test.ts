@@ -4,7 +4,7 @@
  * scorch, the flames over a Burning Tile, and the flash of a figure that a Blast or a burn harms.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { edgeOf, type TacticalBlastPiece } from '../../src/engine/index.ts';
+import { TILE_VOXELS, edgeOf } from '../../src/engine/index.ts';
 import {
   BLAST_TIMES,
   BODY,
@@ -28,20 +28,23 @@ import {
   type BlastParts,
   type FlameTile,
 } from '../../src/web/combat-v2/blast-effects.ts';
-import { WALL_HEIGHT } from '../../src/web/combat-v2/map-model.ts';
+import { VOXEL, columnBoxes, heightOfVoxels, mapShown, type Box } from '../../src/web/combat-v2/map-model.ts';
 import { FLASH_LEAST, SHOT_TIMES } from '../../src/web/combat-v2/shot-effects.ts';
-import { at } from '../helpers/tactical-combat.ts';
+import { PIECES, TEST_MATERIALS, WALL_TOP, at, open } from '../helpers/tactical-combat.ts';
 
-type Piece = Pick<TacticalBlastPiece, 'edge' | 'tile' | 'piece' | 'columns'>;
-
-const ALL_COLUMNS = [0, 1, 2, 3, 4, 5, 6];
-/** A Wall on the north Edge of a Tile, of which every Voxel column is broken unless `columns` says which. */
-const wallOn = (x: number, y: number, columns: readonly number[] = ALL_COLUMNS): Piece => ({
-  edge: edgeOf(at(x, y), 'north'),
-  tile: null,
-  piece: 'wall',
-  columns,
-});
+/** The colour of the PieceMaterial of the Fixture Wall. */
+const STONE = TEST_MATERIALS.find((material) => material.id === 'test_stone')!.color;
+/** How high and how long the Fixture Wall is drawn, in metres: it reaches a Voxel past each end of its Edge. */
+const WALL_HIGH = heightOfVoxels(WALL_TOP);
+const WALL_LONG = (TILE_VOXELS + 2) * VOXEL;
+/** A Combat map 40 Tiles wide and 32 high that holds nothing, on which the boxes of the Voxel columns are placed. */
+const SHOWN = mapShown(open(40, 32), PIECES);
+/**
+ * The boxes of the Voxel columns of a Wall on the north Edge of a Tile, as they are drawn standing: every Voxel column
+ * of the Wall unless `columns` says which.
+ */
+const wallOn = (x: number, y: number, columns: readonly number[] = PIECES.form('wall').columns): Box[] =>
+  columnBoxes(SHOWN, { edge: edgeOf(at(x, y), 'north'), tile: null, piece: 'wall', columns });
 /** A Combat map 40 Tiles wide and 32 high. */
 const BOUNDS = { width: 40, height: 32 };
 /** A Blast over the middle of the Tile (8, 2), which breaks as wide as a Frag grenade does. */
@@ -129,33 +132,40 @@ const lowestOf = ({ solid }: { solid: { y: number; sizeY: number; sizeZ: number;
 describe('CSIM2: Blasts on the Map view, Breaking', () => {
   it('cuts each Voxel column a Blast broke into chunks in the colour of its Piece, where the Voxel column stood', () => {
     expect(chunksOf([], BLAST, BOUNDS)).toEqual([]);
-    expect(chunksOf([wallOn(8, 2, [])], BLAST, BOUNDS)).toEqual([]);
-    const chunks = chunksOf([wallOn(8, 2)], BLAST, BOUNDS);
-    // Each of the 7 Voxel columns is cut along its height into as many chunks, each about half a metre long.
-    const each = Math.round(WALL_HEIGHT / 0.5);
-    expect(chunks).toHaveLength(7 * each);
+    expect(chunksOf(wallOn(8, 2, []), BLAST, BOUNDS)).toEqual([]);
+    const chunks = chunksOf(wallOn(8, 2), BLAST, BOUNDS);
+    // The Wall is cut along its height and along its length into chunks, each about half a metre long and about 0.3
+    // metres across.
+    const each = Math.round(WALL_HIGH / 0.5);
+    const beside = Math.round(WALL_LONG / 0.3);
+    expect(chunks).toHaveLength(beside * each);
     for (const chunk of chunks) {
-      expect(chunk.colour).toBe('wall');
-      // It stands on the north Edge of the Tile (8, 2), within the height of the Wall.
+      // In the `color` of the PieceMaterial of its Voxels.
+      expect(chunk.colour).toBe(STONE);
+      // It stands on the north Edge of the Tile (8, 2), within the length and the height of the Wall.
       expect(chunk.from.z).toBeCloseTo(2, 9);
-      expect(chunk.from.x).toBeGreaterThan(8);
-      expect(chunk.from.x).toBeLessThan(9);
+      expect(chunk.from.x).toBeGreaterThan(8 - VOXEL);
+      expect(chunk.from.x).toBeLessThan(9 + VOXEL);
       expect(chunk.from.y - chunk.sizeY / 2).toBeGreaterThanOrEqual(-1e-9);
-      expect(chunk.from.y + chunk.sizeY / 2).toBeLessThanOrEqual(WALL_HEIGHT + 1e-9);
-      expect(chunk.sizeY).toBeCloseTo(WALL_HEIGHT / each, 9);
+      expect(chunk.from.y + chunk.sizeY / 2).toBeLessThanOrEqual(WALL_HIGH + 1e-9);
+      expect(chunk.sizeY).toBeCloseTo(WALL_HIGH / each, 9);
       // How dark the soot leaves it.
       expect(chunk.shade).toBeGreaterThanOrEqual(0);
       expect(chunk.shade).toBeLessThanOrEqual(1);
     }
     // Together they are as high as the Voxel columns they are cut from.
     const high = chunks.reduce((sum, chunk) => sum + chunk.sizeY, 0);
-    expect(high).toBeCloseTo(7 * WALL_HEIGHT, 6);
+    expect(high).toBeCloseTo(beside * WALL_HIGH, 6);
+    // The Voxel columns of a part of the Wall are cut into fewer.
+    const part = chunksOf(wallOn(8, 2, PIECES.form('wall').columns.slice(0, 4)), BLAST, BOUNDS);
+    expect(part.length).toBeGreaterThan(0);
+    expect(part.length).toBeLessThan(chunks.length);
   });
 
   it('throws the chunks of each Blast its own way, and those of the same Blast always the same way', () => {
-    const chunks = chunksOf([wallOn(8, 2)], BLAST, BOUNDS);
-    expect(chunksOf([wallOn(8, 2)], BLAST, BOUNDS)).toEqual(chunks);
-    const other = chunksOf([wallOn(8, 2)], { ...BLAST, seed: 13 }, BOUNDS);
+    const chunks = chunksOf(wallOn(8, 2), BLAST, BOUNDS);
+    expect(chunksOf(wallOn(8, 2), BLAST, BOUNDS)).toEqual(chunks);
+    const other = chunksOf(wallOn(8, 2), { ...BLAST, seed: 13 }, BOUNDS);
     expect(other).toHaveLength(chunks.length);
     expect(other.map((chunk) => chunk.lying.solid.x)).not.toEqual(chunks.map((chunk) => chunk.lying.solid.x));
     // They scatter: no two come to lie on the same spot.
@@ -170,33 +180,41 @@ describe('CSIM2: Blasts on the Map view, Breaking', () => {
       chunks.reduce((sum, chunk) => sum + farOf(chunk.lying.solid, { x: chunk.from.x, z: chunk.from.z }), 0) /
       chunks.length;
     // A Wall half a Tile from the Blast point, and one 4 Tiles from it, beyond the breach radius.
-    const near = chunksOf([wallOn(8, 2)], BLAST, BOUNDS);
-    const far = chunksOf([wallOn(12, 2)], BLAST, BOUNDS);
+    const near = chunksOf(wallOn(8, 2), BLAST, BOUNDS);
+    const far = chunksOf(wallOn(12, 2), BLAST, BOUNDS);
     expect(flown(near)).toBeGreaterThan(1);
     expect(flown(far)).toBeLessThan(0.5);
     // What flies far flies away from the Blast point, which lies south of the Wall: to the north.
     const north = near.filter((chunk) => chunk.lying.solid.z < chunk.from.z).length;
     expect(north).toBeGreaterThan(near.length * 0.8);
     // A stronger Blast throws them farther.
-    expect(flown(chunksOf([wallOn(8, 2)], { ...BLAST, look: 'charge' }, BOUNDS))).toBeGreaterThan(
-      flown(near),
-    );
+    expect(flown(chunksOf(wallOn(8, 2), { ...BLAST, look: 'charge' }, BOUNDS))).toBeGreaterThan(flown(near));
   });
 
   it('a Blast throws at most 220 chunks, however many Voxel columns it broke', () => {
     expect(CHUNKS_OF_A_BLAST).toBe(220);
-    const walls = (count: number): Piece[] =>
-      Array.from({ length: count }, (_, place) => wallOn(4 + place, 2));
-    // Of 10 Walls the chunks are longer: 70 Voxel columns in at most 220 chunks.
-    const ten = chunksOf(walls(10), BLAST, BOUNDS);
-    expect(ten.length).toBeLessThanOrEqual(CHUNKS_OF_A_BLAST);
-    expect(ten.length).toBeGreaterThanOrEqual(70);
-    // Of 34 Walls, 238 Voxel columns, only some are thrown, each as one chunk as high as the Wall and wider.
-    const many = chunksOf(walls(34), BLAST, BOUNDS);
+    /** The boxes of a number of Walls, on the north Edges of the Tiles of the rows from the third on. */
+    const walls = (count: number): Box[] =>
+      Array.from({ length: count }, (_, place) => wallOn(place % 40, 2 + Math.floor(place / 40))).flat();
+    const one = chunksOf(walls(1), BLAST, BOUNDS);
+    // As many Walls as are cut into no more chunks than a Blast throws: each is cut as one Wall is.
+    const fit = Math.floor(CHUNKS_OF_A_BLAST / one.length);
+    expect(fit).toBeGreaterThan(1);
+    expect(chunksOf(walls(fit), BLAST, BOUNDS)).toHaveLength(fit * one.length);
+    // Of one more the chunks are longer, so that they are fewer: at least one of each Wall.
+    const more = chunksOf(walls(fit + 1), BLAST, BOUNDS);
+    expect(more.length).toBeLessThanOrEqual(CHUNKS_OF_A_BLAST);
+    expect(more.length).toBeGreaterThanOrEqual(fit + 1);
+    expect(more.length).toBeLessThan((fit + 1) * one.length);
+    for (const chunk of more) {
+      expect(chunk.sizeY).toBeGreaterThan(one[0]!.sizeY);
+    }
+    // Of 320 Walls only some are thrown, each as one chunk as high as the Wall.
+    const many = chunksOf(walls(320), BLAST, BOUNDS);
     expect(many.length).toBeLessThanOrEqual(CHUNKS_OF_A_BLAST);
     expect(many.length).toBeGreaterThanOrEqual(100);
     for (const chunk of many) {
-      expect(chunk.sizeY).toBeCloseTo(WALL_HEIGHT, 9);
+      expect(chunk.sizeY).toBeCloseTo(WALL_HIGH, 9);
     }
   });
 
@@ -204,7 +222,7 @@ describe('CSIM2: Blasts on the Map view, Breaking', () => {
     // A Wall on the north rim of a Combat map 12 Tiles wide and 8 high, with the Blast south of it.
     const bounds = { width: 12, height: 8 };
     const chunks = chunksOf(
-      [wallOn(0, 0), wallOn(11, 0)],
+      [...wallOn(0, 0), ...wallOn(11, 0)],
       { seed: 3, point: { x: 0.5, z: 0.5 }, breachRadius: 3.1, look: 'charge' },
       bounds,
     );
@@ -218,7 +236,7 @@ describe('CSIM2: Blasts on the Map view, Breaking', () => {
   });
 
   it('a chunk flies from where it stood, falls, tumbles, hops once where it lands, and lies as rubble', () => {
-    const chunks = chunksOf([wallOn(8, 2)], BLAST, BOUNDS);
+    const chunks = chunksOf(wallOn(8, 2), BLAST, BOUNDS);
     for (const chunk of chunks) {
       // At the Blast it stands where its Voxel column stood, upright.
       const standing = chunkSolid(chunk, 0);
@@ -255,7 +273,7 @@ describe('CSIM2: Blasts on the Map view, Breaking', () => {
 
   it('the Map view draws the rubble of every Blast, and of more than 1500 chunks that of the earliest Blasts thinned out', () => {
     expect(RUBBLE_MOST).toBe(1500);
-    const walls = Array.from({ length: 31 }, (_, place) => wallOn(4 + place, 2));
+    const walls = Array.from({ length: 11 }, (_, place) => wallOn(4 + place, 2)).flat();
     const chunks = chunksOf(walls, BLAST, BOUNDS);
     expect(chunks.length).toBeGreaterThan(200);
     // One Blast: every chunk is drawn, flying at first and lying in the end, and stays for as long as it is shown.
@@ -648,7 +666,7 @@ describe('CSIM2: Blasts on the Map view, the Blast', () => {
   });
 
   it('once a Blast is over, only its rubble and its scorch are drawn', () => {
-    const chunks = chunksOf([wallOn(8, 2)], BLAST, BOUNDS);
+    const chunks = chunksOf(wallOn(8, 2), BLAST, BOUNDS);
     for (const explosive of [
       effect({ chunks }),
       incendiary({ chunks }),

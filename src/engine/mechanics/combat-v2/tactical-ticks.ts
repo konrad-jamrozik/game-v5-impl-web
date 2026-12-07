@@ -13,20 +13,17 @@ import type { CombatOutcome } from '../../state/types.ts';
 import { combatRating, damageEffects, resolveHit, retreatedCheckHolds } from '../combat/combat.ts';
 import { blastDamage, blastPlaceOf, breakingOf, burnedTiles, timeToBlast, type BlastPlace } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
-import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
+import {
+  brokenColumnsOf,
+  type BrokenPiece,
+  type BurningTile,
+  type Explosive,
+  type ExplosiveUnderWay,
+} from './explosives.ts';
 import { hitChanceOf, shotLine, traceShot, type Seen } from './fire.ts';
 import { angleBetween, facingNearest, inFieldOfView, inScopedFieldOfView, type Facing } from './geometry.ts';
 import { areaOf, hasSight, tileAt, tileIndex, type Ground } from './ground.ts';
-import {
-  DIRECTIONS,
-  edgeOf,
-  edgePieceOn,
-  tileObjectAt,
-  type EdgePosition,
-  type Side,
-  type TilePosition,
-} from './map.ts';
-import { EDGE_COLUMNS, type PieceKindId } from './pieces.ts';
+import { DIRECTIONS, edgeOf, edgePieceOn, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import {
   TICK,
   TIME_UNIT,
@@ -339,6 +336,7 @@ export function checkEnd(sim: Sim): void {
  * for the shooter at once. Both are read from the state as the Tick found it.
  */
 function followTargets(sim: Sim): void {
+  const facings: (readonly [Unit, Facing])[] = [];
   for (const unit of sim.units) {
     const action = unit.c.action;
     if (!unit.able || action === null || (action.kind !== 'aim' && action.kind !== 'fire')) {
@@ -355,8 +353,24 @@ function followTargets(sim: Sim): void {
       }
     }
     if (target !== undefined) {
-      unit.c.facing = facingNearest(target.c.tile.x - unit.c.tile.x, target.c.tile.y - unit.c.tile.y);
+      facings.push([unit, facingNearest(target.c.tile.x - unit.c.tile.x, target.c.tile.y - unit.c.tile.y)]);
     }
+  }
+  // Bodies: a body is that of its Facing, so the Facings change once every Line of fire has been read.
+  turn(sim, facings);
+}
+
+/** Gives Combatants their Facings, and tells that a body changed when one of them has another Facing by it. */
+function turn(sim: Sim, facings: readonly (readonly [Unit, Facing])[]): void {
+  let turned = false;
+  for (const [unit, facing] of facings) {
+    if (unit.c.facing !== facing) {
+      unit.c.facing = facing;
+      turned = true;
+    }
+  }
+  if (turned) {
+    bodiesChanged(sim);
   }
 }
 
@@ -443,8 +457,11 @@ function settleAtStart(sim: Sim, unit: Unit, action: TacticalAction): void {
  * by the state the Tick found. Time, One Tile, several Steps: where several Combatants would start a Step to the same
  * Tile, the Step winner, a random outcome that derives from the seed, starts it, and the others start no Tactical
  * action in that Tick.
+ *
+ * It returns the Facings that the Tactical actions which start give their Combatants, e.g. that of the direction a
+ * Step goes. The Tick gives them once it has read its Fires and its Releases, which are made by the state it found.
  */
-function startActions(sim: Sim): void {
+function startActions(sim: Sim): (readonly [Unit, Facing])[] {
   const { held, closed } = tilesInUse(sim, null);
   const starts: { readonly unit: Unit; readonly next: Next & { readonly kind: 'start' } }[] = [];
   for (const unit of sim.units) {
@@ -481,6 +498,7 @@ function startActions(sim: Sim): void {
       }
     }
   }
+  const facings: (readonly [Unit, Facing])[] = [];
   for (const { unit, next } of starts) {
     if (stopped.has(unit)) {
       continue;
@@ -488,10 +506,11 @@ function startActions(sim: Sim): void {
     const c = unit.c;
     c.action = next.action;
     if (next.facing !== null) {
-      c.facing = next.facing;
+      facings.push([unit, next.facing]);
     }
     settleAtStart(sim, unit, next.action);
   }
+  return facings;
 }
 
 /** What the Tactical actions of a Tick came to, beyond what each did to its own Combatant. */
@@ -621,6 +640,7 @@ function progress(
         break;
       case 'rotation':
         c.facing = action.to;
+        bodies = true;
         break;
       case 'kneel':
         c.kneeling = true;
@@ -782,17 +802,11 @@ function resolveShots(
         const end = traceShot(groundFound.fire, sighted.muzzle, line, sighted.bodies);
         const stop = end.stop;
         if (stop.kind !== 'body') {
-          const piece =
-            stop.kind === 'edge'
-              ? edgePieceOn(groundFound.map, stop.edge)
-              : stop.kind === 'tile'
-                ? tileObjectAt(groundFound.map, stop.tile)
-                : null;
           shots.push({
             at: end.at,
             hit: stop.kind === 'rim' ? 'nothing' : stop.kind === 'ground' ? 'ground' : 'piece',
             combatant: null,
-            piece: piece === null ? null : (piece.id as PieceKindId),
+            piece: stop.kind === 'edge' || stop.kind === 'tile' ? stop.piece : null,
             damage: null,
             armorRemoved: 0,
             healthRemovedHundredths: 0,
@@ -929,13 +943,13 @@ function blastsOf(sim: Sim, result: Burst): void {
     }
   }
   for (const blast of blasts) {
-    const { point, over } = blast.underWay;
+    const { point, from } = blast.underWay;
     for (const unit of sim.units) {
       if (!unit.able) {
         continue;
       }
       const body = bodyOfUnit(sim, unit);
-      const damage = blastDamage(sim.ground, sim.ground.fire, blast.explosive, point, over, body);
+      const damage = blastDamage(sim.ground.fire, blast.explosive, point, from, body);
       if (damage > 0) {
         blast.harmed.push(harm(sim, unit, damage));
         result.harmed = true;
@@ -996,25 +1010,37 @@ function blastsOf(sim: Sim, result: Burst): void {
 function flamesOf(sim: Sim, result: Burst): void {
   const after = sim.time + TICK;
   const { burnInterval, burnDamage, doorBurnTime } = sim.rules;
-  const doors: EdgePosition[] = [];
+  const doors: BrokenPiece[] = [];
   for (const { tile, since } of sim.burning) {
     if (after - since !== doorBurnTime) {
       continue;
     }
     for (const direction of DIRECTIONS) {
       const edge = edgeOf(tile, direction);
-      // On the ground as it stands an Open Door is a Doorway, so a Door there is no Open Door.
-      if (edgePieceOn(sim.ground.map, edge)?.id === 'door' && !doors.some((door) => sameEdge(door, edge))) {
-        doors.push(edge);
+      // On the ground as it stands an Open Door is a Piece of the kind its Door opens as, so a Piece there of a kind
+      // that opens is a Door that is no Open Door.
+      const piece = edgePieceOn(sim.ground.layout, edge);
+      if (
+        piece === null ||
+        piece.kind.opensAs === null ||
+        doors.some((door) => 'edge' in door && sameEdge(door.edge, edge))
+      ) {
+        continue;
       }
+      // All its Voxel columns break: those of its kind, with those of it that were broken already.
+      const columns = new Set([
+        ...brokenColumnsOf(sim.broken, { edge }),
+        ...sim.build.pieces.form(piece.kind.id).columns,
+      ]);
+      doors.push({ edge, columns: [...columns].sort((a, b) => a - b) });
     }
   }
   if (doors.length > 0) {
-    const all = Array.from({ length: EDGE_COLUMNS }, (_, column) => column);
     const broken: BrokenPiece[] = sim.broken.filter(
-      (entry) => !('edge' in entry && doors.some((door) => sameEdge(door, entry.edge))),
+      (entry) =>
+        !('edge' in entry && doors.some((door) => 'edge' in door && sameEdge(door.edge, entry.edge))),
     );
-    sim.broken = [...broken, ...doors.map((edge): BrokenPiece => ({ edge, columns: all }))];
+    sim.broken = [...broken, ...doors];
     regrounded(sim);
     result.broke = true;
   }
@@ -1108,9 +1134,10 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   const groundBefore = sim.ground;
 
   decideAll(sim);
-  startActions(sim);
+  const facings = startActions(sim);
   const fires = firesOf(sim, before);
   const releases = releasesOf(sim);
+  turn(sim, facings);
   const done = progress(sim, before, fires, releases);
   const hit = resolveShots(sim, fires, groundBefore, randomOf);
   if (done.doorOpened) {
