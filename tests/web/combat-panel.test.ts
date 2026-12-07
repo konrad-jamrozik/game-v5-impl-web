@@ -321,6 +321,7 @@ describe('CSIM2: Fight', () => {
       'Placement',
       'Fight',
       'Explosives',
+      'Blasts',
       'Run',
       'View',
     ]);
@@ -331,7 +332,7 @@ describe('CSIM2: Fight', () => {
     expect(HELP_PARTS[1]?.text).toContain(
       'Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part.',
     );
-    expect(HELP_PARTS[3]?.text).toContain('Backquote: Pause');
+    expect(HELP_PARTS[4]?.text).toContain('Backquote: Pause');
     // Its second column explains every symbol: each Task symbol, the Exposure symbol, and what has no symbol.
     expect(HELP_SYMBOLS.map((item) => item.heading)).toEqual([
       'Advancing',

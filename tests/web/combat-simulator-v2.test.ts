@@ -21,6 +21,7 @@ import {
   combatSimulatorV2ButtonShown,
   LEGEND_KEY,
   WALLS_KEY,
+  blastLegendEntries,
   legendHeading,
   legendEntries,
   musicPlaysAt,
@@ -228,6 +229,29 @@ describe('CSIM2: Layout', () => {
       "Starting area of the Enemies' side",
     ]);
     expect(new Set(legend.map((entry) => entry.colour)).size).toBe(PIECE_KINDS.length + SIDES.length);
+  });
+
+  it('names what a Blast leaves on the Map view in the legend, each beside its colour', () => {
+    const legend = blastLegendEntries(MAP_PALETTE);
+    expect(legend.map((entry) => entry.name)).toEqual([
+      'Burning Tile',
+      'Scorched floor',
+      'Soot on a broken Piece',
+    ]);
+    // The flames over a Burning Tile are in Accent, and the scorch and the soot have their own dark colours.
+    expect(legend.map((entry) => entry.colour)).toEqual([
+      MAP_PALETTE.combat.burning,
+      MAP_PALETTE.combat.blast.scorch,
+      MAP_PALETTE.combat.blast.soot,
+    ]);
+    expect(MAP_PALETTE.combat.burning).not.toBe(MAP_PALETTE.combat.blast.scorch);
+    // Each has a key of its own among all entries of the legend, and none is a line.
+    const keys = [...legendEntries(MAP_PALETTE), ...legend].map((entry) => entry.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(legend.every((entry) => entry.line === null && entry.opacity === 1)).toBe(true);
+    // The scorch and the soot are about as dark as the legend itself: their patches have an outline to be seen by.
+    expect(legend.map((entry) => entry.dark === true)).toEqual([false, true, true]);
+    expect(legendEntries(MAP_PALETTE).some((entry) => entry.dark === true)).toBe(false);
   });
 });
 

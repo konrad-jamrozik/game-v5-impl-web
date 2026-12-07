@@ -4,6 +4,7 @@
  * colours the game already gives the two sides, Positive and Danger (VIS, Colours).
  */
 import type { PieceKindId, Side } from '../../engine/index.ts';
+import type { ShapeColour } from './blast-effects.ts';
 import type { LineLook, TintColour } from './combat-view.ts';
 import type { FigureMaterial } from './figure-parts.ts';
 import type { EffectColour } from './shot-effects.ts';
@@ -34,11 +35,11 @@ export interface MapPalette {
     /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
     readonly ring: string;
     /**
-     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Blasts
-     * on the Map view: the mark of an Explosive under way is in Warning too.
+     * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Orders
+     * by pointer, Blast: each Tile that the Blast of a Bomb would set burning is tinted in Warning too.
      */
     readonly warning: string;
-    /** Blasts on the Map view: the tint of a Burning Tile: Accent. */
+    /** Blasts on the Map view: the colour by which the legend names a Burning Tile: Accent, as its flames are. */
     readonly burning: string;
     /** Fire: the colour the figure of a target flashes in: white where a hit took only armor, Health flash where health. */
     readonly flash: Readonly<Record<'armor' | 'health', string>>;
@@ -64,6 +65,23 @@ export interface MapPalette {
     readonly shots: Readonly<Record<EffectColour, string>>;
     /** Fire: the smoke of a muzzle: Text muted. */
     readonly smoke: string;
+    /** CSIM2, Blasts on the Map view: the colours of an Explosive, of its Blast, and of what the Blast leaves. */
+    readonly blast: {
+      /**
+       * What glows, from the coolest to the hottest: a dark red, a red, Accent, Warning, and a pale yellow; what is
+       * hotter than that is white.
+       */
+      readonly heat: readonly [string, string, string, string, string];
+      /** The smoke of a Blast and of flames, from the darkest to the lightest, and the dust a Blast raises. */
+      readonly smokeDark: string;
+      readonly smokeLight: string;
+      readonly dust: string;
+      /** The soot on the ragged edge of a broken Piece, and the scorch on the floor. */
+      readonly soot: string;
+      readonly scorch: string;
+      /** What each part of an Explosive, and of the tube a rocket is launched from, is made of. */
+      readonly shapes: Readonly<Record<ShapeColour, string>>;
+    };
   };
 }
 
@@ -131,6 +149,22 @@ export const MAP_PALETTE: MapPalette = {
       beamFringe: '#b99cff',
     },
     smoke: '#9c978a',
+    blast: {
+      heat: ['#3a0a02', '#d93a0a', '#ff7a1a', '#e3c14b', '#fff3c4'],
+      smokeDark: '#1c1b19',
+      smokeLight: '#b8b4a8',
+      dust: '#a8997a',
+      soot: '#1b1916',
+      scorch: '#12110f',
+      shapes: {
+        frag: '#2b3026',
+        can: '#8a3b22',
+        rocket: '#5d6157',
+        nose: '#b9452a',
+        pack: '#6b5f3c',
+        tube: '#3d4238',
+      },
+    },
   },
 };
 

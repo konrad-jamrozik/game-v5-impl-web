@@ -1,7 +1,8 @@
 /**
  * Tests of CSIM2 with Explosives, on the modules that decide them without a browser: the Explosives of the Setup, the
  * lines of a Release, a Blast, a burn, and a Bomb with their colours, and what the Map view draws of a Piece whose
- * Voxel columns are broken, of a Burning Tile, and of an Explosive under way.
+ * Voxel columns are broken, of an Explosive from its Release on, of a Burning Tile and the scorch it leaves, of a
+ * Combatant that a Blast or a burn harms, and of a figure over its Release.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -9,6 +10,7 @@ import {
   EXPLOSIVES_CARRIED_MAX,
   TICK,
   TILE_SIZE_METRES,
+  TIME_UNIT,
   edgeOf,
   withTileObject,
   type BrokenPiece,
@@ -18,36 +20,44 @@ import {
   type TacticalOrderRequest,
   type TilePosition,
 } from '../../src/engine/index.ts';
+import { harmFlash, type ScorchedTile } from '../../src/web/combat-v2/blast-effects.ts';
 import {
   NO_READINGS,
   OPENING_EXPLOSIVES,
   OPENING_SEED,
+  RELEASE_SETTLE,
+  blastEffectsOf,
+  blastHarmsAt,
   brokenColumnCount,
   combatViewAt,
   doingLine,
   explosiveCount,
   explosiveCountOfText,
   explosiveText,
+  flamesOf,
   keptExplosives,
   logLine,
   logLines,
   openingTeams,
   orderLine,
+  scorchedTiles,
   shownMapOf,
   tacticalSetupOf,
   withExplosiveCount,
 } from '../../src/web/combat-v2/combat-model.ts';
-import { EXPLOSIVE_MARK_SIZE, explosiveMark } from '../../src/web/combat-v2/combat-view.ts';
 import {
   EDGE_THICKNESS,
   HALF_WALL_HEIGHT,
   SANDBAGS_HEIGHT,
   SANDBAGS_WIDTH,
+  SOOT,
   WALL_HEIGHT,
   indoorTiles,
   mapBoxes,
+  sootBoxes,
   standingStretches,
   type Box,
+  type SootBox,
 } from '../../src/web/combat-v2/map-model.ts';
 import { MAP_PALETTE } from '../../src/web/combat-v2/palette.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
@@ -557,56 +567,328 @@ describe('CSIM2: Drawing of the Pieces, broken Voxel columns', () => {
     expect(brokenColumnCount(fallen)).toBe(EDGE_COLUMNS);
     expect([indoorsOf(fallen), wallsOf(fallen)]).toEqual([0, 3]);
   });
+
+  const sootOf = (broken: readonly BrokenPiece[]): SootBox[] =>
+    sootBoxes(map, { cutWalls: false, view: VIEW, broken });
+
+  it('a Piece of which every Voxel column stands, or none, has no soot', () => {
+    expect(sootOf([])).toEqual([]);
+    expect(sootBoxes(map, { cutWalls: false, view: VIEW })).toEqual([]);
+    expect(sootOf([{ edge: wall, columns: [0, 1, 2, 3, 4, 5, 6] }])).toEqual([]);
+    expect(sootOf([{ tile: at(4, 0), columns: Array.from({ length: 49 }, (_, index) => index) }])).toEqual(
+      [],
+    );
+    // Where no Piece stands, nothing is darkened.
+    expect(sootOf([{ edge: edgeOf(at(0, 0), 'north'), columns: [3] }])).toEqual([]);
+  });
+
+  it('an Edge piece ends in a ragged edge darkened by soot on each side of a gap, and the gap stays a gap', () => {
+    // The fourth Voxel column of the Wall is broken: what stands ends at 3 sevenths and starts again at 4 sevenths.
+    const soot = sootOf([{ edge: wall, columns: [3] }]);
+    const teeth = Math.round(WALL_HEIGHT / SOOT.tooth);
+    expect(soot).toHaveLength(2 * teeth);
+    const west = soot.filter((box) => box.x < 2.5);
+    const east = soot.filter((box) => box.x > 2.5);
+    expect([west.length, east.length]).toEqual([teeth, teeth]);
+    const ends = { west: 2 + 3 * column, east: 2 + 4 * column };
+    for (const box of west) {
+      // Each tooth reaches into the gap by less than half a Voxel column, and lies over the end of what stands.
+      const reach = box.x + box.sizeX / 2 - ends.west;
+      const over = ends.west - (box.x - box.sizeX / 2);
+      expect(reach).toBeGreaterThan(0);
+      expect(reach).toBeLessThanOrEqual(SOOT.reach);
+      expect(SOOT.reach).toBeLessThan(column / 2);
+      expect(over).toBeGreaterThan(0);
+      expect(over).toBeLessThanOrEqual(SOOT.over);
+    }
+    for (const box of east) {
+      const reach = ends.east - (box.x - box.sizeX / 2);
+      expect(reach).toBeGreaterThan(0);
+      expect(reach).toBeLessThanOrEqual(SOOT.reach);
+      expect(box.x + box.sizeX / 2 - ends.east).toBeGreaterThan(0);
+    }
+    // The teeth of an end stand one above the other, from the floor to the top of the Wall.
+    for (const side of [west, east]) {
+      const stacked = side.toSorted((a, b) => a.y - b.y);
+      expect(stacked[0]!.y - stacked[0]!.sizeY / 2).toBeCloseTo(0, 9);
+      expect(stacked.at(-1)!.y + stacked.at(-1)!.sizeY / 2).toBeCloseTo(WALL_HEIGHT, 9);
+      stacked.slice(1).forEach((box, index) => {
+        expect(box.y - box.sizeY / 2).toBeCloseTo(stacked[index]!.y + stacked[index]!.sizeY / 2, 9);
+      });
+      // Ragged: the teeth do not all reach as far.
+      expect(new Set(side.map((box) => box.sizeX.toFixed(4))).size).toBeGreaterThan(3);
+      // The soot stands out from the Wall, so that it is drawn over it, on the line of the Wall.
+      for (const box of side) {
+        expect(box.sizeZ).toBeCloseTo(EDGE_THICKNESS + SOOT.proud, 9);
+        expect(box.z).toBeCloseTo(1, 9);
+      }
+    }
+    // Voxel columns broken at an end of the Wall leave one ragged edge, and the same gap is always drawn the same.
+    expect(sootOf([{ edge: wall, columns: [0, 1, 2] }])).toHaveLength(teeth);
+    expect(sootOf([{ edge: wall, columns: [3] }])).toEqual(soot);
+  });
+
+  it('a Tile object is dark on each side of a standing Voxel column that faces a broken one', () => {
+    // Three Voxel columns of the west side of the Sandbags are broken: those of the third, fourth, and fifth row.
+    const broken = [2, 3, 4].map((row) => row * EDGE_COLUMNS);
+    const soot = sootOf([{ tile: at(4, 0), columns: broken }]);
+    // Five sides face them: of the Voxel column east of each, of the one north of them, and of the one south of them.
+    // Each has a dark side as high as the Sandbags, and what is left of the broken Voxel column before it, lower.
+    expect(soot).toHaveLength(10);
+    const sides = soot.filter((_, index) => index % 2 === 0);
+    const left = soot.filter((_, index) => index % 2 === 1);
+    for (const box of sides) {
+      expect(box.sizeY).toBeCloseTo(SANDBAGS_HEIGHT + SOOT.proud, 9);
+    }
+    for (const box of left) {
+      expect(box.sizeY).toBeGreaterThan(0);
+      expect(box.sizeY).toBeLessThan(SANDBAGS_HEIGHT);
+      expect(box.y).toBeCloseTo(box.sizeY / 2, 9);
+    }
+    // All of it lies on the Tile of the Sandbags.
+    for (const box of soot) {
+      expect(box.x - box.sizeX / 2).toBeGreaterThan(4);
+      expect(box.x + box.sizeX / 2).toBeLessThan(5);
+      expect(box.z - box.sizeZ / 2).toBeGreaterThan(0);
+      expect(box.z + box.sizeZ / 2).toBeLessThan(1);
+    }
+  });
 });
 
 describe('CSIM2: Blasts on the Map view', () => {
-  const viewOf = (state: TacticalCombatState) =>
-    combatViewAt({ state, time: state.time, selected: null, shotOf: () => null, readings: NO_READINGS });
+  const viewOf = (state: TacticalCombatState, scorched?: readonly ScorchedTile[]) =>
+    combatViewAt({
+      state,
+      time: state.time,
+      selected: null,
+      shotOf: () => null,
+      readings: NO_READINGS,
+      ...(scorched === undefined ? {} : { scorched }),
+    });
+  /** The entry of the Tactical log that holds the Blast of a state. */
+  const blastOf = (state: TacticalCombatState): BlastEntry => {
+    const entry = state.log.find((item): item is BlastEntry => item.kind === 'blast');
+    if (entry === undefined) {
+      throw new Error('The Tactical log holds no Blast.');
+    }
+    return entry;
+  };
 
-  it('marks each Explosive under way at its Blast point, from its Release to its Blast', () => {
+  it('draws each Explosive from the moment its Release takes effect: under way until it bursts, then its Blast', () => {
     // Agent 1 throws at the Tile in column 9 of row 3, 6 Tiles east of it.
     const sent = ordered(fight(), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
-    expect(viewOf(after(sent, TEST_FRAG.releaseTime - TICK)).explosives).toEqual([]);
+    expect(viewOf(after(sent, TEST_FRAG.releaseTime - TICK)).blasts).toEqual([]);
     const released = after(sent, TEST_FRAG.releaseTime);
-    // The Blast point of a thrown Explosive is the middle of its Tile, on the ground.
-    expect(viewOf(released).explosives).toEqual([{ x: 8.5, y: 0, z: 2.5 }]);
-    const flight = TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse;
-    expect(viewOf(after(released, flight - TICK)).explosives).toHaveLength(1);
-    expect(viewOf(after(released, flight)).explosives).toEqual([]);
+    const lands = TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6;
+    const bursts = lands + TEST_FRAG.fuse;
+    const [underWay, ...others] = viewOf(released).blasts;
+    expect(others).toEqual([]);
+    expect(underWay).toMatchObject({
+      look: 'frag',
+      delivery: 'thrown',
+      releasedAt: TEST_FRAG.releaseTime / TIME_UNIT,
+      landsAt: lands / TIME_UNIT,
+      burstsAt: bursts / TIME_UNIT,
+      burst: false,
+      // The Blast point of a thrown Explosive is the middle of its Tile, on the ground.
+      point: { x: 8.5, y: 0, z: 2.5 },
+      // Size: its `breach_radius` and its `blast_radius`, in metres.
+      breachRadius: 1.15,
+      blastRadius: 3.5,
+      chunks: [],
+      scorch: [],
+      fell: false,
+      burns: null,
+    });
+    // It leaves the Combatant that sent it: from over the Tile of Agent 1, above the floor.
+    expect(underWay!.from.x).toBeGreaterThan(2);
+    expect(underWay!.from.x).toBeLessThan(3.5);
+    expect(underWay!.from.z).toBeGreaterThan(2);
+    expect(underWay!.from.z).toBeLessThan(3);
+    expect(underWay!.from.y).toBeGreaterThan(0.5);
+    // It is under way until the Tactical log holds its Blast, and it is the same Explosive then.
+    expect(viewOf(after(sent, bursts - TICK)).blasts).toEqual([underWay]);
+    const [burst, ...more] = viewOf(after(sent, bursts)).blasts;
+    expect(more).toEqual([]);
+    expect(burst).toMatchObject({ ...underWay, burst: true, scorch: burst!.scorch });
+    // Scorch: the floor around its Blast point is scorched, about as wide as it breaks.
+    expect(burst!.scorch.length).toBeGreaterThan(0);
+    expect(burst!.scorch[0]).toMatchObject({ x: 8.5, z: 2.5 });
+    expect(burst!.scorch[0]!.radius).toBeGreaterThanOrEqual(1.15);
+    // It stays as it is while the Tactical combat goes on, so that its rubble and its scorch stay.
+    expect(viewOf(after(sent, bursts + 600)).blasts).toEqual([burst]);
   });
 
-  it('the mark is a small box turned an eighth of a turn, in Warning, that stands on the floor at the least', () => {
-    const onTheGround = explosiveMark({ x: 8.5, y: 0, z: 2.5 });
-    expect(onTheGround).toEqual({
-      x: 8.5,
-      y: EXPLOSIVE_MARK_SIZE / 2,
-      z: 2.5,
-      sizeX: EXPLOSIVE_MARK_SIZE,
-      sizeY: EXPLOSIVE_MARK_SIZE,
-      sizeZ: EXPLOSIVE_MARK_SIZE,
-      turn: Math.PI / 4,
-      pitch: 0,
+  it('an Explosive that stands as it stood is not made again, so that its chunks are cut once', () => {
+    const sent = ordered(fight(), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
+    const bursts = TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse;
+    const underWay = blastEffectsOf(after(sent, TEST_FRAG.releaseTime));
+    const later = blastEffectsOf(after(sent, bursts - TICK), underWay);
+    expect(later[0]).toBe(underWay[0]);
+    const burst = blastEffectsOf(after(sent, bursts), later);
+    expect(burst[0]).not.toBe(underWay[0]);
+    expect(blastEffectsOf(after(sent, bursts + 200), burst)[0]).toBe(burst[0]);
+    // The replay shows an earlier state of the same Tactical log: what was kept of a later one serves it.
+    expect(blastEffectsOf(after(sent, bursts - TICK), burst)).toEqual(later);
+  });
+
+  it('Breaking: the Voxel columns a Blast broke fly as chunks in the colour of their Piece, and it tells whether a Piece fell', () => {
+    // A Wall and a Half-wall on the Edges of the Tile the Explosive is thrown at, and Sandbags beside it.
+    const map = withTileObject(
+      withPiece(withPiece(field(), at(8, 2), 'north', 'wall'), at(8, 2), 'south', 'halfWall'),
+      at(9, 2),
+      'sandbags',
+    );
+    const sent = ordered(fight(map), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
+    const burst = after(sent, TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse);
+    const entry = blastOf(burst);
+    expect(entry.pieces.length).toBeGreaterThan(0);
+    const [effect] = viewOf(burst).blasts;
+    // A chunk of each kind of Piece of which the Blast broke Voxel columns, and of no other.
+    expect(new Set(effect!.chunks.map((chunk) => chunk.colour))).toEqual(
+      new Set(entry.pieces.map((broken) => broken.piece)),
+    );
+    expect(effect!.fell).toBe(entry.pieces.some((broken) => broken.fell));
+    // Each chunk stands where a Voxel column stood: on the Tile of the Blast or on one beside it.
+    expect(effect!.chunks.length).toBeGreaterThanOrEqual(entry.pieces.length);
+    for (const chunk of effect!.chunks) {
+      expect(Math.hypot(chunk.from.x - 8.5, chunk.from.z - 2.5)).toBeLessThan(2.5);
+    }
+    // A Blast that breaks nothing throws no chunk.
+    const open = ordered(fight(), 'agents-1', bomb(TEST_FRAG.id, at(8, 2)));
+    const [none] = viewOf(
+      after(open, TEST_FRAG.releaseTime + TEST_FRAG.flightTime! * 6 + TEST_FRAG.fuse),
+    ).blasts;
+    expect(none).toMatchObject({ burst: true, chunks: [], fell: false });
+  });
+
+  it('Flames: flames stand over each Burning Tile while it burns', () => {
+    const sent = ordered(fight(), 'agents-1', bomb(TEST_INCENDIARY.id, at(8, 2)));
+    const bursts = TEST_INCENDIARY.releaseTime + TEST_INCENDIARY.flightTime! * 6 + TEST_INCENDIARY.fuse;
+    expect(viewOf(after(sent, bursts - TICK)).flames).toEqual([]);
+    const burst = after(sent, bursts);
+    const flames = viewOf(burst).flames;
+    expect(flames).toEqual(flamesOf(burst));
+    expect(flames.map((flame) => flame.tile)).toEqual(burst.burning.map((entry) => entry.tile));
+    // Every Tile whose centre lies at most 2.4 Tiles from that of the Tile of the Blast: 21 in the open.
+    expect(flames).toHaveLength(21);
+    const tiles = flames.map((flame) => flame.tile);
+    expect(tiles).toContainEqual(at(8, 2));
+    expect(tiles).toContainEqual(at(8, 0));
+    expect(tiles).not.toContainEqual(at(8, 5));
+    // Each burns from the Blast on for the `burn_time` of the Explosive, in Time Units.
+    for (const flame of flames) {
+      expect(flame.since).toBe(bursts / TIME_UNIT);
+      expect(flame.until).toBe((bursts + TEST_INCENDIARY.burnTime!) / TIME_UNIT);
+    }
+    expect(viewOf(after(burst, TEST_INCENDIARY.burnTime! - TICK)).flames).toHaveLength(21);
+    expect(viewOf(after(burst, TEST_INCENDIARY.burnTime!)).flames).toEqual([]);
+    // SOUNDS, Flames: the Explosive tells for how long the Tiles it left burning burn.
+    expect(viewOf(burst).blasts[0]).toMatchObject({
+      look: 'incendiary',
+      burns: TEST_INCENDIARY.burnTime! / TIME_UNIT,
     });
-    // A Blast point above the floor, e.g. where a Wall stops a launched Explosive, has the mark at its height.
-    expect(explosiveMark({ x: 5, y: 1.2, z: 2.5 }).y).toBe(1.2);
-    // VIS, Colours: Warning for the mark, and Accent for the tint of a Burning Tile.
-    expect(MAP_PALETTE.combat.warning).toBe('#e3c14b');
+    // VIS, Colours: Accent for a Burning Tile, in the legend and in the Blast preview.
     expect(MAP_PALETTE.combat.burning).toBe('#ff7a1a');
   });
 
-  it('tints each Burning Tile while it burns', () => {
+  it('Flames: the floor of a Tile that has burned stays scorched', () => {
     const sent = ordered(fight(), 'agents-1', bomb(TEST_INCENDIARY.id, at(8, 2)));
     const bursts = TEST_INCENDIARY.releaseTime + TEST_INCENDIARY.flightTime! * 6 + TEST_INCENDIARY.fuse;
-    expect(viewOf(after(sent, bursts - TICK)).burning).toEqual([]);
+    const before = after(sent, bursts - TICK);
     const burst = after(sent, bursts);
-    const burning = viewOf(burst).burning;
-    expect(burning).toEqual(burst.burning.map((entry) => entry.tile));
-    // Every Tile whose centre lies at most 2.4 Tiles from that of the Tile of the Blast: 21 in the open.
-    expect(burning).toHaveLength(21);
-    expect(burning).toContainEqual(at(8, 2));
-    expect(burning).toContainEqual(at(8, 0));
-    expect(burning).not.toContainEqual(at(8, 5));
-    expect(viewOf(after(burst, TEST_INCENDIARY.burnTime! - TICK)).burning).toHaveLength(21);
-    expect(viewOf(after(burst, TEST_INCENDIARY.burnTime!)).burning).toEqual([]);
+    const ended = after(burst, TEST_INCENDIARY.burnTime!);
+    // Nothing is scorched while nothing has burned, and what is kept is kept as it is.
+    expect(scorchedTiles(null, before)).toEqual([]);
+    const none: readonly ScorchedTile[] = [];
+    expect(scorchedTiles(none, before)).toBe(none);
+    // Each Burning Tile is scorched from the moment it started to burn.
+    const scorched = scorchedTiles(null, burst);
+    expect(scorched).toEqual(burst.burning.map(({ tile }) => ({ tile, since: bursts / TIME_UNIT })));
+    expect(scorched).toHaveLength(21);
+    // A state that adds nothing gives what was kept, and the Tiles stay scorched once none of them burns.
+    expect(scorchedTiles(scorched, after(burst, 300))).toBe(scorched);
+    expect(ended.burning).toEqual([]);
+    expect(scorchedTiles(scorched, ended)).toBe(scorched);
+    expect(viewOf(ended, scorched).scorched).toBe(scorched);
+    // A Tile that burns again keeps the time from which it was scorched first.
+    const again: TacticalCombatState = {
+      ...ended,
+      burning: [
+        { tile: at(8, 2), since: ended.time, until: ended.time + 100 },
+        { tile: at(3, 6), since: ended.time, until: ended.time + 100 },
+      ],
+    };
+    const more = scorchedTiles(scorched, again);
+    expect(more).toHaveLength(22);
+    expect(more.find(({ tile }) => tile.x === 8 && tile.y === 2)!.since).toBe(bursts / TIME_UNIT);
+    expect(more.find(({ tile }) => tile.x === 3 && tile.y === 6)!.since).toBe(ended.time / TIME_UNIT);
+    // Without what was kept, the floor is scorched under the Tiles that burn.
+    expect(viewOf(burst).scorched).toEqual(viewOf(burst).flames);
+  });
+
+  it('Harm: the figure of a Combatant that a Blast or a burn harms flashes, as a hit makes it flash', () => {
+    // Agent 1 throws the Explosive that leaves flames at the Tile of Soldier 2, which the Blast and then a burn harm.
+    const sent = ordered(fight(), 'agents-1', bomb(TEST_INCENDIARY.id, at(8, 3)));
+    const bursts = TEST_INCENDIARY.releaseTime + TEST_INCENDIARY.flightTime! * 6 + TEST_INCENDIARY.fuse;
+    expect(viewOf(after(sent, bursts - TICK)).harms).toEqual([]);
+    const burst = after(sent, bursts);
+    const entry = blastOf(burst);
+    expect(entry.harmed.map((harmed) => harmed.combatant)).toEqual(['enemies-2']);
+    const view = viewOf(burst);
+    const health = combatant(burst, 'enemies-2').healthHundredths + entry.harmed[0]!.healthRemovedHundredths;
+    expect(view.harms).toEqual([
+      {
+        combatant: 'enemies-2',
+        at: bursts / TIME_UNIT,
+        harm: { took: 'health', share: entry.harmed[0]!.healthRemovedHundredths / health },
+      },
+    ]);
+    // It flashes in Health flash at once, and no other figure does.
+    const flash = harmFlash(view.harms, view.time, 'enemies-2');
+    expect(flash!.took).toBe('health');
+    expect(flash!.strength).toBeGreaterThan(0.3);
+    expect(harmFlash(view.harms, view.time, 'agents-1')).toBeNull();
+    // A burn harms it later, and it flashes again by what the burn took.
+    const burnt = after(burst, 200);
+    const burn = burnt.log.findLast((item) => item.kind === 'burn');
+    expect(burn).toBeDefined();
+    const later = blastHarmsAt(burnt, burn!.time);
+    expect(later.at(-1)).toMatchObject({ combatant: 'enemies-2', at: burn!.time / TIME_UNIT });
+    expect(harmFlash(later, burn!.time / TIME_UNIT, 'enemies-2')).not.toBeNull();
+    // What took nothing makes no figure flash.
+    const nothing = harm('enemies-2', { armorRemoved: 0, healthRemovedHundredths: 0 });
+    expect(blastHarmsAt({ ...burst, log: [blast(bursts, { harmed: [nothing] })] }, bursts)).toEqual([]);
+  });
+
+  it('Release: over its Release a figure throws, launches, or sets the Explosive down, and then comes back', () => {
+    const poseOf = (state: TacticalCombatState) =>
+      viewOf(state).figures.find((figure) => figure.id === 'agents-1')!;
+    const started = fight();
+    expect(poseOf(started).release ?? null).toBeNull();
+    for (const [explosive, tile] of [
+      [TEST_FRAG, at(8, 2)],
+      [TEST_ROCKET, at(8, 2)],
+      [TEST_CHARGE, at(2, 2)],
+    ] as const) {
+      // The Release starts as the Bomb is given: Agent 1 has the Facing of its target, or sets at its own Tile.
+      const sent = ordered(started, 'agents-1', bomb(explosive.id, tile));
+      // Half of the Release has passed: the figure is half way through what it does.
+      const half = after(sent, explosive.releaseTime / 2);
+      expect(poseOf(half).release).toEqual({
+        delivery: explosive.delivery,
+        look: explosive.blast,
+        share: 0.5,
+        settled: 0,
+      });
+      // The Release took effect: it comes back to how it holds itself over 3 Time Units.
+      const released = after(sent, explosive.releaseTime);
+      expect(poseOf(released).release).toMatchObject({ delivery: explosive.delivery, share: 1, settled: 0 });
+      expect(RELEASE_SETTLE).toBe(3);
+      expect(poseOf(after(released, TIME_UNIT)).release).toMatchObject({ share: 1, settled: 1 / 3 });
+      expect(poseOf(after(released, RELEASE_SETTLE * TIME_UNIT)).release ?? null).toBeNull();
+      // A figure that sets an Explosive down goes down for it, and no other does.
+      expect(poseOf(half).kneel > 0).toBe(explosive.delivery === 'set');
+    }
   });
 });

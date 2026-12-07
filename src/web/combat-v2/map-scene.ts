@@ -21,13 +21,13 @@ import {
   type CameraState,
   type MouseButton,
 } from './camera.ts';
+import { blastParts, harmFlash, type BlastShape } from './blast-effects.ts';
 import {
   BLAST_RING_WIDTH,
   BREACH_RING_WIDTH,
   LINE_LOOKS,
   aimLine,
   destinationMark,
-  explosiveMark,
   figureShade,
   lineStretches,
   movedPose,
@@ -47,9 +47,9 @@ import {
   type TintColour,
 } from './combat-view.ts';
 import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts.ts';
-import { SHOULDER_HEIGHT, figureParts } from './figure-rig.ts';
+import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
 import type { Cover } from './map-editor.ts';
-import { mapBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
+import { mapBoxes, sootBoxes, startingAreaTints, viewQuarter, type Box } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
@@ -153,9 +153,35 @@ const HIGHLIGHT_HEIGHT = 0.08;
  * the grid, so that the lines of the grid part one tinted Tile from the next.
  */
 const TILE_TINT_LIFT = 0.006;
-/** CSIM2, Blasts on the Map view: the tint of a Burning Tile lies this high, over the other tints, and is this opaque. */
+/**
+ * CSIM2, Orders by pointer, Blast: the tint of a Tile that the Blast of a Bomb would set burning lies this high, over
+ * the other tints, and is this opaque. Blasts on the Map view, Flames: the glow on the floor of a Burning Tile lies as
+ * high.
+ */
 const BURNING_LIFT = 0.007;
 const BURNING_OPACITY = 0.55;
+/**
+ * CSIM2, Blasts on the Map view: the scorch lies this high over the floor, under every tint, and is this opaque in its
+ * middle; the ring of a Blast runs out this high over the floor.
+ */
+const SCORCH_LIFT = 0.003;
+const SCORCH_OPACITY = 0.8;
+const BLAST_RING_LIFT = 0.02;
+/**
+ * Blasts on the Map view: at most this many Blasts and groups of Burning Tiles light what is around them at once; the
+ * light of the strongest, and how it falls off: slowly, so that it reaches the Pieces and the figures around a Blast
+ * without whitening the chunks that fly through it.
+ */
+const BLAST_LIGHTS = 3;
+const BLAST_LIGHT_POWER = 5;
+const BLAST_LIGHT_DECAY = 0.6;
+/**
+ * Blasts on the Map view: the smoke and the dust of the Blasts and of the flames are drawn in this many steps of
+ * opacity, up to this opacity, and at most this many puffs of them are drawn.
+ */
+const SMOKE_STEPS = 6;
+const SMOKE_OPACITY_MOST = 0.62;
+const BLAST_SMOKE_MOST = 420;
 /** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
 const FRAME_WIDTH = 0.06;
 const FRAME_OPACITY = 0.5;
@@ -398,13 +424,15 @@ export async function mountMapScene(
     faint: overAll(FAINT_OPACITY),
     fainter: overAll(FAINTER_OPACITY),
     ring: overAll(1),
-    /** Blasts on the Map view: the tint of a Burning Tile, on the floor. */
+    /** Orders by pointer, Blast: the tint of a Tile that would burn, on the floor. */
     burning: new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
       opacity: BURNING_OPACITY,
       depthWrite: false,
     }),
+    /** Blasts on the Map view: the chunks, the rubble, and the Explosives are lit as the Pieces are. */
+    lit: new THREE.MeshLambertMaterial({ color: '#ffffff' }),
     /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
     glow: new THREE.MeshBasicMaterial({
       color: '#ffffff',
@@ -428,7 +456,6 @@ export async function mountMapScene(
     warning: colourOf(palette.combat.warning),
     /** Orders by pointer, Blast: the ring of how far a Blast would harm, and each Voxel column that would break. */
     danger: colourOf(palette.combat.tints.danger),
-    burning: colourOf(palette.combat.burning),
     flash: { armor: colourOf(palette.combat.flash.armor), health: colourOf(palette.combat.flash.health) },
     areas: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
     path: colourOf(palette.combat.path),
@@ -459,6 +486,104 @@ export async function mountMapScene(
   };
   const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
   const ballGeometry = new THREE.IcosahedronGeometry(1, 2);
+  // Blasts on the Map view: a cylinder and a cone, each 1 long along +z and 1 wide, the cone with its point ahead; the
+  // ring of a Blast, 1 in radius; and the picture of a mark of soot, which fades toward its ragged rim.
+  const cylinderGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
+  const coneGeometry = new THREE.ConeGeometry(0.5, 1, 14).rotateX(Math.PI / 2);
+  const blastRingGeometry = new THREE.RingGeometry(0.9, 1, 72).rotateX(-Math.PI / 2);
+  const scorchTexture = ((): Three.CanvasTexture => {
+    const size = 128;
+    const picture = document.createElement('canvas');
+    picture.width = size;
+    picture.height = size;
+    const pen = picture.getContext('2d');
+    if (pen !== null) {
+      // One wide blot, and smaller ones around it, so that no mark of soot is a clean disc.
+      const blot = (x: number, y: number, radius: number, opacity: number): void => {
+        const fade = pen.createRadialGradient(x, y, 0, x, y, radius);
+        fade.addColorStop(0, `rgba(255, 255, 255, ${String(opacity)})`);
+        fade.addColorStop(0.55, `rgba(255, 255, 255, ${String(opacity * 0.8)})`);
+        fade.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        pen.fillStyle = fade;
+        pen.fillRect(0, 0, size, size);
+      };
+      blot(size / 2, size / 2, size * 0.42, 1);
+      for (let around = 0; around < 9; around += 1) {
+        const angle = (around / 9) * Math.PI * 2 + Math.sin(around * 12.9898) * 0.5;
+        const out = size * (0.26 + 0.08 * Math.sin(around * 78.233));
+        blot(
+          size / 2 + Math.cos(angle) * out,
+          size / 2 + Math.sin(angle) * out,
+          size * (0.12 + 0.05 * Math.sin(around * 3.7)),
+          0.7,
+        );
+      }
+    }
+    return new THREE.CanvasTexture(picture);
+  })();
+  const blastMaterials = {
+    /** The scorch on the floor: under every tint, and hidden by what stands on it. */
+    scorch: new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      map: scorchTexture,
+      transparent: true,
+      opacity: SCORCH_OPACITY,
+      depthWrite: false,
+    }),
+    /** The soot on the ragged edge of a broken Piece. */
+    soot: new THREE.MeshLambertMaterial({ color: palette.combat.blast.soot }),
+    /** The flash of a Blast over the whole Map view. */
+    flash: new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0,
+      depthTest: false,
+      depthWrite: false,
+    }),
+    /** The smoke and the dust: a solid has one opacity for all it draws, so each step of opacity has its own. */
+    smoke: Array.from(
+      { length: SMOKE_STEPS },
+      (_, step) =>
+        new THREE.MeshLambertMaterial({
+          color: '#ffffff',
+          transparent: true,
+          opacity: ((step + 1) / SMOKE_STEPS) * SMOKE_OPACITY_MOST,
+          depthWrite: false,
+        }),
+    ),
+  };
+  const blastColours = {
+    heat: palette.combat.blast.heat.map(colourOf),
+    white: colourOf('#ffffff'),
+    smokeDark: colourOf(palette.combat.blast.smokeDark),
+    smokeLight: colourOf(palette.combat.blast.smokeLight),
+    dust: colourOf(palette.combat.blast.dust),
+    scorch: colourOf(palette.combat.blast.scorch),
+    shapes: {
+      frag: colourOf(palette.combat.blast.shapes.frag),
+      can: colourOf(palette.combat.blast.shapes.can),
+      rocket: colourOf(palette.combat.blast.shapes.rocket),
+      nose: colourOf(palette.combat.blast.shapes.nose),
+      pack: colourOf(palette.combat.blast.shapes.pack),
+      tube: colourOf(palette.combat.blast.shapes.tube),
+    } satisfies Record<BlastShape['colour'], Three.Color>,
+    pieces: {
+      wall: colourOf(palette.pieces.wall),
+      wallWithWindow: colourOf(palette.pieces.wallWithWindow),
+      door: colourOf(palette.pieces.door),
+      doorway: colourOf(palette.pieces.doorway),
+      halfWall: colourOf(palette.pieces.halfWall),
+      sandbags: colourOf(palette.pieces.sandbags),
+    } satisfies Record<PieceKindId, Three.Color>,
+  };
+  /** The flash of a Blast over the whole Map view: a sheet before the camera, which goes with it. */
+  const flashSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), blastMaterials.flash);
+  flashSheet.position.z = -1;
+  flashSheet.renderOrder = 30;
+  flashSheet.frustumCulled = false;
+  flashSheet.visible = false;
+  camera.add(flashSheet);
+  scene.add(camera);
 
   /**
    * CSIM2, Combatants on the Map view: solids of one geometry and one material, each with its own place and colour,
@@ -598,16 +723,35 @@ export async function mountMapScene(
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
     fainter: poolOf(unitBox, combatMaterials.fainter, { order: 9 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
-    // Blasts on the Map view: the tint of a Burning Tile lies on the floor, so a wall and a figure hide it.
+    // Orders by pointer, Blast: the tint of a Tile that would burn lies on the floor, so a wall and a figure hide it.
     burning: poolOf(unitTile, combatMaterials.burning, { order: 1 }),
     // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
     streaks: poolOf(unitBox, combatMaterials.glow, { order: 10 }),
     balls: poolOf(ballGeometry, combatMaterials.glow, { order: 10 }),
+    // Blasts on the Map view: the chunks, the rubble, and the solids of the Explosives, which cast shadows; the scorch
+    // on the floor, under every tint; and the ring of a Blast, which glows on the floor.
+    chunks: poolOf(unitBox, combatMaterials.lit, { shadows: true }),
+    shapeBalls: poolOf(ballGeometry, combatMaterials.lit, { shadows: true }),
+    cylinders: poolOf(cylinderGeometry, combatMaterials.lit, { shadows: true }),
+    cones: poolOf(coneGeometry, combatMaterials.lit, { shadows: true }),
+    scorch: poolOf(unitTile, blastMaterials.scorch, { order: -1 }),
+    blastRings: poolOf(blastRingGeometry, combatMaterials.glow, { order: 2 }),
+    // Flames: the glow on the floor of a Burning Tile, and the tongues of flame over it.
+    tileGlows: poolOf(unitTile, combatMaterials.glow, { order: 2 }),
+    tongues: poolOf(coneGeometry, combatMaterials.glow, { order: 10 }),
   };
+  /** Blasts on the Map view: the smoke and the dust, by their step of opacity, drawn before what glows. */
+  const smokePools = blastMaterials.smoke.map((material) => poolOf(ballGeometry, material, { order: 9.7 }));
 
   // Fire: the lights of the shots are in the scene from the start, dark, so that lighting one compiles nothing anew.
   const shotLights = Array.from({ length: SHOT_LIGHTS }, () => {
     const light = new THREE.PointLight('#ffffff', 0, SHOT_LIGHT_REACH, SHOT_LIGHT_DECAY);
+    scene.add(light);
+    return light;
+  });
+  // Blasts on the Map view: the lights of the Blasts and of the flames are in the scene from the start too.
+  const blastLights = Array.from({ length: BLAST_LIGHTS }, () => {
+    const light = new THREE.PointLight('#ffffff', 0, SHOT_LIGHT_REACH, BLAST_LIGHT_DECAY);
     scene.add(light);
     return light;
   });
@@ -678,6 +822,18 @@ export async function mountMapScene(
       });
       mesh.instanceMatrix.needsUpdate = true;
       mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      pieces.add(mesh);
+    }
+    // Where some Voxel columns of a Piece are broken, it ends in a ragged edge darkened by soot.
+    const soot = sootBoxes(map, { cutWalls, view: viewDirection(view), broken });
+    if (soot.length > 0) {
+      const mesh = new THREE.InstancedMesh(unitBox, blastMaterials.soot, soot.length);
+      soot.forEach((box, index) => {
+        matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
+        mesh.setMatrixAt(index, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
       mesh.receiveShadow = true;
       pieces.add(mesh);
     }
@@ -906,6 +1062,22 @@ export async function mountMapScene(
 
   /** The last Tactical combat drawn, which is drawn again on the Combat map as a change left it. */
   let combatView: CombatView | null = null;
+  /**
+   * Blasts on the Map view, Light and shake: how far the Blasts of the moment move the camera, to its right and up, in
+   * metres. The point it looks at stays where it is for the pointer.
+   */
+  const STILL: { readonly x: number; readonly y: number } = { x: 0, y: 0 };
+  let shaken = STILL;
+  /** Sets the camera where the view has it, moved by the shake of the moment. */
+  const aimCamera = (): void => {
+    const position = cameraPosition(view, Math.hypot(map.width, map.height) * 2 + 50);
+    camera.position.set(position.x, position.y, position.z);
+    camera.lookAt(view.targetX, 0, view.targetZ);
+    if (shaken.x !== 0 || shaken.y !== 0) {
+      camera.translateX(shaken.x);
+      camera.translateY(shaken.y);
+    }
+  };
   const drawn = {
     matrix: new THREE.Matrix4(),
     position: new THREE.Vector3(),
@@ -941,6 +1113,39 @@ export async function mountMapScene(
     drawn.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
     drawn.scale.set(width, width, length);
     pool.put(drawn.matrix.compose(drawn.position, drawn.quaternion, drawn.scale), colour);
+  };
+  /**
+   * Blasts on the Map view: the colour of what glows this hot, this bright: from a dark red over Accent and Warning to
+   * a pale yellow, and white above that. What glows is the darker the less it glows.
+   */
+  const heatColour = (heat: number, glow: number): Three.Color => {
+    const stops = blastColours.heat;
+    const at = Math.min(1, Math.max(0, heat)) * (stops.length - 1);
+    const low = Math.min(stops.length - 2, Math.floor(at));
+    drawn.colour.copy(stops[low] as Three.Color).lerp(stops[low + 1] as Three.Color, at - low);
+    if (heat > 1) {
+      drawn.colour.lerp(blastColours.white, Math.min(1, (heat - 1) / 0.2));
+    }
+    return drawn.colour.multiplyScalar(glow);
+  };
+  /** Blasts on the Map view: one solid of an Explosive, or of what a figure holds over its Release. */
+  const putShape = (shape: BlastShape): void => {
+    const colour = blastColours.shapes[shape.colour];
+    if (shape.shape === 'ball') {
+      drawn.position.set(shape.from.x, shape.from.y, shape.from.z);
+      pools.shapeBalls.put(
+        drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.setScalar(shape.width / 2)),
+        colour,
+      );
+      return;
+    }
+    putBetween(
+      shape.shape === 'box' ? pools.chunks : shape.shape === 'cone' ? pools.cones : pools.cylinders,
+      shape.from,
+      shape.to,
+      shape.width,
+      colour,
+    );
   };
   /** A flat bar that lies on the floor. */
   const putFloorBar = (bar: FloorBar, lift: number, colour: Three.Color): void => {
@@ -1289,6 +1494,9 @@ export async function mountMapScene(
     for (const pool of flashPools.values()) {
       pool.begin();
     }
+    for (const pool of smokePools) {
+      pool.begin();
+    }
     symbolsPut = 0;
     stripsPut = 0;
     namesPut = 0;
@@ -1296,6 +1504,10 @@ export async function mountMapScene(
     drawTileTints(view?.tints ?? []);
     drawTileShade(view?.shade ?? [], view?.framed ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
+    // Blasts on the Map view: each Explosive, its Blast, the rubble and the scorch, and the flames, as they stand at
+    // the time of the view. The camera stays still while the system asks for reduced motion.
+    const blasts =
+      view === null ? null : blastParts(view.blasts, view.flames, view.scorched, view.time, stillFrames);
 
     if (view !== null) {
       for (const figure of view.figures) {
@@ -1303,8 +1515,11 @@ export async function mountMapScene(
         const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
         // Fallen: a figure darkens as it falls.
         const shade = drawn.colour.setScalar(figureShade(pose));
-        // Fire: a hit that took armor or health makes the figure of its target flash.
-        const flash = hitFlash(view.shots, view.time, figure.id);
+        // Fire, and Blasts on the Map view, Harm: a hit, a Blast, or a burn that took armor or health makes the figure
+        // flash; of several, the strongest flash is seen.
+        const hit = hitFlash(view.shots, view.time, figure.id);
+        const harmed = harmFlash(view.harms, view.time, figure.id);
+        const flash = harmed !== null && (hit === null || harmed.strength > hit.strength) ? harmed : hit;
         const flashStep =
           flash === null ? -1 : Math.min(FLASH_STEPS, Math.round(flash.strength * FLASH_STEPS)) - 1;
         for (const part of figureParts(pose)) {
@@ -1312,6 +1527,10 @@ export async function mountMapScene(
           if (flash !== null && flashStep >= 0) {
             flashPool(part.mesh, flashStep).put(drawn.matrix, combatColours.flash[flash.took]);
           }
+        }
+        // Release: the Explosive in its hand, the tube it launches from, or the Explosive it has set down.
+        for (const shape of heldShapes(pose)) {
+          putShape(shape);
         }
         if (figure.selected) {
           const ring = standingPoint(figure);
@@ -1331,16 +1550,32 @@ export async function mountMapScene(
         }
       }
 
-      // Blasts on the Map view: a tint on each Burning Tile, and a mark at the Blast point of each Explosive under way.
-      for (const tile of view.burning) {
-        drawn.position.set(tile.x + 0.5, BURNING_LIFT, tile.y + 0.5);
-        pools.burning.put(
-          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
-          combatColours.burning,
-        );
-      }
-      for (const point of view.explosives) {
-        putSolid(pools.over, explosiveMark(point), combatColours.warning);
+      // Blasts on the Map view: the solids of the Explosives under way, the chunks that fly and the rubble, each in
+      // the colour of its Piece, the darker the more soot is on it, and the scorch on the floor, each mark turned its
+      // own way.
+      if (blasts !== null) {
+        for (const shape of blasts.shapes) {
+          putShape(shape);
+        }
+        for (const chunk of blasts.chunks) {
+          putSolid(
+            pools.chunks,
+            chunk.solid,
+            drawn.colour.copy(blastColours.pieces[chunk.colour]).multiplyScalar(chunk.shade),
+          );
+        }
+        for (const mark of blasts.scorch) {
+          drawn.position.set(mark.x, SCORCH_LIFT, mark.z);
+          drawn.quaternion.setFromEuler(drawn.euler.set(0, mark.x * 12.9898 + mark.z * 78.233, 0, 'YXZ'));
+          pools.scorch.put(
+            drawn.matrix.compose(
+              drawn.position,
+              drawn.quaternion,
+              drawn.scale.set(mark.radius * 2, 1, mark.radius * 2),
+            ),
+            blastColours.scorch,
+          );
+        }
       }
       // Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do. A ring around the Blast
       // point marks how far it would break Voxel columns, in Accent, and a thinner one how far it would harm
@@ -1570,6 +1805,75 @@ export async function mountMapScene(
       mesh.visible = false;
     }
 
+    // Blasts on the Map view: what glows of the Blasts and of the flames, their rings on the floor, their smoke and
+    // dust, and the light they throw on the Pieces and the figures around them.
+    if (blasts !== null) {
+      for (const streak of blasts.streaks) {
+        putBetween(pools.streaks, streak.from, streak.to, streak.width, heatColour(streak.heat, streak.glow));
+      }
+      for (const ball of blasts.balls) {
+        drawn.position.set(ball.at.x, ball.at.y, ball.at.z);
+        pools.balls.put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.setScalar(ball.radius)),
+          heatColour(ball.heat, ball.glow),
+        );
+      }
+      for (const tongue of blasts.tongues) {
+        putBetween(pools.tongues, tongue.from, tongue.to, tongue.width, heatColour(tongue.heat, tongue.glow));
+      }
+      for (const tile of blasts.glows) {
+        drawn.position.set(tile.x, BURNING_LIFT, tile.z);
+        pools.tileGlows.put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
+          heatColour(tile.heat, tile.glow),
+        );
+      }
+      for (const ring of blasts.rings) {
+        drawn.position.set(ring.at.x, BLAST_RING_LIFT, ring.at.z);
+        pools.blastRings.put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(ring.radius, 1, ring.radius)),
+          heatColour(0.75, ring.glow),
+        );
+      }
+      const puffs = Math.min(blasts.smoke.length, BLAST_SMOKE_MOST);
+      for (let index = 0; index < puffs; index += 1) {
+        const puff = blasts.smoke[index] as (typeof blasts.smoke)[number];
+        const step = Math.min(SMOKE_STEPS, Math.round((puff.opacity / SMOKE_OPACITY_MOST) * SMOKE_STEPS)) - 1;
+        if (step < 0) {
+          continue;
+        }
+        drawn.position.set(puff.at.x, puff.at.y, puff.at.z);
+        (smokePools[step] as Pool).put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.setScalar(puff.radius)),
+          puff.dust
+            ? blastColours.dust
+            : drawn.colour.copy(blastColours.smokeDark).lerp(blastColours.smokeLight, puff.tone),
+        );
+      }
+    }
+    const lamps = [...(blasts?.lights ?? [])].sort((a, b) => b.strength - a.strength);
+    blastLights.forEach((light, index) => {
+      const from = lamps[index];
+      light.intensity = from === undefined ? 0 : from.strength * BLAST_LIGHT_POWER;
+      if (from !== undefined) {
+        light.position.set(from.at.x, from.at.y, from.at.z);
+        light.distance = from.reach;
+        light.color.copy(heatColour(from.heat, 1));
+      }
+    });
+    // Light and shake: the camera is moved by the Blasts of the moment, and a flash lies over the whole Map view.
+    const shake = blasts?.shake ?? STILL;
+    if (shake.x !== shaken.x || shake.y !== shaken.y) {
+      shaken = { x: shake.x, y: shake.y };
+      aimCamera();
+    }
+    const flashed = blasts?.flash ?? 0;
+    flashSheet.visible = flashed > 0;
+    blastMaterials.flash.opacity = flashed;
+
+    for (const pool of smokePools) {
+      pool.end();
+    }
     for (const pool of Object.values(pools)) {
       pool.end();
     }
@@ -1589,12 +1893,12 @@ export async function mountMapScene(
     camera.top = half;
     camera.bottom = -half;
     const distance = Math.hypot(map.width, map.height) * 2 + 50;
-    const position = cameraPosition(view, distance);
-    camera.position.set(position.x, position.y, position.z);
     camera.near = 0.1;
     camera.far = distance * 2;
-    camera.lookAt(view.targetX, 0, view.targetZ);
+    aimCamera();
     camera.updateProjectionMatrix();
+    // The flash of a Blast covers the whole of what the camera shows.
+    flashSheet.scale.set(half * ratio, half, 1);
     // CSIM2, Symbols: the symbols keep their least size on the screen as the camera zooms.
     for (const sprite of symbolSprites) {
       sprite.scale.setScalar(symbolSize());
@@ -1897,9 +2201,28 @@ export async function mountMapScene(
       emptyGroup(pieces, false);
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
-      for (const pool of Object.values(pools)) {
+      for (const pool of [...Object.values(pools), ...smokePools]) {
         pool.dispose();
       }
+      for (const light of blastLights) {
+        scene.remove(light);
+        light.dispose();
+      }
+      camera.remove(flashSheet);
+      flashSheet.geometry.dispose();
+      scene.remove(camera);
+      for (const material of [
+        blastMaterials.scorch,
+        blastMaterials.soot,
+        blastMaterials.flash,
+        ...blastMaterials.smoke,
+      ]) {
+        material.dispose();
+      }
+      scorchTexture.dispose();
+      cylinderGeometry.dispose();
+      coneGeometry.dispose();
+      blastRingGeometry.dispose();
       for (const { pool, geometry } of figurePools.values()) {
         pool.dispose();
         geometry.dispose();

@@ -37,6 +37,7 @@ import {
   LEGEND_KEY,
   NO_WEBGL2_MESSAGE,
   WALLS_KEY,
+  blastLegendEntries,
   editMapButtonLabel,
   legendHeading,
   legendEntries,
@@ -76,6 +77,7 @@ import {
   WATCHED_CHOICES,
   WATCHED_TILES_KEY,
   ableToFight,
+  blastEffectsOf,
   blastPreviewOf,
   blastReadout,
   bombInput,
@@ -111,6 +113,7 @@ import {
   replayMoved,
   replayedState,
   sameTile,
+  scorchedTiles,
   OPENING_SHOT_TYPE,
   secondaryClick,
   seedAfter,
@@ -131,6 +134,8 @@ import {
   type TeamsSetup,
   type ViewReadings,
 } from '../combat-v2/combat-model.ts';
+import type { BlastEffect, ScorchedTile } from '../combat-v2/blast-effects.ts';
+import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
 import type { CombatView, TileTint } from '../combat-v2/combat-view.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
 import { askToConfirm } from '../confirm.ts';
@@ -191,6 +196,7 @@ import { HelpNote } from './HelpNote.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
 const LEGEND = legendEntries(MAP_PALETTE);
+const BLAST_LEGEND = blastLegendEntries(MAP_PALETTE);
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
 /** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
@@ -428,8 +434,57 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const [fight, setFight] = useState<Fight | null>(null);
   /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
   const fightNow = useRef<Fight | null>(null);
+  /**
+   * CSIM2, Blasts on the Map view: the Explosives of the Tactical log of one Tactical combat as the Map view draws
+   * them: those of the state shown last, by the length of its Tactical log, and those of the longest Tactical log
+   * shown, from which a Blast is taken again, so that its chunks are cut once however the slider of the replay moves.
+   */
+  const blastsKept = useRef<{
+    readonly number: number;
+    readonly entries: number;
+    readonly effects: readonly BlastEffect[];
+    readonly most: { readonly entries: number; readonly effects: readonly BlastEffect[] };
+  } | null>(null);
+  const blastsOf = (number: number, state: TacticalCombatState): readonly BlastEffect[] => {
+    const kept = blastsKept.current?.number === number ? blastsKept.current : null;
+    if (kept !== null && kept.entries === state.log.length) {
+      return kept.effects;
+    }
+    const effects = blastEffectsOf(state, kept?.most.effects ?? null);
+    const entries = state.log.length;
+    blastsKept.current = {
+      number,
+      entries,
+      effects,
+      most: kept !== null && kept.most.entries >= entries ? kept.most : { entries, effects },
+    };
+    return effects;
+  };
+  /**
+   * CSIM2, Blasts on the Map view, Flames: the Tiles of one Tactical combat that burn or have burned, whose floor
+   * stays scorched until the Tactical combat is dropped. A state holds only the Tiles that burn at its time, so they
+   * are kept from each state shown to the next.
+   */
+  const scorchedKept = useRef<{ readonly number: number; readonly tiles: readonly ScorchedTile[] } | null>(
+    null,
+  );
+  /** Forgets what is kept of the Blasts: another course of the Tactical combat begins. */
+  const forgetBlasts = () => {
+    blastsKept.current = null;
+    scorchedKept.current = null;
+  };
   const showFight = (next: Fight | null) => {
     fightNow.current = next;
+    if (next === null) {
+      forgetBlasts();
+    } else {
+      const kept = scorchedKept.current?.number === next.number ? scorchedKept.current.tiles : null;
+      const tiles = scorchedTiles(kept, next.combat);
+      scorchedKept.current = {
+        number: next.number,
+        tiles: next.replay === null ? tiles : scorchedTiles(tiles, next.replay),
+      };
+    }
     setFight(next);
   };
   /** CSIM2, End and replay: states the Tactical combat went through, from which the replay shows any of its times. */
@@ -779,6 +834,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           marked: markedCombatants,
           covered: coveredKept.current?.covered ?? null,
           bodies,
+          blasts: blastsOf(fight.number, drawnState),
+          scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
         });
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway and a Piece
   // stands only where its Voxel columns do. The ground is built again only when another Door is open or another Voxel
@@ -942,6 +999,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     setHover(null);
     setPressedExplosive(null);
     keyframes.current = [first];
+    // Blasts on the Map view: the rubble, the scorch, and the Blasts of the course that is lost go with it.
+    forgetBlasts();
     showFight({ number: now.number, combat: first, replay: null, extra: 0 });
   };
   /** CSIM2, Fight, Run controls, "+1 TU": lets 1 Time Unit pass in a paused Tactical combat. */
@@ -958,8 +1017,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   /**
    * CSIM2, Fight: lets the time of a frame pass: in the fight the Tactical combat goes on by the Ticks that fit in it,
-   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots are heard as the time
-   * moves on, which it does only here, so that none is while it is paused or the slider is moved by hand.
+   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots and the Explosives are
+   * heard as the time moves on, which it does only here, so that none is while it is paused or the slider is moved by
+   * hand.
    */
   const pass = useRef<(milliseconds: number) => void>(() => undefined);
   pass.current = (milliseconds) => {
@@ -1006,11 +1066,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       };
     }
     const shown = shownOf(next);
-    playShotSounds(
-      heardShotsFrom(shown, before, shotOf),
-      before / TIME_UNIT,
-      (shown.time + next.extra) / TIME_UNIT,
-    );
+    const heardFrom = before / TIME_UNIT;
+    const heardTo = (shown.time + next.extra) / TIME_UNIT;
+    playShotSounds(heardShotsFrom(shown, before, shotOf), heardFrom, heardTo);
+    // SOUNDS, Tactical combat Sounds: an Explosive is heard as it is seen, by what the Map view draws of it.
+    playBlastSounds(blastsOf(next.number, shown), heardFrom, heardTo);
     showFight(next);
     if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
       setRunning(false);
@@ -1374,9 +1434,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   }, [holdTurnKey]);
 
   // CSIM2, Layout: while the Sight part shades the Watched Tiles of a side, the legend also shows the four steps of
-  // that shade, and while it draws Sight lines, their three looks.
+  // that shade, and while it draws Sight lines, their three looks. Once a Blast has burst in the Tactical combat
+  // shown, it also names what a Blast leaves on the Map view.
   const legend = [
     ...LEGEND,
+    ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
@@ -1778,7 +1840,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   {legend.map((entry) => (
                     <li key={entry.key}>
                       <span
-                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.dark === true ? ' map-legend-dark' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
                         style={{ color: entry.colour, opacity: entry.opacity }}
                       />
                       {entry.name}

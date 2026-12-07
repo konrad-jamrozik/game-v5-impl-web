@@ -86,11 +86,20 @@ import {
   type BlastPreview,
   type CombatView,
   type FigurePose,
+  type FigureRelease,
   type FigureStride,
   type FloorPoint,
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
+import {
+  chunksOf,
+  scorchOf,
+  type BlastEffect,
+  type BlastHarm,
+  type FlameTile,
+  type ScorchedTile,
+} from './blast-effects.ts';
 import { columnBoxes, heightOfVoxels } from './map-model.ts';
 import { groupDigits } from '../format.ts';
 import {
@@ -107,7 +116,7 @@ import {
   type SymbolId,
 } from './symbols.ts';
 import { figureBuildOf } from './figure-parts.ts';
-import { muzzlePoint } from './figure-rig.ts';
+import { muzzlePoint, setDown } from './figure-rig.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
@@ -1160,6 +1169,13 @@ export const ORDERS_HELP_LINE =
 export const BOMB_HELP_LINE =
   'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many it carries. The button of an Explosive that is set gives the Combatant the Bomb with it at the Tile it stands on. Any other button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile and takes the mark away, whether or not Orders by pointer is on. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
 
+/**
+ * CSIM2, Drawing of the Pieces and Blasts on the Map view: the help line of what a Blast leaves on the Map view: the
+ * broken Pieces, the rubble, the scorch, and the flames over the Burning Tiles.
+ */
+export const BLAST_HELP_LINE =
+  'An Explosive bursts in a Blast at its Blast point. A Piece is drawn only where its Voxel columns stand: where a Blast broke some of them, the Piece ends in a ragged edge darkened by soot, and a Piece that fell is gone. What a Blast broke lies on the floor as rubble, in the colour of its Piece, and the floor around the Blast point is scorched. Flames stand over each Burning Tile, and die down over the last 15 Time Units for which it burns; its floor stays scorched. Rubble and scorch act on nothing, and stay until the Tactical combat is dropped.';
+
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
@@ -1167,6 +1183,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
   { heading: 'Explosives', text: BOMB_HELP_LINE },
+  { heading: 'Blasts', text: BLAST_HELP_LINE },
   {
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
@@ -1881,16 +1898,64 @@ export type ShotOf = (weapon: string) => ShotKind | null;
 /** The `shot` a weapon is drawn and heard with when the Game build has not the Weapon. */
 const UNKNOWN_SHOT: ShotKind = 'rifle';
 
-/** The time at which a Combatant that is not Able to fight ceased to be, by the Fire that felled it; null if none did. */
+/**
+ * The time at which a Combatant that is not Able to fight ceased to be, by the Fire, the Blast, or the burn that
+ * felled it; null if none did.
+ */
 function fellAt(state: TacticalCombatState, id: string): number | null {
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
+    if (entry === undefined) {
+      continue;
+    }
     if (
-      entry !== undefined &&
-      entry.kind === 'fire' &&
-      entry.shots.some((shot) => shot.combatant === id && shot.fell)
+      (entry.kind === 'fire' && entry.shots.some((shot) => shot.combatant === id && shot.fell)) ||
+      (entry.kind === 'blast' && entry.harmed.some((harm) => harm.combatant === id && harm.fell)) ||
+      (entry.kind === 'burn' && entry.combatant === id && entry.fell)
     ) {
       return entry.time;
+    }
+  }
+  return null;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Release: a figure comes back to how it holds itself over this many Time Units
+ * after its Release took effect, and one that set an Explosive down is this much lower meanwhile where the rules are
+ * not asked how high a Kneeling body is, in metres.
+ */
+export const RELEASE_SETTLE = 3;
+const SET_DROP = 0.65;
+
+/**
+ * CSIM2, Combatants on the Map view, Release: what the figure of a Combatant does with an Explosive at a time: over
+ * its Release, how far that has come, and for a moment after the Release took effect, how far it has come back. Null
+ * otherwise.
+ */
+function releaseOf(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  time: number,
+): FigureRelease | null {
+  const lookOf = (id: string): Pick<FigureRelease, 'delivery' | 'look'> | null => {
+    const explosive = state.explosives.find((item) => item.id === id);
+    return explosive === undefined ? null : { delivery: explosive.delivery, look: explosive.blast };
+  };
+  const { action } = combatant;
+  if (action?.kind === 'release') {
+    const look = lookOf(action.explosive);
+    return look === null ? null : { ...look, share: actionShare(action, time), settled: 0 };
+  }
+  for (let index = state.log.length - 1; index >= 0; index -= 1) {
+    const entry = state.log[index];
+    if (entry === undefined || entry.time <= time - RELEASE_SETTLE * TIME_UNIT) {
+      break;
+    }
+    if (entry.kind === 'release' && entry.combatant === combatant.id && entry.time <= time) {
+      const look = lookOf(entry.explosive);
+      return look === null
+        ? null
+        : { ...look, share: 1, settled: clamp01((time - entry.time) / (RELEASE_SETTLE * TIME_UNIT)) };
     }
   }
   return null;
@@ -1927,7 +1992,10 @@ export const kneelingDrop = (kneelingHeight: number): number =>
  * - **Aim:** it turns from its Facing to its target over the Aim, and the line runs from its weapon to the Aim point.
  * - **Recover:** its weapon kicks back at the Fire and comes forward again over the Recover, as it turns back to its
  *   Facing.
- * - **Fallen:** a Combatant that is not Able to fight topples from the Fire that felled it on, and then lies.
+ * - **Release:** over its Release it throws, launches, or goes down and sets the Explosive on the floor, by the
+ *   `delivery` of the Explosive, and comes back to how it holds itself once the Release took effect.
+ * - **Fallen:** a Combatant that is not Able to fight topples from the Fire, the Blast, or the burn that felled it on,
+ *   and then lies.
  *
  * `time` is the time shown, which is that of the state or less than a Tick after it, and `covered` the ground
  * covered that goes with the state; see `strideOf`. `bodies` is what the rules hold of the body of each Combatant in
@@ -1981,6 +2049,13 @@ export function figurePoses(
     const knelt =
       action?.kind === 'kneel' ? share : action?.kind === 'standUp' ? 1 - share : combatant.kneeling ? 1 : 0;
     const aimPoint = action?.kind === 'aim' ? (body?.aimPoint ?? null) : null;
+    // Release: it throws, launches, or goes down and sets the Explosive on the floor, and comes back from it.
+    const release = ableToFight(combatant) ? releaseOf(state, combatant, time) : null;
+    const kneel = body === undefined ? 0 : kneelingDrop(body.kneelingHeight) * knelt;
+    const drop =
+      release?.delivery === 'set'
+        ? (body === undefined ? SET_DROP : kneelingDrop(body.kneelingHeight)) * setDown(release)
+        : 0;
     return {
       id: combatant.id,
       side: combatant.side,
@@ -1995,13 +2070,14 @@ export function figurePoses(
         action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
       kick: action?.kind === 'recover' ? 1 - share : 0,
       fallen,
-      kneel: body === undefined ? 0 : kneelingDrop(body.kneelingHeight) * knelt,
+      kneel: Math.max(kneel, drop),
       lean,
       // Aim: the line runs to the Aim point, and the two lines beside it open by the Spread of the weapon.
       aim:
         aimPoint === null
           ? null
           : { target: scenePointOfVoxels(aimPoint), spread: combatant.settled?.spread ?? 0 },
+      ...(release === null ? {} : { release }),
     };
   });
 }
@@ -2056,16 +2132,265 @@ export function firingPose(
 const SHOTS_OF_A_FIRE = 64;
 
 /**
+ * What each harm of the Tactical log took, by the record of that harm: of a shot that hit a Combatant, of a Combatant
+ * that a Blast harmed, or of a burn. Null for one that took nothing.
+ */
+export type HarmsTaken = ReadonlyMap<object, ShotHarm | null>;
+
+/**
+ * CSIM2, Combatants on the Map view, Fire, and Blasts on the Map view, Harm: what each harm made of late took: health,
+ * or armor alone, and the share it took of the health, or of the armor, that the Combatant had before it. It reads the
+ * entries made less than `SHOT_EFFECT_TIME` before `time`, the latest first: what a Combatant had before a harm is what
+ * it has in the state, and what that harm and each later one took, whether a shot, a Blast, or a burn made it.
+ */
+export function harmsTaken(state: TacticalCombatState, time: number): HarmsTaken {
+  const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
+  const had = new Map<string, { armor: number; health: number }>();
+  const taken = new Map<object, ShotHarm | null>();
+  const take = (
+    record: { readonly armorRemoved: number; readonly healthRemovedHundredths: number },
+    id: string | null,
+  ): void => {
+    const struck = id === null ? undefined : byId.get(id);
+    if (struck === undefined) {
+      taken.set(record, null);
+      return;
+    }
+    const after = had.get(struck.id) ?? { armor: struck.currentArmor, health: struck.healthHundredths };
+    const before = {
+      armor: after.armor + record.armorRemoved,
+      health: after.health + record.healthRemovedHundredths,
+    };
+    had.set(struck.id, before);
+    taken.set(
+      record,
+      record.healthRemovedHundredths > 0
+        ? { took: 'health', share: record.healthRemovedHundredths / before.health }
+        : record.armorRemoved > 0
+          ? { took: 'armor', share: record.armorRemoved / before.armor }
+          : null,
+    );
+  };
+  for (let index = state.log.length - 1; index >= 0; index -= 1) {
+    const entry = state.log[index];
+    if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * TIME_UNIT) {
+      break;
+    }
+    if (entry.kind === 'fire') {
+      for (let place = entry.shots.length - 1; place >= 0; place -= 1) {
+        const shot = entry.shots[place];
+        if (shot !== undefined) {
+          take(shot, shot.combatant);
+        }
+      }
+    } else if (entry.kind === 'blast') {
+      for (let place = entry.harmed.length - 1; place >= 0; place -= 1) {
+        const harm = entry.harmed[place];
+        if (harm !== undefined) {
+          take(harm, harm.combatant);
+        }
+      }
+    } else if (entry.kind === 'burn') {
+      take(entry, entry.combatant);
+    }
+  }
+  return taken;
+}
+
+/**
+ * CSIM2, Blasts on the Map view, Harm: what the Blasts and the burns of late took, by which the figure of a
+ * Combatant flashes as a hit makes it flash: each harm made no later than `time` that took armor or health.
+ */
+export function blastHarmsAt(
+  state: TacticalCombatState,
+  time: number,
+  harms: HarmsTaken = harmsTaken(state, time),
+): BlastHarm[] {
+  const made: BlastHarm[] = [];
+  for (let index = state.log.length - 1; index >= 0; index -= 1) {
+    const entry = state.log[index];
+    if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * TIME_UNIT) {
+      break;
+    }
+    if (entry.time > time) {
+      continue;
+    }
+    const records = entry.kind === 'blast' ? entry.harmed : entry.kind === 'burn' ? [entry] : [];
+    for (const record of records) {
+      const harm = harms.get(record) ?? null;
+      if (harm !== null) {
+        made.push({ combatant: record.combatant, at: entry.time / TIME_UNIT, harm });
+      }
+    }
+  }
+  return made.reverse();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Blasts
+
+const sameVoxels = (a: VoxelPoint, b: VoxelPoint): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
+
+/**
+ * CSIM2, Blasts on the Map view: each Explosive of the Tactical log as the Map view draws it, in the order of the
+ * Releases: from the entry of its Release, where it left the Combatant, its Blast point, and when it bursts; and from
+ * the entry of its Blast, once the Tactical log holds it, the Voxel columns it broke, as chunks. An Explosive whose
+ * Blast the log does not hold yet is under way. `kept` is what this gave for the Tactical log of the same Tactical
+ * combat before: an Explosive that stands as it stood is not made again, so its chunks are cut once.
+ */
+export function blastEffectsOf(
+  state: TacticalCombatState,
+  kept: readonly BlastEffect[] | null = null,
+): BlastEffect[] {
+  const explosives = new Map(state.explosives.map((explosive) => [explosive.id, explosive]));
+  const known = new Map((kept ?? []).map((effect) => [effect.index, effect]));
+  const effects: BlastEffect[] = [];
+  /** The Releases whose Blast the entries read so far do not hold, each with its place among `effects`. */
+  const open: { readonly place: number; readonly entry: TacticalLogEntry & { readonly kind: 'release' } }[] =
+    [];
+  state.log.forEach((entry, index) => {
+    if (entry.kind !== 'release' && entry.kind !== 'blast') {
+      return;
+    }
+    const explosive = explosives.get(entry.explosive);
+    if (explosive === undefined) {
+      return;
+    }
+    const sizes = {
+      look: explosive.blast,
+      delivery: explosive.delivery,
+      breachRadius: explosive.breachRadius / 100,
+      blastRadius: explosive.blastRadius / 100,
+    };
+    if (entry.kind === 'release') {
+      const had = known.get(index);
+      const releasedAt = entry.time / TIME_UNIT;
+      open.push({ place: effects.length, entry });
+      effects.push(
+        had !== undefined && !had.burst && had.releasedAt === releasedAt
+          ? had
+          : {
+              index,
+              ...sizes,
+              releasedAt,
+              // A `set` Explosive flies no time, and every other one lands its fuse before it bursts.
+              landsAt: Math.max(entry.time, entry.bursts - explosive.fuse) / TIME_UNIT,
+              burstsAt: entry.bursts / TIME_UNIT,
+              burst: false,
+              from: scenePointOfVoxels(entry.from),
+              point: scenePointOfVoxels(entry.point),
+              chunks: [],
+              scorch: [],
+              fell: false,
+              burns: null,
+            },
+      );
+      return;
+    }
+    // The Release of this Blast: the first still open of the same Explosive, Combatant, and Blast point that bursts now.
+    const at = open.findIndex(
+      (release) =>
+        release.entry.explosive === entry.explosive &&
+        release.entry.combatant === entry.by &&
+        release.entry.bursts === entry.time &&
+        sameVoxels(release.entry.point, entry.point),
+    );
+    const release = at < 0 ? undefined : open.splice(at, 1)[0];
+    const of = release === undefined ? index : (effects[release.place]?.index ?? index);
+    const burstsAt = entry.time / TIME_UNIT;
+    const had = known.get(of);
+    const point = scenePointOfVoxels(entry.point);
+    const effect: BlastEffect =
+      had !== undefined && had.burst && had.burstsAt === burstsAt
+        ? had
+        : {
+            index: of,
+            ...sizes,
+            releasedAt: (release?.entry.time ?? entry.time) / TIME_UNIT,
+            landsAt:
+              release === undefined
+                ? burstsAt
+                : Math.max(release.entry.time, entry.time - explosive.fuse) / TIME_UNIT,
+            burstsAt,
+            burst: true,
+            from: release === undefined ? point : scenePointOfVoxels(release.entry.from),
+            point,
+            chunks: chunksOf(
+              entry.pieces,
+              {
+                seed: of,
+                point: { x: point.x, z: point.z },
+                breachRadius: sizes.breachRadius,
+                look: sizes.look,
+              },
+              state.map,
+            ),
+            scorch: scorchOf(of, { x: point.x, z: point.z }, sizes.breachRadius),
+            fell: entry.pieces.some((piece) => piece.fell),
+            burns:
+              entry.tilesSetBurning > 0 && explosive.burnTime !== null
+                ? explosive.burnTime / TIME_UNIT
+                : null,
+          };
+    if (release === undefined) {
+      effects.push(effect);
+    } else {
+      effects[release.place] = effect;
+    }
+  });
+  return effects;
+}
+
+/** CSIM2, Blasts on the Map view, Flames: the Burning Tiles of a state, over each of which flames stand. */
+export function flamesOf(state: TacticalCombatState): FlameTile[] {
+  return state.burning.map(({ tile, since, until }) => ({
+    tile,
+    since: since / TIME_UNIT,
+    until: until / TIME_UNIT,
+  }));
+}
+
+/**
+ * CSIM2, Blasts on the Map view, Flames: the Tiles of a Tactical combat that burn or have burned, each with the time
+ * from which its floor is scorched, in Time Units. A state holds only the Tiles that burn at its time, so whoever shows
+ * one state of a Tactical combat after another keeps this from each to the next: `kept` is what went with the states
+ * shown before, or null where none was. It is `kept` itself where the state adds nothing.
+ */
+export function scorchedTiles(
+  kept: readonly ScorchedTile[] | null,
+  state: TacticalCombatState,
+): readonly ScorchedTile[] {
+  if (state.burning.length === 0) {
+    return kept ?? [];
+  }
+  const key = (tile: TilePosition): number => tile.y * state.map.width + tile.x;
+  const known = new Map((kept ?? []).map((tile) => [key(tile.tile), tile]));
+  let changed = false;
+  for (const { tile, since } of state.burning) {
+    const had = known.get(key(tile));
+    if (had === undefined || had.since > since / TIME_UNIT) {
+      known.set(key(tile), { tile, since: since / TIME_UNIT });
+      changed = true;
+    }
+  }
+  return changed || kept === null ? [...known.values()] : kept;
+}
+
+/**
  * CSIM2, Combatants on the Map view, Fire: the shots that are still seen at a time: each shot of each Fire of the
  * Tactical log made no later than it and less than `SHOT_EFFECT_TIME` before it. A shot leaves the muzzle of the
  * figure of its shooter as that stood when it made the Fire, see `firingPose`, and crosses to the point at which the
  * rules have it end, so that a shot is drawn the same however the Tactical combat came to be shown. One that a Piece
  * or the ground stopped ends there in a puff of dust.
  */
-export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: ShotOf): ShotEffect[] {
+export function shotEffectsAt(
+  state: TacticalCombatState,
+  time: number,
+  shotOf: ShotOf,
+  harms: HarmsTaken = harmsTaken(state, time),
+): ShotEffect[] {
   const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
   const shots: ShotEffect[] = [];
-  const had = new Map<string, { armor: number; health: number }>();
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
     if (entry === undefined || entry.time <= time - SHOT_EFFECT_TIME * TIME_UNIT) {
@@ -2085,22 +2410,7 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
       if (made === undefined) {
         continue;
       }
-      // What the Combatant it hit had before the hit: what it has now, and what this shot and each later one took.
-      const struck = made.combatant === null ? undefined : byId.get(made.combatant);
-      let harm: ShotHarm | null = null;
-      if (struck !== undefined) {
-        const after = had.get(struck.id) ?? { armor: struck.currentArmor, health: struck.healthHundredths };
-        const before = {
-          armor: after.armor + made.armorRemoved,
-          health: after.health + made.healthRemovedHundredths,
-        };
-        had.set(struck.id, before);
-        if (made.healthRemovedHundredths > 0) {
-          harm = { took: 'health', share: made.healthRemovedHundredths / before.health };
-        } else if (made.armorRemoved > 0) {
-          harm = { took: 'armor', share: made.armorRemoved / before.armor };
-        }
-      }
+      const harm = harms.get(made) ?? null;
       if (entry.time > time || shooter === undefined || muzzle === null) {
         continue;
       }
@@ -2838,6 +3148,16 @@ export function combatViewAt(input: {
    * of the state, from `getTacticalBodies`; see `figurePoses`.
    */
   readonly bodies?: readonly TacticalBody[];
+  /**
+   * CSIM2, Blasts on the Map view: the Explosives of the Tactical log of the state, from `blastEffectsOf`, for whoever
+   * keeps them from one state to the next; without them they are read off the Tactical log anew.
+   */
+  readonly blasts?: readonly BlastEffect[];
+  /**
+   * CSIM2, Blasts on the Map view, Flames: the Tiles that burn or have burned, from `scorchedTiles`; without them the
+   * floor is scorched only under the Tiles that burn.
+   */
+  readonly scorched?: readonly ScorchedTile[];
 }): CombatView {
   const { state, time, readings } = input;
   const posed = figurePoses(
@@ -2854,10 +3174,12 @@ export function combatViewAt(input: {
       : posed;
   const selected = state.combatants.find((combatant) => combatant.id === input.selected) ?? null;
   const order = selected?.order ?? null;
+  const harms = harmsTaken(state, time);
+  const flames = flamesOf(state);
   return {
     time: time / TIME_UNIT,
     figures,
-    shots: shotEffectsAt(state, time, input.shotOf),
+    shots: shotEffectsAt(state, time, input.shotOf, harms),
     tints: readings.tints,
     shade: readings.shade,
     framed: readings.framed,
@@ -2875,9 +3197,11 @@ export function combatViewAt(input: {
       hovered: input.hovered ?? null,
       marked: input.marked ?? [],
     }),
-    // Blasts on the Map view: the flames and the Explosives under way as they stand at the time of the state.
-    burning: state.burning.map((burning) => burning.tile),
-    explosives: state.underWay.map((underWay) => scenePointOfVoxels(underWay.point)),
+    // Blasts on the Map view: the Explosives, the flames, and the scorch as they stand at the time of the state.
+    blasts: input.blasts ?? blastEffectsOf(state),
+    flames,
+    scorched: input.scorched ?? flames,
+    harms: blastHarmsAt(state, time, harms),
     blastPreview: readings.blast,
   };
 }

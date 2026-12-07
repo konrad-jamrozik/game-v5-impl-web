@@ -6,6 +6,7 @@
  */
 import {
   buttonSound,
+  EXPLOSIVE_SOUNDS,
   REPLAY_SOUND_LIMIT,
   REPLAY_SOUNDS,
   replaySoundRate,
@@ -56,10 +57,11 @@ const replaySounds = new Set<HTMLAudioElement>();
 
 /**
  * SOUNDS, Combat replay Sounds: plays one Sound of an attack that the Combat replay plays, at the pitch of that
- * attack, unless as many Combat replay Sounds as may play at the same time are playing already.
+ * attack, unless as many Combat replay Sounds as may play at the same time are playing already. Tactical combat
+ * Sounds: a Sound of an Explosive is played the same way, at the pitch of its Release, and counts among them.
  */
 export function playReplaySound(name: string, attack: number): void {
-  const url = REPLAY_SOUNDS.has(name) ? URLS.get(name) : undefined;
+  const url = REPLAY_SOUNDS.has(name) || EXPLOSIVE_SOUNDS.has(name) ? URLS.get(name) : undefined;
   if (
     !soundsOn ||
     url === undefined ||

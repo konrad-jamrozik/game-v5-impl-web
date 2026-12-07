@@ -23,6 +23,7 @@ import {
   type Side,
   type TilePosition,
 } from '../../engine/index.ts';
+import { hash } from '../combat-replay-shots.ts';
 
 /**
  * CSIM2, Drawing of the Pieces: the Map view draws every height of the rules to its figures. The figure of a
@@ -486,6 +487,160 @@ export function mapBoxes(
       sizeY: high,
       sizeZ: SANDBAGS_WIDTH,
     });
+  }
+  return boxes;
+}
+
+/** A box of soot, by its centre and its size: it has the one colour of soot, whatever Piece it lies on. */
+export type SootBox = Omit<Box, 'colour'>;
+
+/**
+ * CSIM2, Drawing of the Pieces: the soot on a broken Piece, in metres: how far a tooth of its ragged edge reaches into
+ * the gap at most, which is less than half a Voxel column, so that the teeth of both sides never close a gap; how far
+ * the soot lies over the end of what stands at most; how high one tooth is; and by how much the soot stands out from
+ * the Piece, so that it is drawn over it.
+ */
+export const SOOT = { reach: 0.07, over: 0.13, tooth: 0.2, proud: 0.016 } as const;
+
+/**
+ * CSIM2, Drawing of the Pieces: where some Voxel columns of a Piece are broken, the Piece ends in a ragged edge
+ * darkened by soot, so that a gap is seen to be a gap. These are the boxes of that soot, for the Pieces that
+ * `mapBoxes` draws of the same Combat map with the same options. At each end of a stretch of an Edge piece that stands
+ * beside a broken Voxel column, teeth of soot reach into the gap, one above the other, each as far as its place has
+ * it. On a Tile object, each side of a standing Voxel column that faces a broken one is dark, and what is left of the
+ * broken one stands before it, lower. A Piece that fell is gone, and has no soot.
+ */
+export function sootBoxes(
+  map: CombatMap,
+  options: { cutWalls: boolean; view: ViewDirection; broken?: readonly BrokenPiece[] },
+): SootBox[] {
+  const indoors = options.cutWalls ? indoorTiles(map) : [];
+  const boxes: SootBox[] = [];
+  const soot = (box: Box): SootBox => ({
+    x: box.x,
+    y: box.y,
+    z: box.z,
+    sizeX: box.sizeX,
+    sizeY: box.sizeY,
+    sizeZ: box.sizeZ,
+  });
+  for (const broken of options.broken ?? []) {
+    if ('edge' in broken) {
+      const { line, x, y } = broken.edge;
+      const place: EdgePlace =
+        line === 'north' ? { runs: 'north', line: y, along: x } : { runs: 'west', line: x, along: y };
+      const piece = pieceOn(map, place);
+      if (piece === null) {
+        continue;
+      }
+      const cutDown = options.cutWalls && isCutDown(map, indoors, place, piece, options.view);
+      const seed = place.line * 131 + place.along * 17 + (place.runs === 'north' ? 0 : 7);
+      for (const stretch of standingStretches(broken.columns)) {
+        // The ends of the stretch beside which a Voxel column is broken: toward the start of the Edge, and its end.
+        const ends = [
+          ...(stretch.from > 0 ? [{ at: stretch.from * TILE_SIZE_METRES, toward: -1 }] : []),
+          ...(stretch.to < 1 ? [{ at: stretch.to * TILE_SIZE_METRES, toward: 1 }] : []),
+        ];
+        for (const part of edgeParts(piece.id as PieceKindId, cutDown)) {
+          const standing = partOver(part, stretch);
+          if (standing === null) {
+            continue;
+          }
+          for (const end of ends) {
+            // Only a part that stands up to the gap has a ragged edge there.
+            if (Math.abs((end.toward < 0 ? standing.from : standing.to) - end.at) > 1e-9) {
+              continue;
+            }
+            const teeth = Math.max(1, Math.round((part.top - part.bottom) / SOOT.tooth));
+            const high = (part.top - part.bottom) / teeth;
+            for (let tooth = 0; tooth < teeth; tooth += 1) {
+              const chance = (salt: number): number =>
+                hash(seed + Math.round(end.at * 70) + end.toward, tooth + salt);
+              // Each tooth reaches into the gap, and lies over what stands, as far as its place has it.
+              const reach = SOOT.reach * (0.15 + 0.85 * chance(0));
+              const over = SOOT.over * (0.3 + 0.7 * chance(64));
+              const box = boxOf(place, {
+                ...part,
+                from: end.toward < 0 ? end.at - reach : end.at - over,
+                to: end.toward < 0 ? end.at + over : end.at + reach,
+                bottom: part.bottom + high * tooth,
+                top: part.bottom + high * (tooth + 1),
+              });
+              boxes.push(
+                soot(
+                  place.runs === 'north'
+                    ? { ...box, sizeZ: box.sizeZ + SOOT.proud }
+                    : { ...box, sizeX: box.sizeX + SOOT.proud },
+                ),
+              );
+            }
+          }
+        }
+      }
+      continue;
+    }
+    const object = tileObjectAt(map, broken.tile);
+    if (object === null) {
+      continue;
+    }
+    const high = heightOfPiece(object);
+    const rim = (TILE_SIZE_METRES - SANDBAGS_WIDTH) / 2;
+    const within = (share: number): number =>
+      Math.min(TILE_SIZE_METRES - rim, Math.max(rim, share * TILE_SIZE_METRES));
+    const gone = new Set(broken.columns);
+    const seed = broken.tile.x * 71 + broken.tile.y * 131;
+    for (let column = 0; column < EDGE_COLUMNS * EDGE_COLUMNS; column += 1) {
+      if (gone.has(column)) {
+        continue;
+      }
+      const row = Math.floor(column / EDGE_COLUMNS);
+      const place = column % EDGE_COLUMNS;
+      const west = broken.tile.x + within(place / EDGE_COLUMNS);
+      const east = broken.tile.x + within((place + 1) / EDGE_COLUMNS);
+      const north = broken.tile.y + within(row / EDGE_COLUMNS);
+      const south = broken.tile.y + within((row + 1) / EDGE_COLUMNS);
+      if (east <= west || south <= north) {
+        continue;
+      }
+      // Each side of it that faces a broken Voxel column: toward the east and the west, and the south and the north.
+      const sides = [
+        { dx: 1, dz: 0, there: place + 1 < EDGE_COLUMNS && gone.has(column + 1) },
+        { dx: -1, dz: 0, there: place > 0 && gone.has(column - 1) },
+        { dx: 0, dz: 1, there: row + 1 < EDGE_COLUMNS && gone.has(column + EDGE_COLUMNS) },
+        { dx: 0, dz: -1, there: row > 0 && gone.has(column - EDGE_COLUMNS) },
+      ];
+      sides.forEach(({ dx, dz, there }, side) => {
+        if (!there) {
+          return;
+        }
+        const face = {
+          x: dx === 0 ? (west + east) / 2 : dx > 0 ? east : west,
+          z: dz === 0 ? (north + south) / 2 : dz > 0 ? south : north,
+        };
+        const wide = { x: dx === 0 ? east - west : 0, z: dz === 0 ? south - north : 0 };
+        // The side is dark, and what is left of the broken Voxel column stands before it, lower.
+        const left = high * (0.2 + 0.5 * hash(seed + column, side));
+        const reach = SOOT.reach * (0.4 + 0.6 * hash(seed + column, side + 4));
+        boxes.push(
+          {
+            x: face.x + (dx * SOOT.proud) / 4,
+            y: (high + SOOT.proud) / 2,
+            z: face.z + (dz * SOOT.proud) / 4,
+            sizeX: wide.x + SOOT.proud,
+            sizeY: high + SOOT.proud,
+            sizeZ: wide.z + SOOT.proud,
+          },
+          {
+            x: face.x + (dx * reach) / 2,
+            y: left / 2,
+            z: face.z + (dz * reach) / 2,
+            sizeX: dx === 0 ? wide.x : reach,
+            sizeY: left,
+            sizeZ: dz === 0 ? wide.z : reach,
+          },
+        );
+      });
+    }
   }
   return boxes;
 }

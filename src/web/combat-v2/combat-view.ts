@@ -11,6 +11,8 @@ import {
   BODY_HEIGHT,
   TILE_VOXELS,
   facingStep,
+  type BlastLook,
+  type Delivery,
   type Direction,
   type Facing,
   type PieceHeight,
@@ -20,6 +22,7 @@ import {
   type VoxelPoint,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
+import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile } from './blast-effects.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
 import { COMBATANT_HEIGHT, heightOfVoxels } from './map-model.ts';
@@ -136,6 +139,23 @@ export interface FigurePose {
   readonly lean: FloorPoint | null;
   /** Aim: the line from its weapon to the Aim point, or null while it aims at nothing. */
   readonly aim: FigureAim | null;
+  /** Release: what it does with an Explosive; null, or left out, while it makes no Release and has come back from none. */
+  readonly release?: FigureRelease | null;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Release: what a figure does over its Release, by the `delivery` of the
+ * Explosive: it throws with one arm, it lifts a tube to its shoulder and launches from it, or it goes down and sets
+ * the Explosive on the floor. It holds its weapon in the other hand meanwhile.
+ */
+export interface FigureRelease {
+  readonly delivery: Delivery;
+  /** The `blast` of the Explosive, by which the Explosive in its hand is shaped. */
+  readonly look: BlastLook;
+  /** How far the Release has come, from 0 as it starts to 1 as it takes effect, when the Explosive leaves the figure. */
+  readonly share: number;
+  /** How far the figure has come back to how it holds itself after the Release took effect, from 0 to 1. */
+  readonly settled: number;
 }
 
 /** Fallen: a figure that lies is this dark: each of its colours is this share of what it is on one that stands. */
@@ -593,10 +613,17 @@ export interface CombatView {
   readonly goTos: readonly GoToMark[];
   /** Symbols, and Log lines: the names under the Combatants, and the frames around those a pressed line names. */
   readonly labels: readonly FigureLabel[];
-  /** Blasts on the Map view: the Burning Tiles, each of which is tinted. */
-  readonly burning: readonly TilePosition[];
-  /** Blasts on the Map view: the Blast point of each Explosive under way, at which a mark stands. */
-  readonly explosives: readonly ScenePoint[];
+  /**
+   * Blasts on the Map view: each Explosive whose Release took effect, which is drawn as far as it has come at `time`:
+   * under way, its Blast, and the rubble and the scorch it left.
+   */
+  readonly blasts: readonly BlastEffect[];
+  /** Blasts on the Map view, Flames: the Burning Tiles, over each of which flames stand. */
+  readonly flames: readonly FlameTile[];
+  /** Blasts on the Map view, Flames: the Tiles that burn or have burned, whose floor stays scorched. */
+  readonly scorched: readonly ScorchedTile[];
+  /** Blasts on the Map view, Harm: what the Blasts and the burns took of late, by which a figure flashes. */
+  readonly harms: readonly BlastHarm[];
   /** Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do, or null while none is shown. */
   readonly blastPreview: BlastPreview | null;
 }
@@ -618,27 +645,10 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     symbols: [],
     goTos: [],
     labels: [],
-    burning: [],
-    explosives: [],
+    blasts: [],
+    flames: [],
+    scorched: [],
+    harms: [],
     blastPreview: null,
-  };
-}
-
-/**
- * CSIM2, Blasts on the Map view: the mark of an Explosive under way is a box this many metres on a side, turned by an
- * eighth of a turn, with its middle at the Blast point and no lower than the floor lets it stand.
- */
-export const EXPLOSIVE_MARK_SIZE = 0.2;
-
-export function explosiveMark(point: ScenePoint): Solid {
-  return {
-    x: point.x,
-    y: Math.max(point.y, EXPLOSIVE_MARK_SIZE / 2),
-    z: point.z,
-    sizeX: EXPLOSIVE_MARK_SIZE,
-    sizeY: EXPLOSIVE_MARK_SIZE,
-    sizeZ: EXPLOSIVE_MARK_SIZE,
-    turn: Math.PI / 4,
-    pitch: 0,
   };
 }

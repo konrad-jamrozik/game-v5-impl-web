@@ -4,8 +4,9 @@
  * decide them without a browser.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { FACINGS, STEP_TYPES, type StepType } from '../../src/engine/index.ts';
+import { FACINGS, STEP_TYPES, type BlastLook, type Delivery, type StepType } from '../../src/engine/index.ts';
 import { shotFamily, type ShotKind } from '../../src/web/combat-replay.ts';
+import type { BlastShape } from '../../src/web/combat-v2/blast-effects.ts';
 import {
   facingTurn,
   type FigurePose,
@@ -57,8 +58,10 @@ import {
   SHOULDER_HEIGHT,
   chestPoint,
   figureParts,
+  heldShapes,
   jointPoint,
   muzzlePoint,
+  setDown,
   type PlacedPart,
 } from '../../src/web/combat-v2/figure-rig.ts';
 
@@ -1098,5 +1101,124 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
         expect(at.y).toBeLessThan(highestOf(torso));
       }
     }
+  });
+});
+
+describe('CSIM2: Combatants on the Map view, Release', () => {
+  /** A figure this far into the Release of an Explosive, or this far back from it once it took effect. */
+  const releasing = (
+    delivery: Delivery,
+    look: BlastLook,
+    share: number,
+    settled = 0,
+    values: Partial<FigurePose> = {},
+  ): FigurePose => poseOf({ release: { delivery, look, share, settled }, ...values });
+  const middleOf = (shape: BlastShape): ScenePoint => ({
+    x: (shape.from.x + shape.to.x) / 2,
+    y: (shape.from.y + shape.to.y) / 2,
+    z: (shape.from.z + shape.to.z) / 2,
+  });
+
+  it('thrown: it draws one hand back, swings it over its shoulder, and lets the Explosive go ahead of it', () => {
+    const rest = poseOf();
+    const shoulder = seenBy(rest, jointPoint(rest, 'upperArmLeft'));
+    // Drawn back: its hand is behind its shoulder, with the Explosive in it.
+    const wound = releasing('thrown', 'frag', 0.6);
+    const back = seenBy(wound, handOf(wound, 'Left'));
+    expect(back.ahead).toBeLessThan(shoulder.ahead - 0.1);
+    // As the Release takes effect: its hand is ahead of its shoulder and above it.
+    const letGo = releasing('thrown', 'frag', 0.999);
+    const ahead = seenBy(letGo, handOf(letGo, 'Left'));
+    expect(ahead.ahead).toBeGreaterThan(shoulder.ahead + 0.25);
+    expect(ahead.up).toBeGreaterThan(shoulder.up);
+    // The hand swings forward all the way from where it was drawn back.
+    const swing = [0.7, 0.8, 0.9, 0.999].map(
+      (share) => seenBy(rest, handOf(releasing('thrown', 'frag', share), 'Left')).ahead,
+    );
+    expect(rising(swing)).toBe(true);
+    // Its other hand keeps its weapon where it holds it.
+    for (const figure of [wound, letGo]) {
+      expect(apart(handOf(figure, 'Right'), handOf(rest, 'Right'))).toBeLessThan(1e-9);
+      expect(apart(muzzlePoint(figure), muzzlePoint(rest))).toBeLessThan(1e-9);
+    }
+    // The Explosive is in its hand until it lets go: a small dark ball, or a small can.
+    const [ball] = heldShapes(wound);
+    expect(heldShapes(wound)).toHaveLength(1);
+    expect(ball).toMatchObject({ shape: 'ball', colour: 'frag' });
+    expect(apart(middleOf(ball!), handOf(wound, 'Left'))).toBeLessThan(0.2);
+    expect(heldShapes(releasing('thrown', 'incendiary', 0.6))).toMatchObject([
+      { shape: 'cylinder', colour: 'can' },
+    ]);
+    expect(heldShapes(releasing('thrown', 'frag', 1))).toEqual([]);
+    expect(heldShapes(releasing('thrown', 'frag', 1, 0.4))).toEqual([]);
+    // It comes back to how it holds itself once the Release took effect.
+    expectSameParts(releasing('thrown', 'frag', 1, 1), rest);
+    expectSameParts(releasing('thrown', 'frag', 0), rest);
+  });
+
+  it('launched: it lifts a tube to its shoulder and launches from it', () => {
+    const rest = poseOf({ facing: facingTurn('east') });
+    const tubeOf = (share: number, settled = 0): BlastShape => {
+      const shapes = heldShapes(releasing('launched', 'rocket', share, settled, { facing: rest.facing }));
+      expect(shapes).toHaveLength(1);
+      expect(shapes[0]).toMatchObject({ shape: 'cylinder', colour: 'tube' });
+      return shapes[0]!;
+    };
+    const lengthOfTube = (tube: BlastShape): number => apart(tube.from, tube.to);
+    // As it starts, the tube is beside its hip and points down.
+    const low = tubeOf(0.05);
+    expect(middleOf(low).y).toBeLessThan(SHOULDER_HEIGHT - 0.25);
+    expect(Math.abs(low.to.y - low.from.y)).toBeGreaterThan(0.5);
+    // Lifted, it lies level on its shoulder and points along its Facing, to the east.
+    const high = tubeOf(0.8);
+    expect(Math.abs(high.to.y - high.from.y)).toBeLessThan(0.01);
+    expect(middleOf(high).y).toBeGreaterThan(SHOULDER_HEIGHT - 0.05);
+    expect(high.to.x - high.from.x).toBeCloseTo(lengthOfTube(high), 6);
+    expect(lengthOfTube(high)).toBeCloseTo(0.84, 9);
+    // The tube rises all the way as it is lifted.
+    expect(rising([0.05, 0.2, 0.35, 0.5, 0.55].map((share) => middleOf(tubeOf(share)).y))).toBe(true);
+    // Once it has launched, it lowers the tube again.
+    expect(middleOf(tubeOf(1, 0.5)).y).toBeLessThan(middleOf(high).y - 0.2);
+    // Its other hand keeps its weapon where it holds it.
+    const lifted = releasing('launched', 'rocket', 0.8, 0, { facing: rest.facing });
+    expect(apart(handOf(lifted, 'Right'), handOf(rest, 'Right'))).toBeLessThan(1e-9);
+  });
+
+  it('set: it goes down and sets the Explosive on the floor of its Tile', () => {
+    // How far down it is: it goes down as the Release starts, stays down, and comes up once it took effect.
+    expect(setDown({ share: 0, settled: 0 })).toBe(0);
+    expect(setDown({ share: 0.5, settled: 0 })).toBe(1);
+    expect(setDown({ share: 1, settled: 0 })).toBe(1);
+    expect(setDown({ share: 1, settled: 1 })).toBe(0);
+    expect(rising([0, 0.1, 0.2, 0.3, 0.4, 0.5].map((share) => setDown({ share, settled: 0 })))).toBe(true);
+    expect(rising([1, 0.75, 0.5, 0.25, 0.01].map((settled) => setDown({ share: 1, settled })))).toBe(true);
+    // Down, with the Explosive in its hand: the hand reaches down toward the floor ahead of it, as far as it can.
+    const down = releasing('set', 'charge', 0.6, 0, { kneel: 0.6 });
+    const kneeling = poseOf({ kneel: 0.6 });
+    const hand = seenBy(down, handOf(down, 'Left'));
+    expect(hand.up).toBeLessThan(0.4);
+    expect(hand.up).toBeLessThan(seenBy(kneeling, handOf(kneeling, 'Left')).up);
+    expect(hand.ahead).toBeGreaterThan(0);
+    const [held] = heldShapes(down);
+    expect(heldShapes(down)).toHaveLength(1);
+    expect(held).toMatchObject({ shape: 'box', colour: 'pack' });
+    expect(apart(middleOf(held!), handOf(down, 'Left'))).toBeLessThan(0.25);
+    // Set down: the Explosive lies on the floor at the middle of its Tile, where it bursts.
+    const [lying] = heldShapes(releasing('set', 'charge', 0.8, 0, { kneel: 0.6 }));
+    expect(lying).toMatchObject({ shape: 'box', colour: 'pack' });
+    expect(middleOf(lying!).x).toBeCloseTo(3.5, 9);
+    expect(middleOf(lying!).z).toBeCloseTo(4.5, 9);
+    expect(middleOf(lying!).y).toBeGreaterThan(0);
+    expect(middleOf(lying!).y).toBeLessThan(0.2);
+    // From the moment its Release takes effect, the Explosive is drawn as one under way, and not with the figure.
+    expect(heldShapes(releasing('set', 'charge', 1))).toEqual([]);
+    expect(heldShapes(releasing('set', 'charge', 1, 0.5))).toEqual([]);
+  });
+
+  it('a figure that makes no Release, or that lies, holds nothing beside its weapon', () => {
+    expect(heldShapes(poseOf())).toEqual([]);
+    expect(heldShapes(poseOf({ release: null }))).toEqual([]);
+    expect(heldShapes(releasing('thrown', 'frag', 0.6, 0, { fallen: 1 }))).toEqual([]);
+    expectSameParts(releasing('thrown', 'frag', 0.6, 0, { fallen: 1 }), poseOf({ fallen: 1 }));
   });
 });

@@ -6212,6 +6212,11 @@ label:has(> input[type='checkbox']:disabled) {
   background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
 }
 
+/* CSIM2, Layout: a colour about as dark as the legend itself has an outline, e.g. the scorch and the soot of a Blast. */
+.map-legend-colour.map-legend-dark {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
 /* CSIM2, Layout: the looks of the Sight lines in the legend: a thick line, a thin line, and a thin dashed line. */
 .map-legend-line {
   width: 24px;

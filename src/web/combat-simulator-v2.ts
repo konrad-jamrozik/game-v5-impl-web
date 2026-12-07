@@ -79,6 +79,8 @@ export interface LegendEntry {
   readonly line: LineLook | null;
   /** Whether the colour is shown as diagonal stripes, as a Starting area is drawn. */
   readonly striped?: boolean;
+  /** Whether the colour is about as dark as the legend itself, so that its patch has an outline to be seen by. */
+  readonly dark?: boolean;
 }
 
 /** CSIM2, Layout: the legend names each kind of Piece and each Starting area beside its colour. */
@@ -99,6 +101,33 @@ export function legendEntries(palette: MapPalette): LegendEntry[] {
       line: null,
       striped: true,
     })),
+  ];
+}
+
+/**
+ * CSIM2, Layout: once a Blast has burst in the Tactical combat shown, the legend also names what a Blast leaves on
+ * the Map view beside its colour: the flames over a Burning Tile, the scorch on the floor, and the soot on the ragged
+ * edge of a Piece of which some Voxel columns are broken. Rubble needs no line: it has the colour of its Piece.
+ */
+export function blastLegendEntries(palette: MapPalette): LegendEntry[] {
+  return [
+    { key: 'burning-tile', name: 'Burning Tile', colour: palette.combat.burning, opacity: 1, line: null },
+    {
+      key: 'scorch',
+      name: 'Scorched floor',
+      colour: palette.combat.blast.scorch,
+      opacity: 1,
+      line: null,
+      dark: true,
+    },
+    {
+      key: 'soot',
+      name: 'Soot on a broken Piece',
+      colour: palette.combat.blast.soot,
+      opacity: 1,
+      line: null,
+      dark: true,
+    },
   ];
 }
 

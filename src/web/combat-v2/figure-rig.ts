@@ -11,13 +11,16 @@
  * - **Recover:** its weapon is kicked back along itself with its muzzle up, and its arms give with it.
  * - **Kneeling:** it is down on its right knee, its left foot ahead, as much lower as its pose says.
  * - **Lean:** it bends its upper body out, and holds its weapon as far out as its pose says.
+ * - **Release:** its left arm throws the Explosive, lifts a tube to its shoulder, or sets the Explosive on the floor,
+ *   while its right hand keeps its weapon.
  * - **Fallen:** it sinks onto its left side and curls up, lets go of its weapon, and lies on the floor of its Tile.
  *
  * The rig works in centimetres in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
  * `figure-parts.ts` models the parts, and gives each part to the scene in metres. Nothing here reads the page.
  */
 import type { StepType } from '../../engine/index.ts';
-import type { FigurePose, ScenePoint } from './combat-view.ts';
+import { explosiveShapes, type BlastShape } from './blast-effects.ts';
+import type { FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
 import {
   IDENTITY,
   ORIGIN,
@@ -639,6 +642,122 @@ function tiltFor(skeleton: Skeleton, out: Vec3): Mat3 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Release
+
+/**
+ * CSIM2, Combatants on the Map view, Release: what the left arm of a figure does over a Release, while its right hand
+ * keeps its weapon. Each point is in centimetres, from its left shoulder for a throw and a launch, and over the floor
+ * of the middle of its place for an Explosive it sets down.
+ */
+const RELEASING = {
+  thrown: {
+    /** Its hand is drawn back behind its shoulder, swings over it, and lets the Explosive go ahead of it. */
+    wound: [7, 12, -30],
+    over: [5, 36, 2],
+    let: [2, 20, 46],
+    pole: [0.6, -0.4, -0.7],
+    /** It has drawn its hand back by this share of the Release, and swings it from this share on. */
+    winds: 0.25,
+    swings: 0.7,
+  },
+  launched: {
+    /** Its hand lifts the tube from beside its hip onto its shoulder, by this share of the Release. */
+    low: [7, -42, 10],
+    high: [-1, 4, 22],
+    pole: [0.5, -1, 0.1],
+    lifts: 0.55,
+    /** The tube points this far down while it is low, in degrees, and level on the shoulder. */
+    tilt: 65,
+    /** The tube: how long and how wide it is, and how far above the hand and ahead of it its middle is. */
+    tube: { long: 84, wide: 11, over: 6, ahead: 4 },
+  },
+  set: {
+    /** Its hand reaches the floor ahead of the knee it kneels on, from this share of the Release to this one. */
+    at: [1, 10, 13],
+    pole: [0.6, 0.2, 0.4],
+    reaches: [0.15, 0.5],
+    /** The Explosive is on the floor from this share on, and its hand is back by this one. */
+    placed: 0.7,
+    back: 0.92,
+  },
+} as const;
+
+/** What the left arm of a figure does at one moment of a Release. */
+interface Releasing {
+  /** Where its hand is: a point of its upper body as it is at rest, or, with `floor`, a point over the floor. */
+  readonly at: Vec3;
+  readonly floor: boolean;
+  readonly pole: Vec3;
+  /** How far the hand has left where it otherwise is, from 0 to 1. */
+  readonly weight: number;
+  /** Which way the tube it lifts points, in the frame of the figure; null where it lifts none. */
+  readonly axis: Vec3 | null;
+  /** Whether the Explosive is in its hand. */
+  readonly held: boolean;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Release: what the left arm of a figure does over its Release, by the `delivery`
+ * of the Explosive: it throws with one arm, it lifts a tube to its shoulder, or it reaches down and sets the
+ * Explosive on the floor. Once the Release took effect, the arm comes back to where it otherwise is.
+ */
+function releasingOf(skeleton: Skeleton, release: FigureRelease): Releasing {
+  const shoulder = skeleton.shoulder.left;
+  const share = clamp01(release.share);
+  const settled = clamp01(release.settled);
+  if (release.delivery === 'thrown') {
+    const { wound, over, pole, winds, swings } = RELEASING.thrown;
+    // It swings faster and faster, and lets go as the Release takes effect.
+    const swung = clamp01((share - swings) / (1 - swings)) ** 2;
+    return {
+      at: add(shoulder, mix(mix(wound, over, swung), mix(over, RELEASING.thrown.let, swung), swung)),
+      floor: false,
+      pole,
+      weight: settled > 0 ? 1 - eased(settled) : eased(clamp01(share / winds)),
+      axis: null,
+      held: settled <= 0 && share < 1,
+    };
+  }
+  if (release.delivery === 'launched') {
+    const { low, high, pole, lifts, tilt } = RELEASING.launched;
+    // It lifts the tube, launches from its shoulder, lowers the tube, and takes its weapon again.
+    const lifted = settled > 0 ? 1 - eased(clamp01(settled / 0.6)) : eased(clamp01(share / lifts));
+    return {
+      at: add(shoulder, mix(low, high, lifted)),
+      floor: false,
+      pole,
+      weight: settled > 0 ? 1 - eased(clamp01((settled - 0.6) / 0.4)) : eased(clamp01(share / 0.15)),
+      axis: turned(turnX(lerp(tilt, 0, lifted)), Z),
+      held: false,
+    };
+  }
+  const { at, pole, reaches, placed, back } = RELEASING.set;
+  return {
+    at,
+    floor: true,
+    pole,
+    weight:
+      settled > 0
+        ? 0
+        : share < placed
+          ? eased(clamp01((share - reaches[0]) / (reaches[1] - reaches[0])))
+          : 1 - eased(clamp01((share - placed) / (back - placed))),
+    axis: null,
+    held: settled <= 0 && share < placed,
+  };
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Release: how far down a figure is over the Release of an Explosive it sets on the
+ * floor, from 0 to 1: it goes down as the Release starts, stays down, and comes up once the Release took effect.
+ */
+export function setDown(release: Pick<FigureRelease, 'share' | 'settled'>): number {
+  return release.settled > 0
+    ? 1 - eased(clamp01(release.settled))
+    : eased(clamp01(release.share / RELEASING.set.reaches[1]));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Fallen
 
 /** CSIM2, Combatants on the Map view, Fallen: how a figure lies: on its left side, its legs and its arms drawn up. */
@@ -736,6 +855,8 @@ interface Posed {
   readonly muzzle: Vec3;
   readonly chest: Vec3;
   readonly extent: readonly (readonly [Vec3, number])[];
+  /** Release: where its left hand is, which way the tube it lifts points, and whether the Explosive is in that hand. */
+  readonly holds: { readonly hand: Vec3; readonly axis: Vec3 | null; readonly held: boolean } | null;
 }
 
 const posed = new WeakMap<FigurePose, Posed>();
@@ -849,6 +970,15 @@ function posedOf(pose: FigurePose): Posed {
   const low = supported(hold.support.lowered);
   const high = supported(hold.support.raised);
   const other = mix(low, high, raised);
+  // Release: its left arm throws the Explosive, lifts the tube, or sets the Explosive down, and its right hand keeps
+  // its weapon. A figure that falls lets go of it.
+  const release = pose.release ?? null;
+  const releasing = release === null || fallen > 0 ? null : releasingOf(skeleton, release);
+  const usual = pumps > 0 ? mix(other, pumped('left'), pumps) : other;
+  const leftHand =
+    releasing === null
+      ? usual
+      : mix(usual, releasing.floor ? releasing.at : upper(releasing.at), releasing.weight);
   // Its feet: where its gait has them, and out with a Lean. Kneeling sets the left one ahead, and brings the right one
   // back behind its knee and over onto its top, lifted as it turns so that its toe clears the floor.
   const ankle = (side: BodySide): Vec3 => {
@@ -885,12 +1015,13 @@ function posedOf(pose: FigurePose): Posed {
       return mix(unit(rest), unit(kneels), down);
     }),
     hand: {
-      left: local(pumps > 0 ? mix(other, pumped('left'), pumps) : other),
+      left: local(leftHand),
       right: local(inFrame(grip, hold.grip)),
     },
     elbow: sided((side) => {
-      const pole = mix(hold.poles.lowered[side], hold.poles.raised[side], raised);
-      return pumps > 0 ? mix(pole, PUMP.poles[side], pumps) : pole;
+      const held = mix(hold.poles.lowered[side], hold.poles.raised[side], raised);
+      const pole = pumps > 0 ? mix(held, PUMP.poles[side], pumps) : held;
+      return side === 'left' && releasing !== null ? mix(pole, releasing.pole, releasing.weight) : pole;
     }),
     loose: 0,
     pitch: sided((side) =>
@@ -980,6 +1111,7 @@ function posedOf(pose: FigurePose): Posed {
         : turned(body.parts.torso.turn, [0, CHEST - skeleton.root[1], 0]),
     ),
     extent: body.extent.map(([point, around]) => [inFrame(root, point), around] as const),
+    holds: releasing === null ? null : { hand: leftHand, axis: releasing.axis, held: releasing.held },
   };
   posed.set(pose, result);
   return result;
@@ -1059,6 +1191,43 @@ export function figureParts(pose: FigurePose): PlacedPart[] {
 export function muzzlePoint(pose: FigurePose): ScenePoint {
   return scenePoint(pose, posedOf(pose).muzzle);
 }
+
+/**
+ * CSIM2, Combatants on the Map view, Release: what a figure holds over its Release beside its weapon: the Explosive in
+ * its hand until it leaves it, the tube it launches from, or the Explosive it has set on the floor of its Tile.
+ */
+export function heldShapes(pose: FigurePose): BlastShape[] {
+  const release = pose.release ?? null;
+  const { holds } = posedOf(pose);
+  if (release === null || holds === null) {
+    return [];
+  }
+  const ahead: ScenePoint = { x: Math.sin(pose.facing), y: 0, z: Math.cos(pose.facing) };
+  if (holds.axis !== null) {
+    const { tube } = RELEASING.launched;
+    const middle = add(holds.hand, add([0, tube.over, 0], times(holds.axis, tube.ahead)));
+    return [
+      {
+        shape: 'cylinder',
+        from: scenePoint(pose, sub(middle, times(holds.axis, tube.long / 2))),
+        to: scenePoint(pose, add(middle, times(holds.axis, tube.long / 2))),
+        width: tube.wide * CENTIMETRE,
+        colour: 'tube',
+      },
+    ];
+  }
+  if (holds.held) {
+    const hand = scenePoint(pose, holds.hand);
+    return explosiveShapes(release.look, { x: hand.x, y: hand.y - HELD_UNDER, z: hand.z }, ahead);
+  }
+  // Once it has set the Explosive down, that lies on the floor of its Tile, where it bursts.
+  return release.delivery === 'set' && release.settled <= 0 && release.share < 1
+    ? explosiveShapes(release.look, { x: pose.x + 0.5, y: 0, z: pose.y + 0.5 }, ahead)
+    : [];
+}
+
+/** Release: the Explosive in a hand rests this far under the middle of that hand, in metres. */
+const HELD_UNDER = 0.06;
 
 /** CSIM2, Combatants on the Map view, Fire: where a shot at a figure is aimed and lands: the middle of its chest. */
 export function chestPoint(pose: FigurePose): ScenePoint {

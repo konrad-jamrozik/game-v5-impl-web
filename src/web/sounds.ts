@@ -39,7 +39,8 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
 
 /**
  * SOUNDS, Sound set: the Sounds of an Explosive in a Tactical combat: `release-` followed by a `delivery`, `blast-`
- * followed by a `blast`, `rubble`, and `flames`. The Sound set holds them; nothing plays them yet.
+ * followed by a `blast`, `rubble`, and `flames`. They are played as the Combat replay Sounds are, under the same
+ * limits.
  */
 export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
   'release-thrown',

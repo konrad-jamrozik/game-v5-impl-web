@@ -1724,6 +1724,10 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(id(page, 'combat-explosives-agents')).toHaveCount(0);
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  // Layout: the legend names what a Blast leaves on the Map view only once a Blast has burst.
+  const legend = id(page, 'map-legend-entries');
+  await expect(legend).toContainText('Wall');
+  await expect(legend).not.toContainText('Burning Tile');
   // Log lines: the Combatants carry what the fields held, and the Tactical AI sends Explosives. The line of a
   // Release names its Combatant, what it does by the `delivery` of the Explosive, the Explosive, and its Tile, and the
   // line of a Blast names the Explosive, the Combatant that sent it, the Tile, and what the Blast did.
@@ -1743,6 +1747,17 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(blast.first()).toHaveClass(/log-(positive|danger|muted)/);
   // No Combatant sets an Explosive of its own accord.
   await expect(log).not.toContainText(' sets a');
+  // Layout: from the first Blast on, the legend names the Burning Tile, the scorched floor, and the soot on a broken
+  // Piece, each beside its colour.
+  for (const name of ['Burning Tile', 'Scorched floor', 'Soot on a broken Piece']) {
+    await expect(legend.locator('li', { hasText: name })).toHaveCount(1);
+  }
+  // Layout, Help: the Help note says what an Explosive button does and what a Blast leaves on the Map view.
+  await id(page, 'sim2-help').click();
+  const help = id(page, 'sim2-help-note');
+  await expect(help).toContainText('Explosives');
+  await expect(help).toContainText('Blasts');
+  await expect(help).toContainText('Flames stand over each Burning Tile');
 });
 
 test('CSIM2, Selected Combatant: a button for each Explosive it carries gives the Bomb where it stands or marks the Explosive for a Bomb by pointer, with the readout of its Blast', async ({
