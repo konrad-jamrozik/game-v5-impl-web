@@ -86,6 +86,17 @@ export function editMapButtonLabel(editing: boolean): string {
 /** MAPED, Opening the Map editor: the key that presses the button. */
 export const EDIT_MAP_KEY = 'M';
 
+/** MAPED, Brushes, Quarter turn: the key that presses the button, in the Map editor and in the Piece catalogue. */
+export const QUARTER_TURN_KEY = 'Z';
+
+/** PCAT, Opening the Piece catalogue: what its button reads, which is what pressing it does. */
+export function catalogueButtonLabel(open: boolean): string {
+  return open ? 'Close catalogue' : 'Catalogue';
+}
+
+/** PCAT, Opening the Piece catalogue: the key that presses the button. */
+export const CATALOGUE_KEY = 'C';
+
 /** CSIM2, Map view: what stands in its place where the browser offers no WebGL 2. */
 export const NO_WEBGL2_MESSAGE = 'The Map view needs WebGL 2, which this browser does not offer.';
 

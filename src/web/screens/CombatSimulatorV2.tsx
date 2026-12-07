@@ -36,6 +36,7 @@ import {
   LEGEND_KEY,
   LOOK_KEY,
   NO_WEBGL2_MESSAGE,
+  QUARTER_TURN_KEY,
   ROOFS_KEY,
   WALLS_KEY,
   blastLegendEntries,
@@ -146,7 +147,10 @@ import { askToConfirm } from '../confirm.ts';
 import {
   CUSTOM_MAPS_SETTING,
   OPENING_BRUSH,
+  OPENING_SETTINGS,
   brushOf,
+  brushOfGroup,
+  brushTurns,
   brushesOf,
   canRedo,
   canUndo,
@@ -163,6 +167,9 @@ import {
   newCustomMap,
   pickAt,
   redone,
+  settingsForBrush,
+  settingsTurned,
+  settingsWithVariant,
   stepped,
   strokeApplied,
   strokeCover,
@@ -170,8 +177,11 @@ import {
   strokeStarted,
   undone,
   withCustomMap,
+  type BrushGroup,
   type BrushId,
+  type BrushSettings,
   type EditHistory,
+  type Pick as FloorPick,
   type Stroke,
 } from '../combat-v2/map-editor.ts';
 import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
@@ -377,9 +387,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // which the Map view draws a Piece and the Map editor makes its Brushes.
   const pieces = useMemo(() => pieceCatalogOfTools(tools), [tools]);
   const brushes = useMemo(() => brushesOf(pieces), [pieces]);
-  // TCOMBAT, CombatMap, `edge_pieces`: an Edge piece of a Custom Combat map takes the character that the CombatMaps
-  // of the Game build give its kind, where that one is free.
+  // TCOMBAT, CombatMap, `edge_pieces` and `ground_materials`: an Edge piece and the ground of a Custom Combat map take
+  // the character that the CombatMaps of the Game build give that kind or that PieceMaterial, where that one is free.
   const edgeCharacters = useMemo(() => builtIn.flatMap((item) => item.edgePieces), [builtIn]);
+  const groundCharacters = useMemo(() => builtIn.flatMap((item) => item.groundMaterials), [builtIn]);
   const configuration = useSnapshot().configuration;
   // MAPED, Custom Combat maps: a Global configuration setting, which every change the Map editor makes sets.
   const customsValue = settingValue(configuration, CUSTOM_MAPS_SETTING);
@@ -411,13 +422,27 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   /** CSIM2, Setup: what the Seed field holds is kept with the view options. */
   const setSeed = (next: string | ((seed: string) => string)) => {
-    setOptions({ seed: typeof next === 'function' ? next(optionsNow.current.seed) : next });
+    setOptions({
+      seed: typeof next === 'function' ? next(optionsNow.current.seed) : next,
+    });
   };
   const [editing, setEditing] = useState(false);
   const [brushId, setBrushId] = useState<BrushId>(OPENING_BRUSH);
+  /** MAPED, Brushes: which of several the selected Brush puts: its variant, its turn, and the PieceMaterial of a roof. */
+  const [brushSettings, setBrushSettings] = useState<BrushSettings>(OPENING_SETTINGS);
+  /** The Brushes selected, the last one last, from which the heading of a group selects the Brush of it selected last. */
+  const brushTrail = useRef<readonly BrushId[]>([]);
+  /** MAPED, Strokes: what the pointer was on last, and whether that is on the Combat map; null while it is nowhere. */
+  const pointed = useRef<{
+    readonly pick: FloorPick;
+    readonly onMap: boolean;
+  } | null>(null);
   const [dialog, setDialog] = useState<'export' | 'import' | null>(null);
   // MAPED, Undo and redo: the steps of the Custom Combat map shown, forgotten when the select shows another.
-  const [steps, setSteps] = useState<{ readonly id: string; readonly history: EditHistory } | null>(null);
+  const [steps, setSteps] = useState<{
+    readonly id: string;
+    readonly history: EditHistory;
+  } | null>(null);
   const scene = useRef<MapSceneHandle | null>(null);
   const stroke = useRef<Stroke | null>(null);
 
@@ -476,7 +501,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     readonly number: number;
     readonly entries: number;
     readonly effects: readonly BlastEffect[];
-    readonly most: { readonly entries: number; readonly effects: readonly BlastEffect[] };
+    readonly most: {
+      readonly entries: number;
+      readonly effects: readonly BlastEffect[];
+    };
   } | null>(null);
   const blastsOf = (number: number, state: TacticalCombatState): readonly BlastEffect[] => {
     const kept = blastsKept.current?.number === number ? blastsKept.current : null;
@@ -498,9 +526,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    * stays scorched until the Tactical combat is dropped. A state holds only the Tiles that burn at its time, so they
    * are kept from each state shown to the next.
    */
-  const scorchedKept = useRef<{ readonly number: number; readonly tiles: readonly ScorchedTile[] } | null>(
-    null,
-  );
+  const scorchedKept = useRef<{
+    readonly number: number;
+    readonly tiles: readonly ScorchedTile[];
+  } | null>(null);
   /** Forgets what is kept of the Blasts: another course of the Tactical combat begins. */
   const forgetBlasts = () => {
     blastsKept.current = null;
@@ -554,7 +583,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    */
   const [pressedExplosive, setPressedExplosive] = useState<string | null>(null);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
-  const [pressedLine, setPressedLine] = useState<{ number: number; index: number } | null>(null);
+  const [pressedLine, setPressedLine] = useState<{
+    number: number;
+    index: number;
+  } | null>(null);
 
   const map = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null;
   const custom = map !== null && customs.some((item) => item.id === map.id);
@@ -671,7 +703,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   }, [tools, reading, sightLinesOn, actorId, shownState]);
   // CSIM2, Symbols: the Exposures and the Paths of the Go tos follow the fight as it runs, a few times a second, so
   // that asking for them at every frame does not slow the Map view. A paused fight shows those of its state.
-  const planned = useRef<{ state: TacticalCombatState | null; at: number }>({ state: null, at: 0 });
+  const planned = useRef<{ state: TacticalCombatState | null; at: number }>({
+    state: null,
+    at: 0,
+  });
   if (planned.current.state !== shownState) {
     const now = performance.now();
     if (!running || now - planned.current.at >= SYMBOLS_INTERVAL) {
@@ -711,14 +746,20 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (shownState === null || actorId === null || outlookX === null || outlookY === null) {
       return null;
     }
-    const result = tools.getTacticalOutlook(shownState, actorId, { x: outlookX, y: outlookY });
+    const result = tools.getTacticalOutlook(shownState, actorId, {
+      x: outlookX,
+      y: outlookY,
+    });
     return result.ok ? result.value : null;
   }, [tools, shownState, actorId, outlookX, outlookY]);
   const outlookShots = useMemo(() => {
     if (shownState === null || actorId === null || !actorAble || outlookX === null || outlookY === null) {
       return [];
     }
-    const result = tools.getTacticalShots(shownState, actorId, { x: outlookX, y: outlookY });
+    const result = tools.getTacticalShots(shownState, actorId, {
+      x: outlookX,
+      y: outlookY,
+    });
     return result.ok ? result.value : [];
   }, [tools, shownState, actorId, actorAble, outlookX, outlookY]);
   // CSIM2, Fight, Selected Combatant: a Lean button is disabled where the outlook of the selected Combatant on its
@@ -733,7 +774,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     if (ownX === outlookX && ownY === outlookY) {
       return outlook;
     }
-    const result = tools.getTacticalOutlook(shownState, actorId, { x: ownX, y: ownY });
+    const result = tools.getTacticalOutlook(shownState, actorId, {
+      x: ownX,
+      y: ownY,
+    });
     return result.ok ? result.value : null;
   }, [tools, shownState, actorId, ownX, ownY, outlookX, outlookY, outlook]);
   // CSIM2, Fight, Selected Combatant: the Explosive marked for a Bomb by pointer, while the selected Combatant
@@ -838,7 +882,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     logKept.current?.number !== fight.number ||
     logKept.current.lines.length !== tactical.log.length
   ) {
-    logKept.current = { number: fight.number, lines: logLines(tactical, pieces) };
+    logKept.current = {
+      number: fight.number,
+      lines: logLines(tactical, pieces),
+    };
   }
   // CSIM2, Log lines: the pressed line, and the Combatants it names, which the Map view marks.
   const pressed = fight !== null && pressedLine?.number === fight.number ? pressedLine.index : null;
@@ -861,7 +908,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     coveredKept.current = null;
   } else {
     const kept = coveredKept.current?.number === fight.number ? coveredKept.current.covered : null;
-    coveredKept.current = { number: fight.number, covered: groundCovered(kept, drawnState) };
+    coveredKept.current = {
+      number: fight.number,
+      covered: groundCovered(kept, drawnState),
+    };
   }
   const drawnCombat =
     !showing || drawnState === null || fight === null
@@ -983,7 +1033,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     setSetupMessage(null);
     drop();
     fights.current += 1;
-    showFight({ number: fights.current, combat: result.value, replay: null, extra: 0 });
+    showFight({
+      number: fights.current,
+      combat: result.value,
+      replay: null,
+      extra: 0,
+    });
   };
   /** MAPED, Try it: closes the Map editor and starts a Tactical combat on the Combat map shown, as Place does. */
   const tryIt = () => {
@@ -993,7 +1048,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   /** Placement, Rotate left and Rotate right: the Place input where the Combatant stands, with the Facing to that side. */
   const rotate = (side: RotateSide) => {
     if (tactical !== null && tactical.stage === 'placement' && actor !== null) {
-      act({ kind: 'place', combatant: actor.id, tile: actor.tile, facing: facingToThe(side, actor.facing) });
+      act({
+        kind: 'place',
+        combatant: actor.id,
+        tile: actor.tile,
+        facing: facingToThe(side, actor.facing),
+      });
     }
   };
   /** Placement, Begin: makes the Begin input and shows the fight, which opens paused at the time 0. */
@@ -1010,7 +1070,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     }
     const replay = replayedState(tools, now.combat, [...keyframes.current, now.replay], time);
     if (replay !== null) {
-      showFight({ ...now, replay: replay.time >= now.combat.time ? null : replay, extra: 0 });
+      showFight({
+        ...now,
+        replay: replay.time >= now.combat.time ? null : replay,
+        extra: 0,
+      });
     }
   };
   /** The slider is moved by hand, which stops the replay where it is put. */
@@ -1094,10 +1158,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         keyframes.current = withKeyframe(keyframes.current, combat);
       }
       // End and replay: the end does not cut the fight off; the Map view plays on from it.
-      next = { ...now, combat, replay: null, extra: combat.stage === 'ended' ? 0 : over.leftover };
+      next = {
+        ...now,
+        combat,
+        replay: null,
+        extra: combat.stage === 'ended' ? 0 : over.leftover,
+      };
     } else if (now.replay === null) {
       // End and replay: at the end, the Map view plays on for 10 Time Units, and then stops.
-      next = { ...now, extra: Math.min(PLAY_ON_TIME, over.ticks * TICK + over.leftover) };
+      next = {
+        ...now,
+        extra: Math.min(PLAY_ON_TIME, over.ticks * TICK + over.leftover),
+      };
     } else {
       const target = Math.min(now.combat.time, from.time + over.ticks * TICK);
       const replay =
@@ -1169,7 +1241,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     // A dragged Combatant keeps under the pointer the part of its figure it was pressed at.
     const tile =
       dragged !== null && event.point !== null
-        ? tileUnder(state.map, { x: event.point.x - grab.current.x, z: event.point.z - grab.current.z })
+        ? tileUnder(state.map, {
+            x: event.point.x - grab.current.x,
+            z: event.point.z - grab.current.z,
+          })
         : pointedTile(state, event.point, event.lean);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
     if (event.kind === 'press') {
@@ -1185,7 +1260,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       grab.current =
         event.point === null || tile === null
           ? { x: 0, z: 0 }
-          : { x: event.point.x - (tile.x + 0.5), z: event.point.z - (tile.y + 0.5) };
+          : {
+              x: event.point.x - (tile.x + 0.5),
+              z: event.point.z - (tile.y + 0.5),
+            };
       return true;
     }
     if (event.kind === 'release' && dragged !== null) {
@@ -1268,6 +1346,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const brush = brushOf(brushes, brushId);
     const { point } = event;
     if (event.kind === 'cancel' || point === null) {
+      pointed.current = null;
       if (event.kind === 'cancel' || stroke.current === null) {
         stroke.current = null;
         handle.setHighlight(null);
@@ -1276,23 +1355,63 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     }
     const onMap = point.x >= 0 && point.z >= 0 && point.x <= map.width && point.z <= map.height;
     const pick = pickAt(map, point.x, point.z);
+    pointed.current = { pick, onMap };
     if (event.kind === 'press') {
       // A Stroke starts on the Combat map; once under way, a pointer that leaves it counts as on the rim.
-      stroke.current = onMap ? strokeStarted(brush, pick) : null;
+      stroke.current = onMap ? strokeStarted(brush, pick, brushSettings) : null;
     } else if (stroke.current !== null) {
       stroke.current = strokeMoved(stroke.current, pick);
       if (event.kind === 'release') {
         const done = stroke.current;
         stroke.current = null;
         // A Stroke changes the Custom Combat map when the button is released, as one change.
-        change(strokeApplied(map, done, pieces, edgeCharacters));
+        change(strokeApplied(map, done, pieces, edgeCharacters, groundCharacters));
       }
     }
     handle.setHighlight(
-      stroke.current !== null ? strokeCover(stroke.current) : onMap ? hoverCover(brush, pick) : null,
+      stroke.current !== null
+        ? strokeCover(stroke.current, map)
+        : onMap
+          ? hoverCover(brush, pick, map, brushSettings)
+          : null,
     );
     return true;
   };
+
+  /** MAPED, Brushes: selects a Brush; the Variant select then opens at "Standard". */
+  const selectBrush = (id: BrushId) => {
+    const brush = brushOf(brushes, id);
+    brushTrail.current = [...brushTrail.current.filter((each) => each !== brush.id), brush.id];
+    setBrushId(brush.id);
+    setBrushSettings((settings) => settingsForBrush(settings, brush));
+  };
+  /** MAPED, Brushes: the heading of a group shows its Brushes, by selecting the Brush of it that was selected last. */
+  const selectBrushGroup = (group: BrushGroup) => {
+    if (brushOf(brushes, brushId).group !== group) {
+      selectBrush(brushOfGroup(brushes, group, brushTrail.current).id);
+    }
+  };
+  /** MAPED, Brushes, Quarter turn: turns what the Brush of a Tile object puts by a quarter turn clockwise. */
+  const turnBrush = () => {
+    setBrushSettings(settingsTurned);
+  };
+  // MAPED, Strokes: the highlight follows the selected Brush and what it puts, also while the pointer rests, and a
+  // Stroke under way puts what the controls say at its end, e.g. a Tile object as the Z key turned it meanwhile.
+  useEffect(() => {
+    const handle = scene.current;
+    const at = pointed.current;
+    if (handle === null || map === null || !drawing || at === null) {
+      return;
+    }
+    if (stroke.current !== null) {
+      stroke.current = { ...stroke.current, settings: brushSettings };
+      handle.setHighlight(strokeCover(stroke.current, map));
+    } else {
+      handle.setHighlight(
+        at.onMap ? hoverCover(brushOf(brushes, brushId), at.pick, map, brushSettings) : null,
+      );
+    }
+  }, [brushes, brushId, brushSettings, drawing, map]);
 
   // CSIM2, Opening the Combat simulator V2: the Escape key shows the Main menu again. Camera, Turn: the Q key and the
   // E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
@@ -1370,6 +1489,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         playSound(SOUND.select);
         setOptions({ roofsShown: !roofsShown });
       }
+    } else if (key === QUARTER_TURN_KEY && drawing && brushTurns(brushOf(brushes, brushId))) {
+      // MAPED, Brushes, Quarter turn: the Z key presses the button, which is shown for the Brush of a Tile object.
+      event.preventDefault();
+      playSound(SOUND.select);
+      turnBrush();
     } else if (key === EDIT_MAP_KEY) {
       event.preventDefault();
       // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
@@ -1639,23 +1763,28 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
                 {running ? 'Pause' : 'Play'}
               </Button>
-              <label className="inline">
-                <span>Speed</span>
-                <select
-                  data-testid="combat-speed"
-                  value={speed}
-                  onChange={(event) => {
-                    setOptions({ speed: Number(event.target.value) });
-                    event.currentTarget.blur();
-                  }}
-                >
-                  {SPEEDS.map((item) => (
-                    <option key={item} value={item}>
-                      {speedLabel(item)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
+              <select
+                data-testid="combat-speed"
+                aria-label="Speed"
+                title="Speed"
+                value={speed}
+                onChange={(event) => {
+                  setOptions({ speed: Number(event.target.value) });
+                  event.currentTarget.blur();
+                }}
+              >
+                {SPEEDS.map((item) => (
+                  <option key={item} value={item}>
+                    {speedLabel(item)}
+                  </option>
+                ))}
+              </select>
+              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. It stands in
+                  the first line in the fight and at its end, so that it does not move when the fight ends. */}
+              <Button testId="combat-restart" sound="select" onClick={restart}>
+                Restart combat
+              </Button>
             </div>
             <div className="sim2-stack-row">
               {/* Run controls: at the end, six buttons move the slider of the replay. */}
@@ -1692,43 +1821,39 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   +1 TU
                 </Button>
               )}
-              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
-              <Button testId="combat-restart" sound="select" onClick={restart}>
-                Restart combat
-              </Button>
             </div>
           </div>
         ) : null}
         <div className="sim2-stack">
-          <label className="inline">
-            <span>Combat map</span>
-            <select
-              data-testid="sim2-map"
-              value={map?.id ?? ''}
-              // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
-              disabled={tactical !== null}
-              title={tactical === null ? undefined : 'A Tactical combat is under way on this Combat map'}
-              onChange={(event) => {
-                show(event.target.value);
-              }}
-            >
-              {builtIn.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-              {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
-              {customs.length === 0 ? null : (
-                <optgroup label="Custom">
-                  {customs.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
+          {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
+          <select
+            className="sim2-map-select"
+            data-testid="sim2-map"
+            aria-label="Combat map"
+            value={map?.id ?? ''}
+            // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
+            disabled={tactical !== null}
+            title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
+            onChange={(event) => {
+              show(event.target.value);
+            }}
+          >
+            {builtIn.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+            {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
+            {customs.length === 0 ? null : (
+              <optgroup label="Custom">
+                {customs.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
           <Button
             testId="sim2-edit-map"
             sound="select"
@@ -1753,6 +1878,18 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             {wallsButtonLabel(cutWalls)}
           </Button>
           <Button
+            testId="sim2-reset-view"
+            sound="select"
+            onClick={() => {
+              scene.current?.resetView();
+            }}
+          >
+            Reset view
+          </Button>
+        </div>
+        {/* Layout, Look and Roofs: a stack of two of their own, so that the row stays two lines high. */}
+        <div className="sim2-stack">
+          <Button
             testId="sim2-look"
             sound="select"
             shortcut={LOOK_KEY}
@@ -1772,15 +1909,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             }}
           >
             {roofsButtonLabel(roofsShown)}
-          </Button>
-          <Button
-            testId="sim2-reset-view"
-            sound="select"
-            onClick={() => {
-              scene.current?.resetView();
-            }}
-          >
-            Reset view
           </Button>
         </div>
         <div className="sim2-stack sim2-stack-right">
@@ -1963,7 +2091,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                     <li key={severity}>
                       <SymbolIcon
                         symbol="triangle"
-                        style={{ color: dangerScaleHex(severity), opacity: exposureOpacity(severity) }}
+                        style={{
+                          color: dangerScaleHex(severity),
+                          opacity: exposureOpacity(severity),
+                        }}
                       />
                       Exposure: severity {severity}%
                     </li>
@@ -1982,10 +2113,24 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             pieces={pieces}
             brushes={brushes}
             brush={brushId}
+            settings={brushSettings}
             checks={mapChecks(map, pieces)}
             canUndo={canUndo(history)}
             canRedo={canRedo(history)}
-            onBrush={setBrushId}
+            onBrush={selectBrush}
+            onGroup={selectBrushGroup}
+            onVariant={(variant) => {
+              setBrushSettings((settings) =>
+                settingsWithVariant(settings, brushOf(brushes, brushId), variant, pieces),
+              );
+            }}
+            onRoofMaterial={(material) => {
+              setBrushSettings((settings) => ({
+                ...settings,
+                roofMaterial: material,
+              }));
+            }}
+            onTurn={turnBrush}
             onNew={() => {
               add(newCustomMap(builtIn, customs));
             }}
@@ -2122,8 +2267,14 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               },
               unsteadiness: bodies.find((body) => body.combatant === actorId)?.unsteadiness ?? null,
               ownOutlook,
-              folded: { agents: options.agentsFolded, enemies: options.enemiesFolded },
-              partsFolded: { sides: options.sidesFolded, selected: options.selectedFolded },
+              folded: {
+                agents: options.agentsFolded,
+                enemies: options.enemiesFolded,
+              },
+              partsFolded: {
+                sides: options.sidesFolded,
+                selected: options.selectedFolded,
+              },
               onPartFold: (part, folded) => {
                 setOptions(part === 'sides' ? { sidesFolded: folded } : { selectedFolded: folded });
               },

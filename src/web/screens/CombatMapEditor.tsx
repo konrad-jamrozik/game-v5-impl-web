@@ -1,14 +1,32 @@
 /**
  * MAPED: the panel of the Map editor, at the right side of the Map view, and its two dialogs. From top to bottom it
- * holds the map controls, the Brushes, Undo and Redo, the checks, and Export and Import. It draws what the Combat
- * simulator V2 hands it and reports what the Game designer asks for; the rules are in `combat-v2/map-editor.ts`.
+ * holds the map controls, the Brushes in their groups with the controls that say which of several a Brush puts, Undo
+ * and Redo, the checks, and Export and Import. It draws what the Combat simulator V2 hands it and reports what the
+ * Game designer asks for; the rules are in `combat-v2/map-editor.ts`.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COMBAT_MAP_MAX_SIZE, type CombatMap, type PieceCatalog } from '../../engine/index.ts';
-import { brushColour, checkLine, type Brush, type BrushId, type MapCheck } from '../combat-v2/map-editor.ts';
+import {
+  BRUSH_GROUPS,
+  brushHasMaterial,
+  brushOf,
+  brushPicture,
+  brushTurns,
+  checkLine,
+  materialsCovering,
+  roofMaterialOf,
+  variantKindOf,
+  type Brush,
+  type BrushGroup,
+  type BrushId,
+  type BrushPicture,
+  type BrushSettings,
+  type MapCheck,
+} from '../combat-v2/map-editor.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { Button } from '../ui.tsx';
+import { PiecePicture, QuarterTurnButton, VariantSelect } from './PieceControls.tsx';
 
 /** MAPED, Opening the Map editor: the line that stands at the top of the panel for a CombatMap of the Game build. */
 export const NOT_EDITED_LINE = 'A Combat map of the Game build is not edited. Duplicate it to edit a copy.';
@@ -127,19 +145,45 @@ function SizeControls(props: {
   );
 }
 
+/** MAPED, Brushes: the small picture of what a Brush puts, beside its name. */
+function BrushPictureView(props: { picture: BrushPicture; pieces: PieceCatalog }) {
+  const { picture } = props;
+  if (picture.kind === 'piece') {
+    return <PiecePicture pieces={props.pieces} kind={picture.piece} variant={picture.variant} />;
+  }
+  return (
+    <span className="piece-picture">
+      {picture.kind === 'erase' ? (
+        <span className="map-legend-colour map-editor-erase" />
+      ) : (
+        <span
+          className={`map-editor-shape map-editor-shape-${picture.shape}`}
+          style={{ color: picture.colour }}
+        />
+      )}
+    </span>
+  );
+}
+
 export function CombatMapEditorPanel(props: {
   map: CombatMap;
   /** Whether the Combat map shown is a Custom Combat map; a CombatMap of the Game build is not edited. */
   custom: boolean;
-  /** The kinds of Piece and the PieceMaterials of the Game build, which give a Brush of a Piece its colour. */
+  /** The kinds of Piece and the PieceMaterials of the Game build, from which the Brushes and their pictures are made. */
   pieces: PieceCatalog;
-  /** MAPED, Brushes: the list of Brushes. */
+  /** MAPED, Brushes: the Brushes, the one selected, and which of several it puts. */
   brushes: readonly Brush[];
   brush: BrushId;
+  settings: BrushSettings;
   checks: readonly MapCheck[];
   canUndo: boolean;
   canRedo: boolean;
   onBrush: (brush: BrushId) => void;
+  /** The heading of a group is pressed, which selects a Brush of that group. */
+  onGroup: (group: BrushGroup) => void;
+  onVariant: (variant: string | null) => void;
+  onRoofMaterial: (material: string) => void;
+  onTurn: () => void;
   onNew: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -155,6 +199,8 @@ export function CombatMapEditorPanel(props: {
   onTryIt: () => void;
 }) {
   const locked = props.custom ? null : NOT_CUSTOM;
+  const selected = brushOf(props.brushes, props.brush);
+  const roofMaterial = roofMaterialOf(props.settings, props.pieces);
   return (
     <aside className="map-editor" data-testid="map-editor" aria-label="Map editor">
       {props.custom ? null : (
@@ -189,35 +235,101 @@ export function CombatMapEditorPanel(props: {
         <SizeControls key={props.map.id} map={props.map} disabled={!props.custom} onResize={props.onResize} />
       </section>
 
+      {/* MAPED, Brushes: five groups, each under its heading, of which only that of the selected Brush shows its
+          Brushes, each by its name beside a small picture of what it puts. */}
       <section className="map-editor-part" aria-label="Brushes">
         <h2 className="label">Brushes</h2>
-        <div className="map-editor-brushes" role="radiogroup" aria-label="Brush">
-          {props.brushes.map((brush) => {
-            const colour = brushColour(brush, props.pieces);
-            return (
+        {BRUSH_GROUPS.map((group) => {
+          const open = selected.group === group.id;
+          return (
+            <div key={group.id} className="map-editor-group">
               <button
-                key={brush.id}
                 type="button"
-                role="radio"
-                aria-checked={props.brush === brush.id}
-                className={`map-editor-brush${props.brush === brush.id ? ' selected' : ''}`}
-                data-testid={`maped-brush-${brush.id}`}
+                className="map-editor-group-heading"
+                data-testid={`maped-group-${group.id}`}
                 data-sound="select"
+                aria-expanded={open}
                 disabled={!props.custom}
                 title={props.custom ? undefined : NOT_CUSTOM}
                 onClick={() => {
-                  props.onBrush(brush.id);
+                  props.onGroup(group.id);
                 }}
               >
-                <span
-                  className={`map-legend-colour${colour === null ? ' map-editor-erase' : ''}`}
-                  style={colour === null ? undefined : { background: colour }}
-                />
-                {brush.name}
+                {`${open ? '▾' : '▸'} ${group.name}`}
               </button>
-            );
-          })}
-        </div>
+              {open ? (
+                <div
+                  className={`map-editor-brushes${group.id === 'objects' || group.id === 'ground' ? ' map-editor-brushes-two' : ''}`}
+                  role="radiogroup"
+                  aria-label={group.name}
+                >
+                  {props.brushes
+                    .filter((brush) => brush.group === group.id)
+                    .map((brush) => (
+                      <button
+                        key={brush.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected.id === brush.id}
+                        className={`map-editor-brush${selected.id === brush.id ? ' selected' : ''}`}
+                        data-testid={`maped-brush-${brush.id}`}
+                        data-sound="select"
+                        disabled={!props.custom}
+                        title={props.custom ? undefined : NOT_CUSTOM}
+                        onClick={() => {
+                          props.onBrush(brush.id);
+                        }}
+                      >
+                        <BrushPictureView
+                          picture={brushPicture(
+                            brush,
+                            selected.id === brush.id,
+                            props.settings,
+                            props.pieces,
+                          )}
+                          pieces={props.pieces}
+                        />
+                        {brush.name}
+                      </button>
+                    ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+        {/* Under the groups: which of several the selected Brush puts, each shown only while it has a use for it. */}
+        {props.custom ? (
+          <div className="map-editor-puts" data-testid="maped-puts">
+            <VariantSelect
+              kind={variantKindOf(selected, props.settings, props.pieces)}
+              variant={props.settings.variant}
+              testId="maped-variant"
+              onVariant={props.onVariant}
+            />
+            {brushHasMaterial(selected) && roofMaterial !== null ? (
+              <label className="field">
+                <span>Material</span>
+                <select
+                  data-testid="maped-material"
+                  value={roofMaterial.id}
+                  onChange={(event) => {
+                    props.onRoofMaterial(event.target.value);
+                    event.currentTarget.blur();
+                  }}
+                >
+                  {materialsCovering(props.pieces, 'roof').map((material) => (
+                    <option key={material.id} value={material.id}>
+                      {material.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {brushTurns(selected) ? (
+              <QuarterTurnButton turns={props.settings.turns} testId="maped-turn" onTurn={props.onTurn} />
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="map-editor-part" aria-label="Undo and redo">

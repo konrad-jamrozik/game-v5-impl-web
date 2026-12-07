@@ -804,6 +804,74 @@ export function withEmptyTile(map: CombatMap, kinds: PieceKinds, tile: TilePosit
   return hasTile(map, tile) ? withTilesCleared(map, kinds, [tile]) : map;
 }
 
+/**
+ * MAPED, Brushes, Ground: the Combat map with the ground of a Tile covered by a PieceMaterial, or bare for null. A
+ * Tile the Combat map does not have changes nothing.
+ *
+ * TCOMBAT, CombatMap, `ground_materials`: the ground gets the character that stands for the PieceMaterial, and where
+ * none does yet, one is added, as `withEdgePiece` adds one for an Edge piece: the character that the first of
+ * `preferred` gives the PieceMaterial where no other has it, and otherwise the first letter or digit that stands for
+ * nothing. A character that no Tile holds any more is given up before the ground is left as it was.
+ */
+export function withGround(
+  map: CombatMap,
+  tile: TilePosition,
+  material: string | null,
+  preferred: readonly CombatMapGroundMaterial[] = [],
+): CombatMap {
+  if (!hasTile(map, tile)) {
+    return map;
+  }
+  const put = (groundMaterials: readonly CombatMapGroundMaterial[], letter: string): CombatMap =>
+    letterAt(map.ground, tile.y, tile.x) === letter && groundMaterials === map.groundMaterials
+      ? map
+      : { ...map, groundMaterials, ground: withLetter(map.ground, tile.y, tile.x, letter) };
+  if (material === null) {
+    return put(map.groundMaterials, EMPTY_LETTER);
+  }
+  const known = map.groundMaterials.find((each) => each.material === material);
+  if (known !== undefined) {
+    return put(map.groundMaterials, known.letter);
+  }
+  let groundMaterials = map.groundMaterials;
+  const free = (): string | undefined => {
+    const taken = new Set(groundMaterials.map((each) => each.letter));
+    const wished = preferred.find((each) => each.material === material && !taken.has(each.letter))?.letter;
+    return wished ?? Array.from(EDGE_LETTERS).find((letter) => !taken.has(letter));
+  };
+  let letter = free();
+  if (letter === undefined) {
+    const used = new Set(map.ground.flatMap((text) => Array.from(text)));
+    groundMaterials = groundMaterials.filter((each) => used.has(each.letter));
+    letter = free();
+    if (letter === undefined) {
+      return map;
+    }
+  }
+  return put([...groundMaterials, { letter, material }], letter);
+}
+
+/** The Combat map without each roof that covers one of `tiles`. */
+export function withoutRoofsOver(map: CombatMap, tiles: readonly TilePosition[]): CombatMap {
+  const cleared = new Set(tiles.map((tile) => tile.y * map.width + tile.x));
+  const roofs = map.roofs.filter(
+    (roof) => !tilesUnderRoof(roof).some((tile) => cleared.has(tile.y * map.width + tile.x)),
+  );
+  return roofs.length === map.roofs.length ? map : { ...map, roofs };
+}
+
+/**
+ * MAPED, Brushes, Roofs: the Combat map with a roof over a rectangle of Tiles, in place of every roof that covered
+ * one of them. A roof that would not lie on the Combat map with every Tile it covers changes nothing.
+ */
+export function withRoof(map: CombatMap, roof: CombatMapRoof): CombatMap {
+  const covers = tilesUnderRoof(roof);
+  if (covers.length === 0 || covers.some((tile) => !hasTile(map, tile))) {
+    return map;
+  }
+  return { ...map, roofs: [...withoutRoofsOver(map, covers).roofs, roof] };
+}
+
 /** A Combat map of a size that holds nothing: no Piece, no Starting area, bare ground, and no roof. */
 export function emptyCombatMap(id: string, name: string, width: number, height: number): CombatMap {
   return {

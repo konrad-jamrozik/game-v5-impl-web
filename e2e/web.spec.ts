@@ -1317,6 +1317,93 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   await expect(id(page, 'sim2-map').locator('option')).toHaveText([...builtIn, 'Yard']);
 });
 
+test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, and the Variant select, the Material select, and the Quarter turn button say which of several is put', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-new').click();
+  // The five groups, in their order. The Map editor opens with Wall, so the Edge pieces show their Brushes.
+  await expect(page.locator('.map-editor-group-heading')).toHaveText([
+    /Edge pieces/,
+    /Tile objects/,
+    /Ground/,
+    /Roofs/,
+    /Starting areas/,
+  ]);
+  await expect(id(page, 'maped-group-edges')).toHaveAttribute('aria-expanded', 'true');
+  await expect(id(page, 'maped-brush-wall')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-brush-eraseEdge')).toBeVisible();
+  await expect(id(page, 'maped-brush-sedan')).toHaveCount(0);
+  // Each Brush stands by its name beside a small picture of what it puts.
+  await expect(id(page, 'maped-brush-fence')).toHaveText('Fence');
+  await expect(id(page, 'maped-brush-fence').locator('img.piece-picture')).toHaveCount(1);
+  // Variant: the kind of the Brush has variants, so the select stands under the groups, at "Standard".
+  await expect(id(page, 'maped-variant').locator('option:checked')).toHaveText('Standard');
+  await expect(id(page, 'maped-turn')).toHaveCount(0);
+  await expect(id(page, 'maped-material')).toHaveCount(0);
+
+  // The heading of a group selects a Brush of it: its first, where none of the group was selected yet.
+  await id(page, 'maped-group-objects').click();
+  await expect(id(page, 'maped-group-edges')).toHaveAttribute('aria-expanded', 'false');
+  await expect(id(page, 'maped-brush-wall')).toHaveCount(0);
+  await expect(id(page, 'maped-brush-barrels')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-brush-eraseTile')).toBeVisible();
+  // Quarter turn: the arrow points north while the kind is put unturned, and the button and the Z key turn it.
+  const arrow = id(page, 'maped-turn').locator('.quarter-turn-arrow');
+  await expect(arrow).toHaveAttribute('data-turns', '0');
+  await id(page, 'maped-turn').click();
+  await expect(arrow).toHaveAttribute('data-turns', '1');
+  await page.keyboard.press('z');
+  await expect(arrow).toHaveAttribute('data-turns', '2');
+  // Variant: the variants of the kind by their names, after "Standard", at which it opens with every Brush.
+  await id(page, 'maped-brush-sedan').click();
+  await expect(id(page, 'maped-variant').locator('option').first()).toHaveText('Standard');
+  await id(page, 'maped-variant').selectOption({ label: 'Navy' });
+  await expect(id(page, 'maped-variant')).toHaveValue('navy');
+  await id(page, 'maped-brush-pickup').click();
+  await expect(id(page, 'maped-variant')).toHaveValue('');
+  // A Brush that removes puts nothing of several, so it has neither control.
+  await id(page, 'maped-brush-eraseTile').click();
+  await expect(id(page, 'maped-variant')).toHaveCount(0);
+  await expect(id(page, 'maped-turn')).toHaveCount(0);
+
+  // Ground: a Brush for each PieceMaterial that covers the ground, and Bare ground.
+  await id(page, 'maped-group-ground').click();
+  await expect(id(page, 'maped-brush-ground:grass')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-brush-ground:asphalt')).toHaveText('Asphalt');
+  await expect(id(page, 'maped-brush-bareGround')).toHaveText('Bare ground');
+  // Roofs: Flat roof and Gable roof put a roof of the PieceMaterial of the Material select, and Erase roof of none.
+  await id(page, 'maped-group-roofs').click();
+  await expect(id(page, 'maped-brush-flatRoof')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-material').locator('option')).toHaveText([
+    'Gravel roof',
+    'Roof tiles',
+    'Corrugated roof',
+  ]);
+  await id(page, 'maped-material').selectOption({ label: 'Roof tiles' });
+  await id(page, 'maped-brush-gableRoof').click();
+  await expect(id(page, 'maped-material')).toHaveValue('roof_tiles');
+  await id(page, 'maped-brush-eraseRoof').click();
+  await expect(id(page, 'maped-material')).toHaveCount(0);
+  // Starting areas: a Brush for each side.
+  await id(page, 'maped-group-areas').click();
+  await expect(id(page, 'maped-brush-agents')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'maped-brush-enemies')).toBeVisible();
+  // The heading of a group selects the Brush of that group that was selected last.
+  await id(page, 'maped-group-objects').click();
+  await expect(id(page, 'maped-brush-eraseTile')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'maped-group-roofs').click();
+  await expect(id(page, 'maped-brush-eraseRoof')).toHaveAttribute('aria-checked', 'true');
+
+  // A CombatMap of the Game build is not edited: its Brushes are disabled, and nothing says which of several is put.
+  await id(page, 'sim2-map').selectOption({ index: 0 });
+  await expect(id(page, 'maped-not-edited')).toBeVisible();
+  await expect(id(page, 'maped-brush-eraseRoof')).toBeDisabled();
+  await expect(id(page, 'maped-puts')).toHaveCount(0);
+});
+
 test('MAPED, Export and import: a Combat map leaves and enters as the text of a CombatMap GDR file', async ({
   page,
 }) => {

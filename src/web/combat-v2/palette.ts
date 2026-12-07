@@ -22,6 +22,8 @@ export interface MapPalette {
   readonly startingAreas: Readonly<Record<Side, string>>;
   /** MAPED, Strokes: the highlight of what a Stroke covers: Text. */
   readonly highlight: string;
+  /** MAPED, Strokes: the highlight of the Tiles of a Tile object that would not be put: Danger. */
+  readonly refused: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
   readonly mark: string;
   /** CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat. */
@@ -98,6 +100,7 @@ export const MAP_PALETTE: MapPalette = {
     enemies: '#b09c99',
   },
   highlight: '#e8e4d8',
+  refused: '#ff7f78',
   mark: '#e3c14b',
   combat: {
     figure: {

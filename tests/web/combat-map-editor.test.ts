@@ -1,7 +1,7 @@
 /**
  * Tests of MAPED: Custom Combat maps, Opening the Map editor, Map controls, Brushes, Strokes, Undo and redo, Checks, and
- * Export and import, on the modules that decide them without a browser. The kinds of Piece are Fixture kinds with the
- * identifiers of the kinds that have a Brush, so that no test depends on the kinds of the Game build.
+ * Export and import, on the modules that decide them without a browser. The kinds of Piece and the PieceMaterials are
+ * Fixture ones, so that no test depends on the kinds of the Game build.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,13 +14,15 @@ import {
   combatMapsOfText,
   edgePieceOn,
   emptyCombatMap,
+  groundMaterialAt,
   layoutOf,
-  pieceCatalogOf,
   resizedCombatMap,
   startingAreaAt,
   startingAreaTiles,
   tileObjectAt,
   withEdgePiece,
+  withGround,
+  withRoof,
   withTileObject,
   type CombatMap,
   type CombatMapEdgePiece,
@@ -35,7 +37,7 @@ import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import { EDIT_MAP_KEY, editMapButtonLabel } from '../../src/web/combat-simulator-v2.ts';
 import { floorPointAt, moved, openingView, turned } from '../../src/web/combat-v2/camera.ts';
 import {
-  BRUSH_KINDS,
+  BRUSH_GROUPS,
   COPY_SUFFIX,
   CUSTOM_MAPS_SETTING,
   ERASE_EDGE_REACH,
@@ -44,9 +46,11 @@ import {
   NEW_MAP_NAME,
   NEW_MAP_WIDTH,
   OPENING_BRUSH,
-  ROOM_KIND,
-  brushColour,
+  OPENING_SETTINGS,
+  brushHasMaterial,
   brushOf,
+  brushOfGroup,
+  brushTurns,
   brushesOf,
   canRedo,
   canUndo,
@@ -66,6 +70,9 @@ import {
   newCustomMap,
   pickAt,
   redone,
+  settingsForBrush,
+  settingsTurned,
+  settingsWithVariant,
   stepped,
   strokeApplied,
   strokeCover,
@@ -73,20 +80,19 @@ import {
   strokeStarted,
   tilesBetween,
   undone,
+  variantKindOf,
   withCustomMap,
   type BrushId,
+  type BrushSettings,
   type Pick,
 } from '../../src/web/combat-v2/map-editor.ts';
 import { combatMapOfText, combatMapText, exportId } from '../../src/web/combat-v2/map-text.ts';
-import { MAP_PALETTE } from '../../src/web/combat-v2/palette.ts';
 import { changedSettingLine } from '../../src/web/changed-settings.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   GAME_PIECES,
   PIECES,
   SANDBAGS_TOP,
-  TEST_KINDS,
-  TEST_MATERIALS,
   boxPart,
   layout,
   piecesWith,
@@ -112,8 +118,24 @@ const BENCH: PieceKind = {
   parts: [boxPart([0, 0, 0], [30, SANDBAGS_TOP, 15], 'test_sack')],
   variants: [{ id: 'plaster', name: 'Plaster', materials: [['test_sack', 'test_plaster']] }],
 };
-/** The Fixture kinds with the bench, which has no Brush. */
-const WITH_BENCH = piecesWith([BENCH]);
+/** Fixture PieceMaterials that cover the ground and a roof, and stop no shot. */
+const cover = (id: string, name: string, covers: 'ground' | 'roof'): PieceMaterial => ({
+  id,
+  name,
+  covers,
+  stopsShots: false,
+  color: '#405060',
+  pattern: 'plain',
+  breaksAs: 'soft',
+});
+const COVERS = [
+  cover('test_turf', 'Test turf', 'ground'),
+  cover('test_gravel', 'Test gravel', 'ground'),
+  cover('test_slate', 'Test slate', 'roof'),
+  cover('test_tin', 'Test tin', 'roof'),
+];
+/** The Fixture kinds with the bench, and with the Fixture PieceMaterials of the ground and of a roof. */
+const WITH_BENCH = piecesWith([BENCH], COVERS);
 
 /** The Brushes for the Fixture kinds. */
 const BRUSHES = brushesOf(PIECES);
@@ -136,15 +158,19 @@ function pickNear(map: CombatMap, x: number, y: number, toward: 'north' | 'east'
   return pickAt(map, x + offset[0]!, y + offset[1]!);
 }
 
-/** The Combat map after one Stroke of a Brush from one pick to another, with the Fixture kinds unless others are given. */
+/**
+ * The Combat map after one Stroke of a Brush from one pick to another, with the Fixture kinds unless others are given,
+ * and with what the controls under the groups hold, which is what they open with unless it is given.
+ */
 function stroked(
   map: CombatMap,
   brush: BrushId,
   from: Pick,
   to: Pick = from,
   pieces: PieceCatalog = PIECES,
+  settings: BrushSettings = OPENING_SETTINGS,
 ): CombatMap {
-  const made = strokeMoved(strokeStarted(brushOf(brushesOf(pieces), brush), from), to);
+  const made = strokeMoved(strokeStarted(brushOf(brushesOf(pieces), brush), from, settings), to);
   return strokeApplied(map, made, pieces);
 }
 
@@ -383,75 +409,97 @@ describe('MAPED: Map controls', () => {
 });
 
 describe('MAPED: Brushes', () => {
-  /** The names of the kinds that have a Brush and stand on Edges, or on Tiles, in the order of the table of the Brushes. */
-  const named = (standsOn: 'edge' | 'tiles', pieces: PieceCatalog = PIECES): string[] =>
-    BRUSH_KINDS.flatMap((id) => {
-      const kind = pieces.kind(id);
-      return kind !== null && kind.standsOn === standsOn ? [kind.name] : [];
-    });
+  /** The names of the Brushes of a group, in their order. */
+  const namesIn = (group: string, pieces: PieceCatalog): string[] =>
+    brushesOf(pieces)
+      .filter((brush) => brush.group === group)
+      .map((brush) => brush.name);
 
-  it('lists one Brush for each kind of Piece of its table, each Starting area, the two that erase, and Room', () => {
-    expect(BRUSHES.map((brush) => brush.name)).toEqual([
-      ...named('edge'),
-      'Erase Edge',
+  it('makes the Brushes from the content of the Game build, in five groups: a new kind of Piece is a new Brush', () => {
+    expect(BRUSH_GROUPS.map((group) => group.name)).toEqual([
+      'Edge pieces',
+      'Tile objects',
+      'Ground',
+      'Roofs',
+      'Starting areas',
+    ]);
+    // One for each PieceKind of Edge piece, by its `name`, Room, and Erase Edge.
+    expect(namesIn('edges', WITH_BENCH)).toEqual([
+      'Door',
+      'Doorway',
+      'Half-wall',
+      'Wall',
+      'Wall with window',
       'Room',
-      ...named('tiles'),
+      'Erase Edge',
+    ]);
+    // One for each PieceKind of Tile object, by its `name`, and Erase Tile.
+    expect(namesIn('objects', WITH_BENCH)).toEqual(['Bench', 'Sandbags', 'Erase Tile']);
+    // One for each PieceMaterial that covers `ground`, by its `name`, and Bare ground.
+    expect(namesIn('ground', WITH_BENCH)).toEqual(['Test turf', 'Test gravel', 'Bare ground']);
+    expect(namesIn('roofs', WITH_BENCH)).toEqual(['Flat roof', 'Gable roof', 'Erase roof']);
+    expect(namesIn('areas', WITH_BENCH)).toEqual([
       "Starting area of the Agents' side",
       "Starting area of the Enemies' side",
-      'Erase Tile',
     ]);
-    expect(new Set(BRUSHES.map((brush) => brush.id)).size).toBe(BRUSHES.length);
-    // The table of the Brushes names five kinds of Edge piece and one kind of Tile object.
-    expect([named('edge').length, named('tiles').length]).toEqual([5, 1]);
-    // A Brush of a kind reads the `name` of that kind.
-    for (const id of BRUSH_KINDS) {
-      expect(brushOf(BRUSHES, id)).toMatchObject({ id, name: PIECES.kind(id)!.name });
+    const brushes = brushesOf(WITH_BENCH);
+    expect(new Set(brushes.map((brush) => brush.id)).size).toBe(brushes.length);
+    // The Game build without the bench has every Brush but that of the bench.
+    expect(BRUSHES.map((brush) => brush.id)).toEqual(
+      brushes
+        .map((brush) => brush.id)
+        .filter((id) => id !== 'bench' && id !== 'ground:test_turf' && id !== 'ground:test_gravel'),
+    );
+    // Every kind of Piece of the Game build has its Brush, and every PieceMaterial that covers its ground.
+    const game = brushesOf(GAME_PIECES);
+    for (const kind of GAME_PIECES.kinds) {
+      expect(brushOf(game, kind.id)).toMatchObject({ id: kind.id, name: kind.name });
+    }
+    for (const material of GAME_PIECES.materials.filter((each) => each.covers === 'ground')) {
+      expect(brushOf(game, `ground:${material.id}`).name).toBe(material.name);
     }
   });
 
-  it('has a Brush for each of these kinds in the Game build, and none for a kind outside its table', () => {
-    // Each kind of the table is a kind of the Game build, where it stands as the table says, so no Brush is missing.
-    expect([named('edge', GAME_PIECES).length, named('tiles', GAME_PIECES).length]).toEqual([5, 1]);
-    expect(brushesOf(GAME_PIECES).map((brush) => brush.id)).toEqual(BRUSHES.map((brush) => brush.id));
-    // A kind outside the table has no Brush.
-    expect(brushesOf(WITH_BENCH)).toEqual(BRUSHES);
-    // A Game build without a kind has no Brush of it, and none that puts it: Room puts a Wall.
-    expect(ROOM_KIND).toBe('wall');
-    const fewer = pieceCatalogOf(
-      TEST_KINDS.filter((kind) => kind.id !== 'wall' && kind.id !== 'sandbags'),
-      TEST_MATERIALS,
-    );
-    expect(brushesOf(fewer).map((brush) => brush.id)).toEqual(
-      BRUSHES.map((brush) => brush.id).filter((id) => !['wall', 'room', 'sandbags'].includes(id)),
-    );
-  });
-
-  it('opens with Wall', () => {
+  it('opens with the Brush of the Wall', () => {
     expect(brushOf(BRUSHES, OPENING_BRUSH)).toMatchObject({
       id: 'wall',
       puts: { kind: 'piece', piece: 'wall' },
     });
   });
 
-  it('stands each Brush that puts something beside what it puts, whose colour of the Map view it has', () => {
-    const colourOf = (material: string): string => TEST_MATERIALS.find((item) => item.id === material)!.color;
-    for (const brush of BRUSHES) {
-      const colour = brushColour(brush, PIECES);
-      if (brush.puts === null) {
-        expect(brush.name.startsWith('Erase')).toBe(true);
-        expect(colour).toBeNull();
-      } else if (brush.puts.kind === 'piece') {
-        expect(colour).toMatch(/^#[0-9a-f]{6}$/);
-      } else {
-        expect(colour).toBe(MAP_PALETTE.startingAreas[brush.puts.side]);
-        expect(colour).toMatch(/^#[0-9a-f]{6}$/);
-      }
-    }
-    // A kind of Piece has the colour of most of its Voxels, as in the legend: that of the `color` of a PieceMaterial.
-    expect(brushColour(brushOf(BRUSHES, 'wall'), PIECES)).toBe(colourOf('test_stone'));
-    expect(brushColour(brushOf(BRUSHES, 'room'), PIECES)).toBe(colourOf('test_stone'));
-    expect(brushColour(brushOf(BRUSHES, 'door'), PIECES)).toBe(colourOf('test_leaf'));
-    expect(brushColour(brushOf(BRUSHES, 'sandbags'), PIECES)).toBe(colourOf('test_sack'));
+  it('the heading of a group selects the Brush of that group that was selected last, and its first where none was', () => {
+    const brushes = brushesOf(WITH_BENCH);
+    expect(brushOfGroup(brushes, 'objects', ['wall']).id).toBe('bench');
+    expect(brushOfGroup(brushes, 'objects', ['wall', 'sandbags', 'door']).id).toBe('sandbags');
+    expect(brushOfGroup(brushes, 'roofs', []).id).toBe('flatRoof');
+  });
+
+  it('Variant: opens at "Standard", the kind without a variant, and puts the variant it holds', () => {
+    const brushes = brushesOf(WITH_BENCH);
+    const wall = brushOf(brushes, 'wall');
+    // The select offers the variants of the kind of the selected Brush, and is shown for no Brush without a kind.
+    expect(
+      variantKindOf(wall, OPENING_SETTINGS, WITH_BENCH)?.variants.map((variant) => variant.name),
+    ).toEqual(['Plaster']);
+    expect(variantKindOf(brushOf(brushes, 'sandbags'), OPENING_SETTINGS, WITH_BENCH)?.variants).toEqual([]);
+    expect(variantKindOf(brushOf(brushes, 'eraseEdge'), OPENING_SETTINGS, WITH_BENCH)).toBeNull();
+    expect(variantKindOf(brushOf(brushes, 'agents'), OPENING_SETTINGS, WITH_BENCH)).toBeNull();
+    // An Edge piece is put in the variant the select holds.
+    const plaster = settingsWithVariant(OPENING_SETTINGS, wall, 'plaster', WITH_BENCH);
+    const at = pickNear(BLANK, 2, 1, 'north');
+    expect(stroked(BLANK, 'wall', at, at, WITH_BENCH, plaster).edgePieces).toEqual([
+      { letter: 'A', kind: 'wall', variant: 'plaster' },
+    ]);
+    // And so is a Tile object.
+    const bench = brushOf(brushes, 'bench');
+    const benchPlaster = settingsWithVariant(settingsForBrush(plaster, bench), bench, 'plaster', WITH_BENCH);
+    const on = pickAt(BLANK, 2.5, 1.5);
+    expect(stroked(BLANK, 'bench', on, on, WITH_BENCH, benchPlaster).objects).toEqual([
+      { kind: 'bench', x: 2, y: 1, turns: 0, variant: 'plaster' },
+    ]);
+    // Another Brush opens the select at "Standard" again.
+    expect(settingsForBrush(plaster, brushOf(brushes, 'door')).variant).toBeNull();
+    expect(settingsForBrush(benchPlaster, brushOf(brushes, 'sandbags')).variant).toBeNull();
   });
 
   it('an Edge piece Brush puts its Edge piece on each Edge it covers, in place of what the Edge held', () => {
@@ -552,6 +600,106 @@ describe('MAPED: Brushes', () => {
     expect(after.objects).toEqual(BLANK.objects);
   });
 
+  it('Room puts the Edge piece of the Brush of a kind that was selected last', () => {
+    // The Brush of the Half-wall was selected, in its variant, and then Room.
+    const halfWall = brushOf(BRUSHES, 'half_wall');
+    const selected = settingsWithVariant(
+      settingsForBrush(OPENING_SETTINGS, halfWall),
+      halfWall,
+      'plaster',
+      PIECES,
+    );
+    const room = settingsForBrush(
+      settingsForBrush(selected, brushOf(BRUSHES, 'sandbags')),
+      brushOf(BRUSHES, 'room'),
+    );
+    const at = pickAt(BLANK, 2.5, 1.5);
+    const after = stroked(BLANK, 'room', at, at, PIECES, room);
+    expect(piecesOf(after)).toEqual(
+      sorted(['north 2,1 half_wall', 'north 2,2 half_wall', 'west 2,1 half_wall', 'west 3,1 half_wall']),
+    );
+    expect(after.edgePieces).toEqual([{ letter: 'A', kind: 'half_wall', variant: 'plaster' }]);
+  });
+
+  it('a Tile object of several Tiles is put once, on the Tiles the Stroke covers at its end, as the Brush is turned', () => {
+    const bench = brushOf(brushesOf(WITH_BENCH), 'bench');
+    // Quarter turn is for the Brush of a Tile object, and each press turns what it puts a quarter turn clockwise.
+    expect([bench, brushOf(BRUSHES, 'sandbags')].map(brushTurns)).toEqual([true, true]);
+    expect(['wall', 'eraseTile', 'agents', 'flatRoof'].map((id) => brushTurns(brushOf(BRUSHES, id)))).toEqual(
+      [false, false, false, false],
+    );
+    const turned = settingsTurned(OPENING_SETTINGS);
+    expect([turned.turns, settingsTurned(settingsTurned(settingsTurned(turned))).turns]).toEqual([1, 0]);
+    // Unturned, the bench fills 2 Tiles from west to east, with the Tile under the pointer at its north-west corner.
+    const from = pickAt(BLANK, 0.5, 0.5);
+    const to = pickAt(BLANK, 3.5, 1.5);
+    const stroke = strokeMoved(strokeStarted(bench, from), to);
+    expect(tilesOf(strokeCover(stroke, BLANK).tiles)).toEqual(['3,1', '4,1']);
+    // The drag puts one bench, where the Stroke ends.
+    expect(strokeApplied(BLANK, stroke, WITH_BENCH).objects).toEqual([
+      { kind: 'bench', x: 3, y: 1, turns: 0, variant: null },
+    ]);
+    // Turned by a quarter turn, it fills 2 Tiles from north to south.
+    const upright = strokeStarted(bench, to, turned);
+    expect(tilesOf(strokeCover(upright, BLANK).tiles)).toEqual(['3,1', '3,2']);
+    expect(strokeCover(upright, BLANK).refused).toBe(false);
+    expect(strokeApplied(BLANK, upright, WITH_BENCH).objects).toEqual([
+      { kind: 'bench', x: 3, y: 1, turns: 1, variant: null },
+    ]);
+    // On the last column the unturned bench would not lie on the Combat map with every Tile it fills: it is not put,
+    // and the Map view highlights its Tiles in Danger.
+    const rim = strokeStarted(bench, pickAt(BLANK, 5.5, 1.5));
+    expect(strokeCover(rim, BLANK).refused).toBe(true);
+    expect(strokeApplied(BLANK, rim, WITH_BENCH)).toEqual(BLANK);
+    // Each Tile object that filled a Tile it now fills goes whole, and no Tile it fills stays in a Starting area.
+    let held = withTileObject(BLANK, WITH_BENCH, tile(4, 1), { kind: 'bench' });
+    held = withArea(held, tile(3, 1), 'agents');
+    const over = strokeApplied(held, strokeStarted(bench, to), WITH_BENCH);
+    expect(over.objects).toEqual([{ kind: 'bench', x: 3, y: 1, turns: 0, variant: null }]);
+    expect(startingAreaTiles(layoutOf(over, WITH_BENCH), 'agents')).toEqual([]);
+  });
+
+  it('a Brush of the ground gives the ground of each Tile it covers its PieceMaterial, or none', () => {
+    const from = pickAt(BLANK, 1.5, 1.5);
+    const to = pickAt(BLANK, 3.5, 1.5);
+    const turf = stroked(BLANK, 'ground:test_turf', from, to, WITH_BENCH);
+    expect([1, 2, 3, 4].map((x) => groundMaterialAt(turf, tile(x, 1)))).toEqual([
+      'test_turf',
+      'test_turf',
+      'test_turf',
+      null,
+    ]);
+    // Another PieceMaterial takes its place on the Tiles it covers, and Bare ground takes it away.
+    const gravel = stroked(turf, 'ground:test_gravel', to, to, WITH_BENCH);
+    expect([2, 3].map((x) => groundMaterialAt(gravel, tile(x, 1)))).toEqual(['test_turf', 'test_gravel']);
+    const bare = stroked(gravel, 'bareGround', from, to, WITH_BENCH);
+    expect(bare.ground).toEqual(BLANK.ground);
+    // It leaves what the Tiles hold, and such a Combat map has the properties of a CombatMap.
+    const full = withObject(withArea(BLANK, tile(1, 1), 'agents'), tile(2, 1));
+    const under = stroked(full, 'ground:test_turf', from, to, WITH_BENCH);
+    expect([under.objects, under.startingAreas]).toEqual([full.objects, full.startingAreas]);
+    expect(shapeProblems(gravel, WITH_BENCH)).toEqual([]);
+  });
+
+  it('Flat roof and Gable roof put a roof over the rectangle of Tiles in place of every roof over one of them, and Erase roof removes them', () => {
+    const brushes = brushesOf(WITH_BENCH);
+    // Material is for Flat roof and Gable roof, and opens at the first PieceMaterial that covers `roof`.
+    expect(
+      ['flatRoof', 'gableRoof', 'eraseRoof', 'wall'].map((id) => brushHasMaterial(brushOf(brushes, id))),
+    ).toEqual([true, true, false, false]);
+    const flat = stroked(BLANK, 'flatRoof', pickAt(BLANK, 3.5, 2.5), pickAt(BLANK, 1.5, 1.5), WITH_BENCH);
+    expect(flat.roofs).toEqual([{ shape: 'flat', x: 1, y: 1, width: 3, depth: 2, material: 'test_slate' }]);
+    // A roof of the PieceMaterial that the select holds, over a Tile of the first roof and a Tile beside it.
+    const tin: BrushSettings = { ...OPENING_SETTINGS, roofMaterial: 'test_tin' };
+    const gable = stroked(flat, 'gableRoof', pickAt(flat, 3.5, 2.5), pickAt(flat, 4.5, 2.5), WITH_BENCH, tin);
+    expect(gable.roofs).toEqual([{ shape: 'gable', x: 3, y: 2, width: 2, depth: 1, material: 'test_tin' }]);
+    expect(shapeProblems(gable, WITH_BENCH)).toEqual([]);
+    // Erase roof removes each roof that covers a Tile it covers, and no other.
+    const two = withRoof(gable, { shape: 'flat', x: 0, y: 0, width: 1, depth: 1, material: 'test_slate' });
+    const erased = stroked(two, 'eraseRoof', pickAt(two, 4.5, 2.5), pickAt(two, 5.5, 2.5), WITH_BENCH);
+    expect(erased.roofs).toEqual([{ shape: 'flat', x: 0, y: 0, width: 1, depth: 1, material: 'test_slate' }]);
+  });
+
   it('Sandbags, a Starting area, and Erase Tile each replace what a Tile held', () => {
     const at = pickAt(BLANK, 2.5, 1.5);
     const sandbags = stroked(BLANK, 'sandbags', at);
@@ -634,24 +782,26 @@ describe('MAPED: Strokes', () => {
     // Pressed on the north Edge of the Tile in column 1 of row 2, and dragged to column 4, two rows away: the
     // line runs from west to east along the Edge pressed.
     const along = strokeMoved(strokeStarted(wall, pickNear(BLANK, 1, 2, 'north')), pickAt(BLANK, 4.5, 0.5));
-    expect(edgesOf(strokeCover(along).edges)).toEqual(
+    expect(edgesOf(strokeCover(along, BLANK).edges)).toEqual(
       edgesOf([north(1, 2), north(2, 2), north(3, 2), north(4, 2)]),
     );
-    expect(strokeCover(along).tiles).toEqual([]);
+    expect(strokeCover(along, BLANK).tiles).toEqual([]);
     // Pressed on a west Edge, the line runs from north to south, also toward the north.
     const down = strokeMoved(strokeStarted(wall, pickNear(BLANK, 3, 3, 'west')), pickAt(BLANK, 0.5, 1.5));
-    expect(edgesOf(strokeCover(down).edges)).toEqual(edgesOf([west(3, 1), west(3, 2), west(3, 3)]));
+    expect(edgesOf(strokeCover(down, BLANK).edges)).toEqual(edgesOf([west(3, 1), west(3, 2), west(3, 3)]));
     // Without a drag it covers the one Edge.
-    expect(hoverCover(wall, pickNear(BLANK, 1, 2, 'east')).edges).toEqual([west(2, 2)]);
+    expect(hoverCover(wall, pickNear(BLANK, 1, 2, 'east'), BLANK).edges).toEqual([west(2, 2)]);
   });
 
-  it('Room: covers the rectangle of Tiles between the Tile at the press and the Tile under the pointer', () => {
-    const room = strokeMoved(strokeStarted(brush('room'), pickAt(BLANK, 4.5, 2.5)), pickAt(BLANK, 3.5, 0.5));
-    expect(tilesOf(strokeCover(room).tiles)).toEqual(
-      tilesOf([tile(3, 0), tile(4, 0), tile(3, 1), tile(4, 1), tile(3, 2), tile(4, 2)]),
-    );
+  it('Rectangles: Room, Flat roof, and Gable roof cover the rectangle of Tiles between the Tile at the press and the Tile under the pointer', () => {
+    for (const id of ['room', 'flatRoof', 'gableRoof']) {
+      const made = strokeMoved(strokeStarted(brush(id), pickAt(BLANK, 4.5, 2.5)), pickAt(BLANK, 3.5, 0.5));
+      expect(tilesOf(strokeCover(made, BLANK).tiles)).toEqual(
+        tilesOf([tile(3, 0), tile(4, 0), tile(3, 1), tile(4, 1), tile(3, 2), tile(4, 2)]),
+      );
+    }
     // A press without a drag is a room of one Tile, closed in by its four Edges.
-    const one = hoverCover(brush('room'), pickAt(BLANK, 2.5, 1.5));
+    const one = hoverCover(brush('room'), pickAt(BLANK, 2.5, 1.5), BLANK);
     expect(tilesOf(one.tiles)).toEqual(['2,1']);
     expect(edgesOf(one.edges)).toEqual(edgesOf([north(2, 1), north(2, 2), west(2, 1), west(3, 1)]));
   });
@@ -662,10 +812,10 @@ describe('MAPED: Strokes', () => {
     stroke = strokeMoved(stroke, pickAt(BLANK, 3.5, 2.5));
     // Back over a Tile it passed: each Tile is covered once.
     stroke = strokeMoved(stroke, pickAt(BLANK, 3.5, 1.5));
-    expect(tilesOf(strokeCover(stroke).tiles)).toEqual(
+    expect(tilesOf(strokeCover(stroke, BLANK).tiles)).toEqual(
       tilesOf([tile(0, 0), tile(1, 0), tile(2, 0), tile(3, 0), tile(3, 1), tile(3, 2)]),
     );
-    expect(strokeCover(stroke).edges).toEqual([]);
+    expect(strokeCover(stroke, BLANK).edges).toEqual([]);
     // A straight line of Tiles joins two places, with both ends.
     expect(tilesBetween(tile(0, 0), tile(3, 3))).toEqual([tile(0, 0), tile(1, 1), tile(2, 2), tile(3, 3)]);
     expect(tilesBetween(tile(2, 1), tile(2, 1))).toEqual([tile(2, 1)]);
@@ -722,6 +872,21 @@ describe('MAPED: Erasing by click', () => {
     expect(piecesOf(click(walled, far, 0.5))).toEqual(['west 2,1 door']);
     // The Edge that the Tile to the north shares is erased from that Tile as well.
     expect(piecesOf(clickErased(walled, PIECES, 2.5, 1 - far))).toEqual(['west 2,1 door']);
+  });
+
+  it('erases neither the ground nor a roof', () => {
+    const covered = withRoof(withGround(BLANK, tile(2, 1), 'test_turf'), {
+      shape: 'flat',
+      x: 2,
+      y: 1,
+      width: 1,
+      depth: 1,
+      material: 'test_slate',
+    });
+    expect(clickErased(covered, WITH_BENCH, 2.5, 1.5)).toBe(covered);
+    // What the Tile holds goes, and its ground and the roof over it stay.
+    const held = withTileObject(covered, WITH_BENCH, tile(2, 1), { kind: 'sandbags' });
+    expect(clickErased(held, WITH_BENCH, 2.5, 1.5)).toEqual(covered);
   });
 
   it('changes nothing when nothing is under the pointer, and nothing off the Combat map', () => {

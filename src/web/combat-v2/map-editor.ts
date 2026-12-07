@@ -16,6 +16,7 @@ import {
   emptyCombatMap,
   hasEdge,
   hasTile,
+  hasVariant,
   layoutOf,
   sameCombatMap,
   startingAreaAt,
@@ -23,13 +24,21 @@ import {
   tileObjectAt,
   withEdgePiece,
   withEmptyTile,
+  withGround,
+  withRoof,
   withStartingArea,
   withTileObject,
+  withoutRoofsOver,
   type CombatMap,
   type CombatMapEdgePiece,
+  type CombatMapGroundMaterial,
   type Direction,
+  type EdgePieceName,
   type EdgePosition,
   type PieceCatalog,
+  type PieceKind,
+  type PieceMaterial,
+  type RoofShape,
   type Side,
   type TilePosition,
 } from '../../engine/index.ts';
@@ -53,96 +62,153 @@ export const CUSTOM_MAPS_SETTING = 'customCombatMaps';
 // ---------------------------------------------------------------------------------------------------------------
 // Brushes
 
+/** MAPED, Brushes: the five groups in which the Brushes stand, in their order, each with its heading. */
+export const BRUSH_GROUPS = [
+  { id: 'edges', name: 'Edge pieces' },
+  { id: 'objects', name: 'Tile objects' },
+  { id: 'ground', name: 'Ground' },
+  { id: 'roofs', name: 'Roofs' },
+  { id: 'areas', name: 'Starting areas' },
+] as const;
+
+export type BrushGroup = (typeof BRUSH_GROUPS)[number]['id'];
+
 /**
- * A Brush is named by the identifier of the kind of Piece it puts, or by `eraseEdge`, `room`, the side of the Starting
- * area it makes, or `eraseTile`.
+ * A Brush is named by the identifier of the kind of Piece it puts, by `ground:` and the identifier of the
+ * PieceMaterial it gives the ground, by the side of the Starting area it makes, or by `room`, `eraseEdge`,
+ * `eraseTile`, `bareGround`, `flatRoof`, `gableRoof`, or `eraseRoof`.
  */
 export type BrushId = string;
 
-/** What a Brush puts, which is also what gives it its colour of the Map view; null for a Brush that erases. */
+/**
+ * What a Brush puts; null for a Brush that removes an Edge piece or what a Tile holds. Room puts the Edge piece that
+ * `BrushSettings` holds for it, the ground Brush of no PieceMaterial bares the ground, and the roof Brush of no shape
+ * removes roofs.
+ */
 export type BrushPuts =
   | { readonly kind: 'piece'; readonly piece: string }
+  | { readonly kind: 'room' }
+  | { readonly kind: 'ground'; readonly material: string | null }
+  | { readonly kind: 'roof'; readonly shape: RoofShape | null }
   | { readonly kind: 'area'; readonly side: Side }
   | null;
 
 export interface Brush {
   readonly id: BrushId;
   readonly name: string;
-  /** What its Stroke covers: Edges of one straight line, the rectangle of a room, or the Tiles passed over. */
-  readonly on: 'edge' | 'room' | 'tile';
+  readonly group: BrushGroup;
+  /**
+   * MAPED, Strokes: what its Stroke covers: the Edges of one straight line; the rectangle of Tiles of a room, with the
+   * Edges of its outline; a rectangle of Tiles; the Tiles that a Tile object of several Tiles fills; or the Tiles
+   * passed over.
+   */
+  readonly on: 'edge' | 'room' | 'rectangle' | 'object' | 'tile';
   readonly puts: BrushPuts;
+  /**
+   * For the Brush of a kind of Tile object: how many Tiles it fills from west to east and from north to south while it
+   * is not turned; null for every other Brush.
+   */
+  readonly size: readonly [number, number] | null;
+}
+
+/** MAPED, Brushes: Room puts a Wall, i.e. a Piece of this kind, where no Brush of a kind of Edge piece was selected. */
+export const ROOM_KIND = 'wall';
+
+const byName = (a: { readonly name: string }, b: { readonly name: string }): number =>
+  a.name.localeCompare(b.name, 'en');
+
+/** The kinds of Piece of a Game build that stand on Edges, or on Tiles, in the order of their names. */
+export function kindsStandingOn(pieces: PieceCatalog, standsOn: 'edge' | 'tiles'): PieceKind[] {
+  return pieces.kinds.filter((kind) => kind.standsOn === standsOn).sort(byName);
+}
+
+/** The PieceMaterials of a Game build that cover the ground, or a roof, in their authored order. */
+export function materialsCovering(pieces: PieceCatalog, covers: 'ground' | 'roof'): PieceMaterial[] {
+  return pieces.materials.filter((material) => material.covers === covers);
 }
 
 /**
- * MAPED, Brushes: the kinds of Piece that have a Brush, by their identifiers, in the order of the table of the Brushes:
- * the kinds of Edge piece, and then the kinds of Tile object. A Brush reads the `name` of its kind.
- */
-export const BRUSH_KINDS: readonly string[] = [
-  'wall',
-  'wall_with_window',
-  'door',
-  'doorway',
-  'half_wall',
-  'sandbags',
-];
-
-/** MAPED, Brushes: Room puts a Wall, i.e. a Piece of this kind. */
-export const ROOM_KIND = 'wall';
-
-/**
- * MAPED, Brushes: the list of Brushes, in the order of its table: one for each kind of Edge piece that has one, Erase
- * Edge, Room, one for each kind of Tile object that has one, one for each Starting area, and Erase Tile. `pieces` are
- * the kinds of Piece of the Game build; a kind that it lacks has no Brush.
+ * MAPED, Brushes: the Brushes, made from the content of the Game build, group by group in the order of their table:
+ * one for each kind of Edge piece, Room, and Erase Edge; one for each kind of Tile object, and Erase Tile; one for each
+ * PieceMaterial that covers `ground`, and Bare ground; Flat roof, Gable roof, and Erase roof; and one for each
+ * Starting area. The kinds stand in the order of their names, and the PieceMaterials in their authored order.
  */
 export function brushesOf(pieces: PieceCatalog): Brush[] {
-  const pieceBrushes = (standsOn: 'edge' | 'tiles'): Brush[] =>
-    BRUSH_KINDS.flatMap((id): Brush[] => {
-      const kind = pieces.kind(id);
-      return kind === null || kind.standsOn !== standsOn
-        ? []
-        : [
-            {
-              id: kind.id,
-              name: kind.name,
-              on: standsOn === 'edge' ? 'edge' : 'tile',
-              puts: { kind: 'piece', piece: kind.id },
-            },
-          ];
-    });
-  const room = pieces.kind(ROOM_KIND);
   return [
-    ...pieceBrushes('edge'),
-    { id: 'eraseEdge', name: 'Erase Edge', on: 'edge', puts: null },
-    ...(room === null || room.standsOn !== 'edge'
-      ? []
-      : [{ id: 'room', name: 'Room', on: 'room', puts: { kind: 'piece', piece: room.id } } as const]),
-    ...pieceBrushes('tiles'),
+    ...kindsStandingOn(pieces, 'edge').map((kind): Brush => ({
+      id: kind.id,
+      name: kind.name,
+      group: 'edges',
+      on: 'edge',
+      puts: { kind: 'piece', piece: kind.id },
+      size: null,
+    })),
+    { id: 'room', name: 'Room', group: 'edges', on: 'room', puts: { kind: 'room' }, size: null },
+    { id: 'eraseEdge', name: 'Erase Edge', group: 'edges', on: 'edge', puts: null, size: null },
+    ...kindsStandingOn(pieces, 'tiles').map((kind): Brush => {
+      const size = kind.size ?? [1, 1];
+      return {
+        id: kind.id,
+        name: kind.name,
+        group: 'objects',
+        on: size[0] * size[1] > 1 ? 'object' : 'tile',
+        puts: { kind: 'piece', piece: kind.id },
+        size,
+      };
+    }),
+    { id: 'eraseTile', name: 'Erase Tile', group: 'objects', on: 'tile', puts: null, size: null },
+    ...materialsCovering(pieces, 'ground').map((material): Brush => ({
+      id: `ground:${material.id}`,
+      name: material.name,
+      group: 'ground',
+      on: 'tile',
+      puts: { kind: 'ground', material: material.id },
+      size: null,
+    })),
+    {
+      id: 'bareGround',
+      name: 'Bare ground',
+      group: 'ground',
+      on: 'tile',
+      puts: { kind: 'ground', material: null },
+      size: null,
+    },
+    {
+      id: 'flatRoof',
+      name: 'Flat roof',
+      group: 'roofs',
+      on: 'rectangle',
+      puts: { kind: 'roof', shape: 'flat' },
+      size: null,
+    },
+    {
+      id: 'gableRoof',
+      name: 'Gable roof',
+      group: 'roofs',
+      on: 'rectangle',
+      puts: { kind: 'roof', shape: 'gable' },
+      size: null,
+    },
+    {
+      id: 'eraseRoof',
+      name: 'Erase roof',
+      group: 'roofs',
+      on: 'tile',
+      puts: { kind: 'roof', shape: null },
+      size: null,
+    },
     ...SIDES.map((side): Brush => ({
       id: side,
       name: `Starting area of the ${SIDE_NAMES[side]}`,
+      group: 'areas',
       on: 'tile',
       puts: { kind: 'area', side },
+      size: null,
     })),
-    { id: 'eraseTile', name: 'Erase Tile', on: 'tile', puts: null },
   ];
 }
 
-/**
- * MAPED, Brushes: each Brush stands beside the colour its Piece or Starting area has on the Map view; for a kind of
- * Piece that is the colour of most of its Voxels, as in the legend. A Brush that erases has none.
- */
-export function brushColour(brush: Brush, pieces: PieceCatalog): string | null {
-  if (brush.puts === null) {
-    return null;
-  }
-  if (brush.puts.kind === 'area') {
-    return MAP_PALETTE.startingAreas[brush.puts.side];
-  }
-  const kind = pieces.kind(brush.puts.piece);
-  return kind === null ? null : colourOfKind(pieces, kind);
-}
-
-/** MAPED, Brushes: the Map editor opens with Wall. */
+/** MAPED, Brushes: the Map editor opens with the Brush of the Wall. */
 export const OPENING_BRUSH: BrushId = 'wall';
 
 /** The Brush of a list with an identifier; where the list has none, its first Brush. */
@@ -152,6 +218,176 @@ export function brushOf(brushes: readonly Brush[], id: BrushId): Brush {
     throw new Error(`no Brush ${id}`);
   }
   return brush;
+}
+
+/**
+ * MAPED, Brushes: only the group of the selected Brush shows its Brushes, so the heading of another group selects a
+ * Brush of that group: the one of `last` that the group has, i.e. the Brush selected in it last, and its first Brush
+ * where it has none of them.
+ */
+export function brushOfGroup(brushes: readonly Brush[], group: BrushGroup, last: readonly BrushId[]): Brush {
+  const own = brushes.filter((brush) => brush.group === group);
+  const again = [...last].reverse().find((id) => own.some((brush) => brush.id === id));
+  return brushOf(own, again ?? '');
+}
+
+/** MAPED, Brushes: which of several the selected Brush puts, as the controls under the groups say. */
+export interface BrushSettings {
+  /** Variant: the `id` of the variant of the kind of the selected Brush, or null for "Standard". */
+  readonly variant: string | null;
+  /** Quarter turn: by how many quarter turns clockwise what the Brush of a Tile object puts is turned. */
+  readonly turns: 0 | 1 | 2 | 3;
+  /** Material: the identifier of the PieceMaterial of the roofs put; null for the first that covers `roof`. */
+  readonly roofMaterial: string | null;
+  /** Room: the Edge piece of the Brush of a kind that was selected last; null where none was, for a Wall. */
+  readonly room: EdgePieceName | null;
+}
+
+/** MAPED, Brushes: the Variant select opens at "Standard", and the arrow of Quarter turn points north. */
+export const OPENING_SETTINGS: BrushSettings = { variant: null, turns: 0, roofMaterial: null, room: null };
+
+/** The kind of Edge piece that Room puts, or null where the Game build has neither it nor a Wall. */
+function roomKindOf(settings: BrushSettings, pieces: PieceCatalog): PieceKind | null {
+  const kind = pieces.kind(settings.room?.kind ?? ROOM_KIND);
+  return kind !== null && kind.standsOn === 'edge' ? kind : null;
+}
+
+/** The kind of Piece whose variants the Variant select offers for a Brush: the kind it puts, also for Room. */
+export function variantKindOf(brush: Brush, settings: BrushSettings, pieces: PieceCatalog): PieceKind | null {
+  if (brush.puts === null) {
+    return null;
+  }
+  if (brush.puts.kind === 'room') {
+    return roomKindOf(settings, pieces);
+  }
+  return brush.puts.kind === 'piece' ? pieces.kind(brush.puts.piece) : null;
+}
+
+/** The variant that a Brush puts of a kind: the one of the settings where the kind has it, and none otherwise. */
+const variantFor = (kind: PieceKind, variant: string | null): string | null =>
+  variant !== null && hasVariant(kind, variant) ? variant : null;
+
+/**
+ * MAPED, Brushes: the settings once a Brush is selected. The Variant select opens at "Standard" for the Brush of a
+ * kind, which is then the kind whose Edge piece Room puts where it is a kind of Edge piece; for Room, the select
+ * holds the variant of that Edge piece.
+ */
+export function settingsForBrush(settings: BrushSettings, brush: Brush): BrushSettings {
+  if (brush.puts !== null && brush.puts.kind === 'room') {
+    return { ...settings, variant: settings.room?.variant ?? null };
+  }
+  if (brush.puts !== null && brush.puts.kind === 'piece') {
+    return {
+      ...settings,
+      variant: null,
+      room: brush.group === 'edges' ? { kind: brush.puts.piece, variant: null } : settings.room,
+    };
+  }
+  return { ...settings, variant: null };
+}
+
+/** MAPED, Brushes, Variant: the settings once the Variant select holds `variant`, or "Standard" for null. */
+export function settingsWithVariant(
+  settings: BrushSettings,
+  brush: Brush,
+  variant: string | null,
+  pieces: PieceCatalog,
+): BrushSettings {
+  const edgeKind = brush.group === 'edges' ? variantKindOf(brush, settings, pieces) : null;
+  return {
+    ...settings,
+    variant,
+    room: edgeKind === null ? settings.room : { kind: edgeKind.id, variant: variantFor(edgeKind, variant) },
+  };
+}
+
+/** MAPED, Brushes, Quarter turn: the settings after a press: a quarter turn clockwise more. */
+export function settingsTurned(settings: BrushSettings): BrushSettings {
+  return { ...settings, turns: ((settings.turns + 1) % 4) as BrushSettings['turns'] };
+}
+
+/** MAPED, Brushes, Quarter turn: the button is shown for the Brush of a Tile object. */
+export const brushTurns = (brush: Brush): boolean =>
+  brush.group === 'objects' && brush.puts !== null && brush.puts.kind === 'piece';
+
+/** MAPED, Brushes, Material: the select is shown for Flat roof and Gable roof. */
+export const brushHasMaterial = (brush: Brush): boolean =>
+  brush.puts !== null && brush.puts.kind === 'roof' && brush.puts.shape !== null;
+
+/**
+ * MAPED, Brushes, Material: the PieceMaterial of the roofs that Flat roof and Gable roof put: the one the Material
+ * select holds, or the first that covers `roof` where it holds none of them; null where the Game build has none.
+ */
+export function roofMaterialOf(settings: BrushSettings, pieces: PieceCatalog): PieceMaterial | null {
+  const offered = materialsCovering(pieces, 'roof');
+  return offered.find((material) => material.id === settings.roofMaterial) ?? offered[0] ?? null;
+}
+
+/** The Edge piece that a Brush for Edges puts with these settings; null where it puts none. */
+function edgePiecePut(brush: Brush, settings: BrushSettings, pieces: PieceCatalog): EdgePieceName | null {
+  const kind = variantKindOf(brush, settings, pieces);
+  if (kind === null || kind.standsOn !== 'edge') {
+    return null;
+  }
+  const variant = brush.puts?.kind === 'room' ? (settings.room?.variant ?? null) : settings.variant;
+  return { kind: kind.id, variant: variantFor(kind, variant) };
+}
+
+/**
+ * MAPED, Brushes: what stands beside the name of a Brush as the small picture of what it puts: a kind of Piece with
+ * the variant it is put in, a colour in the shape of what is put, or nothing to put for a Brush that removes.
+ */
+export type BrushPicture =
+  | { readonly kind: 'piece'; readonly piece: string; readonly variant: string | null }
+  | {
+      readonly kind: 'colour';
+      readonly colour: string;
+      readonly shape: 'room' | 'ground' | 'flat' | 'gable' | 'area';
+    }
+  | { readonly kind: 'erase' };
+
+/**
+ * MAPED, Brushes: the small picture of a Brush. The selected Brush shows the variant and the PieceMaterial of the
+ * controls under the groups, and every other Brush its kind without a variant.
+ */
+export function brushPicture(
+  brush: Brush,
+  selected: boolean,
+  settings: BrushSettings,
+  pieces: PieceCatalog,
+): BrushPicture {
+  const { puts } = brush;
+  if (puts === null) {
+    return { kind: 'erase' };
+  }
+  switch (puts.kind) {
+    case 'piece': {
+      const kind = pieces.kind(puts.piece);
+      return {
+        kind: 'piece',
+        piece: puts.piece,
+        variant: selected && kind !== null ? variantFor(kind, settings.variant) : null,
+      };
+    }
+    case 'room': {
+      const kind = roomKindOf(settings, pieces);
+      return kind === null
+        ? { kind: 'erase' }
+        : { kind: 'colour', colour: colourOfKind(pieces, kind), shape: 'room' };
+    }
+    case 'ground': {
+      const material = puts.material === null ? null : pieces.material(puts.material);
+      return { kind: 'colour', colour: material?.color ?? MAP_PALETTE.floor, shape: 'ground' };
+    }
+    case 'roof': {
+      const material = roofMaterialOf(settings, pieces);
+      return puts.shape === null || material === null
+        ? { kind: 'erase' }
+        : { kind: 'colour', colour: material.color, shape: puts.shape };
+    }
+    case 'area':
+      return { kind: 'colour', colour: MAP_PALETTE.startingAreas[puts.side], shape: 'area' };
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -199,9 +435,13 @@ function nearestEdgeAt(map: CombatMap, x: number, z: number): Pick & { readonly 
   return { tile, edge: edgeOf(tile, nearest), edgeDistance: distance[nearest] };
 }
 
-/** A Stroke under way: where it was pressed, where the pointer is, and the Tiles the pointer passed over. */
+/**
+ * A Stroke under way: its Brush, with what it puts of several as the controls under the groups said at the press,
+ * where it was pressed, where the pointer is, and the Tiles the pointer passed over.
+ */
 export interface Stroke {
   readonly brush: Brush;
+  readonly settings: BrushSettings;
   readonly start: Pick;
   readonly current: Pick;
   readonly passed: readonly TilePosition[];
@@ -223,8 +463,8 @@ export function tilesBetween(from: TilePosition, to: TilePosition): TilePosition
   return tiles;
 }
 
-export function strokeStarted(brush: Brush, pick: Pick): Stroke {
-  return { brush, start: pick, current: pick, passed: [pick.tile] };
+export function strokeStarted(brush: Brush, pick: Pick, settings: BrushSettings = OPENING_SETTINGS): Stroke {
+  return { brush, settings, start: pick, current: pick, passed: [pick.tile] };
 }
 
 /** The Stroke after the pointer went on to `pick`. */
@@ -238,10 +478,21 @@ export function strokeMoved(stroke: Stroke, pick: Pick): Stroke {
   return { ...stroke, current: pick, passed };
 }
 
+/** The size of a Combat map, in Tiles. */
+interface MapSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** What a Stroke covers, which the Map view highlights. */
 export interface Cover {
   readonly edges: readonly EdgePosition[];
   readonly tiles: readonly TilePosition[];
+  /**
+   * MAPED, Strokes: whether the Tiles are those of a Tile object that would not be put, since it would not lie on the
+   * Combat map with every Tile it fills. The Map view then highlights them in Danger.
+   */
+  readonly refused: boolean;
 }
 
 const range = (from: number, to: number): number[] => {
@@ -249,15 +500,20 @@ const range = (from: number, to: number): number[] => {
   return Array.from({ length: Math.abs(to - from) + 1 }, (_, index) => low + index);
 };
 
+/** The Tiles of the rectangle between two Tiles, row by row from the north. */
+const rectangleOf = (a: TilePosition, b: TilePosition): TilePosition[] =>
+  range(a.y, b.y).flatMap((y) => range(a.x, b.x).map((x) => ({ x, y })));
+
 /**
- * MAPED, Strokes: what a Stroke covers. With a Brush for Edges, the Edge under the pointer at the press and every
- * Edge of the same straight line from it to the pointer. With Room, the rectangle of Tiles between the Tile at the
- * press and the Tile under the pointer, and the Edges of its outline. With a Brush for Tiles, every Tile the pointer
- * passed over.
+ * MAPED, Strokes: what a Stroke covers on a Combat map. With a Brush for Edges, the Edge under the pointer at the press
+ * and every Edge of the same straight line from it to the pointer. With Room, Flat roof, or Gable roof, the rectangle
+ * of Tiles between the Tile at the press and the Tile under the pointer, and for Room the Edges of its outline. With
+ * the Brush of a Tile object of several Tiles, the Tiles that the Tile object fills, as the Brush is turned, with the
+ * Tile under the pointer at its north-west corner. With every other Brush, every Tile the pointer passed over.
  */
-export function strokeCover(stroke: Stroke): Cover {
-  const { start, current } = stroke;
-  switch (stroke.brush.on) {
+export function strokeCover(stroke: Stroke, map: MapSize): Cover {
+  const { start, current, brush } = stroke;
+  switch (brush.on) {
     case 'edge': {
       const { line, x, y } = start.edge;
       // A north Edge lies on a line from west to east, and a west Edge on one from north to south.
@@ -265,7 +521,7 @@ export function strokeCover(stroke: Stroke): Cover {
         line === 'north'
           ? range(x, current.tile.x).map((column): EdgePosition => ({ line, x: column, y }))
           : range(y, current.tile.y).map((row): EdgePosition => ({ line, x, y: row }));
-      return { edges, tiles: [] };
+      return { edges, tiles: [], refused: false };
     }
     case 'room': {
       const columns = range(start.tile.x, current.tile.x);
@@ -281,58 +537,112 @@ export function strokeCover(stroke: Stroke): Cover {
           ...rows.map((y): EdgePosition => ({ line: 'west', x: west, y })),
           ...rows.map((y): EdgePosition => ({ line: 'west', x: east + 1, y })),
         ],
-        tiles: rows.flatMap((y) => columns.map((x) => ({ x, y }))),
+        tiles: rectangleOf(start.tile, current.tile),
+        refused: false,
       };
     }
+    case 'rectangle':
+      return { edges: [], tiles: rectangleOf(start.tile, current.tile), refused: false };
+    case 'object': {
+      const [across, down] = brush.size ?? [1, 1];
+      const [width, depth] = stroke.settings.turns % 2 === 0 ? [across, down] : [down, across];
+      const tiles = rectangleOf(current.tile, {
+        x: current.tile.x + width - 1,
+        y: current.tile.y + depth - 1,
+      });
+      return { edges: [], tiles, refused: tiles.some((tile) => !hasTile(map, tile)) };
+    }
     case 'tile':
-      return { edges: [], tiles: stroke.passed };
+      return { edges: [], tiles: stroke.passed, refused: false };
   }
 }
 
 /** MAPED, Strokes: what the selected Brush would start on, which the Map view highlights while no Stroke is under way. */
-export function hoverCover(brush: Brush, pick: Pick): Cover {
-  return strokeCover(strokeStarted(brush, pick));
+export function hoverCover(
+  brush: Brush,
+  pick: Pick,
+  map: MapSize,
+  settings: BrushSettings = OPENING_SETTINGS,
+): Cover {
+  return strokeCover(strokeStarted(brush, pick, settings), map);
 }
 
 /**
  * MAPED, Brushes: the Combat map after a Stroke, as the table of the Brushes says for its Brush. `pieces` are the kinds
- * of Piece of the Game build. TCOMBAT, CombatMap, `edge_pieces`: an Edge piece of a kind that no character of the Combat
- * map stands for yet gets one by itself, the one that the first of `preferred` gives the kind where it is free, e.g.
- * those of the CombatMaps of the Game build.
+ * of Piece and the PieceMaterials of the Game build. TCOMBAT, CombatMap, `edge_pieces` and `ground_materials`: an Edge
+ * piece of a kind and a variant, and a PieceMaterial of the ground, that no character of the Combat map stands for
+ * yet gets one by itself: the one that the first of `preferred`, or of `preferredGround`, gives it where it is free,
+ * e.g. those of the CombatMaps of the Game build.
  */
 export function strokeApplied(
   map: CombatMap,
   stroke: Stroke,
   pieces: PieceCatalog,
   preferred: readonly CombatMapEdgePiece[] = [],
+  preferredGround: readonly CombatMapGroundMaterial[] = [],
 ): CombatMap {
-  const cover = strokeCover(stroke);
-  const { brush } = stroke;
-  let next = map;
+  const cover = strokeCover(stroke, map);
+  const { brush, settings } = stroke;
+  const { puts } = brush;
+  const objectKind = puts !== null && puts.kind === 'piece' ? pieces.kind(puts.piece) : null;
+  /** The Tile object of the Brush with its north-west Tile on `tile`, turned and in the variant of the settings. */
+  const withObject = (on: CombatMap, tile: TilePosition): CombatMap =>
+    objectKind === null || objectKind.standsOn !== 'tiles'
+      ? on
+      : withTileObject(on, pieces, tile, {
+          kind: objectKind.id,
+          turns: settings.turns,
+          variant: variantFor(objectKind, settings.variant),
+        });
+  if (brush.on === 'object') {
+    // A Tile object of several Tiles is put once, on the Tiles the Stroke covers at its end.
+    return withObject(map, stroke.current.tile);
+  }
+  if (brush.on === 'rectangle') {
+    const material = roofMaterialOf(settings, pieces);
+    const first = cover.tiles[0];
+    const last = cover.tiles.at(-1);
+    if (puts === null || puts.kind !== 'roof' || puts.shape === null || material === null) {
+      return map;
+    }
+    return first === undefined || last === undefined
+      ? map
+      : withRoof(map, {
+          shape: puts.shape,
+          x: first.x,
+          y: first.y,
+          width: last.x - first.x + 1,
+          depth: last.y - first.y + 1,
+          material: material.id,
+        });
+  }
   if (brush.on === 'tile') {
-    for (const tile of cover.tiles) {
-      if (!hasTile(next, tile)) {
-        continue;
-      }
-      if (brush.puts === null) {
-        next = withEmptyTile(next, pieces, tile);
-      } else if (brush.puts.kind === 'area') {
-        next = withStartingArea(next, pieces, tile, brush.puts.side);
-      } else {
-        next = withTileObject(next, pieces, tile, { kind: brush.puts.piece });
-      }
+    const tiles = cover.tiles.filter((tile) => hasTile(map, tile));
+    if (puts === null) {
+      return tiles.reduce((next, tile) => withEmptyTile(next, pieces, tile), map);
     }
-    return next;
-  }
-  // An Edge Brush puts its Edge piece or erases; Room puts a Wall on the outline.
-  const piece =
-    brush.puts !== null && brush.puts.kind === 'piece' ? { kind: brush.puts.piece, variant: null } : null;
-  for (const edge of cover.edges) {
-    if (hasEdge(next, edge)) {
-      next = withEdgePiece(next, edge, piece, preferred);
+    switch (puts.kind) {
+      case 'area':
+        return tiles.reduce((next, tile) => withStartingArea(next, pieces, tile, puts.side), map);
+      case 'ground':
+        return tiles.reduce((next, tile) => withGround(next, tile, puts.material, preferredGround), map);
+      case 'roof':
+        return withoutRoofsOver(map, tiles);
+      case 'piece':
+        return tiles.reduce(withObject, map);
+      case 'room':
+        return map;
     }
   }
-  return next;
+  // A Brush for Edges puts its Edge piece or removes the one an Edge holds; Room puts its Edge piece on the outline.
+  const piece = puts === null ? null : edgePiecePut(brush, settings, pieces);
+  if (puts !== null && piece === null) {
+    return map;
+  }
+  return cover.edges.reduce(
+    (next, edge) => (hasEdge(next, edge) ? withEdgePiece(next, edge, piece, preferred) : next),
+    map,
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------

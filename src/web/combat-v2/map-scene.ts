@@ -476,6 +476,14 @@ export async function mountMapScene(
       depthTest: false,
       depthWrite: false,
     }),
+    // MAPED, Strokes: the Tiles of a Tile object that would not be put are highlighted in Danger.
+    refused: new THREE.MeshBasicMaterial({
+      color: palette.refused,
+      transparent: true,
+      opacity: 0.5,
+      depthTest: false,
+      depthWrite: false,
+    }),
   };
   const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
 
@@ -1106,7 +1114,11 @@ export async function mountMapScene(
     }
     const matrix = new THREE.Matrix4();
     if (cover.tiles.length > 0) {
-      const mesh = new THREE.InstancedMesh(unitTile, highlightMaterials.tiles, cover.tiles.length);
+      const mesh = new THREE.InstancedMesh(
+        unitTile,
+        cover.refused ? highlightMaterials.refused : highlightMaterials.tiles,
+        cover.tiles.length,
+      );
       cover.tiles.forEach((tile, index) => {
         matrix.makeTranslation(tile.x + 0.5, GRID_LIFT * 2, tile.y + 0.5);
         mesh.setMatrixAt(index, matrix);

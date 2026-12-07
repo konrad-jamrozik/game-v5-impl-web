@@ -5830,7 +5830,14 @@ label:has(> input[type='checkbox']:disabled) {
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
-  gap: 4px 24px;
+  /* The stacks stand close, so that all of them fit the Reference window in the fight and at its end. */
+  gap: 4px 10px;
+}
+
+/* The Combat map select keeps its width whatever the names of the Combat maps, so that a long name never widens the
+   row. */
+.sim2-bar .sim2-map-select {
+  width: 140px;
 }
 
 .sim2-bar h1 {
@@ -5895,13 +5902,13 @@ label:has(> input[type='checkbox']:disabled) {
 /* CSIM2, Layout, View switches: small square buttons, each one symbol. */
 .sim2-switches {
   display: flex;
-  gap: 4px;
+  gap: 2px;
 }
 
 .btn.sim2-switch {
   display: grid;
   place-items: center;
-  width: 34px;
+  width: 30px;
   min-width: 0;
   padding: 0;
 }
@@ -6290,12 +6297,150 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 1px;
 }
 
+/* MAPED, Brushes: the heading of a group, which shows the Brushes of the group once it is pressed. */
+.map-editor-group {
+  display: grid;
+  gap: 2px;
+}
+
+.map-editor-group-heading {
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.map-editor-group-heading[aria-expanded='true'] {
+  color: var(--text);
+}
+
+.map-editor-group-heading:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.map-editor-group-heading:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* The kinds of Tile object and the PieceMaterials of the ground are many and their names short: two columns. */
+.map-editor-brushes-two {
+  grid-template-columns: 1fr 1fr;
+}
+
+/* In two columns a Brush has less room: its picture is smaller and its name is set smaller, so that no name is cut
+   off. */
+.map-editor-brushes-two .map-editor-brush {
+  gap: 5px;
+  padding: 0 2px;
+  font-size: 13px;
+}
+
+.map-editor-brushes-two .piece-picture {
+  width: 30px;
+  height: 20px;
+}
+
+/* Under the groups: the Variant select, the Material select, and the Quarter turn button. */
+.map-editor-puts {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.map-editor-puts:empty {
+  display: none;
+}
+
+.map-editor-puts .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-editor-puts select {
+  width: 100%;
+}
+
+/* MAPED, Brushes: the small picture of what a Brush puts. */
+.piece-picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 28px;
+  object-fit: contain;
+}
+
+/* A Brush that puts no kind of Piece shows the colour of what it puts, in its shape. */
+.map-editor-shape {
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+}
+
+.map-editor-shape-room {
+  border: 3px solid currentColor;
+  background: none;
+}
+
+.map-editor-shape-flat {
+  height: 8px;
+  width: 26px;
+}
+
+.map-editor-shape-gable {
+  width: 0;
+  height: 0;
+  border-right: 14px solid transparent;
+  border-bottom: 14px solid currentColor;
+  border-left: 14px solid transparent;
+  background: none;
+}
+
+.map-editor-shape-area {
+  background: repeating-linear-gradient(135deg, currentColor 0 2px, transparent 2px 4px);
+}
+
+/* MAPED, Brushes, Quarter turn: the button holds an arrow, which turns with what is put. */
+.btn.quarter-turn {
+  width: 36px;
+  min-width: 0;
+  padding: 0;
+  justify-content: center;
+}
+
+.quarter-turn-arrow {
+  display: inline-block;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.quarter-turn-arrow[data-turns='1'] {
+  transform: rotate(90deg);
+}
+
+.quarter-turn-arrow[data-turns='2'] {
+  transform: rotate(180deg);
+}
+
+.quarter-turn-arrow[data-turns='3'] {
+  transform: rotate(270deg);
+}
+
 .map-editor-brush {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
-  padding: 0 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
   border: 1px solid transparent;
   background: none;
   color: var(--text);
@@ -6728,7 +6873,7 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .sim2-steps .btn {
-  padding: 0 6px;
+  padding: 0 4px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
