@@ -22,6 +22,8 @@ import {
   type MouseButton,
 } from './camera.ts';
 import {
+  BLAST_RING_WIDTH,
+  BREACH_RING_WIDTH,
   LINE_LOOKS,
   aimLine,
   destinationMark,
@@ -29,6 +31,7 @@ import {
   figureShade,
   lineStretches,
   movedPose,
+  ringStretches,
   standingPoint,
   tileOutline,
   tintTexels,
@@ -423,6 +426,8 @@ export async function mountMapScene(
     /** Symbols: a Task symbol is in Text, and the Go to of a Combatant in the colour of the Starting area of its side. */
     text: colourOf(palette.highlight),
     warning: colourOf(palette.combat.warning),
+    /** Orders by pointer, Blast: the ring of how far a Blast would harm, and each Voxel column that would break. */
+    danger: colourOf(palette.combat.tints.danger),
     burning: colourOf(palette.combat.burning),
     flash: { armor: colourOf(palette.combat.flash.armor), health: colourOf(palette.combat.flash.health) },
     areas: { agents: colourOf(palette.areas.agents), enemies: colourOf(palette.areas.enemies) },
@@ -1336,6 +1341,45 @@ export async function mountMapScene(
       }
       for (const point of view.explosives) {
         putSolid(pools.over, explosiveMark(point), combatColours.warning);
+      }
+      // Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do. A ring around the Blast
+      // point marks how far it would break Voxel columns, in Accent, and a thinner one how far it would harm
+      // Combatants, in Danger; each Voxel column that would break is tinted in Danger, and each Tile that would burn
+      // in Warning.
+      const preview = view.blastPreview;
+      if (preview !== null) {
+        for (const tile of preview.burning) {
+          drawn.position.set(tile.x + 0.5, BURNING_LIFT, tile.y + 0.5);
+          pools.burning.put(
+            drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
+            combatColours.warning,
+          );
+        }
+        for (const column of preview.columns) {
+          putSolid(pools.faint, column, combatColours.danger);
+        }
+        const rings = [
+          { radius: preview.breachRadius, width: BREACH_RING_WIDTH, colour: combatColours.ring },
+          { radius: preview.blastRadius, width: BLAST_RING_WIDTH, colour: combatColours.danger },
+        ];
+        for (const ring of rings) {
+          for (const stretch of ringStretches(preview.at, ring.radius)) {
+            putSolid(
+              pools.over,
+              {
+                x: stretch.x,
+                y: PATH_LIFT,
+                z: stretch.z,
+                sizeX: ring.width,
+                sizeY: PATH_HEIGHT,
+                sizeZ: stretch.length,
+                turn: stretch.turn,
+                pitch: 0,
+              },
+              ring.colour,
+            );
+          }
+        }
       }
 
       for (const bar of view.bars) {

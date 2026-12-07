@@ -1745,6 +1745,101 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(log).not.toContainText(' sets a');
 });
 
+test('CSIM2, Selected Combatant: a button for each Explosive it carries gives the Bomb where it stands or marks the Explosive for a Bomb by pointer, with the readout of its Blast', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  // Setup, Explosives: each Agent carries 2 of the Rocket and 1 of the C4 charge beside the two it opens with. The
+  // fields are stored a moment after they are set, so Place waits for them.
+  await id(page, 'combat-explosive-agents-rocket').fill('2');
+  await id(page, 'combat-explosive-agents-c4_charge').fill('1');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":2');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"c4_charge\\":1');
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-row-agents-1').click();
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  // A last row of buttons, one for each Explosive the Combatant carries, reads its name and how many of it.
+  const row = id(page, 'combat-explosive-buttons');
+  await expect(row.locator('button')).toHaveText([
+    'Frag grenade ×1',
+    'Incendiary grenade ×1',
+    'Rocket ×2',
+    'C4 charge ×1',
+  ]);
+  const body = (await id(page, 'combat-body').boundingBox())!;
+  const rowBox = (await row.boundingBox())!;
+  expect(rowBox.y).toBeGreaterThanOrEqual(body.y + body.height);
+  const button = (explosive: string) => id(page, `combat-explosive-button-${explosive}`);
+  const explosives = ['frag_grenade', 'incendiary_grenade', 'rocket', 'c4_charge'];
+  const expectMarked = async (marked: string | null): Promise<void> => {
+    for (const explosive of explosives) {
+      await (explosive === marked
+        ? expect(button(explosive)).toHaveClass(/combat-marked/)
+        : expect(button(explosive)).not.toHaveClass(/combat-marked/));
+    }
+  };
+  await expectMarked(null);
+  const readout = id(page, 'combat-blast-readout');
+  await expect(readout).toHaveCount(0);
+  // A button of an Explosive that is not set marks it for a Bomb by pointer, and gives no Tactical order. The
+  // readout then says what its Blast would do at the Tile the Combatant stands on, since the pointer is over no Tile:
+  // it names the Explosive and the Tile, and each Combatant the Blast would harm with its damage outcome.
+  await button('frag_grenade').click();
+  await expectMarked('frag_grenade');
+  await expect(readout).toHaveText(/^Frag grenade at \(\d+, \d+\): .*Agent 1 −\d+/);
+  await expect(readout).not.toHaveClass(/tone-warning/);
+  await expect(id(page, 'combat-log')).not.toContainText('is ordered');
+  // Pressing it again takes the mark away, and the readout with it.
+  await button('frag_grenade').click();
+  await expectMarked(null);
+  await expect(readout).toHaveCount(0);
+  // Where the rules would not let the Explosive be sent there, the readout says why, in Warning: a launched
+  // Explosive is sent to another Tile than the one its Combatant stands on.
+  await button('rocket').click();
+  await expectMarked('rocket');
+  await expect(readout).toHaveText('A Rocket is sent to another Tile than the one Agent 1 stands on.');
+  await expect(readout).toHaveClass(/tone-warning/);
+  // Another button marks its Explosive in place of the one marked.
+  await button('incendiary_grenade').click();
+  await expectMarked('incendiary_grenade');
+  await expect(readout).toHaveText(/^Incendiary grenade at \(\d+, \d+\): .*Tiles? burns?$/);
+  // The Escape key takes the mark away before it deselects anything, then deselects, and leaves the screen open.
+  await page.keyboard.press('Escape');
+  await expectMarked(null);
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await page.keyboard.press('Escape');
+  await expect(row).toHaveCount(0);
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+  // The mark goes with another selection.
+  await id(page, 'combat-row-agents-1').click();
+  await button('rocket').click();
+  await expectMarked('rocket');
+  await id(page, 'combat-row-agents-2').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  await expectMarked(null);
+  await expect(readout).toHaveCount(0);
+  // The button of an Explosive that is set makes the Order input that gives the Combatant the Bomb with it at the
+  // Tile it stands on, and marks nothing.
+  await id(page, 'combat-row-agents-1').click();
+  await button('c4_charge').click();
+  await expectMarked(null);
+  await expect(id(page, 'combat-selected-order')).toHaveText(/^Bomb \(\d+, \d+\) with a C4 charge by hand$/);
+  await expect(id(page, 'combat-log')).toContainText(
+    /Agent 1 is ordered: Bomb \(\d+, \d+\) with a C4 charge/,
+  );
+  // Once its Release took effect, the Combatant carries none of it, so its button is gone.
+  await page.keyboard.press('6');
+  await expect(
+    id(page, 'combat-log').locator('li', { hasText: /Agent 1 sets a C4 charge at \(\d+, \d+\)$/ }),
+  ).toBeVisible({ timeout: 120_000 });
+  await page.keyboard.press('Backquote');
+  await expect(button('c4_charge')).toHaveCount(0);
+});
+
 test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({
   page,
 }) => {

@@ -43,6 +43,7 @@ import {
   type SightLine,
   type Stance,
   type StepType,
+  type TacticalBlast,
   type TacticalBlastRecord,
   type TacticalBody,
   type TacticalCombatSetup,
@@ -82,6 +83,7 @@ import {
   standingPoint,
   toppled,
   turnBetween,
+  type BlastPreview,
   type CombatView,
   type FigurePose,
   type FigureStride,
@@ -89,7 +91,7 @@ import {
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
-import { heightOfVoxels } from './map-model.ts';
+import { columnBoxes, heightOfVoxels } from './map-model.ts';
 import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
@@ -876,6 +878,163 @@ export function bodyButtons(combatant: TacticalCombatant, outlook: TacticalOutlo
   ];
 }
 
+/** CSIM2, Fight, Selected Combatant: one button of the last row: an Explosive the Combatant carries. */
+export interface ExplosiveButton {
+  /** The identifier of the Explosive. */
+  readonly explosive: string;
+  /** The `name` of the Explosive and how many of it the Combatant carries, e.g. "Frag grenade ×2". */
+  readonly label: string;
+  /** Whether its Explosive is marked for a Bomb by pointer. */
+  readonly marked: boolean;
+  /**
+   * The Order input the button makes: the Bomb with its Explosive at the Tile the Combatant stands on, for an
+   * Explosive whose `delivery` is `set`. Null for any other, whose button marks its Explosive.
+   */
+  readonly input: TacticalInput | null;
+  readonly disabledReason: string | null;
+  readonly tooltip: string;
+}
+
+/** CSIM2, Orders by pointer, Bomb: the Order input that gives a Combatant the Bomb with an Explosive at a Tile. */
+export function bombInput(combatant: string, explosive: string, tile: TilePosition): TacticalInput {
+  return { kind: 'order', combatant, order: { kind: 'bomb', explosive, tile } };
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the last row of buttons, one for each Explosive the Combatant carries, in the
+ * order of the Explosives of the Tactical combat. The button of an Explosive whose `delivery` is `set` makes the
+ * Order input that gives the Combatant the Bomb with it at the Tile it stands on. Any other marks its Explosive for
+ * a Bomb by pointer, and takes the mark away when it is pressed again; `marked` is the Explosive marked.
+ */
+export function explosiveButtons(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  marked: string | null,
+): ExplosiveButton[] {
+  const unable = ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`;
+  return state.explosives.flatMap((explosive): ExplosiveButton[] => {
+    const count = combatant.explosives[explosive.id] ?? 0;
+    if (count <= 0) {
+      return [];
+    }
+    const set = explosive.delivery === 'set';
+    const isMarked = !set && marked === explosive.id;
+    return [
+      {
+        explosive: explosive.id,
+        label: `${explosive.name} ×${count}`,
+        marked: isMarked,
+        input: set ? bombInput(combatant.id, explosive.id, combatant.tile) : null,
+        disabledReason: unable,
+        tooltip: set
+          ? `Give the Combatant the Bomb with the ${explosive.name} at the Tile it stands on`
+          : isMarked
+            ? `The ${explosive.name} is marked: a click on a Tile of the Map view gives the Combatant the Bomb with it at that Tile. Press again, or Escape, to take the mark away`
+            : `Mark the ${explosive.name}: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile`,
+      },
+    ];
+  });
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Explosive that is marked for a Bomb by pointer: the one whose button was
+ * pressed, `marked`, while the fight goes on and the selected Combatant is Able to fight and carries it. Null without
+ * one, e.g. once the Combatant has made the Release of the last it carried.
+ */
+export function explosiveMarked(
+  state: TacticalCombatState | null,
+  combatant: TacticalCombatant | null,
+  marked: string | null,
+): string | null {
+  if (state === null || state.stage !== 'fight' || combatant === null || marked === null) {
+    return null;
+  }
+  const explosive = state.explosives.find((item) => item.id === marked);
+  return explosive !== undefined &&
+    explosive.delivery !== 'set' &&
+    ableToFight(combatant) &&
+    (combatant.explosives[marked] ?? 0) > 0
+    ? marked
+    : null;
+}
+
+/** CSIM2, Orders by pointer, Blast: the readout of the Blast that a Bomb would bring, in Warning where `refused`. */
+export interface BlastReadout {
+  readonly text: string;
+  /** Whether the rules would not let the Explosive be sent there, of which the text says why. */
+  readonly refused: boolean;
+}
+
+/** CSIM2, Orders by pointer, Blast: the tooltip of the readout says what it holds and what the Map view shows. */
+export const BLAST_HELP =
+  'What the Blast of the marked Explosive would do at the Tile under the pointer, or at the Tile the selected Combatant stands on: the Pieces that would fall or break, each Combatant it would harm with its damage outcome, and the Tiles that would burn. On the Map view, the ring in Accent marks how far the Blast would break Voxel columns and the thinner ring in Danger how far it would harm Combatants; each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Where the rules would not let the Explosive be sent there, the readout says why.';
+
+/**
+ * CSIM2, Orders by pointer, Blast: the readout names the Explosive and the Tile, and says what the Blast would do,
+ * e.g. "Frag grenade at (12, 7): 3 Pieces fall, 2 more break · Soldier 2 −28 · Agent 3 −6", each number the damage
+ * outcome of that Combatant, followed by the Tiles that would burn, e.g. "9 Tiles burn"; ": no harm" where it would
+ * do none of them. Where the rules would not let the Explosive be sent there, it says why.
+ */
+export function blastReadout(
+  state: TacticalCombatState,
+  explosive: string,
+  tile: TilePosition,
+  blast: TacticalBlast,
+): BlastReadout {
+  if (!blast.allowed) {
+    return { text: blast.message, refused: true };
+  }
+  const fell = blast.pieces.filter((piece) => piece.falls).length;
+  const pieces = piecesText(fell, blast.pieces.length - fell);
+  const burning = tilesBurnText(blast.burning.length);
+  const parts = [
+    ...(pieces === null ? [] : [pieces]),
+    ...blast.harmed.map((harm) => `${nameOf(state, harm.combatant)} ${MINUS}${harm.damage}`),
+    ...(burning === null ? [] : [burning]),
+  ];
+  return {
+    text: `${explosiveName(state, explosive)} at ${tileName(tile)}: ${parts.length === 0 ? 'no harm' : parts.join(' · ')}`,
+    refused: false,
+  };
+}
+
+/** Orders by pointer, Blast: a Voxel column that would break is tinted by a box this much larger than it is drawn. */
+const PREVIEW_MARGIN = 0.03;
+
+/**
+ * CSIM2, Orders by pointer, Blast: what the Map view shows of the Blast that a Bomb with an Explosive would bring;
+ * null where the rules would not let the Explosive be sent there, where the Map view shows no ring.
+ */
+export function blastPreviewOf(
+  state: TacticalCombatState,
+  explosive: string,
+  blast: TacticalBlast,
+): BlastPreview | null {
+  const sent = state.explosives.find((item) => item.id === explosive);
+  if (!blast.allowed || sent === undefined) {
+    return null;
+  }
+  const point = scenePointOfVoxels(blast.blastPoint);
+  return {
+    at: { x: point.x, z: point.z },
+    breachRadius: sent.breachRadius / 100,
+    blastRadius: sent.blastRadius / 100,
+    columns: blast.pieces.flatMap((piece) =>
+      columnBoxes(piece).map((box) => ({
+        x: box.x,
+        y: box.y,
+        z: box.z,
+        sizeX: box.sizeX + PREVIEW_MARGIN,
+        sizeY: box.sizeY + PREVIEW_MARGIN,
+        sizeZ: box.sizeZ + PREVIEW_MARGIN,
+        turn: 0,
+        pitch: 0,
+      })),
+    ),
+    burning: blast.burning,
+  };
+}
+
 /**
  * CSIM2, Fight, Sides: whether a Stance button of a side is marked: that of the Stance that every Combatant of the
  * side Able to fight has, and AI while the Stance of each of them is left to the Tactical AI.
@@ -997,19 +1156,24 @@ export const PLACEMENT_HELP_LINE =
 export const ORDERS_HELP_LINE =
   'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to face it, with its body as it is, or a Combatant of the other side to shoot at it, by the Shot type whose button is marked there. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.';
 
+/** CSIM2, Orders by pointer, Bomb and Blast: the help line of the Explosive buttons and of the Bomb by pointer. */
+export const BOMB_HELP_LINE =
+  'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many it carries. The button of an Explosive that is set gives the Combatant the Bomb with it at the Tile it stands on. Any other button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile and takes the mark away, whether or not Orders by pointer is on. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
+
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
+  { heading: 'Explosives', text: BOMB_HELP_LINE },
   {
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
   },
   {
     heading: 'View',
-    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
+    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
   },
 ];
 
@@ -1093,6 +1257,23 @@ function harmOf(harm: TacticalHarmRecord): string {
   return `${harm.armorRemoved > 0 ? `armor ${MINUS}${harm.armorRemoved}, ` : ''}health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`;
 }
 
+/**
+ * CSIM2, Log lines, and Orders by pointer, Blast: the Pieces of which a Blast breaks Voxel columns, e.g. "3 Pieces
+ * fall, 2 more break", "1 Piece falls", or "2 Pieces break": how many fall, and how many others break; null where
+ * it breaks none.
+ */
+function piecesText(fell: number, broke: number): string | null {
+  if (fell > 0) {
+    return `${fell} ${fell === 1 ? 'Piece falls' : 'Pieces fall'}${broke > 0 ? `, ${broke} more ${broke === 1 ? 'breaks' : 'break'}` : ''}`;
+  }
+  return broke > 0 ? `${broke} ${broke === 1 ? 'Piece breaks' : 'Pieces break'}` : null;
+}
+
+/** CSIM2, Log lines, and Orders by pointer, Blast: the Tiles a Blast sets burning, e.g. "9 Tiles burn"; null for none. */
+function tilesBurnText(count: number): string | null {
+  return count > 0 ? `${count} ${count === 1 ? 'Tile burns' : 'Tiles burn'}` : null;
+}
+
 /** CSIM2, Log lines: how the harm of a Blast or a burn ends where it leaves the Combatant dead or Incapacitated. */
 function leftText(state: TacticalCombatState, harm: TacticalHarmRecord): string {
   return harm.left === 'dead'
@@ -1109,21 +1290,14 @@ function leftText(state: TacticalCombatState, harm: TacticalHarmRecord): string 
  */
 function blastText(state: TacticalCombatState, entry: TacticalBlastRecord): string {
   const fell = entry.pieces.filter((piece) => piece.fell).length;
-  const broke = entry.pieces.length - fell;
-  const pieces =
-    fell > 0
-      ? `${fell} ${fell === 1 ? 'Piece falls' : 'Pieces fall'}${broke > 0 ? `, ${broke} more ${broke === 1 ? 'breaks' : 'break'}` : ''}`
-      : broke > 0
-        ? `${broke} ${broke === 1 ? 'Piece breaks' : 'Pieces break'}`
-        : null;
+  const pieces = piecesText(fell, entry.pieces.length - fell);
+  const burning = tilesBurnText(entry.tilesSetBurning);
   const parts = [
     ...(pieces === null ? [] : [pieces]),
     ...entry.harmed.map(
       (harm) => `${nameOf(state, harm.combatant)}: ${harmOf(harm)}${leftText(state, harm)}`,
     ),
-    ...(entry.tilesSetBurning > 0
-      ? [`${entry.tilesSetBurning} ${entry.tilesSetBurning === 1 ? 'Tile burns' : 'Tiles burn'}`]
-      : []),
+    ...(burning === null ? [] : [burning]),
   ];
   return `${explosiveName(state, entry.explosive)} of ${nameOf(state, entry.by)} bursts at ${tileName(entry.tile)}: ${parts.length === 0 ? 'no harm' : parts.join('; ')}`;
 }
@@ -2450,6 +2624,8 @@ export interface ViewReadings {
   readonly goToMarks: GoToChoice;
   /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while Paths are shown. */
   readonly goToPaths: ReadonlyMap<string, readonly TilePosition[]>;
+  /** Orders by pointer, Blast: what the Blast of the marked Explosive would do at the Tile under the pointer. */
+  readonly blast: BlastPreview | null;
 }
 
 /** CSIM2, Symbols: the Go to marks select: Off, Tiles, or Tiles and Paths. */
@@ -2634,6 +2810,7 @@ export const NO_READINGS: ViewReadings = {
   names: false,
   goToMarks: 'off',
   goToPaths: new Map(),
+  blast: null,
 };
 
 /**
@@ -2701,6 +2878,7 @@ export function combatViewAt(input: {
     // Blasts on the Map view: the flames and the Explosives under way as they stand at the time of the state.
     burning: state.burning.map((burning) => burning.tile),
     explosives: state.underWay.map((underWay) => scenePointOfVoxels(underWay.point)),
+    blastPreview: readings.blast,
   };
 }
 

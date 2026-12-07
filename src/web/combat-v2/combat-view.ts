@@ -442,6 +442,53 @@ export function lineStretches(line: MapLine): Segment[] {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Blast preview
+
+/**
+ * CSIM2, Orders by pointer, Blast: what the Map view shows of the Blast that a Bomb would bring, before the Bomb is
+ * given: where it would burst, how far it would break Voxel columns and how far it would harm Combatants, each Voxel
+ * column that would break, and each Tile that would burn.
+ */
+export interface BlastPreview {
+  /** The Blast point, on the floor. */
+  readonly at: FloorPoint;
+  /** The distance within which the Blast would break Voxel columns, in metres, around which a ring lies in Accent. */
+  readonly breachRadius: number;
+  /** The distance within which it would harm Combatants, in metres, around which a thinner ring lies in Danger. */
+  readonly blastRadius: number;
+  /** The Voxel columns that would break, as the boxes they are drawn as, each of which is tinted in Danger. */
+  readonly columns: readonly Solid[];
+  /** The Tiles that would burn, each of which is tinted in Warning. */
+  readonly burning: readonly TilePosition[];
+}
+
+/** Orders by pointer, Blast: a ring of the preview is drawn as this many straight stretches. */
+export const RING_STRETCHES = 64;
+/** Orders by pointer, Blast: how wide the ring of the `breach_radius` is, in metres, and the thinner one. */
+export const BREACH_RING_WIDTH = 0.1;
+export const BLAST_RING_WIDTH = 0.045;
+
+/** A ring on the floor around a point, as straight stretches that close it. */
+export function ringStretches(centre: FloorPoint, radius: number, count = RING_STRETCHES): Segment[] {
+  if (radius <= 0 || count < 3) {
+    return [];
+  }
+  const half = Math.PI / count;
+  const out = radius * Math.cos(half);
+  const length = 2 * radius * Math.sin(half);
+  return Array.from({ length: count }, (_, index) => {
+    const angle = (index + 0.5) * 2 * half;
+    return {
+      x: centre.x + Math.cos(angle) * out,
+      z: centre.z + Math.sin(angle) * out,
+      length,
+      // The stretch lies across the line from the centre to its middle.
+      turn: Math.atan2(-Math.sin(angle), Math.cos(angle)),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Outlook
 
 export { COMBATANT_HEIGHT };
@@ -550,6 +597,8 @@ export interface CombatView {
   readonly burning: readonly TilePosition[];
   /** Blasts on the Map view: the Blast point of each Explosive under way, at which a mark stands. */
   readonly explosives: readonly ScenePoint[];
+  /** Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do, or null while none is shown. */
+  readonly blastPreview: BlastPreview | null;
 }
 
 /** A view that draws nothing but its figures. */
@@ -571,6 +620,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     labels: [],
     burning: [],
     explosives: [],
+    blastPreview: null,
   };
 }
 

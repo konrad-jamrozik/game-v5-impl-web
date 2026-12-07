@@ -25,6 +25,7 @@ import {
 } from '../../engine/index.ts';
 import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
+  BLAST_HELP,
   INVALID_MAP_LINE,
   OUTLOOK_HELP,
   SCORE_HELP_PARTS,
@@ -49,6 +50,7 @@ import {
   combatantsBySide,
   conditionLine,
   doingLine,
+  explosiveButtons,
   explosiveCount,
   explosiveCountOfText,
   healthLine,
@@ -62,6 +64,7 @@ import {
   stanceLine,
   weaponStateLine,
   withExplosiveCount,
+  type BlastReadout,
   type ExplosivesSetup,
   type LogLine,
   type RotateSide,
@@ -518,6 +521,12 @@ export interface SightControls {
   /** CSIM2, Fight, Selected Combatant: the Shot type that a Shoot by pointer names, and what its buttons ask for. */
   readonly shotType: ShotType;
   readonly onShotType: (shotType: ShotType) => void;
+  /**
+   * CSIM2, Fight, Selected Combatant: the Explosive marked for a Bomb by pointer, or null, and what the button of an
+   * Explosive that is not set asks for: the mark, or to take it away.
+   */
+  readonly explosiveMarked: string | null;
+  readonly onExplosiveMark: (explosive: string) => void;
   /** CSIM2, Fight, Selected Combatant: the Unsteadiness of the selected Combatant; null where it is not known. */
   readonly unsteadiness: number | null;
   /**
@@ -798,6 +807,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
 function Readouts(props: {
   combatant: TacticalCombatant | null;
   goTo: string | null;
+  blast: BlastReadout | null;
   outlook: readonly string[] | null;
   outlookHeading: string | null;
   rejection: string | null;
@@ -810,6 +820,16 @@ function Readouts(props: {
           {props.goTo === null ? null : (
             <p className="combat-panel-line" data-testid="combat-go-to-readout">
               {props.goTo}
+            </p>
+          )}
+          {/* Blast: what the Blast of the marked Explosive would do, or, in Warning, why it cannot be sent there. */}
+          {props.blast === null ? null : (
+            <p
+              className={`combat-panel-line${props.blast.refused ? ' tone-warning' : ''}`}
+              title={BLAST_HELP}
+              data-testid="combat-blast-readout"
+            >
+              {props.blast.text}
             </p>
           )}
           {/* Outlook: shown while the selected Combatant is Able to fight, under a heading that names the side and
@@ -873,6 +893,8 @@ export function CombatPanel(props: {
   /** CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
   rejection: string | null;
   goToReadout: string | null;
+  /** CSIM2, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
+  blastReadout: BlastReadout | null;
   outlookReadout: readonly string[] | null;
   outlookHeading: string | null;
   narrow: boolean;
@@ -1190,6 +1212,32 @@ export function CombatPanel(props: {
                         </Button>
                       ))}
                     </div>
+                    {/* The Explosives the Combatant carries: one that is set gives the Bomb where the Combatant
+                        stands, and any other is marked for a Bomb by pointer. */}
+                    {explosiveButtons(state, combatant, props.sight.explosiveMarked).length === 0 ? null : (
+                      <div className="combat-panel-buttons" data-testid="combat-explosive-buttons">
+                        {explosiveButtons(state, combatant, props.sight.explosiveMarked).map((button) => (
+                          <Button
+                            key={button.explosive}
+                            testId={`combat-explosive-button-${button.explosive}`}
+                            // SOUNDS: a mark only selects, and a Bomb is given with a Main click.
+                            {...(button.input === null ? { sound: 'select' as const } : {})}
+                            className={button.marked ? 'combat-marked' : ''}
+                            tooltip={button.tooltip}
+                            disabledReason={button.disabledReason}
+                            onClick={() => {
+                              if (button.input === null) {
+                                props.sight.onExplosiveMark(button.explosive);
+                              } else {
+                                props.onInput(button.input);
+                              }
+                            }}
+                          >
+                            {button.label}
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </>
@@ -1199,6 +1247,7 @@ export function CombatPanel(props: {
           <Readouts
             combatant={combatant}
             goTo={props.goToReadout}
+            blast={props.blastReadout}
             outlook={props.outlookReadout}
             outlookHeading={props.outlookHeading}
             rejection={props.rejection}
@@ -1264,6 +1313,7 @@ export function CombatPanel(props: {
           <Readouts
             combatant={combatant}
             goTo={null}
+            blast={null}
             outlook={props.outlookReadout}
             outlookHeading={props.outlookHeading}
             rejection={null}

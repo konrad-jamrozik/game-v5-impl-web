@@ -317,7 +317,13 @@ describe('CSIM2: Fight', () => {
   });
 
   it('Help: the note tells how a Combatant is placed and told what to do, and lists the keys', () => {
-    expect(HELP_PARTS.map((part) => part.heading)).toEqual(['Placement', 'Fight', 'Run', 'View']);
+    expect(HELP_PARTS.map((part) => part.heading)).toEqual([
+      'Placement',
+      'Fight',
+      'Explosives',
+      'Run',
+      'View',
+    ]);
     expect(HELP_PARTS[1]?.text).toContain(
       'With Orders by pointer on: select a Combatant to give it a Tactical order.',
     );
@@ -325,7 +331,7 @@ describe('CSIM2: Fight', () => {
     expect(HELP_PARTS[1]?.text).toContain(
       'Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part.',
     );
-    expect(HELP_PARTS[2]?.text).toContain('Backquote: Pause');
+    expect(HELP_PARTS[3]?.text).toContain('Backquote: Pause');
     // Its second column explains every symbol: each Task symbol, the Exposure symbol, and what has no symbol.
     expect(HELP_SYMBOLS.map((item) => item.heading)).toEqual([
       'Advancing',

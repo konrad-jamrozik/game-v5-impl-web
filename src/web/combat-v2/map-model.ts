@@ -490,6 +490,81 @@ export function mapBoxes(
   return boxes;
 }
 
+/** The runs of numbers that follow each other, e.g. [1, 2, 5] as [1, 2] and [5, 5]; `columns` are in rising order. */
+function runsOf(columns: readonly number[]): { readonly from: number; readonly to: number }[] {
+  const runs: { from: number; to: number }[] = [];
+  for (const column of [...columns].sort((a, b) => a - b)) {
+    const last = runs.at(-1);
+    if (last !== undefined && column === last.to + 1) {
+      last.to = column;
+    } else {
+      runs.push({ from: column, to: column });
+    }
+  }
+  return runs;
+}
+
+/**
+ * CSIM2, Drawing of the Pieces: the boxes of some Voxel columns of one Piece, as the Piece is drawn standing: of an
+ * Edge piece on `edge`, whose Voxel columns are counted from 0 along its Edge, or of a Tile object on `tile`, whose
+ * Voxel column is 7 times its row from the north and its place from the west. Voxel columns beside each other in one
+ * row are one box. So the Map view shows the Voxel columns that a Blast would break, and makes rubble of those it
+ * broke.
+ */
+export function columnBoxes(piece: {
+  readonly edge: { readonly line: 'north' | 'west'; readonly x: number; readonly y: number } | null;
+  readonly tile: TilePosition | null;
+  readonly piece: PieceKindId;
+  readonly columns: readonly number[];
+}): Box[] {
+  const boxes: Box[] = [];
+  if (piece.edge !== null) {
+    const { line, x, y } = piece.edge;
+    const place: EdgePlace =
+      line === 'north' ? { runs: 'north', line: y, along: x } : { runs: 'west', line: x, along: y };
+    for (const run of runsOf(piece.columns)) {
+      const stretch = { from: run.from / EDGE_COLUMNS, to: (run.to + 1) / EDGE_COLUMNS };
+      for (const part of edgeParts(piece.piece, false)) {
+        const over = partOver(part, stretch);
+        if (over !== null) {
+          boxes.push(boxOf(place, over));
+        }
+      }
+    }
+    return boxes;
+  }
+  if (piece.tile === null) {
+    return boxes;
+  }
+  const high = heightOfPiece(pieceKind(piece.piece));
+  const rim = (TILE_SIZE_METRES - SANDBAGS_WIDTH) / 2;
+  const within = (share: number): number =>
+    Math.min(TILE_SIZE_METRES - rim, Math.max(rim, share * TILE_SIZE_METRES));
+  for (let row = 0; row < EDGE_COLUMNS; row += 1) {
+    const inRow = piece.columns
+      .filter((column) => Math.floor(column / EDGE_COLUMNS) === row)
+      .map((column) => column % EDGE_COLUMNS);
+    const north = within(row / EDGE_COLUMNS);
+    const south = within((row + 1) / EDGE_COLUMNS);
+    for (const run of runsOf(inRow)) {
+      const west = within(run.from / EDGE_COLUMNS);
+      const east = within((run.to + 1) / EDGE_COLUMNS);
+      if (east > west && south > north) {
+        boxes.push({
+          colour: piece.piece,
+          x: piece.tile.x + (west + east) / 2,
+          y: high / 2,
+          z: piece.tile.y + (north + south) / 2,
+          sizeX: east - west,
+          sizeY: high,
+          sizeZ: south - north,
+        });
+      }
+    }
+  }
+  return boxes;
+}
+
 /** CSIM2, Drawing of the Pieces: the Tiles of the two Starting areas, whose floor is tinted. */
 export function startingAreaTints(map: CombatMap): Tint[] {
   const tints: Tint[] = [];
