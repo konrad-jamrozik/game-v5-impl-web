@@ -8,6 +8,7 @@ import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   COMBAT_SIMULATOR_V2_QUERY,
   combatSimulatorV2ButtonShown,
+  musicControlShownAt,
   musicPlaysAt,
   opensAtCombatSimulatorV2,
 } from '../../src/web/combat-simulator-v2.ts';
@@ -81,6 +82,11 @@ describe('MUSIC: Playback', () => {
     expect(musicPlaysAt('', true)).toBe(true);
     expect(musicPlaysAt('?combat-simulator', true)).toBe(true);
     expect(musicPlaysAt('', false)).toBe(false);
+  });
+
+  it('Music control on the Map view: not shown in a Session opened at the Silent address', () => {
+    expect(musicControlShownAt('?combat-simulator-v2')).toBe(false);
+    expect(musicControlShownAt('')).toBe(true);
   });
 });
 

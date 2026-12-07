@@ -35,6 +35,14 @@ export function musicPlaysAt(search: string, musicOn: boolean): boolean {
   return musicOn && !opensAtCombatSimulatorV2(search);
 }
 
+/**
+ * MUSIC, Music control on the Map view: whether a GUI opened at an address with the query `search` shows it; not in a
+ * Session that plays no music because it was opened at the Silent address.
+ */
+export function musicControlShownAt(search: string): boolean {
+  return !opensAtCombatSimulatorV2(search);
+}
+
 /** CSIM2, Layout, Walls: what the button reads, which is what pressing it does. */
 export function wallsButtonLabel(cutWalls: boolean): string {
   return cutWalls ? 'Show all walls' : 'Cut walls';

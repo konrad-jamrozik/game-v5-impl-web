@@ -811,7 +811,7 @@ export function Campaign({ snapshot, state }: { snapshot: Snapshot; state: Curre
             {open === null && devastationControls ? <GlobeDevastationControls shown={devastation} /> : null}
             {/* MUSIC, Music control on the Globe stage: at its bottom right corner, hidden while a Detail view covers
               it. */}
-            {open === null ? <MusicControl snapshot={snapshot} onGlobeStage /> : null}
+            {open === null ? <MusicControl snapshot={snapshot} over="globe-stage" /> : null}
             {open === null ? null : (
               <PlaceContext value={placeContext}>
                 <OpenDetailView

@@ -217,6 +217,7 @@ import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { HelpNote } from './HelpNote.tsx';
+import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
@@ -410,7 +411,8 @@ function MapView({
   );
 }
 
-export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
+/** `musicShown`: whether the Music control on the Map view is shown. */
+export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean; onClose: () => void }) {
   const { session } = theEngine();
   const tools = session.combatSimulator;
   // PERF, Profiling a Tactical combat, In the browser: the parameter `profile` of the address turns it on.
@@ -427,7 +429,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // the character that the CombatMaps of the Game build give that kind or that PieceMaterial, where that one is free.
   const edgeCharacters = useMemo(() => builtIn.flatMap((item) => item.edgePieces), [builtIn]);
   const groundCharacters = useMemo(() => builtIn.flatMap((item) => item.groundMaterials), [builtIn]);
-  const configuration = useSnapshot().configuration;
+  const snapshot = useSnapshot();
+  const configuration = snapshot.configuration;
   // MAPED, Custom Combat maps: a Global configuration setting, which every change the Map editor makes sets.
   const customsValue = settingValue(configuration, CUSTOM_MAPS_SETTING);
   const customs = useMemo(() => customMapsOf(customsValue), [customsValue]);
@@ -2164,6 +2167,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                 onPointer={onPointer}
               />
             )}
+            {/* CSIM2, Layout: the Music control at the bottom right corner of the Map view. */}
+            {musicShown ? <MusicControl snapshot={snapshot} over="map-view" testIdPrefix="sim2-" /> : null}
             {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
             <div className="map-legend" data-testid="map-legend">
               <button

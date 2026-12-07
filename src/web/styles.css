@@ -4107,6 +4107,14 @@ label:has(> input[type='checkbox']:disabled) {
   height: 16px;
 }
 
+/* MUSIC, Music control on the Map view: at the bottom right corner of the Map view of the Combat simulator V2, over
+   the canvas, drawn as on the Globe stage. */
+.music-control-map {
+  bottom: 12px;
+  right: 12px;
+  z-index: 1;
+}
+
 /* CSCR, Status bar controls: the square Settings button. */
 .settings-button {
   width: 36px;

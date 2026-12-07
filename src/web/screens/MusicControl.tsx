@@ -64,23 +64,24 @@ export function MusicToggle(props: { snapshot: Snapshot; buttonClass: string; te
 }
 
 /**
- * `onGlobeStage`: MUSIC, Music control on the Globe stage: one row with the Track title first, at the bottom right
- * corner of the Globe stage, its buttons drawn as the globe's own controls are. Otherwise, MUSIC, Music control in the
- * Settings panel: the Music playback row, with neutral buttons first and the Track title after them; `testIdPrefix` keeps
- * its test IDs apart from those of the Music control on the Globe stage.
+ * `over` 'globe-stage': MUSIC, Music control on the Globe stage: one row with the Track title first, at the bottom right
+ * corner of the Globe stage, its buttons drawn as the globe's own controls are. `over` 'map-view': MUSIC, Music control
+ * on the Map view: the same row at the bottom right corner of the Map view of the Combat simulator V2. Otherwise, MUSIC,
+ * Music control in the Settings panel: the Music playback row, with neutral buttons first and the Track title after
+ * them. `testIdPrefix` keeps the test IDs of each place apart.
  */
 export function MusicControl({
   snapshot,
-  onGlobeStage,
+  over,
   testIdPrefix = '',
 }: {
   snapshot: Snapshot;
-  onGlobeStage?: boolean;
+  over?: 'globe-stage' | 'map-view';
   testIdPrefix?: string;
 }) {
   const { on } = musicSettings(snapshot);
   const status = useSyncExternalStore(music.subscribe, music.getStatus);
-  const buttonClass = onGlobeStage === true ? 'globe-stage-button' : 'btn btn-plain';
+  const buttonClass = over === undefined ? 'btn btn-plain' : 'globe-stage-button';
 
   const title = on ? (status.title === null ? '' : `♪ ${status.title}`) : 'Music off';
   const titleLine = (
@@ -111,9 +112,12 @@ export function MusicControl({
     </>
   );
 
-  if (onGlobeStage === true) {
+  if (over !== undefined) {
     return (
-      <div className="music-control music-control-globe" data-testid="music-control">
+      <div
+        className={`music-control music-control-globe${over === 'map-view' ? ' music-control-map' : ''}`}
+        data-testid={`${testIdPrefix}music-control`}
+      >
         {titleLine}
         {buttons}
       </div>

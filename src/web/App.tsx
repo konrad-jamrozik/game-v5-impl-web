@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
+import { musicControlShownAt, musicPlaysAt, opensAtCombatSimulatorV2 } from './combat-simulator-v2.ts';
 import { useConfirmation } from './confirm.ts';
 import { ConfirmHost } from './confirm-dialog.tsx';
 import { Campaign } from './screens/Campaign.tsx';
@@ -72,6 +72,7 @@ export function App() {
           <Campaign snapshot={snapshot} state={snapshot.state} />
         ) : simulatorV2 ? (
           <CombatSimulatorV2
+            musicShown={musicControlShownAt(window.location.search)}
             onClose={() => {
               setSimulatorV2(false);
             }}
