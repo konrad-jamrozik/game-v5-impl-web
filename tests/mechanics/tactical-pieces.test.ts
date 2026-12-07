@@ -848,7 +848,10 @@ describe('TCOMBAT: PieceKind and PieceMaterial as GDRs', () => {
   const edgeParts = (...parts: Record<string, unknown>[]) =>
     edgeWith({ parts: parts.map(rawPart), variants: undefined });
   const objectParts = (...parts: Record<string, unknown>[]) =>
-    objectWith({ parts: parts.map((values) => rawPart({ from: [0, 0, 0], to: [15, 10, 15], ...values })) });
+    objectWith({
+      parts: parts.map((values) => rawPart({ from: [0, 0, 0], to: [15, 10, 15], ...values })),
+      variants: undefined,
+    });
   const materialWith = (values: Record<string, unknown>) =>
     buildWith('PieceMaterial', (gdr) => Object.assign(gdr, values));
 

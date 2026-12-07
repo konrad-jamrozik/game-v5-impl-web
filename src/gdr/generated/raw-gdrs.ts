@@ -31964,6 +31964,22 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "tree"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -31973,6 +31989,94 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                3
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                4
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                4
+              ],
+              [
+                "turns",
+                1
               ]
             ]
           },
@@ -32012,6 +32116,110 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "bush"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                5
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                28
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                8
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                8
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32021,6 +32229,174 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                15
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                19
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                23
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                10
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                11
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                13
               ]
             ]
           },
@@ -32049,6 +32425,38 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "x",
                 7
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                20
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                25
               ],
               [
                 "y",
@@ -32092,6 +32500,58 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "table"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                17
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                17
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                28
+              ],
+              [
+                "y",
+                18
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32124,6 +32584,130 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                20
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                21
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32133,6 +32717,106 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                23
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "van"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                24
               ]
             ]
           },
@@ -32172,11 +32856,155 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
-                "sandbags"
+                "sofa"
               ],
               [
                 "x",
+                5
+              ],
+              [
+                "y",
+                26
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                26
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "dumpster"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
                 27
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hydrant"
+              ],
+              [
+                "x",
+                20
               ],
               [
                 "y",
@@ -32196,7 +33024,107 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               ],
               [
                 "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
                 29
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "silver"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pickup"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "white"
               ]
             ]
           }
@@ -32620,6 +33548,318 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "tree"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                0
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                52
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                56
+              ],
+              [
+                "y",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                18
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "coal"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pickup"
+              ],
+              [
+                "x",
+                45
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                5
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32629,6 +33869,162 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                48
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                54
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                55
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                47
+              ],
+              [
+                "y",
+                7
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                50
+              ],
+              [
+                "y",
+                8
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus_shelter"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "turns",
+                3
               ]
             ]
           },
@@ -32716,6 +34112,22 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                15
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32725,6 +34137,62 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                49
+              ],
+              [
+                "y",
+                11
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "dumpster"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                12
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                12
               ]
             ]
           },
@@ -32757,6 +34225,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 12
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "container"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                13
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "container_stack"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                13
               ]
             ]
           },
@@ -32860,6 +34364,218 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                37
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                43
+              ],
+              [
+                "y",
+                17
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                18
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                18
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                19
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                19
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                19
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -32892,11 +34608,99 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                37
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus"
+              ],
+              [
+                "x",
+                44
+              ],
+              [
+                "y",
+                20
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
                 "x",
                 10
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                21
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                36
               ],
               [
                 "y",
@@ -32917,6 +34721,42 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "van"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                22
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                22
               ]
             ]
           },
@@ -32965,6 +34805,270 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                23
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                37
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "dumpster"
+              ],
+              [
+                "x",
+                41
+              ],
+              [
+                "y",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                47
+              ],
+              [
+                "y",
+                26
+              ],
+              [
+                "turns",
+                2
               ]
             ]
           },
@@ -33052,6 +35156,214 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "table"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                20
+              ],
+              [
+                "y",
+                30
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                42
+              ],
+              [
+                "y",
+                30
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                28
+              ],
+              [
+                "y",
+                31
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                31
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                43
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -33061,6 +35373,22 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hydrant"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                32
               ]
             ]
           },
@@ -33116,6 +35444,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                33
+              ],
+              [
+                "variant",
+                "white"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -33141,6 +35489,74 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 34
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                36
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                36
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                54
+              ],
+              [
+                "y",
+                36
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                37
               ]
             ]
           },
@@ -33180,6 +35596,58 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                54
+              ],
+              [
+                "y",
+                37
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                38
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                47
+              ],
+              [
+                "y",
+                38
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -33189,6 +35657,154 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 39
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                40
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                41
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                49
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                50
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                53
+              ],
+              [
+                "y",
+                41
               ]
             ]
           },
@@ -33228,6 +35844,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             "$entries": [
               [
                 "kind",
+                "desk"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                44
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
                 "sandbags"
               ],
               [
@@ -33253,6 +35889,138 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "y",
                 45
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                46
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                20
+              ],
+              [
+                "y",
+                46
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                46
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                46
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                57
+              ],
+              [
+                "y",
+                46
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                47
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                47
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                50
+              ],
+              [
+                "y",
+                47
               ]
             ]
           }
@@ -33553,6 +36321,4534 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-combat/combat_maps/goods_yard.yaml",
+    "gdrs": [
+      {
+        "id": "goods_yard",
+        "type": "CombatMap",
+        "name": "Goods yard",
+        "width": 16,
+        "height": 12,
+        "edge_pieces": {
+          "$entries": [
+            [
+              "F",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "fence"
+                  ]
+                ]
+              }
+            ],
+            [
+              "B",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "C",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "G",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "roller_door"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ]
+          ]
+        },
+        "north_edges": [
+          "................",
+          "..FFFFFFFBBBBF..",
+          "................",
+          "................",
+          ".........BGGB...",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "..FFFFFFFFFFFF..",
+          "................"
+        ],
+        "west_edges": [
+          ".................",
+          "..F......B...BF..",
+          "..F......B...CF..",
+          "..F......B...BF..",
+          "..F...........F..",
+          ".................",
+          ".................",
+          "..F...........F..",
+          "..F...........F..",
+          "..F...........F..",
+          "..F...........F..",
+          "................."
+        ],
+        "starting_areas": [
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE"
+        ],
+        "objects": [
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                1
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "container"
+              ],
+              [
+                "x",
+                3
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "variant",
+                "green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "container_stack"
+              ],
+              [
+                "x",
+                3
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "dumpster"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "g",
+              "grass"
+            ],
+            [
+              "v",
+              "gravel"
+            ],
+            [
+              "s",
+              "sealed_concrete"
+            ]
+          ]
+        },
+        "ground": [
+          "gggggggggggggggg",
+          "ggvvvvvvvssssvgg",
+          "ggvvvvvvvssssvgg",
+          "ggvvvvvvvssssvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "ggvvvvvvvvvvvvgg",
+          "gggggggggggggggg"
+        ],
+        "roofs": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                1
+              ],
+              [
+                "width",
+                4
+              ],
+              [
+                "depth",
+                3
+              ],
+              [
+                "material",
+                "roof_corrugated"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/combat_maps/office.yaml",
+    "gdrs": [
+      {
+        "id": "office",
+        "type": "CombatMap",
+        "name": "Office",
+        "width": 16,
+        "height": 12,
+        "edge_pieces": {
+          "$entries": [
+            [
+              "W",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "N",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "D",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "O",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "doorway"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "H",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "half_wall"
+                  ]
+                ]
+              }
+            ]
+          ]
+        },
+        "north_edges": [
+          "................",
+          "................",
+          "....WNNWWNNW....",
+          "................",
+          "................",
+          "................",
+          "........WOWW....",
+          "................",
+          "................",
+          "................",
+          "....WNWDWNWW....",
+          "...........HHH..",
+          "................"
+        ],
+        "west_edges": [
+          ".................",
+          ".................",
+          "....W...W...W....",
+          "....N...O...N....",
+          "....W...W...W....",
+          "....D...W...W....",
+          "....W.......D....",
+          "....N.......W....",
+          "....W.......N....",
+          "....W.......W....",
+          ".................",
+          "................."
+        ],
+        "starting_areas": [
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE"
+        ],
+        "objects": [
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                4
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                4
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                5
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                6
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                7
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                7
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                8
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                8
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                8
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                10
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "g",
+              "grass"
+            ],
+            [
+              "p",
+              "paving"
+            ],
+            [
+              "b",
+              "floorboards"
+            ],
+            [
+              "t",
+              "floor_tiles"
+            ]
+          ]
+        },
+        "ground": [
+          "gggggggggggggggg",
+          "gggggggggggggggg",
+          "ggggbbbbttttgggg",
+          "ggggbbbbttttgggg",
+          "ggggbbbbttttgggg",
+          "ggggbbbbttttgggg",
+          "ggggbbbbbbbbgggg",
+          "ggggbbbbbbbbgggg",
+          "ggggbbbbbbbbgggg",
+          "ggggbbbbbbbbgggg",
+          "gggggggpgggggggg",
+          "gggggggpgggggggg"
+        ],
+        "roofs": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "width",
+                8
+              ],
+              [
+                "depth",
+                8
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/combat_maps/street_corner.yaml",
+    "gdrs": [
+      {
+        "id": "street_corner",
+        "type": "CombatMap",
+        "name": "Street corner",
+        "width": 16,
+        "height": 12,
+        "edge_pieces": {
+          "$entries": []
+        },
+        "north_edges": [
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................",
+          "................"
+        ],
+        "west_edges": [
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          ".................",
+          "................."
+        ],
+        "starting_areas": [
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE",
+          "AA............EE"
+        ],
+        "objects": [
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus_shelter"
+              ],
+              [
+                "x",
+                4
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                0
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hydrant"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                0
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                6
+              ],
+              [
+                "variant",
+                "navy"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pickup"
+              ],
+              [
+                "x",
+                2
+              ],
+              [
+                "y",
+                8
+              ],
+              [
+                "variant",
+                "mustard"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "van"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                8
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                3
+              ],
+              [
+                "y",
+                11
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                11
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hydrant"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "p",
+              "paving"
+            ],
+            [
+              "a",
+              "asphalt"
+            ]
+          ]
+        },
+        "ground": [
+          "pppppppppppppppp",
+          "pppppppppppppppp",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "aaaaaaaaaaaaaaaa",
+          "pppppppppppppppp",
+          "pppppppppppppppp"
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/combat_maps/town_block.yaml",
+    "gdrs": [
+      {
+        "id": "town_block",
+        "type": "CombatMap",
+        "name": "Town block",
+        "width": 56,
+        "height": 44,
+        "edge_pieces": {
+          "$entries": [
+            [
+              "F",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "fence"
+                  ]
+                ]
+              }
+            ],
+            [
+              "B",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "C",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "H",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "half_wall"
+                  ]
+                ]
+              }
+            ],
+            [
+              "W",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ]
+                ]
+              }
+            ],
+            [
+              "N",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ]
+                ]
+              }
+            ],
+            [
+              "G",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "roller_door"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "I",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ],
+                  [
+                    "variant",
+                    "corrugated"
+                  ]
+                ]
+              }
+            ],
+            [
+              "J",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "white_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "K",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "doorway"
+                  ],
+                  [
+                    "variant",
+                    "white_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "L",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ],
+                  [
+                    "variant",
+                    "white_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "D",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ]
+                ]
+              }
+            ],
+            [
+              "M",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "P",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ],
+            [
+              "Q",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall"
+                  ],
+                  [
+                    "variant",
+                    "tan_brick"
+                  ]
+                ]
+              }
+            ],
+            [
+              "S",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ],
+                  [
+                    "variant",
+                    "tan_brick"
+                  ]
+                ]
+              }
+            ],
+            [
+              "T",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "wall_with_window"
+                  ],
+                  [
+                    "variant",
+                    "tan_brick"
+                  ]
+                ]
+              }
+            ],
+            [
+              "U",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "half_wall"
+                  ],
+                  [
+                    "variant",
+                    "red_brick"
+                  ]
+                ]
+              }
+            ],
+            [
+              "V",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "roller_door"
+                  ],
+                  [
+                    "variant",
+                    "tan_brick"
+                  ]
+                ]
+              }
+            ],
+            [
+              "X",
+              {
+                "$entries": [
+                  [
+                    "kind",
+                    "door"
+                  ],
+                  [
+                    "variant",
+                    "cream_plaster"
+                  ]
+                ]
+              }
+            ]
+          ]
+        },
+        "north_edges": [
+          "........................................................",
+          ".....FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF..............",
+          "...............................BBCBBBCBB................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "...................HHHH.................................",
+          "................WWNNWWWWNNWW............................",
+          "...............................BBBGGGBIB................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "................JJKJJJJJJLJJ............................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "................WWNNWWDWNNWW............................",
+          "........................................................",
+          "........................................................",
+          "......MMPMMM...HHHHH....HHHHH...QQSQQQQ.................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "......MPMMPM............................................",
+          "................................QTQQTQQ.................",
+          "........................................................",
+          ".....UUUUUUU.UUUUUUU...UUUUUUUUUUUUUUUUUUU..............",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................"
+        ],
+        "west_edges": [
+          ".........................................................",
+          ".....F....................................U..............",
+          ".....F.........................B........B.U..............",
+          ".....F.........................B........B.U..............",
+          ".....F.........................C........C.U..............",
+          ".....F.........................B........B.U..............",
+          ".....F.........................B........B.U..............",
+          ".....F.........................C........C.U..............",
+          ".....F.........................B........B.U..............",
+          ".....F..........W.....J.....W..B........B.U..............",
+          ".....F..........W.....J.....W.............U..............",
+          ".....F.......U..N.....J.....N............................",
+          ".....F.......U..N.....L.....N............................",
+          "................W.....J.....W............................",
+          "................D.....J.....W............................",
+          "................W...........D.............U..............",
+          ".....F.......U..W...........W..H..........U..............",
+          ".....F.......U..N...........N..H..........U..............",
+          ".....F.......U..N...........N..H..........U..............",
+          ".....F..........W...........W..H..........U..............",
+          ".....F..........W...........W..H..........U..............",
+          ".....F.........................H..........U..............",
+          "..........................................U..............",
+          "..........................................U..............",
+          "......M.....M...................Q......Q..U..............",
+          "......M.....P...................Q......Q..U..............",
+          "......P.....M...................T......V.................",
+          "......M.....X...................Q......V.................",
+          "......M.....M...................T......V.................",
+          "......M.....M...................Q......Q..U..............",
+          "................................Q......Q..U..............",
+          "..........................................U..............",
+          "..........................................U..............",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          ".........................................................",
+          "........................................................."
+        ],
+        "starting_areas": [
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "....................................................EEEE",
+          "....................................................EEEE",
+          "....................................................EEEE",
+          "....................................................EEEE",
+          "....................................................EEEE",
+          "....................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA................................................EEEE",
+          "AAAA....................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................",
+          "........................................................"
+        ],
+        "objects": [
+          {
+            "$entries": [
+              [
+                "kind",
+                "container_stack"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "container"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                7
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                6
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                4
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                35
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                5
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "van"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                12
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                29
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                13
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                13
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "dumpster"
+              ],
+              [
+                "x",
+                40
+              ],
+              [
+                "y",
+                15
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                18
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                35
+              ],
+              [
+                "y",
+                18
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                37
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                22
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                40
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                26
+              ],
+              [
+                "variant",
+                "coal"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                36
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                37
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                34
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                30
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                30
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                20
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                23
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                19
+              ],
+              [
+                "y",
+                13
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                21
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                10
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                13
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "barrels"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                14
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate_stack"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "crate"
+              ],
+              [
+                "x",
+                25
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                18
+              ],
+              [
+                "y",
+                17
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                18
+              ],
+              [
+                "y",
+                19
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                22
+              ],
+              [
+                "y",
+                17
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                19
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                17
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                27
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                15
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "shelf"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "desk"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "table"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sofa"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                29
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "potted_plant"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                29
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                23
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                24
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                25
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                26
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                27
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                28
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                29
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                30
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                5
+              ],
+              [
+                "y",
+                31
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hedge"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                30
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                32
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                22
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                8
+              ],
+              [
+                "y",
+                11
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                7
+              ],
+              [
+                "y",
+                18
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "tree"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                20
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                11
+              ],
+              [
+                "y",
+                9
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pine"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                12
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                20
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                13
+              ],
+              [
+                "y",
+                10
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bush"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                12
+              ],
+              [
+                "variant",
+                "flowers"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sandbags"
+              ],
+              [
+                "x",
+                10
+              ],
+              [
+                "y",
+                16
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                18
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                33
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                17
+              ],
+              [
+                "y",
+                33
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                33
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                39
+              ],
+              [
+                "y",
+                33
+              ],
+              [
+                "turns",
+                1
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus_shelter"
+              ],
+              [
+                "x",
+                24
+              ],
+              [
+                "y",
+                33
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                35
+              ],
+              [
+                "y",
+                33
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bin"
+              ],
+              [
+                "x",
+                28
+              ],
+              [
+                "y",
+                33
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hydrant"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                34
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                43
+              ],
+              [
+                "y",
+                6
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                43
+              ],
+              [
+                "y",
+                21
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                50
+              ],
+              [
+                "y",
+                16
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                15
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "lamp_post"
+              ],
+              [
+                "x",
+                33
+              ],
+              [
+                "y",
+                41
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bench"
+              ],
+              [
+                "x",
+                28
+              ],
+              [
+                "y",
+                42
+              ],
+              [
+                "turns",
+                2
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                9
+              ],
+              [
+                "y",
+                42
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                23
+              ],
+              [
+                "y",
+                42
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                38
+              ],
+              [
+                "y",
+                42
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                51
+              ],
+              [
+                "y",
+                10
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "small_tree"
+              ],
+              [
+                "x",
+                51
+              ],
+              [
+                "y",
+                25
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                14
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                23
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "navy"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "pickup"
+              ],
+              [
+                "x",
+                26
+              ],
+              [
+                "y",
+                28
+              ],
+              [
+                "turns",
+                3
+              ],
+              [
+                "variant",
+                "mustard"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                12
+              ],
+              [
+                "y",
+                39
+              ],
+              [
+                "variant",
+                "silver"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "van"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                39
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                30
+              ],
+              [
+                "y",
+                36
+              ],
+              [
+                "turns",
+                2
+              ],
+              [
+                "variant",
+                "green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "sedan"
+              ],
+              [
+                "x",
+                44
+              ],
+              [
+                "y",
+                16
+              ],
+              [
+                "turns",
+                1
+              ],
+              [
+                "variant",
+                "blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "hatchback"
+              ],
+              [
+                "x",
+                48
+              ],
+              [
+                "y",
+                22
+              ],
+              [
+                "turns",
+                3
+              ],
+              [
+                "variant",
+                "white"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "kind",
+                "bus"
+              ],
+              [
+                "x",
+                47
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "turns",
+                3
+              ]
+            ]
+          }
+        ],
+        "ground_materials": {
+          "$entries": [
+            [
+              "G",
+              "grass"
+            ],
+            [
+              "A",
+              "asphalt"
+            ],
+            [
+              "P",
+              "paving"
+            ],
+            [
+              "C",
+              "concrete_ground"
+            ],
+            [
+              "D",
+              "dirt"
+            ],
+            [
+              "V",
+              "gravel"
+            ],
+            [
+              "S",
+              "soil"
+            ],
+            [
+              "F",
+              "floorboards"
+            ],
+            [
+              "T",
+              "floor_tiles"
+            ],
+            [
+              "L",
+              "sealed_concrete"
+            ]
+          ]
+        },
+        "ground": [
+          "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGGCCCCCCCCCCCCCCCGGGGGGGGGVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVVCCCCCCCCCCCCCCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGVVVVVVVVVPPPPPPPPPPPPPPCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPFFFFFFLLLLLLPCCLLLLLLLLLVVPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPFFFFFFLLLLLLPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPFFFFFFLLLLLLPCCCCCCCCCCCCCCCAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPFFFFFFLLLLLLPCCCCCCCCCCCCCCCAAAAAAPPGGGG",
+          "GDDDDGGGGGGGGGGPFFFFFFLLLLLLPCCCCCCCCCCCCCCCAAAAAAPPGGGG",
+          "DDDDDDDDDDDDDDDPFFFFFFLLLLLLPCCCCCCCCCCCCCCCAAAAAAPPGGGG",
+          "GGGGGGDDDDDDGGGPTTTTTTTTTTTTPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPTTTTTTTTTTTTPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPTTTTTTTTTTTTPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPTTTTTTTTTTTTPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPTTTTTTTTTTTTPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPTTTTTTTTTTTTPCCCCCCCCCCCSCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPPPPPPPPPPPPPPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPPPPPPPPPPPPPPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGGGGPPPPPPPPPPPPPPCCCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGFFFFFFGAAAAAAAAAAAAAAAAACCLLLLLLLCCCPPAAAAAAPPGGGG",
+          "GGGGGGFFFFFFGAAAAAAAAAAAAAAAAACCLLLLLLLCCCPPAAAAAAPPGGGG",
+          "GGGGGGFFFFFFGAAAAAAAAAAAAAAAAACCLLLLLLLAAAAAAAAAAAPPGGGG",
+          "GGGGGGFFFFFFPAAAAAAAAAAAAAAAAACCLLLLLLLAAAAAAAAAAAPPGGGG",
+          "GGGGGGFFFFFFPAAAAAAAAAAAAAAAAACCLLLLLLLAAAAAAAAAAAPPGGGG",
+          "GGGGGGFFFFFFPAAAAAAAAAAAAAAAAACCLLLLLLLCCCPPAAAAAAPPGGGG",
+          "GGGGGGSSSSSSPAAAAAAAAAAAAAAAAACCLLLLLLLCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGPAAAAAAAAAAAAAAAAACCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "GGGGGGGGGGGGPAAAAAAAAAAAAAAAAACCCCCCCCCCCCPPAAAAAAPPGGGG",
+          "PPPPPPPPPPPPPPPPPPPPAAAPPPPPPPPPPPPPPPPPPPPPAAAAAAPPPPPP",
+          "PPPPPPPPPPPPPPPPPPPPAAAPPPPPPPPPPPPPPPPPPPPPAAAAAAPPPPPP",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+          "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+          "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG"
+        ],
+        "roofs": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                16
+              ],
+              [
+                "y",
+                9
+              ],
+              [
+                "width",
+                12
+              ],
+              [
+                "depth",
+                12
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                31
+              ],
+              [
+                "y",
+                2
+              ],
+              [
+                "width",
+                9
+              ],
+              [
+                "depth",
+                8
+              ],
+              [
+                "material",
+                "roof_corrugated"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "gable"
+              ],
+              [
+                "x",
+                6
+              ],
+              [
+                "y",
+                24
+              ],
+              [
+                "width",
+                6
+              ],
+              [
+                "depth",
+                6
+              ],
+              [
+                "material",
+                "roof_tiles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "flat"
+              ],
+              [
+                "x",
+                32
+              ],
+              [
+                "y",
+                24
+              ],
+              [
+                "width",
+                7
+              ],
+              [
+                "depth",
+                7
+              ],
+              [
+                "material",
+                "roof_gravel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "path": "tactical-combat/explosives.yaml",
     "gdrs": [
       {
@@ -33628,6 +40924,4860 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "damage": 120,
         "blast": "charge"
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/barrels.yaml",
+    "gdrs": [
+      {
+        "id": "barrels",
+        "type": "PieceKind",
+        "name": "Barrels",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "8.2"
+                  },
+                  13,
+                  {
+                    "$decimal": "8.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "barrel_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "0.8"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "0.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "0.8"
+                  },
+                  {
+                    "$decimal": "8.1"
+                  },
+                  {
+                    "$decimal": "0.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "9.3"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "12.6"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "13.3"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.8"
+                  },
+                  0,
+                  {
+                    "$decimal": "6.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  13,
+                  14
+                ]
+              ],
+              [
+                "material",
+                "barrel_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.6"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "6.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "14.2"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "14.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.6"
+                  },
+                  {
+                    "$decimal": "8.1"
+                  },
+                  {
+                    "$decimal": "6.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "14.2"
+                  },
+                  {
+                    "$decimal": "9.3"
+                  },
+                  {
+                    "$decimal": "14.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "7.4"
+                  },
+                  {
+                    "$decimal": "12.6"
+                  },
+                  {
+                    "$decimal": "7.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "13.3"
+                  },
+                  {
+                    "$decimal": "13.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "blue"
+              ],
+              [
+                "name",
+                "Blue"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "barrel_red",
+                      "barrel_blue"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/bench.yaml",
+    "gdrs": [
+      {
+        "id": "bench",
+        "type": "PieceKind",
+        "name": "Bench",
+        "stands_on": "tiles",
+        "size": [
+          2,
+          1
+        ],
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  3,
+                  0,
+                  {
+                    "$decimal": "2.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "4.8"
+                  },
+                  12,
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "25.2"
+                  },
+                  0,
+                  {
+                    "$decimal": "2.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  12,
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  3,
+                  0,
+                  9
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "10.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "25.2"
+                  },
+                  0,
+                  9
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "10.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  3,
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  },
+                  9
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "25.2"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  {
+                    "$decimal": "4.8"
+                  },
+                  9
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "3.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  6,
+                  {
+                    "$decimal": "11.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "7.2"
+                  },
+                  {
+                    "$decimal": "1.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "9.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "10.2"
+                  },
+                  {
+                    "$decimal": "1.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "12.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/bin.yaml",
+    "gdrs": [
+      {
+        "id": "bin",
+        "type": "PieceKind",
+        "name": "Bin",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "4.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "4.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "10.6"
+                  },
+                  11,
+                  {
+                    "$decimal": "10.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bin_green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  {
+                    "$decimal": "10.4"
+                  },
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  11,
+                  12,
+                  11
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/bus.yaml",
+    "gdrs": [
+      {
+        "id": "bus",
+        "type": "PieceKind",
+        "name": "Bus",
+        "stands_on": "tiles",
+        "size": [
+          11,
+          3
+        ],
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  4,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  163,
+                  20,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_teal"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.8"
+                  },
+                  {
+                    "$decimal": "16.6"
+                  },
+                  {
+                    "$decimal": "3.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "163.2"
+                  },
+                  20,
+                  {
+                    "$decimal": "41.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_stripe"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.2"
+                  },
+                  20,
+                  {
+                    "$decimal": "5.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "161.8"
+                  },
+                  37,
+                  {
+                    "$decimal": "39.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  20,
+                  {
+                    "$decimal": "4.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "162.4"
+                  },
+                  37,
+                  {
+                    "$decimal": "40.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  5,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  27,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  30,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  52,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  55,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  84,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  87,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  109,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  112,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  147,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  150,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  160,
+                  20,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  163,
+                  37,
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  5,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  27,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  30,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  52,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  55,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  84,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  87,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  109,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  112,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  147,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  150,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  160,
+                  20,
+                  {
+                    "$decimal": "38.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  163,
+                  37,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  37,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  163,
+                  43,
+                  41
+                ]
+              ],
+              [
+                "material",
+                "bus_cream"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  3,
+                  43,
+                  5
+                ]
+              ],
+              [
+                "to",
+                [
+                  162,
+                  46,
+                  40
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.99"
+                  },
+                  {
+                    "$decimal": "0.9"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bus_roof"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  51,
+                  46,
+                  13
+                ]
+              ],
+              [
+                "to",
+                [
+                  94,
+                  {
+                    "$decimal": "48.4"
+                  },
+                  32
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "64.4"
+                  },
+                  5,
+                  40
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "80.6"
+                  },
+                  37,
+                  {
+                    "$decimal": "41.15"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "129.4"
+                  },
+                  5,
+                  40
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "145.6"
+                  },
+                  37,
+                  {
+                    "$decimal": "41.15"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  64,
+                  5,
+                  {
+                    "$decimal": "40.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  81,
+                  37,
+                  {
+                    "$decimal": "41.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  129,
+                  5,
+                  {
+                    "$decimal": "40.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  146,
+                  37,
+                  {
+                    "$decimal": "41.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  4,
+                  5
+                ]
+              ],
+              [
+                "to",
+                [
+                  3,
+                  9,
+                  40
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  162,
+                  4,
+                  5
+                ]
+              ],
+              [
+                "to",
+                [
+                  164,
+                  9,
+                  40
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "161.8"
+                  },
+                  10,
+                  6
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "163.6"
+                  },
+                  {
+                    "$decimal": "13.4"
+                  },
+                  12
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "161.8"
+                  },
+                  10,
+                  33
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "163.6"
+                  },
+                  {
+                    "$decimal": "13.4"
+                  },
+                  39
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  10,
+                  6
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "3.2"
+                  },
+                  {
+                    "$decimal": "14.4"
+                  },
+                  10
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  10,
+                  35
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "3.2"
+                  },
+                  {
+                    "$decimal": "14.4"
+                  },
+                  39
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  24,
+                  0,
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  38,
+                  14,
+                  8
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  24,
+                  0,
+                  37
+                ]
+              ],
+              [
+                "to",
+                [
+                  38,
+                  14,
+                  42
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  120,
+                  0,
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  134,
+                  14,
+                  8
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  120,
+                  0,
+                  37
+                ]
+              ],
+              [
+                "to",
+                [
+                  134,
+                  14,
+                  42
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "27.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "34.6"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "3.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "27.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  },
+                  {
+                    "$decimal": "41.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "34.6"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "42.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "123.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "130.6"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "3.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "123.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  },
+                  {
+                    "$decimal": "41.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "130.6"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "42.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/bus_shelter.yaml",
+    "gdrs": [
+      {
+        "id": "bus_shelter",
+        "type": "PieceKind",
+        "name": "Bus shelter",
+        "stands_on": "tiles",
+        "size": [
+          3,
+          1
+        ],
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  3,
+                  34,
+                  3
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  42,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  44,
+                  34,
+                  3
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  3,
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  42,
+                  33,
+                  {
+                    "$decimal": "2.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "shelter_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.4"
+                  },
+                  33,
+                  11
+                ]
+              ],
+              [
+                "material",
+                "shelter_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "42.6"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "43.6"
+                  },
+                  33,
+                  11
+                ]
+              ],
+              [
+                "material",
+                "shelter_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "33.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  44,
+                  36,
+                  13
+                ]
+              ],
+              [
+                "material",
+                "shelter_roof"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  9,
+                  0,
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "6.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "34.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  36,
+                  {
+                    "$decimal": "4.8"
+                  },
+                  {
+                    "$decimal": "6.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  8,
+                  {
+                    "$decimal": "4.8"
+                  },
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  37,
+                  6,
+                  {
+                    "$decimal": "7.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/bush.yaml",
+    "gdrs": [
+      {
+        "id": "bush",
+        "type": "PieceKind",
+        "name": "Bush",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  13,
+                  14
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "flowers"
+              ],
+              [
+                "name",
+                "Flowers"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "leaves",
+                      "blossoms"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/container.yaml",
+    "gdrs": [
+      {
+        "id": "container",
+        "type": "PieceKind",
+        "name": "Container",
+        "stands_on": "tiles",
+        "size": [
+          6,
+          2
+        ],
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.6"
+                  },
+                  38,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.8"
+                  },
+                  {
+                    "$decimal": "36.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_red_door"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  7
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  8
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  12
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  17
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  18
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  22
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  23
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "38.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "38.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "38.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "38.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "38.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "38.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "38.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "38.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "blue"
+              ],
+              [
+                "name",
+                "Blue"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "container_red",
+                      "container_blue"
+                    ],
+                    [
+                      "container_red_door",
+                      "container_blue_door"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "green"
+              ],
+              [
+                "name",
+                "Green"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "container_red",
+                      "container_green"
+                    ],
+                    [
+                      "container_red_door",
+                      "container_green_door"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/container_stack.yaml",
+    "gdrs": [
+      {
+        "id": "container_stack",
+        "type": "PieceKind",
+        "name": "Container stack",
+        "stands_on": "tiles",
+        "size": [
+          6,
+          2
+        ],
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.6"
+                  },
+                  38,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.8"
+                  },
+                  {
+                    "$decimal": "36.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_red_door"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  7
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  8
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  12
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  17
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  18
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  },
+                  22
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "35.6"
+                  },
+                  23
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  38,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  38,
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  38,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  38,
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  38,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  38,
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  38,
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "36.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  38,
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "1.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.4"
+                  },
+                  38,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.6"
+                  },
+                  76,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "39.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "88.8"
+                  },
+                  {
+                    "$decimal": "74.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "container_blue_door"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "40.6"
+                  },
+                  7
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "73.6"
+                  },
+                  8
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "40.6"
+                  },
+                  12
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "73.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "40.6"
+                  },
+                  17
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "73.6"
+                  },
+                  18
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "88.2"
+                  },
+                  {
+                    "$decimal": "40.6"
+                  },
+                  22
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "73.6"
+                  },
+                  23
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  38,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "76.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  38,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "76.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  38,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "76.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  38,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "76.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "74.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "76.2"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "74.6"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "76.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "74.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "76.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  {
+                    "$decimal": "74.6"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "76.2"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  38,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "39.6"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  38,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "39.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  38,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "2.6"
+                  },
+                  {
+                    "$decimal": "39.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "87.4"
+                  },
+                  38,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  89,
+                  {
+                    "$decimal": "39.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/crate.yaml",
+    "gdrs": [
+      {
+        "id": "crate",
+        "type": "PieceKind",
+        "name": "Crate",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  14,
+                  14
+                ]
+              ],
+              [
+                "material",
+                "crate_wood"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/crate_stack.yaml",
+    "gdrs": [
+      {
+        "id": "crate_stack",
+        "type": "PieceKind",
+        "name": "Crate stack",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  14,
+                  14
+                ]
+              ],
+              [
+                "material",
+                "crate_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  14,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  28,
+                  13
+                ]
+              ],
+              [
+                "material",
+                "crate_wood"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/desk.yaml",
+    "gdrs": [
+      {
+        "id": "desk",
+        "type": "PieceKind",
+        "name": "Desk",
+        "stands_on": "tiles",
+        "size": [
+          2,
+          1
+        ],
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  0,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "4.2"
+                  },
+                  {
+                    "$decimal": "10.8"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "25.8"
+                  },
+                  0,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "10.8"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "4.2"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "25.8"
+                  },
+                  {
+                    "$decimal": "10.8"
+                  },
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "19.2"
+                  },
+                  {
+                    "$decimal": "1.2"
+                  },
+                  {
+                    "$decimal": "4.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "25.8"
+                  },
+                  {
+                    "$decimal": "10.8"
+                  },
+                  {
+                    "$decimal": "12.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "white_panel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "10.8"
+                  },
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  12,
+                  13
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  13,
+                  12,
+                  {
+                    "$decimal": "4.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  17,
+                  {
+                    "$decimal": "14.4"
+                  },
+                  {
+                    "$decimal": "6.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "8.4"
+                  },
+                  14,
+                  {
+                    "$decimal": "4.3"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "21.6"
+                  },
+                  21,
+                  {
+                    "$decimal": "5.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "8.8"
+                  },
+                  {
+                    "$decimal": "14.4"
+                  },
+                  {
+                    "$decimal": "5.2"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "21.2"
+                  },
+                  {
+                    "$decimal": "20.6"
+                  },
+                  6
+                ]
+              ],
+              [
+                "material",
+                "screen_glow"
+              ]
+            ]
+          }
+        ]
       }
     ]
   },
@@ -34065,6 +46215,393 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-combat/piece_kinds/dumpster.yaml",
+    "gdrs": [
+      {
+        "id": "dumpster",
+        "type": "PieceKind",
+        "name": "Dumpster",
+        "stands_on": "tiles",
+        "size": [
+          2,
+          1
+        ],
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "1.4"
+                  },
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "14.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "dumpster_green"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  {
+                    "$decimal": "14.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  29,
+                  17,
+                  14
+                ]
+              ],
+              [
+                "material",
+                "dumpster_lid"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "2.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "6.5"
+                  },
+                  3,
+                  {
+                    "$decimal": "4.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "10.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "6.5"
+                  },
+                  3,
+                  {
+                    "$decimal": "12.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "23.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "2.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "26.5"
+                  },
+                  3,
+                  {
+                    "$decimal": "4.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "23.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "10.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "26.5"
+                  },
+                  3,
+                  {
+                    "$decimal": "12.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/fence.yaml",
+    "gdrs": [
+      {
+        "id": "fence",
+        "type": "PieceKind",
+        "name": "Fence",
+        "stands_on": "edge",
+        "movement": "blocked",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  0,
+                  0,
+                  {
+                    "$decimal": "-0.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  15,
+                  28,
+                  {
+                    "$decimal": "0.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "wire_mesh"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  -1,
+                  28,
+                  {
+                    "$decimal": "-0.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  16,
+                  {
+                    "$decimal": "29.4"
+                  },
+                  {
+                    "$decimal": "0.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  -1,
+                  0,
+                  -1
+                ]
+              ],
+              [
+                "to",
+                [
+                  1,
+                  30,
+                  1
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  14,
+                  0,
+                  -1
+                ]
+              ],
+              [
+                "to",
+                [
+                  16,
+                  30,
+                  1
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "path": "tactical-combat/piece_kinds/half_wall.yaml",
     "gdrs": [
       {
@@ -34162,6 +46699,2887 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "tactical-combat/piece_kinds/hatchback.yaml",
+    "gdrs": [
+      {
+        "id": "hatchback",
+        "type": "PieceKind",
+        "name": "Hatchback",
+        "stands_on": "tiles",
+        "size": [
+          5,
+          2
+        ],
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  3,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  71,
+                  13,
+                  28
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.98"
+                  },
+                  {
+                    "$decimal": "0.93"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  6,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  69,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  73,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.5"
+                  },
+                  13,
+                  {
+                    "$decimal": "3.9"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "55.5"
+                  },
+                  {
+                    "$decimal": "20.6"
+                  },
+                  {
+                    "$decimal": "26.1"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.74"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  6,
+                  13,
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  56,
+                  21,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.74"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "12.2"
+                  },
+                  {
+                    "$decimal": "20.4"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "49.8"
+                  },
+                  22,
+                  {
+                    "$decimal": "25.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  51,
+                  13,
+                  {
+                    "$decimal": "1.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  54,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  51,
+                  13,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  54,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "28.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "8.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "21.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "22.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "navy"
+              ],
+              [
+                "name",
+                "Navy"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_navy"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "white"
+              ],
+              [
+                "name",
+                "White"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_white"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "mustard"
+              ],
+              [
+                "name",
+                "Mustard"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_mustard"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "green"
+              ],
+              [
+                "name",
+                "Green"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_green"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "silver"
+              ],
+              [
+                "name",
+                "Silver"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_silver"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "coal"
+              ],
+              [
+                "name",
+                "Coal"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_coal"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "blue"
+              ],
+              [
+                "name",
+                "Blue"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_blue"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/hedge.yaml",
+    "gdrs": [
+      {
+        "id": "hedge",
+        "type": "PieceKind",
+        "name": "Hedge",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  23,
+                  14
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.9"
+                  },
+                  {
+                    "$decimal": "0.9"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "hedge_leaves"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/hydrant.yaml",
+    "gdrs": [
+      {
+        "id": "hydrant",
+        "type": "PieceKind",
+        "name": "Hydrant",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  5,
+                  0,
+                  5
+                ]
+              ],
+              [
+                "to",
+                [
+                  10,
+                  8,
+                  10
+                ]
+              ],
+              [
+                "material",
+                "hydrant_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "5.4"
+                  },
+                  {
+                    "$decimal": "6.4"
+                  },
+                  {
+                    "$decimal": "5.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "9.6"
+                  },
+                  10,
+                  {
+                    "$decimal": "9.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "l"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  },
+                  {
+                    "$decimal": "6.3"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "11.6"
+                  },
+                  6,
+                  {
+                    "$decimal": "8.7"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "hydrant_red"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/lamp_post.yaml",
+    "gdrs": [
+      {
+        "id": "lamp_post",
+        "type": "PieceKind",
+        "name": "Lamp post",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  0,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  11,
+                  3,
+                  11
+                ]
+              ],
+              [
+                "material",
+                "concrete"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.4"
+                  },
+                  3,
+                  {
+                    "$decimal": "6.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "8.6"
+                  },
+                  74,
+                  {
+                    "$decimal": "8.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "7.5"
+                  },
+                  {
+                    "$decimal": "72.4"
+                  },
+                  {
+                    "$decimal": "6.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  26,
+                  {
+                    "$decimal": "73.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  17,
+                  {
+                    "$decimal": "70.6"
+                  },
+                  {
+                    "$decimal": "4.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  73,
+                  {
+                    "$decimal": "10.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  18,
+                  70,
+                  {
+                    "$decimal": "5.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  {
+                    "$decimal": "70.6"
+                  },
+                  {
+                    "$decimal": "9.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "lamp_glow"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/pickup.yaml",
+    "gdrs": [
+      {
+        "id": "pickup",
+        "type": "PieceKind",
+        "name": "Pickup",
+        "stands_on": "tiles",
+        "size": [
+          5,
+          2
+        ],
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  3,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  71,
+                  10,
+                  28
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  36,
+                  10,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  71,
+                  13,
+                  28
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.98"
+                  },
+                  {
+                    "$decimal": "0.93"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  10,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  36,
+                  13,
+                  4
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  10,
+                  26
+                ]
+              ],
+              [
+                "to",
+                [
+                  36,
+                  13,
+                  28
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  10,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  6,
+                  13,
+                  28
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  6,
+                  10,
+                  4
+                ]
+              ],
+              [
+                "to",
+                [
+                  36,
+                  {
+                    "$decimal": "10.4"
+                  },
+                  26
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  6,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  69,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  73,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "36.5"
+                  },
+                  13,
+                  {
+                    "$decimal": "3.9"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "56.5"
+                  },
+                  {
+                    "$decimal": "20.6"
+                  },
+                  {
+                    "$decimal": "26.1"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.68"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  36,
+                  13,
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  57,
+                  21,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.68"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "39.2"
+                  },
+                  {
+                    "$decimal": "20.4"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "53.8"
+                  },
+                  22,
+                  {
+                    "$decimal": "25.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  52,
+                  13,
+                  {
+                    "$decimal": "1.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  55,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  52,
+                  13,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  55,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "28.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "8.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "21.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "12.4"
+                  },
+                  {
+                    "$decimal": "5.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "24.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "12.4"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "navy"
+              ],
+              [
+                "name",
+                "Navy"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_navy"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "white"
+              ],
+              [
+                "name",
+                "White"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_white"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "mustard"
+              ],
+              [
+                "name",
+                "Mustard"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_mustard"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "green"
+              ],
+              [
+                "name",
+                "Green"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_green"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "silver"
+              ],
+              [
+                "name",
+                "Silver"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_silver"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "coal"
+              ],
+              [
+                "name",
+                "Coal"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_coal"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "blue"
+              ],
+              [
+                "name",
+                "Blue"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_blue"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/pine.yaml",
+    "gdrs": [
+      {
+        "id": "pine",
+        "type": "PieceKind",
+        "name": "Pine",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  -12,
+                  12,
+                  -12
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  42,
+                  27
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.42"
+                  },
+                  {
+                    "$decimal": "0.42"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "pine_needles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  -8,
+                  34,
+                  -8
+                ]
+              ],
+              [
+                "to",
+                [
+                  23,
+                  62,
+                  23
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.38"
+                  },
+                  {
+                    "$decimal": "0.38"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "pine_needles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "-3.5"
+                  },
+                  54,
+                  {
+                    "$decimal": "-3.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.5"
+                  },
+                  86,
+                  {
+                    "$decimal": "18.5"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.04"
+                  },
+                  {
+                    "$decimal": "0.04"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "pine_needles"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "5.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "5.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "9.5"
+                  },
+                  34,
+                  {
+                    "$decimal": "9.5"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.6"
+                  },
+                  {
+                    "$decimal": "0.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bark"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/potted_plant.yaml",
+    "gdrs": [
+      {
+        "id": "potted_plant",
+        "type": "PieceKind",
+        "name": "Potted plant",
+        "stands_on": "tiles",
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "4.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "4.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "10.5"
+                  },
+                  5,
+                  {
+                    "$decimal": "10.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "terracotta"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.5"
+                  },
+                  4,
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "13.5"
+                  },
+                  19,
+                  {
+                    "$decimal": "13.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/roller_door.yaml",
+    "gdrs": [
+      {
+        "id": "roller_door",
+        "type": "PieceKind",
+        "name": "Roller door",
+        "stands_on": "edge",
+        "movement": "open",
+        "sight": "blocked",
+        "shelters": true,
+        "opens_as": "doorway",
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  -1,
+                  0,
+                  -1
+                ]
+              ],
+              [
+                "to",
+                [
+                  1,
+                  30,
+                  1
+                ]
+              ],
+              [
+                "material",
+                "red_brick"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  14,
+                  0,
+                  -1
+                ]
+              ],
+              [
+                "to",
+                [
+                  16,
+                  30,
+                  1
+                ]
+              ],
+              [
+                "material",
+                "red_brick"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  {
+                    "$decimal": "-0.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  30,
+                  {
+                    "$decimal": "0.8"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "roller_slats"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  -1,
+                  30,
+                  -1
+                ]
+              ],
+              [
+                "to",
+                [
+                  16,
+                  38,
+                  1
+                ]
+              ],
+              [
+                "material",
+                "red_brick"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "tan_brick"
+              ],
+              [
+                "name",
+                "Tan brick"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "red_brick",
+                      "tan_brick"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "corrugated"
+              ],
+              [
+                "name",
+                "Corrugated steel"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "red_brick",
+                      "corrugated_blue"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
     "path": "tactical-combat/piece_kinds/sandbags.yaml",
     "gdrs": [
       {
@@ -34225,6 +49643,2524 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
               [
                 "material",
                 "sandbag"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/sedan.yaml",
+    "gdrs": [
+      {
+        "id": "sedan",
+        "type": "PieceKind",
+        "name": "Sedan",
+        "stands_on": "tiles",
+        "size": [
+          5,
+          2
+        ],
+        "sight": "open",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  4,
+                  3,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  71,
+                  13,
+                  28
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.98"
+                  },
+                  {
+                    "$decimal": "0.93"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  6,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  69,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  73,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "17.5"
+                  },
+                  13,
+                  {
+                    "$decimal": "3.9"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "55.5"
+                  },
+                  {
+                    "$decimal": "20.6"
+                  },
+                  {
+                    "$decimal": "26.1"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.6"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  17,
+                  13,
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  56,
+                  21,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.6"
+                  },
+                  {
+                    "$decimal": "0.86"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "24.6"
+                  },
+                  {
+                    "$decimal": "20.4"
+                  },
+                  {
+                    "$decimal": "4.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "48.4"
+                  },
+                  22,
+                  {
+                    "$decimal": "25.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  51,
+                  13,
+                  {
+                    "$decimal": "1.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  54,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "3.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  51,
+                  13,
+                  {
+                    "$decimal": "26.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  54,
+                  {
+                    "$decimal": "15.4"
+                  },
+                  {
+                    "$decimal": "28.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_red"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "8.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "69.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "21.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "71.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "3.8"
+                  },
+                  {
+                    "$decimal": "8.4"
+                  },
+                  {
+                    "$decimal": "22.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "5.2"
+                  },
+                  {
+                    "$decimal": "11.4"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "navy"
+              ],
+              [
+                "name",
+                "Navy"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_navy"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "white"
+              ],
+              [
+                "name",
+                "White"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_white"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "mustard"
+              ],
+              [
+                "name",
+                "Mustard"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_mustard"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "green"
+              ],
+              [
+                "name",
+                "Green"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_green"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "silver"
+              ],
+              [
+                "name",
+                "Silver"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_silver"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "coal"
+              ],
+              [
+                "name",
+                "Coal"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_coal"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "id",
+                "blue"
+              ],
+              [
+                "name",
+                "Blue"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "car_paint_red",
+                      "car_paint_blue"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/shelf.yaml",
+    "gdrs": [
+      {
+        "id": "shelf",
+        "type": "PieceKind",
+        "name": "Shelf",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  14,
+                  31,
+                  8
+                ]
+              ],
+              [
+                "material",
+                "dark_steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  1,
+                  {
+                    "$decimal": "7.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  13,
+                  30,
+                  9
+                ]
+              ],
+              [
+                "material",
+                "shelving"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/small_tree.yaml",
+    "gdrs": [
+      {
+        "id": "small_tree",
+        "type": "PieceKind",
+        "name": "Small tree",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  -7,
+                  38,
+                  -7
+                ]
+              ],
+              [
+                "to",
+                [
+                  22,
+                  64,
+                  22
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  -11,
+                  40,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  6,
+                  56,
+                  19
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  8,
+                  41,
+                  -10
+                ]
+              ],
+              [
+                "to",
+                [
+                  25,
+                  57,
+                  7
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "5.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "5.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "9.5"
+                  },
+                  46,
+                  {
+                    "$decimal": "9.5"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.75"
+                  },
+                  {
+                    "$decimal": "0.75"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bark"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/sofa.yaml",
+    "gdrs": [
+      {
+        "id": "sofa",
+        "type": "PieceKind",
+        "name": "Sofa",
+        "stands_on": "tiles",
+        "size": [
+          2,
+          1
+        ],
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  {
+                    "$decimal": "1.2"
+                  },
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  6,
+                  13
+                ]
+              ],
+              [
+                "material",
+                "sofa_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  6,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  12,
+                  {
+                    "$decimal": "6.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "sofa_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  6,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "6.4"
+                  },
+                  {
+                    "$decimal": "9.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "sofa_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "23.6"
+                  },
+                  6,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "9.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "sofa_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "6.4"
+                  },
+                  6,
+                  {
+                    "$decimal": "6.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "23.6"
+                  },
+                  {
+                    "$decimal": "7.4"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "sofa_blue_light"
+              ]
+            ]
+          }
+        ],
+        "variants": [
+          {
+            "$entries": [
+              [
+                "id",
+                "red"
+              ],
+              [
+                "name",
+                "Red"
+              ],
+              [
+                "materials",
+                {
+                  "$entries": [
+                    [
+                      "sofa_blue",
+                      "sofa_red"
+                    ],
+                    [
+                      "sofa_blue_light",
+                      "sofa_red_light"
+                    ]
+                  ]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/table.yaml",
+    "gdrs": [
+      {
+        "id": "table",
+        "type": "PieceKind",
+        "name": "Table",
+        "stands_on": "tiles",
+        "size": [
+          2,
+          1
+        ],
+        "sight": "open",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  0,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  4,
+                  {
+                    "$decimal": "9.6"
+                  },
+                  4
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  26,
+                  0,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "9.6"
+                  },
+                  4
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  0,
+                  11
+                ]
+              ],
+              [
+                "to",
+                [
+                  4,
+                  {
+                    "$decimal": "9.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  26,
+                  0,
+                  11
+                ]
+              ],
+              [
+                "to",
+                [
+                  28,
+                  {
+                    "$decimal": "9.6"
+                  },
+                  13
+                ]
+              ],
+              [
+                "material",
+                "dark_wood"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "9.6"
+                  },
+                  {
+                    "$decimal": "1.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "28.4"
+                  },
+                  11,
+                  {
+                    "$decimal": "13.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "light_wood"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/tree.yaml",
+    "gdrs": [
+      {
+        "id": "tree",
+        "type": "PieceKind",
+        "name": "Tree",
+        "stands_on": "tiles",
+        "sight": "blocked",
+        "shelters": false,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  -12,
+                  40,
+                  -12
+                ]
+              ],
+              [
+                "to",
+                [
+                  27,
+                  74,
+                  27
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  -19,
+                  43,
+                  -6
+                ]
+              ],
+              [
+                "to",
+                [
+                  5,
+                  65,
+                  18
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  45,
+                  -17
+                ]
+              ],
+              [
+                "to",
+                [
+                  33,
+                  67,
+                  7
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  8,
+                  42,
+                  10
+                ]
+              ],
+              [
+                "to",
+                [
+                  32,
+                  64,
+                  33
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "ellipsoid"
+              ],
+              [
+                "from",
+                [
+                  -8,
+                  58,
+                  -7
+                ]
+              ],
+              [
+                "to",
+                [
+                  20,
+                  82,
+                  21
+                ]
+              ],
+              [
+                "material",
+                "leaves"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "y"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "4.5"
+                  },
+                  0,
+                  {
+                    "$decimal": "4.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "10.5"
+                  },
+                  52,
+                  {
+                    "$decimal": "10.5"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.7"
+                  },
+                  {
+                    "$decimal": "0.7"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bark"
+              ]
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "path": "tactical-combat/piece_kinds/van.yaml",
+    "gdrs": [
+      {
+        "id": "van",
+        "type": "PieceKind",
+        "name": "Van",
+        "stands_on": "tiles",
+        "size": [
+          5,
+          2
+        ],
+        "sight": "blocked",
+        "shelters": true,
+        "parts": [
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  3,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  73,
+                  17,
+                  28
+                ]
+              ],
+              [
+                "material",
+                "car_paint_white"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "47.5"
+                  },
+                  17,
+                  {
+                    "$decimal": "3.1"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "72.5"
+                  },
+                  {
+                    "$decimal": "29.6"
+                  },
+                  {
+                    "$decimal": "26.9"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.6"
+                  },
+                  {
+                    "$decimal": "0.95"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_interior"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  47,
+                  17,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  73,
+                  30,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "taper",
+                [
+                  {
+                    "$decimal": "0.6"
+                  },
+                  {
+                    "$decimal": "0.95"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_glass"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "51.6"
+                  },
+                  {
+                    "$decimal": "29.4"
+                  },
+                  3
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "68.4"
+                  },
+                  31,
+                  27
+                ]
+              ],
+              [
+                "material",
+                "car_paint_white"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  2,
+                  17,
+                  2
+                ]
+              ],
+              [
+                "to",
+                [
+                  53,
+                  32,
+                  28
+                ]
+              ],
+              [
+                "material",
+                "car_paint_white"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.8"
+                  },
+                  11,
+                  {
+                    "$decimal": "1.8"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "73.2"
+                  },
+                  14,
+                  {
+                    "$decimal": "28.2"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "car_paint_blue"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  1,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  4,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  71,
+                  3,
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  74,
+                  7,
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "bumper"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "71.8"
+                  },
+                  8,
+                  {
+                    "$decimal": "3.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "73.4"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "8.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "71.8"
+                  },
+                  8,
+                  {
+                    "$decimal": "21.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "73.4"
+                  },
+                  {
+                    "$decimal": "10.6"
+                  },
+                  {
+                    "$decimal": "26.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "head_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "14.4"
+                  },
+                  {
+                    "$decimal": "2.6"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  3,
+                  {
+                    "$decimal": "20.4"
+                  },
+                  {
+                    "$decimal": "5.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "box"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "1.6"
+                  },
+                  {
+                    "$decimal": "14.4"
+                  },
+                  {
+                    "$decimal": "24.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  3,
+                  {
+                    "$decimal": "20.4"
+                  },
+                  {
+                    "$decimal": "27.4"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tail_lamp"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  11,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  21,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  {
+                    "$decimal": "1.4"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  5
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  54,
+                  0,
+                  25
+                ]
+              ],
+              [
+                "to",
+                [
+                  64,
+                  10,
+                  {
+                    "$decimal": "28.6"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "tyre"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "13.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "18.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  1
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  {
+                    "$decimal": "1.5"
+                  }
+                ]
+              ],
+              [
+                "material",
+                "steel"
+              ]
+            ]
+          },
+          {
+            "$entries": [
+              [
+                "shape",
+                "cylinder"
+              ],
+              [
+                "axis",
+                "w"
+              ],
+              [
+                "from",
+                [
+                  {
+                    "$decimal": "56.4"
+                  },
+                  {
+                    "$decimal": "2.4"
+                  },
+                  {
+                    "$decimal": "28.5"
+                  }
+                ]
+              ],
+              [
+                "to",
+                [
+                  {
+                    "$decimal": "61.6"
+                  },
+                  {
+                    "$decimal": "7.6"
+                  },
+                  29
+                ]
+              ],
+              [
+                "material",
+                "steel"
               ]
             ]
           }
@@ -34739,6 +52675,483 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "color": "#b5a27a",
         "pattern": "sandbag",
         "breaks_as": "soft"
+      },
+      {
+        "id": "steel",
+        "type": "PieceMaterial",
+        "name": "Steel",
+        "stops_shots": true,
+        "color": "#c4c9cd",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "dark_steel",
+        "type": "PieceMaterial",
+        "name": "Dark steel",
+        "stops_shots": true,
+        "color": "#5c6166",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "wire_mesh",
+        "type": "PieceMaterial",
+        "name": "Wire mesh",
+        "stops_shots": false,
+        "color": "#a4abae",
+        "pattern": "wire_mesh",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "roller_slats",
+        "type": "PieceMaterial",
+        "name": "Roller door slats",
+        "stops_shots": true,
+        "color": "#e6e8e4",
+        "pattern": "roller_door",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "crate_wood",
+        "type": "PieceMaterial",
+        "name": "Crate wood",
+        "stops_shots": true,
+        "color": "#c69c62",
+        "pattern": "crate",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "light_wood",
+        "type": "PieceMaterial",
+        "name": "Light wood",
+        "stops_shots": true,
+        "color": "#d8b88a",
+        "pattern": "wood",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "dark_wood",
+        "type": "PieceMaterial",
+        "name": "Dark wood",
+        "stops_shots": true,
+        "color": "#8a5f3c",
+        "pattern": "wood",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "white_panel",
+        "type": "PieceMaterial",
+        "name": "White panel",
+        "stops_shots": true,
+        "color": "#e6e4dc",
+        "pattern": "plain",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "shelving",
+        "type": "PieceMaterial",
+        "name": "Shelving",
+        "stops_shots": true,
+        "color": "#4a4f55",
+        "pattern": "shelving",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "screen_glow",
+        "type": "PieceMaterial",
+        "name": "Screen",
+        "stops_shots": false,
+        "color": "#7fd6e8",
+        "pattern": "screen",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "sofa_blue",
+        "type": "PieceMaterial",
+        "name": "Blue upholstery",
+        "stops_shots": false,
+        "color": "#4f6d8f",
+        "pattern": "fabric",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "sofa_blue_light",
+        "type": "PieceMaterial",
+        "name": "Light blue upholstery",
+        "stops_shots": false,
+        "color": "#6f8fb3",
+        "pattern": "fabric",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "sofa_red",
+        "type": "PieceMaterial",
+        "name": "Red upholstery",
+        "stops_shots": false,
+        "color": "#8f4a3c",
+        "pattern": "fabric",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "sofa_red_light",
+        "type": "PieceMaterial",
+        "name": "Light red upholstery",
+        "stops_shots": false,
+        "color": "#b0655a",
+        "pattern": "fabric",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "terracotta",
+        "type": "PieceMaterial",
+        "name": "Terracotta",
+        "stops_shots": false,
+        "color": "#b5653f",
+        "pattern": "plain",
+        "breaks_as": "masonry"
+      },
+      {
+        "id": "bark",
+        "type": "PieceMaterial",
+        "name": "Bark",
+        "stops_shots": true,
+        "color": "#6b4a2f",
+        "pattern": "bark",
+        "breaks_as": "wood"
+      },
+      {
+        "id": "leaves",
+        "type": "PieceMaterial",
+        "name": "Leaves",
+        "stops_shots": false,
+        "color": "#4f8a3a",
+        "pattern": "leaves",
+        "breaks_as": "foliage"
+      },
+      {
+        "id": "hedge_leaves",
+        "type": "PieceMaterial",
+        "name": "Hedge leaves",
+        "stops_shots": false,
+        "color": "#3f7446",
+        "pattern": "leaves",
+        "breaks_as": "foliage"
+      },
+      {
+        "id": "pine_needles",
+        "type": "PieceMaterial",
+        "name": "Pine needles",
+        "stops_shots": false,
+        "color": "#2f5f45",
+        "pattern": "needles",
+        "breaks_as": "foliage"
+      },
+      {
+        "id": "blossoms",
+        "type": "PieceMaterial",
+        "name": "Blossoms",
+        "stops_shots": false,
+        "color": "#e88aa6",
+        "pattern": "flowers",
+        "breaks_as": "foliage"
+      },
+      {
+        "id": "barrel_red",
+        "type": "PieceMaterial",
+        "name": "Red barrel",
+        "stops_shots": true,
+        "color": "#a43a2d",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "barrel_blue",
+        "type": "PieceMaterial",
+        "name": "Blue barrel",
+        "stops_shots": true,
+        "color": "#2d5f8c",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "bin_green",
+        "type": "PieceMaterial",
+        "name": "Green bin",
+        "stops_shots": true,
+        "color": "#2f5a43",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "hydrant_red",
+        "type": "PieceMaterial",
+        "name": "Hydrant red",
+        "stops_shots": true,
+        "color": "#b3261e",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "lamp_glow",
+        "type": "PieceMaterial",
+        "name": "Lamp",
+        "stops_shots": false,
+        "color": "#fff6cf",
+        "pattern": "plain",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "shelter_glass",
+        "type": "PieceMaterial",
+        "name": "Shelter glass",
+        "stops_shots": false,
+        "color": "#bcd9e4",
+        "pattern": "glass",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "shelter_roof",
+        "type": "PieceMaterial",
+        "name": "Shelter roof",
+        "stops_shots": true,
+        "color": "#3f6ea0",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "dumpster_green",
+        "type": "PieceMaterial",
+        "name": "Dumpster steel",
+        "stops_shots": true,
+        "color": "#3f6d54",
+        "pattern": "corrugated",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "dumpster_lid",
+        "type": "PieceMaterial",
+        "name": "Dumpster lid",
+        "stops_shots": true,
+        "color": "#2a3b33",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_red",
+        "type": "PieceMaterial",
+        "name": "Red container",
+        "stops_shots": true,
+        "color": "#a8442f",
+        "pattern": "corrugated",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_red_door",
+        "type": "PieceMaterial",
+        "name": "Red container door",
+        "stops_shots": true,
+        "color": "#963b29",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_blue",
+        "type": "PieceMaterial",
+        "name": "Blue container",
+        "stops_shots": true,
+        "color": "#2c6088",
+        "pattern": "corrugated",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_blue_door",
+        "type": "PieceMaterial",
+        "name": "Blue container door",
+        "stops_shots": true,
+        "color": "#265376",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_green",
+        "type": "PieceMaterial",
+        "name": "Green container",
+        "stops_shots": true,
+        "color": "#3f705a",
+        "pattern": "corrugated",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "container_green_door",
+        "type": "PieceMaterial",
+        "name": "Green container door",
+        "stops_shots": true,
+        "color": "#36614e",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_red",
+        "type": "PieceMaterial",
+        "name": "Red car paint",
+        "stops_shots": true,
+        "color": "#b1322b",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_navy",
+        "type": "PieceMaterial",
+        "name": "Navy car paint",
+        "stops_shots": true,
+        "color": "#2a4668",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_white",
+        "type": "PieceMaterial",
+        "name": "White car paint",
+        "stops_shots": true,
+        "color": "#e8e7e0",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_mustard",
+        "type": "PieceMaterial",
+        "name": "Mustard car paint",
+        "stops_shots": true,
+        "color": "#c9962a",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_green",
+        "type": "PieceMaterial",
+        "name": "Green car paint",
+        "stops_shots": true,
+        "color": "#44705a",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_silver",
+        "type": "PieceMaterial",
+        "name": "Silver car paint",
+        "stops_shots": true,
+        "color": "#a9aeb3",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_coal",
+        "type": "PieceMaterial",
+        "name": "Coal car paint",
+        "stops_shots": true,
+        "color": "#3a3d42",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_paint_blue",
+        "type": "PieceMaterial",
+        "name": "Blue car paint",
+        "stops_shots": true,
+        "color": "#2f6ea3",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "car_glass",
+        "type": "PieceMaterial",
+        "name": "Car glass",
+        "stops_shots": false,
+        "color": "#232c36",
+        "pattern": "glass",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "car_interior",
+        "type": "PieceMaterial",
+        "name": "Car interior",
+        "stops_shots": false,
+        "color": "#1d2228",
+        "pattern": "plain",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "tyre",
+        "type": "PieceMaterial",
+        "name": "Tyre",
+        "stops_shots": true,
+        "color": "#1c1c1e",
+        "pattern": "plain",
+        "breaks_as": "soft"
+      },
+      {
+        "id": "bumper",
+        "type": "PieceMaterial",
+        "name": "Bumper",
+        "stops_shots": true,
+        "color": "#34363a",
+        "pattern": "plain",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "head_lamp",
+        "type": "PieceMaterial",
+        "name": "Head lamp",
+        "stops_shots": true,
+        "color": "#f8f0c8",
+        "pattern": "plain",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "tail_lamp",
+        "type": "PieceMaterial",
+        "name": "Tail lamp",
+        "stops_shots": true,
+        "color": "#c0261f",
+        "pattern": "plain",
+        "breaks_as": "glass"
+      },
+      {
+        "id": "bus_teal",
+        "type": "PieceMaterial",
+        "name": "Teal bus paint",
+        "stops_shots": true,
+        "color": "#2c7c82",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "bus_stripe",
+        "type": "PieceMaterial",
+        "name": "Bus stripe",
+        "stops_shots": true,
+        "color": "#1c4a50",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "bus_cream",
+        "type": "PieceMaterial",
+        "name": "Cream bus paint",
+        "stops_shots": true,
+        "color": "#ece6d2",
+        "pattern": "metal",
+        "breaks_as": "metal"
+      },
+      {
+        "id": "bus_roof",
+        "type": "PieceMaterial",
+        "name": "Bus roof",
+        "stops_shots": true,
+        "color": "#d6d3c8",
+        "pattern": "metal",
+        "breaks_as": "metal"
       },
       {
         "id": "grass",

@@ -1256,13 +1256,13 @@ describe('TCOMBAT: the ground as it stands', () => {
   });
 
   it('never takes two Tiles to be hidden from each other between which a Line of fire holds', () => {
+    let held = 0;
+    let hidden = 0;
     for (const map of builtInCombatMaps(gdrs, GAME_PIECES)) {
       const ground = groundOf(map, [], RULES, [], GAME_PIECES);
       const tiles = allTiles(map)
         .filter((tile) => tile.x % 5 === 2 && tile.y % 5 === 2)
         .map((tile) => tileIndex(ground, tile));
-      let held = 0;
-      let hidden = 0;
       for (const from of tiles) {
         for (const to of tiles) {
           if (from === to) {
@@ -1281,9 +1281,10 @@ describe('TCOMBAT: the ground as it stands', () => {
           }
         }
       }
-      // A Combat map on which no pair is hidden, or none has a Line of fire, would check nothing.
-      expect(held).toBeGreaterThan(0);
-      expect(hidden).toBeGreaterThan(0);
     }
+    // Combat maps on which no pair is hidden, or none has a Line of fire, would check nothing; a small one, e.g. a
+    // street without a wall, may have no hidden pair of its own.
+    expect(held).toBeGreaterThan(0);
+    expect(hidden).toBeGreaterThan(0);
   });
 });

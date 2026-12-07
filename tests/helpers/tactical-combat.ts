@@ -434,13 +434,14 @@ export const GAME_MAP_CONTENT: TacticalContent = { ...CONTENT, pieces: GAME_PIEC
 
 /**
  * The first CombatMap of the Game build for a test that plays on it with the Fixture kinds: with its Edge pieces, its
- * Tile objects, and its Starting areas, and without its ground and its roofs, which no rule reads and which name
- * PieceMaterials of the Game build.
+ * Tile objects of the kinds that the Fixture kinds have, e.g. its Sandbags and not its trees, and its Starting areas,
+ * and without its ground and its roofs, which no rule reads and which name PieceMaterials of the Game build.
  */
 export const gameMapOfPieces = (): CombatMap => {
   const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
   return {
     ...map,
+    objects: map.objects.filter((object) => PIECES.kind(object.kind) !== null),
     groundMaterials: [],
     ground: map.ground.map((row) => EMPTY_LETTER.repeat(row.length)),
     roofs: [],

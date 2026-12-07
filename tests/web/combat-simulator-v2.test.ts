@@ -87,6 +87,7 @@ import {
 } from '../helpers/tactical-combat.ts';
 import { gdrs } from '../helpers/game.ts';
 import { combatMapOf } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { pieceCatalogOf, pieceVoxelsOf } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 
 /** The colour of a Fixture PieceMaterial. */
 const colourOf = (id: string): string => TEST_MATERIALS.find((material) => material.id === id)!.color;
@@ -561,6 +562,21 @@ describe('CSIM2: Drawing of the Pieces', () => {
   });
 
   it('draws no two boxes of a Combat map of the Game build into each other, from any side, and leaves no Voxel out', () => {
+    // A Tile object may reach outside its Tiles, e.g. the crown of a tree over the hedge beside it, and there its
+    // boxes may lie in those of its neighbour. So each kind of Tile object is taken with the Voxel columns of its own
+    // Tiles alone, which no other Piece may reach into.
+    const within = pieceCatalogOf(GAME_PIECES.kinds, GAME_PIECES.materials, (kind) => {
+      const voxels = pieceVoxelsOf(kind);
+      const [tilesL, tilesW] = kind.size ?? [0, 0];
+      return kind.standsOn === 'edge'
+        ? voxels
+        : {
+            ...voxels,
+            columns: voxels.columns.filter(
+              ({ l, w }) => l >= 0 && l < tilesL * TILE_VOXELS && w >= 0 && w < tilesW * TILE_VOXELS,
+            ),
+          };
+    });
     for (const map of gdrs.combatMaps.map(combatMapOf)) {
       for (const cutWalls of [false, true]) {
         for (const view of [
@@ -569,7 +585,7 @@ describe('CSIM2: Drawing of the Pieces', () => {
           { x: 1, z: 1 },
           { x: -1, z: 1 },
         ]) {
-          const boxes = boxesOf(map, { cutWalls, view }, [], [], GAME_PIECES);
+          const boxes = boxesOf(map, { cutWalls, view }, [], [], within);
           expect(boxes.length).toBeGreaterThan(0);
           expect(clashesOf(boxes)).toEqual([]);
         }

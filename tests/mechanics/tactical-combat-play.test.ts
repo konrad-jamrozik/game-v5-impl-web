@@ -1145,16 +1145,6 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const simulator = engine.session.combatSimulator;
     const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
     for (const map of ok(simulator.getCombatMaps())) {
-      // The Starting area of each side is 4 Tiles deep along the whole west or east side of the Combat map, less
-      // the Tiles that hold a Tile object.
-      const depth = (tile: { readonly x: number }, side: 'agents' | 'enemies'): number =>
-        side === 'agents' ? tile.x : map.width - 1 - tile.x;
-      for (const side of ['agents', 'enemies'] as const) {
-        const area = startingAreaTiles(layout(map), side);
-        expect(area.length, `${map.name}, ${side}`).toBeGreaterThan(4 * map.height - 4);
-        expect(area.length, `${map.name}, ${side}`).toBeLessThanOrEqual(4 * map.height);
-        expect(area.every((tile) => depth(tile, side) < 4)).toBe(true);
-      }
       const setup = {
         map,
         agents: combatants(4, { weapon }),

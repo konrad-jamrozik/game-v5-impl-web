@@ -526,10 +526,15 @@ function addPart(
         const a = pointOf(patch.at(stepS / patch.stepsS, stepT / patch.stepsT));
         const b = pointOf(patch.at((stepS + 1) / patch.stepsS, stepT / patch.stepsT));
         const c = pointOf(patch.at((stepS + 1) / patch.stepsS, (stepT + 1) / patch.stepsT));
-        const lookTo = cross(
-          [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-          [c[0] - a[0], c[1] - a[1], c[2] - a[2]],
-        );
+        const d = pointOf(patch.at(stepS / patch.stepsS, (stepT + 1) / patch.stepsT));
+        const toC: Vec = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const firstHalf = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], toC);
+        // Where two corners of a step are one point, e.g. at the middle of the flat end of a `cylinder`, its other
+        // half tells which way the step looks.
+        const lookTo =
+          Math.hypot(firstHalf[0], firstHalf[1], firstHalf[2]) > 1e-12
+            ? firstHalf
+            : cross(toC, [d[0] - a[0], d[1] - a[1], d[2] - a[2]]);
         if (Math.hypot(lookTo[0], lookTo[1], lookTo[2]) > 1e-12) {
           const middle = patch.at((stepS + 0.5) / patch.stepsS, (stepT + 0.5) / patch.stepsT);
           seen =

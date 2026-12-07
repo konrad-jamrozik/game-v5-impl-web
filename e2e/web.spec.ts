@@ -1881,7 +1881,9 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(id(page, 'combat-explosive-enemies-frag_grenade')).toHaveValue('3');
   await expect(id(page, 'combat-explosive-enemies-rocket')).toHaveValue('0');
   await expect(id(page, 'combat-explosive-agents-frag_grenade')).toHaveValue('1');
-  // The fields belong to the setup, which Place closes.
+  // The fields belong to the setup, which Place closes. The seed is one with which an Explosive bursts before the
+  // Tactical combat ends, which it does not with every seed, e.g. where the last enemy dies while a grenade flies.
+  await id(page, 'combat-seed').fill('3');
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
   await expect(id(page, 'combat-explosives-agents')).toHaveCount(0);
