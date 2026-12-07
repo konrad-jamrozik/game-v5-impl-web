@@ -139,6 +139,8 @@ export interface MapSceneHandle {
   setTextured(on: boolean): void;
   /** CSIM2, Drawing of the Pieces, Roof: shows the roofs, or hides them. */
   setRoofs(on: boolean): void;
+  /** CSIM2, Layout, Grid: shows the lines of the grid of Tiles, or hides them. */
+  setGrid(on: boolean): void;
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
   resetView(): void;
   /** PCAT, Panel, Kinds: moves the camera so that it looks at a point of the floor, turned and zoomed as it is. */
@@ -370,6 +372,8 @@ export async function mountMapScene(
     /** CSIM2, Drawing of the Pieces: whether the look is the textured one, and whether roofs are shown. */
     textured: boolean;
     roofs: boolean;
+    /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
+    grid: boolean;
     palette: MapPalette;
     /**
      * MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is
@@ -389,6 +393,9 @@ export async function mountMapScene(
   let cutWalls = options.cutWalls;
   let textured = options.textured;
   let roofsShown = options.roofs;
+  let gridShown = options.grid;
+  /** The lines of the grid of Tiles of the ground built last. */
+  let gridLines: { visible: boolean } | null = null;
   /**
    * CSIM2, Blasts on the Map view: the Blasts of the Tactical combat drawn that have burst at the time drawn, by
    * which glass is drawn no more, a roof is broken, and what stands near is darkened by soot.
@@ -1221,6 +1228,8 @@ export async function mountMapScene(
       new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(gridPositions(map), 3)),
       patterned ? gridOverPatterns : gridMaterial,
     );
+    grid.visible = gridShown;
+    gridLines = grid;
     ground.add(floor, grid);
 
     const tints = startingAreaTints(map);
@@ -2575,6 +2584,13 @@ export async function mountMapScene(
     setRoofs(on) {
       roofsShown = on;
       markPieces();
+    },
+    setGrid(on) {
+      gridShown = on;
+      if (gridLines !== null) {
+        gridLines.visible = on;
+      }
+      requestDraw();
     },
     resetView() {
       setView(openingView(extent, aspect()));

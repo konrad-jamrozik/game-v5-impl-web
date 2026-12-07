@@ -52,6 +52,8 @@ export interface ViewOptions {
   readonly textured: boolean;
   /** Layout, Roofs: whether roofs are shown. */
   readonly roofsShown: boolean;
+  /** Layout, Grid: whether the grid of Tiles is shown. */
+  readonly gridShown: boolean;
   /** Layout: whether the legend is expanded. */
   readonly legendExpanded: boolean;
   /** Layout, Panel: whether the Combat panel is wide, narrow, or hidden. */
@@ -102,6 +104,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   cutWalls: true,
   textured: true,
   roofsShown: true,
+  gridShown: true,
   legendExpanded: true,
   panel: OPENING_PANEL_CHOICE,
   speed: OPENING_SPEED,
@@ -190,6 +193,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     textured: onOff(held['textured'], opening.textured),
     roofsShown: onOff(held['roofsShown'], opening.roofsShown),
+    gridShown: onOff(held['gridShown'], opening.gridShown),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
     speed: typeof speed === 'number' && SPEEDS.includes(speed) ? speed : opening.speed,

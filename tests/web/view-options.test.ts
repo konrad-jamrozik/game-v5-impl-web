@@ -26,6 +26,7 @@ describe('CSIM2: View options', () => {
       cutWalls: true,
       textured: true,
       roofsShown: true,
+      gridShown: true,
       legendExpanded: true,
       panel: 'wide',
       speed: 1,

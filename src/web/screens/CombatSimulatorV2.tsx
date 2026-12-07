@@ -252,6 +252,8 @@ interface Shown {
   readonly textured: boolean;
   /** CSIM2, Layout, Roofs: whether roofs are shown. */
   readonly roofs: boolean;
+  /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
+  readonly grid: boolean;
   /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
   readonly editing: boolean;
   /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
@@ -315,6 +317,7 @@ function MapView({
       cutWalls: latest.current.cutWalls,
       textured: latest.current.textured,
       roofs: latest.current.roofs,
+      grid: latest.current.grid,
       palette: MAP_PALETTE,
       onPointer: (event) => onPointer.current(event),
     }).then((handle) => {
@@ -330,6 +333,7 @@ function MapView({
       handle.setCutWalls(now.cutWalls);
       handle.setTextured(now.textured);
       handle.setRoofs(now.roofs);
+      handle.setGrid(now.grid);
       handle.setEditing(now.editing);
       handle.setMarks(now.marks);
       handle.setActing(now.acting);
@@ -344,7 +348,8 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { id, map, cutWalls, textured, roofs, editing, marks, acting, combat, outlines, lookAt } = shown;
+  const { id, map, cutWalls, textured, roofs, grid, editing, marks, acting, combat, outlines, lookAt } =
+    shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -368,6 +373,9 @@ function MapView({
   useEffect(() => {
     scene.current?.setRoofs(roofs);
   }, [roofs, scene]);
+  useEffect(() => {
+    scene.current?.setGrid(grid);
+  }, [grid, scene]);
   useEffect(() => {
     scene.current?.setEditing(editing);
     if (!editing) {
@@ -433,7 +441,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
-  const { textured, roofsShown } = options;
+  const { textured, roofsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(textured, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, namesOn, goToMarks, ordersByPointerOn } = options;
@@ -1992,6 +2000,19 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             >
               Reset view
             </Button>
+            {/* CSIM2, Layout, Grid: the checkbox that shows and hides the grid of Tiles. */}
+            <label className="inline" title="Show the grid of Tiles on the floor">
+              <input
+                type="checkbox"
+                data-testid="sim2-grid"
+                checked={gridShown}
+                onChange={(event) => {
+                  setOptions({ gridShown: event.target.checked });
+                  event.currentTarget.blur();
+                }}
+              />
+              <span>Grid</span>
+            </label>
             {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
             <label className="inline" title={`${SCREEN_LIMIT_TOOLTIP} · Shortcut: ${SCREEN_LIMIT_KEY}`}>
               <input
@@ -2102,6 +2123,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   cutWalls,
                   textured,
                   roofs: roofsShown,
+                  grid: gridShown,
                   editing: false,
                   marks: NO_MARKS,
                   acting: true,
@@ -2122,6 +2144,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   cutWalls,
                   textured,
                   roofs: roofsShown,
+                  grid: gridShown,
                   editing: drawing,
                   marks,
                   acting: showing,
