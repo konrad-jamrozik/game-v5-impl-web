@@ -40,6 +40,7 @@ import {
   type TileObject,
   type TilePosition,
 } from '../../engine/index.ts';
+import { riseOf, type MapSize } from './camera.ts';
 import { SEEN_THROUGH } from './patterns.ts';
 
 /** CSIM2, Drawing of the Pieces: the Map view draws the rules to scale: a Voxel is a cube this large, in metres. */
@@ -804,6 +805,52 @@ export function legendPieces(shown: MapShown): LegendPiece[] {
   return shown.pieces.kinds
     .filter((kind) => stand.has(kind.id))
     .map((kind) => ({ id: kind.id, name: kind.name, colour: colourOfKind(shown.pieces, kind) }));
+}
+
+/**
+ * CSIM2, Camera: the size of the Combat map shown, with how high its Pieces are seen over the centre of its floor, by
+ * which the whole of it is in view, e.g. a tree at its rim up to its crown. A Piece counts by the corner of the Edge
+ * or of the Tiles it stands on that lies farthest from that centre, and by how high its kind reaches. The Pieces count
+ * as the Combat map has them, so that the view stays as it is while a Tactical combat breaks them.
+ */
+export function mapSizeOf(shown: MapShown): MapSize {
+  const { layout, pieces } = shown;
+  const centre = { x: layout.width / 2, z: layout.height / 2 };
+  const heights = new Map<string, number>();
+  let rise = 0;
+  /** A Piece of a kind that stands between two corners of the floor. */
+  const stand = (kind: PieceKind, x: number, z: number, toX: number, toZ: number): void => {
+    let height = heights.get(kind.id);
+    if (height === undefined) {
+      height = heightOfVoxels(pieces.form(kind.id).voxels.height);
+      heights.set(kind.id, height);
+    }
+    const far = Math.hypot(
+      Math.max(Math.abs(x - centre.x), Math.abs(toX - centre.x)),
+      Math.max(Math.abs(z - centre.z), Math.abs(toZ - centre.z)),
+    );
+    rise = Math.max(rise, riseOf(far, height));
+  };
+  for (let y = 0; y <= layout.height; y += 1) {
+    for (let x = 0; x < layout.width; x += 1) {
+      const piece = layout.northEdges[y * layout.width + x] ?? null;
+      if (piece !== null) {
+        stand(piece.kind, x, y, x + 1, y);
+      }
+    }
+  }
+  for (let y = 0; y < layout.height; y += 1) {
+    for (let x = 0; x <= layout.width; x += 1) {
+      const piece = layout.westEdges[y * (layout.width + 1) + x] ?? null;
+      if (piece !== null) {
+        stand(piece.kind, x, y, x, y + 1);
+      }
+    }
+  }
+  for (const object of layout.objects) {
+    stand(object.kind, object.x, object.y, object.x + object.width, object.y + object.depth);
+  }
+  return { width: layout.width, height: layout.height, rise };
 }
 
 /**

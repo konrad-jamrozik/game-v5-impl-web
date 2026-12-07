@@ -44,6 +44,7 @@ import {
   mouseButtonOf,
   moved,
   openingView,
+  riseOf,
   staysClick,
   turned,
   viewDirection,
@@ -60,6 +61,7 @@ import {
   legendPieces,
   mapBoxes,
   mapShown,
+  mapSizeOf,
   pieceCatalogOfTools,
   startingAreaTints,
   viewQuarter,
@@ -883,6 +885,38 @@ describe('CSIM2: Camera', () => {
             expect(Math.abs(up)).toBeLessThanOrEqual(camera.viewHeight / 2);
           }
         }
+      }
+    }
+  });
+
+  it('has a Piece that reaches higher than a Wall in view up to its top, e.g. a tree at the rim of the Combat map', () => {
+    const top = 5.5;
+    const rim = Math.hypot(size.width, size.height) / 2;
+    const tall = { ...size, rise: riseOf(rim, top) };
+    expect(wholeMapViewHeight(tall, aspect)).toBeGreaterThan(wholeMapViewHeight(size, aspect));
+    // A Piece that is seen no higher than a Wall at the rim leaves the view as it is, e.g. a tree near the centre.
+    expect(wholeMapViewHeight({ ...size, rise: riseOf(1, top) }, aspect)).toBe(
+      wholeMapViewHeight(size, aspect),
+    );
+    // What the Map view shows tells how high its Pieces are seen: Sandbags on the Tile at the north-west corner of a
+    // ground 4 Tiles wide and high are seen as high as their far corner and their height make it.
+    expect(mapSizeOf(mapShown(withObject(open(4, 4), at(0, 0)), PIECES))).toEqual({
+      width: 4,
+      height: 4,
+      rise: riseOf(Math.hypot(2, 2), heightOfVoxels(SANDBAGS_TOP)),
+    });
+    expect(mapSizeOf(mapShown(open(4, 4), PIECES)).rise).toBe(0);
+    const view = openingView(tall, aspect);
+    for (let turn = 0; turn < 8; turn += 1) {
+      const camera = turned(view, (turn * Math.PI) / 4);
+      const ahead = viewDirection(camera);
+      for (const corner of [
+        { x: 0, z: 0 },
+        { x: size.width, z: size.height },
+      ]) {
+        const along = (corner.x - camera.targetX) * ahead.x + (corner.z - camera.targetZ) * ahead.z;
+        const up = along * Math.sin(ELEVATION) + top * Math.cos(ELEVATION);
+        expect(Math.abs(up)).toBeLessThanOrEqual(camera.viewHeight / 2);
       }
     }
   });

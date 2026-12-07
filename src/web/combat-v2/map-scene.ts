@@ -21,6 +21,7 @@ import {
   viewDirection,
   zoomed,
   type CameraState,
+  type MapSize,
   type MouseButton,
 } from './camera.ts';
 import { blastParts, harmFlash, type BlastShape } from './blast-effects.ts';
@@ -56,6 +57,7 @@ import { WHITE_LAYER } from './map-look.ts';
 import {
   VOXEL,
   mapBoxes,
+  mapSizeOf,
   startingAreaTints,
   viewQuarter,
   type Box,
@@ -382,6 +384,8 @@ export async function mountMapScene(
   let shown = options.map;
   /** What stands where on the Combat map shown, from which the scene reads its size and its Starting areas. */
   let map: Layout = shown.layout;
+  /** CSIM2, Camera: its size, and how high its highest Piece reaches, by which the whole of it is in view. */
+  let extent: MapSize = mapSizeOf(shown);
   let cutWalls = options.cutWalls;
   let textured = options.textured;
   let roofsShown = options.roofs;
@@ -980,7 +984,7 @@ export async function mountMapScene(
   let shaded: readonly TileTint[] = [];
   let framedDrawn: readonly TilePosition[] = [];
 
-  let view: CameraState = openingView(map, 1);
+  let view: CameraState = openingView(extent, 1);
   let quarter = '';
   let disposed = false;
   let frame = 0;
@@ -2323,7 +2327,7 @@ export async function mountMapScene(
     const height = Math.max(1, host.clientHeight);
     renderer.setSize(width, height, false);
     // The zoom stays within its limits in the new shape of the Map view.
-    setView(zoomed(view, 0, map, aspect()));
+    setView(zoomed(view, 0, extent, aspect()));
   };
 
   // MAPED, Strokes, and CSIM2, Combatants on the Map view: the pointer is read on the floor.
@@ -2423,7 +2427,7 @@ export async function mountMapScene(
     setView(
       cameraDragOf(press.button) === 'turn'
         ? turned(view, dx * TURN_PER_PIXEL)
-        : moved(view, dx, dy, Math.max(1, host.clientHeight), map),
+        : moved(view, dx, dy, Math.max(1, host.clientHeight), extent),
     );
   };
   const onPointerUp = (event: PointerEvent): void => {
@@ -2464,7 +2468,7 @@ export async function mountMapScene(
   const onWheel = (event: WheelEvent): void => {
     event.preventDefault();
     if (event.deltaY !== 0) {
-      setView(zoomed(view, event.deltaY < 0 ? 1 : -1, map, aspect()));
+      setView(zoomed(view, event.deltaY < 0 ? 1 : -1, extent, aspect()));
       if (reporting()) {
         report('move', event);
       }
@@ -2510,7 +2514,7 @@ export async function mountMapScene(
     showGround();
     quarter = '';
     renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
-    setView(openingView(map, aspect()));
+    setView(openingView(extent, aspect()));
   };
   showMap();
 
@@ -2518,6 +2522,7 @@ export async function mountMapScene(
     setMap(next) {
       shown = next;
       map = next.layout;
+      extent = mapSizeOf(next);
       showMap();
     },
     updateMap(next) {
@@ -2527,11 +2532,12 @@ export async function mountMapScene(
       shown = next;
       map = next.layout;
       if (!sameGround) {
+        extent = mapSizeOf(next);
         showGround();
       }
       quarter = '';
       // The camera stays where it stands. A Combat map of another size is shown whole, from the side it stands on.
-      setView(resized ? { ...openingView(map, aspect()), azimuth: view.azimuth } : view);
+      setView(resized ? { ...openingView(extent, aspect()), azimuth: view.azimuth } : view);
     },
     setEditing(on) {
       editing = on;
@@ -2571,10 +2577,10 @@ export async function mountMapScene(
       markPieces();
     },
     resetView() {
-      setView(openingView(map, aspect()));
+      setView(openingView(extent, aspect()));
     },
     lookAt(x, z) {
-      setView(lookingAt(view, x, z, map));
+      setView(lookingAt(view, x, z, extent));
     },
     setVoxelOutlines(bodies) {
       outlineBodies = bodies;

@@ -4,13 +4,19 @@
  * the side it looks from, and how much of the floor fits the height of the Map view. Nothing here reads a browser.
  * East is +x, south is +z, and up is +y, in metres.
  */
-/** The opening view leaves room for what stands this high on a Combat map, in metres, e.g. a Wall. */
+/** The opening view leaves room for what stands this high on a Combat map, in metres, e.g. a Wall, at the least. */
 export const WALL_HEIGHT = 2.5;
 
 /** The size of a Combat map in Tiles, which are 1 metre on a side. */
 export interface MapSize {
   readonly width: number;
   readonly height: number;
+  /**
+   * How far over the centre of the floor the highest point of a Piece is seen, in metres across the line of sight,
+   * from the side from which it is seen highest, e.g. the crown of a tree at the rim; see `riseOf`. Left out where the
+   * Pieces are not known.
+   */
+  readonly rise?: number;
 }
 
 export interface CameraState {
@@ -61,14 +67,23 @@ export const ZOOM_STEP = 1.15;
 const FIT_MARGIN = 1.06;
 
 /**
+ * How far over the centre of the floor a point is seen, in metres across the line of sight, from the side from which
+ * it is seen highest: a point `distance` metres from that centre along the floor and `height` metres over the floor.
+ */
+export function riseOf(distance: number, height: number): number {
+  return distance * Math.sin(ELEVATION) + height * Math.cos(ELEVATION);
+}
+
+/**
  * CSIM2, Camera, Zoom: the view height at which the whole Combat map is in view from every side, in a Map view
  * `aspect` times as wide as it is high. The Combat map lies within a circle around its centre, which the camera sees
- * as an ellipse, and its Walls rise above the floor. The view is centred on the floor, so the room the Walls need
+ * as an ellipse, and its Pieces rise above the floor: a Wall at the rim at the least, and a higher Piece as high as it
+ * is seen from the side from which it is seen highest. The view is centred on the floor, so the room the Pieces need
  * above it is left below it as well.
  */
 export function wholeMapViewHeight(size: MapSize, aspect: number): number {
   const diameter = Math.hypot(size.width, size.height);
-  const tall = diameter * Math.sin(ELEVATION) + 2 * WALL_HEIGHT * Math.cos(ELEVATION);
+  const tall = 2 * Math.max(riseOf(diameter / 2, WALL_HEIGHT), size.rise ?? 0);
   const wide = diameter / aspect;
   return Math.max(tall, wide, CLOSEST_VIEW_TILES) * FIT_MARGIN;
 }

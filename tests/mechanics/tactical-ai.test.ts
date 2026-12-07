@@ -1675,4 +1675,16 @@ describe('TAI: a Tactical combat that the Tactical AI plays', () => {
     expect(end.stage).toBe('ended');
     expect(['Won', 'Wiped', 'Retreated']).toContain(end.outcome);
   });
+
+  it('on the CombatMap "Town block" of the Game build: a Tactical combat of 4 against 4 that the Tactical AI plays ends', () => {
+    const content = tacticalContentOf(gdrs);
+    const weapon = content.handlings[0]!.weapon;
+    const map = builtInCombatMaps(gdrs, GAME_PIECES).find((each) => each.id === 'town_block')!;
+    const start = begun(
+      startedWith(map, combatants(4, { weapon }), combatants(4, { weapon }), SEED, content),
+      content,
+    );
+    // Only that play does not fail: the Tactical combat runs to its end.
+    expect(after(start, content.rules.timeLimit, undefined, content).stage).toBe('ended');
+  });
 });
