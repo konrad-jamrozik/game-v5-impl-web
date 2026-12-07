@@ -366,6 +366,8 @@ interface Columns {
   readonly key: Int32Array;
   /** The slopes that something nearer stops, for each. */
   readonly stopped: Int32Array;
+  /** For each: the slopes of it and of every one after it, so that what stops no other slope is passed over. */
+  readonly rest: Int32Array;
 }
 
 const columnsHeld = (): Columns => ({
@@ -374,6 +376,7 @@ const columnsHeld = (): Columns => ({
   slopes: new Int32Array(256),
   key: new Int32Array(256),
   stopped: new Int32Array(256),
+  rest: new Int32Array(257),
 });
 
 /** The Voxel columns of the body looked at, and those of another body in the way. */
@@ -482,12 +485,14 @@ let tileSlopes = 0;
  */
 const tileStopsNothing: TileVisit = (grid, near, far) => {
   tileSlopes = slopesThrough(grid.bottom, grid.top, Math.max(near, LEAST_ALONG), far);
-  return (tileSlopes & ~stoppedSoFar) === 0;
+  // Only the slopes of the Voxel columns of the body not passed yet can still be seen: a slope that none of them is on
+  // is seen nowhere, whatever stops it.
+  return (tileSlopes & ~stoppedSoFar & (looked.rest[passed] as number)) === 0;
 };
 
 /** `walkPieces` for a slice: a Voxel column of a Piece stops its slopes for every Voxel column of the body behind it. */
 const stopSlopes: ColumnVisit = (grid, place, near, far, key) => {
-  if ((tileSlopes & ~stoppedSoFar) === 0) {
+  if ((tileSlopes & ~stoppedSoFar & (looked.rest[passed] as number)) === 0) {
     // Nothing over the Tile stops more than is stopped, e.g. the further Voxel columns of Sandbags behind the first.
     return false;
   }
@@ -507,7 +512,9 @@ const stopSlopes: ColumnVisit = (grid, place, near, far, key) => {
   for (let run = first[place] as number; run < end; run += 1) {
     stoppedSoFar |= slopesThrough(runs[2 * run] as number, runs[2 * run + 1] as number, from, far);
   }
-  return stoppedSoFar === ALL_SLOPES;
+  // Once every slope of the Voxel columns not passed yet is stopped, nothing further changes what is seen.
+  const rest = looked.rest[passed] as number;
+  return (stoppedSoFar & rest) === rest;
 };
 
 /** What `spanOf` found of the last body asked about. */
@@ -758,6 +765,12 @@ export function sightOf(
       return 0;
     }
     if (pieces !== null) {
+      let rest = 0;
+      looked.rest[count] = 0;
+      for (let place = count - 1; place >= 0; place -= 1) {
+        rest |= looked.slopes[place] as number;
+        looked.rest[place] = rest;
+      }
       stoppedSoFar = 0;
       passed = 0;
       walkPieces(pieces, wx, wy, dx, dy, 0, last, stopSlopes, tileStopsNothing);
