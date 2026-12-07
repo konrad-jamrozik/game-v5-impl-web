@@ -76,6 +76,8 @@ const poseOf = (values: Partial<FigurePose> = {}): FigurePose => ({
   raised: 0,
   kick: 0,
   fallen: 0,
+  kneel: 0,
+  lean: null,
   aim: null,
   ...values,
 });
@@ -517,12 +519,13 @@ describe('CSIM2: Combatants on the Map view, the parts of a figure', () => {
     }
     expect(weaponLength('light_pistol')).toBeLessThan(weaponLength('heavy_pistol'));
     expect(weaponLength('rifle')).toBeLessThan(weaponLength('sighted_rifle'));
-    // No two weapons have the same shape, but that for now the weapon of a `submachine_gun` has the shape of that
-    // of a `machine_gun`, and the weapon of a `shotgun` the shape of that of a `rifle`.
+    // No two weapons have the same shape.
     const shapeOf = (shot: ShotKind): string => weaponMesh(shot).positions.join(',');
-    expect(shapeOf('submachine_gun')).toBe(shapeOf('machine_gun'));
-    expect(shapeOf('shotgun')).toBe(shapeOf('rifle'));
-    expect(new Set(SHOT_KINDS.map(shapeOf)).size).toBe(SHOT_KINDS.length - 2);
+    expect(new Set(SHOT_KINDS.map(shapeOf)).size).toBe(SHOT_KINDS.length);
+    // A submachine gun is a long weapon shorter than a rifle, and a shotgun is about as long as a rifle.
+    expect(weaponLength('submachine_gun')).toBeLessThan(weaponLength('rifle'));
+    expect(weaponLength('submachine_gun')).toBeLessThan(weaponLength('machine_gun'));
+    expect(Math.abs(weaponLength('shotgun') - weaponLength('rifle'))).toBeLessThan(0.15);
   });
 });
 
@@ -724,6 +727,116 @@ describe('CSIM2: Combatants on the Map view, a figure in its pose', () => {
     }
     expectSameParts(poseOf({ raised: 1, kick: 4 }), poseOf({ raised: 1, kick: 1 }));
     expectSameParts(poseOf({ raised: 1, kick: -2 }), poseOf({ raised: 1, kick: 0 }));
+  });
+
+  it('Kneeling: a figure is down on one knee, as much lower as it kneels, with a raised weapon as much lower', () => {
+    for (const build of FIGURE_BUILDS) {
+      const standing = poseOf({ build, raised: 1 });
+      const top = highestOf(cornersOf(standing, 'body'));
+      for (const kneel of [0.3, 0.65, 1.1]) {
+        const figure = poseOf({ build, raised: 1, kneel });
+        const corners = cornersOf(figure, 'body');
+        const name = `${build}, ${kneel} m lower`;
+        // Its head is as much lower as it kneels, and nothing of it is a centimetre under the floor.
+        expect(Math.abs(highestOf(corners) - (top - kneel)), name).toBeLessThan(0.03);
+        expect(lowestOf(corners), name).toBeGreaterThan(-0.01);
+        // A raised weapon is as much lower, still level and along the Facing, in both hands.
+        expect(muzzlePoint(standing).y - muzzlePoint(figure).y, name).toBeCloseTo(kneel, 2);
+        const barrel = barrelOf(figure);
+        expect(barrel.ahead, name).toBeCloseTo(1, 9);
+        expect(barrel.up, name).toBeCloseTo(0, 9);
+        expect(
+          apart(handOf(figure, 'Right'), onWeapon(figure, weaponHold('rifle', build).grip)),
+          name,
+        ).toBeLessThan(0.005);
+      }
+      // One knee is on the floor with its foot behind it, and the other is up, with its foot on the floor ahead.
+      const knelt = poseOf({ build, raised: 1, kneel: 0.65 });
+      const down = seenBy(knelt, jointPoint(knelt, 'shinRight'));
+      const up = seenBy(knelt, jointPoint(knelt, 'shinLeft'));
+      expect(down.up, build).toBeLessThan(0.15);
+      expect(up.up, build).toBeGreaterThan(down.up + 0.2);
+      expect(up.ahead, build).toBeGreaterThan(down.ahead);
+      expect(seenBy(knelt, jointPoint(knelt, 'footRight')).ahead, build).toBeLessThan(down.ahead - 0.2);
+      const ahead = seenBy(knelt, jointPoint(knelt, 'footLeft'));
+      expect(ahead.ahead, build).toBeGreaterThan(down.ahead);
+      expect(ahead.up, build).toBeCloseTo(skeletonOf(build).ankle.left[1] / 100, 2);
+      // It stays on its Tile.
+      expect(outOfTile(knelt, cornersOf(knelt, 'body')), build).toBeLessThanOrEqual(0);
+    }
+    // It goes down all the way over a Kneel: the more it kneels, the lower it is.
+    const tops = [0, 0.2, 0.4, 0.65].map((kneel) => highestOf(cornersOf(poseOf({ kneel }), 'body')));
+    expect(tops.toSorted((a, b) => b - a)).toEqual(tops);
+    expect(new Set(tops).size).toBe(tops.length);
+    // A lowered weapon comes down with it, and stays off the floor.
+    const low = poseOf({ kneel: 0.65 });
+    expect(muzzlePoint(low).y).toBeLessThan(muzzlePoint(poseOf()).y);
+    expect(lowestOf(cornersOf(low, 'weapon'))).toBeGreaterThan(0.05);
+    // A figure kneels no less than not at all, and one that lies does not kneel.
+    expectSameParts(poseOf({ kneel: -1 }), poseOf({ kneel: 0 }));
+    expectSameParts(poseOf({ kneel: 0.65, fallen: 1 }), poseOf({ fallen: 1 }));
+  });
+
+  it('Lean: a figure bends its upper body and its weapon out, its weapon as far as it leans', () => {
+    const leans = [
+      { x: 5 / 7, z: 2 / 7 },
+      { x: -5 / 7, z: 0 },
+      { x: 2 / 7, z: -5 / 7 },
+    ];
+    for (const build of FIGURE_BUILDS) {
+      for (const facing of [facingTurn('south'), facingTurn('east'), facingTurn('northWest')]) {
+        for (const lean of leans) {
+          for (const raised of [0, 1]) {
+            const upright = poseOf({ build, facing, raised });
+            const figure = poseOf({ build, facing, raised, lean });
+            const name = `${build} facing ${facing}, leaning (${lean.x}, ${lean.z}), raised ${raised}`;
+            // Its weapon is as far out as it leans, as high as it was, and points where it pointed.
+            const [from, to] = [muzzlePoint(upright), muzzlePoint(figure)];
+            expect(to.x - from.x, name).toBeCloseTo(lean.x, 2);
+            expect(to.z - from.z, name).toBeCloseTo(lean.z, 2);
+            expect(to.y, name).toBeCloseTo(from.y, 2);
+            const [was, is] = [barrelOf(upright), barrelOf(figure)];
+            expect(is.ahead, name).toBeCloseTo(was.ahead, 9);
+            expect(is.left, name).toBeCloseTo(was.left, 9);
+            expect(is.up, name).toBeCloseTo(was.up, 9);
+            expect(
+              apart(handOf(figure, 'Right'), onWeapon(figure, weaponHold('rifle', build).grip)),
+              name,
+            ).toBeLessThan(0.005);
+            // It bends: its feet are out the least, its hips farther, and its shoulders farther still.
+            const far = Math.hypot(lean.x, lean.z);
+            const out = (part: BodyPart): number => {
+              const [a, b] = [jointPoint(upright, part), jointPoint(figure, part)];
+              return ((b.x - a.x) * lean.x + (b.z - a.z) * lean.z) / far;
+            };
+            const feet = (out('footLeft') + out('footRight')) / 2;
+            const shoulders = (out('upperArmLeft') + out('upperArmRight')) / 2;
+            expect(feet, name).toBeGreaterThan(0);
+            expect(out('torso'), name).toBeGreaterThan(feet + 0.05);
+            expect(shoulders, name).toBeGreaterThan(out('torso') + 0.05);
+            expect(shoulders, name).toBeLessThan(far);
+            // It stands on the floor.
+            const lowest = lowestOf(cornersOf(figure, 'body'));
+            expect(lowest, name).toBeGreaterThan(-0.005);
+            expect(lowest, name).toBeLessThan(0.02);
+          }
+        }
+      }
+    }
+    // It bends out all the way over a Lean out: the farther it leans, the farther out its weapon is.
+    const reaches = [0, 0.25, 0.5, 1].map(
+      (share) => muzzlePoint(poseOf({ raised: 1, lean: { x: (5 / 7) * share, z: 0 } })).x,
+    );
+    expect(reaches.toSorted((a, b) => a - b)).toEqual(reaches);
+    expect(new Set(reaches).size).toBe(reaches.length);
+    // A Lean of no length is none, and a Kneeling figure leans as one that stands: its weapon is as far out.
+    expectSameParts(poseOf({ lean: { x: 0, z: 0 } }), poseOf());
+    const kneeling = poseOf({ raised: 1, kneel: 0.65 });
+    const both = poseOf({ raised: 1, kneel: 0.65, lean: leans[0]! });
+    expect(muzzlePoint(both).x - muzzlePoint(kneeling).x).toBeCloseTo(leans[0]!.x, 2);
+    expect(muzzlePoint(both).z - muzzlePoint(kneeling).z).toBeCloseTo(leans[0]!.z, 2);
+    expect(muzzlePoint(both).y).toBeCloseTo(muzzlePoint(kneeling).y, 2);
+    expect(lowestOf(cornersOf(both, 'body'))).toBeGreaterThan(-0.005);
   });
 
   it('Step: a foot is planted on the floor while the figure passes over it, and swings ahead off the floor after', () => {

@@ -82,6 +82,10 @@ const SHAPES: Readonly<Record<WeaponGlyph['shape'], string>> = {
   pistol: 'M9 9h21v5H18l-2 9H9l2-9H9z',
   rifle: 'M3 11h33v4H18l-1 6h-5l1-6H9l-3 5H2l1-5z',
   machineGun: 'M2 10h36v5H22v7h-7v-7H9l-3 5H2z',
+  // A short body with a stub of a barrel and a long magazine ahead of its grip.
+  submachineGun: 'M6 10h24v2h4v2h-4v1h-5v8h-4v-8h-4l-1 6h-5l1-6H6z',
+  // A long barrel over the fore-end that its user pumps.
+  shotgun: 'M3 10h34v3h-6v4H21v-2h-3l-1 6h-5l1-6H9l-3 5H2l1-5z',
 };
 /** A laser Weapon's barrel is shorter, so that the ring at its muzzle stays on the square. */
 const LASER_SHAPES: Readonly<Partial<Record<WeaponGlyph['shape'], string>>> = {

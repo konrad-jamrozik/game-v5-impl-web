@@ -4,13 +4,14 @@
  * and x + 1 and between z = y and z = y + 1. The scene in `map-scene.ts` only turns these boxes into meshes.
  */
 import {
-  LOW_PIECE_HEIGHT_METRES,
+  BODY_HEIGHT,
   PIECE_KINDS,
   SIDES,
   TILE_SIZE_METRES,
   allTiles,
   edgePieceAt,
   neighbourTile,
+  pieceKind,
   startingAreaAt,
   tileObjectAt,
   type CombatMap,
@@ -21,12 +22,33 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 
+/**
+ * CSIM2, Drawing of the Pieces: the Map view draws every height of the rules to its figures. The figure of a
+ * Combatant that stands is this high, in metres, which is how high the `BODY_HEIGHT` Voxels of its body are drawn.
+ */
+export const COMBATANT_HEIGHT = 1.8;
+
+/** CSIM2, Drawing of the Pieces: how high a height in Voxels is drawn, in metres: in proportion to a figure. */
+export const heightOfVoxels = (voxels: number): number => (voxels / BODY_HEIGHT) * COMBATANT_HEIGHT;
+
+/** How high a Piece is drawn whose Height is a number of Voxels; a Piece of another Height is as high as a Wall. */
+function heightOfPiece(piece: Pick<PieceKind, 'stops'>): number {
+  return typeof piece.stops === 'number' ? heightOfVoxels(piece.stops) : WALL_HEIGHT;
+}
+
 /** CSIM2, Drawing of the Pieces: a Wall is a thin box 2.5 metres high. */
 export const WALL_HEIGHT = 2.5;
 /** How thick an Edge piece is drawn. */
 export const EDGE_THICKNESS = 0.12;
-/** CSIM2, Drawing of the Pieces: the opening of a Wall with window runs from 1 metre to 2 metres above the floor. */
-export const WINDOW_SILL = 1;
+/** CSIM2, Drawing of the Pieces: a Half-wall is half as high as a figure, as its Height says. */
+export const HALF_WALL_HEIGHT = heightOfPiece(pieceKind('halfWall'));
+/** CSIM2, Drawing of the Pieces: Sandbags are a third as high as a figure, as their Height says. */
+export const SANDBAGS_HEIGHT = heightOfPiece(pieceKind('sandbags'));
+/**
+ * CSIM2, Drawing of the Pieces: the opening of a Wall with window runs from the height of a Half-wall, which is the
+ * Height of the Wall with window, to 2 metres above the floor.
+ */
+export const WINDOW_SILL = heightOfPiece(pieceKind('wallWithWindow'));
 export const WINDOW_HEAD = 2;
 /** CSIM2, Drawing of the Pieces: the panel of a Door is 2 metres high. */
 export const DOOR_HEIGHT = 2;
@@ -178,7 +200,7 @@ const END = TILE_SIZE_METRES - EDGE_THICKNESS / 2;
 /** How high an Edge piece stands at its two ends, standing or cut down. */
 function endHeight(piece: PieceKind, cutDown: boolean): number {
   if (piece.height === 'low') {
-    return LOW_PIECE_HEIGHT_METRES;
+    return heightOfPiece(piece);
   }
   return cutDown ? STUB_HEIGHT : WALL_HEIGHT;
 }
@@ -246,7 +268,7 @@ export function edgeParts(piece: PieceKindId, cutDown: boolean): Part[] {
             },
           ];
     case 'halfWall':
-      return [whole('halfWall', 0, LOW_PIECE_HEIGHT_METRES)];
+      return [whole('halfWall', 0, HALF_WALL_HEIGHT)];
     case 'sandbags':
       return [];
   }
@@ -348,13 +370,14 @@ export function mapBoxes(map: CombatMap, options: { cutWalls: boolean; view: Vie
   for (const tile of allTiles(map)) {
     const object = tileObjectAt(map, tile);
     if (object !== null) {
+      const high = heightOfPiece(object);
       boxes.push({
         colour: object.id as PieceKindId,
         x: tile.x + TILE_SIZE_METRES / 2,
-        y: LOW_PIECE_HEIGHT_METRES / 2,
+        y: high / 2,
         z: tile.y + TILE_SIZE_METRES / 2,
         sizeX: SANDBAGS_WIDTH,
-        sizeY: LOW_PIECE_HEIGHT_METRES,
+        sizeY: high,
         sizeZ: SANDBAGS_WIDTH,
       });
     }

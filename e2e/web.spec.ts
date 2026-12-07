@@ -1730,6 +1730,166 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   await expectMarked('standard');
 });
 
+test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handling sets the Shot type that a Shoot by pointer names', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  // Agent 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Agent 2 a Rifle, whose
+  // Weapon handling offers the Aimed shot and the Burst as well.
+  await id(page, 'sim-agent-1-weapon').selectOption('shotgun');
+  await id(page, 'sim-agent-2-weapon').selectOption('rifle');
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-row-agents-2').click();
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  const buttons = id(page, 'combat-shot-types').locator('button');
+  const expectMarked = async (marked: string): Promise<void> => {
+    await expect(id(page, 'combat-shot-types').locator('.combat-marked')).toHaveText([marked]);
+  };
+  // One button for each Shot type that the Weapon handling of the Combatant offers, each named by its Shot type, and
+  // the Snap shot is in force when the screen opens.
+  await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Aimed shot', 'Burst']);
+  await expectMarked('Snap shot');
+  // They stand under the Step type buttons, in the Selected Combatant part.
+  const stepTypes = (await id(page, 'combat-step-type-standard').boundingBox())!;
+  const shotTypes = (await id(page, 'combat-shot-types').boundingBox())!;
+  expect(shotTypes.y).toBeGreaterThanOrEqual(stepTypes.y + stepTypes.height);
+  // A button puts its Shot type in force for the next Shoot by pointer, and gives no Tactical order itself.
+  await id(page, 'combat-shot-type-burst').click();
+  await expectMarked('Burst');
+  await expect(id(page, 'combat-log')).not.toContainText('is ordered');
+  // The Weapon handling of Agent 1 does not offer the Burst, so the Snap shot is in force while it is selected.
+  await id(page, 'combat-row-agents-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(buttons).toHaveText(['Hip shot', 'Snap shot']);
+  await expectMarked('Snap shot');
+  // The Burst is in force again for a Combatant whose Weapon handling offers it.
+  await id(page, 'combat-row-agents-2').click();
+  await expectMarked('Burst');
+  // A Shot type that both offer is in force whichever of them is selected.
+  await id(page, 'combat-shot-type-hipShot').click();
+  await id(page, 'combat-row-agents-1').click();
+  await expectMarked('Hip shot');
+  // The heading of the part folds the buttons away with it.
+  await id(page, 'combat-fold-selected').click();
+  await expect(id(page, 'combat-shot-types')).toHaveCount(0);
+  await id(page, 'combat-fold-selected').click();
+  await expectMarked('Hip shot');
+  // It is the Snap shot again when the screen opens again.
+  await page.reload();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-row-agents-2').click();
+  await id(page, 'combat-begin').click();
+  await expectMarked('Snap shot');
+});
+
+test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the Face that changes the body of the Combatant', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-row-agents-1').click();
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  const directions = ['north', 'east', 'south', 'west'] as const;
+  const marked = id(page, 'combat-body').locator('.combat-marked');
+  /** Lets 1 Time Unit pass at a time until the screen shows what is expected. */
+  const stepUntil = async (shown: () => Promise<void>): Promise<void> => {
+    await expect(async () => {
+      await id(page, 'combat-step').click();
+      await shown();
+    }).toPass({ timeout: 60_000 });
+  };
+  // Five buttons under the Shot type buttons: Kneel, and a Lean button for each direction. None is marked, and the
+  // part reads nothing of the body of a Combatant that neither kneels nor leans, and no Unsteadiness of 1.
+  await expect(id(page, 'combat-body').locator('button')).toHaveText([
+    'Kneel',
+    'Lean north',
+    'Lean east',
+    'Lean south',
+    'Lean west',
+  ]);
+  await expect(marked).toHaveCount(0);
+  await expect(id(page, 'combat-selected-body')).toHaveCount(0);
+  await expect(id(page, 'combat-selected-steadiness')).toHaveCount(0);
+  const shotTypes = (await id(page, 'combat-shot-types').boundingBox())!;
+  const body = (await id(page, 'combat-body').boundingBox())!;
+  expect(body.y).toBeGreaterThanOrEqual(shotTypes.y + shotTypes.height);
+  // A Lean button is disabled where the rules allow no Lean out that way from the Tile of the Combatant, and its
+  // tooltip says so. Some Combatant stands at such a Tile, e.g. at the rim of the Combat map.
+  let disabled = 0;
+  for (const row of await page.locator('[data-testid^="combat-row-"]').all()) {
+    await row.click();
+    for (const direction of directions) {
+      const button = id(page, `combat-body-${direction}`);
+      if (await button.isDisabled()) {
+        disabled += 1;
+        await expect(button).toHaveAttribute(
+          'title',
+          `The rules allow no Lean out to the ${direction} from this Tile`,
+        );
+      }
+    }
+  }
+  expect(disabled).toBeGreaterThan(0);
+  await id(page, 'combat-row-agents-1').click();
+  // Neither side is left to the Tactical AI, so that Agent 1 does only what its buttons order.
+  await id(page, 'combat-ai-agents').uncheck();
+  await id(page, 'combat-ai-enemies').uncheck();
+  // Kneel makes the Order input that gives the Face with the Facing of the Combatant, in which it is Kneeling.
+  await id(page, 'combat-body-kneel').click();
+  await expect(id(page, 'combat-selected-order')).toHaveText(/^Face [a-z-]+, Kneeling by hand$/);
+  await expect(id(page, 'combat-log')).toContainText(/Agent 1 is ordered: Face [a-z-]+, Kneeling/);
+  // A Lean button pressed before that Face is carried out adds its Lean to it.
+  let lean: (typeof directions)[number] | null = null;
+  for (const direction of directions) {
+    if (lean === null && (await id(page, `combat-body-${direction}`).isEnabled())) {
+      lean = direction;
+    }
+  }
+  expect(lean).not.toBeNull();
+  await id(page, `combat-body-${lean}`).click();
+  await expect(id(page, 'combat-selected-order')).toHaveText(
+    new RegExp(`^Face [a-z-]+, Kneeling, Lean ${lean} by hand$`),
+  );
+  // The Combatant kneels and leans out. Once it has, the part reads both, Kneel reads Stand up, and it and the button
+  // of the Lean are marked.
+  await stepUntil(async () => {
+    await expect(id(page, 'combat-selected-body')).toContainText(`Kneeling · Lean ${lean}`, {
+      timeout: 500,
+    });
+  });
+  await expect(marked).toHaveText(['Stand up', `Lean ${lean}`]);
+  // The marked Lean button takes the Lean away, and Stand up ends the Kneeling.
+  await id(page, `combat-body-${lean}`).click();
+  await expect(id(page, 'combat-selected-order')).toHaveText(/^Face [a-z-]+, Kneeling by hand$/);
+  await id(page, 'combat-body-kneel').click();
+  await expect(id(page, 'combat-selected-order')).toHaveText(/^Face [a-z-]+ by hand$/);
+  await stepUntil(async () => {
+    await expect(id(page, 'combat-selected-body')).toHaveCount(0, { timeout: 500 });
+  });
+  await expect(marked).toHaveCount(0);
+  await expect(id(page, 'combat-body-kneel')).toHaveText('Kneel');
+  // The part reads the Unsteadiness of a Combatant while it is above 1, e.g. while it makes a Step that is not a
+  // Cautious step, which the Tactical AI has Agent 1 make once it plays its side again.
+  await id(page, 'combat-ai-agents').check();
+  await stepUntil(async () => {
+    await expect(id(page, 'combat-selected-steadiness')).toHaveText(/Unsteadiness ×\d+\.\d\d$/, {
+      timeout: 500,
+    });
+  });
+  // The heading of the part folds the buttons away with it.
+  await id(page, 'combat-fold-selected').click();
+  await expect(id(page, 'combat-body')).toHaveCount(0);
+});
+
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({
   page,
 }) => {

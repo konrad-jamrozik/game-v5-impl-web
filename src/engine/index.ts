@@ -57,6 +57,7 @@ import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   SightLine,
+  TacticalBody,
   TacticalOutlook,
   TacticalPath,
   TacticalShotOption,
@@ -121,7 +122,14 @@ export {
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
-export { BODY_HEIGHT, TILE_VOXELS, type VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+export {
+  BODY_HEIGHT,
+  TILE_VOXELS,
+  UPRIGHT,
+  weaponPoint,
+  type Posture,
+  type VoxelPoint,
+} from './mechanics/combat-v2/bodies.ts';
 export {
   STANCES,
   STANCE_NAMES,
@@ -153,6 +161,7 @@ export {
 export {
   ADVANCE_MAX_TICKS,
   type SightLine,
+  type TacticalBody,
   type TacticalFireOption,
   type TacticalOutlook,
   type TacticalOutlookSide,
@@ -169,7 +178,6 @@ export type {
   TileScores,
 } from './mechanics/combat-v2/tactical-ai.ts';
 export {
-  LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
   TILE_SIZE_METRES,
   pieceKind,
@@ -398,6 +406,11 @@ export interface Engine {
        * Combatant, with which of the two holds.
        */
       getSightLines(state: TacticalCombatState, combatant: string): Result<readonly SightLine[]>;
+      /**
+       * What the rules hold of the body and the weapon of each Combatant, for whoever draws it: how high its body is
+       * and how high it is while Kneeling on its Tile, its Unsteadiness, and the Aim point of the Aim it is making.
+       */
+      getTacticalBodies(state: TacticalCombatState): Result<readonly TacticalBody[]>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -670,6 +683,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             combatant,
           }) as Result<readonly SightLine[]>,
+        getTacticalBodies: (state) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalBodies', {
+            state,
+          }) as Result<readonly TacticalBody[]>,
       },
     },
     player: playerApi(core, CONTROLLER),

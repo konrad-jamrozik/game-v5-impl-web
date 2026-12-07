@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  BODY_HEIGHT,
   COMBAT_MAP_FORMAT,
-  LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
   SIDES,
   TILE_SIZE_METRES,
@@ -48,13 +48,17 @@ import {
   zoomed,
 } from '../../src/web/combat-v2/camera.ts';
 import {
+  COMBATANT_HEIGHT,
   EDGE_THICKNESS,
   DOOR_HEIGHT,
+  HALF_WALL_HEIGHT,
+  SANDBAGS_HEIGHT,
   STUB_HEIGHT,
   WALL_HEIGHT,
   WINDOW_HEAD,
   WINDOW_SILL,
   edgeParts,
+  heightOfVoxels,
   indoorTiles,
   mapBoxes,
   startingAreaTints,
@@ -252,8 +256,19 @@ describe('CSIM2: Drawing of the Pieces', () => {
     expect(parts[0]!.to).toBeCloseTo(TILE_SIZE_METRES - EDGE_THICKNESS / 2);
   });
 
-  it('draws a Wall with window as a Wall with an opening from 1 metre to 2 metres above the floor', () => {
-    expect([WINDOW_SILL, WINDOW_HEAD]).toEqual([1, 2]);
+  it('draws every height of the rules to its figures: the 22 Voxels of a Combatant are the height of a figure', () => {
+    expect(heightOfVoxels(BODY_HEIGHT)).toBe(COMBATANT_HEIGHT);
+    expect(heightOfVoxels(BODY_HEIGHT / 2)).toBe(COMBATANT_HEIGHT / 2);
+    // A Half-wall is half as high as a figure, and Sandbags about a third: each as high as its Height.
+    const voxelsOf = (id: PieceKindId): number => Number(pieceKind(id).stops);
+    expect(HALF_WALL_HEIGHT).toBe(heightOfVoxels(voxelsOf('halfWall')));
+    expect(HALF_WALL_HEIGHT).toBe(COMBATANT_HEIGHT / 2);
+    expect(SANDBAGS_HEIGHT).toBe(heightOfVoxels(voxelsOf('sandbags')));
+    expect(Math.round((SANDBAGS_HEIGHT / COMBATANT_HEIGHT) * 3)).toBe(1);
+  });
+
+  it('draws a Wall with window as a Wall with an opening from the height of a Half-wall to 2 metres above the floor', () => {
+    expect([WINDOW_SILL, WINDOW_HEAD]).toEqual([HALF_WALL_HEIGHT, 2]);
     const parts = edgeParts('wallWithWindow', false);
     expect(reach(parts)).toEqual({ bottom: 0, top: WALL_HEIGHT });
     expect(openBetween(parts, WINDOW_SILL, WINDOW_HEAD)).toBe(true);
@@ -282,10 +297,10 @@ describe('CSIM2: Drawing of the Pieces', () => {
     expect(openBetween(doorway, 0, DOOR_HEIGHT)).toBe(true);
   });
 
-  it('draws a Half-wall as one box 1 metre high along its Edge', () => {
+  it('draws a Half-wall as one box along its Edge, half as high as a figure', () => {
     const parts = edgeParts('halfWall', false);
     expect(parts).toHaveLength(1);
-    expect(reach(parts)).toEqual({ bottom: 0, top: LOW_PIECE_HEIGHT_METRES });
+    expect(reach(parts)).toEqual({ bottom: 0, top: HALF_WALL_HEIGHT });
   });
 
   it('places the box of an Edge piece on its Edge, and of Sandbags on their Tile', () => {
@@ -307,14 +322,16 @@ describe('CSIM2: Drawing of the Pieces', () => {
     expect(halfWall.sizeZ).toBeCloseTo(between);
     expect(halfWall.sizeX).toBe(EDGE_THICKNESS);
     expect([sandbags.colour, sandbags.x, sandbags.z]).toEqual(['sandbags', 3.5, 0.5]);
-    expect([bottom(sandbags), top(sandbags)]).toEqual([0, LOW_PIECE_HEIGHT_METRES]);
+    // Sandbags are a third as high as a figure.
+    expect(bottom(sandbags)).toBeCloseTo(0, 9);
+    expect(top(sandbags)).toBeCloseTo(SANDBAGS_HEIGHT, 9);
     // A corner post stands at each end of each Edge piece, as high as it, in its colour.
     expect(postsOf(boxes).sort()).toEqual(
       [
         `2,1 wall ${WALL_HEIGHT}`,
         `3,1 wall ${WALL_HEIGHT}`,
-        `1,2 halfWall ${LOW_PIECE_HEIGHT_METRES}`,
-        `1,3 halfWall ${LOW_PIECE_HEIGHT_METRES}`,
+        `1,2 halfWall ${HALF_WALL_HEIGHT}`,
+        `1,3 halfWall ${HALF_WALL_HEIGHT}`,
       ].sort(),
     );
   });
@@ -327,7 +344,7 @@ describe('CSIM2: Drawing of the Pieces', () => {
       map = withLetter(map, 'northEdges', 1, column, letterOf(kind));
     });
     expect(postsOf(mapBoxes(map, { cutWalls: false, view: { x: -1, z: -1 } }))).toEqual([
-      `0,1 halfWall ${LOW_PIECE_HEIGHT_METRES}`,
+      `0,1 halfWall ${HALF_WALL_HEIGHT}`,
       // A Wall is higher than a Half-wall.
       `1,1 wall ${WALL_HEIGHT}`,
       // The posts of a Door are a Wall's.
@@ -459,7 +476,7 @@ describe('CSIM2: Walls cut down', () => {
         expect(highest).toBe(STUB_HEIGHT);
       } else {
         // The Half-wall leaves the Tile outdoors, and stands as it is.
-        expect(highest).toBe(LOW_PIECE_HEIGHT_METRES);
+        expect(highest).toBe(HALF_WALL_HEIGHT);
       }
     }
   });

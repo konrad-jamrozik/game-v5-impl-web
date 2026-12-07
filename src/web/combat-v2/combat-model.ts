@@ -9,6 +9,8 @@
  * in Time Units.
  */
 import {
+  BODY_HEIGHT,
+  DIRECTIONS,
   FACING_NAMES,
   SHOT_TYPE_NAMES,
   SIDES,
@@ -18,15 +20,19 @@ import {
   STEP_TYPE_NAMES,
   TASK_NAMES,
   TICK,
+  TILE_VOXELS,
   TIME_UNIT,
+  UPRIGHT,
   facingNearest,
   pieceKind,
   rotatedFacing,
   startingAreaTiles,
   timeUnitsOf,
+  weaponPoint,
   withEdgePiece,
   type CombatMap,
   type CombatSimulatorContent,
+  type Direction,
   type Facing,
   type PieceKindId,
   type ShotType,
@@ -34,6 +40,7 @@ import {
   type SightLine,
   type Stance,
   type StepType,
+  type TacticalBody,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
@@ -49,6 +56,7 @@ import {
   type TilePosition,
   type TileScore,
   type TileScores,
+  type VoxelPoint,
   type WatchedTile,
   type WatchedTilesOf,
   type WeaponHandling,
@@ -72,9 +80,11 @@ import {
   type CombatView,
   type FigurePose,
   type FigureStride,
+  type FloorPoint,
   type MapLine,
   type TileTint,
 } from './combat-view.ts';
+import { heightOfVoxels } from './map-model.ts';
 import { groupDigits } from '../format.ts';
 import {
   FADED_SYMBOL,
@@ -90,7 +100,7 @@ import {
   type SymbolId,
 } from './symbols.ts';
 import { figureBuildOf } from './figure-parts.ts';
-import { chestPoint, muzzlePoint } from './figure-rig.ts';
+import { muzzlePoint } from './figure-rig.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
@@ -463,6 +473,36 @@ export function weaponStateLine(combatant: TacticalCombatant): string {
   return combatant.raised ? 'weapon raised' : 'weapon lowered';
 }
 
+/** A Lean as a line and a button name it, e.g. "Lean east". */
+export const leanName = (lean: Direction): string => `Lean ${lean}`;
+
+/**
+ * CSIM2, Fight, Selected Combatant: how it holds its body: "Kneeling" while it is, and its Lean, e.g. "Lean east";
+ * none for a Combatant that neither kneels nor leans.
+ */
+export function bodyLines(combatant: TacticalCombatant): string[] {
+  return [
+    ...(combatant.kneeling ? ['Kneeling'] : []),
+    ...(combatant.lean === null ? [] : [leanName(combatant.lean)]),
+  ];
+}
+
+/** TCOMBAT, Unsteadiness, as a readout gives it: with two decimal places, e.g. "Unsteadiness ×1.25". */
+const unsteadinessText = (unsteadiness: number): string => `Unsteadiness ×${unsteadiness.toFixed(2)}`;
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Spread of its weapon while that is settled on a target, and its Unsteadiness
+ * while that is above 1, e.g. "Spread 7.8° · Unsteadiness ×1.25"; null with neither. `unsteadiness` is the
+ * Unsteadiness the rules give it, or null where that is not known.
+ */
+export function steadinessLine(combatant: TacticalCombatant, unsteadiness: number | null): string | null {
+  const parts = [
+    ...(combatant.settled === null ? [] : [spreadText(combatant.settled.spread)]),
+    ...(unsteadiness !== null && unsteadiness > 1 ? [unsteadinessText(unsteadiness)] : []),
+  ];
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 /**
  * CSIM2, Layout, Help: the second column of the note explains every symbol of the Symbols part: each Task symbol with
  * what its Task is, the Exposure symbol, the Go to marks, and what the line above the Map view tells.
@@ -579,7 +619,7 @@ export const HELP_SYMBOLS: readonly {
     symbol: 'triangle',
     accent: false,
     heading: 'Exposure',
-    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent with Line of sight to its Tile shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
+    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent with a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
     steps: HELP_SEVERITIES.map((severity) => ({
       label: `${severity}%`,
       colour: dangerScaleHex(severity),
@@ -621,11 +661,107 @@ export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly
 export const STEP_TYPE_BUTTONS: readonly { readonly stepType: StepType; readonly label: string }[] =
   STEP_TYPES.map((stepType) => ({ stepType, label: STEP_TYPE_NAMES[stepType] }));
 
-/** CSIM2, Orders by pointer, Shoot: the Shot type that a Shoot by pointer names: the Snap shot. */
-export const POINTER_SHOT_TYPE: ShotType = 'snapShot';
-
 /** CSIM2, Fight, Selected Combatant: the Step type in force when the screen opens. */
 export const OPENING_STEP_TYPE: StepType = 'standard';
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Shot type in force when the screen opens, and whenever the Weapon handling of
+ * the selected Combatant does not offer the one marked: the Snap shot.
+ */
+export const OPENING_SHOT_TYPE: ShotType = 'snapShot';
+
+/**
+ * CSIM2, Fight, Selected Combatant: the row of buttons that set the Shot type that a Shoot by pointer names: one for
+ * each Shot type that the Weapon handling of the Combatant offers, each named as the Glossary names its Shot type.
+ */
+export function shotTypeButtons(
+  combatant: TacticalCombatant,
+): { readonly shotType: ShotType; readonly label: string }[] {
+  return combatant.handling.shotTypes.map((shotType) => ({ shotType, label: SHOT_TYPE_NAMES[shotType] }));
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Shot type in force, which a Shoot by pointer names and whose button is marked:
+ * the one that was marked last, or the Snap shot where the Weapon handling of the selected Combatant does not offer
+ * that one.
+ */
+export function shotTypeInForce(combatant: TacticalCombatant | null, marked: ShotType): ShotType {
+  return combatant === null || combatant.handling.shotTypes.includes(marked) ? marked : OPENING_SHOT_TYPE;
+}
+
+/** CSIM2, Fight, Selected Combatant: one of the five buttons that change the body of the Combatant. */
+export interface BodyButton {
+  /** Which button it is: Kneel, or the Lean toward a direction. */
+  readonly key: 'kneel' | Direction;
+  readonly label: string;
+  readonly marked: boolean;
+  /** Why it is disabled, or null where it is not. */
+  readonly disabledReason: string | null;
+  readonly tooltip: string;
+  /** The Order input it makes: the Face with the Facing of the Combatant and the rest of its body as they are. */
+  readonly input: TacticalInput;
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant, and Orders by pointer: the Facing and the body that a Face given by hand leaves as
+ * they are: those the Combatant has, or, while it still has a Face that an Order input gave it, those that Face
+ * names. So a Face given before the one before it is carried out adds to that one, e.g. Kneel and then Lean east,
+ * pressed while the Tactical combat is paused, give the Face that is Kneeling with the Lean to the east.
+ */
+export function faceInForce(combatant: TacticalCombatant): {
+  readonly facing: Facing;
+  readonly kneeling: boolean;
+  readonly lean: Direction | null;
+} {
+  const { order } = combatant;
+  return order !== null && order.kind === 'face' && order.by === 'input'
+    ? { facing: order.facing, kneeling: order.kneeling, lean: order.lean }
+    : { facing: combatant.facing, kneeling: combatant.kneeling, lean: combatant.lean };
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the five buttons that change the body of the Combatant, each by the Order input
+ * that gives it the Face with its Facing and the rest of its body as they are, see `faceInForce`: Kneel, which reads
+ * Stand up and is marked while the Combatant is Kneeling, and Lean north, Lean east, Lean south, and Lean west, of
+ * which the one of the Lean it has is marked and takes that Lean away. A Lean button is disabled where `outlook`, the
+ * outlook of the Combatant on its Tile, says that the rules allow no Lean out that way; without an outlook none is.
+ */
+export function bodyButtons(combatant: TacticalCombatant, outlook: TacticalOutlook | null): BodyButton[] {
+  const unable = ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`;
+  const rest = faceInForce(combatant);
+  const face = (kneeling: boolean, lean: Direction | null): TacticalInput => ({
+    kind: 'order',
+    combatant: combatant.id,
+    order: { kind: 'face', facing: rest.facing, kneeling, lean },
+  });
+  return [
+    {
+      key: 'kneel',
+      label: combatant.kneeling ? 'Stand up' : 'Kneel',
+      marked: combatant.kneeling,
+      disabledReason: unable,
+      tooltip: combatant.kneeling
+        ? 'Give the Combatant the Face in which it is not Kneeling, with its Facing and its Lean as they are'
+        : 'Give the Combatant the Face in which it is Kneeling, with its Facing and its Lean as they are',
+      input: face(!combatant.kneeling, rest.lean),
+    },
+    ...DIRECTIONS.map((direction): BodyButton => {
+      const has = combatant.lean === direction;
+      const allowed = has || outlook === null || outlook.sides[direction].leanOut;
+      return {
+        key: direction,
+        label: leanName(direction),
+        marked: has,
+        disabledReason:
+          unable ?? (allowed ? null : `The rules allow no Lean out to the ${direction} from this Tile`),
+        tooltip: has
+          ? 'Give the Combatant the Face without a Lean, with its Facing as it is'
+          : `Give the Combatant the Face with the Lean to the ${direction}, with its Facing as it is`,
+        input: face(rest.kneeling, has ? null : direction),
+      };
+    }),
+  ];
+}
 
 /**
  * CSIM2, Fight, Sides: whether a Stance button of a side is marked: that of the Stance that every Combatant of the
@@ -746,7 +882,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to face it, or a Combatant of the other side for a Snap shot.';
+  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to face it, with its body as it is, or a Combatant of the other side to shoot at it, by the Shot type whose button is marked there. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.';
 
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -760,7 +896,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. T: Task symbols. X: Exposure symbols. B: Health bars. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
+    text: 'W: Walls. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: deselect, then close.',
   },
 ];
 
@@ -1204,9 +1340,9 @@ export function primaryClick(
  * button on a Tile makes for the selected Combatant, `actor`. In the fight, on the Tile of a Combatant of the other
  * side that is Able to fight it is the Order input that gives the Shoot at it, with the Shot type `shotType`, and on
  * any other Tile but its own the Order input that gives the Face with the Facing nearest to the direction from its
- * Tile to that Tile, and with its body as it is. During Placement it is the Place input where the Combatant stands,
- * with that Facing. Null where the click does nothing: without a selected Combatant, off the Combat map, on its own
- * Tile, and once the Tactical combat has ended.
+ * Tile to that Tile, and with its body as it is, see `faceInForce`. During Placement it is the Place input where the
+ * Combatant stands, with that Facing. Null where the click does nothing: without a selected Combatant, off the Combat
+ * map, on its own Tile, and once the Tactical combat has ended.
  */
 export function secondaryClick(
   state: TacticalCombatState,
@@ -1231,13 +1367,10 @@ export function secondaryClick(
     return null;
   }
   const facing = facingNearest(tile.x - actor.tile.x, tile.y - actor.tile.y);
+  const { kneeling, lean } = faceInForce(actor);
   return state.stage === 'placement'
     ? { kind: 'place', combatant: actor.id, tile: actor.tile, facing }
-    : {
-        kind: 'order',
-        combatant: actor.id,
-        order: { kind: 'face', facing, kneeling: actor.kneeling, lean: actor.lean },
-      };
+    : { kind: 'order', combatant: actor.id, order: { kind: 'face', facing, kneeling, lean } };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1421,18 +1554,42 @@ function fellAt(state: TacticalCombatState, id: string): number | null {
   return null;
 }
 
+/** A Tile of no Combat map, on which the reach of a Lean is measured. */
+const ANY_TILE: TilePosition = { x: 0, y: 0 };
+
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how far out a Combatant with a Lean holds its weapon from where
+ * it holds it without one, on the floor, in metres toward east and toward south: as far as the rules move its Weapon
+ * voxel for that Lean and its Facing.
+ */
+export function leanReach(lean: Direction, facing: Facing): FloorPoint {
+  const without = weaponPoint(ANY_TILE, UPRIGHT, facing, 0);
+  const leaning = weaponPoint(ANY_TILE, { kneeling: false, lean }, facing, 0);
+  return { x: (leaning.x - without.x) / TILE_VOXELS, z: (leaning.y - without.y) / TILE_VOXELS };
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how much lower than a figure that stands the figure of a
+ * Combatant is while it is Kneeling, in metres, by how high its body then is, in Voxels.
+ */
+export const kneelingDrop = (kneelingHeight: number): number =>
+  heightOfVoxels(Math.max(0, BODY_HEIGHT - kneelingHeight));
+
 /**
  * CSIM2, Combatants on the Map view: the figure of each Combatant at a time, by what it does then.
  *
  * - **Step and Rotation:** it glides over its Step, in the gait of the Step type, and turns over its Rotation.
  * - **Weapon:** its weapon swings up over a Raise and down over a Lower.
- * - **Aim:** it turns from its Facing to its target over the Aim, as the line from its weapon to the target grows.
+ * - **Kneeling and Lean:** it goes down on one knee over its Kneel and comes up over its Stand up, and it bends out
+ *   over its Lean out and comes back over its Lean back.
+ * - **Aim:** it turns from its Facing to its target over the Aim, and the line runs from its weapon to the Aim point.
  * - **Recover:** its weapon kicks back at the Fire and comes forward again over the Recover, as it turns back to its
  *   Facing.
  * - **Fallen:** a Combatant that is not Able to fight topples from the Fire that felled it on, and then lies.
  *
  * `time` is the time shown, which is that of the state or less than a Tick after it, and `covered` the ground
- * covered that goes with the state; see `strideOf`.
+ * covered that goes with the state; see `strideOf`. `bodies` is what the rules hold of the body of each Combatant in
+ * the state: without it no figure kneels, and no line of an Aim is drawn.
  */
 export function figurePoses(
   state: TacticalCombatState,
@@ -1440,35 +1597,48 @@ export function figurePoses(
   selected: string | null,
   shotOf: ShotOf,
   covered: GroundCovered | null = null,
+  bodies: readonly TacticalBody[] = [],
 ): FigurePose[] {
   const places = new Map(state.combatants.map((combatant) => [combatant.id, placeOf(combatant, time)]));
-  const toward = (from: string, to: string): number | null => {
-    const start = places.get(from);
-    const end = places.get(to);
-    return start === undefined || end === undefined || (start.x === end.x && start.y === end.y)
-      ? null
-      : Math.atan2(end.x - start.x, end.y - start.y);
-  };
-  const poses = state.combatants.map((combatant): FigurePose => {
+  const bodyOf = new Map(bodies.map((body) => [body.combatant, body]));
+  return state.combatants.map((combatant): FigurePose => {
     const { action } = combatant;
     const place = places.get(combatant.id) ?? combatant.tile;
     const share = action === null ? 0 : actionShare(action, time);
+    const body = bodyOf.get(combatant.id);
+    // Lean: it bends out over its Lean out, toward the direction of that Lean, and comes back over its Lean back.
+    const leans = action?.kind === 'leanOut' ? action.to : combatant.lean;
+    const leant = action?.kind === 'leanOut' ? share : action?.kind === 'leanBack' ? 1 - share : 1;
+    const reach = leans === null ? null : leanReach(leans, combatant.facing);
+    const lean = reach === null ? null : { x: reach.x * leant, z: reach.z * leant };
+    // It turns to its target from where it holds its weapon, as the figure of a shooter does; see `firingPose`.
+    const toward = (target: string): number | null => {
+      const end = places.get(target);
+      const from = { x: place.x + (lean?.x ?? 0), y: place.y + (lean?.z ?? 0) };
+      return end === undefined || (from.x === end.x && from.y === end.y)
+        ? null
+        : Math.atan2(end.x - from.x, end.y - from.y);
+    };
     const facing = facingTurn(combatant.facing);
     let turn = facing;
     if (action?.kind === 'rotation') {
       turn = turnBetween(facing, facingTurn(action.to), share);
     } else if (action?.kind === 'aim') {
-      turn = turnBetween(facing, toward(combatant.id, action.target) ?? facing, share);
+      turn = turnBetween(facing, toward(action.target) ?? facing, share);
     } else if (action?.kind === 'fire') {
-      turn = toward(combatant.id, action.target) ?? facing;
+      turn = toward(action.target) ?? facing;
     } else if (action?.kind === 'recover' && combatant.settled !== null) {
-      turn = turnBetween(toward(combatant.id, combatant.settled.target) ?? facing, facing, share);
+      turn = turnBetween(toward(combatant.settled.target) ?? facing, facing, share);
     }
     let fallen = 0;
     if (!ableToFight(combatant)) {
       const at = fellAt(state, combatant.id);
       fallen = at === null ? 1 : toppled((time - at) / TIME_UNIT);
     }
+    // Kneeling: it goes down over its Kneel and comes up over its Stand up.
+    const knelt =
+      action?.kind === 'kneel' ? share : action?.kind === 'standUp' ? 1 - share : combatant.kneeling ? 1 : 0;
+    const aimPoint = action?.kind === 'aim' ? (body?.aimPoint ?? null) : null;
     return {
       id: combatant.id,
       side: combatant.side,
@@ -1483,45 +1653,59 @@ export function figurePoses(
         action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
       kick: action?.kind === 'recover' ? 1 - share : 0,
       fallen,
-      aim: null,
+      kneel: body === undefined ? 0 : kneelingDrop(body.kneelingHeight) * knelt,
+      lean,
+      // Aim: the line runs to the Aim point, and the two lines beside it open by the Spread of the weapon.
+      aim:
+        aimPoint === null
+          ? null
+          : { target: scenePointOfVoxels(aimPoint), spread: combatant.settled?.spread ?? 0 },
     };
-  });
-  // Aim: the line runs to the chest of the figure of the target, where that figure is drawn.
-  return poses.map((pose, index): FigurePose => {
-    const action = state.combatants[index]?.action;
-    const target = action?.kind === 'aim' ? poses.find((other) => other.id === action.target) : undefined;
-    return target === undefined || action === null || action === undefined
-      ? pose
-      : { ...pose, aim: { target: chestPoint(target), strength: actionShare(action, time) } };
   });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shots
 
-/** A figure that stands on a Tile, turned toward another, with its weapon raised. */
-const standingPose = (
+/**
+ * CSIM2, Combatants on the Map view, Fire: the figure of a shooter as it stood when it made a Fire, of which the
+ * Tactical log holds the Tile it stood on, the Tile of its target, and the middle of its Weapon voxel, `weapon`. It
+ * is as much lower than a figure that stands as its Weapon voxel was, it holds its weapon as far out from the middle
+ * of its Tile as its Weapon voxel was, and it is turned from there toward the Tile of its target, with its weapon
+ * raised. So a shot leaves the muzzle of the figure as it is drawn, Kneeling and with a Lean too.
+ */
+export function firingPose(
   combatant: TacticalCombatant,
   tile: TilePosition,
   toward: TilePosition,
   shot: ShotKind,
-): FigurePose => ({
-  id: combatant.id,
-  side: combatant.side,
-  x: tile.x,
-  y: tile.y,
-  facing: sameTile(tile, toward)
-    ? facingTurn(combatant.facing)
-    : Math.atan2(toward.x - tile.x, toward.y - tile.y),
-  selected: false,
-  build: figureBuildOf(combatant.armor),
-  shot,
-  stride: null,
-  raised: 1,
-  kick: 0,
-  fallen: 0,
-  aim: null,
-});
+  weapon: VoxelPoint,
+): FigurePose {
+  const upright = weaponPoint(tile, UPRIGHT, combatant.facing, 0);
+  const out = { x: (weapon.x - upright.x) / TILE_VOXELS, z: (weapon.y - upright.y) / TILE_VOXELS };
+  const leans = out.x !== 0 || out.z !== 0;
+  const from = { x: tile.x + out.x, z: tile.y + out.z };
+  return {
+    id: combatant.id,
+    side: combatant.side,
+    x: tile.x,
+    y: tile.y,
+    facing:
+      from.x === toward.x && from.z === toward.y
+        ? facingTurn(combatant.facing)
+        : Math.atan2(toward.x - from.x, toward.y - from.z),
+    selected: false,
+    build: figureBuildOf(combatant.armor),
+    shot,
+    stride: null,
+    raised: 1,
+    kick: 0,
+    fallen: 0,
+    kneel: heightOfVoxels(Math.max(0, upright.z - weapon.z)),
+    lean: leans ? out : null,
+    aim: null,
+  };
+}
 
 /**
  * A Fire makes fewer shots than this, so that each shot of the Tactical log has a number of its own: the place of its
@@ -1531,9 +1715,10 @@ const SHOTS_OF_A_FIRE = 64;
 
 /**
  * CSIM2, Combatants on the Map view, Fire: the shots that are still seen at a time: each shot of each Fire of the
- * Tactical log made no later than it and less than `SHOT_EFFECT_TIME` before it. A shot leaves the muzzle of its
- * shooter on the Tile it was made from, turned toward the Tile of its target, and crosses to the point at which the
- * rules have it end, so that a shot is drawn the same however the Tactical combat came to be shown.
+ * Tactical log made no later than it and less than `SHOT_EFFECT_TIME` before it. A shot leaves the muzzle of the
+ * figure of its shooter as that stood when it made the Fire, see `firingPose`, and crosses to the point at which the
+ * rules have it end, so that a shot is drawn the same however the Tactical combat came to be shown. One that a Piece
+ * or the ground stopped ends there in a puff of dust.
  */
 export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: ShotOf): ShotEffect[] {
   const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
@@ -1550,7 +1735,9 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
     const shooter = byId.get(entry.shooter);
     const kind = shotOf(shooter?.weapon ?? '') ?? UNKNOWN_SHOT;
     const muzzle =
-      shooter === undefined ? null : muzzlePoint(standingPose(shooter, entry.from, entry.to, kind));
+      shooter === undefined || entry.muzzle === null
+        ? null
+        : muzzlePoint(firingPose(shooter, entry.from, entry.to, kind, entry.muzzle));
     for (let place = entry.shots.length - 1; place >= 0; place -= 1) {
       const made = entry.shots[place];
       if (made === undefined) {
@@ -1581,6 +1768,8 @@ export function shotEffectsAt(state: TacticalCombatState, time: number, shotOf: 
         target: scenePointOfVoxels(made.at),
         shot: kind,
         hit: made.combatant !== null,
+        stopped: made.hit === 'piece' || made.hit === 'ground',
+        first: place === 0,
         damage: shooter.weaponDamage,
         index: index + place / SHOTS_OF_A_FIRE,
         targetId: made.combatant,
@@ -1733,7 +1922,7 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   score:
     'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
   offence:
-    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile, i.e. the one that gives the most: Kneeling, not Kneeling, or Kneeling with a Lean past a corner. It is 0 where it would have a Line of fire to no opponent.',
+    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
   exposure:
     'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side to whose Tile that opponent has Line of sight. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
   caution:
@@ -2299,9 +2488,21 @@ export function combatViewAt(input: {
   readonly marked?: readonly string[];
   /** CSIM2, Combatants on the Map view, Step: the ground covered that goes with the state; see `groundCovered`. */
   readonly covered?: GroundCovered | null;
+  /**
+   * CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the body of each Combatant
+   * of the state, from `getTacticalBodies`; see `figurePoses`.
+   */
+  readonly bodies?: readonly TacticalBody[];
 }): CombatView {
   const { state, time, readings } = input;
-  const posed = figurePoses(state, time, input.selected, input.shotOf, input.covered ?? null);
+  const posed = figurePoses(
+    state,
+    time,
+    input.selected,
+    input.shotOf,
+    input.covered ?? null,
+    input.bodies ?? [],
+  );
   const figures =
     input.aimLines === false
       ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))

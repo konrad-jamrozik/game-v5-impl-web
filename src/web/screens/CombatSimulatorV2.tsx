@@ -22,7 +22,9 @@ import {
   type CombatSimulatorContent,
   SIDES,
   TASK_NAMES,
+  type ShotType,
   type StepType,
+  type TacticalBody,
   type TacticalCombatState,
   type TacticalInput,
   type TilePosition,
@@ -102,9 +104,10 @@ import {
   replayMoved,
   replayedState,
   sameTile,
-  POINTER_SHOT_TYPE,
+  OPENING_SHOT_TYPE,
   secondaryClick,
   seedAfter,
+  shotTypeInForce,
   shownMapOf,
   tacticalSetupOf,
   ticksOver,
@@ -189,6 +192,8 @@ const TASKS = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'
 const SYMBOLS_INTERVAL = 120;
 /** CSIM2, Log lines: no line of the Tactical log is pressed, so the Map view marks no Combatant. */
 const NO_COMBATANTS: readonly string[] = [];
+/** CSIM2, Combatants on the Map view: no Tactical combat is drawn, so the rules hold nothing of a body. */
+const NO_BODIES: readonly TacticalBody[] = [];
 
 /** CSIM2, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
 const LONGEST_FRAME_MILLISECONDS = 100;
@@ -432,6 +437,12 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
    * opens. It is no View option, so the screen does not keep it.
    */
   const [stepType, setStepType] = useState<StepType>(OPENING_STEP_TYPE);
+  /**
+   * CSIM2, Fight, Selected Combatant: the Shot type whose button was marked last, which a Shoot by pointer names
+   * where the Weapon handling of the selected Combatant offers it: the Snap shot when the screen opens. It is no View
+   * option either.
+   */
+  const [shotType, setShotType] = useState<ShotType>(OPENING_SHOT_TYPE);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
   const [pressedLine, setPressedLine] = useState<{ number: number; index: number } | null>(null);
 
@@ -590,6 +601,21 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     const result = tools.getTacticalShots(shownState, actorId, { x: outlookX, y: outlookY });
     return result.ok ? result.value : [];
   }, [tools, shownState, actorId, actorAble, outlookX, outlookY]);
+  // CSIM2, Fight, Selected Combatant: a Lean button is disabled where the outlook of the selected Combatant on its
+  // own Tile says that the rules allow no Lean out that way. That is the outlook above while the pointer is over no
+  // Tile.
+  const ownX = !fighting || actor === null ? null : actor.tile.x;
+  const ownY = !fighting || actor === null ? null : actor.tile.y;
+  const ownOutlook = useMemo(() => {
+    if (shownState === null || actorId === null || ownX === null || ownY === null) {
+      return null;
+    }
+    if (ownX === outlookX && ownY === outlookY) {
+      return outlook;
+    }
+    const result = tools.getTacticalOutlook(shownState, actorId, { x: ownX, y: ownY });
+    return result.ok ? result.value : null;
+  }, [tools, shownState, actorId, ownX, ownY, outlookX, outlookY, outlook]);
   // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer for the marked Step type, while a Go to
   // can be given.
   const path = useMemo(() => {
@@ -675,6 +701,15 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const markedCombatants =
     pressed === null ? NO_COMBATANTS : (logKept.current?.lines[pressed]?.combatants ?? NO_COMBATANTS);
   const drawnState = preview ?? shownState;
+  // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the body of each Combatant
+  // of the state drawn: how high it is while Kneeling, its Unsteadiness, and the Aim point of its Aim.
+  const bodies = useMemo((): readonly TacticalBody[] => {
+    if (!showing || drawnState === null) {
+      return NO_BODIES;
+    }
+    const result = tools.getTacticalBodies(drawnState);
+    return result.ok ? result.value : NO_BODIES;
+  }, [tools, showing, drawnState]);
   // CSIM2, Combatants on the Map view, Step: the legs of a figure follow the ground it has covered since it stood,
   // which is kept from each state drawn to the next, for one Tactical combat.
   const coveredKept = useRef<{ number: number; covered: GroundCovered } | null>(null);
@@ -697,6 +732,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
           hovered: hovered?.id ?? null,
           marked: markedCombatants,
           covered: coveredKept.current?.covered ?? null,
+          bodies,
         });
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Doorway. The ground
   // is built again only when another Door is open: the Doors of one Tactical combat open in one order.
@@ -1012,7 +1048,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       const input =
         state.stage === 'fight' && !ordersByPointerOn
           ? null
-          : secondaryClick(state, who, tile, POINTER_SHOT_TYPE);
+          : secondaryClick(state, who, tile, shotTypeInForce(who, shotType));
       if (input !== null && act(input, true)) {
         playSound(input.kind === 'place' ? SOUND.select : SOUND.main);
       }
@@ -1838,6 +1874,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               },
               stepType,
               onStepType: setStepType,
+              shotType: shotTypeInForce(actor, shotType),
+              onShotType: setShotType,
+              unsteadiness: bodies.find((body) => body.combatant === actorId)?.unsteadiness ?? null,
+              ownOutlook,
               folded: { agents: options.agentsFolded, enemies: options.enemiesFolded },
               partsFolded: { sides: options.sidesFolded, selected: options.selectedFolded },
               onPartFold: (part, folded) => {

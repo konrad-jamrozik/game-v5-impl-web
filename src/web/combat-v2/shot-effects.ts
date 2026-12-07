@@ -1,7 +1,7 @@
 /**
  * CSIM2, Combatants on the Map view, Fire: what a shot of a Tactical combat looks like on the Map view: the flash at the
  * muzzle and the light it throws, the round with its streak or the beam, the sparks of a hit and the shake of its
- * target, and the smoke. Every part is a function of the shot and of the time of the Tactical combat alone, in Time
+ * target, the puff of dust where a Piece or the ground stopped it, and the smoke. Every part is a function of the shot and of the time of the Tactical combat alone, in Time
  * Units, so that a shot always looks the same, a paused Tactical combat holds it still, and the slider of the replay
  * moves it forward and back. Nothing here reads a clock or a browser.
  *
@@ -26,6 +26,13 @@ export interface ShotEffect {
   readonly shot: ShotKind;
   /** Whether the shot hit a Combatant. */
   readonly hit: boolean;
+  /** Whether a Piece or the ground stopped the shot, where it ends in a small puff of dust. */
+  readonly stopped: boolean;
+  /**
+   * Whether it is the first shot of its Fire: the weapon flashes, lights the floor, and smokes once for a Fire,
+   * however many shots the Fire makes.
+   */
+  readonly first: boolean;
   /** The effective weapon damage of the shooter: a streak is the longer and a beam the thicker the higher it is. */
   readonly damage: number;
   /** A number of its own for each shot of the Tactical log, from which what differs from shot to shot follows. */
@@ -64,6 +71,8 @@ export const SHOT_TIMES = {
   shake: 2.4,
   /** From the moment the shot lands: the flash of its target. */
   hitFlash: 8,
+  /** From the moment the shot lands: the puff of dust where a Piece or the ground stopped it. */
+  dust: 4,
   /** The smoke of a muzzle, from the Fire on. */
   smoke: 6,
 } as const;
@@ -80,7 +89,8 @@ export const SHOT_EFFECT_TIME = Math.max(
   SHOT_TIMES.flight,
   SHOT_TIMES.trail,
   SHOT_TIMES.beamHold + SHOT_TIMES.beamFade,
-  SHOT_TIMES.flight + Math.max(SHOT_TIMES.glow, SHOT_TIMES.sparks, SHOT_TIMES.shake, SHOT_TIMES.hitFlash),
+  SHOT_TIMES.flight +
+    Math.max(SHOT_TIMES.glow, SHOT_TIMES.sparks, SHOT_TIMES.shake, SHOT_TIMES.hitFlash, SHOT_TIMES.dust),
   SHOT_TIMES.embers,
   SHOT_TIMES.smoke,
 );
@@ -187,8 +197,12 @@ function travelled(line: ShotLine, age: number): number {
   return line.reach * clamp01(age / SHOT_TIMES.flight);
 }
 
-/** The streak of a round and its head are at least this wide, in metres, so that they are seen from afar. */
+/**
+ * The streak of a round and its head are at least this wide, in metres, so that they are seen from afar, and the
+ * streak of a round without a dot, of which a Fire makes several, at least this share of that.
+ */
 const ROUND_WIDTH = 0.05;
+const SMALL_ROUND = 0.5;
 /** A beam is this wide beside the width the Combat replay holds for its shot. */
 const BEAM_WIDTH = 0.6;
 /** A hit shows this far in front of where the shot ended, toward the shooter, so that the figure hit does not hide it. */
@@ -208,6 +222,35 @@ function lightPoint(muzzle: ScenePoint, line: ShotLine): ScenePoint {
 type Kinetic = Extract<ShotLook, { family: 'kinetic' }>;
 type Energy = Extract<ShotLook, { family: 'energy' }>;
 
+/** A puff of dust is made of this many puffs, and shows this far in front of where the shot ended. */
+export const DUST_PUFFS = 3;
+const DUST_OUT = 0.06;
+
+/**
+ * CSIM2, Combatants on the Map view, Fire: the small puff of dust in which a shot ends that a Piece or the ground
+ * stopped, this long after it landed: it is thrown back toward the shooter, rises, spreads, and thins.
+ */
+function dustParts(parts: EffectParts, shot: ShotEffect, line: ShotLine, landed: number): void {
+  if (!shot.stopped || landed < 0 || landed >= SHOT_TIMES.dust) {
+    return;
+  }
+  const share = landed / SHOT_TIMES.dust;
+  const from = plus(shot.target, line.toward, -Math.min(DUST_OUT, line.reach));
+  for (let puff = 0; puff < DUST_PUFFS; puff += 1) {
+    const chance = (salt: number): number => hash(shot.index * 13 + puff, salt);
+    const drift = plus(
+      plus(from, line.toward, -(0.05 + 0.1 * chance(1)) * landed ** 0.5),
+      line.aside,
+      (chance(2) - 0.5) * 0.14 * landed ** 0.5,
+    );
+    parts.smoke.push({
+      at: { x: drift.x, y: Math.max(0.03, drift.y + 0.03 * landed * (0.4 + chance(3))), z: drift.z },
+      radius: 0.045 + 0.05 * share * (1 + 0.5 * chance(4)),
+      opacity: 0.6 * clamp01(landed / 0.2) * (1 - share) ** 1.5,
+    });
+  }
+}
+
 function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: number): void {
   const line = shotLine(shot);
   const gain = shotGain(shot.damage);
@@ -215,7 +258,7 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
   const { muzzle } = shot;
 
   // The flash: a white core in a halo, a tongue along the barrel, and a cross through the muzzle.
-  if (age < SHOT_TIMES.flash) {
+  if (shot.first && age < SHOT_TIMES.flash) {
     const share = age / SHOT_TIMES.flash;
     const glow = (1 - share) ** 2;
     const size = look.flash * gain;
@@ -242,7 +285,7 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
       });
     }
   }
-  if (age < SHOT_TIMES.light) {
+  if (shot.first && age < SHOT_TIMES.light) {
     parts.lights.push({
       at: lightPoint(muzzle, line),
       colour,
@@ -250,7 +293,8 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
     });
   }
 
-  // The round: a bright head with its streak behind it, as far back as the muzzle at most.
+  // The round: a bright head with its streak behind it, as far back as the muzzle at most. A round without a dot is
+  // its streak alone.
   const gone = travelled(line, age);
   if (age < SHOT_TIMES.flight) {
     const head = plus(muzzle, line.toward, gone);
@@ -258,17 +302,19 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
       part: 'round',
       from: plus(muzzle, line.toward, Math.max(0, gone - look.streak * gain)),
       to: head,
-      width: Math.max(ROUND_WIDTH, look.width * 1.3),
+      width: Math.max(ROUND_WIDTH * (look.head > 0 ? 1 : SMALL_ROUND), look.width * 1.3),
       colour,
       glow: 1,
     });
-    parts.balls.push({
-      part: 'round',
-      at: head,
-      radius: Math.max(ROUND_WIDTH, look.head),
-      colour: 'muzzle',
-      glow: 1,
-    });
+    if (look.head > 0) {
+      parts.balls.push({
+        part: 'round',
+        at: head,
+        radius: Math.max(ROUND_WIDTH, look.head),
+        colour: 'muzzle',
+        glow: 1,
+      });
+    }
   }
   if (look.trail && age < SHOT_TIMES.trail) {
     parts.streaks.push({
@@ -283,6 +329,7 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
 
   // A hit: a glow on the target, and sparks thrown back from it that fall.
   const landed = age - SHOT_TIMES.flight;
+  dustParts(parts, shot, line, landed);
   if (shot.hit && landed >= 0) {
     const impact = impactPoint(shot, line);
     if (landed < SHOT_TIMES.glow) {
@@ -327,7 +374,7 @@ function kineticParts(parts: EffectParts, shot: ShotEffect, look: Kinetic, age: 
   }
 
   // The smoke of the muzzle, which rises, spreads, and thins.
-  if (age < SHOT_TIMES.smoke) {
+  if (shot.first && age < SHOT_TIMES.smoke) {
     for (let puff = 0; puff < look.smoke; puff += 1) {
       const chance = hash(shot.index * 17 + puff, 7);
       const drift = plus(
@@ -368,12 +415,14 @@ function energyParts(parts: EffectParts, shot: ShotEffect, look: Energy, age: nu
       { part: 'beam', from: muzzle, to: end, width, colour: 'beam', glow: glow * 0.7 },
       { part: 'beam', from: muzzle, to: end, width: width * 0.4, colour: 'muzzle', glow },
     );
-    parts.balls.push(
-      { part: 'flash', at: muzzle, radius: width * 1.8, colour: 'beam', glow: glow * 0.7 },
-      { part: 'flash', at: muzzle, radius: width * 0.9, colour: 'muzzle', glow },
-    );
+    if (shot.first) {
+      parts.balls.push(
+        { part: 'flash', at: muzzle, radius: width * 1.8, colour: 'beam', glow: glow * 0.7 },
+        { part: 'flash', at: muzzle, radius: width * 0.9, colour: 'muzzle', glow },
+      );
+    }
   }
-  if (age < SHOT_TIMES.light) {
+  if (shot.first && age < SHOT_TIMES.light) {
     parts.lights.push({
       at: lightPoint(muzzle, line),
       colour: 'beam',
@@ -382,6 +431,7 @@ function energyParts(parts: EffectParts, shot: ShotEffect, look: Energy, age: nu
   }
 
   // A hit: a glow on the target, and embers that drift out from it and rise.
+  dustParts(parts, shot, line, age);
   if (shot.hit) {
     const impact = impactPoint(shot, line);
     if (age < SHOT_TIMES.glow) {

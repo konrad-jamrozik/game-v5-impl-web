@@ -19,6 +19,7 @@ import {
   tacticalPath,
   exposures,
   sightLines,
+  tacticalBodies,
   tacticalShots,
   tacticalStateAt,
   tileScores,
@@ -275,6 +276,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getSightLines') {
         return sightLines(tactical, given['state'], given['combatant']);
+      }
+      if (tool === 'getTacticalBodies') {
+        return tacticalBodies(tactical, given['state']);
       }
       throw new Error(`There is no Combat simulator operation ${tool}`);
     },

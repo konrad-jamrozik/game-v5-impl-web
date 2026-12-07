@@ -109,6 +109,8 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
       target: { x: 0.5, y: 1, z: 6.5 },
       shot: 'laser_rifle',
       hit: true,
+      stopped: false,
+      first: true,
       damage: 12,
       index: 9,
       targetId: 'target',

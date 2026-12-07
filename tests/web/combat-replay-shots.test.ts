@@ -66,6 +66,41 @@ describe('CRPLAY: Shots', () => {
     expect(shotGain(-5)).toBe(shotGain(0));
   });
 
+  it('gives the `submachine_gun` and the `shotgun` looks of their own', () => {
+    const kinetic = (shot: ShotKind) => {
+      const look = shotLook(shot);
+      if (look.family !== 'kinetic') {
+        throw new Error(`${shot} is no kinetic shot`);
+      }
+      return look;
+    };
+    // A `submachine_gun`: a small flash and a short streak beside a `machine_gun`, and two sparks for each round.
+    expect(kinetic('submachine_gun').flash).toBeLessThan(kinetic('machine_gun').flash);
+    expect(kinetic('submachine_gun').streak).toBeLessThan(kinetic('machine_gun').streak);
+    expect(kinetic('submachine_gun').sparks).toBe(2);
+    expect(kinetic('submachine_gun').head).toBeGreaterThan(0);
+    // A `shotgun`: small rounds, each a short streak without a dot, and a flash no smaller than that of a `rifle`.
+    expect(kinetic('shotgun').head).toBe(0);
+    expect(kinetic('shotgun').streak).toBeLessThan(kinetic('rifle').streak);
+    expect(kinetic('shotgun').flash).toBeGreaterThanOrEqual(kinetic('rifle').flash);
+    expect(kinetic('shotgun').sparks).toBeGreaterThan(0);
+    // Every other round has its dot.
+    for (const shot of SHOTS.filter((item) => shotFamily(item) === 'kinetic' && item !== 'shotgun')) {
+      expect(kinetic(shot).head, shot).toBeGreaterThan(0);
+    }
+    // The attacker of a `shotgun` recoils farther than that of a `rifle`, and that of a `submachine_gun` not at all.
+    const kick = (shot: ShotKind): number =>
+      Math.min(
+        ...Array.from(
+          { length: 40 },
+          (_, step) => attackerOffset(geometry, shot, 0.4 + step / 200, false)[0],
+        ),
+      );
+    expect(kick('shotgun')).toBeLessThan(kick('rifle'));
+    expect(kick('rifle')).toBeLessThan(0);
+    expect(kick('submachine_gun')).toBeCloseTo(0, 9);
+  });
+
   it('gives every Weapon of the Game build a shot the Combat replay draws', () => {
     for (const weapon of buildGdrCatalog(RAW_GDR_FILES).weapons.values()) {
       expect(SHOTS).toContain(weapon.shot);
@@ -104,10 +139,21 @@ describe('SOUNDS: Combat replay Sounds', () => {
   it('plays the shot Sound each time the Weapon fires: once per round of a machine gun or a submachine gun, else once', () => {
     for (const shot of SHOTS) {
       const fired = shotMoments(shot, true).filter((moment) => moment.sound.startsWith('shot-'));
-      // For now a `submachine_gun` is drawn as a `machine_gun` is, so it fires as many rounds.
-      expect(fired).toHaveLength(shot === 'machine_gun' || shot === 'submachine_gun' ? 5 : 1);
+      // A `machine_gun` fires five rounds and a `submachine_gun` three; a `shotgun` fires once, whatever it throws.
+      expect(fired).toHaveLength(shot === 'machine_gun' ? 5 : shot === 'submachine_gun' ? 3 : 1);
       expect(fired[0]?.sound).toBe(`shot-${shot.replaceAll('_', '-')}`);
+      // The rounds follow one another, and all are fired before the first lands.
+      const times = fired.map((moment) => moment.at);
+      expect(times.toSorted((a, b) => a - b)).toEqual(times);
+      expect(new Set(times).size).toBe(times.length);
     }
+    // The rounds of a `submachine_gun` are in quicker succession than those of a `machine_gun`.
+    const gap = (shot: ShotKind): number => {
+      const [first, second] = shotMoments(shot, true).filter((moment) => moment.sound.startsWith('shot-'));
+      return (second?.at ?? 0) - (first?.at ?? 0);
+    };
+    expect(gap('submachine_gun')).toBeGreaterThan(0);
+    expect(gap('submachine_gun')).toBeLessThan(gap('machine_gun'));
   });
 
   it('plays one hit Sound of the kind of the shot as the shot lands', () => {

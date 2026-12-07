@@ -731,7 +731,7 @@ const scope = (part: PartBuilder, from: number, to: number, up: number): void =>
 
 const LONG_GRIP: Vec3 = [0, -6.5, -9];
 
-const MODELLED_WEAPONS: Readonly<Record<Exclude<ShotKind, 'submachine_gun' | 'shotgun'>, WeaponModel>> = {
+const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
   blade: {
     carry: 'blade',
     butt: 0,
@@ -873,6 +873,51 @@ const MODELLED_WEAPONS: Readonly<Record<Exclude<ShotKind, 'submachine_gun' | 'sh
       gripOf(part, [0, -6.5, -9.5], [3.2, 8, 3.8]);
     },
   },
+  submachine_gun: {
+    carry: 'long',
+    butt: 23.2,
+    grip: LONG_GRIP,
+    support: { lowered: [0, -3.4, 12], raised: [0, -3.4, 10] },
+    muzzle: [0, 1.6, 27],
+    model(part) {
+      part.material(made('metal'));
+      // Its short body, and its short barrel in a shroud.
+      part.box([0, 1.2, -1.5], [4.4, 7, 21]);
+      round(part, 9, 22, 2.3, 1.6);
+      round(part, 22, 27, 1.1, 1.6);
+      // Its stock of two rods, with a plate that lies against the shoulder.
+      for (const up of [3.4, -1.4]) {
+        part.box([0, up, -17], [1.2, 1.2, 11]);
+      }
+      part.box([0, 0.4, -22.4], [3.4, 8.6, 1.6]);
+      part.material(made('furniture'));
+      // The long magazine it is fed from, straight down ahead of its grip, and its sight.
+      part.box([0, -9.5, 4.5], [2.6, 15, 4.2]);
+      part.box([0, 5.6, -2], [1.6, 1.6, 9]);
+      gripOf(part, [0, -6.5, -9.5], [3, 8, 3.6]);
+    },
+  },
+  shotgun: {
+    carry: 'long',
+    butt: 30.2,
+    grip: LONG_GRIP,
+    support: { lowered: [0, -4.4, 21], raised: [0, -4.4, 17] },
+    muzzle: [0, 2.4, 50],
+    model(part) {
+      part.material(made('furniture'));
+      // Its stock, and the fore-end that is pumped, around the tube under its barrel.
+      part.box([0, -1.5, -21], [4.2, 7.5, 15]);
+      part.box([0, -2, -29], [4.8, 10.5, 2.4]);
+      body(part, 11, 27, 5.4, 5.2, -1.6);
+      part.material(made('metal'));
+      part.box([0, 1, -4], [4.6, 7.6, 20]);
+      // Its wide barrel, over the tube it is fed from, and the band that holds the two together.
+      round(part, 6, 50, 2, 2.4);
+      round(part, 6, 44, 1.5, -1.6);
+      part.box([0, 0.4, 42], [1.6, 4.6, 1.6]);
+      gripOf(part, [0, -6.5, -9.5], [3, 8, 3.6]);
+    },
+  },
   laser_rifle: {
     carry: 'long',
     butt: 28.2,
@@ -918,13 +963,6 @@ const MODELLED_WEAPONS: Readonly<Record<Exclude<ShotKind, 'submachine_gun' | 'sh
       gripOf(part, [0, -6.5, -9.5], [3, 8, 3.6]);
     },
   },
-};
-
-/** For now the weapon of a `submachine_gun` is modelled as that of a `machine_gun`, and that of a `shotgun` as a `rifle`. */
-const WEAPONS: Readonly<Record<ShotKind, WeaponModel>> = {
-  ...MODELLED_WEAPONS,
-  submachine_gun: MODELLED_WEAPONS.machine_gun,
-  shotgun: MODELLED_WEAPONS.rifle,
 };
 
 export const SHOT_KINDS = Object.keys(WEAPONS) as ShotKind[];

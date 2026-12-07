@@ -9,6 +9,8 @@
  * - **Weapon:** its hands hold its weapon, low while it is lowered and level at the shoulder while it is raised. In a
  *   Sprint step one hand carries it, and both arms pump.
  * - **Recover:** its weapon is kicked back along itself with its muzzle up, and its arms give with it.
+ * - **Kneeling:** it is down on its right knee, its left foot ahead, as much lower as its pose says.
+ * - **Lean:** it bends its upper body out, and holds its weapon as far out as its pose says.
  * - **Fallen:** it sinks onto its left side and curls up, lets go of its weapon, and lies on the floor of its Tile.
  *
  * The rig works in centimetres in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
@@ -41,6 +43,7 @@ import {
 } from './figure-kit.ts';
 import {
   SIDES,
+  bodyMesh,
   bodyMeshKey,
   signOf,
   skeletonOf,
@@ -136,12 +139,16 @@ interface Reach {
   readonly pitch: Sided<number>;
   /** How far the upper body leans forward on the pelvis, in degrees. */
   readonly lean: number;
+  /** Lean: how the upper body is then bent to a side on the pelvis; `IDENTITY` where it is not. */
+  readonly tilt: Mat3;
   /** How far the head is bowed, in degrees. */
   readonly bowed: number;
 }
 
 /** A figure that leans keeps its head up: the neck takes back this share of the lean. */
 const HEAD_UP = 0.6;
+/** Lean: the head of a figure whose upper body is bent to a side is bent this share as far. */
+const HEAD_TILT = 0.5;
 
 /** The parts of a figure around the middle of its pelvis, and the points of it that may touch the floor. */
 interface Body {
@@ -158,10 +165,12 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
     `${limb}${side === 'left' ? 'Left' : 'Right'}`;
 
   // The upper body leans on the pelvis, and the hips stay where they are: they lie on the axis it leans on.
-  const torso: Frame = { turn: reach.lean === 0 ? IDENTITY : turnX(reach.lean), at: ORIGIN };
+  const forward = reach.lean === 0 ? IDENTITY : turnX(reach.lean);
+  const torso: Frame = { turn: reach.tilt === IDENTITY ? forward : after(reach.tilt, forward), at: ORIGIN };
   parts.torso = torso;
+  const nod = turnX(reach.lean * (1 - HEAD_UP) + reach.bowed);
   const head = {
-    turn: turnX(reach.lean * (1 - HEAD_UP) + reach.bowed),
+    turn: reach.tilt === IDENTITY ? nod : after(partTurn(reach.tilt, HEAD_TILT), nod),
     at: inFrame(torso, local(skeleton.neck)),
   };
   parts.head = head;
@@ -479,6 +488,157 @@ function carriedBy(hold: WeaponHold, raised: number, kick: number): Carried {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Kneeling and Lean
+
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how a figure kneels: down on its right knee, with the foot of
+ * that leg behind it on its toes, its left foot set ahead, and its pelvis back over its heel. Lengths are in
+ * centimetres.
+ */
+const KNEELING = {
+  /** Its pelvis sinks no further than this: a figure that is lower than that bows its upper body forward. */
+  deepest: 60,
+  /** How far ahead of the middle of its place its right knee lies on the floor. */
+  knee: 6,
+  /** How far the foot behind it is turned over, its heel up, in degrees: it stands on its toes. */
+  pitch: 105,
+  /** How far ahead its left foot is set, and which way the knee over it bends. */
+  ahead: 24.5,
+  pole: [0, 0.3, 1],
+  /** A lowered weapon comes down no further than this, so that it lies over the thigh of the leg ahead. */
+  rests: 42,
+} as const;
+
+/** How a figure kneels: where its pelvis and the leg behind it are, around the middle of its place. */
+interface Knelt {
+  /** How much lower than a figure that stands it is, of which its pelvis has sunk this far. */
+  readonly lower: number;
+  readonly sunk: number;
+  /** How far ahead of the middle of its place its pelvis is. */
+  readonly ahead: number;
+  /** How far its upper body bows forward, in degrees, to be as low as it is. */
+  readonly bow: number;
+  /** How far it is down: 0 while it stands, and 1 from when its knee is on the floor. */
+  readonly down: number;
+  /** Its right knee on the floor, and the ankle behind it. */
+  readonly knee: Vec3;
+  readonly ankle: Vec3;
+  /** How far the foot behind it is turned over, in degrees, and how high its ankle is at least, so that it clears the floor. */
+  readonly pitch: number;
+  readonly clear: number;
+}
+
+/** How high above its pelvis the head of a figure ends, whose upper body leans this far forward, in degrees. */
+function crownOver(skeleton: Skeleton, lean: number): number {
+  const neck = turned(turnX(lean), sub(skeleton.neck, skeleton.root));
+  const head = turned(turnX(lean * (1 - HEAD_UP)), [0, skeleton.crown - CROWN, 0]);
+  return neck[1] + head[1] + CROWN;
+}
+
+/** How far the upper body of a figure bows forward, in degrees, for its head to end this much lower. */
+function bowFor(skeleton: Skeleton, lower: number): number {
+  if (lower <= 0) {
+    return 0;
+  }
+  const upright = crownOver(skeleton, 0);
+  let low = 0;
+  let high = 80;
+  for (let step = 0; step < 24; step += 1) {
+    const middle = (low + high) / 2;
+    if (upright - crownOver(skeleton, middle) < lower) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return (low + high) / 2;
+}
+
+const boots = new Map<FigureBuild, readonly Vec3[]>();
+
+/**
+ * The corners of the boot of the right foot of a build, around its ankle, in centimetres. A foot that is turned over
+ * lies on the top of its boot, so its sole is not the lowest of it then.
+ */
+function bootOf(build: FigureBuild): readonly Vec3[] {
+  let corners = boots.get(build);
+  if (corners === undefined) {
+    const { positions } = bodyMesh(build, 'footRight');
+    const found: Vec3[] = [];
+    for (let at = 0; at < positions.length; at += 3) {
+      found.push([
+        (positions[at] ?? 0) / CENTIMETRE,
+        (positions[at + 1] ?? 0) / CENTIMETRE,
+        (positions[at + 2] ?? 0) / CENTIMETRE,
+      ]);
+    }
+    corners = found;
+    boots.set(build, corners);
+  }
+  return corners;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how a figure kneels that is `lower` centimetres lower than one
+ * that stands, whose pelvis is `hips` high while it stands; null for one that is no lower. Its pelvis sinks, and its
+ * right knee comes to the floor under it. From then on the knee stays where it is, and the pelvis goes back over the
+ * heel as it sinks further. `boot` is the corners of the boot of its right foot, see `bootOf`.
+ */
+function kneelingOf(skeleton: Skeleton, boot: readonly Vec3[], hips: number, lower: number): Knelt | null {
+  if (lower <= 0) {
+    return null;
+  }
+  const hip = skeleton.hip.right;
+  const thigh = lengthOf(sub(skeleton.knee.right, hip));
+  const shin = lengthOf(sub(skeleton.ankle.right, skeleton.knee.right));
+  const kneeX = skeleton.knee.right[0];
+  const kneeY = skeleton.reach.knee;
+  // Seen from its side, the thigh is this long.
+  const hang = Math.sqrt(thigh * thigh - (kneeX - hip[0]) ** 2);
+  const sunk = Math.min(lower, KNEELING.deepest);
+  const down = eased(clamp01(sunk / (hips - kneeY - hang)));
+  const rise = hips - sunk - kneeY;
+  const back = rise >= hang ? 0 : Math.sqrt(hang * hang - rise * rise);
+  const pitch = KNEELING.pitch * down;
+  // How high the ankle of a foot is that is turned this far over and touches the floor.
+  const clearOf = (turn: number): number => {
+    const over = turnX(turn);
+    return boot.reduce((least, corner) => Math.max(least, -turned(over, corner)[1]), 0);
+  };
+  // Behind its knee its ankle is as high as its foot stands on its toes.
+  const high = Math.min(clearOf(KNEELING.pitch), kneeY + shin * 0.9);
+  return {
+    lower,
+    sunk,
+    ahead: KNEELING.knee * down - back - hip[2],
+    bow: bowFor(skeleton, lower - sunk),
+    down,
+    knee: [kneeX, kneeY, KNEELING.knee],
+    ankle: [kneeX, high, KNEELING.knee - Math.sqrt(shin * shin - (high - kneeY) ** 2)],
+    pitch,
+    clear: clearOf(pitch),
+  };
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how a figure leans: of how far out it holds its weapon, its
+ * feet go this share, its pelvis this share, and its shoulders this share, so that its legs and its upper body bend
+ * out and its arms reach for the rest. Its pelvis sinks by `sink` of that length, so that its legs reach the floor.
+ */
+const LEANING = { feet: 0.32, hips: 0.6, chest: 0.85, sink: 0.065 } as const;
+
+/** Lean: how the upper body of a figure is bent on its pelvis for its shoulders to be this far out. */
+function tiltFor(skeleton: Skeleton, out: Vec3): Mat3 {
+  const high = skeleton.shoulder.left[1] - skeleton.root[1];
+  const far = Math.min(lengthOf(out), high * 0.9);
+  if (far <= 0) {
+    return IDENTITY;
+  }
+  const toward = times(unit(out), far);
+  return turnFromTo(Y, unit([toward[0], Math.sqrt(high * high - far * far), toward[2]]));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Fallen
 
 /** CSIM2, Combatants on the Map view, Fallen: how a figure lies: on its left side, its legs and its arms drawn up. */
@@ -516,6 +676,7 @@ function lyingReach(skeleton: Skeleton): Reach {
     loose: 1,
     pitch: { left: 0, right: 0 },
     lean: 0,
+    tilt: IDENTITY,
     bowed: LYING.bowed,
   };
 }
@@ -593,23 +754,58 @@ function posedOf(pose: FigurePose): Posed {
   // As it stands or goes: its feet and its hips where its gait has them, and its hands on its weapon.
   const going = goingOf(pose, skeleton);
   const { gait, strength, beat } = going;
-  const standing: Vec3 = [0, going.hips, 0];
+  // Kneeling and Lean: a figure that falls lets go of both as it lets go of its weapon.
+  const upheld = 1 - eased(clamp01(fallen * 2));
+  const knelt = kneelingOf(skeleton, bootOf(pose.build), going.hips, Math.max(0, pose.kneel) * 100 * upheld);
+  const down = knelt === null ? 0 : knelt.down;
+  // How far out it holds its weapon, in its own frame.
+  const out: Vec3 =
+    pose.lean === null
+      ? ORIGIN
+      : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), 100 * upheld);
+  const far = lengthOf(out);
+  const plain = knelt === null && far <= 0;
+  // Its pelvis: lowered and back while it kneels, and out and a little lower while it leans.
+  const standing: Vec3 = plain
+    ? [0, going.hips, 0]
+    : [
+        out[0] * LEANING.hips,
+        going.hips - (knelt === null ? 0 : knelt.sunk) - far * LEANING.sink * (1 - down),
+        out[2] * LEANING.hips + (knelt === null ? 0 : knelt.ahead),
+      ];
   const local = (point: Vec3): Vec3 => sub(point, standing);
   // Where a point of the upper body is, given as it is on a figure that stands at rest: it leans on the pelvis.
   const lean = turnX(going.lean);
-  const atRest = going.lean === 0 && going.hips === skeleton.root[1];
+  const atRest = plain && going.lean === 0 && going.hips === skeleton.root[1];
   const borne = (point: Vec3): Vec3 =>
     atRest ? point : add(standing, turned(lean, sub(point, skeleton.root)));
-  // Its weapon goes with its upper body, and a lowered one rides against the bounce of its hips.
+  // A Kneeling figure bows forward, and one that leans bends to the side it leans to.
+  const bow = going.lean + (knelt === null ? 0 : knelt.bow);
+  const tilt = far <= 0 ? IDENTITY : tiltFor(skeleton, times(out, LEANING.chest - LEANING.hips));
+  const bent = plain ? lean : after(tilt, turnX(bow));
+  const upper = (point: Vec3): Vec3 =>
+    plain ? borne(point) : add(standing, turned(bent, sub(point, skeleton.root)));
+  // Its weapon goes with its upper body, and a lowered one rides against the bounce of its hips. Kneeling brings it
+  // down as far as the figure is lower, a lowered one only onto the thigh, and a Lean brings it as far out as the
+  // pose says, whatever the upper body does for it.
   const stood = carriedBy(hold, raised, kick);
+  const chest: Vec3 = [0, skeleton.shoulder.left[1] - skeleton.root[1], 0];
+  const lower = knelt === null ? 0 : knelt.lower;
+  const carry: Vec3 = plain
+    ? ORIGIN
+    : [
+        out[0] * (1 - LEANING.hips),
+        going.hips - standing[1] - lerp(Math.min(lower, KNEELING.rests), lower, raised),
+        out[2] * (1 - LEANING.hips) + turned(turnX(bow), chest)[2] - turned(lean, chest)[2],
+      ];
   const ridden: Carried = {
     ...stood,
-    at: add(borne(stood.at), [0, strength * (1 - raised) * gait.ride * going.wave, 0]),
+    at: add(add(borne(stood.at), [0, strength * (1 - raised) * gait.ride * going.wave, 0]), carry),
   };
   // Sprint step: its arms pump, each hand against the foot of its side, and the one that fires its weapon carries it.
   const pumps = gait.pumps ? strength * (1 - raised) : 0;
   const pumped = (side: BodySide): Vec3 =>
-    borne(
+    upper(
       add(skeleton.root, [
         signOf(side) * (skeleton.shoulder.left[0] + PUMP.out),
         PUMP.up - signOf(side) * PUMP.rise * beat,
@@ -631,9 +827,9 @@ function posedOf(pose: FigurePose): Posed {
   const grip = frameOf(held);
   const free = mix(hold.idle.lowered, hold.idle.raised, raised);
   // A hand that holds nothing swings against the foot of its side.
-  const swung = add(borne(free), [0, 0, -strength * gait.swing * beat]);
+  const swung = add(upper(free), [0, 0, -strength * gait.swing * beat]);
   // The other hand holds the weapon where its arm reaches: no farther along it than that.
-  const shoulder = borne(skeleton.shoulder.left);
+  const shoulder = upper(skeleton.shoulder.left);
   const arm = (skeleton.upperArm + skeleton.forearm) * ARM_REACH;
   const along = turned(grip.turn, Z);
   const supported = (point: Vec3 | null): Vec3 => {
@@ -653,14 +849,40 @@ function posedOf(pose: FigurePose): Posed {
   const low = supported(hold.support.lowered);
   const high = supported(hold.support.raised);
   const other = mix(low, high, raised);
+  // Its feet: where its gait has them, and out with a Lean. Kneeling sets the left one ahead, and brings the right one
+  // back behind its knee and over onto its top, lifted as it turns so that its toe clears the floor.
+  const ankle = (side: BodySide): Vec3 => {
+    const stands = add(skeleton.ankle[side], going.feet[side].at);
+    if (plain) {
+      return stands;
+    }
+    const leant = add(stands, times(out, LEANING.feet));
+    if (knelt === null) {
+      return leant;
+    }
+    if (side === 'left') {
+      return add(leant, [0, 0, KNEELING.ahead * down]);
+    }
+    const at = mix(leant, add(knelt.ankle, times(out, LEANING.hips)), down);
+    return [at[0], Math.max(at[1], knelt.clear), at[2]];
+  };
   const upright: Reach = {
-    ankle: sided((side) => local(add(skeleton.ankle[side], going.feet[side].at))),
+    ankle: sided((side) => local(ankle(side))),
     knee: sided((side) => {
       // A knee bends the way it is bent at rest.
       const hip = skeleton.hip[side];
       const leg = unit(sub(skeleton.ankle[side], hip));
       const knee = sub(skeleton.knee[side], hip);
-      return sub(knee, times(leg, dot(knee, leg)));
+      const rest = sub(knee, times(leg, dot(knee, leg)));
+      if (knelt === null) {
+        return rest;
+      }
+      // Kneeling: the knee ahead bends up, and the one behind is on the floor.
+      const kneels: Vec3 =
+        side === 'left'
+          ? KNEELING.pole
+          : sub(knelt.knee, [hip[0], going.hips - knelt.sunk, knelt.ahead + hip[2]]);
+      return mix(unit(rest), unit(kneels), down);
     }),
     hand: {
       left: local(pumps > 0 ? mix(other, pumped('left'), pumps) : other),
@@ -671,8 +893,13 @@ function posedOf(pose: FigurePose): Posed {
       return pumps > 0 ? mix(pole, PUMP.poles[side], pumps) : pole;
     }),
     loose: 0,
-    pitch: sided((side) => going.feet[side].pitch),
-    lean: going.lean,
+    pitch: sided((side) =>
+      knelt !== null && side === 'right'
+        ? knelt.pitch + going.feet[side].pitch * (1 - down)
+        : going.feet[side].pitch,
+    ),
+    lean: bow,
+    tilt,
     bowed: 0,
   };
 
@@ -691,6 +918,7 @@ function posedOf(pose: FigurePose): Posed {
           loose: curled,
           pitch: upright.pitch,
           lean: upright.lean,
+          tilt: upright.tilt,
           bowed: LYING.bowed * curled,
         };
   // It lies at the turn nearest to its Facing of those at which it takes the least room.
@@ -745,7 +973,12 @@ function posedOf(pose: FigurePose): Posed {
     parts,
     weapon,
     muzzle: inFrame(weapon, hold.muzzle),
-    chest: inFrame(root, [0, CHEST - skeleton.root[1], 0]),
+    chest: inFrame(
+      root,
+      plain
+        ? [0, CHEST - skeleton.root[1], 0]
+        : turned(body.parts.torso.turn, [0, CHEST - skeleton.root[1], 0]),
+    ),
     extent: body.extent.map(([point, around]) => [inFrame(root, point), around] as const),
   };
   posed.set(pose, result);

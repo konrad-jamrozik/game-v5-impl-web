@@ -9,6 +9,7 @@ import { shotGain, shotLook } from '../../src/web/combat-replay-shots.ts';
 import type { ScenePoint } from '../../src/web/combat-v2/combat-view.ts';
 import { SHOT_KINDS } from '../../src/web/combat-v2/figure-parts.ts';
 import {
+  DUST_PUFFS,
   SHAKE_REACH,
   SHOT_EFFECT_TIME,
   FLASH_LEAST,
@@ -39,6 +40,8 @@ const shotOf = (values: Partial<ShotEffect> = {}): ShotEffect => ({
   target: TARGET,
   shot: 'rifle',
   hit: true,
+  stopped: false,
+  first: true,
   damage: 10,
   index: 3,
   targetId: 'target',
@@ -237,6 +240,71 @@ describe('CSIM2: Combatants on the Map view, Fire', () => {
       const parts = drawn(after(shot, age));
       expect(parts.has('glow')).toBe(false);
       expect(parts.has('spark')).toBe(false);
+    }
+  });
+
+  it('a shot that a Piece or the ground stopped ends in a small puff of dust, and no other shot does', () => {
+    const { dust } = SHOT_TIMES;
+    // The smoke of a muzzle stays near the muzzle, so what is near the point at which the shot ended is its dust.
+    const dustOf = (shot: ShotEffect, age: number) =>
+      after(shot, age).smoke.filter((puff) => distance(puff.at, TARGET) < 1);
+    for (const kind of [...KINETIC, ...ENERGY]) {
+      const lands = landsAfter(kind);
+      const stopped = shotOf({ shot: kind, hit: false, targetId: null, stopped: true });
+      // Nothing of it shows before the shot lands, and nothing once its time is over.
+      if (lands > 0) {
+        expect(dustOf(stopped, lands - 0.01), kind).toEqual([]);
+      }
+      expect(dustOf(stopped, lands + dust + JUST), kind).toEqual([]);
+      const early = dustOf(stopped, lands + 0.5);
+      const late = dustOf(stopped, lands + 3);
+      expect(early, kind).toHaveLength(DUST_PUFFS);
+      expect(late, kind).toHaveLength(DUST_PUFFS);
+      early.forEach((puff, index) => {
+        expect(puff.opacity, kind).toBeGreaterThan(0);
+        // It is thrown back toward the shooter, and then spreads and thins.
+        expect(puff.at.z, kind).toBeLessThan(TARGET.z);
+        expect(late[index]!.radius, kind).toBeGreaterThan(puff.radius);
+        expect(late[index]!.opacity, kind).toBeLessThan(puff.opacity);
+      });
+      // A shot that nothing stopped, and one that hit a Combatant, end in no dust.
+      for (const other of [shotOf({ shot: kind, hit: false, targetId: null }), shotOf({ shot: kind })]) {
+        expect(
+          AGES.every((age) => dustOf(other, age).length === 0),
+          kind,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('a Fire of several shots flashes, lights, and smokes once, with the first of its shots', () => {
+    for (const kind of [...KINETIC, ...ENERGY]) {
+      const further = shotOf({ shot: kind, first: false, index: 3.5 });
+      for (const age of AGES) {
+        const parts = after(further, age);
+        expect(drawn(parts).has('flash'), kind).toBe(false);
+        expect(parts.lights, kind).toEqual([]);
+        expect(parts.smoke, kind).toEqual([]);
+      }
+      expect(drawn(after(shotOf({ shot: kind }), 0)).has('flash'), kind).toBe(true);
+      // Each of its shots crosses, and shows what it hit.
+      expect(drawn(after(further, 0)).has(shotFamily(kind) === 'kinetic' ? 'round' : 'beam'), kind).toBe(
+        true,
+      );
+      expect(drawn(after(further, landsAfter(kind))).has('glow'), kind).toBe(true);
+    }
+    // The eight shots of one Fire of a `shotgun`: one light, and eight rounds, each a streak without a dot.
+    const shots = Array.from({ length: 8 }, (_, place) =>
+      shotOf({ shot: 'shotgun', first: place === 0, index: 3 + place / 64 }),
+    );
+    expect(shotEffects(shots, 0).lights).toHaveLength(1);
+    const flying = shotEffects(shots, SHOT_TIMES.flight / 2);
+    expect(streaksOf(flying, 'round')).toHaveLength(8);
+    expect(ballsOf(flying, 'round')).toEqual([]);
+    expect(kineticLook('shotgun').head).toBe(0);
+    // Every other kinetic shot has a round with a dot.
+    for (const kind of KINETIC.filter((item) => item !== 'shotgun')) {
+      expect(ballsOf(after(shotOf({ shot: kind }), SHOT_TIMES.flight / 2), 'round'), kind).toHaveLength(1);
     }
   });
 

@@ -21,6 +21,8 @@ import {
   advanceTacticalCombat,
   applyTacticalInput,
   startTacticalCombat,
+  tacticalBodies,
+  type TacticalBody,
   type TacticalContent,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
@@ -375,6 +377,18 @@ export function after(
 
 export const combatant = (state: TacticalCombatState, id: string): TacticalCombatant =>
   state.combatants.find((item) => item.id === id)!;
+
+/** What the rules hold of the body and the weapon of each Combatant of a state, as `getTacticalBodies` returns it. */
+export function bodiesOf(
+  state: TacticalCombatState,
+  content: TacticalContent = CONTENT,
+): readonly TacticalBody[] {
+  const bodies = tacticalBodies(content, state);
+  if (isRejection(bodies)) {
+    throw new Error(bodies.message);
+  }
+  return bodies;
+}
 
 /** A state on which some values of one Combatant are others, e.g. the Tile a scene has it stand on. */
 export function withValues(

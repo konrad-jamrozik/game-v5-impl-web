@@ -1127,6 +1127,9 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const outlook = ok(simulator.getTacticalOutlook(state, A1, tile));
     expect(outlook.sides.north).toEqual({ height: expect.anything(), leanOut: expect.any(Boolean) });
     expect(outlook.sighted).toBeInstanceOf(Array);
+    expect(ok(simulator.getTacticalBodies(state)).map((body) => body.combatant)).toEqual(
+      state.combatants.map((item) => item.id),
+    );
     expect(ok(simulator.getTacticalStateAt(state, state.time))).toEqual(state);
     expect(ok(simulator.getWatchedTiles(state, { combatant: A1 }))).toContainEqual({ tile, watchers: 1 });
     expect(ok(simulator.getSightLines(state, A1))).toBeInstanceOf(Array);

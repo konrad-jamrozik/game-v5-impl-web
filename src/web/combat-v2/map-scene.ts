@@ -198,14 +198,22 @@ const FRAME_SIZE = 2.5;
 const FRAME_HEIGHT = 0.9;
 /** CSIM2, Log lines: one pulse of the frame takes this long, in milliseconds. */
 const FRAME_PULSE = 1100;
-/** Aim: the line from a weapon to its target is this wide. */
+/** Aim: the line from a weapon to the Aim point is this wide, and each of the two lines beside it this wide. */
 const AIM_WIDTH = 0.03;
-/** What is read over everything is this opaque, and what is faint, e.g. the line of an Aim, this opaque. */
+const AIM_SPREAD_WIDTH = 0.02;
+/**
+ * What is read over everything is this opaque, what is faint, e.g. the line of an Aim, this opaque, and what is
+ * fainter, e.g. the two lines beside it, this opaque.
+ */
 const OVER_OPACITY = 0.92;
 const FAINT_OPACITY = 0.5;
-/** Fire: at most this many shots light what is around them at once, and at most this many puffs of smoke are drawn. */
+const FAINTER_OPACITY = 0.22;
+/**
+ * Fire: at most this many shots light what is around them at once, and at most this many puffs of smoke and of dust
+ * are drawn.
+ */
 const SHOT_LIGHTS = 4;
-const SMOKE_PUFFS = 24;
+const SMOKE_PUFFS = 64;
 /** Fire: the light of the strongest flash, how far it reaches in metres, and how it falls off. */
 const SHOT_LIGHT_POWER = 5;
 const SHOT_LIGHT_REACH = 6;
@@ -373,6 +381,7 @@ export async function mountMapScene(
     figure: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
     over: overAll(OVER_OPACITY),
     faint: overAll(FAINT_OPACITY),
+    fainter: overAll(FAINTER_OPACITY),
     ring: overAll(1),
     /** Fire: what glows adds its light to what lies behind it, so a fading part is a darker one. */
     glow: new THREE.MeshBasicMaterial({
@@ -562,6 +571,7 @@ export async function mountMapScene(
     // Over everything, so that no wall hides it: the bars of the outlook, the marks of Tiles, the Path, and the lines.
     over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
+    fainter: poolOf(unitBox, combatMaterials.fainter, { order: 9 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
     // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
     streaks: poolOf(unitBox, combatMaterials.glow, { order: 10 }),
@@ -1287,6 +1297,10 @@ export async function mountMapScene(
         const aim = aimLine(pose);
         if (aim !== null) {
           putBetween(pools.faint, aim.from, aim.to, AIM_WIDTH, combatColours.aim);
+          // The two lines beside it open from the weapon by the Spread, and close as the Aim narrows it.
+          for (const beside of aim.beside) {
+            putBetween(pools.fainter, aim.from, beside, AIM_SPREAD_WIDTH, combatColours.aim);
+          }
         }
       }
 

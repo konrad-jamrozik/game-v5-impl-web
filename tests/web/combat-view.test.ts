@@ -56,6 +56,8 @@ const poseOf = (values: Partial<FigurePose> = {}): FigurePose => ({
   raised: 1,
   kick: 0,
   fallen: 0,
+  kneel: 0,
+  lean: null,
   aim: null,
   ...values,
 });
@@ -133,27 +135,42 @@ describe('CSIM2: Combatants on the Map view, figures', () => {
     expect(figureShade(poseOf({ fallen: -1 }))).toBe(1);
   });
 
-  it('Aim: the aim line runs from the muzzle toward the target, as far as the Aim has come', () => {
+  it('Aim: a line runs from the muzzle to the Aim point, and two beside it open by the Spread', () => {
     const target: ScenePoint = { x: 9.5, y: 1.32, z: 12.5 };
     expect(aimLine(poseOf())).toBeNull();
-    expect(aimLine(poseOf({ aim: { target, strength: 0 } }))).toBeNull();
     const muzzle = muzzlePoint(poseOf());
-    const whole = aimLine(poseOf({ aim: { target, strength: 1 } }))!;
-    expectPoint(whole.from, muzzle);
-    expectPoint(whole.to, target);
-    const half = aimLine(poseOf({ aim: { target, strength: 0.5 } }))!;
-    expectPoint(half.from, muzzle);
-    expectPoint(half.to, {
-      x: (muzzle.x + target.x) / 2,
-      y: (muzzle.y + target.y) / 2,
-      z: (muzzle.z + target.z) / 2,
+    const wide = aimLine(poseOf({ aim: { target, spread: 12 } }))!;
+    expectPoint(wide.from, muzzle);
+    expectPoint(wide.to, target);
+    // Each line beside it is as long over the floor as it, ends as high, and is turned by the Spread from it, one to
+    // each side.
+    const over = (point: ScenePoint) => ({ x: point.x - muzzle.x, z: point.z - muzzle.z });
+    const reach = Math.hypot(over(target).x, over(target).z);
+    const turns = wide.beside.map((end) => {
+      const way = over(end);
+      expect(Math.hypot(way.x, way.z)).toBeCloseTo(reach);
+      expect(end.y).toBe(target.y);
+      const cross = over(target).x * way.z - over(target).z * way.x;
+      const dot = over(target).x * way.x + over(target).z * way.z;
+      return (Math.atan2(cross, dot) * 180) / Math.PI;
     });
-    // It never reaches past its target.
-    expectPoint(aimLine(poseOf({ aim: { target, strength: 7 } }))!.to, target);
-    // It starts at the muzzle wherever the weapon is, e.g. while it is kicked.
-    const kicked = poseOf({ kick: 1, aim: { target, strength: 1 } });
+    expect(turns[0]).toBeCloseTo(-12);
+    expect(turns[1]).toBeCloseTo(12);
+    // They close as the Aim narrows the Spread, and lie on the line at no Spread.
+    const narrow = aimLine(poseOf({ aim: { target, spread: 3 } }))!;
+    expect(Math.hypot(narrow.beside[0].x - target.x, narrow.beside[0].z - target.z)).toBeLessThan(
+      Math.hypot(wide.beside[0].x - target.x, wide.beside[0].z - target.z),
+    );
+    for (const end of aimLine(poseOf({ aim: { target, spread: 0 } }))!.beside) {
+      expectPoint(end, target);
+    }
+    // The lines start at the muzzle wherever the weapon is, e.g. while it is kicked, and where the figure kneels.
+    const kicked = poseOf({ kick: 1, aim: { target, spread: 5 } });
     expectPoint(aimLine(kicked)!.from, muzzlePoint(kicked));
     expect(muzzlePoint(kicked)).not.toEqual(muzzle);
+    const kneeling = poseOf({ kneel: 0.6, aim: { target, spread: 5 } });
+    expectPoint(aimLine(kneeling)!.from, muzzlePoint(kneeling));
+    expect(muzzlePoint(kneeling).y).toBeCloseTo(muzzle.y - 0.6);
   });
 
   it('moves a figure over the floor and leaves the rest of it, e.g. for the shake of a hit', () => {

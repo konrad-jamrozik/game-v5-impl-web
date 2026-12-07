@@ -261,6 +261,8 @@ describe('AVIEW, Equip grid: order control and looks', () => {
     expect(weaponGlyph('heavy_pistol').shape).toBe('pistol');
     expect(weaponGlyph('sighted_rifle')).toEqual({ shape: 'rifle', laser: false, augmented: true });
     expect(weaponGlyph('machine_gun').shape).toBe('machineGun');
+    expect(weaponGlyph('submachine_gun')).toEqual({ shape: 'submachineGun', laser: false, augmented: false });
+    expect(weaponGlyph('shotgun')).toEqual({ shape: 'shotgun', laser: false, augmented: false });
     expect(weaponGlyph('laser_pistol')).toEqual({ shape: 'pistol', laser: true, augmented: false });
     expect(weaponGlyph('focused_laser_rifle')).toEqual({ shape: 'rifle', laser: true, augmented: true });
   });

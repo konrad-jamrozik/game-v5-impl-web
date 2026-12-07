@@ -22,6 +22,7 @@ import {
 import type { ShotKind } from '../combat-replay.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
+import { COMBATANT_HEIGHT, heightOfVoxels } from './map-model.ts';
 import type { ShotEffect } from './shot-effects.ts';
 import type { FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
 
@@ -66,11 +67,15 @@ export function turnBetween(from: number, to: number, share: number): number {
 // ---------------------------------------------------------------------------------------------------------------
 // Figures
 
-/** CSIM2, Combatants on the Map view, Aim: the line from the weapon of a figure toward what it aims at. */
+/**
+ * CSIM2, Combatants on the Map view, Aim: the line from the weapon of a figure to the Aim point, with the Spread of
+ * the weapon, by which the two lines beside it open.
+ */
 export interface FigureAim {
+  /** The Aim point. */
   readonly target: ScenePoint;
-  /** How far the Aim has come, from 0 to 1: the line reaches this share of the way to the target. */
-  readonly strength: number;
+  /** The Spread of the weapon, in degrees. */
+  readonly spread: number;
 }
 
 /**
@@ -117,7 +122,19 @@ export interface FigurePose {
   readonly kick: number;
   /** Fallen: 0 while it stands, rising to 1 as it collapses, and 1 while it lies on the floor, darkened. */
   readonly fallen: number;
-  /** Aim: the line from its weapon to its target, or null while it aims at nothing. */
+  /**
+   * Kneeling: how much lower than a figure that stands it is, in metres: 0 while it stands, and by how much the body
+   * of a Kneeling Combatant is lower while it is down on one knee. It goes down over a Kneel and comes up over a Stand
+   * up.
+   */
+  readonly kneel: number;
+  /**
+   * Lean: how far out it holds its weapon from where it holds it without a Lean, on the floor, in metres toward east
+   * and toward south: as far as the rules move its Weapon voxel. It bends out over a Lean out and comes back over a
+   * Lean back. Null without a Lean.
+   */
+  readonly lean: FloorPoint | null;
+  /** Aim: the line from its weapon to the Aim point, or null while it aims at nothing. */
   readonly aim: FigureAim | null;
 }
 
@@ -162,25 +179,35 @@ export function toppled(timeUnits: number): number {
   return clamp01(timeUnits / TOPPLE_TIME) ** 2;
 }
 
+/** CSIM2, Combatants on the Map view, Aim: the lines of an Aim: the one to the Aim point, and the two beside it. */
+export interface AimLines {
+  readonly from: ScenePoint;
+  /** The Aim point. */
+  readonly to: ScenePoint;
+  /** Where the two lines beside it end: as long as it, turned by the Spread to its left and to its right. */
+  readonly beside: readonly [ScenePoint, ScenePoint];
+}
+
 /**
- * CSIM2, Combatants on the Map view, Aim: the aim line of a figure: from its muzzle toward its target, as far as the
- * Aim has come. Null while it aims at nothing or the Aim has not started.
+ * CSIM2, Combatants on the Map view, Aim: the lines of the Aim of a figure: one from its muzzle to the Aim point, and
+ * two beside it that open from the muzzle by the Spread of the weapon to either side, so that they close as the Aim
+ * narrows the Spread. Null while it aims at nothing.
  */
-export function aimLine(pose: FigurePose): { readonly from: ScenePoint; readonly to: ScenePoint } | null {
-  if (pose.aim === null || pose.aim.strength <= 0) {
+export function aimLine(pose: FigurePose): AimLines | null {
+  if (pose.aim === null) {
     return null;
   }
   const from = muzzlePoint(pose);
-  const share = clamp01(pose.aim.strength);
   const { target } = pose.aim;
-  return {
-    from,
-    to: {
-      x: lerp(from.x, target.x, share),
-      y: lerp(from.y, target.y, share),
-      z: lerp(from.z, target.z, share),
-    },
-  };
+  const spread = (Math.max(0, pose.aim.spread) * Math.PI) / 180;
+  const dx = target.x - from.x;
+  const dz = target.z - from.z;
+  const turnedBy = (angle: number): ScenePoint => ({
+    x: from.x + dx * Math.cos(angle) - dz * Math.sin(angle),
+    y: target.y,
+    z: from.z + dx * Math.sin(angle) + dz * Math.cos(angle),
+  });
+  return { from, to: target, beside: [turnedBy(-spread), turnedBy(spread)] };
 }
 
 /** The same figure moved over the floor, e.g. by the shake of a hit. */
@@ -417,8 +444,7 @@ export function lineStretches(line: MapLine): Segment[] {
 // ---------------------------------------------------------------------------------------------------------------
 // Outlook
 
-/** How high the figure of a Combatant that stands is, in metres: the height its body of `BODY_HEIGHT` Voxels is drawn. */
-export const COMBATANT_HEIGHT = 1.8;
+export { COMBATANT_HEIGHT };
 
 /**
  * A point given in Voxels, as the rules measure the place at which a shot leaves a weapon or ends, as a point of the
@@ -428,7 +454,7 @@ export const COMBATANT_HEIGHT = 1.8;
 export function scenePointOfVoxels(point: VoxelPoint): ScenePoint {
   return {
     x: point.x / TILE_VOXELS,
-    y: (point.z / BODY_HEIGHT) * COMBATANT_HEIGHT,
+    y: heightOfVoxels(point.z),
     z: point.y / TILE_VOXELS,
   };
 }
@@ -478,10 +504,7 @@ export function outlookBars(
       x: centre.x + place.dx * out,
       z: centre.z + place.dz * out,
       sizeX: place.alongX ? OUTLOOK_BAR_LENGTH : OUTLOOK_BAR_THICKNESS,
-      sizeY:
-        height === 'full'
-          ? COMBATANT_HEIGHT
-          : (Math.min(height, BODY_HEIGHT) / BODY_HEIGHT) * COMBATANT_HEIGHT,
+      sizeY: height === 'full' ? COMBATANT_HEIGHT : heightOfVoxels(Math.min(height, BODY_HEIGHT)),
       sizeZ: place.alongX ? OUTLOOK_BAR_THICKNESS : OUTLOOK_BAR_LENGTH,
     });
   }

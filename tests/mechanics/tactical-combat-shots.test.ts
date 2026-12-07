@@ -8,7 +8,13 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds, resolveHit } from '../../src/engine/mechanics/combat/combat.ts';
-import { UPRIGHT } from '../../src/engine/mechanics/combat-v2/bodies.ts';
+import {
+  BODY_HEIGHT,
+  KNEELING_CLEARANCE,
+  KNEELING_HEIGHT,
+  TILE_VOXELS,
+  UPRIGHT,
+} from '../../src/engine/mechanics/combat-v2/bodies.ts';
 import { hitChanceOf, sightOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import {
   angleBetween,
@@ -40,10 +46,12 @@ import {
 } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   sightLines,
+  tacticalBodies,
   tacticalOutlook,
   tacticalShots,
   watchedTiles,
   type SightLine,
+  type TacticalBody,
   type TacticalContent,
   type TacticalOutlook,
   type TacticalShotOption,
@@ -67,6 +75,7 @@ import {
   applied,
   at,
   begunByHand,
+  bodiesOf,
   combatant,
   combatants,
   face,
@@ -1483,5 +1492,82 @@ describe('TCOMBAT: the outlook a Combatant would have on a Tile', () => {
     expect(outlookOf(fallen, at(0, 3)).sighted.map((item) => item.combatant)).toEqual([E2]);
     expect(reasonOf(tacticalOutlook(CONTENT, state, 'agents-9', at(0, 0)))).toBe('unknown_combatant');
     expect(reasonOf(tacticalOutlook(CONTENT, state, A1, at(99, 0)))).toBe('malformed_input');
+  });
+});
+
+describe('TCOMBAT: what the rules hold of the body and the weapon of each Combatant', () => {
+  const A3 = 'agents-3';
+  const bodyOf = (state: TacticalCombatState, id = A1): TacticalBody =>
+    bodiesOf(state).find((body) => body.combatant === id)!;
+
+  /** Agent 1 in the open, Agent 2 behind a Half-wall, Agent 3 behind Sandbags, and an Enemy east of Agent 1. */
+  const stood = (): TacticalCombatState => {
+    let map = withPiece(field(), at(5, 3), 'north', 'halfWall');
+    map = withTileObject(map, at(5, 6), 'sandbags');
+    return begunByHand(
+      scene(
+        map,
+        [
+          { tile: at(0, 0), values: { facing: 'east' } },
+          { tile: at(5, 3), values: { facing: 'north' } },
+          { tile: at(5, 5), values: { facing: 'south' } },
+        ],
+        [{ tile: at(10, 0), values: { facing: 'west' } }],
+      ),
+    );
+  };
+
+  /** The state at the first Tick from a state on at which Agent 1 makes a Tactical action of a kind. */
+  const doing = (state: TacticalCombatState, kind: 'step' | 'aim'): TacticalCombatState => {
+    let now = state;
+    for (let tick = 0; tick < 600 && combatant(now, A1).action?.kind !== kind; tick += 1) {
+      now = after(now, TICK);
+    }
+    expect(combatant(now, A1).action).toMatchObject({ kind });
+    return now;
+  };
+
+  it('Bodies: how high its body is, and how high it is while it is Kneeling on its Tile', () => {
+    const state = stood();
+    // One for each Combatant, in their order.
+    expect(bodiesOf(state).map((body) => body.combatant)).toEqual(state.combatants.map((item) => item.id));
+    // In the open a body is 22 Voxels high, and that of a Kneeling Combatant 14.
+    expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHT, kneelingHeight: KNEELING_HEIGHT });
+    // Beside a Half-wall, whose Height is 11, a Kneeling body is 5 Voxels higher than it. Beside Sandbags, whose
+    // Height is 7, that would be less than 14, so it is 14.
+    expect(bodyOf(state, A2)).toMatchObject({ height: BODY_HEIGHT, kneelingHeight: 11 + KNEELING_CLEARANCE });
+    expect(bodyOf(state, A3).kneelingHeight).toBe(KNEELING_HEIGHT);
+    // The body of a Kneeling Combatant is as high as that, and a Lean changes no height.
+    const kneeling = withValues(withValues(state, A1, { kneeling: true }), A2, { kneeling: true });
+    expect(bodyOf(kneeling).height).toBe(KNEELING_HEIGHT);
+    expect(bodyOf(kneeling, A2).height).toBe(11 + KNEELING_CLEARANCE);
+    expect(bodyOf(withValues(state, A3, { lean: 'east' }), A3).height).toBe(BODY_HEIGHT);
+  });
+
+  it('Unsteadiness: that of its Step type while it makes a Step, and 1 for a Combatant that has made none', () => {
+    const state = stood();
+    expect(bodiesOf(state).map((body) => body.unsteadiness)).toEqual([1, 1, 1, 1]);
+    const stepping = doing(ordered(state, A1, goTo(at(0, 2), 'sprint')), 'step');
+    expect(bodyOf(stepping).unsteadiness).toBe(unsteadinessOf(RULES, 'sprint', 0));
+    expect(bodyOf(stepping).unsteadiness).toBeGreaterThan(1);
+    expect(bodyOf(stepping, A2).unsteadiness).toBe(1);
+  });
+
+  it('Aim point: that of the Aim it makes, and none while it makes no Aim or its target is not Able to fight', () => {
+    const state = stood();
+    expect(bodiesOf(state).every((body) => body.aimPoint === null)).toBe(true);
+    const aiming = doing(ordered(state, A1, shootAt(E1)), 'aim');
+    // It lies on the body of its target, as far forward as the middle of that body.
+    const point = bodyOf(aiming).aimPoint!;
+    expect(Math.abs(point.x - (10 * TILE_VOXELS + TILE_VOXELS / 2))).toBeLessThan(0.5);
+    expect(Math.abs(point.y - TILE_VOXELS / 2)).toBeLessThan(TILE_VOXELS / 2);
+    expect(point.z).toBeGreaterThan(0);
+    expect(point.z).toBeLessThan(BODY_HEIGHT);
+    // Reading it draws no random outcome: the same state gives the same point.
+    expect(bodyOf(aiming).aimPoint).toEqual(point);
+    expect(bodyOf(aiming, E1).aimPoint).toBeNull();
+    expect(bodyOf(withValues(aiming, E1, { healthHundredths: 0 })).aimPoint).toBeNull();
+    // What is not the state of a Tactical combat is rejected.
+    expect(reasonOf(tacticalBodies(CONTENT, {}))).toBe('malformed_input');
   });
 });

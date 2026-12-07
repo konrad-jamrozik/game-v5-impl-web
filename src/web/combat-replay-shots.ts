@@ -70,14 +70,23 @@ interface Kinetic {
   /** When the first round is fired, and how long a round takes to reach the defender, as fractions of the attack. */
   readonly fire: number;
   readonly flight: number;
+  /** How many times the Weapon fires, each with its flash and its `shot-` Sound. */
   readonly rounds: number;
   /** The time from one round to the next. */
   readonly lag: number;
   readonly flash: number;
+  /** How wide the flame of the flash is beside a plain one, which is 1. */
+  readonly flare: number;
   readonly streak: number;
   readonly width: number;
+  /** How large the dot of a round is; 0 for a round without a dot. */
   readonly head: number;
+  /** How many small rounds each firing throws, and how far they fan out around the aim, in body radii. */
+  readonly pellets: number;
+  readonly fan: number;
   readonly sparks: number;
+  /** How far around where the shot lands the sparks of a hit start, in body radii. */
+  readonly scatter: number;
   readonly recoil: number;
   readonly casing: boolean;
   readonly smoke: number;
@@ -96,6 +105,10 @@ interface Kinetic {
 const PLAIN = {
   rounds: 1,
   lag: 0,
+  flare: 1,
+  pellets: 1,
+  fan: 0,
+  scatter: 0,
   red: false,
   reticle: false,
   ring: false,
@@ -139,7 +152,48 @@ const MACHINE_GUN: Kinetic = {
   tracerAt: 2,
 };
 
-/** For now a `submachine_gun` is drawn as a `machine_gun` is, and a `shotgun` as a `rifle` is. */
+/** Three rounds in quick succession, each with a small flash, a casing, and a short streak. */
+const SUBMACHINE_GUN: Kinetic = {
+  ...PLAIN,
+  fire: 0.45,
+  flight: 0.07,
+  rounds: 3,
+  lag: 0.028,
+  flash: 8,
+  streak: 18,
+  width: 1,
+  head: 1.3,
+  sparks: 2,
+  recoil: 0,
+  casing: true,
+  smoke: 1,
+  trail: false,
+  spall: 0,
+  spread: 0.5,
+};
+
+/** One wide flash with a ring, and eight small rounds without a dot that fan out. */
+const SHOTGUN: Kinetic = {
+  ...PLAIN,
+  fire: 0.48,
+  flight: 0.07,
+  flash: 17,
+  flare: 2.4,
+  streak: 13,
+  width: 0.6,
+  head: 0,
+  pellets: 8,
+  fan: 1.1,
+  sparks: 11,
+  scatter: 0.9,
+  recoil: 7,
+  casing: true,
+  smoke: 3,
+  trail: false,
+  spall: 6,
+  ring: true,
+};
+
 const KINETIC: Readonly<Record<string, Kinetic>> = {
   light_pistol: {
     ...PLAIN,
@@ -172,7 +226,7 @@ const KINETIC: Readonly<Record<string, Kinetic>> = {
     spall: 0,
   },
   rifle: RIFLE,
-  shotgun: RIFLE,
+  shotgun: SHOTGUN,
   sighted_rifle: {
     ...PLAIN,
     fire: 0.49,
@@ -192,7 +246,7 @@ const KINETIC: Readonly<Record<string, Kinetic>> = {
     ring: true,
   },
   machine_gun: MACHINE_GUN,
-  submachine_gun: MACHINE_GUN,
+  submachine_gun: SUBMACHINE_GUN,
 };
 
 /** CRPLAY, Energy shots: the values of one energy shot; lengths are in 28ths of a cell. */
@@ -267,12 +321,18 @@ export type ShotLook =
   | { readonly family: 'blade' }
   | {
       readonly family: 'kinetic';
-      /** How large the flash at the muzzle is, how long the streak of a round, and how wide the streak and its head. */
+      /**
+       * How large the flash at the muzzle is, how long the streak of a round, and how wide the streak and its head,
+       * which is 0 for a round without a dot.
+       */
       readonly flash: number;
       readonly streak: number;
       readonly width: number;
       readonly head: number;
-      /** How many sparks a hit throws, and how many puffs of smoke the muzzle leaves. */
+      /**
+       * How many sparks the hit of one round throws, i.e. of one of the small rounds of a `shotgun`, and how many
+       * puffs of smoke the muzzle leaves.
+       */
       readonly sparks: number;
       readonly smoke: number;
       /** Whether a round leaves a faint line behind, and whether it is in Tracer red. */
@@ -301,7 +361,7 @@ export function shotLook(shot: ShotKind): ShotLook {
       streak: kinetic.streak / LOOK_UNITS,
       width: kinetic.width / LOOK_UNITS,
       head: kinetic.head / LOOK_UNITS,
-      sparks: kinetic.sparks,
+      sparks: Math.ceil(kinetic.sparks / kinetic.pellets),
       smoke: kinetic.smoke,
       trail: kinetic.trail,
       red: kinetic.red,
@@ -480,6 +540,7 @@ function muzzleFlash(
   size: number,
   alpha: number,
   jitter: number,
+  flare: number,
 ): void {
   ctx.save();
   ctx.translate(at[0], at[1]);
@@ -489,8 +550,8 @@ function muzzleFlash(
   ctx.fillStyle = palette.muzzle;
   ctx.beginPath();
   ctx.moveTo(0, -size * 0.16);
-  ctx.quadraticCurveTo(size * 0.6, -size * 0.24, size, 0);
-  ctx.quadraticCurveTo(size * 0.6, size * 0.24, 0, size * 0.16);
+  ctx.quadraticCurveTo(size * 0.6, -size * 0.24 * flare, size, 0);
+  ctx.quadraticCurveTo(size * 0.6, size * 0.24 * flare, 0, size * 0.16);
   ctx.closePath();
   ctx.fill();
   for (const side of [-1, 1]) {
@@ -582,6 +643,7 @@ function drawKinetic(ctx: Ctx, palette: ShotPalette, g: ShotGeometry, input: Sho
         p.flash * px * (1 - flash * 0.45),
         1 - flash * 0.8,
         hash(seed, k + 20),
+        p.flare,
       );
     }
     if (p.ring && k === 0) {
@@ -616,31 +678,40 @@ function drawKinetic(ctx: Ctx, palette: ShotPalette, g: ShotGeometry, input: Sho
       ctx.restore();
     }
 
-    // The round: a thin streak behind a small dot, without a glow. A miss flies on at the same speed.
+    // The round: a thin streak behind a small dot, without a glow. A miss flies on at the same speed. The small rounds
+    // of one firing leave the muzzle together and fan out, each to a point of its own beside the aim.
     const flown = (t - fired) / p.flight;
     const head = muzzleAt + (landAt - muzzleAt) * flown;
     const shown = Math.min(head, hit ? landAt : reach + g.far);
     if (hit ? flown <= 1 : head < reach + g.far) {
-      const tail = Math.max(muzzleAt, head - streak);
-      const hx = from[0] + ux * head;
-      const hy = from[1] + uy * head;
-      const tx = from[0] + ux * tail;
-      const ty = from[1] + uy * tail;
       const colour = red ? palette.tracerRed : palette.muzzle;
-      const fading = ctx.createLinearGradient(tx, ty, hx, hy);
-      fading.addColorStop(0, 'transparent');
-      fading.addColorStop(1, colour);
-      ctx.save();
-      ctx.globalAlpha = tracerRound ? 0.95 : 0.5;
-      ctx.strokeStyle = fading;
-      ctx.lineWidth = Math.max(1, p.width * px);
-      ctx.lineCap = 'butt';
-      line(ctx, tx, ty, hx, hy);
-      if (tracerRound) {
-        ctx.fillStyle = colour;
-        dot(ctx, hx, hy, Math.max(1, p.head * px));
+      for (let pellet = 0; pellet < p.pellets; pellet += 1) {
+        const beside =
+          p.pellets === 1 ? 0 : ((pellet + hash(seed + k, pellet + 110)) / p.pellets - 0.5) * 2 * p.fan * r;
+        const ex = ax + perp[0] * beside - muzzle[0];
+        const ey = ay + perp[1] * beside - muzzle[1];
+        const span = Math.hypot(ex, ey) || 1;
+        const gone = (head - muzzleAt) * (span / (reach - muzzleAt || 1));
+        const tail = Math.max(0, gone - streak);
+        const hx = muzzle[0] + (ex / span) * gone;
+        const hy = muzzle[1] + (ey / span) * gone;
+        const tx = muzzle[0] + (ex / span) * tail;
+        const ty = muzzle[1] + (ey / span) * tail;
+        const fading = ctx.createLinearGradient(tx, ty, hx, hy);
+        fading.addColorStop(0, 'transparent');
+        fading.addColorStop(1, colour);
+        ctx.save();
+        ctx.globalAlpha = tracerRound ? 0.95 : 0.5;
+        ctx.strokeStyle = fading;
+        ctx.lineWidth = Math.max(1, p.width * px);
+        ctx.lineCap = 'butt';
+        line(ctx, tx, ty, hx, hy);
+        if (tracerRound && p.head > 0) {
+          ctx.fillStyle = colour;
+          dot(ctx, hx, hy, Math.max(1, p.head * px));
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
 
     // The line of smoke a rifle round leaves, which lifts as it fades.
@@ -695,12 +766,16 @@ function drawKinetic(ctx: Ctx, palette: ShotPalette, g: ShotGeometry, input: Sho
         const a = angle + Math.PI + (hash(seed + k, s + 60) - 0.5) * 2.4;
         const out = (5 + hash(seed + k, s + 70) * 11) * px * ease(landed);
         const long = (3 + hash(seed + k, s + 80) * 3) * px * (1 - landed);
+        // A scatter starts each spark at a point of its own across the defender.
+        const across = p.scatter === 0 ? 0 : (hash(seed + k, s + 120) - 0.5) * 2 * p.scatter * r;
+        const sx = ix + perp[0] * across;
+        const sy = iy + perp[1] * across;
         line(
           ctx,
-          ix + Math.cos(a) * out,
-          iy + Math.sin(a) * out,
-          ix + Math.cos(a) * (out + long),
-          iy + Math.sin(a) * (out + long),
+          sx + Math.cos(a) * out,
+          sy + Math.sin(a) * out,
+          sx + Math.cos(a) * (out + long),
+          sy + Math.sin(a) * (out + long),
         );
       }
       ctx.fillStyle = palette.text;

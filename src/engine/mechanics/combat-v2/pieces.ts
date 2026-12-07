@@ -28,15 +28,12 @@ export interface PieceKind {
   readonly stops: PieceHeight;
   /** The character that stands for the Piece in a CombatMap. */
   readonly letter: string;
-  /** How the Map view draws it: as high as a Wall, or `LOW_PIECE_HEIGHT_METRES` high. No rule reads it. */
+  /** How the Map view draws it: as high as a Wall, or low, i.e. as high as its Height. No rule reads it. */
   readonly height: 'full' | 'low';
 }
 
 /** TCOMBAT, Glossary: a Tile is 1 metre on a side. */
 export const TILE_SIZE_METRES = 1;
-
-/** How high the Map view draws a Half-wall and Sandbags. */
-export const LOW_PIECE_HEIGHT_METRES = 1;
 
 /** TCOMBAT, Pieces: the table of the kinds of Piece. A Door is described closed, as it stands on a Combat map. */
 export const PIECE_KINDS = [

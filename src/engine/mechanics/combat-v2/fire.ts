@@ -731,6 +731,25 @@ export function shotLine(seen: Seen, spread: number, distance: number, bearing: 
   return { dx: seen.forwardX - a * seen.forwardY, dy: seen.forwardY + a * seen.forwardX, dz: b };
 }
 
+/**
+ * TCOMBAT, What a shot hits, Aim point: the Aim point of what a shooter sees of a body, as a point in Voxels: the
+ * point of the line from the middle of its Weapon voxel to the Aim point that lies as far forward as the middle of the
+ * body. Null where the shooter sees nothing of the body.
+ */
+export function aimPointOf(seen: Seen, body: Body): VoxelPoint | null {
+  if (!seen.visible) {
+    return null;
+  }
+  const { weapon } = seen;
+  const forward = (body.x - weapon.x) * seen.forwardX + (body.y - weapon.y) * seen.forwardY;
+  const line = shotLine(seen, 0, 0, 0);
+  return {
+    x: weapon.x + line.dx * forward,
+    y: weapon.y + line.dy * forward,
+    z: weapon.z + line.dz * forward,
+  };
+}
+
 /** TCOMBAT, What a shot hits, What it hits: what stopped a shot. */
 export type ShotStop =
   /** The body at this place of the bodies handed in. */

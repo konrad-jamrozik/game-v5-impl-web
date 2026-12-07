@@ -11,11 +11,15 @@ import {
   STANCE_NAMES,
   STEP_TYPES,
   TICK,
+  TILE_VOXELS,
   TIME_UNIT,
+  UPRIGHT,
   startingAreaTiles,
+  weaponPoint,
   type ShotType,
   type SightLine,
   type StepType,
+  type TacticalBody,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalLogEntry,
@@ -28,13 +32,21 @@ import {
 import {
   KEYFRAME_SPACING,
   OPENING_SEED,
+  OPENING_SHOT_TYPE,
   OPENING_STEP_TYPE,
-  POINTER_SHOT_TYPE,
   STEP_TYPE_BUTTONS,
   TIME_UNITS_A_SECOND,
   WATCHED_STEPS,
   armorLine,
+  bodyButtons,
+  bodyLines,
   boundingLine,
+  firingPose,
+  kneelingDrop,
+  leanReach,
+  shotTypeButtons,
+  shotTypeInForce,
+  steadinessLine,
   taskTag,
   combatantNames,
   combatantOn,
@@ -110,22 +122,27 @@ import {
   COMBATANT_HEIGHT,
   TOPPLE_TIME,
   facingTurn,
+  scenePointOfVoxels,
   shadeTexels,
   standingPoint,
   type TileTint,
 } from '../../src/web/combat-v2/combat-view.ts';
 import { BUILD_ARMOR } from '../../src/web/combat-v2/figure-parts.ts';
-import { chestPoint } from '../../src/web/combat-v2/figure-rig.ts';
+import { muzzlePoint } from '../../src/web/combat-v2/figure-rig.ts';
 import { SHOT_EFFECT_TIME } from '../../src/web/combat-v2/shot-effects.ts';
 import { exposureOpacity } from '../../src/web/combat-v2/symbols.ts';
 import { enemyRowsOfSite, numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
+  PARAMETERS,
+  TEST_CARBINE,
   after,
   applied,
   at,
   begunByHand,
+  bodiesOf,
   combatant,
+  face,
   field,
   goTo,
   open,
@@ -186,8 +203,14 @@ function actionOf(state: TacticalCombatState, id: string): NonNullable<TacticalC
   return action;
 }
 
-const poseOf = (state: TacticalCombatState, time: number, id: string, selected: string | null = null) => {
-  const pose = figurePoses(state, time, selected, noShot).find((item) => item.id === id);
+const poseOf = (
+  state: TacticalCombatState,
+  time: number,
+  id: string,
+  selected: string | null = null,
+  bodies: readonly TacticalBody[] = [],
+) => {
+  const pose = figurePoses(state, time, selected, noShot, null, bodies).find((item) => item.id === id);
   if (pose === undefined) {
     throw new Error(`${id} has no figure.`);
   }
@@ -426,6 +449,128 @@ describe('CSIM2: Fight', () => {
     expect(stanceLine(left)).toBe(STANCE_NAMES[left.stance]);
     const set = applied(state, { kind: 'setStance', combatant: 'agents-1', stance: 'holdPosition' });
     expect(stanceLine(combatant(set, 'agents-1'))).toBe('Hold position set');
+  });
+
+  it('Selected Combatant: reads Kneeling, the Lean, the Spread while it is settled, and the Unsteadiness above 1', () => {
+    const state = fight();
+    const actor = combatant(state, 'agents-1');
+    expect(bodyLines(actor)).toEqual([]);
+    expect(bodyLines({ ...actor, kneeling: true })).toEqual(['Kneeling']);
+    expect(bodyLines({ ...actor, lean: 'east' })).toEqual(['Lean east']);
+    expect(bodyLines({ ...actor, kneeling: true, lean: 'north' })).toEqual(['Kneeling', 'Lean north']);
+    // The worked example: a weapon settled on a target with a Spread of 7.8°, and an Unsteadiness of 1.25.
+    const settled = { ...actor, settled: { target: 'enemies-2', spread: 7.8 } };
+    expect(steadinessLine(settled, 1.25)).toBe('Spread 7.8° · Unsteadiness ×1.25');
+    // The Unsteadiness reads only above 1, and the Spread only while the weapon is settled on a target.
+    expect(steadinessLine(settled, 1)).toBe('Spread 7.8°');
+    expect(steadinessLine(settled, null)).toBe('Spread 7.8°');
+    expect(steadinessLine(actor, 1.5)).toBe('Unsteadiness ×1.50');
+    expect(steadinessLine(actor, 1)).toBeNull();
+    expect(steadinessLine(actor, null)).toBeNull();
+    // The rules give both: a Combatant that makes a Standard step has the Unsteadiness of that Step type, one that
+    // has made no Step has 1, and one that aims has a settled Spread.
+    const stepping = doing(ordered(state, 'agents-1', goTo(at(5, 2))), 'agents-1', 'step');
+    const unsteady = bodiesOf(stepping).find((body) => body.combatant === 'agents-1')!;
+    expect(unsteady.unsteadiness).toBeCloseTo(PARAMETERS.standardStep.unsteadiness / 100, 9);
+    expect(steadinessLine(combatant(stepping, 'agents-1'), unsteady.unsteadiness)).toBe('Unsteadiness ×1.50');
+    expect(bodiesOf(state).every((body) => body.unsteadiness === 1)).toBe(true);
+    const aiming = doing(ordered(state, 'agents-1', shootAt('enemies-2')), 'agents-1', 'aim');
+    expect(steadinessLine(combatant(aiming, 'agents-1'), 1)).toMatch(/^Spread \d+\.\d°$/);
+  });
+
+  it('Selected Combatant: a button for each Shot type its Weapon handling offers, and the Snap shot where the marked one is not', () => {
+    const state = begunByHand(
+      scene(
+        field(),
+        [{ tile: at(2, 2) }, { tile: at(0, 5), setup: { weapon: TEST_CARBINE.weapon } }],
+        [{ tile: at(8, 3) }],
+      ),
+    );
+    const rifle = combatant(state, 'agents-1');
+    const carbine = combatant(state, 'agents-2');
+    expect(shotTypeButtons(rifle)).toEqual([
+      { shotType: 'hipShot', label: 'Hip shot' },
+      { shotType: 'snapShot', label: 'Snap shot' },
+      { shotType: 'aimedShot', label: 'Aimed shot' },
+      { shotType: 'burst', label: 'Burst' },
+    ]);
+    expect(shotTypeButtons(carbine).map((button) => button.shotType)).toEqual(TEST_CARBINE.shotTypes);
+    // The Shot type in force is the one marked, and the Snap shot where the Weapon handling does not offer that one.
+    expect(shotTypeInForce(rifle, 'aimedShot')).toBe('aimedShot');
+    expect(shotTypeInForce(carbine, 'aimedShot')).toBe('snapShot');
+    expect(shotTypeInForce(carbine, 'hipShot')).toBe('hipShot');
+    expect(shotTypeInForce(null, 'burst')).toBe('burst');
+    // A Shoot by pointer names it.
+    expect(secondaryClick(state, carbine, at(8, 3), shotTypeInForce(carbine, 'aimedShot'))).toMatchObject({
+      order: { kind: 'shoot', target: 'enemies-1', shotType: 'snapShot' },
+    });
+  });
+
+  it('Selected Combatant: Kneel and the four Lean buttons each make the Face that changes that alone', () => {
+    const state = fight();
+    const actor = combatant(state, 'agents-1');
+    const faceOf = (kneeling: boolean, lean: 'north' | 'east' | 'south' | 'west' | null) => ({
+      kind: 'order',
+      combatant: 'agents-1',
+      order: { kind: 'face', facing: actor.facing, kneeling, lean },
+    });
+    const buttons = bodyButtons(actor, null);
+    expect(buttons.map((button) => button.key)).toEqual(['kneel', 'north', 'east', 'south', 'west']);
+    expect(buttons.map((button) => button.label)).toEqual([
+      'Kneel',
+      'Lean north',
+      'Lean east',
+      'Lean south',
+      'Lean west',
+    ]);
+    expect(buttons.every((button) => !button.marked && button.disabledReason === null)).toBe(true);
+    expect(buttons[0]!.input).toEqual(faceOf(true, null));
+    expect(buttons[2]!.input).toEqual(faceOf(false, 'east'));
+    // The rules take each: the Combatant kneels, and leans out.
+    const kneels = doing(applied(state, buttons[0]!.input), 'agents-1', 'kneel');
+    expect(doingLine(kneels, combatant(kneels, 'agents-1'))).toBe('Kneels');
+    const leans = doing(applied(state, buttons[2]!.input), 'agents-1', 'leanOut');
+    expect(doingLine(leans, combatant(leans, 'agents-1'))).toBe('Leans out to the east');
+    // While it is Kneeling with a Lean, Kneel reads Stand up, and it and the button of its Lean are marked. Stand up
+    // keeps the Lean, the button of its Lean takes the Lean away, and another Lean button changes the Lean.
+    const bent = bodyButtons({ ...actor, kneeling: true, lean: 'east' }, null);
+    expect(bent.map((button) => button.label)[0]).toBe('Stand up');
+    expect(bent.map((button) => button.marked)).toEqual([true, false, true, false, false]);
+    expect(bent[0]!.input).toEqual(faceOf(false, 'east'));
+    expect(bent[2]!.input).toEqual(faceOf(true, null));
+    expect(bent[1]!.input).toEqual(faceOf(true, 'north'));
+    // A Face given before the one before it is carried out adds to that one: after Kneel, Lean east gives the Face
+    // that is Kneeling with that Lean, and a Face by pointer keeps the Kneeling that was ordered.
+    const told = applied(state, buttons[0]!.input);
+    const waiting = combatant(told, 'agents-1');
+    expect(waiting.kneeling).toBe(false);
+    const next = bodyButtons(waiting, null);
+    expect(next[0]!.label).toBe('Kneel');
+    expect(next[0]!.input).toEqual(faceOf(true, null));
+    expect(next[2]!.input).toEqual(faceOf(true, 'east'));
+    const both = combatant(applied(told, next[2]!.input), 'agents-1');
+    expect(bodyButtons(both, null)[1]!.input).toEqual(faceOf(true, 'north'));
+    expect(secondaryClick(told, waiting, at(2, 6), OPENING_SHOT_TYPE)).toEqual({
+      kind: 'order',
+      combatant: 'agents-1',
+      order: { kind: 'face', facing: 'south', kneeling: true, lean: null },
+    });
+    // A Face that the Tactical AI gave is not added to: the body is taken as the Combatant has it.
+    const given = { ...waiting, order: { ...waiting.order!, by: 'ai' as const } };
+    expect(bodyButtons(given, null)[2]!.input).toEqual(faceOf(false, 'east'));
+    // A Lean button is disabled where the outlook says that the rules allow no Lean out that way, but not the one of
+    // the Lean the Combatant has, which takes that Lean away.
+    const side = (leanOut: boolean) => ({ height: 'none', leanOut }) as const;
+    const outlook: TacticalOutlook = {
+      sides: { north: side(false), east: side(false), south: side(true), west: side(true) },
+      sighted: [],
+    };
+    const limited = bodyButtons({ ...actor, lean: 'east' }, outlook);
+    expect(limited.map((button) => button.disabledReason === null)).toEqual([true, false, true, true, true]);
+    expect(limited[1]!.disabledReason).toBe('The rules allow no Lean out to the north from this Tile');
+    // No button changes the body of a Combatant that is not Able to fight.
+    const fallen = bodyButtons({ ...actor, condition: 'dead' }, null);
+    expect(fallen.every((button) => button.disabledReason === 'Agent 1 is not Able to fight')).toBe(true);
   });
 
   it('tells the Task of a Combatant, whether it has not made its move of the Bound, and which Combatant is the Pathfinder', () => {
@@ -872,8 +1017,9 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(poseOf(lowering, raised.time + 30, 'agents-1').raised).toBe(0);
   });
 
-  it('Aim: the figure turns from its Facing to its target as the aim line grows to the chest of the target', () => {
+  it('Aim: the figure turns from its Facing to its target, and its lines run to the Aim point by the Spread', () => {
     const aiming = doing(ordered(fight(), 'agents-1', shootAt('enemies-2')), 'agents-1', 'aim');
+    const bodies = bodiesOf(aiming);
     const aim = actionOf(aiming, 'agents-1');
     const shooter = combatant(aiming, 'agents-1');
     const target = combatant(aiming, 'enemies-2');
@@ -885,17 +1031,44 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(poseOf(aiming, aim.started, 'agents-1').facing).toBeCloseTo(facing, 9);
     expect(poseOf(aiming, middle, 'agents-1').facing).toBeCloseTo((facing + toward) / 2, 9);
     expect(poseOf(aiming, aim.ends, 'agents-1').facing).toBeCloseTo(toward, 9);
-    expect(poseOf(aiming, aim.started, 'agents-1').aim?.strength).toBe(0);
-    expect(poseOf(aiming, middle, 'agents-1').aim?.strength).toBeCloseTo(0.5, 9);
-    expect(poseOf(aiming, middle, 'agents-1').aim?.target).toEqual(
-      chestPoint(poseOf(aiming, middle, 'enemies-2')),
+    // The lines run to the Aim point that the rules hold, and open by the Spread on which the weapon is settled.
+    const aimPoint = bodies.find((body) => body.combatant === 'agents-1')?.aimPoint ?? null;
+    const settled = shooter.settled;
+    if (aimPoint === null || settled === null) {
+      throw new Error('Agent 1 aims at no Aim point.');
+    }
+    for (const time of [aim.started, middle, aim.ends]) {
+      expect(poseOf(aiming, time, 'agents-1', null, bodies).aim).toEqual({
+        target: scenePointOfVoxels(aimPoint),
+        spread: settled.spread,
+      });
+    }
+    // The Aim point lies in the body of the target: over its Tile, and no higher than a Combatant.
+    const point = scenePointOfVoxels(aimPoint);
+    expect(at(Math.floor(point.x), Math.floor(point.z))).toEqual(target.tile);
+    expect(point.y).toBeGreaterThan(0);
+    expect(point.y).toBeLessThan(COMBATANT_HEIGHT);
+    // The Spread narrows over the Aim, and so the two lines beside the line close.
+    const later = after(aiming, 5 * TICK);
+    expect(actionOf(later, 'agents-1').kind).toBe('aim');
+    expect(poseOf(later, later.time, 'agents-1', null, bodiesOf(later)).aim!.spread).toBeLessThan(
+      settled.spread,
     );
-    // A Combatant that aims at nothing has no aim line.
-    expect(poseOf(aiming, middle, 'agents-2').aim).toBeNull();
+    // A Combatant that aims at nothing has no lines, and without what the rules hold of the bodies none has.
+    expect(poseOf(aiming, middle, 'agents-2', null, bodies).aim).toBeNull();
+    expect(poseOf(aiming, middle, 'agents-1').aim).toBeNull();
     // Sight, Aim lines: while they are off, the Map view draws no line of an Aim.
     const readings = NO_READINGS;
     const view = (aimLines: boolean) =>
-      combatViewAt({ state: aiming, time: middle, selected: null, shotOf: noShot, readings, aimLines });
+      combatViewAt({
+        state: aiming,
+        time: middle,
+        selected: null,
+        shotOf: noShot,
+        readings,
+        aimLines,
+        bodies,
+      });
     expect(view(true).figures.some((pose) => pose.aim !== null)).toBe(true);
     expect(view(false).figures.every((pose) => pose.aim === null)).toBe(true);
   });
@@ -917,6 +1090,103 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(poseOf(recovering, recover.started, 'agents-1').facing).toBeCloseTo(toward, 9);
     expect(poseOf(recovering, middle, 'agents-1').facing).toBeCloseTo((toward + facing) / 2, 9);
     expect(poseOf(recovering, recover.ends, 'agents-1').facing).toBeCloseTo(facing, 9);
+  });
+
+  it('Kneeling: the figure goes down over its Kneel and comes up over its Stand up, as far as its body is lower', () => {
+    const kneeling = doing(ordered(fight(), 'agents-1', face('east', true)), 'agents-1', 'kneel');
+    const kneel = actionOf(kneeling, 'agents-1');
+    const body = bodiesOf(kneeling).find((item) => item.combatant === 'agents-1')!;
+    // The body of a Kneeling Combatant is lower than one that stands, and its figure is as much lower in proportion.
+    expect(body.height).toBe(BODY_HEIGHT);
+    expect(body.kneelingHeight).toBeLessThan(BODY_HEIGHT);
+    const drop = kneelingDrop(body.kneelingHeight);
+    expect(drop).toBeCloseTo(((BODY_HEIGHT - body.kneelingHeight) / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
+    expect(kneelingDrop(BODY_HEIGHT)).toBe(0);
+    const kneelOf = (state: TacticalCombatState, time: number): number =>
+      poseOf(state, time, 'agents-1', null, bodiesOf(state)).kneel;
+    expect(kneelOf(kneeling, kneel.started)).toBe(0);
+    expect(kneelOf(kneeling, (kneel.started + kneel.ends) / 2)).toBeCloseTo(drop / 2, 9);
+    expect(kneelOf(kneeling, kneel.ends)).toBeCloseTo(drop, 9);
+    const knelt = after(kneeling, kneel.ends - kneeling.time);
+    expect(combatant(knelt, 'agents-1').kneeling).toBe(true);
+    expect(kneelOf(knelt, knelt.time)).toBeCloseTo(drop, 9);
+    const rising = doing(ordered(knelt, 'agents-1', face('east')), 'agents-1', 'standUp');
+    const standUp = actionOf(rising, 'agents-1');
+    expect(kneelOf(rising, standUp.started)).toBeCloseTo(drop, 9);
+    expect(kneelOf(rising, (standUp.started + standUp.ends) / 2)).toBeCloseTo(drop / 2, 9);
+    expect(kneelOf(rising, standUp.ends)).toBe(0);
+    // A Combatant that does not kneel stands, and without what the rules hold of the bodies no figure kneels.
+    expect(poseOf(knelt, knelt.time, 'agents-2', null, bodiesOf(knelt)).kneel).toBe(0);
+    expect(poseOf(knelt, knelt.time, 'agents-1').kneel).toBe(0);
+  });
+
+  it('Lean: the figure bends out over its Lean out as far as its Weapon voxel moves, and back over its Lean back', () => {
+    // Agent 1 faces east, so its front is east: a Lean to the north moves its Weapon voxel 5 Voxels north and 2 east.
+    const reach = leanReach('north', 'east');
+    expect(reach.x).toBeCloseTo(2 / TILE_VOXELS, 9);
+    expect(reach.z).toBeCloseTo(-5 / TILE_VOXELS, 9);
+    // A Combatant that faces along its Lean has no front to either side of it.
+    expect(leanReach('east', 'east').x).toBeCloseTo(5 / TILE_VOXELS, 9);
+    expect(leanReach('east', 'east').z).toBeCloseTo(0, 9);
+    const leaning = doing(ordered(fight(), 'agents-1', face('east', false, 'north')), 'agents-1', 'leanOut');
+    const leanOut = actionOf(leaning, 'agents-1');
+    const leanOf = (state: TacticalCombatState, time: number) => poseOf(state, time, 'agents-1').lean;
+    const expectLean = (lean: { x: number; z: number } | null, share: number): void => {
+      expect(lean?.x).toBeCloseTo(reach.x * share, 9);
+      expect(lean?.z).toBeCloseTo(reach.z * share, 9);
+    };
+    expectLean(leanOf(leaning, leanOut.started), 0);
+    expectLean(leanOf(leaning, (leanOut.started + leanOut.ends) / 2), 0.5);
+    expectLean(leanOf(leaning, leanOut.ends), 1);
+    const leant = after(leaning, leanOut.ends - leaning.time);
+    expect(combatant(leant, 'agents-1').lean).toBe('north');
+    expectLean(leanOf(leant, leant.time), 1);
+    const back = doing(ordered(leant, 'agents-1', face('east')), 'agents-1', 'leanBack');
+    const leanBack = actionOf(back, 'agents-1');
+    expectLean(leanOf(back, leanBack.started), 1);
+    expectLean(leanOf(back, (leanBack.started + leanBack.ends) / 2), 0.5);
+    expectLean(leanOf(back, leanBack.ends), 0);
+    // A Combatant without a Lean bends nowhere.
+    expect(poseOf(leant, leant.time, 'agents-2').lean).toBeNull();
+    // It turns to its target from where it holds its weapon, and not from the middle of its Tile.
+    const firing = doing(ordered(leant, 'agents-1', shootAt('enemies-2')), 'agents-1', 'fire');
+    const target = combatant(firing, 'enemies-2');
+    expect(poseOf(firing, firing.time, 'agents-1').facing).toBeCloseTo(
+      Math.atan2(target.tile.x - (2 + reach.x), target.tile.y - (2 + reach.z)),
+      9,
+    );
+  });
+
+  it('Fire: the figure of a shooter is posed from its Weapon voxel, so that a shot leaves the muzzle as drawn', () => {
+    const state = fight();
+    const shooter = combatant(state, 'agents-1');
+    const upright = weaponPoint(at(2, 2), UPRIGHT, shooter.facing, 0);
+    const standing = firingPose(shooter, at(2, 2), at(8, 3), 'rifle', upright);
+    expect(standing).toMatchObject({ x: 2, y: 2, kneel: 0, lean: null, raised: 1, kick: 0, fallen: 0 });
+    expect(standing.facing).toBeCloseTo(Math.atan2(6, 1), 9);
+    // A Weapon voxel that is lower and further out is that of a Kneeling Combatant with a Lean: the figure is as
+    // much lower, holds its weapon as far out, and turns to its target from there.
+    const knelt = weaponPoint(at(2, 2), { kneeling: true, lean: 'north' }, shooter.facing, 0);
+    const posed = firingPose(shooter, at(2, 2), at(8, 3), 'rifle', knelt);
+    expect(posed.kneel).toBeCloseTo(((upright.z - knelt.z) / BODY_HEIGHT) * COMBATANT_HEIGHT, 9);
+    expect(posed.kneel).toBeGreaterThan(0);
+    const reach = leanReach('north', shooter.facing);
+    expect(posed.lean?.x).toBeCloseTo(reach.x, 9);
+    expect(posed.lean?.z).toBeCloseTo(reach.z, 9);
+    expect(posed.facing).toBeCloseTo(Math.atan2(6 - reach.x, 1 - reach.z), 9);
+    // The muzzle of the figure is as much lower and as far out as its Weapon voxel is.
+    const [from, to] = [muzzlePoint(standing), muzzlePoint(posed)];
+    expect(from.y - to.y).toBeCloseTo(posed.kneel, 2);
+    const turned = firingPose(shooter, at(2, 2), at(8, 3), 'rifle', { ...knelt, z: upright.z });
+    const out = muzzlePoint({ ...turned, facing: standing.facing });
+    expect(out.x - from.x).toBeCloseTo(reach.x, 2);
+    expect(out.z - from.z).toBeCloseTo(reach.z, 2);
+    // The shots of a Fire leave that muzzle.
+    const made = fire(552, { muzzle: knelt });
+    const seen = shotEffectsAt(logged(state, [made], 552), 552, noShot);
+    expect(seen[0]!.muzzle).toEqual(to);
+    // A Fire whose shooter saw nothing to shoot from has no muzzle, and shows no shot.
+    expect(shotEffectsAt(logged(state, [fire(552, { muzzle: null })], 552), 552, noShot)).toEqual([]);
   });
 
   it('Fallen: a Combatant topples from the Fire that felled it on, and one that never fought lies', () => {
@@ -990,10 +1260,19 @@ describe('CSIM2: Combatants on the Map view', () => {
     expect(new Set(seen.map((shot) => shot.index)).size).toBe(3);
     expect(seen.every((shot) => Math.floor(shot.index) === 0)).toBe(true);
     expect(new Set(seen.map((shot) => JSON.stringify(shot.muzzle))).size).toBe(1);
-    // The one a Half-wall stopped ends there, and takes nothing of anyone.
+    // The weapon flashes once for the Fire, with the first of its shots.
+    expect(seen.map((shot) => shot.first)).toEqual([true, false, false]);
+    // The one a Half-wall stopped ends there, in dust, and takes nothing of anyone.
     expect(seen[1]!.target).toEqual({ x: 7, y: (9 / BODY_HEIGHT) * COMBATANT_HEIGHT, z: 3 });
     expect(seen[1]!.harm).toBeNull();
+    expect(seen.map((shot) => shot.stopped)).toEqual([false, true, false]);
     expect(seen[2]!.harm).toMatchObject({ took: 'health' });
+    // The ground stops a shot as a Piece does, and one that nothing stopped ends in no dust.
+    const strays = fire(552, { shots: [strayShot({ hit: 'ground' }), strayShot()] });
+    expect(shotEffectsAt(logged(fight(), [strays], 552), 552, noShot).map((shot) => shot.stopped)).toEqual([
+      true,
+      false,
+    ]);
     // A Fire that made no shot shows none.
     expect(shotEffectsAt(logged(fight(), [fire(552, { shots: [] })], 552), 552, noShot)).toEqual([]);
   });
@@ -1046,9 +1325,9 @@ describe('CSIM2: Orders by pointer', () => {
   it('Shoot and Face: a click of the secondary mouse button shoots at an opponent, and faces any other Tile', () => {
     const state = fight();
     const actor = combatant(state, 'agents-1');
-    // A Shoot by pointer names the Snap shot.
-    expect(POINTER_SHOT_TYPE).toBe('snapShot');
-    expect(secondaryClick(state, actor, at(8, 3), POINTER_SHOT_TYPE)).toEqual({
+    // A Shoot by pointer names the Shot type in force, which is the Snap shot when the screen opens.
+    expect(OPENING_SHOT_TYPE).toBe('snapShot');
+    expect(secondaryClick(state, actor, at(8, 3), OPENING_SHOT_TYPE)).toEqual({
       kind: 'order',
       combatant: 'agents-1',
       order: { kind: 'shoot', target: 'enemies-2', shotType: 'snapShot' },
@@ -1057,33 +1336,33 @@ describe('CSIM2: Orders by pointer', () => {
       order: { kind: 'shoot', target: 'enemies-2', shotType: 'aimedShot' },
     });
     // Agent 2 is of its side, so its Tile is faced: it stands 2 Tiles west and 3 south, which is nearest south-west.
-    expect(secondaryClick(state, actor, at(0, 5), POINTER_SHOT_TYPE)).toEqual({
+    expect(secondaryClick(state, actor, at(0, 5), OPENING_SHOT_TYPE)).toEqual({
       kind: 'order',
       combatant: 'agents-1',
       order: { kind: 'face', facing: 'southWest', kneeling: false, lean: null },
     });
-    expect(secondaryClick(state, actor, at(2, 0), POINTER_SHOT_TYPE)).toMatchObject({
+    expect(secondaryClick(state, actor, at(2, 0), OPENING_SHOT_TYPE)).toMatchObject({
       order: { kind: 'face', facing: 'north' },
     });
     // The Face leaves the body of the Combatant as it is.
     const leaning = withValues(state, 'agents-1', { kneeling: true, lean: 'east' });
     expect(
-      secondaryClick(leaning, combatant(leaning, 'agents-1'), at(2, 0), POINTER_SHOT_TYPE),
+      secondaryClick(leaning, combatant(leaning, 'agents-1'), at(2, 0), OPENING_SHOT_TYPE),
     ).toMatchObject({
       order: { kind: 'face', facing: 'north', kneeling: true, lean: 'east' },
     });
     // An opponent that is not Able to fight is no target: its Tile is faced.
     const fallen = withValues(state, 'enemies-2', { condition: 'incapacitated' });
-    expect(secondaryClick(fallen, actor, at(8, 2), POINTER_SHOT_TYPE)).toMatchObject({
+    expect(secondaryClick(fallen, actor, at(8, 2), OPENING_SHOT_TYPE)).toMatchObject({
       order: { kind: 'face', facing: 'east' },
     });
-    expect(secondaryClick(fallen, actor, at(8, 3), POINTER_SHOT_TYPE)).toMatchObject({
+    expect(secondaryClick(fallen, actor, at(8, 3), OPENING_SHOT_TYPE)).toMatchObject({
       order: { kind: 'face' },
     });
     // Its own Tile, no Tile, and no selected Combatant give nothing.
-    expect(secondaryClick(state, actor, at(2, 2), POINTER_SHOT_TYPE)).toBeNull();
-    expect(secondaryClick(state, actor, null, POINTER_SHOT_TYPE)).toBeNull();
-    expect(secondaryClick(state, null, at(8, 3), POINTER_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(state, actor, at(2, 2), OPENING_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(state, actor, null, OPENING_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(state, null, at(8, 3), OPENING_SHOT_TYPE)).toBeNull();
   });
 
   it('acts by the stage of the Tactical combat: Placement turns a Combatant, and the end gives no Tactical order', () => {
@@ -1099,7 +1378,7 @@ describe('CSIM2: Orders by pointer', () => {
       kind: 'select',
       combatant: 'enemies-1',
     });
-    expect(secondaryClick(placing, actor, at(1, 3), POINTER_SHOT_TYPE)).toEqual({
+    expect(secondaryClick(placing, actor, at(1, 3), OPENING_SHOT_TYPE)).toEqual({
       kind: 'place',
       combatant: 'agents-1',
       tile: at(1, 1),
@@ -1107,7 +1386,7 @@ describe('CSIM2: Orders by pointer', () => {
     });
     const ended: TacticalCombatState = { ...fight(), stage: 'ended', outcome: 'Won' };
     expect(primaryClick(ended, 'agents-1', at(5, 5), OPENING_STEP_TYPE)).toBeNull();
-    expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), POINTER_SHOT_TYPE)).toBeNull();
+    expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), OPENING_SHOT_TYPE)).toBeNull();
   });
 
   it('reads the time of a Path and the outlook of a Tile as the worked examples do', () => {

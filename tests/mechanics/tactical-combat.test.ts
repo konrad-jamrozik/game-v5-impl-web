@@ -36,7 +36,6 @@ import {
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
-  LOW_PIECE_HEIGHT_METRES,
   PIECE_KINDS,
   TILE_SIZE_METRES,
   pieceKind,
@@ -123,9 +122,8 @@ describe('TCOMBAT: Pieces', () => {
     ]);
   });
 
-  it('has a Tile 1 metre on a side, and a Half-wall and Sandbags 1 metre high', () => {
+  it('has a Tile 1 metre on a side, and a Half-wall and Sandbags that are low', () => {
     expect(TILE_SIZE_METRES).toBe(1);
-    expect(LOW_PIECE_HEIGHT_METRES).toBe(1);
     expect(PIECE_KINDS.filter((kind) => kind.height === 'low').map((kind) => kind.name)).toEqual([
       'Half-wall',
       'Sandbags',

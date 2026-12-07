@@ -9,8 +9,8 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
-import { directionStep, type Body, type Posture } from './bodies.ts';
-import { hitChanceOf, sightOf } from './fire.ts';
+import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
 import { facingNearest, heightOfSides, type Facing } from './geometry.ts';
 import { bodyOn, hasSight, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
@@ -44,9 +44,11 @@ import { breakOff, decideBy, giveOrder, loseOrder, pathOfGoTo } from './tactical
 import {
   bodyOfUnit,
   inViewOf,
+  lineOfFire,
   simOf,
   stateOf,
   tilesInUse,
+  unsteadinessAt,
   weaponOfUnit,
   type Sim,
   type Unit,
@@ -1026,6 +1028,52 @@ export function tacticalOutlook(
     sides: { north: sideOf('north'), east: sideOf('east'), south: sideOf('south'), west: sideOf('west') },
     sighted,
   };
+}
+
+/** What the rules hold of the body and the weapon of one Combatant, for whoever draws it. */
+export interface TacticalBody {
+  readonly combatant: string;
+  /** TCOMBAT, Bodies: how high its body is, in Voxels. */
+  readonly height: number;
+  /** TCOMBAT, Bodies, Kneeling: how high its body is on its Tile while it is Kneeling, in Voxels. */
+  readonly kneelingHeight: number;
+  /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
+  readonly unsteadiness: number;
+  /**
+   * TCOMBAT, What a shot hits, Aim point: the Aim point of the Aim it is making, in Voxels; null while it makes none,
+   * and where it sees nothing of its target.
+   */
+  readonly aimPoint: VoxelPoint | null;
+}
+
+/**
+ * What the rules hold of the body and the weapon of each Combatant, in their order: how high its body is and how high
+ * it is while Kneeling on its Tile, its Unsteadiness, and the Aim point of the Aim it is making. It draws no random
+ * outcome.
+ */
+export function tacticalBodies(
+  build: TacticalBuild,
+  stateValue: unknown,
+): readonly TacticalBody[] | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  const sim = simOf(state, build);
+  return sim.units.map((unit): TacticalBody => {
+    const { c } = unit;
+    const target = c.action !== null && c.action.kind === 'aim' ? sim.byId.get(c.action.target) : undefined;
+    return {
+      combatant: c.id,
+      height: bodyOfUnit(sim, unit).height,
+      kneelingHeight: bodyOn(sim.ground, c.tile, { kneeling: true, lean: null }).height,
+      unsteadiness: unsteadinessAt(sim, unit, sim.time),
+      aimPoint:
+        target === undefined || !unit.able || !target.able
+          ? null
+          : aimPointOf(lineOfFire(sim, unit, target), bodyOfUnit(sim, target)),
+    };
+  });
 }
 
 /** TCOMBAT, Tactical combat in the Session API: one Tile that is watched, with how many watch it. */

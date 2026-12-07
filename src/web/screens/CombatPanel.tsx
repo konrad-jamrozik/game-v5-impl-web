@@ -12,12 +12,14 @@ import {
   SIDE_NAMES,
   TICK,
   type CombatSimulatorContent,
+  type ShotType,
   type Side,
   type Stance,
   type StepType,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalInput,
+  type TacticalOutlook,
 } from '../../engine/index.ts';
 import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
@@ -37,6 +39,10 @@ import {
   WATCHED_TILES_KEY,
   ableToFight,
   armorLine,
+  bodyButtons,
+  bodyLines,
+  shotTypeButtons,
+  steadinessLine,
   taskTag,
   combatantsBySide,
   conditionLine,
@@ -441,6 +447,16 @@ export interface SightControls {
   /** CSIM2, Fight, Selected Combatant: the Step type that a Go to by pointer names, and what its buttons ask for. */
   readonly stepType: StepType;
   readonly onStepType: (stepType: StepType) => void;
+  /** CSIM2, Fight, Selected Combatant: the Shot type that a Shoot by pointer names, and what its buttons ask for. */
+  readonly shotType: ShotType;
+  readonly onShotType: (shotType: ShotType) => void;
+  /** CSIM2, Fight, Selected Combatant: the Unsteadiness of the selected Combatant; null where it is not known. */
+  readonly unsteadiness: number | null;
+  /**
+   * CSIM2, Fight, Selected Combatant: the outlook of the selected Combatant on its own Tile, by which a Lean button
+   * is disabled; null where it is not known.
+   */
+  readonly ownOutlook: TacticalOutlook | null;
   /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
   readonly folded: Readonly<Record<Side, boolean>>;
   readonly onFold: (side: Side, folded: boolean) => void;
@@ -602,7 +618,10 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Sight lines</span>
             <kbd>{SIGHT_LINES_KEY}</kbd>
           </label>
-          <label className="inline" title={`Draw the line of each Aim (${AIM_LINES_KEY})`}>
+          <label
+            className="inline"
+            title={`Draw the line of each Aim to its Aim point, and the two lines beside it that open by the Spread (${AIM_LINES_KEY})`}
+          >
             <input
               type="checkbox"
               data-testid="combat-aim-lines"
@@ -991,7 +1010,17 @@ export function CombatPanel(props: {
                         · {props.weaponName(combatant.weapon)}
                       </span>
                       <span data-testid="combat-selected-raised"> · {weaponStateLine(combatant)}</span>
+                      {/* "Kneeling" while it is, and its Lean, e.g. "Lean east". */}
+                      {bodyLines(combatant).length === 0 ? null : (
+                        <span data-testid="combat-selected-body"> · {bodyLines(combatant).join(' · ')}</span>
+                      )}
                     </p>
+                    {/* The Spread of its weapon while that is settled on a target, and its Unsteadiness above 1. */}
+                    {steadinessLine(combatant, props.sight.unsteadiness) === null ? null : (
+                      <p className="combat-panel-line" data-testid="combat-selected-steadiness">
+                        {steadinessLine(combatant, props.sight.unsteadiness)}
+                      </p>
+                    )}
                     <p className="combat-panel-line" data-testid="combat-selected-order">
                       {orderLine(state, combatant)}
                     </p>
@@ -1050,6 +1079,44 @@ export function CombatPanel(props: {
                     </Button>
                   ))}
                 </div>
+                {combatant === null ? null : (
+                  <>
+                    {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers. */}
+                    <div className="combat-panel-buttons" data-testid="combat-shot-types">
+                      {shotTypeButtons(combatant).map(({ shotType, label }) => (
+                        <Button
+                          key={shotType}
+                          testId={`combat-shot-type-${shotType}`}
+                          sound="select"
+                          className={props.sight.shotType === shotType ? 'combat-marked' : ''}
+                          tooltip={`A Shoot given by pointer names the ${label}`}
+                          onClick={() => {
+                            props.sight.onShotType(shotType);
+                          }}
+                        >
+                          {label}
+                        </Button>
+                      ))}
+                    </div>
+                    {/* The body of the Combatant: each button gives it the Face with the rest as it is. */}
+                    <div className="combat-panel-buttons" data-testid="combat-body">
+                      {bodyButtons(combatant, props.sight.ownOutlook).map((button) => (
+                        <Button
+                          key={button.key}
+                          testId={`combat-body-${button.key}`}
+                          className={button.marked ? 'combat-marked' : ''}
+                          tooltip={button.tooltip}
+                          disabledReason={button.disabledReason}
+                          onClick={() => {
+                            props.onInput(button.input);
+                          }}
+                        >
+                          {button.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </>
             )}
           </section>
