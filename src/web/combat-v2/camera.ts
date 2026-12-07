@@ -137,6 +137,18 @@ export function floorPointAt(
   };
 }
 
+/**
+ * PCAT, Panel, Kinds: the camera as it looks at a point of the floor, turned and zoomed as it is, and never past the
+ * rim of the Combat map.
+ */
+export function lookingAt(camera: CameraState, x: number, z: number, size: MapSize): CameraState {
+  return {
+    ...camera,
+    targetX: Math.min(size.width, Math.max(0, x)),
+    targetZ: Math.min(size.height, Math.max(0, z)),
+  };
+}
+
 /** A mouse button the Map view answers. */
 export type MouseButton = 'primary' | 'middle' | 'secondary';
 

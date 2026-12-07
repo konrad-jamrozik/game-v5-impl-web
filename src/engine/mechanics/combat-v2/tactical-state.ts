@@ -952,7 +952,7 @@ export function carriedOfValue(
 }
 
 /** A place in Voxels a value holds, on a Combat map or within a Tile of its rim, or null. */
-function pointOfValue(value: unknown, map: CombatMap): VoxelPoint | null {
+export function pointOfValue(value: unknown, map: CombatMap): VoxelPoint | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -969,7 +969,7 @@ function pointOfValue(value: unknown, map: CombatMap): VoxelPoint | null {
  * TCOMBAT, Pieces, Voxel columns: the broken Voxel columns of the Pieces a value holds, or null. Each entry is of a
  * Piece that the Combat map holds, and each of its Voxel columns a number of the frame of the kind of that Piece.
  */
-function brokenOfValue(
+export function brokenOfValue(
   value: unknown,
   map: CombatMap,
   layout: Layout,

@@ -38,6 +38,7 @@ import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import { gridOf, voxelGroundAfter, type VoxelGround } from '../../src/engine/mechanics/combat-v2/voxels.ts';
 import {
   advanceTacticalCombat,
+  pieceBreaking,
   startTacticalCombat,
   tacticalBlast,
   tacticalContentOf,
@@ -74,6 +75,7 @@ import {
   firesOf,
   fixedShots,
   goTo,
+  open,
   ordered,
   reasonOf,
   rejected,
@@ -1595,6 +1597,80 @@ describe('TCOMBAT: Explosives in the Session API', () => {
       reason: 'notCarried',
     });
     expect(tools.getTacticalBlast(placing, agent!.id, 'no_such', agent!.tile).ok).toBe(false);
+  });
+
+  it('getPieceBreaking breaks the Pieces of a Combat map that is handed in, by the first step of a Blast, where no Tactical combat runs', async () => {
+    // A Combat map with a Wall on the west Edge of a Tile and no Starting area, so that no Tactical combat starts on it.
+    const edge = edgeOf(at(5, 2), 'west');
+    const map = withPiece(open(12, 8), at(5, 2), 'west', 'wall');
+    expect(
+      isRejection(
+        startTacticalCombat(CONTENT, { map, agents: combatants(1), enemies: combatants(1), seed: SEED }),
+      ),
+    ).toBe(true);
+    /** A point on the ground on the Edge of the Wall, `along` Voxels south of its north end. */
+    const onEdge = (along: number): VoxelPoint => ({
+      x: edge.x * TILE_VOXELS,
+      y: edge.y * TILE_VOXELS + along,
+      z: 0,
+    });
+    // A radius of 0.2 Tiles, i.e. 3 Voxels, reaches fewer than half of the Voxel columns of the Wall, so it stands.
+    const radius = 20;
+    const reached = columnsWithin(edge, onEdge(10.5), radius / 100);
+    expect(reached.length).toBeGreaterThan(0);
+    expect(2 * reached.length).toBeLessThanOrEqual(WHOLE_EDGE.length);
+    expect(pieceBreaking(CONTENT, map, [], onEdge(10.5), radius)).toEqual([
+      { edge, tile: null, piece: 'wall', columns: reached, falls: false },
+    ]);
+    // The Voxel columns that are broken already break no more, and count toward the fall of their Piece.
+    const broken: readonly BrokenPiece[] = [{ edge, columns: reached }];
+    expect(pieceBreaking(CONTENT, map, broken, onEdge(10.5), radius)).toEqual([]);
+    expect(columnsWithin(edge, onEdge(7.5), 2)).toEqual(WHOLE_EDGE);
+    expect(pieceBreaking(CONTENT, map, broken, onEdge(7.5), 200)).toEqual([
+      {
+        edge,
+        tile: null,
+        piece: 'wall',
+        columns: WHOLE_EDGE.filter((column) => !reached.includes(column)),
+        falls: true,
+      },
+    ]);
+    // What is no Combat map, a Piece the Combat map does not hold, a point far off it, and a radius that no Explosive
+    // may have are rejected.
+    for (const refused of [
+      pieceBreaking(CONTENT, { ...map, width: 0 }, [], onEdge(7.5), radius),
+      pieceBreaking(CONTENT, map, [{ edge: edgeOf(at(1, 1), 'west'), columns: [0] }], onEdge(7.5), radius),
+      pieceBreaking(CONTENT, map, [], { x: -100, y: 0, z: 0 }, radius),
+      pieceBreaking(CONTENT, map, [], onEdge(7.5), 2001),
+      pieceBreaking(CONTENT, map, [], onEdge(7.5), 0.5),
+    ]) {
+      expect(isRejection(refused)).toBe(true);
+    }
+
+    // The Session API offers it for the kinds of Piece of the Game build: a Blast of the greatest radius at the middle
+    // of a CombatMap breaks Pieces of it, and breaks nothing more once those Voxel columns are handed back as broken.
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const game = ok(tools.getCombatMaps())[0]!;
+    const middle: VoxelPoint = {
+      x: (game.width * TILE_VOXELS) / 2,
+      y: (game.height * TILE_VOXELS) / 2,
+      z: 0,
+    };
+    const kinds = ok(tools.getPieceKinds()).map((kind) => kind.id);
+    const breaks = ok(tools.getPieceBreaking(game, [], middle, 2000));
+    expect(breaks.length).toBeGreaterThan(0);
+    for (const piece of breaks) {
+      expect(kinds).toContain(piece.piece);
+      expect(piece.columns.length).toBeGreaterThan(0);
+    }
+    const handedBack = breaks.map((piece): BrokenPiece =>
+      piece.edge !== null
+        ? { edge: piece.edge, columns: piece.columns }
+        : { tile: piece.tile!, columns: piece.columns },
+    );
+    expect(ok(tools.getPieceBreaking(game, handedBack, middle, 2000))).toEqual([]);
+    expect(tools.getPieceBreaking({} as CombatMap, [], middle, 20).ok).toBe(false);
   });
 });
 

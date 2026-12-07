@@ -26,6 +26,11 @@ export interface MapPalette {
   readonly refused: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
   readonly mark: string;
+  /**
+   * PCAT, Panel, Voxel outlines: the outline of a Voxel that stops a shot, in Accent, and of one that does not, in
+   * Beam.
+   */
+  readonly outlines: { readonly stops: string; readonly passes: string };
   /** CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat. */
   readonly combat: {
     /**
@@ -102,6 +107,7 @@ export const MAP_PALETTE: MapPalette = {
   highlight: '#e8e4d8',
   refused: '#ff7f78',
   mark: '#e3c14b',
+  outlines: { stops: '#ff7a1a', passes: '#7fd8f0' },
   combat: {
     figure: {
       cloth: { agents: '#7f8b55', enemies: '#b35954' },

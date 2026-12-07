@@ -1404,6 +1404,145 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
   await expect(id(page, 'maped-puts')).toHaveCount(0);
 });
 
+test('PCAT, Opening the Piece catalogue: its button and the C key open its panel in the place of the Combat panel, never beside the Map editor, and not from Place until the Tactical combat is dropped', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  // The button stands after the button of the Map editor, and reads what pressing it does.
+  await expect(id(page, 'sim2-catalogue')).toContainText('Catalogue');
+  await expect(id(page, 'sim2-catalogue')).not.toContainText('Close');
+  const editBox = (await id(page, 'sim2-edit-map').boundingBox())!;
+  const catalogueBox = (await id(page, 'sim2-catalogue').boundingBox())!;
+  expect(catalogueBox.x).toBeGreaterThanOrEqual(editBox.x + editBox.width);
+  await expect(id(page, 'piece-catalogue')).toHaveCount(0);
+  await id(page, 'sim2-catalogue').click();
+  await expect(id(page, 'sim2-catalogue')).toContainText('Close catalogue');
+  // Its panel stands in the place of the Combat panel.
+  await expect(id(page, 'piece-catalogue')).toBeVisible();
+  await expect(id(page, 'combat-panel')).toHaveCount(0);
+  // The C key presses the button.
+  await page.keyboard.press('c');
+  await expect(id(page, 'piece-catalogue')).toHaveCount(0);
+  await expect(id(page, 'combat-panel')).toBeVisible();
+  await page.keyboard.press('c');
+  await expect(id(page, 'piece-catalogue')).toBeVisible();
+  // The Map editor and the Piece catalogue are never open together: opening one closes the other.
+  await id(page, 'sim2-edit-map').click();
+  await expect(id(page, 'map-editor')).toBeVisible();
+  await expect(id(page, 'piece-catalogue')).toHaveCount(0);
+  await expect(id(page, 'sim2-catalogue')).not.toContainText('Close');
+  await id(page, 'sim2-catalogue').click();
+  await expect(id(page, 'piece-catalogue')).toBeVisible();
+  await expect(id(page, 'map-editor')).toHaveCount(0);
+  await expect(id(page, 'sim2-edit-map')).toContainText('Edit map');
+  await id(page, 'sim2-catalogue').click();
+  // The button is disabled from Place until the Tactical combat is dropped, and the C key opens nothing then.
+  await id(page, 'combat-place').click();
+  await expect(id(page, 'combat-phase')).toHaveText('Placement');
+  await expect(id(page, 'sim2-catalogue')).toBeDisabled();
+  await page.keyboard.press('c');
+  await expect(id(page, 'piece-catalogue')).toHaveCount(0);
+  await id(page, 'combat-back-to-setup').click();
+  await expect(id(page, 'combat-setup')).toBeVisible();
+  await expect(id(page, 'sim2-catalogue')).toBeEnabled();
+});
+
+test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel outlines, Break, and Restore, and the view options hold what they were last set to', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-catalogue').click();
+  // Show: a select of what the Map view shows, which opens at "One kind".
+  await expect(id(page, 'pcat-show').locator('option')).toHaveText(['One kind', 'All kinds', 'Combat map']);
+  await expect(id(page, 'pcat-show').locator('option:checked')).toHaveText('One kind');
+  // Kinds: every PieceKind by its name, the Edge pieces first and then the Tile objects, each in the order of their
+  // names. The list opens with the first selected.
+  const kinds = await id(page, 'pcat-kinds').locator('[role="radio"]').allTextContents();
+  const firstObject = kinds.indexOf('Barrels');
+  expect(firstObject).toBeGreaterThan(0);
+  const inOrder = (names: readonly string[]): string[] =>
+    [...names].sort((one, other) => one.localeCompare(other));
+  expect(kinds.slice(0, firstObject)).toEqual(inOrder(kinds.slice(0, firstObject)));
+  expect(kinds.slice(firstObject)).toEqual(inOrder(kinds.slice(firstObject)));
+  expect(kinds.slice(0, firstObject)).toContain('Wall with window');
+  expect(kinds.slice(firstObject)).toContain('Sedan');
+  await expect(id(page, 'pcat-kinds').locator('[role="radio"]').first()).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  // What the Map view shows is "One kind", so the legend names the kind selected and nothing else.
+  await expect(id(page, 'map-legend-entries').locator('li')).toHaveText([kinds[0]!]);
+  // Facts of an Edge piece that is a Door: its Movement and the kind it opens as.
+  await id(page, 'pcat-kind-door').click();
+  await expect(id(page, 'pcat-fact-name')).toHaveText('Door');
+  await expect(id(page, 'pcat-fact-id')).toHaveText('door');
+  await expect(id(page, 'pcat-fact-stands')).toHaveText('Edge piece');
+  await expect(id(page, 'pcat-fact-movement')).toHaveText('Open');
+  await expect(id(page, 'pcat-fact-sight')).toHaveText('Blocked');
+  await expect(id(page, 'pcat-fact-shelters')).toHaveText('Yes');
+  await expect(id(page, 'pcat-fact-opens-as')).toHaveText('Doorway');
+  // An Edge piece is not turned.
+  await expect(id(page, 'pcat-turn')).toHaveCount(0);
+  // Facts of a Tile object: its size in Tiles, no Movement, its top, its Voxels, and each PieceMaterial of its parts.
+  await id(page, 'pcat-kind-sedan').click();
+  await expect(id(page, 'pcat-fact-stands')).toHaveText('Tile object, 5 by 2 Tiles');
+  await expect(id(page, 'pcat-fact-movement')).toHaveCount(0);
+  await expect(id(page, 'pcat-fact-opens-as')).toHaveCount(0);
+  await expect(id(page, 'pcat-fact-top')).toHaveText(/^\d+ Voxels, \d\.\d\d m$/);
+  await expect(id(page, 'pcat-fact-voxels')).toHaveText(/^[\d,]+ Voxels in [\d,]+ Voxel columns$/);
+  await expect(id(page, 'pcat-materials')).toContainText('Car glass');
+  await expect(id(page, 'pcat-materials').locator('li', { hasText: 'Car glass' })).toContainText(
+    'Stops no shot',
+  );
+  await expect(id(page, 'pcat-materials').locator('li', { hasText: 'Tyre' })).toContainText('Stops a shot');
+  // Variant and Quarter turn: the controls of the Map editor by those names, for the kind selected.
+  await expect(id(page, 'pcat-variant').locator('option').first()).toHaveText('Standard');
+  await id(page, 'pcat-variant').selectOption({ label: 'Navy' });
+  const arrow = id(page, 'pcat-turn').locator('.quarter-turn-arrow');
+  await expect(arrow).toHaveAttribute('data-turns', '0');
+  await id(page, 'pcat-turn').click();
+  await expect(arrow).toHaveAttribute('data-turns', '1');
+  await page.keyboard.press('z');
+  await expect(arrow).toHaveAttribute('data-turns', '2');
+  // Voxel outlines: a checkbox, which opens off. Break: a select that opens at "Nothing", with "Small hole" and each
+  // Explosive of the Game build by its name. Restore: a neutral button.
+  await expect(id(page, 'pcat-outlines')).not.toBeChecked();
+  const breaks = await id(page, 'pcat-break').locator('option').allTextContents();
+  expect(breaks.slice(0, 2)).toEqual(['Nothing', 'Small hole']);
+  expect(breaks).toContain('Frag grenade');
+  await expect(id(page, 'pcat-break').locator('option:checked')).toHaveText('Nothing');
+  await expect(id(page, 'pcat-restore')).toHaveText('Restore');
+  // Variant and Quarter turn stand only while "One kind" is shown.
+  await id(page, 'pcat-show').selectOption({ label: 'All kinds' });
+  await expect(id(page, 'pcat-variant')).toHaveCount(0);
+  await expect(id(page, 'pcat-turn')).toHaveCount(0);
+  // "All kinds" shows every kind, so the legend names each of them, and no Starting area.
+  await expect(id(page, 'map-legend-entries').locator('li')).toHaveCount(kinds.length);
+  // "Combat map" shows the Combat map of the Combat map select, so the legend names its Starting areas as well.
+  await id(page, 'pcat-show').selectOption({ label: 'Combat map' });
+  await expect(id(page, 'map-legend-entries')).toContainText("Starting area of the Agents' side");
+
+  // View options: the setting holds what the Show select, the Voxel outlines checkbox, and the Break select were last
+  // set to, and the kind last selected. It does not hold whether the Piece catalogue is open.
+  await id(page, 'pcat-outlines').check();
+  await id(page, 'pcat-break').selectOption({ label: 'Small hole' });
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueShow\\":\\"combatMap\\"');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueOutlines\\":true');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueBreak\\":\\"smallHole\\"');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"catalogueKind\\":\\"sedan\\"');
+  await page.reload();
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await expect(id(page, 'piece-catalogue')).toHaveCount(0);
+  await expect(id(page, 'combat-panel')).toBeVisible();
+  await id(page, 'sim2-catalogue').click();
+  await expect(id(page, 'pcat-show').locator('option:checked')).toHaveText('Combat map');
+  await expect(id(page, 'pcat-outlines')).toBeChecked();
+  await expect(id(page, 'pcat-break').locator('option:checked')).toHaveText('Small hole');
+  await expect(id(page, 'pcat-kind-sedan')).toHaveAttribute('aria-checked', 'true');
+});
+
 test('MAPED, Export and import: a Combat map leaves and enters as the text of a CombatMap GDR file', async ({
   page,
 }) => {

@@ -12,6 +12,7 @@ import {
   cameraDragOf,
   cameraPosition,
   floorPointAt,
+  lookingAt,
   mouseButtonOf,
   moved,
   openingView,
@@ -53,6 +54,7 @@ import { mountLook } from './look-scene.ts';
 import type { Cover } from './map-editor.ts';
 import { WHITE_LAYER } from './map-look.ts';
 import {
+  VOXEL,
   mapBoxes,
   startingAreaTints,
   viewQuarter,
@@ -61,6 +63,7 @@ import {
   type MapShown,
 } from './map-model.ts';
 import { rgbOf, type MapPalette } from './palette.ts';
+import type { OutlineBox } from './piece-catalogue.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
   FADED_SYMBOL,
@@ -136,6 +139,14 @@ export interface MapSceneHandle {
   setRoofs(on: boolean): void;
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
   resetView(): void;
+  /** PCAT, Panel, Kinds: moves the camera so that it looks at a point of the floor, turned and zoomed as it is. */
+  lookAt(x: number, z: number): void;
+  /**
+   * PCAT, Panel, Voxel outlines: draws over the look of each Piece shown the outline of every Voxel of it, in one
+   * colour where the Voxel stops a shot and in another where it does not, and the outlines of the boxes given as well,
+   * e.g. those of the Voxels of the bodies of the figures; null draws none.
+   */
+  setVoxelOutlines(bodies: readonly OutlineBox[] | null): void;
   /** CSIM2, Camera, Turn: the Q key turns it one step to the left, and the E key one step to the right. */
   /** CSIM2, Camera, Turn: turns the camera steadily to the left (1) or to the right (-1) until told 0. */
   setKeyTurn(direction: -1 | 0 | 1): void;
@@ -207,6 +218,52 @@ const BLAST_SMOKE_MOST = 420;
 /** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
 const FRAME_WIDTH = 0.06;
 const FRAME_OPACITY = 0.5;
+/**
+ * PCAT, Panel, Voxel outlines: the outlines are drawn this far toward the camera, in metres, so that they lie over the
+ * look of a Piece, which follows its Voxels to within a Voxel; and a name on the floor is this high, in metres.
+ */
+const OUTLINES_TOWARD = 0.09;
+const OUTLINES_OPACITY = 0.85;
+const FLOOR_NAME_HEIGHT = 0.26;
+/**
+ * Voxel outlines: a box is drawn with a line wherever two Voxels meet on its faces. Where a Voxel is too small on the
+ * screen for its lines to be told apart, the face is tinted evenly instead.
+ */
+const OUTLINES_VERTEX = `
+varying vec3 vPlace;
+varying vec3 vFace;
+varying vec3 vColour;
+void main() {
+  vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vPlace = world.xyz * ${(1 / VOXEL).toFixed(4)};
+  vFace = abs(normal);
+  vColour = instanceColor;
+  vec4 seen = viewMatrix * world;
+  seen.z += ${OUTLINES_TOWARD.toFixed(4)};
+  gl_Position = projectionMatrix * seen;
+}
+`;
+const OUTLINES_FRAGMENT = `
+uniform float opacity;
+uniform float whole;
+varying vec3 vPlace;
+varying vec3 vFace;
+varying vec3 vColour;
+void main() {
+  vec3 across = 1.0 - step(0.5, vFace);
+  vec3 near = abs(fract(vPlace - 0.5) - 0.5);
+  vec3 wide = fwidth(vPlace);
+  vec3 on = (1.0 - smoothstep(wide * 0.6, wide * 1.6, near)) * across;
+  float line = max(max(on.x, on.y), on.z);
+  float coarse = max(max(wide.x * across.x, wide.y * across.y), wide.z * across.z);
+  float alpha = mix(line, 0.4, smoothstep(0.2, 0.5, coarse)) * opacity;
+  if (whole < 0.5 && alpha < 0.03) {
+    discard;
+  }
+  gl_FragColor = vec4(vColour, alpha);
+  #include <colorspace_fragment>
+}
+`;
 const SHADE_VERTEX = `
 varying vec2 vUv;
 void main() {
@@ -370,7 +427,9 @@ export async function mountMapScene(
   highlight.renderOrder = 10;
   /** CSIM2: the Tactical combat drawn over the Combat map. */
   const combat = new THREE.Group();
-  scene.add(ground, pieces, marks, combat, highlight);
+  /** PCAT, Panel, Voxel outlines: the outlines of the Voxels of the Pieces shown and of the bodies given. */
+  const outlines = new THREE.Group();
+  scene.add(ground, pieces, marks, combat, highlight, outlines);
   /** CSIM2, Drawing of the Pieces: the textured look, and what both looks share of it. */
   const look = mountLook(THREE, {
     floor: palette.floor,
@@ -486,6 +545,31 @@ export async function mountMapScene(
     }),
   };
   const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
+  // PCAT, Panel, Voxel outlines: the boxes are drawn twice, after everything else: first without colour, so that of
+  // two boxes the nearer one hides the other, and then their lines, only where a box is the nearest.
+  const outlineMaterials = {
+    hull: new THREE.ShaderMaterial({
+      vertexShader: OUTLINES_VERTEX,
+      fragmentShader: OUTLINES_FRAGMENT,
+      // The whole of each face has its depth, not only its lines.
+      uniforms: { opacity: { value: 1 }, whole: { value: 1 } },
+      transparent: true,
+      colorWrite: false,
+      depthWrite: true,
+    }),
+    lines: new THREE.ShaderMaterial({
+      vertexShader: OUTLINES_VERTEX,
+      fragmentShader: OUTLINES_FRAGMENT,
+      uniforms: { opacity: { value: OUTLINES_OPACITY }, whole: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
+    }),
+  };
+  const outlineColours = {
+    stops: new THREE.Color(palette.outlines.stops),
+    passes: new THREE.Color(palette.outlines.passes),
+  };
 
   // CSIM2, Combatants on the Map view: a figure is lit as the Pieces are; what is read off the floor is not, and what
   // is read over everything is hidden by no wall. Each material is white, and each solid drawn with it has its colour.
@@ -1017,6 +1101,66 @@ export async function mountMapScene(
     }
   };
 
+  /** PCAT, Panel, Voxel outlines: the boxes given besides those of the Pieces, or null while no outline is drawn. */
+  let outlineBodies: readonly OutlineBox[] | null = null;
+  /** What the outlines were built from, by which a change is told from none. */
+  let outlinesOf: { shown: MapShown; cut: string; bodies: readonly OutlineBox[] } | null = null;
+  /**
+   * PCAT, Panel, Voxel outlines: the outline of every Voxel of each Piece shown, as it stands and as walls are cut
+   * down, and of the boxes given. Glass that a Blast shattered is drawn no more and still has its Voxels, so its
+   * outlines stay.
+   */
+  const buildOutlines = (): void => {
+    if (outlineBodies === null) {
+      if (outlinesOf !== null) {
+        outlinesOf = null;
+        emptyGroup(outlines, false);
+      }
+      return;
+    }
+    const cut = cutWalls ? viewQuarter(viewDirection(view)) : 'whole';
+    if (
+      outlinesOf !== null &&
+      outlinesOf.shown === shown &&
+      outlinesOf.cut === cut &&
+      outlinesOf.bodies === outlineBodies
+    ) {
+      return;
+    }
+    outlinesOf = { shown, cut, bodies: outlineBodies };
+    emptyGroup(outlines, false);
+    const boxes: OutlineBox[] = [
+      ...mapBoxes(shown, { cutWalls, view: viewDirection(view) }).map((box) => ({
+        ...box,
+        stopsShots: shown.pieces.material(box.material)?.stopsShots === true,
+      })),
+      ...outlineBodies,
+    ];
+    if (boxes.length === 0) {
+      return;
+    }
+    const hull = new THREE.InstancedMesh(unitBox, outlineMaterials.hull, boxes.length);
+    const matrix = new THREE.Matrix4();
+    boxes.forEach((box, index) => {
+      matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
+      hull.setMatrixAt(index, matrix);
+      hull.setColorAt(index, box.stopsShots ? outlineColours.stops : outlineColours.passes);
+    });
+    hull.instanceMatrix.needsUpdate = true;
+    if (hull.instanceColor !== null) {
+      hull.instanceColor.needsUpdate = true;
+    }
+    hull.renderOrder = 20;
+    hull.frustumCulled = false;
+    // The lines are drawn from the very boxes of the hull, so that each lies exactly where the hull has its depth.
+    const lines = new THREE.InstancedMesh(unitBox, outlineMaterials.lines, boxes.length);
+    lines.instanceMatrix = hull.instanceMatrix;
+    lines.instanceColor = hull.instanceColor;
+    lines.renderOrder = 21;
+    lines.frustumCulled = false;
+    outlines.add(hull, lines);
+  };
+
   /**
    * CSIM2, Drawing of the Pieces: shows the Pieces of what is shown in the look of the Map view. In the textured look
    * the shapes of a Combat map are made once, and a change makes only what it changed; in the look of flat colours
@@ -1033,6 +1177,7 @@ export async function mountMapScene(
     pieces.visible = !textured;
     // Walls cut down: while walls are cut down, no roof is drawn.
     look.setShown(textured, roofsShown && !cutWalls);
+    buildOutlines();
   };
   /** Has the Pieces looked at before the next frame, which several changes share. */
   const markPieces = (): void => {
@@ -1591,7 +1736,7 @@ export async function mountMapScene(
   const nameSprites: Three.Sprite[] = [];
   let namesPut = 0;
   const nameHeight = (): number => symbolSize() * 0.7;
-  const putName = (at: FloorPoint, name: string, underBar: boolean): void => {
+  const putName = (at: FloorPoint, name: string, underBar: boolean, onFloor = false): void => {
     let sprite = nameSprites[namesPut];
     if (sprite === undefined) {
       sprite = new THREE.Sprite(
@@ -1609,9 +1754,13 @@ export async function mountMapScene(
     }
     sprite.material.color.copy(combatColours.text);
     sprite.userData['aspect'] = aspect;
-    // The top edge of the name stands a little under the feet, and under the Health bar where one is drawn.
-    sprite.center.set(0.5, underBar ? 1.85 : 1.3);
-    const high = nameHeight();
+    sprite.userData['onFloor'] = onFloor;
+    // The top edge of the name stands a little under the feet, and under the Health bar where one is drawn. PCAT, All
+    // kinds: a name on the floor stands on its point, as large as the floor has it whatever the zoom, and what stands
+    // in front of it hides it, so that it is read as the name of the Piece behind it and of no other.
+    sprite.center.set(0.5, onFloor ? 0 : underBar ? 1.85 : 1.3);
+    sprite.material.depthTest = onFloor;
+    const high = onFloor ? FLOOR_NAME_HEIGHT : nameHeight();
     sprite.scale.set(high * aspect, high, 1);
     sprite.position.set(at.x, 0, at.z);
     sprite.visible = true;
@@ -1946,6 +2095,7 @@ export async function mountMapScene(
             at,
             label.name,
             view.symbols.some((item) => item.health !== null && item.at.x === at.x && item.at.z === at.z),
+            label.onFloor === true,
           );
         }
       }
@@ -2151,7 +2301,7 @@ export async function mountMapScene(
       sprite.scale.setScalar(symbolSize());
     }
     for (const sprite of nameSprites) {
-      const high = nameHeight();
+      const high = sprite.userData['onFloor'] === true ? FLOOR_NAME_HEIGHT : nameHeight();
       sprite.scale.set(high * ((sprite.userData['aspect'] as number | undefined) ?? 1), high, 1);
     }
     sizeFrames();
@@ -2423,6 +2573,13 @@ export async function mountMapScene(
     resetView() {
       setView(openingView(map, aspect()));
     },
+    lookAt(x, z) {
+      setView(lookingAt(view, x, z, map));
+    },
+    setVoxelOutlines(bodies) {
+      outlineBodies = bodies;
+      markPieces();
+    },
     setKeyTurn(direction) {
       // The time since the last frame is turned first, so that a key turns for exactly as long as it is held.
       if (turnFrame !== 0 && keyTurning !== 0 && !disposed) {
@@ -2463,6 +2620,9 @@ export async function mountMapScene(
       emptyGroup(pieces, false);
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
+      emptyGroup(outlines, false);
+      outlineMaterials.hull.dispose();
+      outlineMaterials.lines.dispose();
       for (const pool of [...Object.values(pools), ...smokePools]) {
         pool.dispose();
       }

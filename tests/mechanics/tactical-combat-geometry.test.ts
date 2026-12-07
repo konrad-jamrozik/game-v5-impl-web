@@ -12,6 +12,7 @@ import {
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
+  bodyHolds,
   bodyOf,
   bodyShapeOf,
   bodyVoxels,
@@ -74,7 +75,9 @@ import {
   stepTypeTimes,
 } from '../../src/engine/mechanics/combat-v2/movement.ts';
 import type { PieceKind, PiecePart } from '../../src/engine/mechanics/combat-v2/pieces.ts';
+import { bodyVoxelsOf } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { placedOnEdge, topOfSide } from '../../src/engine/mechanics/combat-v2/voxels.ts';
+import { isRejection } from '../../src/engine/result.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   GAME_PIECES,
@@ -689,6 +692,54 @@ describe('TCOMBAT: Bodies', () => {
       y: middle.y - 10,
       z: 14.5,
     });
+  });
+
+  it('getBodyVoxels: each Voxel of a body by its place from the middle of its Tile, and its Weapon voxel', () => {
+    /** The Voxel column over the middle of a Tile is its 8th from the west and from the north. */
+    const over = (TILE_VOXELS - 1) / 2;
+    for (const facing of FACINGS) {
+      for (const lean of [null, ...DIRECTIONS]) {
+        for (const [kneels, kneelsUp] of HELD) {
+          const posture: Posture = { kneeling: kneels, lean };
+          const body = bodyOf(at(0, 0), posture, facing, kneelsUp);
+          const given = bodyVoxelsOf(facing, kneels, kneelsUp, lean);
+          if (isRejection(given)) {
+            throw new Error(given.message);
+          }
+          // Each is a Voxel of the body that a Line of fire reads, and none is given twice.
+          expect(given.voxels).toHaveLength(body.shape.voxels);
+          expect(
+            given.voxels.every((voxel) => bodyHolds(body, voxel.x + over, voxel.y + over, voxel.z)),
+          ).toBe(true);
+          expect(new Set(given.voxels.map((voxel) => `${voxel.x} ${voxel.y} ${voxel.z}`)).size).toBe(
+            body.shape.voxels,
+          );
+          // The Weapon voxel: the Voxel in whose middle a Line of fire starts.
+          const weapon = weaponPoint(at(0, 0), posture, facing, kneelsUp);
+          expect(given.weaponVoxel).toEqual({
+            x: Math.floor(weapon.x) - over,
+            y: Math.floor(weapon.y) - over,
+            z: Math.floor(weapon.z),
+          });
+        }
+      }
+    }
+    // The worked example of a Lean: leaning east and facing north-east, the Weapon voxel stands 10 Voxels toward the
+    // Lean and 4 toward the front, the 22nd Voxel from the ground.
+    expect(bodyVoxelsOf('northEast', false, false, 'east')).toMatchObject({
+      weaponVoxel: { x: 10, y: -4, z: WEAPON_VOXELS.standing - 1 },
+    });
+    // A body that is not Kneeling does not kneel up.
+    expect(bodyVoxelsOf('north', false, true, null)).toEqual(bodyVoxelsOf('north', false, false, null));
+    // What is no Facing, no Lean, or neither yes nor no is rejected.
+    for (const refused of [
+      bodyVoxelsOf('up', false, false, null),
+      bodyVoxelsOf('north', 'no', false, null),
+      bodyVoxelsOf('north', false, 1, null),
+      bodyVoxelsOf('north', false, false, 'up'),
+    ]) {
+      expect(isRejection(refused)).toBe(true);
+    }
   });
 
   it('Lean: a body with a Lean bends out across the Edge of its Lean', () => {

@@ -9,11 +9,15 @@ import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
-import { foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
+import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
   BODY_HEIGHTS,
+  TILE_VOXELS,
+  bodyOf,
+  bodyVoxels,
   directionStep,
   stanceOf as stanceOfBody,
+  weaponPoint,
   type Body,
   type Posture,
   type VoxelPoint,
@@ -21,12 +25,13 @@ import {
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
 import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
 import { facingNearest, type Facing } from './geometry.ts';
-import { bodyOn, kneelsUpAt, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
+import { bodyOn, groundOf, kneelsUpAt, leanOutAllowed, tileAt, tileIndex, weaponOn } from './ground.ts';
 import {
   SIDES,
   SIDE_NAMES,
   combatMapOfValue,
   combatMapProblems,
+  combatMapShapeProblems,
   layoutOf,
   startingAreaAt,
   startingAreaTiles,
@@ -67,9 +72,11 @@ import {
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  brokenOfValue,
   carriedOfValue,
   combatValuesOf,
   derivedValues,
+  isDirection,
   isFacing,
   isRecord,
   isSide,
@@ -78,6 +85,7 @@ import {
   isTime,
   isWhole,
   orderRequestOf,
+  pointOfValue,
   tacticalAiRulesOf,
   tacticalCombatStateOf,
   tacticalRulesOf,
@@ -1362,6 +1370,108 @@ export function tacticalBlast(
     harmed: blast.harmed.map(({ unit: other, damage }) => ({ combatant: other.c.id, damage })),
     burning: [...blast.burning].sort((a, b) => a - b).map((index) => tileAt(sim.ground, index)),
   };
+}
+
+/** TCOMBAT, Explosive: the greatest `breach_radius` an Explosive may have, in hundredths of a Tile. */
+const BREACH_RADIUS_MOST = 2000;
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `getPieceBreaking`: what the first step of a Blast with a
+ * `breach_radius`, in hundredths of a Tile, at a point, in Voxels, would do on a Combat map that is handed in as a
+ * value with the properties of a CombatMap, with the Voxel columns of its Pieces that are broken already: each Piece
+ * of which Voxel columns would break, with those Voxel columns and whether the Piece would fall. The Combat map need
+ * not be valid, e.g. it may hold no Starting area, but what it holds must be Pieces of the Game build on its Tiles and
+ * Edges. It is worked out by what a Blast is made with, so that a Piece is broken by the rules where no Tactical
+ * combat runs, and it changes nothing.
+ */
+export function pieceBreaking(
+  content: TacticalContent,
+  mapValue: unknown,
+  brokenValue: unknown,
+  pointValue: unknown,
+  radius: unknown,
+): readonly TacticalBlastBreak[] | Rejection {
+  const map = combatMapOfValue(mapValue);
+  if (map === null || combatMapShapeProblems(map, content.pieces).length > 0) {
+    return malformed('A Piece is broken on a Combat map with the properties of a CombatMap.');
+  }
+  const broken = brokenOfValue(brokenValue, map, layoutOf(map, content.pieces), content.pieces);
+  if (broken === null) {
+    return malformed('The broken Voxel columns are those of Pieces of the Combat map.');
+  }
+  const point = pointOfValue(pointValue, map);
+  if (point === null) {
+    return malformed('A Piece is broken at a point of the Combat map, in Voxels.');
+  }
+  if (!isWhole(radius, 0, BREACH_RADIUS_MOST)) {
+    return malformed('A breach radius is a whole number of hundredths of a Tile, at most 20 Tiles.');
+  }
+  const ground = groundOf(map, [], content.rules, broken, content.pieces);
+  return breakingOf(ground, broken, point, radius).pieces.map(({ edge, tile, piece, columns, fell }) => ({
+    edge,
+    tile,
+    piece,
+    columns,
+    falls: fell,
+  }));
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: one Voxel of a body by its place from the middle of
+ * the Tile of its Combatant: how many Voxel columns it lies east and south of the Voxel column over that middle, each
+ * below 0 toward west and toward north, and how many Voxels it lies over the ground.
+ */
+export interface BodyVoxel {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: the Voxels of one body, and its Weapon voxel. */
+export interface BodyVoxels {
+  readonly voxels: readonly BodyVoxel[];
+  readonly weaponVoxel: BodyVoxel;
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: the Voxels of the body of a Combatant with a Facing
+ * that stands, is Kneeling, or kneels up, with a Lean or none, and the Weapon voxel of that body. They are the Voxels
+ * that a Line of fire and a Blast read, so whoever shows a body forms none of them again. A body that is not Kneeling
+ * does not kneel up, whatever `kneelsUp` says.
+ */
+export function bodyVoxelsOf(
+  facing: unknown,
+  kneeling: unknown,
+  kneelsUp: unknown,
+  lean: unknown,
+): BodyVoxels | Rejection {
+  if (
+    !isFacing(facing) ||
+    typeof kneeling !== 'boolean' ||
+    typeof kneelsUp !== 'boolean' ||
+    (lean !== null && !isDirection(lean))
+  ) {
+    return malformed(
+      'A body is asked for with a Facing, whether it is Kneeling, whether it kneels up, and a Lean or none.',
+    );
+  }
+  const tile: TilePosition = { x: 0, y: 0 };
+  const posture: Posture = { kneeling, lean };
+  const up = kneeling && kneelsUp;
+  // The middle of a Voxel lies half a Voxel from its corner, and the Voxel column over the middle of a Tile is its 8th.
+  const middle = (TILE_VOXELS - 1) / 2 + 0.5;
+  const placed = (x: number, y: number, z: number): BodyVoxel => ({
+    x: Math.round(x - middle),
+    y: Math.round(y - middle),
+    z: Math.round(z - 0.5),
+  });
+  const middles = bodyVoxels(bodyOf(tile, posture, facing, up));
+  const voxels: BodyVoxel[] = [];
+  for (let at = 0; at + 2 < middles.length; at += 3) {
+    voxels.push(placed(middles[at] as number, middles[at + 1] as number, middles[at + 2] as number));
+  }
+  const weapon = weaponPoint(tile, posture, facing, up);
+  return { voxels, weaponVoxel: placed(weapon.x, weapon.y, weapon.z) };
 }
 
 /**

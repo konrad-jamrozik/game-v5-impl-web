@@ -51,15 +51,19 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { Explosive } from './mechanics/combat-v2/explosives.ts';
-import type { CombatMap, TilePosition } from './mechanics/combat-v2/map.ts';
+import type { VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
+import type { Facing } from './mechanics/combat-v2/geometry.ts';
+import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
 import type { PieceKind, PieceMaterial, PieceVoxels } from './mechanics/combat-v2/pieces.ts';
 import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
+  BodyVoxels,
   SightLine,
   TacticalBlast,
+  TacticalBlastBreak,
   TacticalBody,
   TacticalOutlook,
   TacticalPath,
@@ -206,6 +210,8 @@ export {
 export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
 export {
   ADVANCE_MAX_TICKS,
+  type BodyVoxel,
+  type BodyVoxels,
   type SightLine,
   type TacticalBlast,
   type TacticalBlastBreak,
@@ -500,6 +506,29 @@ export interface Engine {
         explosive: string,
         tile: TilePosition,
       ): Result<TacticalBlast>;
+      /**
+       * The Voxels of the body of a Combatant with that Facing that stands, is Kneeling, or kneels up, with that Lean
+       * or none: each Voxel by its place from the middle of the Tile of the Combatant, and the Weapon voxel of that
+       * body.
+       */
+      getBodyVoxels(
+        facing: Facing,
+        kneeling: boolean,
+        kneelsUp: boolean,
+        lean: Direction | null,
+      ): Result<BodyVoxels>;
+      /**
+       * What the first step of a Blast with that `breach_radius`, in hundredths of a Tile, at `point`, in Voxels,
+       * would do on a Combat map that is handed in as a value with the properties of a CombatMap, with the Voxel
+       * columns of its Pieces that are broken already: each Piece of which Voxel columns would break, with those Voxel
+       * columns and whether the Piece would fall. So a Piece is broken by the rules where no Tactical combat runs.
+       */
+      getPieceBreaking(
+        combatMap: CombatMap,
+        broken: readonly BrokenPiece[],
+        point: VoxelPoint,
+        breachRadius: number,
+      ): Result<readonly TacticalBlastBreak[]>;
     };
   };
   /** Player API, as the Session controller holds it. */
@@ -791,6 +820,20 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             explosive,
             tile,
           }) as Result<TacticalBlast>,
+        getBodyVoxels: (facing, kneeling, kneelsUp, lean) =>
+          core.combatSimulatorTool(CONTROLLER, 'getBodyVoxels', {
+            facing,
+            kneeling,
+            kneelsUp,
+            lean,
+          }) as Result<BodyVoxels>,
+        getPieceBreaking: (combatMap, broken, point, breachRadius) =>
+          core.combatSimulatorTool(CONTROLLER, 'getPieceBreaking', {
+            combatMap,
+            broken,
+            point,
+            breachRadius,
+          }) as Result<readonly TacticalBlastBreak[]>,
       },
     },
     player: playerApi(core, CONTROLLER),

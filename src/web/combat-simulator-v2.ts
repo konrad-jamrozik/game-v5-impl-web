@@ -119,9 +119,14 @@ export interface LegendEntry {
 /**
  * CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area, each
  * beside its colour, which for a kind is that of most of its Voxels. `pieces` are those kinds, as `legendPieces`
- * gives them.
+ * gives them. PCAT, Panel, Show: a ground of the Piece catalogue has no Starting area, so `startingAreas` is false for
+ * it, and the legend names none.
  */
-export function legendEntries(palette: MapPalette, pieces: readonly LegendPiece[]): LegendEntry[] {
+export function legendEntries(
+  palette: MapPalette,
+  pieces: readonly LegendPiece[],
+  startingAreas = true,
+): LegendEntry[] {
   return [
     ...pieces.map((kind) => ({
       key: kind.id,
@@ -130,7 +135,7 @@ export function legendEntries(palette: MapPalette, pieces: readonly LegendPiece[
       opacity: 1,
       line: null,
     })),
-    ...SIDES.map((side) => ({
+    ...(startingAreas ? SIDES : []).map((side) => ({
       key: side,
       name: `Starting area of the ${SIDE_NAMES[side]}`,
       colour: palette.startingAreas[side],
@@ -138,6 +143,29 @@ export function legendEntries(palette: MapPalette, pieces: readonly LegendPiece[
       line: null,
       striped: true,
     })),
+  ];
+}
+
+/**
+ * PCAT, Panel, Voxel outlines: while the outlines are drawn, the legend names their two colours: that of a Voxel that
+ * stops a shot and that of one that does not.
+ */
+export function outlineLegendEntries(palette: MapPalette): LegendEntry[] {
+  return [
+    {
+      key: 'outline-stops',
+      name: 'Voxel that stops a shot',
+      colour: palette.outlines.stops,
+      opacity: 1,
+      line: null,
+    },
+    {
+      key: 'outline-passes',
+      name: 'Voxel that stops no shot',
+      colour: palette.outlines.passes,
+      opacity: 1,
+      line: null,
+    },
   ];
 }
 

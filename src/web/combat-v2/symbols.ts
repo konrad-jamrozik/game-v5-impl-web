@@ -204,6 +204,11 @@ export interface FigureLabel {
   readonly name: string | null;
   /** Whether the pulsing frame stands around it: the pressed line of the Tactical log names it. */
   readonly framed: boolean;
+  /**
+   * PCAT, Panel, Show, All kinds: whether the name is one on the floor, e.g. that of a kind of Piece in front of it:
+   * it lies around its point and is as large as the floor has it, so that it grows and shrinks with the zoom.
+   */
+  readonly onFloor?: boolean;
 }
 
 /** CSIM2, Symbols, Go to marks: the Go to of one Combatant on the floor. */

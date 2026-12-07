@@ -45,6 +45,11 @@ describe('CSIM2: View options', () => {
       enemiesFolded: false,
       sidesFolded: false,
       selectedFolded: false,
+      // PCAT, Panel: Show opens at "One kind", Voxel outlines off, Break at "Nothing", and the Kinds with the first.
+      catalogueShow: 'oneKind',
+      catalogueOutlines: false,
+      catalogueBreak: 'nothing',
+      catalogueKind: '',
     });
   });
 
@@ -75,6 +80,10 @@ describe('CSIM2: View options', () => {
       aimLinesOn: false,
       exposureSymbolsOn: false,
       goToMarks: 'paths' as const,
+      catalogueShow: 'allKinds' as const,
+      catalogueOutlines: true,
+      catalogueBreak: 'explosive:rocket',
+      catalogueKind: 'sedan',
     };
     const text = viewOptionsText(left);
     expect(viewOptionsOf(text)).toEqual(left);
@@ -86,7 +95,11 @@ describe('CSIM2: View options', () => {
   });
 
   it('an option the setting does not hold, or holds a value for that its control does not offer, opens as it does', () => {
-    expect(viewOptionsOf('{"speed":3,"watched":"nobody","cutWalls":"no","legendExpanded":false}')).toEqual({
+    expect(
+      viewOptionsOf(
+        '{"speed":3,"watched":"nobody","cutWalls":"no","legendExpanded":false,"catalogueShow":"everything"}',
+      ),
+    ).toEqual({
       ...OPENING_VIEW_OPTIONS,
       legendExpanded: false,
     });

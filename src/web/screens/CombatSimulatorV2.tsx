@@ -11,6 +11,9 @@
  * holds its state, which the operations of `session.combatSimulator` turn into the next one, lets its time pass while
  * it runs, turns what the pointer does on the Map view into Tactical inputs, and hands the panel in `CombatPanel.tsx`
  * what it shows. What the Map view draws of it is decided in `combat-v2/combat-model.ts`.
+ *
+ * PCAT: the Piece catalogue is a way of using this screen too. While it is open, the Map view shows what
+ * `PieceCatalogue.tsx` hands this component, and its panel stands in the place of the Combat panel.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -32,6 +35,7 @@ import {
   type WeaponHandling,
 } from '../../engine/index.ts';
 import {
+  CATALOGUE_KEY,
   EDIT_MAP_KEY,
   LEGEND_KEY,
   LOOK_KEY,
@@ -40,9 +44,11 @@ import {
   ROOFS_KEY,
   WALLS_KEY,
   blastLegendEntries,
+  catalogueButtonLabel,
   editMapButtonLabel,
   legendHeading,
   legendEntries,
+  outlineLegendEntries,
   lookButtonLabel,
   roofsButtonLabel,
   roofsDisabledReason,
@@ -193,6 +199,7 @@ import {
 } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
@@ -209,9 +216,14 @@ import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { HelpNote } from './HelpNote.tsx';
+import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
 const BLAST_LEGEND = blastLegendEntries(MAP_PALETTE);
+/** PCAT, Panel, Voxel outlines: what the legend names while the outlines are drawn. */
+const OUTLINE_LEGEND = outlineLegendEntries(MAP_PALETTE);
+/** CSIM2, Layout: a legend that names more things than this lists them in columns of this many. */
+const LEGEND_ROWS = 14;
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
 /** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
@@ -248,6 +260,10 @@ interface Shown {
   readonly acting: boolean;
   /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
   readonly combat: CombatView | null;
+  /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
+  readonly outlines: readonly OutlineBox[] | null;
+  /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
+  readonly lookAt: { readonly x: number; readonly z: number } | null;
 }
 
 /**
@@ -318,6 +334,7 @@ function MapView({
       handle.setMarks(now.marks);
       handle.setActing(now.acting);
       handle.setCombatView(now.combat);
+      handle.setVoxelOutlines(now.outlines);
     });
     return () => {
       live = false;
@@ -327,7 +344,7 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { id, map, cutWalls, textured, roofs, editing, marks, acting, combat } = shown;
+  const { id, map, cutWalls, textured, roofs, editing, marks, acting, combat, outlines, lookAt } = shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -366,6 +383,14 @@ function MapView({
   useEffect(() => {
     scene.current?.setCombatView(combat);
   }, [combat, scene]);
+  useEffect(() => {
+    scene.current?.setVoxelOutlines(outlines);
+  }, [outlines, scene]);
+  useEffect(() => {
+    if (lookAt !== null) {
+      scene.current?.lookAt(lookAt.x, lookAt.z);
+    }
+  }, [lookAt, scene]);
 
   return offered ? (
     <div ref={host} className="map-view-canvas" data-testid="map-view" />
@@ -427,6 +452,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     });
   };
   const [editing, setEditing] = useState(false);
+  /** PCAT, Opening the Piece catalogue: whether it is open. The screen opens with it closed. */
+  const [cataloguing, setCataloguing] = useState(false);
   const [brushId, setBrushId] = useState<BrushId>(OPENING_BRUSH);
   /** MAPED, Brushes: which of several the selected Brush puts: its variant, its turn, and the PieceMaterial of a roof. */
   const [brushSettings, setBrushSettings] = useState<BrushSettings>(OPENING_SETTINGS);
@@ -478,8 +505,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
     [content],
   );
 
-  // CSIM2, Combat panel: the Combat panel shows whenever the Map editor is closed.
-  const combatOpen = !editing;
+  // CSIM2, Combat panel: the Combat panel shows whenever the Map editor and the Piece catalogue are closed.
+  const combatOpen = !editing && !cataloguing;
   /** CSIM2, Setup: the two teams, from the first time the Combat panel shows the setup on. */
   const teams = useMemo(
     () => (content === null ? null : keptTeams(content, options.teams)),
@@ -605,6 +632,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   );
   const history =
     map === null ? null : steps !== null && steps.id === map.id ? steps.history : historyOf(map);
+  // PCAT: the Piece catalogue while it is open: what the Map view shows in place of the Combat map selected, what a
+  // click on it breaks, and its panel.
+  const catalogue = usePieceCatalogue({
+    open: cataloguing && fight === null,
+    tools,
+    pieces,
+    explosives,
+    combatMap: map,
+    options,
+    setOptions,
+  });
 
   const show = (id: string) => {
     setMapId(id);
@@ -961,9 +999,13 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   /** What the Map view shows of the Combat map: the ground of the Tactical combat shown, or the Combat map selected. */
   const shownMap = groundKept.current?.map ?? mapPlain;
   // CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area.
+  // PCAT: while the Piece catalogue is open, those of what it shows, which has Starting areas only where it is a
+  // Combat map.
+  const legendMap = catalogue?.map ?? shownMap;
+  const legendAreas = catalogue?.startingAreas ?? true;
   const mapLegend = useMemo(
-    () => legendEntries(MAP_PALETTE, shownMap === null ? [] : legendPieces(shownMap)),
-    [shownMap],
+    () => legendEntries(MAP_PALETTE, legendMap === null ? [] : legendPieces(legendMap), legendAreas),
+    [legendMap, legendAreas],
   );
 
   const drop = () => {
@@ -1039,6 +1081,17 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       replay: null,
       extra: 0,
     });
+  };
+  /** MAPED, Opening the Map editor: opens or closes it. Opening it closes the Piece catalogue. */
+  const toggleEditor = () => {
+    setCataloguing(false);
+    setEditing((on) => !on);
+  };
+  /** PCAT, Opening the Piece catalogue: opens or closes it. Opening it closes the Map editor. */
+  const toggleCatalogue = () => {
+    closeEditor();
+    setHover(null);
+    setCataloguing((on) => !on);
   };
   /** MAPED, Try it: closes the Map editor and starts a Tactical combat on the Combat map shown, as Place does. */
   const tryIt = () => {
@@ -1329,6 +1382,10 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   const onPointer = useRef<(event: MapPointerEvent) => boolean>(() => false);
   onPointer.current = (event) => {
     const handle = scene.current;
+    // PCAT, Breaking a Piece: while the Piece catalogue is open, a click of the primary mouse button breaks.
+    if (catalogue !== null) {
+      return catalogue.onPointer(event);
+    }
     if (showing) {
       return onCombatPointer(shownState, event);
     }
@@ -1494,12 +1551,24 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
       event.preventDefault();
       playSound(SOUND.select);
       turnBrush();
+    } else if (key === QUARTER_TURN_KEY && catalogue !== null && catalogue.turn !== null) {
+      // PCAT, Panel, Quarter turn: the Z key presses the button, which is shown for a Tile object in "One kind".
+      event.preventDefault();
+      playSound(SOUND.select);
+      catalogue.turn();
     } else if (key === EDIT_MAP_KEY) {
       event.preventDefault();
       // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
       if (tactical === null) {
         playSound(SOUND.select);
-        setEditing((on) => !on);
+        toggleEditor();
+      }
+    } else if (key === CATALOGUE_KEY) {
+      event.preventDefault();
+      // PCAT, Opening the Piece catalogue: its button is disabled from Place until the Tactical combat is dropped.
+      if (tactical === null) {
+        playSound(SOUND.select);
+        toggleCatalogue();
       }
     } else if (combatOpen && key === PANEL_KEY) {
       event.preventDefault();
@@ -1623,6 +1692,7 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
     ...mapLegend,
+    ...(catalogue !== null && catalogue.outlines !== null ? OUTLINE_LEGEND : []),
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
@@ -1859,14 +1929,22 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             sound="select"
             shortcut={EDIT_MAP_KEY}
             disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-            onClick={() => {
-              setEditing((on) => !on);
-            }}
+            onClick={toggleEditor}
           >
             {editMapButtonLabel(editing)}
           </Button>
         </div>
         <div className="sim2-stack">
+          {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
+          <Button
+            testId="sim2-catalogue"
+            sound="select"
+            shortcut={CATALOGUE_KEY}
+            disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+            onClick={toggleCatalogue}
+          >
+            {catalogueButtonLabel(cataloguing)}
+          </Button>
           <Button
             testId="sim2-walls"
             sound="select"
@@ -1876,15 +1954,6 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             }}
           >
             {wallsButtonLabel(cutWalls)}
-          </Button>
-          <Button
-            testId="sim2-reset-view"
-            sound="select"
-            onClick={() => {
-              scene.current?.resetView();
-            }}
-          >
-            Reset view
           </Button>
         </div>
         {/* Layout, Look and Roofs: a stack of two of their own, so that the row stays two lines high. */}
@@ -1913,6 +1982,16 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
         </div>
         <div className="sim2-stack sim2-stack-right">
           <div className="sim2-stack-row sim2-corner">
+            {/* CSIM2, Layout, Reset view: in the first line of the last stack, where the row has room for it. */}
+            <Button
+              testId="sim2-reset-view"
+              sound="select"
+              onClick={() => {
+                scene.current?.resetView();
+              }}
+            >
+              Reset view
+            </Button>
             {/* CSIM2, Layout, Screen limit: the checkbox that sets the Screen limit. */}
             <label className="inline" title={`${SCREEN_LIMIT_TOOLTIP} · Shortcut: ${SCREEN_LIMIT_KEY}`}>
               <input
@@ -1969,7 +2048,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
               testId="sim2-panel"
               sound="select"
               shortcut={PANEL_KEY}
-              disabledReason={combatOpen ? null : 'The Map editor is open'}
+              disabledReason={
+                combatOpen ? null : cataloguing ? 'The Piece catalogue is open' : 'The Map editor is open'
+              }
               onClick={() => {
                 setOptions({ panel: nextPanelChoice(options.panel) });
               }}
@@ -2012,7 +2093,26 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
           <section className="map-view" aria-label="Map view">
-            {map === null || shownMap === null ? (
+            {catalogue !== null ? (
+              // PCAT, Opening the Piece catalogue: the Map view shows what the Show select says.
+              <MapView
+                shown={{
+                  id: catalogue.id,
+                  map: catalogue.map,
+                  cutWalls,
+                  textured,
+                  roofs: roofsShown,
+                  editing: false,
+                  marks: NO_MARKS,
+                  acting: true,
+                  combat: catalogue.combat,
+                  outlines: catalogue.outlines,
+                  lookAt: catalogue.lookAt,
+                }}
+                scene={scene}
+                onPointer={onPointer}
+              />
+            ) : map === null || shownMap === null ? (
               <p className="map-view-message warning-text">The Game build has no CombatMap.</p>
             ) : (
               <MapView
@@ -2026,6 +2126,8 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                   marks,
                   acting: showing,
                   combat: drawnCombat,
+                  outlines: null,
+                  lookAt: null,
                 }}
                 scene={scene}
                 onPointer={onPointer}
@@ -2048,7 +2150,11 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
                 {legendHeading(legendExpanded)}
               </button>
               {legendExpanded ? (
-                <ul data-testid="map-legend-entries" aria-label="Legend">
+                <ul
+                  data-testid="map-legend-entries"
+                  aria-label="Legend"
+                  className={legend.length > LEGEND_ROWS ? 'map-legend-columns' : undefined}
+                >
                   {legend.map((entry) => (
                     <li key={entry.key}>
                       <span
@@ -2173,6 +2279,9 @@ export function CombatSimulatorV2({ onClose }: { onClose: () => void }) {
             onTryIt={tryIt}
           />
         ) : null}
+
+        {/* PCAT, Opening the Piece catalogue: while it is open, its panel stands in the place of the Combat panel. */}
+        {catalogue?.panel ?? null}
 
         {/* CSIM2, Combat panel: it stands at the right side of the Map view, unless the Panel button hides it. */}
         {combatOpen &&

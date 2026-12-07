@@ -6182,6 +6182,14 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
+/* CSIM2, Layout: a legend that names more than 14 things lists them in columns of 14, so that it is as high as the
+   Map view at most, e.g. on a Combat map that holds many kinds of Piece. */
+.map-legend ul.map-legend-columns {
+  grid-auto-flow: column;
+  grid-template-rows: repeat(14, auto);
+  column-gap: 16px;
+}
+
 /* CSIM2, Layout: the heading of the legend is a button with an arrow, which collapses and expands it. */
 .map-legend-heading {
   padding: 0;
@@ -6364,6 +6372,49 @@ label:has(> input[type='checkbox']:disabled) {
 
 .map-editor-puts select {
   width: 100%;
+}
+
+/* PCAT, Panel, Kinds: the list of the kinds takes no more than a part of the height, and scrolls within it. */
+.pcat-kinds {
+  max-height: 232px;
+  overflow: auto;
+}
+
+/* PCAT, Panel, Facts: what the rules know of a kind, each beside its name. */
+.pcat-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 0;
+}
+
+.pcat-facts dt {
+  color: var(--text-secondary);
+}
+
+.pcat-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Facts: each PieceMaterial of the parts of a kind, by its name beside its colour, with whether it stops a shot. */
+.pcat-materials {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pcat-materials li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pcat-materials .muted {
+  margin-left: auto;
 }
 
 /* MAPED, Brushes: the small picture of what a Brush puts. */

@@ -30,6 +30,7 @@ import {
   startingAreaTiles,
   timeUnitsOf,
   weaponPoint,
+  type BlastLook,
   type CombatMap,
   type CombatSimulatorContent,
   type Delivery,
@@ -2245,6 +2246,54 @@ export function blastHarmsAt(
 const sameVoxels = (a: VoxelPoint, b: VoxelPoint): boolean => a.x === b.x && a.y === b.y && a.z === b.z;
 
 /**
+ * CSIM2, Blasts on the Map view, Breaking and Glass: what a Blast throws of what it broke, and what it broke that is
+ * heard. `shown` holds the Pieces as the Combat map has them, `pieces` each Piece of which the Blast broke Voxel
+ * columns, with those Voxel columns, and `before` the Blasts that burst earlier, by which a roof and glass are told
+ * that an earlier Blast took. The Voxel columns it broke and what it broke of a roof become chunks, and every Voxel of
+ * glass within its blast radius shatters into specks, also where its Voxel column broke. `seed` tells one Blast from
+ * another. The Map view of a fight and the Piece catalogue both make the wreckage of a Blast with this (PCAT, Breaking
+ * a Piece).
+ */
+export function blastWreckage(
+  shown: MapShown,
+  pieces: readonly Parameters<typeof columnBoxes>[1][],
+  burst: Burst,
+  before: readonly Burst[],
+  blast: { readonly seed: number; readonly look: BlastLook },
+): Pick<BlastEffect, 'chunks' | 'broke'> {
+  const within = (box: Box, of: Burst): boolean => Math.hypot(box.x - of.x, box.z - of.z) <= of.blastRadius;
+  const breaksAs = (material: string): PieceRubble | null =>
+    shown.pieces.material(material)?.breaksAs ?? null;
+  const broken = pieces.flatMap((piece) => columnBoxes(shown, piece));
+  const shattered = glassBoxes(shown).filter(
+    (box) => within(box, burst) && !before.some((earlier) => within(box, earlier)),
+  );
+  const seed = { seed: blast.seed, point: { x: burst.x, z: burst.z } };
+  // The `breaks_as` of what the Blast broke, without one twice.
+  const broke = new Set<PieceRubble>();
+  for (const box of broken) {
+    const rubble = breaksAs(box.material);
+    if (rubble !== null) {
+      broke.add(rubble);
+    }
+  }
+  if (shattered.length > 0) {
+    broke.add('glass');
+  }
+  return {
+    chunks: [
+      ...chunksOf(
+        [...broken.filter((box) => breaksAs(box.material) !== 'glass'), ...roofBoxes(shown, burst, before)],
+        { ...seed, breachRadius: burst.breachRadius, look: blast.look },
+        shown.map,
+      ),
+      ...specksOf(shattered, { ...seed, blastRadius: burst.blastRadius }, shown.map),
+    ],
+    broke: [...broke],
+  };
+}
+
+/**
  * CSIM2, Blasts on the Map view: each Explosive of the Tactical log as the Map view draws it, in the order of the
  * Releases: from the entry of its Release, where it left the Combatant, its Blast point, and when it bursts; and from
  * the entry of its Blast, once the Tactical log holds it, the Voxel columns it broke, as chunks. An Explosive whose
@@ -2264,21 +2313,6 @@ export function blastEffectsOf(
   const effects: BlastEffect[] = [];
   /** The Blasts of the entries read so far, by which a roof and glass are told that an earlier Blast took. */
   const before: Burst[] = [];
-  const breaksAs = (material: string): PieceRubble | null => pieces.material(material)?.breaksAs ?? null;
-  /** The `breaks_as` of what a Blast broke, without one twice. */
-  const brokeOf = (broken: readonly Box[], shattered: readonly Box[]): PieceRubble[] => {
-    const made = new Set<PieceRubble>();
-    for (const box of broken) {
-      const rubble = breaksAs(box.material);
-      if (rubble !== null) {
-        made.add(rubble);
-      }
-    }
-    if (shattered.length > 0) {
-      made.add('glass');
-    }
-    return [...made];
-  };
   /** The Releases whose Blast the entries read so far do not hold, each with its place among `effects`. */
   const open: { readonly place: number; readonly entry: TacticalLogEntry & { readonly kind: 'release' } }[] =
     [];
@@ -2341,31 +2375,6 @@ export function blastEffectsOf(
       breachRadius: sizes.breachRadius,
       blastRadius: sizes.blastRadius,
     };
-    const made = (): Pick<BlastEffect, 'chunks' | 'broke'> => {
-      const within = (box: Box, of: Burst): boolean =>
-        Math.hypot(box.x - of.x, box.z - of.z) <= of.blastRadius;
-      // Breaking: the Voxel columns it broke, and what it broke of a roof. Glass: every Voxel of glass within its
-      // blast radius shatters into specks, also where its Voxel column broke.
-      const broken = entry.pieces.flatMap((piece) => columnBoxes(shown(), piece));
-      const shattered = glassBoxes(shown()).filter(
-        (box) => within(box, burst) && !before.some((earlier) => within(box, earlier)),
-      );
-      const seed = { seed: of, point: { x: point.x, z: point.z } };
-      return {
-        chunks: [
-          ...chunksOf(
-            [
-              ...broken.filter((box) => breaksAs(box.material) !== 'glass'),
-              ...roofBoxes(shown(), burst, before),
-            ],
-            { ...seed, breachRadius: sizes.breachRadius, look: sizes.look },
-            state.map,
-          ),
-          ...specksOf(shattered, { ...seed, blastRadius: sizes.blastRadius }, state.map),
-        ],
-        broke: brokeOf(broken, shattered),
-      };
-    };
     const effect: BlastEffect =
       had !== undefined && had.burst && had.burstsAt === burstsAt
         ? had
@@ -2381,7 +2390,8 @@ export function blastEffectsOf(
             burst: true,
             from: release === undefined ? point : scenePointOfVoxels(release.entry.from),
             point,
-            ...made(),
+            // Breaking and Glass: the chunks of what it broke, and the specks of the glass it shattered.
+            ...blastWreckage(shown(), entry.pieces, burst, before, { seed: of, look: sizes.look }),
             scorch: scorchOf(of, { x: point.x, z: point.z }, sizes.breachRadius),
             fell: entry.pieces.some((piece) => piece.fell),
             burns:

@@ -24,6 +24,13 @@ import {
   type TeamsSetup,
   type WatchedChoice,
 } from './combat-model.ts';
+import {
+  BREAK_NOTHING,
+  OPENING_SHOW,
+  SHOW_CHOICES,
+  type BreakChoice,
+  type ShowChoice,
+} from './piece-catalogue.ts';
 
 /** The Global configuration setting that holds the view options. */
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorV2ViewOptions';
@@ -74,6 +81,15 @@ export interface ViewOptions {
   /** Fight: whether the Sides part and the Selected Combatant part are folded away. */
   readonly sidesFolded: boolean;
   readonly selectedFolded: boolean;
+  /**
+   * PCAT, Opening the Piece catalogue: what the Show select, the Voxel outlines checkbox, and the Break select of the
+   * Piece catalogue were last set to, and the identifier of the kind last selected; empty text for the first kind.
+   * Whether the Piece catalogue is open is not kept: the screen opens with it closed.
+   */
+  readonly catalogueShow: ShowChoice;
+  readonly catalogueOutlines: boolean;
+  readonly catalogueBreak: BreakChoice;
+  readonly catalogueKind: string;
 }
 
 /** The Game build default: what each control is said to open at. */
@@ -105,6 +121,10 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   enemiesFolded: false,
   sidesFolded: false,
   selectedFolded: false,
+  catalogueShow: OPENING_SHOW,
+  catalogueOutlines: false,
+  catalogueBreak: BREAK_NOTHING,
+  catalogueKind: '',
 };
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
@@ -189,6 +209,12 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),
     sidesFolded: onOff(held['sidesFolded'], opening.sidesFolded),
     selectedFolded: onOff(held['selectedFolded'], opening.selectedFolded),
+    catalogueShow:
+      SHOW_CHOICES.find((item) => item.choice === held['catalogueShow'])?.choice ?? opening.catalogueShow,
+    catalogueOutlines: onOff(held['catalogueOutlines'], opening.catalogueOutlines),
+    // A Break that the Game build does not offer any more breaks nothing; see `breakWithOf`.
+    catalogueBreak: textOr(held['catalogueBreak'], opening.catalogueBreak),
+    catalogueKind: textOr(held['catalogueKind'], opening.catalogueKind),
   };
 }
 

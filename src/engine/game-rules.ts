@@ -17,7 +17,9 @@ import {
   tacticalContentOf,
   tacticalOutlook,
   tacticalPath,
+  bodyVoxelsOf,
   exposures,
+  pieceBreaking,
   pieceVoxels,
   sightLines,
   tacticalBlast,
@@ -260,6 +262,18 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getTacticalBlast') {
         return tacticalBlast(tactical, given['state'], given['combatant'], given['explosive'], given['tile']);
+      }
+      if (tool === 'getBodyVoxels') {
+        return bodyVoxelsOf(given['facing'], given['kneeling'], given['kneelsUp'], given['lean']);
+      }
+      if (tool === 'getPieceBreaking') {
+        return pieceBreaking(
+          tactical,
+          given['combatMap'],
+          given['broken'],
+          given['point'],
+          given['breachRadius'],
+        );
       }
       if (tool === 'startTacticalCombat') {
         return startTacticalCombat(tactical, args);
