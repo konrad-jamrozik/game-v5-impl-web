@@ -1169,7 +1169,9 @@ const schemas = {
       reaction_delay: whole(1),
       unseen_reaction_delay: whole(1),
       rethink_time: whole(1),
+      decision_interval: whole(1),
       reach_time: whole(1),
+      fine_reach_time: whole(0),
       hold_radius: whole(0),
       bounding_overwatch_distance: whole(0),
       bound_reach: whole(1),
@@ -1200,7 +1202,9 @@ const schemas = {
       reactionDelay: g.reaction_delay,
       unseenReactionDelay: g.unseen_reaction_delay,
       rethinkTime: g.rethink_time,
+      decisionInterval: g.decision_interval,
       reachTime: g.reach_time,
+      fineReachTime: g.fine_reach_time,
       holdRadius: g.hold_radius,
       boundingOverwatchDistance: g.bounding_overwatch_distance,
       boundReach: g.bound_reach,
@@ -1438,7 +1442,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
 
 /**
  * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent outside
- * its Field of view than to one in it, and the share of health at which a Combatant falls back is at most all of it. No value
+ * its Field of view than to one in it, fine_reach_time is at most reach_time, and the share of health at which a Combatant falls back is at most all of it. No value
  * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
@@ -1447,6 +1451,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['reaction_delay', parameters.reactionDelay],
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
+    ['decision_interval', parameters.decisionInterval],
     ['reach_time', parameters.reachTime],
     ['bound_reach', parameters.boundReach],
     ['bound_pause', parameters.boundPause],
@@ -1455,6 +1460,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
     problems.push(`${owner}: unseen_reaction_delay must be at least reaction_delay`);
+  }
+  if (parameters.fineReachTime > parameters.reachTime) {
+    problems.push(`${owner}: fine_reach_time must be at most reach_time`);
   }
   if (parameters.fallBackHealthFraction > 100) {
     problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);

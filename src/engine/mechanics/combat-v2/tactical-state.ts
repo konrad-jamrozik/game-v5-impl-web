@@ -65,7 +65,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 9;
+export const TACTICAL_COMBAT_FORMAT = 10;
 
 /** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -107,7 +107,11 @@ export interface TacticalAiRules {
   readonly reactionDelay: number;
   readonly unseenReactionDelay: number;
   readonly rethinkTime: number;
+  /** TAI, Decisions: the least time from one decision of a side to its next. */
+  readonly decisionInterval: number;
   readonly reachTime: number;
+  /** TAI, Candidate Tiles: the longest time of a Path to a Tile that is weighed wherever it lies. */
+  readonly fineReachTime: number;
   readonly holdRadius: number;
   readonly boundingOverwatchDistance: number;
   readonly boundReach: number;
@@ -525,6 +529,8 @@ export interface TacticalCombatState {
   readonly aiOn: Readonly<Record<Side, boolean>>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Readonly<Record<Side, TacticalTactician>>;
+  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
+  readonly lastDecision: Readonly<Record<Side, number | null>>;
   /** TCOMBAT, End of a Tactical combat: whether the Agents' side is retreating. */
   readonly retreating: boolean;
   /** TAI, Retreat of the Agents' side: whether the Tactical AI may still start a retreat. */
@@ -612,7 +618,9 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     reactionDelay: parameters.reactionDelay,
     unseenReactionDelay: parameters.unseenReactionDelay,
     rethinkTime: parameters.rethinkTime,
+    decisionInterval: parameters.decisionInterval,
     reachTime: parameters.reachTime,
+    fineReachTime: parameters.fineReachTime,
     holdRadius: parameters.holdRadius,
     boundingOverwatchDistance: parameters.boundingOverwatchDistance,
     boundReach: parameters.boundReach,
@@ -1100,7 +1108,12 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
   const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
+  const { decisionInterval, fineReachTime } = value;
   if (
+    // TAI, TacticalAiParameters: decision_interval is at least 1, and fine_reach_time from 0 to reach_time.
+    !isTime(decisionInterval, TICK, 100_000) ||
+    !isTime(reachTime, TICK, 100_000) ||
+    !isTime(fineReachTime, 0, reachTime) ||
     !isWhole(cautiousReach, 0, 100_000) ||
     !isWhole(bodyOffenceShare, 0, 100) ||
     !isWhole(expectedBurns, 0, 20) ||
@@ -1108,7 +1121,6 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(reactionDelay, TICK, 100_000) ||
     !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
     !isTime(rethinkTime, TICK, 100_000) ||
-    !isTime(reachTime, TICK, 100_000) ||
     !isWhole(holdRadius, 0, 1000) ||
     !isWhole(boundingOverwatchDistance, 0, 1000) ||
     !isTime(boundReach, TICK, 100_000) ||
@@ -1126,7 +1138,9 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     reactionDelay,
     unseenReactionDelay,
     rethinkTime,
+    decisionInterval,
     reachTime,
+    fineReachTime,
     holdRadius,
     boundingOverwatchDistance,
     boundReach,
@@ -1523,7 +1537,16 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
   const agentsTactician = tacticianOfValue(tacticians['agents']);
   const enemiesTactician = tacticianOfValue(tacticians['enemies']);
+  const lastDecision = isRecord(value['lastDecision']) ? value['lastDecision'] : {};
+  const decidedAt = (side: Side): number | null | undefined => {
+    const at = lastDecision[side];
+    return at === null ? null : isTime(at, 0, isTime(time, 0) ? time : 0) ? at : undefined;
+  };
+  const agentsDecided = decidedAt('agents');
+  const enemiesDecided = decidedAt('enemies');
   if (
+    agentsDecided === undefined ||
+    enemiesDecided === undefined ||
     map === null ||
     rules === null ||
     ai === null ||
@@ -1597,6 +1620,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     begun,
     aiOn: { agents: aiOn['agents'], enemies: aiOn['enemies'] },
     tacticians: { agents: agentsTactician, enemies: enemiesTactician },
+    lastDecision: { agents: agentsDecided, enemies: enemiesDecided },
     retreating,
     aiMayRetreat,
     startRating,

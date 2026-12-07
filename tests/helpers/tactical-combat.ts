@@ -100,7 +100,11 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   reactionDelay: 20,
   unseenReactionDelay: 80,
   rethinkTime: 200,
+  // With a decision_interval of 1 a side makes one decision in each Tick at most, and with a fine_reach_time of
+  // reach_time every Tile is weighed wherever it lies, unless a test sets them.
+  decisionInterval: 1,
   reachTime: 600,
+  fineReachTime: 600,
   holdRadius: 3,
   boundingOverwatchDistance: 25,
   boundReach: 320,

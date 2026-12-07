@@ -724,6 +724,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     probeCount('tai.reachedTiles', field.reached.length);
     started = probeStart();
   }
+  const goingTo = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : -1;
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
     // No Burning Tile is a Candidate Tile but the one the Combatant stands on.
@@ -751,6 +752,15 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     if (comingNearer) {
       const left = wayLeft(tile);
       if (left < 0 || left >= wayLeftHere) {
+        return false;
+      }
+    }
+    // Far Tiles are weighed more coarsely: a Tile to which the Path takes more than fine_reach_time is a Candidate
+    // Tile only when its column and its row are both even, or when it is a Sheltered Tile for the Combatant, or the
+    // Tile that its Go to names.
+    if (time > ai.fineReachTime) {
+      const x = tile % width;
+      if ((x % 2 !== 0 || ((tile - x) / width) % 2 !== 0) && tile !== goingTo && !isSheltered(tile)) {
         return false;
       }
     }
@@ -913,7 +923,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
       best = tile;
     }
   }
-  const present = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : unit.at;
+  const present = goingTo >= 0 ? goingTo : unit.at;
   const keeps =
     isCandidate[present] === 1 && (score[best] as number) - (score[present] as number) < ai.commitmentMargin;
   if (probing.on) {

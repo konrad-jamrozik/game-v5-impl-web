@@ -65,6 +65,8 @@ export interface Sim {
   readonly aiOn: Record<Side, boolean>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
+  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
+  readonly lastDecision: Record<Side, number | null>;
   retreating: boolean;
   aiMayRetreat: boolean;
   startRating: number;
@@ -77,12 +79,6 @@ export interface Sim {
    * at. It follows from the state, so the state holds none of it.
    */
   readonly lines: Map<number, Seen>;
-  /**
-   * TAI, Decisions: the Tactical order each decision of the Tick under way gave, or null for none, by the Combatant
-   * it was made for. A later decision of that Tick counts it as the Tactical order which that Combatant has. It is
-   * empty between two Ticks, so the state holds none of it.
-   */
-  readonly decided: Map<Unit, TacticalOrderRequest | null>;
 }
 
 /** Opens a state that `tacticalCombatStateOf` passed. */
@@ -112,6 +108,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     byId: new Map(units.map((unit) => [unit.c.id, unit])),
     aiOn: { ...state.aiOn },
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
+    lastDecision: { ...state.lastDecision },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
     startRating: state.startRating,
@@ -120,7 +117,6 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     outcome: state.outcome,
     log: [...state.log],
     lines: new Map(),
-    decided: new Map(),
   };
 }
 
@@ -143,6 +139,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     begun: sim.from.begun,
     aiOn: sim.aiOn,
     tacticians: sim.tacticians,
+    lastDecision: sim.lastDecision,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
@@ -291,12 +288,12 @@ export function steppingTo(sim: Sim, unit: Unit): number {
 }
 
 /**
- * TAI, Decisions: the Tactical order a decision counts a Combatant as having: the one that an earlier decision of the
- * Tick under way gave it, and otherwise the one it has.
+ * TAI, Decisions: the Tactical order a decision counts a Combatant as having, i.e. the one it has. A side makes at most
+ * one decision in a Tick, so the Tactical orders that the earlier decisions of its side gave are those its Combatants
+ * have.
  */
-export function orderOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
-  const given = sim.decided.get(unit);
-  return given === undefined ? unit.c.order : given;
+export function orderOf(_sim: Sim, unit: Unit): TacticalOrderRequest | null {
+  return unit.c.order;
 }
 
 /** The index of the Tile that the Go to of a Combatant names, by `orderOf`; -1 when it has none. */

@@ -23,7 +23,15 @@ import {
 import { hitChanceOf, shotLine, traceShot, type Seen } from './fire.ts';
 import { angleBetween, facingNearest, inFieldOfView, inScopedFieldOfView, type Facing } from './geometry.ts';
 import { areaOf, hasSight, tileAt, tileIndex, type Ground } from './ground.ts';
-import { DIRECTIONS, edgeOf, edgePieceOn, type EdgePosition, type Side, type TilePosition } from './map.ts';
+import {
+  DIRECTIONS,
+  SIDES,
+  edgeOf,
+  edgePieceOn,
+  type EdgePosition,
+  type Side,
+  type TilePosition,
+} from './map.ts';
 import {
   TICK,
   TIME_UNIT,
@@ -376,40 +384,50 @@ function turn(sim: Sim, facings: readonly (readonly [Unit, Facing])[]): void {
 }
 
 /**
- * TAI, Decisions: each decision that has fallen due is made, all by the state the Tick found, and then each Combatant
- * is given the Tactical order of its decision. The decisions are made one after another, in the order of the
- * Combatants, and each counts every Tactical order that an earlier decision of the Tick gave one of the others of its
- * side as the Tactical order which that Combatant has, so that two Combatants do not set off for the same Tile. The
- * Tactical AI decides for a Combatant that is Able to fight, whose side has its Tactical AI on, and that has no
- * Tactical order an Order input gave it. A decision falls due at the time kept for the Combatant, and in any case
+ * TAI, Decisions: each side makes at most one decision, and none in a Tick less than decision_interval after the Tick
+ * of its last decision. Of the decisions of its Combatants that may be made, the one that fell due first is made, and
+ * among those that fell due in the same Tick, the one of the first Combatant in the order of the Combatants; the others
+ * stay due. The decisions of both sides are made by the state the Tick found, and then each Combatant is given the
+ * Tactical order of its decision; so each decision counts the Tactical orders that the earlier decisions of its side
+ * gave. The Tactical AI decides for a Combatant that is Able to fight, whose side has its Tactical AI on, and that has
+ * no Tactical order an Order input gave it. A decision falls due at the time kept for the Combatant, and in any case
  * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Release, a
  * Fire, or a Recover waits until that has taken effect. Once a decision is made, every delay that was running ends.
  */
 function decideAll(sim: Sim): void {
   const decisions: (readonly [Unit, Decision])[] = [];
-  sim.decided.clear();
-  for (const unit of sim.units) {
-    const { order, action, ai } = unit.c;
-    if (
-      !unit.able ||
-      !sim.aiOn[unit.c.side] ||
-      (order !== null && order.by === 'input') ||
-      (action !== null && (neverBrokenOff(action) || action.kind === 'release'))
-    ) {
+  for (const side of SIDES) {
+    const last = sim.lastDecision[side];
+    if (!sim.aiOn[side] || (last !== null && sim.time < last + sim.ai.decisionInterval)) {
       continue;
     }
-    const due = ai.decideAt !== null && sim.time >= ai.decideAt;
-    if (due || sim.time >= ai.decided + sim.ai.rethinkTime) {
+    let first: Unit | null = null;
+    let firstDue = Infinity;
+    for (const unit of sim.units) {
+      const { order, action, ai } = unit.c;
+      if (
+        unit.c.side !== side ||
+        !unit.able ||
+        (order !== null && order.by === 'input') ||
+        (action !== null && (neverBrokenOff(action) || action.kind === 'release'))
+      ) {
+        continue;
+      }
+      const dueAt = Math.min(ai.decideAt ?? Infinity, ai.decided + sim.ai.rethinkTime);
+      if (dueAt <= sim.time && dueAt < firstDue) {
+        first = unit;
+        firstDue = dueAt;
+      }
+    }
+    if (first !== null) {
       const deciding = probing.on ? probeStart() : 0;
-      const decision = decide(sim, unit);
+      decisions.push([first, decide(sim, first)]);
       if (probing.on) {
         probeEnd('tai.decide', deciding);
       }
-      sim.decided.set(unit, decision.order);
-      decisions.push([unit, decision]);
+      sim.lastDecision[side] = sim.time;
     }
   }
-  sim.decided.clear();
   for (const [unit, { order: request, keepsTile }] of decisions) {
     unit.c.ai = { decided: sim.time, decideAt: null };
     if (keepsTile) {

@@ -1,6 +1,6 @@
 /**
  * Tests of TAI, Tactician of a side: the Fire teams, the Pathfinder, Bounding overwatch, the Sheltered Tiles, and the
- * decisions of one Tick, which are made one after another.
+ * decisions of a side, which are made one after another.
  *
  * Every number the Tactician settles by is a Retunable value, so the tests set them as Fixture values and derive each
  * expected value from the rule. Nothing of who wins is expected.
@@ -505,8 +505,8 @@ describe('TAI: Sheltered Tiles', () => {
   });
 });
 
-describe('TAI: Decisions of one Tick', () => {
-  it('are made one after another, each counting the Tactical orders that those before it gave', () => {
+describe('TAI: Decisions of a side', () => {
+  it('are made one after another, each by a state that holds the Tactical orders that those before it gave', () => {
     // Two Agents stand north and south of a Tile with a Half-wall on its east side, in view of an Enemy whose Weapon
     // does so much damage that the cover is worth the Step. No side is in Bounding overwatch, and with no spacing_penalty each of them
     // alone would take that Tile.
@@ -519,13 +519,16 @@ describe('TAI: Decisions of one Tick', () => {
     );
     const state = applied(begun({ ...placed, ai: content.ai }), ENEMIES_BY_HAND);
     expect([scoresOf(state, A1).chosen, scoresOf(state, A2).chosen]).toEqual([cover, cover]);
-    // The first is given the Go to, and the second decides as if the first already had it.
-    const decided = after(state, TICK, MISSES);
-    expect(combatant(decided, A1).order).toMatchObject({ kind: 'goTo', tile: cover, by: 'ai' });
+    // The first decides in the first Tick and is given the Go to; the second decides in the next Tick, by a state in
+    // which the first has it, so that the Tile is no Candidate Tile of the second.
+    const first = after(state, TICK, MISSES);
+    expect(combatant(first, A1).order).toMatchObject({ kind: 'goTo', tile: cover, by: 'ai' });
+    expect(combatant(first, A2).order).toBeNull();
+    const counted = scoresOf(first, A2);
+    expect(isCandidate(counted, cover)).toBe(false);
+    const decided = after(state, 2 * TICK, MISSES);
     const second = combatant(decided, A2).order;
     expect(second?.kind === 'goTo' && sameTile(second.tile, cover)).toBe(false);
-    const counted = scoresOf(ordered(state, A1, goTo(cover)), A2);
-    expect(isCandidate(counted, cover)).toBe(false);
     if (sameTile(counted.chosen, at(2, 4))) {
       expect(second?.kind).not.toBe('goTo');
     } else {

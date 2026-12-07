@@ -817,13 +817,54 @@ describe('TAI: Tile score', () => {
   });
 
   it('Candidate Tiles: the Tile it stands on, and each other Tile to which a Path of at most reach_time leads', () => {
-    const content = { ...CONTENT, ai: { ...AI, reachTime: RULES.standardStep.stepTime } };
+    const content = {
+      ...CONTENT,
+      ai: { ...AI, reachTime: RULES.standardStep.stepTime, fineReachTime: RULES.standardStep.stepTime },
+    };
     const state = begun(startedWith(field(), combatants(1), combatants(1), SEED, content));
     const tiles = scoresOf(state, A1).tiles.map((item) => item.tile);
     // A diagonal Step lasts longer than step_time.
     expect(tiles[0]).toEqual(at(0, 0));
     expect(tiles).toHaveLength(3);
     expect(tiles).toEqual(expect.arrayContaining([at(1, 0), at(0, 1)]));
+  });
+
+  it('Candidate Tiles: one to which the Path takes more than fine_reach_time only where its column and row are even, it is a Sheltered Tile, or the Go to names it', () => {
+    // The Agent stands at (0,0), and a Half-wall on the east side of (5,3) shelters that Tile against the Enemy.
+    const content: TacticalContent = {
+      ...UNBOUND,
+      ai: { ...UNBOUND.ai, fineReachTime: 2 * RULES.standardStep.stepTime },
+    };
+    const sheltered = at(5, 3);
+    const placed = scene(
+      withPiece(field(), sheltered, 'east', 'half_wall'),
+      [{ tile: at(0, 0) }],
+      [{ tile: at(10, 3) }],
+    );
+    const state = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
+    const pathTime = (tile: TilePosition): number =>
+      (tacticalPath(content, state, A1, tile, 'standard') as TacticalPath).time;
+    const scores = scoresOf(state, A1, content);
+    const othersHold = (tile: TilePosition): boolean =>
+      scores.others.some((item) => sameTile(item.tile, tile));
+    // Within fine_reach_time every Tile is weighed wherever it lies.
+    expect(pathTime(at(1, 1))).toBeLessThanOrEqual(content.ai.fineReachTime);
+    expect(isCandidate(scores, at(1, 1))).toBe(true);
+    // Beyond it, a Tile whose column and row are both even is weighed, and one whose column or row is odd is not, though
+    // getTileScores still gives its Tile score.
+    for (const tile of [at(4, 2), at(5, 2), at(4, 5), at(7, 1)]) {
+      expect(pathTime(tile)).toBeGreaterThan(content.ai.fineReachTime);
+    }
+    expect(isCandidate(scores, at(4, 2))).toBe(true);
+    for (const tile of [at(5, 2), at(4, 5), at(7, 1)]) {
+      expect(isCandidate(scores, tile)).toBe(false);
+      expect(othersHold(tile)).toBe(true);
+    }
+    // A Sheltered Tile is weighed wherever it lies.
+    expect(pathTime(sheltered)).toBeGreaterThan(content.ai.fineReachTime);
+    expect(isCandidate(scores, sheltered)).toBe(true);
+    // So is the Tile that its Go to names.
+    expect(isCandidate(scoresOf(ordered(state, A1, goTo(at(7, 1))), A1, content), at(7, 1))).toBe(true);
   });
 
   it('Spacing: with a spacing_distance of 1, spacing_penalty for each of the others of its side that stands around the Tile or goes there', () => {
@@ -1263,6 +1304,7 @@ describe('TAI: Step type of a Go to', () => {
   ): { readonly state: TacticalCombatState; readonly content: TacticalContent } =>
     byHandWith(scene(walled(6), [{ tile: at(1, 4) }], [{ tile: at(10, 6) }]), {
       reachTime: 3 * RULES.standardStep.stepTime,
+      fineReachTime: 3 * RULES.standardStep.stepTime,
       pullWeight: 10,
       ...values,
     });
@@ -1339,11 +1381,12 @@ describe('TAI: Step type of a Go to', () => {
 
 describe('TAI: Decisions', () => {
   it('are made for a Combatant only while the Tactical AI of its side is on', () => {
-    const decided = after(begun(started(field(), 2, 2)), TICK);
+    // Each side decides for one Combatant in each Tick.
+    const decided = after(begun(started(field(), 2, 2)), 2 * TICK);
     for (const item of decided.combatants) {
       expect(item.order?.by).toBe('ai');
-      expect(item.ai.decided).toBe(0);
     }
+    expect([A1, A2, E1, E2].map((id) => combatant(decided, id).ai.decided)).toEqual([0, TICK, 0, TICK]);
     // Turning it off takes from each Combatant of the side the Tactical order that the Tactical AI gave it.
     const off = applied(decided, { kind: 'setTacticalAi', side: 'agents', on: false });
     expect(off.aiOn).toEqual({ agents: false, enemies: true });
@@ -1361,11 +1404,49 @@ describe('TAI: Decisions', () => {
       on: false,
     });
     expect(combatant(sent, A1).order).toMatchObject({ kind: 'goTo', by: 'input' });
-    // While it is off, no Agent is given a Tactical order; once it is on again, each decides at once.
+    // While it is off, no Agent is given a Tactical order; once it is on again, a decision of each falls due at once.
     const idle = after(off, 30 * TICK, MISSES);
     expect([A1, A2].map((id) => combatant(idle, id).order)).toEqual([null, null]);
-    const on = after(applied(idle, { kind: 'setTacticalAi', side: 'agents', on: true }), TICK, MISSES);
+    const on = after(applied(idle, { kind: 'setTacticalAi', side: 'agents', on: true }), 2 * TICK, MISSES);
     expect([A1, A2].map((id) => combatant(on, id).order?.by)).toEqual(['ai', 'ai']);
+  });
+
+  it('a side makes at most one decision in a Tick, and none in a Tick less than decision_interval after its last', () => {
+    // With a decision_interval of 2, the 4 Agents decide at the times 0, 2, 4, and 6 when the fight begins.
+    const content: TacticalContent = { ...CONTENT, ai: { ...AI, decisionInterval: 2 * TICK } };
+    const state = applied(
+      begun(startedWith(field(), combatants(4), combatants(1), SEED, content), content),
+      ENEMIES_BY_HAND,
+      content,
+    );
+    const agents = [A1, A2, 'agents-3', 'agents-4'];
+    const decidedBy = (time: number): string[] => {
+      const now = after(state, time, MISSES, content);
+      return agents.filter((id) => combatant(now, id).ai.decideAt === null);
+    };
+    expect(decidedBy(TICK)).toEqual([A1]);
+    expect(decidedBy(2 * TICK)).toEqual([A1]);
+    expect(decidedBy(3 * TICK)).toEqual([A1, A2]);
+    const all = after(state, 7 * TICK, MISSES, content);
+    expect(agents.map((id) => combatant(all, id).ai.decided)).toEqual(
+      [0, 2, 4, 6].map((time) => time * TICK),
+    );
+    expect(agents.map((id) => combatant(all, id).order?.by)).toEqual(['ai', 'ai', 'ai', 'ai']);
+  });
+
+  it('the decision that fell due first is made first, and of those that fell due in the same Tick, that of the first Combatant', () => {
+    // The Tactical AI of the Agents is turned on at the time 10, and their decisions are then due since 8, 5, 5, and 9.
+    const idle = after(begunByHand(started(field(), 4, 1)), 10 * TICK, MISSES);
+    const on = applied(idle, { kind: 'setTacticalAi', side: 'agents', on: true });
+    const agents = [A1, A2, 'agents-3', 'agents-4'];
+    const due = agents.reduce(
+      (now, id, place) => withValues(now, id, { ai: { decided: 0, decideAt: [8, 5, 5, 9][place]! * TICK } }),
+      on,
+    );
+    const decided = after(due, 4 * TICK, MISSES);
+    expect(agents.map((id) => combatant(decided, id).ai.decided)).toEqual(
+      [12, 10, 11, 13].map((time) => time * TICK),
+    );
   });
 
   it('a Tactical order that an Order input gave is carried out to its end before the Tactical AI decides', () => {
