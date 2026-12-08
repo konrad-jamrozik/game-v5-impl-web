@@ -24,7 +24,7 @@ describe('CSIM2: View options', () => {
       seed: '1',
       logExpanded: false,
       cutWalls: true,
-      textured: true,
+      look: 'textured',
       roofsShown: true,
       gridShown: true,
       legendExpanded: true,

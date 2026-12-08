@@ -14,6 +14,8 @@ export interface MapPalette {
   /** Behind the Combat map: Background. */
   readonly background: string;
   readonly floor: string;
+  /** Drawing of the Pieces, Mono colours: every Piece in Mono piece, and the ground of every Tile in Mono ground. */
+  readonly mono: { readonly piece: string; readonly ground: string };
   /** The thin lines of the grid of Tiles. */
   readonly grid: string;
   /** CSIM2, Glossary: the Side colour of each side. */
@@ -97,6 +99,7 @@ export interface MapPalette {
 export const MAP_PALETTE: MapPalette = {
   background: '#0d0d0b',
   floor: '#3b3a33',
+  mono: { piece: '#b4b4b4', ground: '#6e6e6e' },
   grid: '#55524a',
   areas: {
     agents: '#b7c77a',

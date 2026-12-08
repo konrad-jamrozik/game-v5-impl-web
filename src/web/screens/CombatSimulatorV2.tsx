@@ -56,6 +56,7 @@ import {
   legendEntries,
   outlineLegendEntries,
   lookButtonLabel,
+  nextLook,
   roofsButtonLabel,
   roofsDisabledReason,
   sightLineLegendEntries,
@@ -212,7 +213,13 @@ import {
   type Pick as FloorPick,
   type Stroke,
 } from '../combat-v2/map-editor.ts';
-import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
+import {
+  legendPieces,
+  mapShown,
+  pieceCatalogOfTools,
+  type MapLook,
+  type MapShown,
+} from '../combat-v2/map-model.ts';
 import {
   mountMapScene,
   webgl2Offered,
@@ -271,8 +278,8 @@ interface Shown {
    */
   readonly map: MapShown;
   readonly cutWalls: boolean;
-  /** CSIM2, Layout, Look: whether the look is the textured one. */
-  readonly textured: boolean;
+  /** CSIM2, Layout, Look: the look of the Map view. */
+  readonly look: MapLook;
   /** CSIM2, Layout, Roofs: whether roofs are shown. */
   readonly roofs: boolean;
   /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
@@ -355,7 +362,7 @@ function MapView({
     void mountMapScene(element, {
       map: latest.current.map,
       cutWalls: latest.current.cutWalls,
-      textured: latest.current.textured,
+      look: latest.current.look,
       roofs: latest.current.roofs,
       grid: latest.current.grid,
       palette: MAP_PALETTE,
@@ -371,7 +378,7 @@ function MapView({
       handle.setMap(now.map);
       drawn.current = now.id;
       handle.setCutWalls(now.cutWalls);
-      handle.setTextured(now.textured);
+      handle.setLook(now.look);
       handle.setRoofs(now.roofs);
       handle.setGrid(now.grid);
       handle.setEditing(now.editing);
@@ -389,21 +396,8 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const {
-    id,
-    map,
-    cutWalls,
-    textured,
-    roofs,
-    grid,
-    editing,
-    marks,
-    acting,
-    boxing,
-    combat,
-    outlines,
-    lookAt,
-  } = shown;
+  const { id, map, cutWalls, look, roofs, grid, editing, marks, acting, boxing, combat, outlines, lookAt } =
+    shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -422,8 +416,8 @@ function MapView({
     scene.current?.setCutWalls(cutWalls);
   }, [cutWalls, scene]);
   useEffect(() => {
-    scene.current?.setTextured(textured);
-  }, [textured, scene]);
+    scene.current?.setLook(look);
+  }, [look, scene]);
   useEffect(() => {
     scene.current?.setRoofs(roofs);
   }, [roofs, scene]);
@@ -520,9 +514,9 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
     options;
-  const { textured, roofsShown, gridShown } = options;
+  const { look, roofsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
-  const roofsOff = roofsDisabledReason(textured, cutWalls);
+  const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, namesOn, goToMarks, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
@@ -1960,10 +1954,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     } else if (key === LOOK_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setOptions({ textured: !textured });
+      setOptions({ look: nextLook(look) });
     } else if (key === ROOFS_KEY) {
       event.preventDefault();
-      // Layout, Roofs: its button is disabled in the look of flat colours and while walls are cut down.
+      // Layout, Roofs: its button is disabled in the looks of flat and of mono colours and while walls are cut down.
       if (roofsOff === null) {
         playSound(SOUND.select);
         setOptions({ roofsShown: !roofsShown });
@@ -2385,10 +2379,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
             sound="select"
             shortcut={LOOK_KEY}
             onClick={() => {
-              setOptions({ textured: !textured });
+              setOptions({ look: nextLook(look) });
             }}
           >
-            {lookButtonLabel(textured)}
+            {lookButtonLabel(look)}
           </Button>
           <Button
             testId="sim2-roofs"
@@ -2535,7 +2529,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                   id: catalogue.id,
                   map: catalogue.map,
                   cutWalls,
-                  textured,
+                  look,
                   roofs: roofsShown,
                   grid: gridShown,
                   editing: false,
@@ -2557,7 +2551,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                   id: map.id,
                   map: shownMap,
                   cutWalls,
-                  textured,
+                  look,
                   roofs: roofsShown,
                   grid: gridShown,
                   editing: drawing,

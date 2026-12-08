@@ -1167,20 +1167,22 @@ test('CSIM2, Layout: the Look button and the Roofs button switch, and the screen
   await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
   // The look of flat colours draws no roof, so the Roofs button is disabled in it.
   await id(page, 'sim2-look').click();
-  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  await expect(id(page, 'sim2-look')).toContainText('Mono colours');
   await expect(id(page, 'sim2-roofs')).toBeDisabled();
-  // The F key presses the Look button.
+  // The F key presses the Look button, which steps through the three looks: flat colours, mono colours, textured.
+  await page.keyboard.press('f');
+  await expect(id(page, 'sim2-look')).toContainText('Textures');
   await page.keyboard.press('f');
   await expect(id(page, 'sim2-look')).toContainText('Flat colours');
   await page.keyboard.press('f');
-  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  await expect(id(page, 'sim2-look')).toContainText('Mono colours');
   // View options: the screen opens with the look and the roofs as they were left, once both are stored.
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"textured\\":false');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"look\\":\\"flat\\"');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"roofsShown\\":false');
   await page.reload();
-  await expect(id(page, 'sim2-look')).toContainText('Textures');
+  await expect(id(page, 'sim2-look')).toContainText('Mono colours');
   await id(page, 'sim2-look').click();
-  await expect(id(page, 'sim2-look')).toContainText('Flat colours');
+  await expect(id(page, 'sim2-look')).toContainText('Textures');
   await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
 });
 

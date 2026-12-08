@@ -24,6 +24,7 @@ import {
   type TeamsSetup,
   type WatchedChoice,
 } from './combat-model.ts';
+import { MAP_LOOKS, type MapLook } from './map-model.ts';
 import {
   BREAK_NOTHING,
   OPENING_SHOW,
@@ -48,8 +49,8 @@ export interface ViewOptions {
   readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
   readonly cutWalls: boolean;
-  /** Layout, Look: whether the look of the Map view is the textured one, and not that of flat colours. */
-  readonly textured: boolean;
+  /** Layout, Look: the look of the Map view. */
+  readonly look: MapLook;
   /** Layout, Roofs: whether roofs are shown. */
   readonly roofsShown: boolean;
   /** Layout, Grid: whether the grid of Tiles is shown. */
@@ -102,7 +103,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   seed: OPENING_SEED,
   logExpanded: false,
   cutWalls: true,
-  textured: true,
+  look: 'textured',
   roofsShown: true,
   gridShown: true,
   legendExpanded: true,
@@ -165,6 +166,19 @@ function teamsOf(value: unknown): TeamsSetup | null {
 }
 
 /**
+ * Layout, Look: the look the setting holds. A setting stored while the Map view had two looks holds whether it was
+ * the textured one instead, and opens in the look it held.
+ */
+function lookOf(held: Record<string, unknown>): MapLook {
+  const look = MAP_LOOKS.find((item) => item === held['look']);
+  if (look !== undefined) {
+    return look;
+  }
+  const textured = held['textured'];
+  return typeof textured === 'boolean' ? (textured ? 'textured' : 'flat') : OPENING_VIEW_OPTIONS.look;
+}
+
+/**
  * The view options that the value of the setting holds. A value that is no JSON object gives the Game build default,
  * and so does each option the object does not hold, or holds a value for that its control does not offer.
  */
@@ -191,7 +205,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     seed: textOr(held['seed'], opening.seed),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
-    textured: onOff(held['textured'], opening.textured),
+    look: lookOf(held),
     roofsShown: onOff(held['roofsShown'], opening.roofsShown),
     gridShown: onOff(held['gridShown'], opening.gridShown),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),

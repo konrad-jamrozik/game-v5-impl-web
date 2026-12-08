@@ -268,6 +268,13 @@ export interface Burst {
 export const columnWithin = (x: number, z: number, point: Pick<Burst, 'x' | 'z'>, radius: number): boolean =>
   Math.hypot((x + 0.5) * VOXEL - point.x, (z + 0.5) * VOXEL - point.z) <= radius * TILE_SIZE_METRES;
 
+/**
+ * CSIM2, Drawing of the Pieces: the three looks of the Map view, in the order in which the Look button steps through
+ * them: textured, flat colours, and mono colours.
+ */
+export const MAP_LOOKS = ['textured', 'flat', 'mono'] as const;
+export type MapLook = (typeof MAP_LOOKS)[number];
+
 /** What `mapBoxes` and the textured look are asked for. */
 export interface DrawOptions {
   readonly cutWalls: boolean;

@@ -1,12 +1,14 @@
 /**
- * CSIM2, Drawing of the Pieces, Textured: the part of the three.js scene of the Map view that draws the textured
- * look, and what both looks share of it: the ground of the Tiles, the soot of the Blasts, and the chunks that look
- * like their PieceMaterial. It holds no rule and decides nothing of what is drawn: the shapes come from `map-look.ts`
- * and the patterns from `patterns.ts`.
+ * CSIM2, Drawing of the Pieces, Textured and Mono colours: the part of the three.js scene of the Map view that draws
+ * the textured look and the look of mono colours, and what every look shares of it: the ground of the Tiles, the soot
+ * of the Blasts, and the chunks that look like their PieceMaterial. It holds no rule and decides nothing of what is
+ * drawn: the shapes come from `map-look.ts` and the patterns from `patterns.ts`.
  *
  * The shapes of the Pieces of a Combat map are handed to the graphics hardware once. A Tactical combat changes only
  * a few small pictures that the graphics hardware reads while it draws, and the few faces that a change adds, so that
- * a Blast builds nothing of the Combat map again.
+ * a Blast builds nothing of the Combat map again. The look of mono colours draws the very faces of the textured look,
+ * and a number that the graphics hardware reads tells the two apart, so that switching between them builds nothing
+ * and has no program of the graphics hardware made anew.
  */
 import type * as Three from 'three';
 import { edgePieceOn, type EdgePosition, type PieceCatalog } from '../../engine/index.ts';
@@ -24,7 +26,15 @@ import {
   type LookGeometry,
   type LookMesh,
 } from './map-look.ts';
-import { STUB_HEIGHT, VOXEL, viewQuarter, type Burst, type DrawOptions, type MapShown } from './map-model.ts';
+import {
+  STUB_HEIGHT,
+  VOXEL,
+  viewQuarter,
+  type Burst,
+  type DrawOptions,
+  type MapLook,
+  type MapShown,
+} from './map-model.ts';
 import {
   PATTERNS,
   PATTERN_SIZE,
@@ -73,6 +83,8 @@ uniform sampler2DArray uLayers;
 uniform sampler2D uColumns;
 uniform sampler2D uSoot;
 uniform vec2 uMapSize;
+uniform float uMono;
+uniform vec3 uMonoPiece;
 varying vec3 vLookUv;
 varying vec3 vLookAt;
 varying vec3 vLookNormal;
@@ -96,9 +108,13 @@ if (mod(floor(vLookIs.y / 2.0), 2.0) > 0.5 && mod(lookColumn.g, 2.0) > 0.5) disc
 if (lookRoof && mod(floor(lookColumn.g / 2.0), 2.0) > 0.5) discard;
 `;
 
-/** The pattern of the PieceMaterial of a face, darkened by the soot the Blasts left there. */
+/**
+ * The pattern of the PieceMaterial of a face, darkened by the soot the Blasts left there. In the look of mono colours
+ * the face is Mono piece, and what is seen through stays as much seen through as its pattern is.
+ */
 const LOOK_COLOUR = `
 vec4 lookTexel = texture(uLayers, vLookUv);
+if (uMono > 0.5) lookTexel.rgb = uMonoPiece;
 float lookSoot = texture2D(uSoot, vLookAt.xz / uMapSize).r;
 lookTexel.rgb *= (1.0 - ${glsl(SOOT_DARK)} * lookSoot) * (mod(floor(vLookIs.y / 8.0), 2.0) > 0.5 ? ${glsl(CUT_FACE_TONE)} : 1.0);
 diffuseColor *= lookTexel;
@@ -137,10 +153,13 @@ vChunkUv = vec3(chunkOn / aChunkLie.xy + aChunkLie.zw, aChunk.x);
 `;
 const CHUNK_FRAGMENT_PARS = `
 uniform sampler2DArray uLayers;
+uniform float uMono;
+uniform vec3 uMonoPiece;
 varying vec3 vChunkUv;
 `;
+/** In the look of mono colours a chunk is Mono piece. */
 const CHUNK_COLOUR = `
-diffuseColor.rgb *= texture(uLayers, vChunkUv).rgb;
+diffuseColor.rgb *= uMono > 0.5 ? uMonoPiece : texture(uLayers, vChunkUv).rgb;
 `;
 
 /** CSIM2, Blasts on the Map view, Breaking: the chunks and the rubble, each drawn as its PieceMaterial looks. */
@@ -162,36 +181,49 @@ export interface ChunkPool {
 }
 
 export interface LookScene {
-  /** What the textured look draws of the Pieces and the roofs. */
+  /** What the textured look and the look of mono colours draw of the Pieces and the roofs. */
   readonly group: Three.Group;
-  /** The chunks and the rubble of both looks. */
+  /** The chunks and the rubble of every look. */
   readonly chunks: ChunkPool;
   /** The layer of a PieceMaterial and how its pattern lies, for a chunk of it. */
   layerOf(material: string): { readonly layer: number; readonly repeat: readonly [number, number] };
   /**
-   * Shows the Pieces and the roofs of what is shown in the textured look. Of the Combat map shown before, only what
-   * changed is made again: the states of its Pieces, its broken Voxel columns, and the faces a change adds.
+   * Shows the Pieces and the roofs of what is shown in the textured look and the look of mono colours. Of the Combat
+   * map shown before, only what changed is made again: the states of its Pieces, its broken Voxel columns, and the
+   * faces a change adds.
    */
   setPieces(shown: MapShown, options: DrawOptions, bursts: readonly Burst[]): void;
-  /** Shows the soot of the Blasts that have burst, in both looks. */
+  /** Shows the soot of the Blasts that have burst, in every look. */
   setSoot(map: { readonly width: number; readonly height: number }, bursts: readonly Burst[]): void;
-  /** Whether the textured look is drawn, and whether its roofs are. */
-  setShown(textured: boolean, roofs: boolean): void;
+  /**
+   * The look drawn: the faces of the Pieces are drawn in the textured look and in the look of mono colours, and the
+   * roofs only in the textured look and while `roofs` is true.
+   */
+  setShown(look: MapLook, roofs: boolean): void;
   /** Lets a material of the flat look show the soot of the Blasts. */
   sooted<Material extends Three.Material>(material: Material): Material;
   /**
    * The picture of the ground of the Combat map shown, with its first row in the north: in the textured look each
-   * Tile shows its PieceMaterial, which blends into the ground beside it, and in the flat look its plain `color`.
-   * Bare ground is the plain floor.
+   * Tile shows its PieceMaterial, which blends into the ground beside it, and bare ground is the plain floor; in the
+   * flat look each Tile shows its plain `color`, and bare ground the plain floor; and in the look of mono colours
+   * every Tile is Mono ground.
    */
-  groundPicture(shown: MapShown, textured: boolean): Three.Texture;
+  groundPicture(shown: MapShown, look: MapLook): Three.Texture;
   dispose(): void;
 }
 
-/** Mounts what draws the textured look. `chunksInto` is the group that holds what a Tactical combat draws. */
+/**
+ * Mounts what draws the textured look and the look of mono colours. `chunksInto` is the group that holds what a
+ * Tactical combat draws; `mono` holds the colours Mono piece and Mono ground.
+ */
 export function mountLook(
   THREE: typeof Three,
-  options: { readonly floor: string; readonly textureSizeMost: number; readonly chunksInto: Three.Group },
+  options: {
+    readonly floor: string;
+    readonly mono: { readonly piece: string; readonly ground: string };
+    readonly textureSizeMost: number;
+    readonly chunksInto: Three.Group;
+  },
 ): LookScene {
   const group = new THREE.Group();
 
@@ -234,6 +266,9 @@ export function mountLook(
     uStates: { value: dataTexture(new Uint8Array(STATES_ACROSS), STATES_ACROSS, 1, THREE.RedFormat, false) },
     uSoot: { value: dataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat, true) },
     uMapSize: { value: new THREE.Vector2(1, 1) },
+    /** 1 in the look of mono colours, and 0 in the textured look. */
+    uMono: { value: 0 },
+    uMonoPiece: { value: new THREE.Color(options.mono.piece) },
   };
 
   type Patch = 'look' | 'depth' | 'soot' | 'chunk';
@@ -340,13 +375,15 @@ export function mountLook(
     uniforms.uLayers.value = texture;
   };
 
-  let textured = true;
+  let look: MapLook = 'textured';
   let roofsShown = true;
   const showMeshes = (): void => {
-    meshes.solid.visible = textured && hasFaces(meshes.solid);
-    meshes.changed.visible = textured && hasFaces(meshes.changed);
-    meshes.seen.visible = textured && hasFaces(meshes.seen);
-    meshes.roofs.visible = textured && roofsShown && hasFaces(meshes.roofs);
+    const faces = look !== 'flat';
+    meshes.solid.visible = faces && hasFaces(meshes.solid);
+    meshes.changed.visible = faces && hasFaces(meshes.changed);
+    meshes.seen.visible = faces && hasFaces(meshes.seen);
+    meshes.roofs.visible = look === 'textured' && roofsShown && hasFaces(meshes.roofs);
+    uniforms.uMono.value = look === 'mono' ? 1 : 0;
   };
 
   /** What is drawn, by which a change is told from none. */
@@ -442,6 +479,14 @@ export function mountLook(
     textured: Three.Texture | null;
     flat: Three.DataTexture;
   } | null = null;
+
+  /** The ground of the look of mono colours: one point of Mono ground, which every Tile shows. */
+  const monoGround = ((): Three.DataTexture => {
+    const [red, green, blue] = colourBytes(options.mono.ground);
+    const texture = dataTexture(new Uint8Array([red, green, blue, 255]), 1, 1, THREE.RGBAFormat, false);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  })();
 
   /** The PieceMaterial of the ground of each Tile, row by row from the north; null for bare ground. */
   const groundOf = (shown: MapShown): (string | null)[] => {
@@ -730,15 +775,18 @@ export function mountLook(
         true,
       );
     },
-    setShown(nextTextured, nextRoofs) {
-      textured = nextTextured;
+    setShown(nextLook, nextRoofs) {
+      look = nextLook;
       roofsShown = nextRoofs;
       showMeshes();
     },
     sooted: (material) => patched(material, 'soot'),
-    groundPicture(shown, wantTextured) {
+    groundPicture(shown, wanted) {
+      if (wanted === 'mono') {
+        return monoGround;
+      }
       const pictures = groundPictures(shown);
-      return wantTextured ? (pictures.textured ?? pictures.flat) : pictures.flat;
+      return wanted === 'textured' ? (pictures.textured ?? pictures.flat) : pictures.flat;
     },
     dispose() {
       for (const mesh of Object.values(meshes)) {
@@ -758,6 +806,7 @@ export function mountLook(
       uniforms.uSoot.value.dispose();
       ground?.textured?.dispose();
       ground?.flat.dispose();
+      monoGround.dispose();
     },
   };
 }

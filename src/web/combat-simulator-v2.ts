@@ -5,7 +5,7 @@
 import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
 import { WATCHED_STEPS, sightStep } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
-import type { LegendPiece } from './combat-v2/map-model.ts';
+import { MAP_LOOKS, type LegendPiece, type MapLook } from './combat-v2/map-model.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
@@ -51,9 +51,20 @@ export function wallsButtonLabel(cutWalls: boolean): string {
 /** CSIM2, Layout, Walls: the key that presses the button. */
 export const WALLS_KEY = 'W';
 
-/** CSIM2, Layout, Look: what the button reads, which is the look that pressing it shows. */
-export function lookButtonLabel(textured: boolean): string {
-  return textured ? 'Flat colours' : 'Textures';
+/** CSIM2, Layout, Look: the look that pressing the button shows, the next of the three after `look`. */
+export function nextLook(look: MapLook): MapLook {
+  return MAP_LOOKS[(MAP_LOOKS.indexOf(look) + 1) % MAP_LOOKS.length] ?? 'textured';
+}
+
+const LOOK_NAMES: Readonly<Record<MapLook, string>> = {
+  textured: 'Textures',
+  flat: 'Flat colours',
+  mono: 'Mono colours',
+};
+
+/** CSIM2, Layout, Look: what the button reads, which is the name of the look that pressing it shows. */
+export function lookButtonLabel(look: MapLook): string {
+  return LOOK_NAMES[nextLook(look)];
 }
 
 /** CSIM2, Layout, Look: the key that presses the button. */
@@ -69,11 +80,11 @@ export const ROOFS_KEY = 'R';
 
 /**
  * CSIM2, Layout, Roofs: why the button is disabled, which its tooltip says: the Map view draws no roof either way in
- * the look of flat colours and while walls are cut down. Null while it is enabled.
+ * the looks of flat colours and of mono colours, and while walls are cut down. Null while it is enabled.
  */
-export function roofsDisabledReason(textured: boolean, cutWalls: boolean): string | null {
-  if (!textured) {
-    return 'The look of flat colours draws no roof';
+export function roofsDisabledReason(look: MapLook, cutWalls: boolean): string | null {
+  if (look !== 'textured') {
+    return `The look of ${look === 'flat' ? 'flat' : 'mono'} colours draws no roof`;
   }
   return cutWalls ? 'No roof is drawn while walls are cut down' : null;
 }
