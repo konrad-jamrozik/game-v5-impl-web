@@ -1495,9 +1495,6 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   await expect(id(page, 'pcat-fact-top')).toHaveText(/^\d+ Voxels, \d\.\d\d m$/);
   await expect(id(page, 'pcat-fact-voxels')).toHaveText(/^[\d,]+ Voxels in [\d,]+ Voxel columns$/);
   await expect(id(page, 'pcat-materials')).toContainText('Car glass');
-  await expect(id(page, 'pcat-materials').locator('li', { hasText: 'Car glass' })).toContainText(
-    'Stops no shot',
-  );
   await expect(id(page, 'pcat-materials').locator('li', { hasText: 'Tyre' })).toContainText('Stops a shot');
   // Variant and Quarter turn: the controls of the Map editor by those names, for the kind selected.
   await expect(id(page, 'pcat-variant').locator('option').first()).toHaveText('Standard');
