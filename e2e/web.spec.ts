@@ -1128,8 +1128,11 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   await id(page, 'sim2-reset-view').click();
   await page.keyboard.press('q');
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
-  // The Escape key shows the Main menu again, without the button, which waits for its two settings.
+  // The Escape key never closes the screen, and the close control shows the Main menu again, without the button,
+  // which waits for its two settings.
   await page.keyboard.press('Escape');
+  await expect(id(page, 'combat-simulator-v2')).toBeVisible();
+  await id(page, 'simulator-v2-close').click();
   await expect(id(page, 'new-campaign')).toBeVisible();
   await expect(id(page, 'combat-simulator-v2')).toHaveCount(0);
   await expect(id(page, 'open-combat-simulator-v2')).toHaveCount(0);

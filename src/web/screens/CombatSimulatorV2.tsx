@@ -1719,8 +1719,8 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
   }, [brushes, brushId, brushSettings, drawing, map]);
 
-  // CSIM2, Opening the Combat simulator V2: the Escape key shows the Main menu again. Camera, Turn: the Q key and the
-  // E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
+  // CSIM2, Opening the Combat simulator V2: the Escape key never shows the Main menu again. Camera, Turn: the Q key and
+  // the E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
   // and Ctrl+Y press Undo and Redo, and the Escape key during a Stroke drops the Stroke and leaves the screen open.
   // CSIM2, Layout: the P key presses Panel, the keys 1 to 6 select the Speeds, and the Backquote key pauses. Combat
   // panel: the Escape key deselects first. During Placement, the Left
@@ -1765,13 +1765,12 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
         setPressedExplosive(null);
         return;
       }
+      // CSIM2, Opening the Combat simulator V2: the Escape key never closes the screen, since the Player may press it
+      // once too often.
       if (showing && (selected !== null || dragged !== null)) {
         select(null);
         setDragged(null);
-        return;
       }
-      playSound(SOUND.back);
-      onClose();
     } else if (key === 'Q' || key === 'E') {
       // Camera, Turn: the camera turns while the key is held; the key repeating adds nothing.
       event.preventDefault();
@@ -2283,7 +2282,12 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                 testId="sim2-help"
               />
             </div>
-            <CloseControl testId="simulator-v2-close" title="Back to the Main menu" onClose={onClose} />
+            <CloseControl
+              testId="simulator-v2-close"
+              title="Back to the Main menu"
+              escape={false}
+              onClose={onClose}
+            />
           </div>
           <div className="sim2-stack-row">
             {/* CSIM2, Layout, View switches: eight small buttons, each one symbol, that press what the Combat panel

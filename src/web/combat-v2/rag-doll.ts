@@ -1,10 +1,12 @@
 /**
- * CSIM2, Combatants on the Map view, Fallen: a Combatant that ceases to be Able to fight goes limp and falls as a light
- * rag doll: a few points of its body, its joints, kept apart by their bones, under gravity, that slide to rest over the
- * floor and do not pass through a Piece that stands. What left it so throws it: a shot pushes it away from the
- * Combatant that made it, a Blast away from its Blast point and up, the more the nearer that is, each the harder the
- * more health it took, and a burn pushes it nowhere, so it slumps. Its weapon leaves its hands and falls as a body of
- * two points of its own.
+ * CSIM2, Combatants on the Map view, Fallen: a Combatant that ceases to be Able to fight goes limp and falls as a person
+ * would, as a rag doll: a few points of its body, its joints, kept apart by their bones, under gravity, that slide to
+ * rest over the floor and do not pass through a Piece that stands. What left it so throws it: a shot pushes it away
+ * from the Combatant that made it, a Blast away from its Blast point and up, the more the nearer that is, each the
+ * harder the more health it took, and a burn pushes it nowhere, so it slumps. The whole body topples over its feet the
+ * way it is pushed, e.g. onto its back when shot from in front. Its joints bend only as far as a person's do, and its
+ * legs are nearly rigid, so that they stay together and are never splayed or folded under it. Its weapon leaves its
+ * hands and falls as a body of two points of its own.
  *
  * A fall is worked out once, from the time it starts until the body rests, and kept, so that the figure at a time is
  * read off it: the slider of the replay, a pause, and every Speed show the same fall at the same moment. It starts
@@ -223,15 +225,38 @@ const WEIGHTS: Readonly<Record<DollPoint, number>> = {
   elbowRight: 0.8,
   handLeft: 0.5,
   handRight: 0.5,
-  kneeLeft: 1.4,
-  kneeRight: 1.4,
-  ankleLeft: 0.8,
-  ankleRight: 0.8,
+  kneeLeft: 2.2,
+  kneeRight: 2.2,
+  ankleLeft: 1.2,
+  ankleRight: 1.2,
   toeLeft: 0.3,
   toeRight: 0.3,
   weaponBack: 1,
   weaponMuzzle: 1,
 };
+
+/**
+ * How far the joints of a leg bend, as a person's do, in radians: a knee bends only backward, by at most `KNEE_MOST`
+ * from straight; a hip swings the thigh forward by at most `HIP_FORWARD`, back by at most `HIP_BACK`, out to the side
+ * by at most `HIP_OUT`, and across the other leg by at most `HIP_IN`.
+ */
+const KNEE_MOST = (140 * Math.PI) / 180;
+const HIP_FORWARD = (100 * Math.PI) / 180;
+const HIP_BACK = (20 * Math.PI) / 180;
+const HIP_OUT = (30 * Math.PI) / 180;
+const HIP_IN = (15 * Math.PI) / 180;
+/** The knees, and the ankles, are at most this much further apart than they stand, in metres. */
+const KNEES_APART = 0.1;
+const ANKLES_APART = 0.15;
+/**
+ * The legs are nearly rigid: in each round a knee comes this share of the way back toward the line between its hip
+ * and its ankle, and in each step it keeps only this share of how fast it goes beside the two, so that a leg stays
+ * nearly straight and never swings loose.
+ */
+const KNEE_STIFF = 0.06;
+/** A knee is held only once it bends further than up to this many radians, drawn for each knee of each fall. */
+const KNEE_SLACK = (25 * Math.PI) / 180;
+const KNEE_DAMPED = 0.6;
 
 interface Skeleton {
   readonly doll: DollBuild;
@@ -300,10 +325,12 @@ function skeletonOf(build: FigureBuild): Skeleton {
     const shin = restBetween(`knee${name}`, `ankle${name}`);
     hold(`hip${name}`, `knee${name}`);
     hold(`knee${name}`, `ankle${name}`);
+    // A knee bends at most `KNEE_MOST` from straight: the hip and the ankle are at least as far apart as that leaves.
+    const inside = Math.PI - KNEE_MOST;
     bones.push({
       a: DOLL[`hip${name}`],
       b: DOLL[`ankle${name}`],
-      least: 0.3 * (thigh + shin),
+      least: Math.sqrt(thigh * thigh + shin * shin - 2 * thigh * shin * Math.cos(inside)),
       most: thigh + shin,
     });
     hold(`ankle${name}`, `toe${name}`);
@@ -315,8 +342,19 @@ function skeletonOf(build: FigureBuild): Skeleton {
       }
     }
   }
-  apart('kneeLeft', 'kneeRight', radius('kneeLeft') + radius('kneeRight'));
-  apart('ankleLeft', 'ankleRight', radius('ankleLeft') + radius('ankleRight'));
+  // The legs keep out of each other, and stay together: the knees and the ankles are never far apart.
+  bones.push({
+    a: DOLL.kneeLeft,
+    b: DOLL.kneeRight,
+    least: radius('kneeLeft') + radius('kneeRight'),
+    most: restBetween('kneeLeft', 'kneeRight') + KNEES_APART,
+  });
+  bones.push({
+    a: DOLL.ankleLeft,
+    b: DOLL.ankleRight,
+    least: radius('ankleLeft') + radius('ankleRight'),
+    most: restBetween('ankleLeft', 'ankleRight') + ANKLES_APART,
+  });
   apart('toeLeft', 'toeRight', 0.08);
   const loose = new Float64Array(DOLL_POINTS);
   for (const [point, weight] of Object.entries(WEIGHTS)) {
@@ -384,10 +422,22 @@ export interface FallSetup {
   readonly bounds: { readonly width: number; readonly height: number };
 }
 
-/** A shot pushes the part of the body it hits this fast at most, and a Blast the body this fast away and up. */
-const SHOT_PUSH = 1.5;
+/**
+ * A shot pushes the whole body this fast at most and the part of it that it hits this much faster, and a Blast the
+ * body this fast away and up.
+ */
+const SHOT_PUSH = 0.5;
+const SHOT_HIT_PUSH = 0.6;
 const BLAST_AWAY = 2.6;
-const BLAST_UP = 2.4;
+const BLAST_UP = 2.2;
+/**
+ * How fast the body tips over its feet as the fall starts, in radians a second: a shot by the least and the most, by
+ * how much health it took; a Blast by the least and the most, by how near it is and how much health it took; and a
+ * body that slumps by the least and the most.
+ */
+const SHOT_TOPPLE: readonly [number, number] = [1.1, 2.4];
+const BLAST_TOPPLE: readonly [number, number] = [1.2, 2.4];
+const SLUMP_TOPPLE: readonly [number, number] = [0.5, 1];
 /** A body is thrown no faster than this over the floor, so that it rests at most about 2 Tiles from where it fell. */
 const MOST_THROW = 2.8;
 
@@ -403,6 +453,13 @@ function throwOf(setup: FallSetup): Float64Array {
     speeds[point * 3 + 1] = (speeds[point * 3 + 1] ?? 0) + y;
     speeds[point * 3 + 2] = (speeds[point * 3 + 2] ?? 0) + z;
   };
+  const turnedBy = (x: number, z: number, angle: number): readonly [number, number] => {
+    const long = Math.hypot(x, z) || 1;
+    return [
+      (x / long) * Math.cos(angle) - (z / long) * Math.sin(angle),
+      (x / long) * Math.sin(angle) + (z / long) * Math.cos(angle),
+    ];
+  };
   for (let point = 0; point < DOLL_POINTS; point += 1) {
     push(point, going.x, 0, going.z);
   }
@@ -412,33 +469,24 @@ function throwOf(setup: FallSetup): Float64Array {
   const sideLength = Math.hypot(sideX, sideZ) || 1;
   const aheadX = -sideZ / sideLength;
   const aheadZ = sideX / sideLength;
-  // It goes limp: its knees give way forward, and its upper body sways a little.
-  for (const knee of [DOLL.kneeLeft, DOLL.kneeRight]) {
-    const give = 0.3 + 0.4 * chance(knee);
-    push(knee, aheadX * give, 0, aheadZ * give);
-  }
-  const sway = chance(2) * Math.PI * 2;
-  for (const upper of [DOLL.chest, DOLL.head, DOLL.shoulderLeft, DOLL.shoulderRight]) {
-    push(upper, Math.cos(sway) * 0.3, 0, Math.sin(sway) * 0.3);
-  }
+  // Which way the body is pushed over, on the floor, and how fast it tips over its feet that way.
+  let overX: number;
+  let overZ: number;
+  let topple: number;
   if (cause.kind === 'shot') {
-    // A shot pushes away from where it came from the part of the body it hit, and the rest of it less.
-    let dx = cause.at.x - cause.from.x;
-    let dz = cause.at.z - cause.from.z;
-    const long = Math.hypot(dx, dz) || 1;
-    const askew = (chance(3) - 0.5) * 0.5;
-    [dx, dz] = [
-      (dx / long) * Math.cos(askew) - (dz / long) * Math.sin(askew),
-      (dx / long) * Math.sin(askew) + (dz / long) * Math.cos(askew),
-    ];
-    const hard = SHOT_PUSH * (0.35 + 0.65 * clamp01(cause.took)) * (0.8 + 0.4 * chance(4));
+    // A shot pushes away from where it came from, the part of the body it hit most.
+    [overX, overZ] = turnedBy(cause.at.x - cause.from.x, cause.at.z - cause.from.z, (chance(3) - 0.5) * 0.5);
+    const took = clamp01(cause.took);
+    const hard = (0.35 + 0.65 * took) * (0.8 + 0.4 * chance(4));
+    topple = SHOT_TOPPLE[0] + (SHOT_TOPPLE[1] - SHOT_TOPPLE[0]) * took * (0.7 + 0.6 * chance(14));
     // One shoulder more than the other, so that it turns as it goes.
     const turning = (chance(5) - 0.5) * 0.8;
     for (let point = 0; point < DOLL_BODY_POINTS; point += 1) {
       const near = Math.exp(-(((at(point, 1) - cause.at.y) / 0.5) ** 2));
       const twist =
         point === DOLL.shoulderLeft ? 1 + turning : point === DOLL.shoulderRight ? 1 - turning : 1;
-      push(point, dx * hard * near * twist, 0, dz * hard * near * twist);
+      const by = hard * (SHOT_PUSH + SHOT_HIT_PUSH * near * twist);
+      push(point, overX * by, 0, overZ * by);
     }
   } else if (cause.kind === 'blast') {
     // A Blast throws away from its Blast point, and up the more the nearer that is.
@@ -447,26 +495,46 @@ function throwOf(setup: FallSetup): Float64Array {
     const hard = 0.5 + 0.5 * clamp01(cause.took);
     const away = BLAST_AWAY * (0.3 + 0.7 * near) * hard * (0.85 + 0.3 * chance(6));
     const up = BLAST_UP * near * hard * (0.8 + 0.4 * chance(7));
-    const askew = (chance(8) - 0.5) * 0.5;
-    const fallback = chance(9) * Math.PI * 2;
+    [overX, overZ] =
+      pelvisAway < 0.05
+        ? turnedBy(1, 0, chance(9) * Math.PI * 2)
+        : turnedBy(
+            at(DOLL.pelvis, 0) - cause.point.x,
+            at(DOLL.pelvis, 2) - cause.point.z,
+            (chance(8) - 0.5) * 0.5,
+          );
+    topple = (BLAST_TOPPLE[0] + (BLAST_TOPPLE[1] - BLAST_TOPPLE[0]) * near * hard) * (0.8 + 0.4 * chance(14));
     for (let point = 0; point < DOLL_BODY_POINTS; point += 1) {
-      let dx = at(point, 0) - cause.point.x;
-      let dz = at(point, 2) - cause.point.z;
-      const long = Math.hypot(dx, dz);
-      if (long < 0.05) {
-        dx = Math.cos(fallback);
-        dz = Math.sin(fallback);
-      } else {
-        dx /= long;
-        dz /= long;
-      }
-      const turnedX = dx * Math.cos(askew) - dz * Math.sin(askew);
-      const turnedZ = dx * Math.sin(askew) + dz * Math.cos(askew);
-      // What is nearer the Blast point is thrown harder, so that the body tumbles.
-      const nearer = 1 + 0.3 * clamp01((pelvisAway - long) / 0.8);
-      const lower = 1 + 0.35 * clamp01(1 - (at(point, 1) - cause.point.y) / 1.6);
-      push(point, turnedX * away * nearer, up * lower, turnedZ * away * nearer);
+      push(point, overX * away, up, overZ * away);
     }
+  } else {
+    // A body that slumps goes over forward more often than back, and never far to a side.
+    const back = chance(15) < 0.3;
+    [overX, overZ] = turnedBy(back ? -aheadX : aheadX, back ? -aheadZ : aheadZ, (chance(3) - 0.5) * 1.2);
+    topple = SLUMP_TOPPLE[0] + (SLUMP_TOPPLE[1] - SLUMP_TOPPLE[0]) * chance(14);
+  }
+  // The whole body tips over its feet the way it is pushed, as one: each point the faster the higher it is above
+  // them, and what is ahead of them that way goes down, so that the legs follow the trunk. Its upper body sways a
+  // little to one side, so that no two go over alike.
+  const footX = (at(DOLL.ankleLeft, 0) + at(DOLL.ankleRight, 0)) / 2;
+  const footZ = (at(DOLL.ankleLeft, 2) + at(DOLL.ankleRight, 2)) / 2;
+  const floor = Math.min(
+    at(DOLL.ankleLeft, 1),
+    at(DOLL.ankleRight, 1),
+    at(DOLL.kneeLeft, 1),
+    at(DOLL.kneeRight, 1),
+  );
+  const sway = (chance(2) - 0.5) * 0.5;
+  for (let point = 0; point < DOLL_BODY_POINTS; point += 1) {
+    const high = Math.max(0, at(point, 1) - floor);
+    const ahead = (at(point, 0) - footX) * overX + (at(point, 2) - footZ) * overZ;
+    const swayed = sway * high;
+    push(
+      point,
+      overX * topple * high - overZ * swayed,
+      -topple * ahead,
+      overZ * topple * high + overX * swayed,
+    );
   }
   // A body is thrown no faster than it may be over the floor.
   let fast = 0;
@@ -474,7 +542,7 @@ function throwOf(setup: FallSetup): Float64Array {
     fast += Math.hypot(speeds[point * 3] ?? 0, speeds[point * 3 + 2] ?? 0) / DOLL_BODY_POINTS;
   }
   if (fast > MOST_THROW) {
-    for (let point = 0; point < DOLL_POINTS; point += 1) {
+    for (let point = 0; point < DOLL_BODY_POINTS; point += 1) {
       speeds[point * 3] = (speeds[point * 3] ?? 0) * (MOST_THROW / fast);
       speeds[point * 3 + 2] = (speeds[point * 3 + 2] ?? 0) * (MOST_THROW / fast);
     }
@@ -526,6 +594,8 @@ export class Fall {
   readonly #at: Float64Array;
   readonly #was: Float64Array;
   readonly #stepStart: Float64Array;
+  /** How far each knee, the left and the right, sticks out of the line from its hip to its ankle before it is held. */
+  readonly #slack: readonly number[];
   #step = 0;
   #still = 0;
 
@@ -533,6 +603,19 @@ export class Fall {
     this.#setup = setup;
     this.weaponTurn = setup.start.weaponTurn;
     this.#skeleton = skeletonOf(setup.build);
+    const { rest } = this.#skeleton.doll;
+    this.#slack = (['Left', 'Right'] as const).map((name, index) => {
+      const between = (a: DollPoint, b: DollPoint): number =>
+        Math.hypot(
+          (rest[DOLL[a] * 3] ?? 0) - (rest[DOLL[b] * 3] ?? 0),
+          (rest[DOLL[a] * 3 + 1] ?? 0) - (rest[DOLL[b] * 3 + 1] ?? 0),
+          (rest[DOLL[a] * 3 + 2] ?? 0) - (rest[DOLL[b] * 3 + 2] ?? 0),
+        );
+      const thigh = between(`hip${name}`, `knee${name}`);
+      const shin = between(`knee${name}`, `ankle${name}`);
+      const bend = KNEE_SLACK * hash(setup.seed, 20 + index);
+      return (thigh * shin * Math.sin(bend)) / (thigh + shin);
+    });
     this.#at = Float64Array.from(setup.start.points);
     // The weapon keeps its own length, which its kind of shot gives and the build does not.
     const back = DOLL.weaponBack * 3;
@@ -701,7 +784,47 @@ export class Fall {
     }
   }
 
-  /** Keeps a thigh within how far a hip turns: not far behind the torso, not up into it, and not across the other. */
+  /**
+   * Keeps a knee bent only backward, and stiff: the knee on the side of the line between its hip and its ankle that is
+   * ahead of the leg, and brought a share of the way back toward that line, so that the leg stays nearly straight.
+   */
+  #keepKnee(hip: number, knee: number, ankle: number, axes: Axes, slack: number): void {
+    const at = this.#at;
+    const h = hip * 3;
+    const k = knee * 3;
+    const a = ankle * 3;
+    let lx = (at[a] as number) - (at[h] as number);
+    let ly = (at[a + 1] as number) - (at[h + 1] as number);
+    let lz = (at[a + 2] as number) - (at[h + 2] as number);
+    const long = Math.hypot(lx, ly, lz);
+    if (long < 1e-6) {
+      return;
+    }
+    lx /= long;
+    ly /= long;
+    lz /= long;
+    // Ahead of the leg: a quarter turn from it about the line through the hips, i.e. ahead of the torso while it stands.
+    const [sx, sy, sz] = axes.side;
+    const ahead = [ly * sz - lz * sy, lz * sx - lx * sz, lx * sy - ly * sx] as const;
+    this.#keepHinge(hip, knee, ankle, ahead);
+    // What sticks out of the line between the hip and the ankle, which the knee gives back a share of.
+    const ox = (at[k] as number) - (at[h] as number);
+    const oy = (at[k + 1] as number) - (at[h + 1] as number);
+    const oz = (at[k + 2] as number) - (at[h + 2] as number);
+    const along = ox * lx + oy * ly + oz * lz;
+    const off = [ox - lx * along, oy - ly * along, oz - lz * along] as const;
+    const out = Math.hypot(...off);
+    if (out <= slack) {
+      return;
+    }
+    const by = (KNEE_STIFF * (out - slack)) / out;
+    this.#push(knee, [hip, ankle], -off[0] * by, -off[1] * by, -off[2] * by);
+  }
+
+  /**
+   * Keeps a thigh within how far a hip turns: not further forward than `HIP_FORWARD`, back than `HIP_BACK`, out than
+   * `HIP_OUT`, or across the other leg than `HIP_IN`, from where it hangs below the torso.
+   */
   #keepHip(hip: number, knee: number, axes: Axes, sign: number): void {
     const at = this.#at;
     const h = hip * 3;
@@ -716,13 +839,29 @@ export class Fall {
     const limit = (ax: number, ay: number, az: number, least: number): void => {
       const share = (ux * ax + uy * ay + uz * az) / long;
       if (share < least) {
-        const by = Math.min(MOST_BEND * 2, (least - share) * long);
+        const by = Math.min(MOST_BEND * 3, (least - share) * long);
         this.#push(knee, [hip], ax * by, ay * by, az * by);
       }
     };
-    limit(axes.ahead[0], axes.ahead[1], axes.ahead[2], -0.45);
-    limit(-axes.up[0], -axes.up[1], -axes.up[2], -0.6);
-    limit(axes.side[0] * sign, axes.side[1] * sign, axes.side[2] * sign, -0.35);
+    const { up, ahead, side } = axes;
+    // Down along the torso at least as far as the hip swings forward lets it.
+    limit(-up[0], -up[1], -up[2], Math.cos(HIP_FORWARD));
+    limit(ahead[0], ahead[1], ahead[2], -Math.sin(HIP_BACK));
+    limit(-side[0] * sign, -side[1] * sign, -side[2] * sign, -Math.sin(HIP_OUT));
+    limit(side[0] * sign, side[1] * sign, side[2] * sign, -Math.sin(HIP_IN));
+  }
+
+  /** Keeps only `KNEE_DAMPED` of how fast a knee goes beside its hip and its ankle, so that a leg never swings loose. */
+  #dampKnee(hip: number, knee: number, ankle: number): void {
+    const at = this.#at;
+    const was = this.#was;
+    for (let axis = 0; axis < 3; axis += 1) {
+      const speed = (point: number): number =>
+        (at[point * 3 + axis] as number) - (was[point * 3 + axis] as number);
+      const beside = (speed(hip) + speed(ankle)) / 2;
+      const own = beside + (speed(knee) - beside) * KNEE_DAMPED;
+      was[knee * 3 + axis] = (at[knee * 3 + axis] as number) - own;
+    }
   }
 
   #blocked(x: number, y: number, z: number, around: number): boolean {
@@ -760,6 +899,8 @@ export class Fall {
     }
     going /= DOLL_POINTS * STEP;
     const keeps = going < SETTLING && this.#step * STEP > LEAST_TIME / 2 ? AIR * (1 - SETTLE) : AIR;
+    this.#dampKnee(DOLL.hipLeft, DOLL.kneeLeft, DOLL.ankleLeft);
+    this.#dampKnee(DOLL.hipRight, DOLL.kneeRight, DOLL.ankleRight);
     // Each point goes on as it went, and falls.
     const fall = GRAVITY * STEP * STEP;
     for (let point = 0; point < DOLL_POINTS; point += 1) {
@@ -786,8 +927,8 @@ export class Fall {
       const axes = this.#axes();
       const [ax, ay, az] = axes.ahead;
       const [sx, sy, sz] = axes.side;
-      this.#keepHinge(DOLL.hipLeft, DOLL.kneeLeft, DOLL.ankleLeft, axes.ahead);
-      this.#keepHinge(DOLL.hipRight, DOLL.kneeRight, DOLL.ankleRight, axes.ahead);
+      this.#keepKnee(DOLL.hipLeft, DOLL.kneeLeft, DOLL.ankleLeft, axes, this.#slack[0] as number);
+      this.#keepKnee(DOLL.hipRight, DOLL.kneeRight, DOLL.ankleRight, axes, this.#slack[1] as number);
       this.#keepHinge(DOLL.shoulderLeft, DOLL.elbowLeft, DOLL.handLeft, [
         -ax * 0.8 + sx * 0.6,
         -ay * 0.8 + sy * 0.6,
