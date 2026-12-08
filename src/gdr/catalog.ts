@@ -108,13 +108,15 @@ const entries = <T extends z.ZodType>(value: T) =>
  * A nested mapping read as an object with the properties given, each at most once; a key it does not name, or one
  * named twice, is a data defect.
  */
-const mapping = <S extends Record<string, z.ZodType>>(shape: S) =>
-  entries(z.unknown()).transform((pairs, context) => {
+const mapping = <S extends Record<string, z.ZodType>>(shape: S) => {
+  // Made once, not once for each mapping read: Zod compiles a schema the first time it parses with it.
+  const strict = z.strictObject(shape);
+  return entries(z.unknown()).transform((pairs, context) => {
     if (new Set(pairs.map(([key]) => key)).size !== pairs.length) {
       context.addIssue({ code: 'custom', message: 'A mapping names each key at most once' });
       return z.NEVER;
     }
-    const parsed = z.strictObject(shape).safeParse(Object.fromEntries(pairs));
+    const parsed = strict.safeParse(Object.fromEntries(pairs));
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         context.addIssue({ code: 'custom', message: issue.message, path: issue.path });
@@ -123,6 +125,7 @@ const mapping = <S extends Record<string, z.ZodType>>(shape: S) =>
     }
     return parsed.data;
   });
+};
 /**
  * TCOMBAT, PieceKind: a number of Voxels that need not be whole, e.g. a place in a part. It measures the ground and
  * not an amount of the game, so it is read as a floating-point number.
