@@ -9,6 +9,7 @@ import { combatMapProblems } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, aimTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   SHOOTING_EDGES,
+  SHOOTING_GROUND_SIZE,
   SHOOTING_TARGET_TILE,
   shootingGround,
 } from '../../src/engine/mechanics/combat-v2/shooting-ground.ts';
@@ -225,16 +226,54 @@ describe('TCOMBAT: getHitCounts', () => {
 });
 
 describe('SSIM: the ground of the Shooting simulator', () => {
-  it('is a valid Combat map for every Edge, with and without Sandbags and a Wall to lean from', () => {
-    for (const edge of SHOOTING_EDGES) {
-      for (const sandbags of [false, true]) {
-        for (const wallToLeanFrom of [false, true]) {
-          const map = shootingGround(GAME_PIECES, { sandbags, edge, wallToLeanFrom });
-          expect(combatMapProblems(map, GAME_PIECES)).toEqual([]);
+  /** The Tiles of the Starting area of the Enemies' side, as `x,y`. */
+  const enemiesArea = (map: { startingAreas: readonly string[] }): string[] =>
+    map.startingAreas.flatMap((row, y) =>
+      Array.from(row).flatMap((letter, x) => (letter === 'E' ? [`${x},${y}`] : [])),
+    );
+  const LAST = SHOOTING_GROUND_SIZE - 1;
+
+  it('has the Enemies their 9 Tiles round the target, moved inward where the rim cuts them', () => {
+    const none = { sandbags: false, edge: 'none', wallToLeanFrom: false } as const;
+    expect(enemiesArea(shootingGround(GAME_PIECES, { x: 10, y: 20 }, none))).toEqual([
+      ...['9,19', '10,19', '11,19'],
+      ...['9,20', '10,20', '11,20'],
+      ...['9,21', '10,21', '11,21'],
+    ]);
+    expect(enemiesArea(shootingGround(GAME_PIECES, { x: LAST, y: 0 }, none))).toEqual([
+      ...[`${LAST - 2},0`, `${LAST - 1},0`, `${LAST},0`],
+      ...[`${LAST - 2},1`, `${LAST - 1},1`, `${LAST},1`],
+      ...[`${LAST - 2},2`, `${LAST - 1},2`, `${LAST},2`],
+    ]);
+  });
+
+  it('is a valid Combat map for every Edge, with and without Sandbags and a Wall to lean from, a Piece past the rim left out', () => {
+    for (const target of [SHOOTING_TARGET_TILE, { x: 0, y: 0 }, { x: LAST, y: LAST }]) {
+      for (const edge of SHOOTING_EDGES) {
+        for (const sandbags of [false, true]) {
+          for (const wallToLeanFrom of [false, true]) {
+            const map = shootingGround(GAME_PIECES, target, { sandbags, edge, wallToLeanFrom });
+            expect(combatMapProblems(map, GAME_PIECES)).toEqual([]);
+          }
         }
       }
     }
-    const map = shootingGround(GAME_PIECES, { sandbags: true, edge: 'halfWall1', wallToLeanFrom: false });
+    // On the south rim, the Sandbags south of the target would stand past it.
+    const rim = shootingGround(
+      GAME_PIECES,
+      { x: 10, y: LAST },
+      {
+        sandbags: true,
+        edge: 'none',
+        wallToLeanFrom: false,
+      },
+    );
+    expect(rim.objects).toEqual([]);
+    const map = shootingGround(GAME_PIECES, SHOOTING_TARGET_TILE, {
+      sandbags: true,
+      edge: 'halfWall1',
+      wallToLeanFrom: false,
+    });
     const state = startTacticalCombat(GAME_MAP_CONTENT, {
       map,
       agents: combatants(1),

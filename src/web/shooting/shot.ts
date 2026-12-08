@@ -5,7 +5,6 @@
  * nothing here reads a browser.
  */
 import {
-  SHOOTING_TARGET_TILE,
   SHOT_TYPES,
   TILE_VOXELS,
   tileDistance,
@@ -116,11 +115,11 @@ export function shootingSetup(
  * SSIM, Shooter and target, Distance ring: the Tiles of a ground `size` Tiles on a side that lie `distance` from the
  * target, by the distance between Tiles that Tactical combat measures, tinted.
  */
-export function ringTints(size: number, distance: number): TileTint[] {
+export function ringTints(size: number, distance: number, target: TilePosition): TileTint[] {
   const tints: TileTint[] = [];
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      if (tileDistance({ x, y }, SHOOTING_TARGET_TILE) === distance) {
+      if (tileDistance({ x, y }, target) === distance) {
         tints.push({ tile: { x, y }, colour: 'positive', strength: 0.5 });
       }
     }
@@ -214,3 +213,95 @@ export function sightsPointAt(camera: SightsCamera, height: number, right: numbe
   const along = dot(minus(camera.target, camera.eye), forward);
   return voxelPointOfScene(plus(camera.eye, scaled(direction, along)));
 }
+
+/**
+ * SSIM, Spread and Hit chance, Sights view: how many times the view is zoomed in, from 1, the fit, to 16, and the point
+ * of the fitted view, in pixels right of and below its middle, that the middle of the view shows.
+ */
+export interface SightsZoom {
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** SSIM, Sights view: the fit, at which the view shows the target and the Spread. */
+export const SIGHTS_FIT: SightsZoom = { scale: 1, x: 0, y: 0 };
+
+/** SSIM, Sights view: the wheel zooms in up to 16 times; each notch of it zooms by this factor. */
+export const SIGHTS_ZOOM_MOST = 16;
+const SIGHTS_ZOOM_STEP = 1.25;
+
+/** The zoom kept within its limits, so that the view never shows what lies beyond the fitted view. */
+function keptZoom(zoom: SightsZoom, width: number, height: number): SightsZoom {
+  const scale = Math.min(SIGHTS_ZOOM_MOST, Math.max(1, zoom.scale));
+  if (scale <= 1) {
+    return SIGHTS_FIT;
+  }
+  const reachX = (width / 2) * (1 - 1 / scale);
+  const reachY = (height / 2) * (1 - 1 / scale);
+  return {
+    scale,
+    x: Math.min(reachX, Math.max(-reachX, zoom.x)),
+    y: Math.min(reachY, Math.max(-reachY, zoom.y)),
+  };
+}
+
+/**
+ * SSIM, Sights view: the point of the fitted view under the point of the view `right` pixels right of its middle and
+ * `down` pixels below it.
+ */
+export const sightsFitPoint = (zoom: SightsZoom, right: number, down: number): { x: number; y: number } => ({
+  x: zoom.x + right / zoom.scale,
+  y: zoom.y + down / zoom.scale,
+});
+
+/**
+ * SSIM, Sights view: the zoom after one notch of the wheel, in or out, with the pointer `right` pixels right of the
+ * middle of a view `width` by `height` pixels and `down` pixels below it, so that the point under the pointer stays
+ * under it.
+ */
+export function sightsZoomedAt(
+  zoom: SightsZoom,
+  inward: boolean,
+  right: number,
+  down: number,
+  width: number,
+  height: number,
+): SightsZoom {
+  const under = sightsFitPoint(zoom, right, down);
+  const scale = zoom.scale * (inward ? SIGHTS_ZOOM_STEP : 1 / SIGHTS_ZOOM_STEP);
+  return keptZoom({ scale, x: under.x - right / scale, y: under.y - down / scale }, width, height);
+}
+
+/** SSIM, Sights view: the zoom after a drag of the pointer by `dx` and `dy` pixels, which moves the view with it. */
+export function sightsPanned(
+  zoom: SightsZoom,
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+): SightsZoom {
+  return keptZoom({ ...zoom, x: zoom.x - dx / zoom.scale, y: zoom.y - dy / zoom.scale }, width, height);
+}
+
+/**
+ * SSIM, Shooter and target: the tooltips of the labels of the shooter's conditions, each of which says how the
+ * condition changes the Spread, by the rules of TCOMBAT, Spread and Unsteadiness.
+ */
+export const CONDITION_TOOLTIPS = {
+  shotType:
+    'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling.',
+  skill:
+    'The effective skill of the shooter. A shooter of twice the reference_skill strays half as far and settles twice as fast: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling times reference_skill / effective skill.',
+  lastStep:
+    "The Step type of the shooter's last Step, which took effect as its Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
+  targetCrossing:
+    "Steps of the target square to the line from the shooter. The faster the target crosses the shooter's view, the slower the Aim narrows the Spread: a target that crosses at the tracking of the Weapon handling halves the pace. The target itself never leaves its Tile.",
+  targetFacing:
+    "The target's Facing. A shooter whose Tile does not lie in front of the target is an Unseen attacker, and the Spread of each shot it fires is multiplied by unseen_attacker_spread.",
+  shooterKneeling:
+    'A Kneeling shooter aims kneeling_aim_factor times as fast, so the Aim narrows the Spread sooner, and each Fire widens the Spread by the kick of the Weapon handling times kneeling_kick_factor.',
+  targetKneeling:
+    'A Kneeling target has a lower body. It does not change the Spread, only what a shot reaches.',
+  lean: 'A Lean bends the Combatant out past one Edge of its Tile, so that it sees and shoots past a Piece beside it. It does not change the Spread, only where a shot leaves the weapon or what it reaches.',
+} as const;

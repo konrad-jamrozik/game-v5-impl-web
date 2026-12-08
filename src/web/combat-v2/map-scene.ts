@@ -469,6 +469,12 @@ export interface SightsCamera {
   readonly eye: ScenePoint;
   readonly target: ScenePoint;
   readonly fov: number;
+  /**
+   * SSIM, Spread and Hit chance, Sights view: how many times the view is zoomed in, from 1, at which it shows what the
+   * camera above sees, and the point of that view, in pixels right of and below its middle, that the middle of the
+   * view shows; at 1 where left out.
+   */
+  readonly zoom?: { readonly scale: number; readonly x: number; readonly y: number };
 }
 /**
  * What is read over everything is this opaque, what is faint, e.g. the line of an Aim, this opaque, and what is
@@ -521,6 +527,11 @@ export async function mountMapScene(
     roofs: boolean;
     /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
     grid: boolean;
+    /**
+     * CSIM2, Map view: whether the Starting areas are drawn on the floor; SSIM, Ground: the Shooting simulator draws
+     * none. Drawn where left out.
+     */
+    startingAreas?: boolean;
     palette: MapPalette;
     /**
      * MAPED, Strokes, and CSIM2: hears what the pointer does while the Map editor is open or a Tactical combat is
@@ -1554,7 +1565,7 @@ export async function mountMapScene(
     gridLines = grid;
     ground.add(floor, grid);
 
-    const tints = startingAreaTints(map);
+    const tints = options.startingAreas === false ? [] : startingAreaTints(map);
     const matrix = new THREE.Matrix4();
     for (const side of ['agents', 'enemies'] as const) {
       tintMaterials[side].opacity = covered ? STRIPES_OPACITY.covered : STRIPES_OPACITY.plain;
@@ -2734,6 +2745,22 @@ export async function mountMapScene(
     sightsCamera.position.set(sights.eye.x, sights.eye.y, sights.eye.z);
     sightsCamera.up.set(0, 1, 0);
     sightsCamera.lookAt(sights.target.x, sights.target.y, sights.target.z);
+    // Zoomed in, the view is the part of a view as many times larger that lies round the point it shows in its middle.
+    const zoom = sights.zoom;
+    if (zoom === undefined || zoom.scale <= 1) {
+      sightsCamera.clearViewOffset();
+    } else {
+      const width = Math.max(1, host.clientWidth);
+      const height = Math.max(1, host.clientHeight);
+      sightsCamera.setViewOffset(
+        width * zoom.scale,
+        height * zoom.scale,
+        (width / 2 + zoom.x) * zoom.scale - width / 2,
+        (height / 2 + zoom.y) * zoom.scale - height / 2,
+        width,
+        height,
+      );
+    }
     sightsCamera.updateProjectionMatrix();
     requestDraw();
   }

@@ -55,6 +55,11 @@ export interface MapViewShown {
   readonly sights?: SightsCamera | null;
   /** SSIM, Fire mode, Marks: the points where the shots fired ended; none where left out. */
   readonly shotMarks?: readonly ShotMark[];
+  /**
+   * SSIM, Ground: whether the Starting areas are drawn on the floor; drawn where left out. It is read once, as the
+   * scene is mounted.
+   */
+  readonly startingAreas?: boolean;
 }
 
 const NO_SHOT_MARKS: readonly ShotMark[] = [];
@@ -93,6 +98,7 @@ export function MapView({
       look: latest.current.look,
       roofs: latest.current.roofs,
       grid: latest.current.grid,
+      startingAreas: latest.current.startingAreas ?? true,
       palette: MAP_PALETTE,
       onPointer: (event) => onPointer.current(event),
     }).then((handle) => {

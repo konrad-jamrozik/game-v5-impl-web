@@ -163,19 +163,55 @@ function ObservedCounts(props: { observed: Observed }) {
 export const FIRE_COUNTS = [1, 10, 100] as const;
 
 /**
- * SSIM, Fire mode: "Fire ×1", "Fire ×10", and "Fire ×100", the "Aim again" checkbox, the Seed field and "New seed",
- * "Clear marks", and what was observed of the Volleys fired.
+ * SSIM, Fire mode: "Fire ×1", "Fire ×10", and "Fire ×100", and the "Aim again" checkbox, which stand in the row that
+ * opens the Shot tab.
  */
-export function FireMode(props: {
+export function FireButtons(props: {
   aimAgain: boolean;
   onAimAgain: (on: boolean) => void;
+  onFire: (volleys: number) => void;
+  /** Why no Volley can be fired now, e.g. while Volleys are fired; null while they can. */
+  busy: string | null;
+}) {
+  return (
+    <>
+      {FIRE_COUNTS.map((count) => (
+        <Button
+          key={count}
+          testId={`ssim-fire-${count}`}
+          disabledReason={props.busy}
+          onClick={() => {
+            props.onFire(count);
+          }}
+        >
+          Fire ×{count}
+        </Button>
+      ))}
+      <label className="inline">
+        <input
+          type="checkbox"
+          data-testid="ssim-aim-again"
+          checked={props.aimAgain}
+          onChange={(event) => {
+            props.onAimAgain(event.target.checked);
+            event.currentTarget.blur();
+          }}
+        />
+        <span>Aim again</span>
+      </label>
+    </>
+  );
+}
+
+/**
+ * SSIM, Fire mode: the Seed field and "New seed", "Clear marks", and what was observed of the Volleys fired, which
+ * stand in the second column of the Shot tab.
+ */
+export function FireResults(props: {
   seed: string;
   onSeed: (seed: string) => void;
   onNewSeed: () => void;
-  onFire: (volleys: number) => void;
   onClear: () => void;
-  /** Why no Volley can be fired now, e.g. while Volleys are fired; null while they can. */
-  busy: string | null;
   /** Whether any mark stands. */
   marked: boolean;
   /** The seed of the last press, e.g. "sim-3f9k2a#2"; null before the first. */
@@ -186,32 +222,6 @@ export function FireMode(props: {
   return (
     <div className="ssim-part ssim-fire" data-testid="ssim-fire">
       <h4 className="ssim-values-heading">Fire mode</h4>
-      <div className="ssim-row ssim-fire-row">
-        {FIRE_COUNTS.map((count) => (
-          <Button
-            key={count}
-            testId={`ssim-fire-${count}`}
-            disabledReason={props.busy}
-            onClick={() => {
-              props.onFire(count);
-            }}
-          >
-            Fire ×{count}
-          </Button>
-        ))}
-        <label className="inline">
-          <input
-            type="checkbox"
-            data-testid="ssim-aim-again"
-            checked={props.aimAgain}
-            onChange={(event) => {
-              props.onAimAgain(event.target.checked);
-              event.currentTarget.blur();
-            }}
-          />
-          <span>Aim again</span>
-        </label>
-      </div>
       <div className="ssim-row ssim-fire-row">
         <label className="ssim-field">
           <span className="label">Seed</span>

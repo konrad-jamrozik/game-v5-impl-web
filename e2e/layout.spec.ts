@@ -311,6 +311,19 @@ test('the Shooting simulator fits the Reference window', async ({ page }) => {
   await id(page, 'ssim-tab-values').click();
   await expect(id(page, 'ssim-values')).toBeVisible();
   await expectFits(page, 'the Values tab of the Shooting simulator');
+  // SSIM, Layout, Panel: the Shooting panel over the whole screen, in each tab.
+  await id(page, 'ssim-panel').click();
+  await expect(id(page, 'ssim-body')).toHaveAttribute('data-panel', 'whole');
+  await expectFits(page, 'the Values tab of the Shooting simulator over the whole screen');
+  await id(page, 'ssim-tab-charts').click();
+  await expectFits(page, 'the Charts tab of the Shooting simulator over the whole screen');
+  await id(page, 'ssim-tab-shot').click();
+  await expectFits(page, 'the Shot tab of the Shooting simulator over the whole screen');
+  // SSIM, Layout, Enlarge sights: the Sights view in the place of the Map view.
+  await id(page, 'ssim-panel').click();
+  await id(page, 'ssim-enlarge-sights').click();
+  await expect(id(page, 'ssim-body')).toHaveAttribute('data-sights', 'enlarged');
+  await expectFits(page, 'the Shooting simulator with its sights enlarged');
 });
 
 /** The box of an element, in whole px of the window. */

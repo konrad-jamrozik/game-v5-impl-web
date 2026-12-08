@@ -57,6 +57,43 @@ test('SSIM, Opening the Shooting simulator: its address shows the screen, which 
   await expect(id(page, 'shooting-simulator')).toHaveCount(0);
 });
 
+test('SSIM, Layout, Panel: the Panel button and the P key step the Shooting panel between half the screen and the whole, which the screen keeps', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  const body = id(page, 'ssim-body');
+  await expect(body).toHaveAttribute('data-panel', 'half');
+  await id(page, 'ssim-panel').click();
+  await expect(body).toHaveAttribute('data-panel', 'whole');
+  await page.keyboard.press('p');
+  await expect(body).toHaveAttribute('data-panel', 'half');
+  await page.keyboard.press('p');
+  await expect(body).toHaveAttribute('data-panel', 'whole');
+  await expect.poll(() => storedConfiguration(page)).toMatch(/panelWhole\W+true/);
+  await page.reload();
+  await expect(id(page, 'ssim-body')).toHaveAttribute('data-panel', 'whole');
+});
+
+test('SSIM, Shooter and target, Target: the Q and E keys turn the target by 45° from the Facing it has, and a Target crossing turns it across the line and disables its Facing select', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  const facing = id(page, 'ssim-target-facing');
+  // The target opens toward the shooter, who stands 20 Tiles south of it; Q turns it 45° to its left.
+  await expect(facing).toHaveValue('');
+  await page.keyboard.press('q');
+  await expect(facing).toHaveValue('southEast');
+  await page.keyboard.press('e');
+  await page.keyboard.press('e');
+  await expect(facing).toHaveValue('southWest');
+  // Crossing the line from the shooter, the target faces to the right of the shooter, and its select is disabled.
+  await id(page, 'ssim-target-crossing').selectOption('sprint');
+  await expect(facing).toBeDisabled();
+  await expect(facing).toHaveValue('east');
+  await page.keyboard.press('q');
+  await expect(facing).toHaveValue('east');
+});
+
 test('MENU, Simulators: with Combat simulator V2 shown and Dev mode on, the Simulators dialog offers the Shooting simulator', async ({
   page,
 }) => {

@@ -5,7 +5,6 @@
  * curves; this module only chooses the Tiles and gathers what the engine answers.
  */
 import {
-  SHOOTING_TARGET_TILE,
   SHOT_TYPES,
   aimTime,
   tileDistance,
@@ -59,8 +58,11 @@ export const weaponColour = (place: number): string =>
  * measures; null where no Tile of the ground of `size` Tiles a side lies there. The Tile `through` itself stands for its
  * own distance.
  */
-export function tilesOnLine(through: TilePosition, size: number): readonly (TilePosition | null)[] {
-  const target = SHOOTING_TARGET_TILE;
+export function tilesOnLine(
+  through: TilePosition,
+  target: TilePosition,
+  size: number,
+): readonly (TilePosition | null)[] {
   const dx = through.x - target.x;
   const dy = through.y - target.y;
   const length = Math.hypot(dx, dy);

@@ -11,6 +11,7 @@ import {
   SHOT_TYPE_NAMES,
   aimTime,
   type ShotType,
+  type TilePosition,
   type WeaponHandling,
 } from '../../engine/index.ts';
 import { sliderFill } from '../slider.ts';
@@ -88,6 +89,8 @@ export function ChartsTab(props: {
   shotType: ShotType;
   controls: ShootingControls;
   combat: PlacedCombat | null;
+  /** The Tile of the target. */
+  target: TilePosition;
   /** The distance from the shooter to the target, in Tiles. */
   distance: number;
   weaponName: (weapon: string) => string;
@@ -113,10 +116,14 @@ export function ChartsTab(props: {
     });
   };
 
-  // The Tiles change only where the shooter does.
+  // The Tiles change only where the shooter or the target does.
   const placedTile = combat?.ok === true ? combat.shooterTile : controls.shooterTile;
   const { x: tileX, y: tileY } = placedTile;
-  const tiles = useMemo(() => tilesOnLine({ x: tileX, y: tileY }, SHOOTING_GROUND_SIZE), [tileX, tileY]);
+  const { x: targetX, y: targetY } = props.target;
+  const tiles = useMemo(
+    () => tilesOnLine({ x: tileX, y: tileY }, { x: targetX, y: targetY }, SHOOTING_GROUND_SIZE),
+    [tileX, tileY, targetX, targetY],
+  );
   const states = useMemo(
     () => (combat === null ? [] : placedOnTiles(tools, combat, tiles, shooterKneeling)),
     [tools, combat, tiles, shooterKneeling],

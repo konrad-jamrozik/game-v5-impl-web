@@ -7,10 +7,14 @@
  */
 import {
   DIRECTIONS,
+  FACINGS,
   SHOOTING_EDGES,
+  SHOOTING_GROUND_SIZE,
+  SHOOTING_TARGET_TILE,
   SHOT_TYPES,
   STEP_TYPES,
   type Direction,
+  type Facing,
   type ShootingEdge,
   type ShotType,
   type StepType,
@@ -44,12 +48,20 @@ export interface ShootingControls {
   readonly gridShown: boolean;
   /** Layout: the tab of the Shooting panel shown. */
   readonly tab: ShootingTab;
+  /** Layout, Panel: whether the Shooting panel takes the whole of the screen under the row, in place of half of it. */
+  readonly panelWhole: boolean;
+  /** Layout, Enlarge sights: whether the Sights view and the Map view have swapped places. */
+  readonly sightsEnlarged: boolean;
   /** Ground: the Sandbags checkbox, the Edge select, and the Wall to lean from checkbox. */
   readonly sandbags: boolean;
   readonly edge: ShootingEdge;
   readonly wallToLeanFrom: boolean;
   /** Shooter and target: the Tile of the shooter, which a click on the Map view sets. */
   readonly shooterTile: TilePosition;
+  /** Shooter and target, Target: the Tile of the target, which dragging it on the Map view sets. */
+  readonly targetTile: TilePosition;
+  /** Shooter and target, Target: the Facing of the target, or null for "Toward the shooter". */
+  readonly targetFacing: Facing | null;
   /** Shooter and target, Weapon: the identifier of the Weapon; empty text for the one the screen opens at. */
   readonly weapon: string;
   /** Shooter and target, Shot type: null for the one the screen opens at for the Weapon. */
@@ -103,22 +115,27 @@ export interface ShootingOptions {
   readonly edits: ShootingEdits;
 }
 
-/** SSIM, Shooter and target: the target's Tile is the one the engine builds the ground round, and the shooter starts 20 south of it. */
+/** SSIM, Shooter and target: the shooter starts 20 Tiles south of the target. */
 export const SHOOTER_START_DISTANCE = 20;
 
 export const NO_EDITS: ShootingEdits = { handlings: {}, parameters: {} };
 
 /** The Game build default: no edit, and each control as it is said to open. */
-export function openingShootingOptions(target: TilePosition): ShootingOptions {
+export function openingShootingOptions(): ShootingOptions {
+  const target = SHOOTING_TARGET_TILE;
   return {
     controls: {
       look: 'textured',
       gridShown: true,
       tab: 'shot',
+      panelWhole: false,
+      sightsEnlarged: false,
       sandbags: false,
       edge: 'none',
       wallToLeanFrom: false,
       shooterTile: { x: target.x, y: target.y + SHOOTER_START_DISTANCE },
+      targetTile: target,
+      targetFacing: null,
       weapon: '',
       shotType: null,
       skill: 100,
@@ -151,10 +168,14 @@ const choiceOf = <T>(choices: readonly T[], value: unknown, opening: T): T =>
 const orNone = <T>(choices: readonly T[], value: unknown): T | null =>
   choices.find((choice) => choice === value) ?? null;
 
+/** A Tile of the ground that the value holds, or `opening` where it holds none. */
 function tileOf(value: unknown, opening: TilePosition): TilePosition {
-  return isRecord(value) && isWhole(value['x']) && isWhole(value['y'])
-    ? { x: value['x'], y: value['y'] }
-    : opening;
+  if (!isRecord(value)) {
+    return opening;
+  }
+  const { x, y } = value;
+  const on = (at: unknown): at is number => isWhole(at) && at >= 0 && at < SHOOTING_GROUND_SIZE;
+  return on(x) && on(y) ? { x, y } : opening;
 }
 
 function pointOf(value: unknown): VoxelPoint | null {
@@ -194,7 +215,7 @@ function editsOf(value: unknown): ShootingEdits {
 }
 
 /** The options that the value of the setting holds; see the head of this module. */
-export function shootingOptionsOf(value: unknown, target: TilePosition): ShootingOptions {
+export function shootingOptionsOf(value: unknown): ShootingOptions {
   let held: Record<string, unknown> = {};
   if (typeof value === 'string' && value !== '') {
     try {
@@ -206,7 +227,7 @@ export function shootingOptionsOf(value: unknown, target: TilePosition): Shootin
       held = {};
     }
   }
-  const opening = openingShootingOptions(target).controls;
+  const opening = openingShootingOptions().controls;
   const given = isRecord(held['controls']) ? held['controls'] : {};
   const skill = given['skill'];
   const handSpread = given['handSpread'];
@@ -219,10 +240,14 @@ export function shootingOptionsOf(value: unknown, target: TilePosition): Shootin
       look: choiceOf(MAP_LOOKS, given['look'], opening.look),
       gridShown: onOff(given['gridShown'], opening.gridShown),
       tab: choiceOf(SHOOTING_TABS, given['tab'], opening.tab),
+      panelWhole: onOff(given['panelWhole'], opening.panelWhole),
+      sightsEnlarged: onOff(given['sightsEnlarged'], opening.sightsEnlarged),
       sandbags: onOff(given['sandbags'], opening.sandbags),
       edge: choiceOf(SHOOTING_EDGES, given['edge'], opening.edge),
       wallToLeanFrom: onOff(given['wallToLeanFrom'], opening.wallToLeanFrom),
       shooterTile: tileOf(given['shooterTile'], opening.shooterTile),
+      targetTile: tileOf(given['targetTile'], opening.targetTile),
+      targetFacing: orNone(FACINGS, given['targetFacing']),
       weapon: typeof given['weapon'] === 'string' ? given['weapon'] : opening.weapon,
       shotType: orNone(SHOT_TYPES, given['shotType']),
       skill: isWhole(skill) && skill >= SKILL_LEAST && skill <= SKILL_MOST ? skill : opening.skill,

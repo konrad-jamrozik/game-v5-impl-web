@@ -7478,16 +7478,81 @@ label:has(> input[type='checkbox']:disabled) {
   height: 30px;
 }
 
-/* SSIM, Layout: the Shooting panel, its tabs, the Sights view under them, the readout, and the body of the tab. */
+/* SSIM, Layout: under the row, the Map view takes the left half and the Shooting panel the right half, with the Sights
+   view and the readout side by side above its tabs. Enlarge sights swaps the places of the Sights view and the Map
+   view. Over the whole screen, the readout stands in one line above the tabs and the two views, small, one above the
+   other in the bottom right corner. Each view keeps its element in every layout, so that it is never drawn anew. */
+.ssim-body {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 10px;
+}
+
+.ssim-half {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.56fr) minmax(0, 0.44fr);
+  grid-template-rows: 196px minmax(0, 1fr);
+  grid-template-areas:
+    'large small readout'
+    'large panel panel';
+}
+
+.ssim-whole {
+  grid-template-columns: minmax(0, 1fr) 268px;
+  grid-template-rows: auto minmax(0, 1fr) 156px 156px;
+  grid-template-areas:
+    'readout readout'
+    'panel .'
+    'panel upper'
+    'panel lower';
+}
+
+.ssim-map {
+  grid-area: large;
+}
+
+.ssim-sights {
+  grid-area: small;
+}
+
+.ssim-enlarged .ssim-map {
+  grid-area: small;
+}
+
+.ssim-enlarged .ssim-sights {
+  grid-area: large;
+}
+
+.ssim-whole .ssim-map,
+.ssim-whole.ssim-enlarged .ssim-sights {
+  grid-area: upper;
+}
+
+.ssim-whole .ssim-sights,
+.ssim-whole.ssim-enlarged .ssim-map {
+  grid-area: lower;
+}
+
+.ssim-readout {
+  grid-area: readout;
+}
+
 .shooting-panel {
+  grid-area: panel;
   display: flex;
-  flex: none;
   flex-direction: column;
-  width: 420px;
+  min-width: 0;
   min-height: 0;
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: 13px;
+}
+
+/* SSIM, Layout, Panel and Enlarge sights: a button whose layout is on is drawn pressed. */
+.btn.ssim-pressed {
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--accent-text);
 }
 
 .ssim-tabs {
@@ -7498,10 +7563,10 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-sights {
   position: relative;
-  flex: none;
-  height: 220px;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  border-bottom: 1px solid var(--divider);
+  border: 1px solid var(--border);
   background: var(--background);
 }
 
@@ -7509,6 +7574,19 @@ label:has(> input[type='checkbox']:disabled) {
   position: absolute;
   inset: 0;
   cursor: crosshair;
+}
+
+/* SSIM, Layout, Enlarge sights: the button stands in the top right corner of the Sights view. */
+.ssim-sights-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.ssim-sights-actions .btn {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 .ssim-spread-circle,
@@ -7529,10 +7607,13 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-readout {
   display: grid;
-  flex: none;
+  align-content: start;
   gap: 6px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--divider);
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
 }
 
 .ssim-readout p {
@@ -7541,27 +7622,51 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-readout-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 6px 14px;
 }
 
 .ssim-readout-head .btn {
-  height: 30px;
-  margin-left: auto;
+  height: 28px;
   padding: 0 10px;
   font-size: 13px;
 }
 
-/* SSIM, Readout: each share as a percentage beside a bar of it. */
+/* SSIM, Readout: each share as a percentage beside a bar of it; its name above them where the readout is narrow. */
 .ssim-share {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr) 56px;
+  grid-template-columns: minmax(0, 1fr) 52px;
+  grid-template-areas:
+    'name name'
+    'bar figure';
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+.ssim-share > span:first-child {
+  grid-area: name;
+}
+
+.ssim-share-bar {
+  grid-area: bar;
 }
 
 .ssim-share > .figure {
+  grid-area: figure;
   text-align: right;
+}
+
+/* SSIM, Layout, Panel: over the whole screen the readout takes one line, each share beside the next. */
+.ssim-whole .ssim-readout {
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px 20px;
+}
+
+.ssim-whole .ssim-share {
+  grid-template-columns: max-content minmax(40px, 1fr) 52px;
+  grid-template-areas: 'name bar figure';
 }
 
 .ssim-share-bar {
@@ -7651,13 +7756,95 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-posture {
   display: grid;
-  grid-template-columns: 70px max-content 1fr;
+  grid-template-columns: 62px max-content max-content;
   align-items: center;
   gap: 12px;
 }
 
-.ssim-posture select {
-  justify-self: start;
+.ssim-posture .label {
+  margin: 0;
+}
+
+.ssim-lean {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* SSIM, Shooter and target: the Shot tab opens with one row of the Weapon, the Shot type, and the Fire mode buttons,
+   and under it stand two columns. */
+.ssim-shot-row {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.ssim-shot-row .ssim-field,
+.ssim-shot-row .inline {
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ssim-shot-row select {
+  min-width: 0;
+  width: 102px;
+}
+
+.ssim-shot-row .btn {
+  flex: none;
+  padding: 0 6px;
+}
+
+.ssim-shot-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.ssim-shot-column {
+  min-width: 0;
+}
+
+.ssim-shot-column + .ssim-shot-column {
+  border-left: 1px solid var(--divider);
+}
+
+/* SSIM, Layout, Panel: over the whole screen, the columns of the Shot tab take the width they need, and the rest is
+   left free. */
+.ssim-whole .ssim-shot-columns {
+  grid-template-columns: minmax(0, 420px) minmax(0, 560px);
+}
+
+/* SSIM, Charts, and Layout, Panel: over the whole screen, the four charts stand two by two, each as high as half the
+   room under the sliders. */
+.ssim-whole .ssim-charts {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.ssim-whole .ssim-chart-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.ssim-whole .ssim-chart-wide {
+  grid-column: auto;
+}
+
+.ssim-whole .ssim-chart {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ssim-whole .ssim-chart .chart-plot {
+  flex: 1;
+  min-height: 60px;
+}
+
+.ssim-whole .ssim-chart .chart-plot svg {
+  height: 100%;
 }
 
 .ssim-row .btn {
@@ -7666,9 +7853,13 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
+.ssim-shot-column .ssim-row {
+  gap: 6px 10px;
+}
+
 .ssim-spread-slider {
   flex: 1;
-  min-width: 80px;
+  min-width: 56px;
 }
 
 .ssim-hand-spread-field {
@@ -7678,12 +7869,7 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .ssim-hand-spread-field input {
-  width: 72px;
-}
-
-/* SSIM, Charts and Values: every Weapon has its row, so these two tabs take a wider panel. */
-.shooting-panel.ssim-panel-wide {
-  width: 790px;
+  width: 58px;
 }
 
 .ssim-values-heading {
@@ -7915,7 +8101,7 @@ input.ssim-value-refused {
 
 .ssim-count {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
+  grid-template-columns: minmax(0, 1fr) 50px;
   align-items: center;
   gap: 4px;
 }
@@ -7927,7 +8113,7 @@ input.ssim-value-refused {
 .ssim-count-bar {
   position: relative;
   height: 6px;
-  min-width: 24px;
+  min-width: 8px;
   border-radius: 2px;
   background: var(--divider);
   overflow: hidden;
@@ -7955,7 +8141,7 @@ input.ssim-value-refused {
 }
 
 input.ssim-seed {
-  width: 150px;
+  width: 130px;
   height: 30px;
   font: 13px var(--font-figure);
   word-spacing: normal;
@@ -7969,4 +8155,49 @@ input.ssim-seed {
 
 .ssim-observed .ssim-counts-table {
   flex-basis: 100%;
+}
+
+/* SSIM, Layout: in half the screen, the Values table takes narrower fields, so that each Weapon handling has its
+   whole row in sight. */
+.ssim-half .ssim-values-table th,
+.ssim-half .ssim-values-table td {
+  padding: 3px 2px;
+}
+
+.ssim-half input.ssim-value {
+  width: 36px;
+  padding: 0 3px;
+}
+
+.ssim-half .ssim-values-weapon span,
+.ssim-half .ssim-values-weapon small {
+  max-width: 96px;
+}
+
+/* SSIM, Layout, Panel: over the whole screen, the Values table is seen whole, each Weapon in one line of its name and
+   its Shot types. */
+.ssim-whole .ssim-values-weapon {
+  max-width: 330px;
+}
+
+.ssim-whole .ssim-values-weapon span,
+.ssim-whole .ssim-values-weapon small {
+  display: inline;
+  max-width: none;
+}
+
+.ssim-whole .ssim-values-weapon span {
+  margin-right: 6px;
+}
+
+/* SSIM, Charts, and Layout, Panel: over the whole screen, the table of Hits expected in 400 Ticks is compact, so that it
+   stands whole beside the charts. */
+.ssim-whole .ssim-chart .ssim-table th,
+.ssim-whole .ssim-chart .ssim-table td {
+  padding: 1px 4px;
+  font-size: 11px;
+}
+
+.ssim-whole .ssim-chart {
+  padding: 8px;
 }

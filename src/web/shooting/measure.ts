@@ -8,7 +8,7 @@
 import {
   DIRECTIONS,
   HIT_COUNTS_SHOTS_MAX,
-  SHOOTING_TARGET_TILE,
+  SHOOTING_GROUND_SIZE,
   SHOT_PICTURE_SPREADS_MAX,
   VOLLEYS_SPAN_MAX,
   aimTime,
@@ -31,26 +31,32 @@ import {
 } from '../../engine/index.ts';
 import type { FiredVolley } from './fire.ts';
 import {
+  SHOOTER_START_DISTANCE,
   shootingValuesOf,
   type ShootingControls,
   type ShootingEdits,
   type ShootingValues,
 } from './options.ts';
-import { PLACEMENT_SEED, sameTile, shootingSetup } from './shot.ts';
+import { PLACEMENT_SEED, shootingSetup } from './shot.ts';
 
 export type CombatSimulatorTools = Engine['session']['combatSimulator'];
 
 /** The controls by which the two Combatants are placed. */
 export type PlacementControls = Pick<
   ShootingControls,
-  'skill' | 'shooterTile' | 'shooterKneeling' | 'shooterLean' | 'targetKneeling' | 'targetLean'
+  | 'skill'
+  | 'shooterTile'
+  | 'shooterKneeling'
+  | 'shooterLean'
+  | 'targetTile'
+  | 'targetFacing'
+  | 'targetKneeling'
+  | 'targetLean'
+  | 'targetCrossing'
 >;
 
 /** The controls by which the Spread of the shooter is measured. */
 export type AimControls = Pick<ShootingControls, 'skill' | 'shooterKneeling' | 'lastStep' | 'targetCrossing'>;
-
-/** SSIM, Ground: the target faces south-east. */
-export const TARGET_FACING: Facing = 'southEast';
 
 /**
  * SSIM, Shooter and target: the Tactical combat in Placement with both Combatants placed as the controls say, the
@@ -64,6 +70,9 @@ export type PlacedCombat =
       readonly shooter: string;
       readonly target: string;
       readonly shooterTile: TilePosition;
+      readonly targetTile: TilePosition;
+      /** The Facing the target was placed with. */
+      readonly targetFacing: Facing;
       readonly shooterLeans: readonly Direction[];
       readonly targetLeans: readonly Direction[];
       readonly shooterLean: Direction | null;
@@ -73,9 +82,44 @@ export type PlacedCombat =
     }
   | { readonly ok: false; readonly message: string };
 
-/** SSIM, Shooter and target: the Facing of a Combatant on `tile` that faces the target. */
-export const facingTarget = (tile: TilePosition): Facing =>
-  facingNearest(SHOOTING_TARGET_TILE.x - tile.x, SHOOTING_TARGET_TILE.y - tile.y);
+/** SSIM, Shooter and target: the Facing of a Combatant on `tile` that faces the target on `target`. */
+export const facingTarget = (tile: TilePosition, target: TilePosition): Facing =>
+  facingNearest(target.x - tile.x, target.y - tile.y);
+
+/**
+ * SSIM, Shooter and target, Target crossing: the Facing of a target on `target` that crosses the line from a shooter on
+ * `shooter`, to the right of the shooter, i.e. the Facing nearest to the direction square to that line.
+ */
+export function crossingFacing(shooter: TilePosition, target: TilePosition): Facing {
+  const dx = target.x - shooter.x;
+  const dy = target.y - shooter.y;
+  // Columns grow to the east and rows to the south, so the right of a shooter that looks along (dx, dy) is (-dy, dx).
+  return facingNearest(-dy, dx);
+}
+
+/**
+ * SSIM, Shooter and target, Target: the Facing of the target on `target` with the shooter on `shooter`: across the line
+ * from the shooter while the target crosses it, else the Facing of the select, or the one toward the shooter.
+ */
+export function targetFacingOf(
+  controls: Pick<PlacementControls, 'targetFacing' | 'targetCrossing'>,
+  shooter: TilePosition,
+  target: TilePosition,
+): Facing {
+  if (controls.targetCrossing !== null) {
+    return crossingFacing(shooter, target);
+  }
+  return controls.targetFacing ?? facingTarget(target, shooter);
+}
+
+/**
+ * SSIM, Shooter and target: the Tile the shooter stands on where the Place input refuses the one it had, e.g. once the
+ * target was moved next to it: 20 Tiles south of the target, or 20 north where the ground ends sooner.
+ */
+export function shooterFallbackTile(target: TilePosition): TilePosition {
+  const south = target.y + SHOOTER_START_DISTANCE;
+  return { x: target.x, y: south < SHOOTING_GROUND_SIZE ? south : target.y - SHOOTER_START_DISTANCE };
+}
 
 /** The Place input of one Combatant. */
 const placeInput = (
@@ -100,9 +144,10 @@ function placed(
 }
 
 /**
- * SSIM, Shooter and target: starts the Tactical combat on `map` with the Shooting values `values`, and places the
- * target on its Tile and the shooter on the Tile of the controls, or on the Tile it starts on where the Place input
- * refuses that one, each with its Kneeling and Lean. No time passes: the Tactical combat stays in Placement.
+ * SSIM, Shooter and target: starts the Tactical combat on `map`, which the ground built round the target's Tile of the
+ * controls, with the Shooting values `values`, and places the target on its Tile and the shooter on the Tile of the
+ * controls, or on its fallback Tile where the Place input refuses that one, each with its Kneeling and Lean. No time
+ * passes: the Tactical combat stays in Placement.
  */
 export function placedCombat(
   tools: CombatSimulatorTools,
@@ -111,7 +156,6 @@ export function placedCombat(
   values: ShootingValues,
   handling: WeaponHandling,
   controls: PlacementControls,
-  opening: TilePosition,
   seed: string = PLACEMENT_SEED,
 ): PlacedCombat {
   const started = tools.startTacticalCombat(
@@ -129,8 +173,16 @@ export function placedCombat(
   const leansOf = (id: string, tile: TilePosition, facing: Facing, kneeling: boolean): Direction[] =>
     DIRECTIONS.filter((lean) => placed(tools, state, id, tile, facing, kneeling, lean).ok);
 
-  const targetTile = SHOOTING_TARGET_TILE;
-  const targetLeans = leansOf(target.id, targetTile, TARGET_FACING, controls.targetKneeling);
+  // The shooter keeps its Tile where it may still stand on it; the Starting areas of the two sides never share a Tile,
+  // so where it may stand does not depend on where the target stands.
+  const targetTile = controls.targetTile;
+  const standing = (tile: TilePosition): boolean =>
+    placed(tools, state, shooter.id, tile, facingTarget(tile, targetTile), false, null).ok;
+  const fallback = shooterFallbackTile(targetTile);
+  const shooterTile = standing(controls.shooterTile) ? controls.shooterTile : fallback;
+
+  const targetFacing = targetFacingOf(controls, shooterTile, targetTile);
+  const targetLeans = leansOf(target.id, targetTile, targetFacing, controls.targetKneeling);
   const targetLean =
     controls.targetLean !== null && targetLeans.includes(controls.targetLean) ? controls.targetLean : null;
   const targetPlaced = placed(
@@ -138,7 +190,7 @@ export function placedCombat(
     state,
     target.id,
     targetTile,
-    TARGET_FACING,
+    targetFacing,
     controls.targetKneeling,
     targetLean,
   );
@@ -147,16 +199,11 @@ export function placedCombat(
   }
   state = targetPlaced.value;
 
-  let shooterTile = controls.shooterTile;
-  let upright = placed(tools, state, shooter.id, shooterTile, facingTarget(shooterTile), false, null);
-  if (!upright.ok && !sameTile(shooterTile, opening)) {
-    shooterTile = opening;
-    upright = placed(tools, state, shooter.id, shooterTile, facingTarget(shooterTile), false, null);
-  }
+  const facing = facingTarget(shooterTile, targetTile);
+  const upright = placed(tools, state, shooter.id, shooterTile, facing, false, null);
   if (!upright.ok) {
     return { ok: false, message: upright.error.message };
   }
-  const facing = facingTarget(shooterTile);
   const shooterLeans = leansOf(shooter.id, shooterTile, facing, controls.shooterKneeling);
   const shooterLean =
     controls.shooterLean !== null && shooterLeans.includes(controls.shooterLean)
@@ -180,12 +227,14 @@ export function placedCombat(
     shooter: shooter.id,
     target: target.id,
     shooterTile,
+    targetTile,
+    targetFacing,
     shooterLeans,
     targetLeans,
     shooterLean,
     targetLean,
     places: [
-      placeInput(target.id, targetTile, TARGET_FACING, controls.targetKneeling, targetLean),
+      placeInput(target.id, targetTile, targetFacing, controls.targetKneeling, targetLean),
       placeInput(shooter.id, shooterTile, facing, controls.shooterKneeling, shooterLean),
     ],
   };
@@ -204,7 +253,7 @@ export function shooterPlacedAt(
   if (!combat.ok) {
     return null;
   }
-  const facing = facingTarget(tile);
+  const facing = facingTarget(tile, combat.targetTile);
   const leaning =
     combat.shooterLean === null
       ? null
@@ -222,7 +271,10 @@ export function shooterMayStand(
   combat: PlacedCombat,
   tile: TilePosition,
 ): boolean {
-  return combat.ok && placed(tools, combat.state, combat.shooter, tile, facingTarget(tile), false, null).ok;
+  return (
+    combat.ok &&
+    placed(tools, combat.state, combat.shooter, tile, facingTarget(tile, combat.targetTile), false, null).ok
+  );
 }
 
 /** The shooter of `getAimSpreads` and `getVolleys` that the controls describe, with its target `distance` Tiles away. */
@@ -284,7 +336,8 @@ export function shotPictureOf(
 }
 
 /** SSIM, Shooter and target: the distance from the shooter on `tile` to the target, in Tiles. */
-export const distanceToTarget = (tile: TilePosition): number => tileDistance(tile, SHOOTING_TARGET_TILE);
+export const distanceToTarget = (tile: TilePosition, target: TilePosition): number =>
+  tileDistance(tile, target);
 
 /**
  * The Hit chance of a shot of each Spread of `spreads`, in thousandths, as `getShotPicture` gives it for the shooter and
@@ -395,7 +448,7 @@ export function volleyHitCounts(
   if (!combat.ok || shots <= 1 || shots > HIT_COUNTS_SHOTS_MAX) {
     return null;
   }
-  const shooter = aimShooterOf(controls, distanceToTarget(combat.shooterTile));
+  const shooter = aimShooterOf(controls, distanceToTarget(combat.shooterTile, combat.targetTile));
   const countsOf = (lowered: boolean, volley: number): HitCounts | null => {
     const result = tools.getVolleys(
       handling,

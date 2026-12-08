@@ -106,7 +106,7 @@ export function Button(props: {
   /** A tooltip for the enabled button, before its shortcut. */
   tooltip?: string | undefined;
   testId?: string;
-  className?: string;
+  className?: string | undefined;
   /** SOUNDS: a Main click unless it is a Go back or only selects, toggles, filters, sorts, or changes a tab. */
   sound?: ButtonSound;
 }) {
