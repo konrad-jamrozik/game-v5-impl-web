@@ -45,7 +45,6 @@ import {
   EDIT_MAP_KEY,
   LEGEND_KEY,
   LOOK_KEY,
-  NO_WEBGL2_MESSAGE,
   QUARTER_TURN_KEY,
   ROOFS_KEY,
   WALLS_KEY,
@@ -170,7 +169,7 @@ import {
 } from '../combat-v2/combat-model.ts';
 import type { BlastEffect, ScorchedTile } from '../combat-v2/blast-effects.ts';
 import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
-import type { CombatView, ShadedTile, TileTint } from '../combat-v2/combat-view.ts';
+import type { ShadedTile, TileTint } from '../combat-v2/combat-view.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
@@ -213,22 +212,10 @@ import {
   type Pick as FloorPick,
   type Stroke,
 } from '../combat-v2/map-editor.ts';
-import {
-  legendPieces,
-  mapShown,
-  pieceCatalogOfTools,
-  type MapLook,
-  type MapShown,
-} from '../combat-v2/map-model.ts';
-import {
-  mountMapScene,
-  webgl2Offered,
-  type MapPointerEvent,
-  type MapSceneHandle,
-} from '../combat-v2/map-scene.ts';
+import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
+import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
@@ -245,6 +232,7 @@ import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { HelpNote } from './HelpNote.tsx';
+import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
@@ -267,38 +255,6 @@ const NO_BODIES: readonly TacticalBody[] = [];
 
 /** CSIM2, Fight: a frame that comes late, e.g. after the window was hidden, lets no more time pass than this. */
 const LONGEST_FRAME_MILLISECONDS = 100;
-
-/** What the Map view shows, which the scene is told once it is mounted and at every later change. */
-interface Shown {
-  /** The identifier of the Combat map shown. */
-  readonly id: string;
-  /**
-   * CSIM2, Drawing of the Pieces: what the Map view shows of the Combat map: its Pieces, which of its Doors are Open
-   * Doors, and the broken Voxel columns of its Pieces.
-   */
-  readonly map: MapShown;
-  readonly cutWalls: boolean;
-  /** CSIM2, Layout, Look: the look of the Map view. */
-  readonly look: MapLook;
-  /** CSIM2, Layout, Roofs: whether roofs are shown. */
-  readonly roofs: boolean;
-  /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
-  readonly grid: boolean;
-  /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
-  readonly editing: boolean;
-  /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
-  readonly marks: readonly TilePosition[];
-  /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
-  readonly acting: boolean;
-  /** CSIM2, Orders by pointer, Selection box: whether a drag with the primary mouse button draws a Selection box. */
-  readonly boxing: boolean;
-  /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
-  readonly combat: CombatView | null;
-  /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
-  readonly outlines: readonly OutlineBox[] | null;
-  /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
-  readonly lookAt: { readonly x: number; readonly z: number } | null;
-}
 
 /**
  * CSIM2, Combat panel: a Tactical combat as the screen holds it: the state it has come to; once it has ended, the
@@ -333,132 +289,6 @@ const NO_MARKS: readonly TilePosition[] = [];
 
 const shownOf = (fight: Fight): TacticalCombatState =>
   fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
-
-/** The Map view of one Combat map, or its message. It mounts the scene once and hands every later change down to it. */
-function MapView({
-  shown,
-  scene,
-  onPointer,
-}: {
-  shown: Shown;
-  scene: { current: MapSceneHandle | null };
-  onPointer: { current: (event: MapPointerEvent) => boolean };
-}) {
-  const host = useRef<HTMLDivElement>(null);
-  const [offered] = useState(webgl2Offered);
-  // What the scene shows once it is mounted: three.js loads after the first render, and the selection may change first.
-  const latest = useRef(shown);
-  latest.current = shown;
-  /** The identifier of the Combat map the scene shows, so that a change of the same one keeps the camera. */
-  const drawn = useRef<string | null>(null);
-
-  useEffect(() => {
-    const element = host.current;
-    if (!offered || element === null) {
-      return undefined;
-    }
-    let live = true;
-    let mounted: MapSceneHandle | null = null;
-    void mountMapScene(element, {
-      map: latest.current.map,
-      cutWalls: latest.current.cutWalls,
-      look: latest.current.look,
-      roofs: latest.current.roofs,
-      grid: latest.current.grid,
-      palette: MAP_PALETTE,
-      onPointer: (event) => onPointer.current(event),
-    }).then((handle) => {
-      if (!live) {
-        handle.dispose();
-        return;
-      }
-      mounted = handle;
-      scene.current = handle;
-      const now = latest.current;
-      handle.setMap(now.map);
-      drawn.current = now.id;
-      handle.setCutWalls(now.cutWalls);
-      handle.setLook(now.look);
-      handle.setRoofs(now.roofs);
-      handle.setGrid(now.grid);
-      handle.setEditing(now.editing);
-      handle.setMarks(now.marks);
-      handle.setActing(now.acting);
-      handle.setBoxing(now.boxing);
-      handle.setCombatView(now.combat);
-      handle.setVoxelOutlines(now.outlines);
-    });
-    return () => {
-      live = false;
-      mounted?.dispose();
-      scene.current = null;
-      drawn.current = null;
-    };
-  }, [offered, scene, onPointer]);
-
-  const { id, map, cutWalls, look, roofs, grid, editing, marks, acting, boxing, combat, outlines, lookAt } =
-    shown;
-  useEffect(() => {
-    const handle = scene.current;
-    if (handle === null) {
-      return;
-    }
-    // Another Combat map is shown in the opening view; a change of the one shown keeps the camera where it stands.
-    if (drawn.current === id) {
-      handle.updateMap(map);
-    } else {
-      handle.setMap(map);
-      drawn.current = id;
-      handle.setHighlight(null);
-    }
-  }, [id, map, scene]);
-  useEffect(() => {
-    scene.current?.setCutWalls(cutWalls);
-  }, [cutWalls, scene]);
-  useEffect(() => {
-    scene.current?.setLook(look);
-  }, [look, scene]);
-  useEffect(() => {
-    scene.current?.setRoofs(roofs);
-  }, [roofs, scene]);
-  useEffect(() => {
-    scene.current?.setGrid(grid);
-  }, [grid, scene]);
-  useEffect(() => {
-    scene.current?.setEditing(editing);
-    if (!editing) {
-      scene.current?.setHighlight(null);
-    }
-  }, [editing, scene]);
-  useEffect(() => {
-    scene.current?.setMarks(marks);
-  }, [marks, scene]);
-  useEffect(() => {
-    scene.current?.setActing(acting);
-  }, [acting, scene]);
-  useEffect(() => {
-    scene.current?.setBoxing(boxing);
-  }, [boxing, scene]);
-  useEffect(() => {
-    scene.current?.setCombatView(combat);
-  }, [combat, scene]);
-  useEffect(() => {
-    scene.current?.setVoxelOutlines(outlines);
-  }, [outlines, scene]);
-  useEffect(() => {
-    if (lookAt !== null) {
-      scene.current?.lookAt(lookAt.x, lookAt.z);
-    }
-  }, [lookAt, scene]);
-
-  return offered ? (
-    <div ref={host} className="map-view-canvas" data-testid="map-view" />
-  ) : (
-    <p className="map-view-message" data-testid="map-view-message">
-      {NO_WEBGL2_MESSAGE}
-    </p>
-  );
-}
 
 /** `musicShown`: whether the Music control on the Map view is shown. */
 export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean; onClose: () => void }) {

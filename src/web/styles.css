@@ -7401,3 +7401,282 @@ label:has(> input[type='checkbox']:disabled) {
 .window-check-gate {
   display: contents;
 }
+
+/* MENU, Simulators: the dialog lists each screen it offers as a neutral button with one line under it. */
+.simulators-dialog {
+  max-width: 520px;
+}
+
+.simulators-dialog .dialog-head {
+  padding-right: 62px;
+}
+
+.simulators-dialog .dialog-head h2 {
+  margin: 0;
+  line-height: 36px;
+}
+
+.simulators-body {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 18px;
+}
+
+.simulators-row {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding: 8px 0;
+}
+
+.simulators-row + .simulators-row {
+  border-top: 1px solid var(--divider);
+}
+
+.simulators-row p {
+  margin: 0;
+}
+
+/* SSIM, Layout: one row above the Map view at the left and the Shooting panel at the right. */
+.shooting-simulator {
+  gap: 12px;
+}
+
+.ssim-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ssim-bar h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 30px;
+  white-space: nowrap;
+}
+
+.ssim-bar-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.ssim-bar-controls .inline {
+  margin: 0;
+}
+
+.ssim-bar-controls .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.ssim-bar-controls > .close-control {
+  position: static;
+  width: 30px;
+  height: 30px;
+}
+
+/* SSIM, Layout: the Shooting panel, its tabs, the Sights view under them, the readout, and the body of the tab. */
+.shooting-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 420px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.ssim-tabs {
+  display: flex;
+  flex: none;
+  border-bottom: 1px solid var(--divider);
+}
+
+.ssim-sights {
+  position: relative;
+  flex: none;
+  height: 220px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--divider);
+  background: var(--background);
+}
+
+.ssim-sights-overlay {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.ssim-spread-circle,
+.ssim-spread-half {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.ssim-spread-half {
+  stroke-dasharray: 5 4;
+}
+
+.ssim-aim-cross {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.ssim-readout {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.ssim-readout p {
+  margin: 0;
+}
+
+.ssim-readout-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ssim-readout-head .btn {
+  height: 30px;
+  margin-left: auto;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* SSIM, Readout: each share as a percentage beside a bar of it. */
+.ssim-share {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+}
+
+.ssim-share > .figure {
+  text-align: right;
+}
+
+.ssim-share-bar {
+  position: relative;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--divider);
+  overflow: hidden;
+}
+
+.ssim-share-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.ssim-fill-positive {
+  background: var(--positive);
+}
+
+.ssim-fill-secondary {
+  background: var(--text-secondary);
+}
+
+.ssim-fill-danger {
+  background: var(--danger);
+}
+
+.ssim-tab-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.ssim-shot input,
+.ssim-shot select {
+  height: 30px;
+  font-size: 13px;
+}
+
+.ssim-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.ssim-part .inline {
+  margin: 0;
+}
+
+.ssim-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ssim-field .label {
+  margin: 0;
+}
+
+/* SSIM, Shooter and target: one field a row, the names in one column and the controls in the next. */
+.ssim-grid {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-content: start;
+}
+
+.ssim-grid .ssim-field {
+  display: contents;
+}
+
+.ssim-grid .label {
+  white-space: nowrap;
+}
+
+.ssim-grid select {
+  min-width: 160px;
+}
+
+.ssim-postures {
+  display: grid;
+  gap: 6px;
+}
+
+.ssim-posture {
+  display: grid;
+  grid-template-columns: 70px max-content 1fr;
+  align-items: center;
+  gap: 12px;
+}
+
+.ssim-posture select {
+  justify-self: start;
+}
+
+.ssim-row .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.ssim-spread-slider {
+  flex: 1;
+  min-width: 80px;
+}
+
+.ssim-hand-spread-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ssim-hand-spread-field input {
+  width: 72px;
+}

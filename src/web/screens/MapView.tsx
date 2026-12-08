@@ -1,0 +1,190 @@
+/**
+ * CSIM2, Map view: the Map view of one Combat map as a React component, which the Combat simulator V2 and the Shooting
+ * simulator (SSIM, Layout) both show. It mounts the plain module `combat-v2/map-scene.ts` once and hands every later
+ * change down to it. SSIM, Spread and Hit chance, Sights view: the same scene seen through the sights of a shooter.
+ */
+import { useEffect, useRef, useState } from 'react';
+import type { TilePosition } from '../../engine/index.ts';
+import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
+import type { CombatView } from '../combat-v2/combat-view.ts';
+import type { MapLook, MapShown } from '../combat-v2/map-model.ts';
+import {
+  mountMapScene,
+  webgl2Offered,
+  type MapPointerEvent,
+  type MapSceneHandle,
+  type SightsCamera,
+} from '../combat-v2/map-scene.ts';
+import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
+
+/** What the Map view shows, which the scene is told once it is mounted and at every later change. */
+export interface MapViewShown {
+  /** The identifier of the Combat map shown. */
+  readonly id: string;
+  /**
+   * CSIM2, Drawing of the Pieces: what the Map view shows of the Combat map: its Pieces, which of its Doors are Open
+   * Doors, and the broken Voxel columns of its Pieces.
+   */
+  readonly map: MapShown;
+  readonly cutWalls: boolean;
+  /** CSIM2, Layout, Look: the look of the Map view. */
+  readonly look: MapLook;
+  /** CSIM2, Layout, Roofs: whether roofs are shown. */
+  readonly roofs: boolean;
+  /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
+  readonly grid: boolean;
+  /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
+  readonly editing: boolean;
+  /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
+  readonly marks: readonly TilePosition[];
+  /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
+  readonly acting: boolean;
+  /** CSIM2, Orders by pointer, Selection box: whether a drag with the primary mouse button draws a Selection box. */
+  readonly boxing: boolean;
+  /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
+  readonly combat: CombatView | null;
+  /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
+  readonly outlines: readonly OutlineBox[] | null;
+  /** PCAT, Panel, Kinds: the point of the floor the camera moves to; another value moves it again, null never. */
+  readonly lookAt: { readonly x: number; readonly z: number } | null;
+  /**
+   * SSIM, Spread and Hit chance, Sights view: where the camera of the sights stands and what it looks at; null, or left
+   * out, for the camera of the Map view.
+   */
+  readonly sights?: SightsCamera | null;
+}
+
+/** The Map view of one Combat map, or its message. It mounts the scene once and hands every later change down to it. */
+export function MapView({
+  shown,
+  scene,
+  onPointer,
+  testId = 'map-view',
+}: {
+  shown: MapViewShown;
+  scene: { current: MapSceneHandle | null };
+  onPointer: { current: (event: MapPointerEvent) => boolean };
+  /** The test id of the canvas, and with "-message" that of the message in its place. */
+  testId?: string;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [offered] = useState(webgl2Offered);
+  // What the scene shows once it is mounted: three.js loads after the first render, and the selection may change first.
+  const latest = useRef(shown);
+  latest.current = shown;
+  /** The identifier of the Combat map the scene shows, so that a change of the same one keeps the camera. */
+  const drawn = useRef<string | null>(null);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!offered || element === null) {
+      return undefined;
+    }
+    let live = true;
+    let mounted: MapSceneHandle | null = null;
+    void mountMapScene(element, {
+      map: latest.current.map,
+      cutWalls: latest.current.cutWalls,
+      look: latest.current.look,
+      roofs: latest.current.roofs,
+      grid: latest.current.grid,
+      palette: MAP_PALETTE,
+      onPointer: (event) => onPointer.current(event),
+    }).then((handle) => {
+      if (!live) {
+        handle.dispose();
+        return;
+      }
+      mounted = handle;
+      scene.current = handle;
+      const now = latest.current;
+      handle.setMap(now.map);
+      drawn.current = now.id;
+      handle.setCutWalls(now.cutWalls);
+      handle.setLook(now.look);
+      handle.setRoofs(now.roofs);
+      handle.setGrid(now.grid);
+      handle.setEditing(now.editing);
+      handle.setMarks(now.marks);
+      handle.setActing(now.acting);
+      handle.setBoxing(now.boxing);
+      handle.setCombatView(now.combat);
+      handle.setVoxelOutlines(now.outlines);
+      handle.setSights(now.sights ?? null);
+    });
+    return () => {
+      live = false;
+      mounted?.dispose();
+      scene.current = null;
+      drawn.current = null;
+    };
+  }, [offered, scene, onPointer]);
+
+  const { id, map, cutWalls, look, roofs, grid, editing, marks, acting, boxing, combat, outlines, lookAt } =
+    shown;
+  const sights = shown.sights ?? null;
+  useEffect(() => {
+    const handle = scene.current;
+    if (handle === null) {
+      return;
+    }
+    // Another Combat map is shown in the opening view; a change of the one shown keeps the camera where it stands.
+    if (drawn.current === id) {
+      handle.updateMap(map);
+    } else {
+      handle.setMap(map);
+      drawn.current = id;
+      handle.setHighlight(null);
+    }
+  }, [id, map, scene]);
+  useEffect(() => {
+    scene.current?.setCutWalls(cutWalls);
+  }, [cutWalls, scene]);
+  useEffect(() => {
+    scene.current?.setLook(look);
+  }, [look, scene]);
+  useEffect(() => {
+    scene.current?.setRoofs(roofs);
+  }, [roofs, scene]);
+  useEffect(() => {
+    scene.current?.setGrid(grid);
+  }, [grid, scene]);
+  useEffect(() => {
+    scene.current?.setEditing(editing);
+    if (!editing) {
+      scene.current?.setHighlight(null);
+    }
+  }, [editing, scene]);
+  useEffect(() => {
+    scene.current?.setMarks(marks);
+  }, [marks, scene]);
+  useEffect(() => {
+    scene.current?.setActing(acting);
+  }, [acting, scene]);
+  useEffect(() => {
+    scene.current?.setBoxing(boxing);
+  }, [boxing, scene]);
+  useEffect(() => {
+    scene.current?.setCombatView(combat);
+  }, [combat, scene]);
+  useEffect(() => {
+    scene.current?.setVoxelOutlines(outlines);
+  }, [outlines, scene]);
+  useEffect(() => {
+    if (lookAt !== null) {
+      scene.current?.lookAt(lookAt.x, lookAt.z);
+    }
+  }, [lookAt, scene]);
+  useEffect(() => {
+    scene.current?.setSights(sights);
+  }, [sights, scene]);
+
+  return offered ? (
+    <div ref={host} className="map-view-canvas" data-testid={testId} />
+  ) : (
+    <p className="map-view-message" data-testid={`${testId}-message`}>
+      {NO_WEBGL2_MESSAGE}
+    </p>
+  );
+}

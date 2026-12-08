@@ -9,7 +9,7 @@ import {
 } from '../../engine/index.ts';
 import { buildCommitUrl, buildLabel } from '../build-label.ts';
 import { newCampaignName } from '../campaign-name.ts';
-import { combatSimulatorV2ButtonShown } from '../combat-simulator-v2.ts';
+import { offeredSimulators, type Simulator } from '../simulators.ts';
 import { groupDigits } from '../format.ts';
 import { orderSaveRows } from '../save-rows.ts';
 
@@ -24,6 +24,7 @@ import { act, run, saveFromMainMenu, theEngine, type Snapshot } from '../store.t
 import { Button, CloseControl, NumberField, Section, Grid, typingIn } from '../ui.tsx';
 import { KeyboardShortcutsDialog } from './KeyboardShortcuts.tsx';
 import { Cogwheel, SettingsDialog } from './SettingsPanel.tsx';
+import { SimulatorsDialog } from './SimulatorsDialog.tsx';
 
 /** MENU, Layout: the tooltip of Load and Delete on the row of a Campaign save that the Game build rejects. */
 const REJECTED_REASON = 'A Game build of another Save format wrote this Campaign save.';
@@ -94,16 +95,13 @@ function resume(group: CampaignGroup): void {
 export function MainMenu({
   snapshot,
   onOpenSimulator,
-  onOpenSimulatorV2,
 }: {
   snapshot: Snapshot;
-  onOpenSimulator: () => void;
-  onOpenSimulatorV2: () => void;
+  /** MENU, Simulators: shows a screen the Simulators dialog offers in place of the Main menu. */
+  onOpenSimulator: (simulator: Simulator) => void;
 }) {
-  // CSIM, Opening the Combat simulator: its button is shown while the Combat simulator shown setting is on.
-  const simulatorShown =
-    snapshot.configuration.settings.find((setting) => setting.setting === 'combatSimulatorShown')
-      ?.effectiveValue === true;
+  // MENU, Simulators: the screens the Simulators dialog offers; while there is any, the Simulators button stands.
+  const simulators = offeredSimulators(snapshot.configuration);
   const { session } = theEngine();
   const [saves, setSaves] = useState<SaveListEntry[]>([]);
   const [seed, setSeed] = useState('');
@@ -112,6 +110,8 @@ export function MainMenu({
   // GUI, Settings panel: on the Main menu too it opens from the Settings button.
   const [settings, setSettings] = useState(false);
   const [help, setHelp] = useState(false);
+  /** MENU, Simulators: whether the Simulators dialog is open. */
+  const [simulatorsOpen, setSimulatorsOpen] = useState(false);
   // MENU, New Campaign: a value the engine rejects changes nothing, and its field shows the reason the engine reports.
   const [editErrors, setEditErrors] = useState<Readonly<Record<string, string>>>({});
 
@@ -145,7 +145,7 @@ export function MainMenu({
   const left = campaigns.find((group) => group.campaignId === snapshot.leftCampaign) ?? null;
   // GUI, Settings panel: while it is open, the Escape key closes it instead; so too for the keyboard shortcuts.
   useEffect(() => {
-    if (left === null && !settings && !help) {
+    if (left === null && !settings && !help && !simulatorsOpen) {
       return undefined;
     }
     const onKey = (event: KeyboardEvent) => {
@@ -154,6 +154,9 @@ export function MainMenu({
         playSound(SOUND.back);
         if (help) {
           setHelp(false);
+        } else if (simulatorsOpen) {
+          // MENU, Simulators: the Escape key closes the dialog and leaves the Main menu as it was.
+          setSimulatorsOpen(false);
         } else if (settings) {
           setSettings(false);
         } else if (left !== null) {
@@ -183,17 +186,17 @@ export function MainMenu({
         <div className="menu-head-side">
           {/* MENU, Layout: the Settings button, which opens the Settings panel; no Music control. */}
           <div className="menu-head-controls">
-            {simulatorShown ? (
-              <Button testId="open-combat-simulator" onClick={onOpenSimulator}>
-                Combat simulator
+            {/* MENU, Layout: while the Simulators dialog offers any screen, a neutral Simulators button opens it. */}
+            {simulators.length === 0 ? null : (
+              <Button
+                testId="open-simulators"
+                onClick={() => {
+                  setSimulatorsOpen(true);
+                }}
+              >
+                Simulators
               </Button>
-            ) : null}
-            {/* CSIM2, Opening the Combat simulator V2: its button stands after it, while it is shown. */}
-            {combatSimulatorV2ButtonShown(snapshot.configuration) ? (
-              <Button testId="open-combat-simulator-v2" onClick={onOpenSimulatorV2}>
-                Combat simulator V2
-              </Button>
-            ) : null}
+            )}
             <button
               type="button"
               className="btn btn-plain menu-settings-button"
@@ -585,6 +588,16 @@ export function MainMenu({
               setHelp(true);
             },
             onDeveloper: null,
+          }}
+        />
+      ) : null}
+
+      {simulatorsOpen && simulators.length > 0 ? (
+        <SimulatorsDialog
+          simulators={simulators}
+          onOpen={onOpenSimulator}
+          onClose={() => {
+            setSimulatorsOpen(false);
           }}
         />
       ) : null}

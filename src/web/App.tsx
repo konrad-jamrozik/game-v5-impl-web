@@ -6,6 +6,7 @@ import { Campaign } from './screens/Campaign.tsx';
 import { CombatSimulator } from './screens/CombatSimulator.tsx';
 import { CombatSimulatorV2 } from './screens/CombatSimulatorV2.tsx';
 import { MainMenu } from './screens/MainMenu.tsx';
+import { ShootingSimulator } from './screens/ShootingSimulator.tsx';
 import { musicSettings } from './screens/MusicControl.tsx';
 import { useBlockedKeys, useWindowCheck, WindowCheckDialog } from './screens/WindowCheck.tsx';
 import { music } from './music-player.ts';
@@ -14,18 +15,18 @@ import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
+import { opensAtShootingSimulator, type Simulator } from './simulators.ts';
 import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
 
 export function App() {
   const snapshot = useSnapshot();
-  // CSIM, Opening the Combat simulator: an address whose query holds `combat-simulator` shows it at once, whatever
-  // the Combat simulator shown setting is, so that a test reaches it without setting anything first.
-  const [simulator, setSimulator] = useState(() =>
-    new URLSearchParams(window.location.search).has('combat-simulator'),
+  // MENU, Simulators: the screen of the Simulators dialog shown in place of the Main menu, or none.
+  const [simulator, setSimulator] = useState<Simulator | null>(() =>
+    openingSimulator(window.location.search),
   );
-  // CSIM2, Opening the Combat simulator V2: so too an address whose query holds `combat-simulator-v2`, with neither
-  // of the settings its button waits for.
-  const [simulatorV2, setSimulatorV2] = useState(() => opensAtCombatSimulatorV2(window.location.search));
+  const closeSimulator = () => {
+    setSimulator(null);
+  };
 
   // MUSIC, Playback: one player for the whole page, so changing screen never restarts the Current Track; Start: the
   // first Track starts when the GUI opens, or at the first click or key press where the browser blocks sound until then.
@@ -70,29 +71,17 @@ export function App() {
       >
         {snapshot.status.hasCurrentCampaign && snapshot.state !== null ? (
           <Campaign snapshot={snapshot} state={snapshot.state} />
-        ) : simulatorV2 ? (
+        ) : simulator === 'combatSimulatorV2' ? (
           <CombatSimulatorV2
             musicShown={musicControlShownAt(window.location.search)}
-            onClose={() => {
-              setSimulatorV2(false);
-            }}
+            onClose={closeSimulator}
           />
-        ) : simulator ? (
-          <CombatSimulator
-            onClose={() => {
-              setSimulator(false);
-            }}
-          />
+        ) : simulator === 'shootingSimulator' ? (
+          <ShootingSimulator onClose={closeSimulator} />
+        ) : simulator === 'combatSimulator' ? (
+          <CombatSimulator onClose={closeSimulator} />
         ) : (
-          <MainMenu
-            snapshot={snapshot}
-            onOpenSimulator={() => {
-              setSimulator(true);
-            }}
-            onOpenSimulatorV2={() => {
-              setSimulatorV2(true);
-            }}
-          />
+          <MainMenu snapshot={snapshot} onOpenSimulator={setSimulator} />
         )}
       </fieldset>
       <ConfirmHost />
@@ -106,6 +95,22 @@ export function App() {
       )}
     </>
   );
+}
+
+/**
+ * The screen of the Simulators dialog that the address `search` opens the game at, or none. A test reaches each with
+ * none of the settings its button waits for. CSIM, Opening the Combat simulator: an address whose query holds
+ * `combat-simulator`; CSIM2, Opening the Combat simulator V2: one whose query holds `combat-simulator-v2`; SSIM,
+ * Opening the Shooting simulator: one whose query holds `shooting-simulator`.
+ */
+function openingSimulator(search: string): Simulator | null {
+  if (opensAtCombatSimulatorV2(search)) {
+    return 'combatSimulatorV2';
+  }
+  if (opensAtShootingSimulator(search)) {
+    return 'shootingSimulator';
+  }
+  return new URLSearchParams(search).has('combat-simulator') ? 'combatSimulator' : null;
 }
 
 /** How long a notice stays; its fade-out in `.notice` of styles.css takes the last 300 ms of it. */

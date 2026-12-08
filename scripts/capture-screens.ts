@@ -459,6 +459,17 @@ async function captureCombatSimulator(page: Page): Promise<void> {
 }
 
 /**
+ * SSIM, the Shooting simulator, in a new page opened at the address that shows it at once: the shooter on the Tile it
+ * starts on, with the Shot tab, the Sights view, and the readout of its Hit chance.
+ */
+async function captureShootingSimulator(page: Page): Promise<void> {
+  await page.goto(`${baseURL}/?shooting-simulator`);
+  await expect(id(page, 'shooting-simulator')).toBeVisible();
+  await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
+  await shootWindow(page, 'shooting-simulator');
+}
+
+/**
  * Writes the time of this capture under each picture whose content changed, in the screen specifications next to the
  * output directory, i.e. `docs/specs/design/ui/screens` of the Spec repo, as a "_Captured on YYYY-MM-DD HH:MM UTC._"
  * paragraph, so that a reader sees how old each picture is. A picture that came out the same keeps its time. Uses the
@@ -516,7 +527,7 @@ try {
   context.setDefaultTimeout(30_000);
   await context.addInitScript(fixRandomness);
   await context.clock.setFixedTime(CLOCK);
-  for (const step of [capture, captureMainMenu, captureCombatSimulator]) {
+  for (const step of [capture, captureMainMenu, captureCombatSimulator, captureShootingSimulator]) {
     const page = await context.newPage();
     try {
       await step(page);

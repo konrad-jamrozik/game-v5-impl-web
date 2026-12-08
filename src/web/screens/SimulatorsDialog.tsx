@@ -1,0 +1,67 @@
+/**
+ * MENU, Simulators: the Simulators dialog of the Main menu, which lists each screen it offers as a neutral button with
+ * one line under it that says what the screen is for. Its close control, the Escape key, which the Main menu hears, and
+ * a click outside it close it and leave the Main menu as it was.
+ */
+import { useEffect, useRef } from 'react';
+import type { OfferedSimulator, Simulator } from '../simulators.ts';
+import { playSound } from '../sound-player.ts';
+import { SOUND } from '../sounds.ts';
+import { Button, CloseControl } from '../ui.tsx';
+
+const TEST_IDS: Readonly<Record<Simulator, string>> = {
+  combatSimulator: 'open-combat-simulator',
+  combatSimulatorV2: 'open-combat-simulator-v2',
+  shootingSimulator: 'open-shooting-simulator',
+};
+
+export function SimulatorsDialog(props: {
+  simulators: readonly OfferedSimulator[];
+  onOpen: (simulator: Simulator) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dialog.current?.querySelector<HTMLButtonElement>('.close-control')?.focus();
+  }, []);
+  return (
+    <div
+      className="scrim"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          playSound(SOUND.back);
+          props.onClose();
+        }
+      }}
+    >
+      <div
+        ref={dialog}
+        className="dialog simulators-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="simulators-title"
+        data-testid="simulators"
+      >
+        <header className="dialog-head">
+          <h2 id="simulators-title">Simulators</h2>
+        </header>
+        <CloseControl testId="close-simulators" onClose={props.onClose} />
+        <div className="dialog-body simulators-body">
+          {props.simulators.map((item) => (
+            <div key={item.simulator} className="simulators-row">
+              <Button
+                testId={TEST_IDS[item.simulator]}
+                onClick={() => {
+                  props.onOpen(item.simulator);
+                }}
+              >
+                {item.name}
+              </Button>
+              <p className="secondary">{item.purpose}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

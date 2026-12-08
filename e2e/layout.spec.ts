@@ -296,6 +296,12 @@ test('the Main menu and the Combat simulator fit the Reference window', async ({
   await expect(id(page, 'sim-fight')).toBeVisible();
 });
 
+test('the Shooting simulator fits the Reference window', async ({ page }) => {
+  await page.goto('/?shooting-simulator');
+  await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
+  await expectFits(page, 'the Shooting simulator');
+});
+
 /** The box of an element, in whole px of the window. */
 async function boxOf(page: Page, selector: string) {
   const box = await page.locator(selector).first().boundingBox();

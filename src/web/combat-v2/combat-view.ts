@@ -79,6 +79,8 @@ export interface FigureAim {
   readonly target: ScenePoint;
   /** The Spread of the weapon, in degrees. */
   readonly spread: number;
+  /** SSIM, Spread and Hit chance, On the Map view: whether a faint fill lies between the two lines beside it. */
+  readonly fill?: boolean;
 }
 
 /**

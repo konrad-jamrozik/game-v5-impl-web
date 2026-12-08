@@ -168,6 +168,11 @@ export interface MapSceneHandle {
   /** CSIM2, Camera, Turn: the Q key turns it one step to the left, and the E key one step to the right. */
   /** CSIM2, Camera, Turn: turns the camera steadily to the left (1) or to the right (-1) until told 0. */
   setKeyTurn(direction: -1 | 0 | 1): void;
+  /**
+   * SSIM, Spread and Hit chance, Sights view: shows the scene through the camera of the sights, in place of the camera
+   * of the Map view, or through the camera of the Map view again for null.
+   */
+  setSights(sights: SightsCamera | null): void;
   dispose(): void;
 }
 
@@ -438,6 +443,24 @@ const FRAME_PULSE = 1100;
 const AIM_WIDTH = 0.03;
 const AIM_SPREAD_WIDTH = 0.02;
 /**
+ * SSIM, Spread and Hit chance, On the Map view: the faint fill between the two lines beside the line of an Aim is this
+ * opaque, and at most this many Aims are filled at once.
+ */
+const AIM_FILL_OPACITY = 0.12;
+const AIM_FILLS = 8;
+/** SSIM, Sights view: the camera of the sights sees nothing nearer to it than this, in metres. */
+const SIGHTS_NEAR = 0.05;
+
+/**
+ * SSIM, Spread and Hit chance, Sights view: a camera that sees as a shooter does: from `eye`, toward `target`, with an
+ * angle of view from its top edge to its bottom edge of `fov` degrees. Points are in metres, as in `combat-view.ts`.
+ */
+export interface SightsCamera {
+  readonly eye: ScenePoint;
+  readonly target: ScenePoint;
+  readonly fov: number;
+}
+/**
  * What is read over everything is this opaque, what is faint, e.g. the line of an Aim, this opaque, and what is
  * fainter, e.g. the two lines beside it, this opaque.
  */
@@ -531,6 +554,11 @@ export async function mountMapScene(
 
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  /** SSIM, Sights view: the camera of the sights, which draws the scene in place of `camera` while `sights` is set. */
+  const sightsCamera = new THREE.PerspectiveCamera(30, 1, SIGHTS_NEAR, 1000);
+  let sights: SightsCamera | null = null;
+  /** The camera the scene is drawn through. */
+  const shownCamera = (): Three.Camera => (sights === null ? camera : sightsCamera);
 
   // CSIM2, Drawing of the Pieces: lit by one sun and by the sky; the sun casts soft shadows on the floor.
   const sky = new THREE.HemisphereLight('#ffffff', '#5a574c', 1.7);
@@ -1065,6 +1093,26 @@ export async function mountMapScene(
     tileGlows: poolOf(unitTile, combatMaterials.glow, { order: 2 }),
     tongues: poolOf(coneGeometry, combatMaterials.glow, { order: 10 }),
   };
+  /**
+   * SSIM, Spread and Hit chance, On the Map view: the faint fill between the two lines beside the line of an Aim that
+   * asks for one, a triangle from the weapon to the ends of those lines, over everything as the lines are.
+   */
+  const aimFillPositions = new Float32Array(AIM_FILLS * 9);
+  const aimFillGeometry = new THREE.BufferGeometry();
+  aimFillGeometry.setAttribute('position', new THREE.BufferAttribute(aimFillPositions, 3));
+  aimFillGeometry.setDrawRange(0, 0);
+  const aimFillMaterial = new THREE.MeshBasicMaterial({
+    color: palette.combat.aim,
+    transparent: true,
+    opacity: AIM_FILL_OPACITY,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const aimFill = new THREE.Mesh(aimFillGeometry, aimFillMaterial);
+  aimFill.frustumCulled = false;
+  aimFill.renderOrder = 9;
+  combat.add(aimFill);
   /** Blasts on the Map view: the smoke and the dust, by their step of opacity, drawn before what glows. */
   const smokePools = blastMaterials.smoke.map((material) => poolOf(ballGeometry, material, { order: 9.7 }));
   /** Blasts on the Map view, Size: the bubble of a Blast, a ball of light whose far side adds to its near side. */
@@ -1216,7 +1264,7 @@ export async function mountMapScene(
           piecesStale = false;
           showPieces();
         }
-        renderer.render(scene, camera);
+        renderer.render(scene, shownCamera());
       });
       if (!warmed) {
         warmed = true;
@@ -1250,7 +1298,7 @@ export async function mountMapScene(
     });
     renderer.setScissor(0, 0, 1, 1);
     renderer.setScissorTest(true);
-    renderer.render(scene, camera);
+    renderer.render(scene, shownCamera());
     renderer.setScissorTest(false);
     for (const object of hidden) {
       object.visible = false;
@@ -1258,7 +1306,7 @@ export async function mountMapScene(
     for (const object of culled) {
       object.frustumCulled = true;
     }
-    renderer.render(scene, camera);
+    renderer.render(scene, shownCamera());
   };
   /** Draws one frame soon; several changes before it share the frame. */
   const requestDraw = (): void => {
@@ -2092,7 +2140,7 @@ export async function mountMapScene(
     }
     inDrawing(() => {
       sizeFrames();
-      renderer.render(scene, camera);
+      renderer.render(scene, shownCamera());
     });
     pulseFrame = requestAnimationFrame(pulse);
   };
@@ -2116,6 +2164,8 @@ export async function mountMapScene(
       pool.begin();
     }
     looks.chunks.begin();
+    /** SSIM, On the Map view: how many Aims have their fill written. */
+    let aimFills = 0;
     // Blasts on the Map view: the Blasts that have burst at the time drawn, in the order of their Releases.
     const burst = (view?.blasts ?? []).filter(
       (blast) => blast.burst && view !== null && view.time >= blast.burstsAt,
@@ -2182,6 +2232,24 @@ export async function mountMapScene(
           // The two lines beside it open from the weapon by the Spread, and close as the Aim narrows it.
           for (const beside of aim.beside) {
             putBetween(pools.fainter, aim.from, beside, AIM_SPREAD_WIDTH, combatColours.aim);
+          }
+          // SSIM, On the Map view: between them a faint fill, so that the Spread reads far off.
+          if (pose.aim?.fill === true && aimFills < AIM_FILLS) {
+            aimFillPositions.set(
+              [
+                aim.from.x,
+                aim.from.y,
+                aim.from.z,
+                aim.beside[0].x,
+                aim.beside[0].y,
+                aim.beside[0].z,
+                aim.beside[1].x,
+                aim.beside[1].y,
+                aim.beside[1].z,
+              ],
+              aimFills * 9,
+            );
+            aimFills += 1;
           }
         }
       }
@@ -2526,6 +2594,8 @@ export async function mountMapScene(
     const flashed = blasts?.flash ?? 0;
     flashSheet.visible = flashed > 0;
     blastMaterials.flash.opacity = flashed;
+    aimFillGeometry.setDrawRange(0, aimFills * 3);
+    aimFillGeometry.getAttribute('position').needsUpdate = true;
 
     for (const pool of [...smokePools, bubblePool]) {
       pool.end();
@@ -2585,7 +2655,24 @@ export async function mountMapScene(
     renderer.setSize(width, height, false);
     // The zoom stays within its limits in the new shape of the Map view.
     setView(zoomed(view, 0, extent, aspect()));
+    placeSights();
   };
+
+  /** SSIM, Sights view: sets the camera of the sights where `sights` has it, in the shape of the view. */
+  function placeSights(): void {
+    if (sights === null) {
+      return;
+    }
+    sightsCamera.fov = sights.fov;
+    sightsCamera.aspect = aspect();
+    sightsCamera.near = SIGHTS_NEAR;
+    sightsCamera.far = (Math.hypot(map.width, map.height) + 10) * 2;
+    sightsCamera.position.set(sights.eye.x, sights.eye.y, sights.eye.z);
+    sightsCamera.up.set(0, 1, 0);
+    sightsCamera.lookAt(sights.target.x, sights.target.y, sights.target.z);
+    sightsCamera.updateProjectionMatrix();
+    requestDraw();
+  }
 
   // MAPED, Strokes, and CSIM2, Combatants on the Map view: the pointer is read on the floor.
   let editing = false;
@@ -2949,8 +3036,16 @@ export async function mountMapScene(
         turnFrame = requestAnimationFrame(turnOn);
       }
     },
+    setSights(next) {
+      sights = next;
+      placeSights();
+      requestDraw();
+    },
     dispose() {
       disposed = true;
+      combat.remove(aimFill);
+      aimFillGeometry.dispose();
+      aimFillMaterial.dispose();
       if (turnFrame !== 0) {
         cancelAnimationFrame(turnFrame);
       }

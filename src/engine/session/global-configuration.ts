@@ -181,6 +181,16 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'A JSON object of the view options, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
+  // SSIM, Values: the edits of the Shooting values and what each control of the Shooting simulator was last set to, as
+  // a JSON object, or empty text for the Game build default. What each may be is checked where they are read.
+  {
+    setting: 'shootingSimulatorOptions',
+    name: 'Shooting simulator options',
+    gameBuildDefault: '',
+    permitted:
+      'A JSON object of the edits of the Shooting values and of the controls, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // MAPED, Custom Combat maps: the Combat maps the Game designer made in the Map editor, as a JSON list.
   {
     setting: 'customCombatMaps',

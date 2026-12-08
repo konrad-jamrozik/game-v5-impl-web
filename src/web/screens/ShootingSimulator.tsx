@@ -1,0 +1,965 @@
+/**
+ * SSIM: the Shooting simulator. The Map view of the Combat simulator V2 at the left, and the Shooting panel at the
+ * right, with its tabs, the Sights view under them, and the readout under that; one row of controls above both. It has
+ * no Campaign.
+ *
+ * Everything it shows is what a Tactical combat would do, because it is one: `shooting/measure.ts` builds the ground,
+ * starts the Tactical combat with the Shooting values, places the two Combatants in Placement, and asks the operations
+ * of `session.combatSimulator` for the Spread and the Hit chance. This component holds the controls, which the Global
+ * configuration setting Shooting simulator options keeps, and draws what those operations answer.
+ */
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import {
+  SHOOTING_EDGES,
+  SHOOTING_GROUND_SIZE,
+  SHOOTING_TARGET_TILE,
+  SHOT_TYPE_NAMES,
+  STEP_TYPES,
+  STEP_TYPE_NAMES,
+  shootingGround,
+  weaponPoint,
+  type CombatSimulatorContent,
+  type Direction,
+  type ShootingEdge,
+  type ShotPicture,
+  type ShotType,
+  type StepType,
+  type TacticalBody,
+  type VoxelPoint,
+} from '../../engine/index.ts';
+import { lookButtonLabel, nextLook } from '../combat-simulator-v2.ts';
+import { NO_READINGS, NO_SELECTION, combatViewAt, type ShotOf } from '../combat-v2/combat-model.ts';
+import {
+  scenePointOfVoxels,
+  type CombatView,
+  type ScenePoint,
+  type TileTint,
+} from '../combat-v2/combat-view.ts';
+import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-model.ts';
+import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
+import { sliderFill } from '../slider.ts';
+import { playSound } from '../sound-player.ts';
+import { SOUND } from '../sounds.ts';
+import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
+import {
+  HAND_SPREAD_LEAST,
+  HAND_SPREAD_MOST,
+  HAND_SPREAD_STEP,
+  NO_EDITS,
+  SHOOTING_OPTIONS_SETTING,
+  SHOOTING_TABS,
+  SKILL_LEAST,
+  SKILL_MOST,
+  keptEdits,
+  openingShootingOptions,
+  shootingOptionsOf,
+  shootingOptionsText,
+  shootingValuesOf,
+  type ShootingControls,
+  type ShootingEdits,
+  type ShootingOptions,
+  type ShootingTab,
+  type ShootingValues,
+} from '../shooting/options.ts';
+import {
+  aimedSpread,
+  distanceToTarget,
+  placedCombat,
+  shooterMayStand,
+  shotPictureOf,
+  type PlacedCombat,
+} from '../shooting/measure.ts';
+import {
+  EDGE_NAMES,
+  LEAN_OPTION_NAMES,
+  distanceText,
+  handlingOf,
+  percentText,
+  ringTints,
+  sameTile,
+  shotTypeOf,
+  spreadDegreesText,
+} from '../shooting/shot.ts';
+import { Button, CloseControl, NumberField, typingIn } from '../ui.tsx';
+import { HelpNote, type HelpPart, type HelpSymbol } from './HelpNote.tsx';
+import { MapView } from './MapView.tsx';
+import { SightsView } from './SightsView.tsx';
+
+/** SSIM, Layout: the names of the tabs of the Shooting panel. */
+const TAB_NAMES: Readonly<Record<ShootingTab, string>> = { shot: 'Shot', charts: 'Charts', values: 'Values' };
+
+/** SSIM, Layout, Help: the note tells how the shooter is placed and the Aim point set. */
+const HELP_TITLE = 'Pointer';
+const HELP_PARTS: readonly HelpPart[] = [
+  {
+    heading: 'Shooter',
+    text: 'Click a Tile of the Map view to place the shooter there, facing the target.',
+  },
+  {
+    heading: 'Aim point',
+    text: 'Click in the Sights view to aim at the point under the pointer. Aim automatically gives the Aim point back to the rules.',
+  },
+  {
+    heading: 'Camera',
+    text: 'Drag the Map view to move it, drag it with the right mouse button to turn it, and turn the mouse wheel to zoom.',
+  },
+];
+const HELP_SYMBOLS_TITLE = 'Sights view';
+const HELP_SYMBOLS: readonly HelpSymbol[] = [
+  { symbol: null, accent: false, heading: 'Circle', text: 'The Spread of the shot.' },
+  {
+    symbol: null,
+    accent: false,
+    heading: 'Dashed circle',
+    text: 'Half the Spread, within which half the shots fall.',
+  },
+  { symbol: null, accent: false, heading: 'Cross', text: 'The Aim point.' },
+];
+
+/** The Map view shows no Tile marked by a check. */
+const NO_MARKS: readonly { x: number; y: number }[] = [];
+const NO_TINTS: readonly TileTint[] = [];
+const NO_BODIES: readonly TacticalBody[] = [];
+
+/** How far beside the middle of its Tile the Sights view keeps the target's body in sight, in metres, for a Lean. */
+const TARGET_REACH = 0.7;
+
+export function ShootingSimulator({ onClose }: { onClose: () => void }) {
+  const { session } = theEngine();
+  const tools = session.combatSimulator;
+  const snapshot = useSnapshot();
+
+  // SSIM, Values: the screen opens as it was left, by the Global configuration setting Shooting simulator options.
+  const optionsValue = settingValue(snapshot.configuration, SHOOTING_OPTIONS_SETTING);
+  const options = useMemo(() => shootingOptionsOf(optionsValue, SHOOTING_TARGET_TILE), [optionsValue]);
+  const optionsNow = useRef<ShootingOptions>(options);
+  optionsNow.current = options;
+  const store = (next: ShootingOptions) => {
+    optionsNow.current = next;
+    void setSetting(SHOOTING_OPTIONS_SETTING, shootingOptionsText(next));
+  };
+  /** Sets some controls, and keeps them in the setting. */
+  const setControls = (change: Partial<ShootingControls>) => {
+    store({ ...optionsNow.current, controls: { ...optionsNow.current.controls, ...change } });
+  };
+  /** SSIM, Values, Edits: sets the edits of the Shooting values, and keeps them in the setting. Part 2 uses it. */
+  const setEdits = (edits: ShootingEdits) => {
+    store({ ...optionsNow.current, edits });
+  };
+  const { controls } = options;
+  const opening = useMemo(() => openingShootingOptions(SHOOTING_TARGET_TILE).controls, []);
+
+  // What the screen reads of the Game build once: the Weapons and the archetype of an Agent, the kinds of Piece, and
+  // the Shooting values of the Game build.
+  const content = useMemo<CombatSimulatorContent | null>(() => {
+    const result = tools.getContent();
+    return result.ok ? result.value : null;
+  }, [tools]);
+  const pieces = useMemo(() => pieceCatalogOfTools(tools), [tools]);
+  const base = useMemo<ShootingValues | null>(() => {
+    const handlings = tools.getWeaponHandlings();
+    const parameters = tools.getTacticalCombatParameters();
+    return handlings.ok && parameters.ok
+      ? { handlings: handlings.value, parameters: parameters.value }
+      : null;
+  }, [tools]);
+  // SSIM, Glossary, Shooting values: those of the Game build with the edits in place of the values they change. Edits
+  // of a Weapon or a property that the Game build no longer has are dropped.
+  const edits = useMemo(
+    () => (base === null ? NO_EDITS : keptEdits(base, options.edits)),
+    [base, options.edits],
+  );
+  const values = useMemo(() => (base === null ? null : shootingValuesOf(base, edits)), [base, edits]);
+  const handling = values === null ? null : handlingOf(controls, values.handlings);
+  const shotType = handling === null ? null : shotTypeOf(controls, handling);
+  const shotOf = useMemo<ShotOf>(() => {
+    const shots = new Map(content?.weapons.map((weapon) => [weapon.id, weapon.shot]));
+    return (weapon) => shots.get(weapon) ?? null;
+  }, [content]);
+  const weaponName = (weapon: string): string =>
+    content?.weapons.find((item) => item.id === weapon)?.name ?? weapon;
+
+  // SSIM, Ground: the Combat map that the screen builds, with the Pieces the controls put round the target.
+  const { sandbags, edge, wallToLeanFrom } = controls;
+  const ground = useMemo(
+    () => shootingGround(pieces, { sandbags, edge, wallToLeanFrom }),
+    [pieces, sandbags, edge, wallToLeanFrom],
+  );
+  const groundShown = useMemo(() => mapShown(ground, pieces), [ground, pieces]);
+
+  // SSIM, Shooter and target: the Tactical combat in Placement, with both Combatants placed.
+  const { skill, shooterTile, shooterKneeling, shooterLean, targetKneeling, targetLean } = controls;
+  const combat = useMemo<PlacedCombat | null>(() => {
+    if (content === null || values === null || handling === null) {
+      return null;
+    }
+    return placedCombat(
+      tools,
+      content,
+      ground,
+      values,
+      handling,
+      { skill, shooterTile, shooterKneeling, shooterLean, targetKneeling, targetLean },
+      opening.shooterTile,
+    );
+  }, [
+    tools,
+    content,
+    ground,
+    values,
+    handling,
+    skill,
+    shooterTile,
+    shooterKneeling,
+    shooterLean,
+    targetKneeling,
+    targetLean,
+    opening,
+  ]);
+  const placedTile = combat?.ok === true ? combat.shooterTile : shooterTile;
+  const distance = distanceToTarget(placedTile);
+
+  // SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, or the one set by hand.
+  const { lastStep, targetCrossing, spreadByHand, handSpread, aimPoint } = controls;
+  const aimed = useMemo(() => {
+    if (values === null || handling === null || shotType === null) {
+      return null;
+    }
+    return aimedSpread(
+      tools,
+      values,
+      handling,
+      shotType,
+      { skill, shooterKneeling, lastStep, targetCrossing },
+      distance,
+    );
+  }, [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, distance]);
+  const spread = spreadByHand ? handSpread : aimed?.ok === true ? aimed.spread : null;
+
+  // SSIM, Spread and Hit chance, Readout: where a shot of that Spread would end.
+  const pictured = useMemo(
+    () => (combat === null || spread === null ? null : shotPictureOf(tools, combat, spread, aimPoint)),
+    [tools, combat, spread, aimPoint],
+  );
+  const picture = pictured?.ok === true ? pictured.picture : null;
+
+  // CSIM2, Combatants on the Map view, Kneeling and Lean: what the rules hold of the body of each Combatant.
+  const bodies = useMemo(() => {
+    if (combat === null || !combat.ok) {
+      return NO_BODIES;
+    }
+    const result = tools.getTacticalBodies(combat.state);
+    return result.ok ? result.value : NO_BODIES;
+  }, [tools, combat]);
+
+  // SSIM, Shooter and target, Distance ring: the Tiles as far from the target as the shooter, or as "Ring here" kept.
+  const { ringShown, ringDistance } = controls;
+  const ringAt = ringShown ? (ringDistance ?? distance) : null;
+  const tints = useMemo(
+    () => (ringAt === null ? NO_TINTS : ringTints(SHOOTING_GROUND_SIZE, ringAt)),
+    [ringAt],
+  );
+
+  // SSIM, Spread and Hit chance, On the Map view: the Aim lines of the Sight part, from the shooter's weapon to the Aim
+  // point and at the Spread to either side, with a faint fill between them.
+  const aimScene = useMemo(
+    () => (picture === null || picture.aimPoint === null ? null : scenePointOfVoxels(picture.aimPoint)),
+    [picture],
+  );
+  const mapCombat = useMemo<CombatView | null>(() => {
+    if (combat === null || !combat.ok) {
+      return null;
+    }
+    const view = combatViewAt({
+      state: combat.state,
+      pieces,
+      time: combat.state.time,
+      selection: NO_SELECTION,
+      shotOf,
+      readings: { ...NO_READINGS, tints },
+      aimLines: true,
+      bodies,
+    });
+    return {
+      ...view,
+      figures: view.figures.map((pose) =>
+        pose.id !== combat.shooter || aimScene === null || spread === null
+          ? pose
+          : {
+              ...pose,
+              raised: 1,
+              facing: Math.atan2(aimScene.x - (pose.x + 0.5), aimScene.z - (pose.y + 0.5)),
+              aim: { target: aimScene, spread, fill: true },
+            },
+      ),
+    };
+  }, [combat, pieces, shotOf, tints, bodies, aimScene, spread]);
+
+  // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
+  const sightsCombat = useMemo<CombatView | null>(() => {
+    if (mapCombat === null || combat === null || !combat.ok) {
+      return null;
+    }
+    return {
+      ...mapCombat,
+      tints: NO_TINTS,
+      figures: mapCombat.figures.filter((pose) => pose.id !== combat.shooter),
+    };
+  }, [mapCombat, combat]);
+  const eye = useMemo<ScenePoint | null>(() => {
+    if (combat === null || !combat.ok) {
+      return null;
+    }
+    const shooter = combat.state.combatants.find((item) => item.id === combat.shooter);
+    const body = bodies.find((item) => item.combatant === combat.shooter);
+    return shooter === undefined
+      ? null
+      : scenePointOfVoxels(
+          weaponPoint(
+            shooter.tile,
+            { kneeling: shooter.kneeling, lean: shooter.lean },
+            shooter.facing,
+            body?.kneelsUp ?? false,
+          ),
+        );
+  }, [combat, bodies]);
+  const targetHeight = heightOfVoxels(
+    bodies.find((item) => combat?.ok === true && item.combatant === combat.target)?.height ?? 0,
+  );
+  const targetPoints = useMemo<readonly ScenePoint[]>(() => {
+    const x = SHOOTING_TARGET_TILE.x + 0.5;
+    const z = SHOOTING_TARGET_TILE.y + 0.5;
+    const middle = targetHeight / 2;
+    return [
+      { x, y: 0, z },
+      { x, y: targetHeight, z },
+      { x: x - TARGET_REACH, y: middle, z },
+      { x: x + TARGET_REACH, y: middle, z },
+      { x, y: middle, z: z - TARGET_REACH },
+      { x, y: middle, z: z + TARGET_REACH },
+    ];
+  }, [targetHeight]);
+  // Where the shooter sees nothing of the target, the Sights view looks at the middle of the target's body.
+  const sightsAim = useMemo<ScenePoint | null>(
+    () =>
+      aimScene ?? {
+        x: SHOOTING_TARGET_TILE.x + 0.5,
+        y: targetHeight / 2,
+        z: SHOOTING_TARGET_TILE.y + 0.5,
+      },
+    [aimScene, targetHeight],
+  );
+
+  // SSIM, Shooter and target: a click on a Tile of the Map view that the shooter may stand on places it there.
+  const scene = useRef<MapSceneHandle | null>(null);
+  const combatNow = useRef(combat);
+  combatNow.current = combat;
+  const onPointer = useRef<(event: MapPointerEvent) => boolean>(() => false);
+  onPointer.current = (event) => {
+    const now = combatNow.current;
+    if (event.kind !== 'click' || event.button !== 'primary' || event.point === null || now === null) {
+      return false;
+    }
+    const tile = { x: Math.floor(event.point.x), y: Math.floor(event.point.z) };
+    if (now.ok && !sameTile(tile, now.shooterTile) && shooterMayStand(tools, now, tile)) {
+      playSound(SOUND.select);
+      setControls({ shooterTile: tile });
+    }
+    return false;
+  };
+
+  // SSIM, Opening the Shooting simulator: the close control and the Escape key show the Main menu again.
+  const close = useCallback(() => {
+    playSound(SOUND.back);
+    onClose();
+  }, [onClose]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !typingIn(event.target)) {
+        event.preventDefault();
+        close();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [close]);
+
+  const message =
+    content === null || values === null || handling === null
+      ? 'The Game build has no Weapon handling.'
+      : combat !== null && !combat.ok
+        ? combat.message
+        : null;
+
+  return (
+    <main className="simulator shooting-simulator" data-testid="shooting-simulator">
+      {/* SSIM, Layout: one row above the Map view and the Shooting panel. */}
+      <div className="ssim-bar">
+        <h1>Shooting simulator</h1>
+        <div className="ssim-bar-controls">
+          <Button
+            testId="ssim-look"
+            sound="select"
+            onClick={() => {
+              setControls({ look: nextLook(controls.look) });
+            }}
+          >
+            {lookButtonLabel(controls.look)}
+          </Button>
+          <label className="inline" title="Show the grid of Tiles on the floor">
+            <input
+              type="checkbox"
+              data-testid="ssim-grid"
+              checked={controls.gridShown}
+              onChange={(event) => {
+                setControls({ gridShown: event.target.checked });
+                event.currentTarget.blur();
+              }}
+            />
+            <span>Grid</span>
+          </label>
+          <Button
+            testId="ssim-reset-view"
+            sound="select"
+            onClick={() => {
+              scene.current?.resetView();
+            }}
+          >
+            Reset view
+          </Button>
+          <div className="sim2-help">
+            <HelpNote
+              title={HELP_TITLE}
+              parts={HELP_PARTS}
+              symbolsTitle={HELP_SYMBOLS_TITLE}
+              symbols={HELP_SYMBOLS}
+              testId="ssim-help"
+            />
+          </div>
+          <CloseControl testId="shooting-simulator-close" title="Back to the Main menu" onClose={onClose} />
+        </div>
+      </div>
+
+      <div className="simulator-v2-body">
+        <div className="map-column">
+          <section className="map-view" aria-label="Map view">
+            <MapView
+              shown={{
+                id: ground.id,
+                map: groundShown,
+                cutWalls: false,
+                look: controls.look,
+                roofs: true,
+                grid: controls.gridShown,
+                editing: false,
+                marks: NO_MARKS,
+                acting: true,
+                boxing: false,
+                combat: mapCombat,
+                outlines: null,
+                lookAt: null,
+              }}
+              scene={scene}
+              onPointer={onPointer}
+            />
+          </section>
+        </div>
+
+        {/* SSIM, Layout: the Shooting panel, its tabs, and the Sights view under them in all three. */}
+        <aside className="shooting-panel" aria-label="Shooting panel">
+          <div className="ssim-tabs" role="tablist">
+            {SHOOTING_TABS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={controls.tab === tab}
+                className={`compendium-tab${controls.tab === tab ? ' compendium-tab-on' : ''}`}
+                data-testid={`ssim-tab-${tab}`}
+                data-sound="select"
+                onClick={() => {
+                  setControls({ tab });
+                }}
+              >
+                {TAB_NAMES[tab]}
+              </button>
+            ))}
+          </div>
+          <SightsView
+            ground={{ id: ground.id, map: groundShown, look: controls.look, grid: controls.gridShown }}
+            combat={sightsCombat}
+            eye={eye}
+            aim={sightsAim}
+            spread={spread ?? 0}
+            target={targetPoints}
+            onAim={(point: VoxelPoint) => {
+              setControls({ aimPoint: point });
+            }}
+          />
+          <Readout
+            picture={picture}
+            failure={message ?? (pictured?.ok === false ? pictured.message : null)}
+            spread={spread}
+            distance={distance}
+            aimedByHand={aimPoint !== null}
+            onAimAutomatically={() => {
+              setControls({ aimPoint: null });
+            }}
+          />
+          <div className="ssim-tab-body">
+            {controls.tab === 'shot' ? (
+              <ShotTab
+                controls={controls}
+                values={values}
+                weaponName={weaponName}
+                combat={combat}
+                aimed={aimed}
+                setControls={setControls}
+              />
+            ) : controls.tab === 'charts' ? (
+              <ChartsTab />
+            ) : (
+              <ValuesTab edits={edits} setEdits={setEdits} />
+            )}
+          </div>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+/** A share of the readout: its name, a bar of it, and it as a percentage. */
+function Share(props: { name: string; thousandths: number; tone: string; testId: string }) {
+  return (
+    <div className="ssim-share">
+      <span>{props.name}</span>
+      <span className="ssim-share-bar" aria-hidden="true">
+        <span
+          className={`ssim-share-fill ${props.tone}`}
+          style={{ width: `${Math.min(100, props.thousandths / 10)}%` }}
+        />
+      </span>
+      <span className="figure" data-testid={props.testId}>
+        {percentText(props.thousandths)}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * SSIM, Spread and Hit chance, Readout: from `getShotPicture`, the Hit chance, the share stopped by a Piece, and the
+ * share that goes past, each as a percentage beside a bar; the Spread in degrees; and the distance in Tiles. Where the
+ * shooter sees nothing of the target, the Hit chance reads "None" and the readout says that the shooter has no shot.
+ */
+function Readout(props: {
+  picture: ShotPicture | null;
+  failure: string | null;
+  spread: number | null;
+  distance: number;
+  aimedByHand: boolean;
+  onAimAutomatically: () => void;
+}) {
+  const { picture } = props;
+  const ends = picture?.ends[0];
+  const sees = picture !== null && picture.seesTarget && ends !== undefined;
+  return (
+    <div className="ssim-readout" data-testid="ssim-readout">
+      <div className="ssim-readout-head">
+        <span>
+          Spread{' '}
+          <span className="figure" data-testid="ssim-spread">
+            {props.spread === null ? '–' : spreadDegreesText(props.spread)}
+          </span>
+        </span>
+        <span>
+          Distance{' '}
+          <span className="figure" data-testid="ssim-distance">
+            {distanceText(picture?.distance ?? props.distance)}
+          </span>
+        </span>
+        {/* SSIM, Sights view: "Aim automatically" gives the Aim point back to the rules. */}
+        <Button
+          testId="ssim-aim-automatically"
+          sound="select"
+          disabledReason={props.aimedByHand ? null : 'The rules choose the Aim point'}
+          onClick={props.onAimAutomatically}
+        >
+          Aim automatically
+        </Button>
+      </div>
+      {props.failure !== null ? (
+        <p className="warning-text" data-testid="ssim-failure">
+          {props.failure}
+        </p>
+      ) : sees ? (
+        <>
+          <Share
+            name="Hit chance"
+            thousandths={ends.hitChance}
+            tone="ssim-fill-positive"
+            testId="ssim-hit-chance"
+          />
+          <Share
+            name="Stopped by a Piece"
+            thousandths={ends.piece}
+            tone="ssim-fill-secondary"
+            testId="ssim-piece"
+          />
+          <Share
+            name="Past, to the ground or the rim"
+            thousandths={ends.groundOrRim}
+            tone="ssim-fill-danger"
+            testId="ssim-past"
+          />
+        </>
+      ) : (
+        <>
+          <div className="ssim-share">
+            <span>Hit chance</span>
+            <span className="ssim-share-bar" aria-hidden="true" />
+            <span className="figure" data-testid="ssim-hit-chance">
+              None
+            </span>
+          </div>
+          <p className="secondary" data-testid="ssim-no-shot">
+            The shooter sees nothing of the target, so it has no shot.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A labelled control of the Shot tab. */
+function Field(props: { label: string; children: ReactNode; title?: string }) {
+  return (
+    <label className="ssim-field" title={props.title}>
+      <span className="label">{props.label}</span>
+      {props.children}
+    </label>
+  );
+}
+
+/**
+ * SSIM, Ground and Shooter and target: the controls of the Shot tab, from top to bottom: those of the ground, the
+ * Weapon, the Shot type, the Skill, the Last Step, the Target crossing, the Postures, the Distance ring, and the
+ * Spread set by hand. Its end is the place of the Hit counts and of Fire mode.
+ */
+function ShotTab(props: {
+  controls: ShootingControls;
+  values: ShootingValues | null;
+  weaponName: (weapon: string) => string;
+  combat: PlacedCombat | null;
+  aimed: ReturnType<typeof aimedSpread> | null;
+  setControls: (change: Partial<ShootingControls>) => void;
+}) {
+  const { controls, values, setControls, combat } = props;
+  const handling = values === null ? null : handlingOf(controls, values.handlings);
+  const shotType = handling === null ? null : shotTypeOf(controls, handling);
+  const placed = combat?.ok === true ? combat : null;
+  const distance = distanceToTarget(placed?.shooterTile ?? controls.shooterTile);
+  /** A select's change, written to the controls, and the select let go of the focus, so that keys act on the screen. */
+  const blurred = (event: { currentTarget: HTMLElement }) => {
+    event.currentTarget.blur();
+  };
+  const leanSelect = (
+    who: 'shooter' | 'target',
+    offered: readonly Direction[],
+    lean: Direction | null,
+    set: (lean: Direction | null) => void,
+  ) => (
+    <select
+      data-testid={`ssim-${who}-lean`}
+      aria-label={`Lean of the ${who}`}
+      value={lean ?? ''}
+      onChange={(event) => {
+        set(event.target.value === '' ? null : (event.target.value as Direction));
+        blurred(event);
+      }}
+    >
+      <option value="">None</option>
+      {offered.map((direction) => (
+        <option key={direction} value={direction}>
+          {LEAN_OPTION_NAMES[direction]}
+        </option>
+      ))}
+    </select>
+  );
+  return (
+    <div className="ssim-shot" data-testid="ssim-shot">
+      {/* SSIM, Ground: the Pieces round the target. */}
+      <div className="ssim-part">
+        <label className="inline">
+          <input
+            type="checkbox"
+            data-testid="ssim-sandbags"
+            checked={controls.sandbags}
+            onChange={(event) => {
+              setControls({ sandbags: event.target.checked });
+              blurred(event);
+            }}
+          />
+          <span>Sandbags</span>
+        </label>
+        <Field label="Edge">
+          <select
+            data-testid="ssim-edge"
+            value={controls.edge}
+            disabled={controls.wallToLeanFrom}
+            title={controls.wallToLeanFrom ? 'The Wall to lean from stands on that Edge' : undefined}
+            onChange={(event) => {
+              setControls({ edge: event.target.value as ShootingEdge });
+              blurred(event);
+            }}
+          >
+            {SHOOTING_EDGES.map((item) => (
+              <option key={item} value={item}>
+                {EDGE_NAMES[item]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <label className="inline">
+          <input
+            type="checkbox"
+            data-testid="ssim-wall-to-lean-from"
+            checked={controls.wallToLeanFrom}
+            onChange={(event) => {
+              setControls({ wallToLeanFrom: event.target.checked });
+              blurred(event);
+            }}
+          />
+          <span>Wall to lean from</span>
+        </label>
+      </div>
+
+      {/* SSIM, Shooter and target: the shooter's Weapon, Shot type, Skill, Last Step, and the Target crossing. */}
+      <div className="ssim-part ssim-grid">
+        <Field label="Weapon">
+          <select
+            data-testid="ssim-weapon"
+            value={handling?.weapon ?? ''}
+            onChange={(event) => {
+              setControls({ weapon: event.target.value });
+              blurred(event);
+            }}
+          >
+            {(values?.handlings ?? []).map((item) => (
+              <option key={item.weapon} value={item.weapon}>
+                {props.weaponName(item.weapon)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Shot type">
+          <select
+            data-testid="ssim-shot-type"
+            value={shotType ?? ''}
+            onChange={(event) => {
+              setControls({ shotType: event.target.value as ShotType });
+              blurred(event);
+            }}
+          >
+            {(handling?.shotTypes ?? []).map((item) => (
+              <option key={item} value={item}>
+                {SHOT_TYPE_NAMES[item]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Skill"
+          title={`The effective skill of the shooter, from ${SKILL_LEAST} to ${SKILL_MOST}`}
+        >
+          <NumberField
+            label="Skill"
+            testId="ssim-skill"
+            stored={String(controls.skill)}
+            onCommit={(text) => {
+              const skill = Number(text);
+              if (Number.isInteger(skill) && skill >= SKILL_LEAST && skill <= SKILL_MOST) {
+                setControls({ skill });
+              }
+            }}
+          />
+        </Field>
+        <Field label="Last Step">
+          <select
+            data-testid="ssim-last-step"
+            value={controls.lastStep ?? ''}
+            onChange={(event) => {
+              setControls({ lastStep: event.target.value === '' ? null : (event.target.value as StepType) });
+              blurred(event);
+            }}
+          >
+            <option value="">None</option>
+            {STEP_TYPES.map((item) => (
+              <option key={item} value={item}>
+                {STEP_TYPE_NAMES[item]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Target crossing" title="What the Spread is measured for: the target itself never moves">
+          <select
+            data-testid="ssim-target-crossing"
+            value={controls.targetCrossing ?? ''}
+            onChange={(event) => {
+              setControls({
+                targetCrossing: event.target.value === '' ? null : (event.target.value as StepType),
+              });
+              blurred(event);
+            }}
+          >
+            <option value="">Stays</option>
+            {STEP_TYPES.map((item) => (
+              <option key={item} value={item}>
+                {STEP_TYPE_NAMES[item]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      {/* SSIM, Shooter and target, Postures: each Lean offers only the directions a Lean out on that Tile allows. */}
+      <div className="ssim-part ssim-postures">
+        {(['shooter', 'target'] as const).map((who) => (
+          <div key={who} className="ssim-posture">
+            <span className="label">{who === 'shooter' ? 'Shooter' : 'Target'}</span>
+            <label className="inline">
+              <input
+                type="checkbox"
+                data-testid={`ssim-${who}-kneeling`}
+                checked={who === 'shooter' ? controls.shooterKneeling : controls.targetKneeling}
+                onChange={(event) => {
+                  setControls(
+                    who === 'shooter'
+                      ? { shooterKneeling: event.target.checked }
+                      : { targetKneeling: event.target.checked },
+                  );
+                  blurred(event);
+                }}
+              />
+              <span>Kneeling</span>
+            </label>
+            {who === 'shooter'
+              ? leanSelect('shooter', placed?.shooterLeans ?? [], placed?.shooterLean ?? null, (lean) => {
+                  setControls({ shooterLean: lean });
+                })
+              : leanSelect('target', placed?.targetLeans ?? [], placed?.targetLean ?? null, (lean) => {
+                  setControls({ targetLean: lean });
+                })}
+          </div>
+        ))}
+      </div>
+
+      {/* SSIM, Shooter and target, Distance ring. */}
+      <div className="ssim-part ssim-row">
+        <label className="inline">
+          <input
+            type="checkbox"
+            data-testid="ssim-ring"
+            checked={controls.ringShown}
+            onChange={(event) => {
+              // Turning the ring off lets it follow the shooter again once it is turned on.
+              setControls({ ringShown: event.target.checked, ringDistance: null });
+              blurred(event);
+            }}
+          />
+          <span>Distance ring</span>
+        </label>
+        <Button
+          testId="ssim-ring-here"
+          sound="select"
+          tooltip="Keep the ring at this distance while the shooter moves"
+          disabledReason={controls.ringShown ? null : 'The Distance ring is off'}
+          onClick={() => {
+            setControls({ ringDistance: distance });
+          }}
+        >
+          Ring here
+        </Button>
+      </div>
+
+      {/* SSIM, Spread and Hit chance: "Set Spread by hand" enables a slider and a field whose Spread stands in place. */}
+      <div className="ssim-part ssim-row">
+        <label className="inline">
+          <input
+            type="checkbox"
+            data-testid="ssim-spread-by-hand"
+            checked={controls.spreadByHand}
+            onChange={(event) => {
+              setControls({ spreadByHand: event.target.checked });
+              blurred(event);
+            }}
+          />
+          <span>Set Spread by hand</span>
+        </label>
+        <span
+          className="slider ssim-spread-slider"
+          style={
+            {
+              '--fill': sliderFill(controls.handSpread, HAND_SPREAD_LEAST, HAND_SPREAD_MOST),
+            } as CSSProperties
+          }
+        >
+          <input
+            type="range"
+            min={HAND_SPREAD_LEAST}
+            max={HAND_SPREAD_MOST}
+            step={HAND_SPREAD_STEP}
+            value={controls.handSpread}
+            disabled={!controls.spreadByHand}
+            aria-label="Spread set by hand"
+            data-testid="ssim-hand-spread-slider"
+            onChange={(event) => {
+              setControls({ handSpread: Number(event.target.value) });
+            }}
+          />
+        </span>
+        <span className="ssim-hand-spread-field">
+          {controls.spreadByHand ? (
+            <NumberField
+              label="Spread set by hand, in degrees"
+              testId="ssim-hand-spread"
+              stored={String(controls.handSpread)}
+              onCommit={(text) => {
+                const spread = Math.round(Number(text) / HAND_SPREAD_STEP) * HAND_SPREAD_STEP;
+                if (Number.isFinite(spread) && spread >= HAND_SPREAD_LEAST && spread <= HAND_SPREAD_MOST) {
+                  setControls({ handSpread: Number(spread.toFixed(1)) });
+                }
+              }}
+            />
+          ) : (
+            <input
+              type="number"
+              disabled
+              aria-label="Spread set by hand, in degrees"
+              value={controls.handSpread}
+            />
+          )}
+          °
+        </span>
+      </div>
+      {props.aimed !== null && !props.aimed.ok ? (
+        <p className="warning-text" data-testid="ssim-spread-failure">
+          {props.aimed.message}
+        </p>
+      ) : null}
+
+      {/* SSIM, Hit counts and Fire mode: the Shot tab ends with them. Part 2 fills this place. */}
+    </div>
+  );
+}
+
+/** SSIM, Charts: the charts of every Weapon at once. Part 2 fills this tab. */
+function ChartsTab() {
+  return <div className="ssim-charts" data-testid="ssim-charts" />;
+}
+
+/** SSIM, Values: the editor of the Shooting values. Part 2 fills this tab, with `setEdits` to keep each edit. */
+function ValuesTab(_props: { edits: ShootingEdits; setEdits: (edits: ShootingEdits) => void }) {
+  return <div className="ssim-values" data-testid="ssim-values" />;
+}

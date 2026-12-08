@@ -286,13 +286,14 @@ test('CSCR, Status bar values: no value after the money moves when the money cha
   expect(after.x).toBe(before.x);
 });
 
-test('GUI, Settings panel: on the Main menu, the Combat simulator button is set without Dev mode', async ({
+test('GUI, Settings panel: on the Main menu, the Combat simulator shown setting is set without Dev mode', async ({
   page,
 }) => {
   await page.goto('/');
   await expect(id(page, 'new-campaign')).toBeVisible();
-  // CSIM, Opening the Combat simulator: an ordinary setting, on by default, which Dev mode does not gate.
-  await expect(id(page, 'open-combat-simulator')).toBeVisible();
+  // CSIM, Opening the Combat simulator: an ordinary setting, on by default, which Dev mode does not gate. MENU,
+  // Layout: while the Simulators dialog offers it, the Simulators button stands.
+  await expect(id(page, 'open-simulators')).toBeVisible();
   await id(page, 'open-settings').click();
   await expect(id(page, 'setting-combatSimulatorShown')).toBeChecked();
   await id(page, 'setting-combatSimulatorShown').click();
@@ -318,7 +319,8 @@ test('GUI, Settings panel: on the Main menu, the Combat simulator button is set 
   // GUI, Settings panel, Tools: the developer tools wait for a Current campaign.
   await expect(id(page, 'open-developer')).toBeDisabled();
   await id(page, 'close-settings').click();
-  await expect(id(page, 'open-combat-simulator')).toHaveCount(0);
+  // The dialog offers no screen now, so the Simulators button is gone.
+  await expect(id(page, 'open-simulators')).toHaveCount(0);
 });
 
 test('MENU, Layout: a Campaign the Game build rejects shows Incompatible build, and only Delete Campaign is enabled', async ({
@@ -1202,21 +1204,20 @@ test('CSIM2, Opening the Combat simulator V2: the developer tools show its butto
   await id(page, 'to-menu').click();
   // The close control joins the header's buttons once the Campaign saves are listed, and moves them.
   await expect(id(page, 'menu-close')).toBeVisible();
-  // MENU, Layout: it stands after the Combat simulator button, and the header's buttons keep their one row, to the
-  // right of the title.
+  // MENU, Layout: the header's buttons keep their one row, to the right of the title.
   const title = await page.getByRole('heading', { name: 'Continuity – Demo' }).boundingBox();
-  const first = await id(page, 'open-combat-simulator').boundingBox();
-  const second = await id(page, 'open-combat-simulator-v2').boundingBox();
+  const simulators = await id(page, 'open-simulators').boundingBox();
   const close = await id(page, 'menu-close').boundingBox();
-  expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width);
-  expect(second!.y).toBe(first!.y);
-  expect(close!.y).toBe(first!.y);
-  expect(first!.y).toBeLessThan(title!.y + title!.height);
+  expect(close!.y).toBe(simulators!.y);
+  expect(simulators!.y).toBeLessThan(title!.y + title!.height);
+  // MENU, Simulators: the Simulators dialog offers the Combat simulator V2 after the Combat simulator.
+  await id(page, 'open-simulators').click();
+  await expect(id(page, 'open-combat-simulator')).toBeVisible();
   await expect(id(page, 'open-combat-simulator-v2')).toHaveText('Combat simulator V2');
   await id(page, 'open-combat-simulator-v2').click();
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
   await id(page, 'simulator-v2-close').click();
-  await expect(id(page, 'open-combat-simulator-v2')).toBeVisible();
+  await expect(id(page, 'open-simulators')).toBeVisible();
 });
 
 test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps, which outlast the Session', async ({

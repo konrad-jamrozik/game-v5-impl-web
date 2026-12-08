@@ -150,6 +150,8 @@ export {
   SHOT_TYPE_NAMES,
   TICK,
   TIME_UNIT,
+  aimTime,
+  tileDistance,
   type ShotType,
   type ShotTypeValues,
   type WeaponHandling,
