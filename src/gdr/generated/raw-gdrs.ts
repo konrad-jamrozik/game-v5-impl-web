@@ -31751,7 +31751,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "bounding_overwatch_distance": 25,
         "bound_reach": 320,
         "bound_pause": 100,
-        "bound_detour": 120,
+        "bound_detour": 60,
         "commitment_margin": {
           "$decimal": "0.2"
         },
