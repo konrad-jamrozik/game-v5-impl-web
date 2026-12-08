@@ -90,7 +90,8 @@ export interface ShotPicture {
 export const SHOT_PICTURE_SPREADS_MAX = 64;
 
 /** TCOMBAT, Spread: the widest Spread a shot is asked about with, in degrees. */
-const SPREAD_MOST = 90;
+export const SHOT_PICTURE_SPREAD_MOST = 90;
+const SPREAD_MOST = SHOT_PICTURE_SPREAD_MOST;
 
 /**
  * Into how many even parts the distances from the line to the Aim point are cut, within half the Spread and beyond it,

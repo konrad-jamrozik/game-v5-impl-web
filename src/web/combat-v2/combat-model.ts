@@ -95,6 +95,7 @@ import {
   type FloorPoint,
   type MapLine,
   type ShadedTile,
+  type SpreadCone,
   type TileTint,
 } from './combat-view.ts';
 import {
@@ -179,6 +180,7 @@ export const TILE_SCORES_KEY = 'H';
 export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
 export const AIM_LINES_KEY = 'A';
+export const SPREAD_CONE_KEY = 'S';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Time
@@ -1320,7 +1322,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
+    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
   },
 ];
 
@@ -3555,6 +3557,58 @@ export interface ViewReadings {
   readonly goToPaths: ReadonlyMap<string, readonly TilePosition[]>;
   /** Orders by pointer, Blast: what the Blast of the marked Explosive would do at the Tile under the pointer. */
   readonly blast: BlastPreview | null;
+  /** Sight, Spread cone: the shot whose Spread cone the selected Combatant shows, while the cone is drawn. */
+  readonly cone?: SpreadConeShot | null;
+}
+
+/** CSIM2, Sight, Spread cone: the shot of the selected Combatant whose Spread cone is drawn. */
+export interface SpreadConeShot {
+  readonly combatant: string;
+  /** The Aim point, in Voxels. */
+  readonly aimPoint: VoxelPoint;
+  /** The Spread of the shot, in degrees. */
+  readonly spread: number;
+  /** The Hit chance of the shot, in thousandths. */
+  readonly hitChance: number;
+}
+
+/**
+ * CSIM2, Sight, Spread cone, Not aiming: the Combatant at whom the cone of a selected Combatant that makes no Aim
+ * points: of the Combatants of the other side that are Able to fight, the one under the pointer, or else the one its
+ * Shoot order names, or else the nearest one to which it has a Line of fire, i.e. of which `shots`, from
+ * `getTacticalShots` on its own Tile, has a shot. Null where there is none.
+ */
+export function spreadConeTarget(
+  state: TacticalCombatState,
+  actor: TacticalCombatant,
+  hovered: TacticalCombatant | null,
+  shots: readonly TacticalShotOption[],
+): string | null {
+  const opposing = (combatant: TacticalCombatant | null | undefined): combatant is TacticalCombatant =>
+    combatant !== null && combatant !== undefined && combatant.side !== actor.side && ableToFight(combatant);
+  if (opposing(hovered)) {
+    return hovered.id;
+  }
+  const order = actor.order;
+  const named =
+    order !== null && order.kind === 'shoot'
+      ? state.combatants.find((item) => item.id === order.target)
+      : null;
+  if (opposing(named)) {
+    return named.id;
+  }
+  let nearest: TacticalShotOption | null = null;
+  for (const shot of shots) {
+    if (nearest === null || shot.distance < nearest.distance) {
+      nearest = shot;
+    }
+  }
+  return nearest?.target ?? null;
+}
+
+/** CSIM2, Sight, Spread cone: what stands beside the figure: the Spread in degrees and the Hit chance of the shot. */
+export function spreadConeLabel(spread: number, hitChance: number): string {
+  return `${spread.toFixed(1)}° · ${thousandthsText(hitChance)}`;
 }
 
 /** CSIM2, Symbols: the Go to marks select: Off, Tiles, or Tiles and Paths. */
@@ -3844,7 +3898,20 @@ export function combatViewAt(input: {
     scorched: input.scorched ?? flames,
     harms: blastHarmsAt(state, time, harms),
     blastPreview: readings.blast,
+    cone: spreadConeOf(readings.cone ?? null),
   };
+}
+
+/** CSIM2, Sight, Spread cone: the cone the Map view draws of a shot of the selected Combatant. */
+function spreadConeOf(shot: SpreadConeShot | null): SpreadCone | null {
+  return shot === null
+    ? null
+    : {
+        combatant: shot.combatant,
+        target: scenePointOfVoxels(shot.aimPoint),
+        spread: shot.spread,
+        label: spreadConeLabel(shot.spread, shot.hitChance),
+      };
 }
 
 /** The Combatants of a Tactical combat as the Combat panel lists them: the Agents' side first. */

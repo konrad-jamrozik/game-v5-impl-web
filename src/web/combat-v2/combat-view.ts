@@ -261,6 +261,32 @@ export function aimLine(pose: FigurePose): AimLines | null {
   };
 }
 
+/**
+ * CSIM2, Sight, Spread cone: the Spread cone of the selected Combatant: from its weapon to an Aim point, with the
+ * Spread of the shot, and what stands beside its figure.
+ */
+export interface SpreadCone {
+  /** The Combatant whose figure it opens from. */
+  readonly combatant: string;
+  /** The Aim point. */
+  readonly target: ScenePoint;
+  /** The Spread of the shot, in degrees. */
+  readonly spread: number;
+  /** The Spread in degrees and the Hit chance of the shot, which stand beside the figure. */
+  readonly label: string;
+}
+
+/**
+ * CSIM2, Sight, Spread cone: the lines of the Spread cone of a figure, drawn as the Shooting simulator draws an Aim on
+ * its Map view: from the weapon held level and turned toward the Aim point, whether or not the figure aims, so that
+ * the cone opens from where a shot would leave.
+ */
+export function spreadConeLines(pose: FigurePose, cone: SpreadCone): AimLines | null {
+  const place = standingPoint(pose);
+  const toward = Math.atan2(cone.target.x - place.x, cone.target.z - place.z);
+  return aimLine({ ...pose, facing: toward, raised: 1, aim: { target: cone.target, spread: cone.spread } });
+}
+
 /** The same figure moved over the floor, e.g. by the shake of a hit. A rag doll goes where its fall takes it. */
 export function movedPose(pose: FigurePose, by: FloorPoint): FigurePose {
   return (by.x === 0 && by.z === 0) || (pose.limp ?? null) !== null
@@ -680,6 +706,8 @@ export interface CombatView {
   readonly harms: readonly BlastHarm[];
   /** Orders by pointer, Blast: what the Blast of the Use explosive under the pointer would do, or null while none is shown. */
   readonly blastPreview: BlastPreview | null;
+  /** Sight, Spread cone: the Spread cone of the selected Combatant, or null while none is drawn. */
+  readonly cone?: SpreadCone | null;
 }
 
 /** A view that draws nothing but its figures. */

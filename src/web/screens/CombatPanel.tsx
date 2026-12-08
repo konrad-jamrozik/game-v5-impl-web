@@ -35,6 +35,7 @@ import {
   SCORE_TERMS,
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
+  SPREAD_CONE_KEY,
   STANCE_BUTTONS,
   STEP_TYPE_BUTTONS,
   TILE_SCORES_KEY,
@@ -518,6 +519,7 @@ export interface SightControls {
   readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
+  readonly spreadConeOn: boolean;
   /** CSIM2, Tile scores, Bars: the rows under the readout; null where there is no readout. */
   readonly scoreBars: readonly ScoreBar[] | null;
   /** CSIM2, Orders by pointer: the checkbox. */
@@ -567,6 +569,7 @@ export interface SightControls {
   readonly onSightOf: (choice: SightChoice) => void;
   readonly onSightLines: (on: boolean) => void;
   readonly onAimLines: (on: boolean) => void;
+  readonly onSpreadCone: (on: boolean) => void;
 }
 
 /** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
@@ -721,6 +724,22 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             />
             <span>Aim lines</span>
             <kbd>{AIM_LINES_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Draw the Spread cone of the selected Combatant, with the Spread and the Hit chance of its shot (${SPREAD_CONE_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-spread-cone"
+              checked={sight.spreadConeOn}
+              onChange={(event) => {
+                sight.onSpreadCone(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Spread cone</span>
+            <kbd>{SPREAD_CONE_KEY}</kbd>
           </label>
         </div>
       </section>

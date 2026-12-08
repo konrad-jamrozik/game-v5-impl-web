@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ADVANCE_MAX_TICKS,
+  SHOT_PICTURE_SPREAD_MOST,
   TICK,
   TIME_UNIT,
   resizedCombatMap,
@@ -77,6 +78,9 @@ import {
   PLAY_ON_TIME,
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
+  SPREAD_CONE_KEY,
+  spreadConeTarget,
+  type SpreadConeShot,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   NAMES_KEY,
@@ -344,6 +348,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
+  const { spreadConeOn } = options;
   const { look, roofsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
@@ -922,6 +927,71 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   );
   // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
   const framed = useMemo(() => candidateFrames(scores), [scores]);
+  // CSIM2, Sight, Spread cone: the shot of the selected Combatant whose cone is drawn, worked out for the planned state,
+  // so that a running fight asks for it a few times a second, and only while the cone is on.
+  const coneState = spreadConeOn && actorAble ? plannedState : null;
+  const coneActor =
+    coneState === null || actorId === null
+      ? null
+      : (coneState.combatants.find((item) => item.id === actorId) ?? null);
+  const coneAimsAt =
+    coneActor !== null && coneActor.action !== null && coneActor.action.kind === 'aim'
+      ? coneActor.action.target
+      : null;
+  // Aiming: the Combatant it aims at, the Aim point of that Aim, and the Spread that a Fire would give a shot in this
+  // Tick, from `getTacticalBodies`, with the Hit chance of that Spread at that Aim point.
+  const aimingCone = useMemo((): SpreadConeShot | null => {
+    if (coneState === null || actorId === null || coneAimsAt === null) {
+      return null;
+    }
+    const held = tools.getTacticalBodies(coneState);
+    const body = held.ok ? held.value.find((item) => item.combatant === actorId) : undefined;
+    if (body === undefined || body.aimPoint === null || body.spread === null) {
+      return null;
+    }
+    const picture = tools.getShotPicture(
+      coneState,
+      actorId,
+      coneAimsAt,
+      [Math.min(body.spread, SHOT_PICTURE_SPREAD_MOST)],
+      body.aimPoint,
+    );
+    const ends = picture.ok ? picture.value.ends[0] : undefined;
+    return ends === undefined
+      ? null
+      : { combatant: actorId, aimPoint: body.aimPoint, spread: body.spread, hitChance: ends.hitChance };
+  }, [tools, coneState, actorId, coneAimsAt]);
+  // Not aiming: the shots it would have from its own Tile, from `getTacticalShots`.
+  const coneShots = useMemo(() => {
+    if (coneState === null || coneActor === null || coneAimsAt !== null) {
+      return null;
+    }
+    const result = tools.getTacticalShots(coneState, coneActor.id, coneActor.tile);
+    return result.ok ? result.value : null;
+  }, [tools, coneState, coneActor, coneAimsAt]);
+  const coneHovered =
+    coneState === null || hovered === null
+      ? null
+      : (coneState.combatants.find((item) => item.id === hovered.id) ?? null);
+  const coneTarget =
+    coneState === null || coneActor === null || coneShots === null
+      ? null
+      : spreadConeTarget(coneState, coneActor, coneHovered, coneShots);
+  const coneShotType = shotTypeInForce(coneActor, shotType);
+  // Where it has no Line of fire to that Combatant, it has no shot at it, and no cone is drawn.
+  const coneFire =
+    coneShots?.find((shot) => shot.target === coneTarget && shot.shotType === coneShotType)?.fires[0] ?? null;
+  const notAimingCone = useMemo((): SpreadConeShot | null => {
+    if (coneState === null || actorId === null || coneTarget === null || coneFire === null) {
+      return null;
+    }
+    const picture = tools.getShotPicture(coneState, actorId, coneTarget, []);
+    const aimPoint = picture.ok ? picture.value.aimPoint : null;
+    return aimPoint === null
+      ? null
+      : { combatant: actorId, aimPoint, spread: coneFire.spread, hitChance: coneFire.hitChance };
+  }, [tools, coneState, actorId, coneTarget, coneFire]);
+  const cone = coneAimsAt === null ? notAimingCone : aimingCone;
   // Sight: each Tile in sight is shaded, whatever else the Map view shows.
   const shadeKept = useRef<readonly ShadedTile[]>([]);
   shadeKept.current = keptShade(shadeKept.current, sightShade(sightTiles));
@@ -945,6 +1015,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
         goToMarks,
         goToPaths,
         blast: blast?.preview ?? null,
+        cone,
       };
   // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so its lines are read anew as it does.
   const logKept = useRef<{ number: number; lines: readonly LogLine[] } | null>(null);
@@ -1884,6 +1955,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ aimLinesOn: !aimLinesOn });
+    } else if (reading && key === SPREAD_CONE_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ spreadConeOn: !spreadConeOn });
     } else if (reading && key === TASK_SYMBOLS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -1989,6 +2064,15 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       title: `Aim lines: ${onOrOff(aimLinesOn)} (${AIM_LINES_KEY})`,
       press: () => {
         setOptions({ aimLinesOn: !aimLinesOn });
+      },
+    },
+    {
+      id: 'spread-cone',
+      symbol: 'spread',
+      on: spreadConeOn,
+      title: `Spread cone: ${onOrOff(spreadConeOn)} (${SPREAD_CONE_KEY})`,
+      press: () => {
+        setOptions({ spreadConeOn: !spreadConeOn });
       },
     },
     {
@@ -2643,6 +2727,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               },
               onAimLines: (on) => {
                 setOptions({ aimLinesOn: on });
+              },
+              spreadConeOn,
+              onSpreadCone: (on) => {
+                setOptions({ spreadConeOn: on });
               },
               scoreBars: shownBars,
               ordersByPointerOn,

@@ -20,6 +20,7 @@ export type SymbolId =
   | 'cone'
   | 'line'
   | 'aim'
+  | 'spread'
   | 'bar'
   | 'name';
 
@@ -68,6 +69,12 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   aim: {
     stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',
     fill: '',
+  },
+  // Spread cone: two lines that open from a weapon, with dashed lines at half of their angle between them.
+  spread: {
+    stroke:
+      'M3 12L21 4.5M3 12L21 19.5M11.1 10.4L14.7 9.7M17.4 9.2L21 8.5M11.1 13.6L14.7 14.3M17.4 14.8L21 15.5',
+    fill: 'M3 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   },
   // Sight lines: a line between two Combatants.
   line: {

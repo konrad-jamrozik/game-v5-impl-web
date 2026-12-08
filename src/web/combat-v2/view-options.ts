@@ -66,10 +66,11 @@ export interface ViewOptions {
   readonly scoreTerm: ScoreTerm;
   /** Tile scores: the "Whole Combat map" checkbox. */
   readonly scoresWhole: boolean;
-  /** Sight: the Line of sight select, the Sight lines checkbox, and the Aim lines checkbox. */
+  /** Sight: the Line of sight select, the Sight lines checkbox, the Aim lines checkbox, and the Spread cone checkbox. */
   readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
+  readonly spreadConeOn: boolean;
   /** Symbols: the Task symbols checkbox, the Exposure symbols checkbox, and the Go to marks select. */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
@@ -115,6 +116,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   sightOf: OPENING_SIGHT_CHOICE,
   sightLinesOn: true,
   aimLinesOn: true,
+  spreadConeOn: false,
   taskSymbolsOn: true,
   exposureSymbolsOn: true,
   healthBarsOn: true,
@@ -218,6 +220,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     sightOf: SIGHT_CHOICES.find((item) => item.choice === sightOf)?.choice ?? opening.sightOf,
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
+    spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
     taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
     exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
     healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),

@@ -1623,7 +1623,35 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     expect(bodyOf(aiming).aimPoint).toEqual(point);
     expect(bodyOf(aiming, E1).aimPoint).toBeNull();
     expect(bodyOf(withValues(aiming, E1, { healthHundredths: 0 })).aimPoint).toBeNull();
+    expect(bodyOf(withValues(aiming, E1, { healthHundredths: 0 })).spread).toBeNull();
     // What is not the state of a Tactical combat is rejected.
     expect(reasonOf(tacticalBodies(CONTENT, {}))).toBe('malformed_input');
+  });
+
+  it('Spread: that which a Fire at the target of its Aim would give a shot in this Tick', () => {
+    const aiming = doing(ordered(stood(), A1, shootAt(E1)), 'aim');
+    // A Sprint step one Tick ago leaves it unsteady, and with its target facing away it is an Unseen attacker.
+    const unsteady = withValues(
+      withValues(aiming, A1, { lastStep: { stepType: 'sprint', at: aiming.time - TICK } }),
+      E1,
+      {
+        facing: 'east',
+      },
+    );
+    const spread = bodyOf(unsteady).spread!;
+    expect(spread).toBeGreaterThan(combatant(unsteady, A1).settled!.spread);
+    expect(bodyOf(unsteady, E1).spread).toBeNull();
+    // A Fire that takes effect in this Tick in place of the Aim records that Spread for its shot.
+    const firing = withValues(unsteady, A1, {
+      action: {
+        kind: 'fire',
+        started: unsteady.time,
+        ends: unsteady.time + TICK,
+        target: E1,
+        shotType: 'snapShot',
+        fire: 0,
+      },
+    });
+    expect(firesOf(after(firing, TICK, MISSES)).at(-1)!.spread).toBe(spread);
   });
 });

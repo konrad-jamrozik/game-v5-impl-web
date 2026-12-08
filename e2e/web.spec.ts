@@ -1802,7 +1802,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     );
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(8);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(9);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -1819,6 +1819,12 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-switch-aim-lines')).toHaveAttribute('title', 'Aim lines: off (A)');
   await page.keyboard.press('a');
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
+  // Sight, Spread cone: the checkbox opens off, and its button and the S key press it.
+  await expect(id(page, 'combat-spread-cone')).not.toBeChecked();
+  await id(page, 'sim2-switch-spread-cone').click();
+  await expect(id(page, 'combat-spread-cone')).toBeChecked();
+  await page.keyboard.press('s');
+  await expect(id(page, 'combat-spread-cone')).not.toBeChecked();
   // Layout: the close control stands in the first line, and the Panel button below it, so neither covers the other.
   const closeNow = (await id(page, 'simulator-v2-close').boundingBox())!;
   const panelBox = (await id(page, 'sim2-panel').boundingBox())!;

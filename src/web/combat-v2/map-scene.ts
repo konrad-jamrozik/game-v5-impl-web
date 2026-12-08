@@ -35,6 +35,7 @@ import {
   lineStretches,
   movedPose,
   ringStretches,
+  spreadConeLines,
   standingPoint,
   tileOutline,
   tintTexels,
@@ -461,6 +462,12 @@ const AIM_FILLS = 8;
 /** SSIM, On the Map view: the dashes of the lines at half the Spread, and the gaps between them, are this long. */
 const AIM_DASH = 0.35;
 const AIM_GAP = 0.25;
+/**
+ * CSIM2, Sight, Spread cone: the lines of the cone are this wide, as those of an Aim are, and what stands beside the
+ * figure stands this high above the floor, in metres.
+ */
+const CONE_WIDTH = 0.035;
+const CONE_LABEL_HEIGHT = 0.8;
 /** SSIM, Sights view: the camera of the sights sees nothing nearer to it than this, in metres. */
 const SIGHTS_NEAR = 0.05;
 
@@ -1196,6 +1203,23 @@ export async function mountMapScene(
   aimFill.frustumCulled = false;
   aimFill.renderOrder = 9;
   combat.add(aimFill);
+  /** CSIM2, Sight, Spread cone: the faint fill of the cone, in Accent, as the fill of an Aim is drawn. */
+  const coneFillPositions = new Float32Array(9);
+  const coneFillGeometry = new THREE.BufferGeometry();
+  coneFillGeometry.setAttribute('position', new THREE.BufferAttribute(coneFillPositions, 3));
+  coneFillGeometry.setDrawRange(0, 0);
+  const coneFillMaterial = new THREE.MeshBasicMaterial({
+    color: palette.combat.ring,
+    transparent: true,
+    opacity: AIM_FILL_OPACITY,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const coneFill = new THREE.Mesh(coneFillGeometry, coneFillMaterial);
+  coneFill.frustumCulled = false;
+  coneFill.renderOrder = 9;
+  combat.add(coneFill);
   /** Blasts on the Map view: the smoke and the dust, by their step of opacity, drawn before what glows. */
   const smokePools = blastMaterials.smoke.map((material) => poolOf(ballGeometry, material, { order: 9.7 }));
   /** Blasts on the Map view, Size: the bubble of a Blast, a ball of light whose far side adds to its near side. */
@@ -2166,6 +2190,73 @@ export async function mountMapScene(
     sprite.position.set(at.x, 0, at.z);
     sprite.visible = true;
   };
+  /**
+   * CSIM2, Sight, Spread cone: the Spread and the Hit chance beside the figure of the selected Combatant, in Accent on a
+   * dark ground, turned to the camera and seen through walls. Its picture is drawn again only when its text changes,
+   * since the text changes as the fight runs.
+   */
+  const coneLabel = (() => {
+    const picture = document.createElement('canvas');
+    const texture = new THREE.CanvasTexture(picture);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }),
+    );
+    sprite.renderOrder = 14;
+    sprite.visible = false;
+    combat.add(sprite);
+    let shown = '';
+    let aspect = 1;
+    const size = (): void => {
+      const high = nameHeight();
+      sprite.scale.set(high * aspect, high, 1);
+      // It stands beside the figure: its left edge its height right of the middle of the figure.
+      sprite.center.set(-1 / aspect, 0.5);
+    };
+    return {
+      put(at: FloorPoint, text: string): void {
+        if (text !== shown) {
+          shown = text;
+          const pen = picture.getContext('2d');
+          const font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
+          let width = NAME_PIXELS * 3;
+          if (pen !== null) {
+            pen.font = font;
+            width = Math.ceil(pen.measureText(text).width + NAME_PIXELS * 0.6);
+          }
+          picture.width = width;
+          picture.height = NAME_PIXELS;
+          if (pen !== null) {
+            pen.fillStyle = 'rgba(13, 13, 11, 0.85)';
+            pen.beginPath();
+            pen.roundRect(0, 0, width, NAME_PIXELS, NAME_PIXELS * 0.25);
+            pen.fill();
+            pen.font = font;
+            pen.fillStyle = palette.combat.ring;
+            pen.textAlign = 'center';
+            pen.textBaseline = 'middle';
+            pen.fillText(text, width / 2, NAME_PIXELS / 2 + 2);
+          }
+          aspect = width / NAME_PIXELS;
+          // A canvas of another size needs a texture made anew.
+          texture.dispose();
+          texture.needsUpdate = true;
+        }
+        size();
+        sprite.position.set(at.x, CONE_LABEL_HEIGHT, at.z);
+        sprite.visible = true;
+      },
+      hide(): void {
+        sprite.visible = false;
+      },
+      size,
+      dispose(): void {
+        combat.remove(sprite);
+        sprite.material.dispose();
+        texture.dispose();
+      },
+    };
+  })();
 
   /**
    * CSIM2, Log lines: the frame around a Combatant that the pressed line of the Tactical log names: four corners in
@@ -2277,6 +2368,8 @@ export async function mountMapScene(
     looks.chunks.begin();
     /** SSIM, On the Map view: how many Aims have their fill written. */
     let aimFills = 0;
+    /** CSIM2, Sight, Spread cone: whether the cone is drawn. */
+    let coned = false;
     // Blasts on the Map view: the Blasts that have burst at the time drawn, in the order of their Releases.
     const burst = (view?.blasts ?? []).filter(
       (blast) => blast.burst && view !== null && view.time >= blast.burstsAt,
@@ -2368,6 +2461,32 @@ export async function mountMapScene(
             );
             aimFills += 1;
           }
+        }
+        // CSIM2, Sight, Spread cone: as the Shooting simulator draws an Aim, in Accent, with the Spread and the Hit
+        // chance beside the figure.
+        const cone = view.cone ?? null;
+        const coneLines = cone !== null && cone.combatant === figure.id ? spreadConeLines(pose, cone) : null;
+        if (cone !== null && coneLines !== null) {
+          coned = true;
+          putBetween(pools.faint, coneLines.from, coneLines.to, CONE_WIDTH, combatColours.ring);
+          for (const beside of coneLines.beside) {
+            putBetween(pools.faint, coneLines.from, beside, CONE_WIDTH, combatColours.ring);
+          }
+          for (const half of coneLines.half) {
+            putDashes(pools.faint, coneLines.from, half, CONE_WIDTH, combatColours.ring);
+          }
+          coneFillPositions.set([
+            coneLines.from.x,
+            coneLines.from.y,
+            coneLines.from.z,
+            coneLines.beside[0].x,
+            coneLines.beside[0].y,
+            coneLines.beside[0].z,
+            coneLines.beside[1].x,
+            coneLines.beside[1].y,
+            coneLines.beside[1].z,
+          ]);
+          coneLabel.put(standingPoint(pose), cone.label);
         }
       }
 
@@ -2713,6 +2832,11 @@ export async function mountMapScene(
     blastMaterials.flash.opacity = flashed;
     aimFillGeometry.setDrawRange(0, aimFills * 3);
     aimFillGeometry.getAttribute('position').needsUpdate = true;
+    coneFillGeometry.setDrawRange(0, coned ? 3 : 0);
+    coneFillGeometry.getAttribute('position').needsUpdate = true;
+    if (!coned) {
+      coneLabel.hide();
+    }
 
     for (const pool of [...smokePools, bubblePool]) {
       pool.end();
@@ -2752,6 +2876,7 @@ export async function mountMapScene(
       const high = sprite.userData['onFloor'] === true ? FLOOR_NAME_HEIGHT : nameHeight();
       sprite.scale.set(high * ((sprite.userData['aspect'] as number | undefined) ?? 1), high, 1);
     }
+    coneLabel.size();
     sizeFrames();
     // CSIM2, Walls cut down: the cut-down Pieces follow the camera as it turns.
     if (viewQuarter(viewDirection(view)) !== quarter) {
@@ -3186,6 +3311,10 @@ export async function mountMapScene(
       combat.remove(aimFill);
       aimFillGeometry.dispose();
       aimFillMaterial.dispose();
+      combat.remove(coneFill);
+      coneFillGeometry.dispose();
+      coneFillMaterial.dispose();
+      coneLabel.dispose();
       if (turnFrame !== 0) {
         cancelAnimationFrame(turnFrame);
       }

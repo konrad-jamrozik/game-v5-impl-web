@@ -105,7 +105,14 @@ import {
   type TacticalInput,
   type TacticalRules,
 } from './tactical-state.ts';
-import { advance, checkEnd, ratingOf, seededShotRandom, type ShotRandom } from './tactical-ticks.ts';
+import {
+  advance,
+  checkEnd,
+  fireSpreadOf,
+  ratingOf,
+  seededShotRandom,
+  type ShotRandom,
+} from './tactical-ticks.ts';
 import { command, fireTeamAt, stanceOf, taskOf, updateTasks } from './tactician.ts';
 import { topOfSide } from './voxels.ts';
 
@@ -1215,12 +1222,17 @@ export interface TacticalBody {
    * and where it sees nothing of its target.
    */
   readonly aimPoint: VoxelPoint | null;
+  /**
+   * TCOMBAT, Spread, Spread of a shot: the Spread, in degrees, that a Fire at the target of the Aim it is making would
+   * give a shot in the Tick that starts at the time of the state; null wherever `aimPoint` is null.
+   */
+  readonly spread: number | null;
 }
 
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
- * while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it is making. It
- * draws no random outcome.
+ * while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it is making with
+ * the Spread that a Fire would give a shot in this Tick. It draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1235,13 +1247,18 @@ export function tacticalBodies(
     const { c } = unit;
     const target = c.action !== null && c.action.kind === 'aim' ? sim.byId.get(c.action.target) : undefined;
     const kneelsUp = kneelsUpAt(sim.ground, c.tile);
+    const aimPoint =
+      target === undefined || !unit.able || !target.able ? null : aimPointOf(lineOfFire(sim, unit, target));
     return {
       combatant: c.id,
       kneelsUp,
       height: BODY_HEIGHTS[stanceOfBody(c.kneeling, kneelsUp)],
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
-      aimPoint:
-        target === undefined || !unit.able || !target.able ? null : aimPointOf(lineOfFire(sim, unit, target)),
+      aimPoint,
+      spread:
+        aimPoint === null || target === undefined
+          ? null
+          : fireSpreadOf(sim, unit, target, { facing: target.c.facing, action: target.c.action }),
     };
   });
 }

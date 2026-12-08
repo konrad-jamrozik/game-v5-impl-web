@@ -132,7 +132,12 @@ interface FireOfTick {
  * TCOMBAT, Line of sight: whether a Tile lay in front of a Combatant as a Tick found it: with the Facing
  * it then had, and narrowed while it was making the Aim of a Scoped shot.
  */
-function sawAsFound(sim: Sim, unit: Unit, found: Standing, tile: TilePosition): boolean {
+function sawAsFound(
+  sim: Sim,
+  unit: Unit,
+  found: Pick<Standing, 'facing' | 'action'>,
+  tile: TilePosition,
+): boolean {
   const action = found.action;
   if (action !== null && action.kind === 'aim' && action.shotType === 'scopedShot') {
     const target = sim.byId.get(action.target);
@@ -141,6 +146,34 @@ function sawAsFound(sim: Sim, unit: Unit, found: Standing, tile: TilePosition): 
     }
   }
   return inFront(unit.c.tile, found.facing, tile);
+}
+
+/**
+ * TCOMBAT, Spread, Spread of a shot: the Spread that a Fire of `shooter` at `target` gives its shot in the Tick that
+ * starts at the time of the state: the Spread of the weapon where it is settled on that target, and `start` otherwise,
+ * times the Unsteadiness of the shooter after the Tick, and times the Unseen attacker factor where the Tile of the
+ * shooter does not lie in front of the target. `found` is the target as the Tick found it. Both the Fires of a Tick
+ * and `getTacticalBodies` read it.
+ */
+export function fireSpreadOf(
+  sim: Sim,
+  shooter: Unit,
+  target: Unit,
+  found: Pick<Standing, 'facing' | 'action'> | undefined,
+): number {
+  const c = shooter.c;
+  const settled = c.settled;
+  const weaponSpread =
+    settled !== null && settled.target === target.c.id
+      ? settled.spread
+      : startSpread(sim.rules, c.handling, c.effectiveSkill);
+  // Unsteadiness: the time is counted from the Tick in which the last Step took effect.
+  const last = c.lastStep;
+  const unsteadiness =
+    last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, sim.time + TICK - last.at);
+  // Unseen attacker: the shot is made from a Tile that does not lie in front of the Combatant it is made at.
+  const unseen = found !== undefined && !sawAsFound(sim, target, found, c.tile);
+  return shotSpread(sim.rules, c.handling, weaponSpread, unsteadiness, unseen);
 }
 
 /**
@@ -168,18 +201,7 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     const seen = target.able ? lineOfFire(sim, shooter, target) : null;
     let sighted: Sighted | null = null;
     if (seen !== null && seen.visible) {
-      const settled = c.settled;
-      const weaponSpread =
-        settled !== null && settled.target === target.c.id
-          ? settled.spread
-          : startSpread(sim.rules, c.handling, c.effectiveSkill);
-      // Unsteadiness: the time is counted from the Tick in which the last Step took effect.
-      const last = c.lastStep;
-      const unsteadiness = last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, after - last.at);
-      // Unseen attacker: the shot is made from a Tile that does not lie in front of the Combatant it is made at.
-      const targetFound = found[target.place];
-      const unseen = targetFound !== undefined && !sawAsFound(sim, target, targetFound, c.tile);
-      const spread = shotSpread(sim.rules, c.handling, weaponSpread, unsteadiness, unseen);
+      const spread = fireSpreadOf(sim, shooter, target, found[target.place]);
       const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
       sighted = {
         seen,
