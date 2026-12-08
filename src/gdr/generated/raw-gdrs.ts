@@ -31785,7 +31785,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "shelter_bonus": 1,
         "shelter_reach": 200,
         "shelter_field_of_fire": {
-          "$decimal": "0.25"
+          "$decimal": "0.1"
         },
         "approach_distance": 8,
         "field_of_fire_weight": {
