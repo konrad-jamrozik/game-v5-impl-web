@@ -57,7 +57,14 @@ import type { Facing } from './mechanics/combat-v2/geometry.ts';
 import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
 import type { PieceKind, PieceMaterial, PieceVoxels } from './mechanics/combat-v2/pieces.ts';
-import type { WeaponHandling } from './mechanics/combat-v2/shots.ts';
+import type { ShotType, WeaponHandling } from './mechanics/combat-v2/shots.ts';
+import type {
+  AimShooter,
+  AimSpreads,
+  HitCounts,
+  ShotPicture,
+  Volleys,
+} from './mechanics/combat-v2/shooting.ts';
 import type { CombatantExposure, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   BodyVoxels,
@@ -75,6 +82,7 @@ import type {
   TacticalCombatSetup,
   TacticalCombatState,
   TacticalInput,
+  TacticalRules,
 } from './mechanics/combat-v2/tactical-state.ts';
 
 export type * from './player-api.ts';
@@ -229,6 +237,27 @@ export {
   type SightTile,
   type SightTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
+export {
+  AIM_SPREADS_TICKS_MAX,
+  HIT_COUNTS_SHOTS_MAX,
+  SHOT_PICTURE_SPREADS_MAX,
+  VOLLEYS_SPAN_MAX,
+  type AimShooter,
+  type AimSpreads,
+  type HitCounts,
+  type ShotEnds,
+  type ShotPicture,
+  type VolleyFire,
+  type Volleys,
+} from './mechanics/combat-v2/shooting.ts';
+export {
+  SHOOTING_EDGES,
+  SHOOTING_GROUND_SIZE,
+  SHOOTING_TARGET_TILE,
+  shootingGround,
+  type ShootingEdge,
+  type ShootingGroundOptions,
+} from './mechanics/combat-v2/shooting-ground.ts';
 export type {
   BoundState,
   CombatantExposure,
@@ -409,6 +438,57 @@ export interface Engine {
        * radius is in hundredths of a Tile.
        */
       getExplosives(): Result<readonly Explosive[]>;
+      /**
+       * TCOMBAT, TacticalCombatParameters: the TacticalCombatParameters of the Game build with all its properties, as a
+       * Tactical combat holds them: each time in Ticks, and each factor and angle in hundredths.
+       */
+      getTacticalCombatParameters(): Result<TacticalRules>;
+      /**
+       * TCOMBAT, Tactical combat in the Session API: where shots of the Combatant `shooter` at the Combatant `target`
+       * would end, with both as they are and the shooter turned toward the target: the Aim point, `aimPoint` where one
+       * is given, a point of the Combat map in Voxels, and otherwise that of the rules; and for each Spread of
+       * `spreads`, in degrees, the Probability in thousandths, Round down, that a shot ends at the target, i.e. its Hit
+       * chance, at another Combatant, at a Piece, and at the ground or the rim. Where no `aimPoint` is given and the
+       * shooter sees nothing of the target, `aimPoint` is null and `ends` is empty.
+       */
+      getShotPicture(
+        state: TacticalCombatState,
+        shooter: string,
+        target: string,
+        spreads: readonly number[],
+        aimPoint?: VoxelPoint | null,
+      ): Result<ShotPicture>;
+      /**
+       * TCOMBAT, Tactical combat in the Session API: the Spread of the shot that a Fire would make after each Tick of
+       * an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim, for a Weapon handling and
+       * TacticalCombatParameters given as values, e.g. as `getWeaponHandlings` and `getTacticalCombatParameters`
+       * return them or with edits.
+       */
+      getAimSpreads(
+        handling: WeaponHandling,
+        parameters: TacticalRules,
+        shooter: AimShooter,
+        ticks: number,
+      ): Result<AimSpreads>;
+      /**
+       * TCOMBAT, Tactical combat in the Session API: what the shooter of `getAimSpreads` makes with a Shot type in
+       * `span` Ticks at a target that stays: its Raise, then Volleys one after another, each after a Lower and a Raise
+       * where `lowered` is true. The Spread of the weapon times the Unsteadiness at each time, and each Fire.
+       */
+      getVolleys(
+        handling: WeaponHandling,
+        parameters: TacticalRules,
+        shooter: AimShooter,
+        shotType: ShotType,
+        span: number,
+        lowered: boolean,
+      ): Result<Volleys>;
+      /**
+       * TCOMBAT, Tactical combat in the Session API: for shots that each hit or miss apart from the others, each with
+       * its Hit chance in thousandths, the Probability in thousandths, Round down, that exactly k and that at least k
+       * of them hit, for each k from 0 to their number.
+       */
+      getHitCounts(hitChances: readonly number[]): Result<HitCounts>;
       /** TCOMBAT, PieceKind: every PieceKind of the Game build with all its properties, in the order of their identifiers. */
       getPieceKinds(): Result<readonly PieceKind[]>;
       /** TCOMBAT, PieceMaterial: every PieceMaterial of the Game build with all its properties, in their authored order. */
@@ -847,6 +927,34 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           }) as Result<readonly TacticalBody[]>,
         getExplosives: () =>
           core.combatSimulatorTool(CONTROLLER, 'getExplosives', null) as Result<readonly Explosive[]>,
+        getTacticalCombatParameters: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatParameters', null) as Result<TacticalRules>,
+        getShotPicture: (state, shooter, target, spreads, aimPoint = null) =>
+          core.combatSimulatorTool(CONTROLLER, 'getShotPicture', {
+            state,
+            shooter,
+            target,
+            spreads,
+            aimPoint,
+          }) as Result<ShotPicture>,
+        getAimSpreads: (handling, parameters, shooter, ticks) =>
+          core.combatSimulatorTool(CONTROLLER, 'getAimSpreads', {
+            handling,
+            parameters,
+            shooter,
+            ticks,
+          }) as Result<AimSpreads>,
+        getVolleys: (handling, parameters, shooter, shotType, span, lowered) =>
+          core.combatSimulatorTool(CONTROLLER, 'getVolleys', {
+            handling,
+            parameters,
+            shooter,
+            shotType,
+            span,
+            lowered,
+          }) as Result<Volleys>,
+        getHitCounts: (hitChances) =>
+          core.combatSimulatorTool(CONTROLLER, 'getHitCounts', { hitChances }) as Result<HitCounts>,
         getPieceKinds: () =>
           core.combatSimulatorTool(CONTROLLER, 'getPieceKinds', null) as Result<readonly PieceKind[]>,
         getPieceMaterials: () =>

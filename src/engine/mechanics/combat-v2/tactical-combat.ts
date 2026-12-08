@@ -4,7 +4,11 @@
  * is described in `tactical-state.ts`, a Tick in `tactical-ticks.ts`, and the Tactical AI in `tactical-ai.ts`. Each
  * time is a whole number of Ticks.
  */
-import type { GdrCatalog } from '../../../gdr/index.ts';
+import {
+  tacticalCombatParametersOfValue,
+  weaponHandlingsOfValues,
+  type GdrCatalog,
+} from '../../../gdr/index.ts';
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
@@ -80,6 +84,7 @@ import {
   derivedValues,
   isDirection,
   isFacing,
+  isLean,
   isRecord,
   isSide,
   isStance,
@@ -113,6 +118,8 @@ export interface TacticalContent extends TacticalBuild {
   readonly handlings: readonly WeaponHandling[];
   /** TCOMBAT, Explosive: the Explosives, in their authored order. */
   readonly explosives: readonly Explosive[];
+  /** The Weapons of the Game build, by their identifiers, which a Weapon handling given in a setup may name. */
+  readonly weapons: ReadonlyMap<string, unknown>;
 }
 
 /** What a Tactical combat reads of the GDRs of a Game build. */
@@ -125,7 +132,49 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
     handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
     explosives: gdrs.explosives.map(explosiveOf),
+    weapons: gdrs.weapons,
   };
+}
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: the Weapon handlings and the
+ * TacticalCombatParameters that a Tactical combat started with a setup reads: those of the Game build, with the ones
+ * the setup gives in their place, or a rejection of a value its GDR would not permit. A Weapon handling given stands
+ * in place of the one of the Game build for the same Weapon, or is added after them where that Weapon has none.
+ */
+export function shootingValuesOf(
+  content: TacticalContent,
+  handlingsValue: unknown,
+  parametersValue: unknown,
+): { readonly handlings: readonly WeaponHandling[]; readonly rules: TacticalRules } | Rejection {
+  let handlings = content.handlings;
+  if (handlingsValue !== undefined) {
+    if (!Array.isArray(handlingsValue)) {
+      return malformed(
+        'The Weapon handlings of a setup are a list of values with the properties of a WeaponHandling.',
+      );
+    }
+    const read = weaponHandlingsOfValues(handlingsValue as unknown[], content.weapons);
+    if (!Array.isArray(read)) {
+      return reject('value_not_permitted', `${read.problem}.`);
+    }
+    const given = read.map(weaponHandlingOf);
+    handlings = [
+      ...content.handlings.map(
+        (handling) => given.find((item) => item.weapon === handling.weapon) ?? handling,
+      ),
+      ...given.filter((item) => !content.handlings.some((handling) => handling.weapon === item.weapon)),
+    ];
+  }
+  let rules = content.rules;
+  if (parametersValue !== undefined) {
+    const read = tacticalCombatParametersOfValue(parametersValue);
+    if ('problem' in read) {
+      return reject('value_not_permitted', `${read.problem}.`);
+    }
+    rules = tacticalRulesOf(read);
+  }
+  return { handlings, rules };
 }
 
 /** One Fire of a shot a Combatant would have: the Spread of its shot, in degrees, and its Hit chance, in thousandths. */
@@ -208,6 +257,7 @@ type Supplied = Pick<
   | 'weaponDamage'
   | 'armor'
   | 'explosives'
+  | 'invincible'
 >;
 
 /** The greatest value of Combat a state holds, so that no product of them leaves the whole numbers. */
@@ -268,7 +318,13 @@ function suppliedOf(
         `${where}: it carries a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
       );
     }
+    // Combatants, Invincible: only where whoever starts the Tactical combat says so.
+    const invincible = entry['invincible'];
+    if (invincible !== undefined && typeof invincible !== 'boolean') {
+      return malformed(`${where}: whether it is invincible is true or false.`);
+    }
     combatants.push({
+      ...(invincible === true ? { invincible } : {}),
       name: entry['name'],
       weapon: handling.weapon,
       handling,
@@ -445,7 +501,15 @@ export function startTacticalCombat(
   }
   const layout = layoutOf(map, content.pieces);
   const room = (side: Side): number => startingAreaTiles(layout, side).length;
-  const { handlings, explosives } = content;
+  // Tactical combat in the Session API: the Weapon handlings and the TacticalCombatParameters that the setup gives
+  // stand for this Tactical combat in place of those of the Game build. The state holds them, so that every rule of
+  // it, and the Tactical combat played again, reads them.
+  const values = shootingValuesOf(content, setup['weaponHandlings'], setup['parameters']);
+  if (isRejected(values)) {
+    return values;
+  }
+  const { handlings, rules } = values;
+  const { explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
   if (!Array.isArray(agents)) {
     return agents;
@@ -459,7 +523,7 @@ export function startTacticalCombat(
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
   const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, content.ai.fireTeamSize);
-  if (!weighedExactly(content.rules, content.ai, combatants)) {
+  if (!weighedExactly(rules, content.ai, combatants)) {
     return reject(
       'value_out_of_range',
       'The Combatants are too many or their Weapons too strong for a Tile score to be worked out exactly.',
@@ -468,7 +532,7 @@ export function startTacticalCombat(
   return {
     format: TACTICAL_COMBAT_FORMAT,
     map,
-    rules: content.rules,
+    rules,
     ai: content.ai,
     seed,
     stage: 'placement',
@@ -494,7 +558,10 @@ export function startTacticalCombat(
   };
 }
 
-/** Placement, Place: any Tile of the Starting area of its side on which no other Combatant stands. */
+/**
+ * Placement, Place: any Tile of the Starting area of its side on which no other Combatant stands, with any Facing,
+ * Kneeling or not, and with no Lean or a Lean that a Lean out on that Tile would give it.
+ */
 function place(
   state: TacticalCombatState,
   input: Record<string, unknown>,
@@ -506,8 +573,12 @@ function place(
   }
   const tile = tileOf(input['tile'], state.map);
   const facing = input['facing'];
-  if (tile === null || !isFacing(facing)) {
-    return malformed('A Combatant is placed on a Tile of the Combat map, with a Facing.');
+  const kneeling = input['kneeling'] ?? false;
+  const lean = input['lean'] ?? null;
+  if (tile === null || !isFacing(facing) || typeof kneeling !== 'boolean' || !isLean(lean)) {
+    return malformed(
+      'A Combatant is placed on a Tile of the Combat map, with a Facing, Kneeling or not, and with a Lean or none.',
+    );
   }
   if (startingAreaAt(layoutOf(state.map, build.pieces), tile) !== combatant.side) {
     return reject(
@@ -518,17 +589,24 @@ function place(
   if (state.combatants.some((other) => other.id !== combatant.id && sameTile(other.tile, tile))) {
     return reject('tile_taken', 'Another Combatant stands on that Tile.');
   }
+  // Kneeling and Lean: the Lean is one that the one rule of a Lean out allows on that Tile.
+  if (lean !== null) {
+    const ground = groundOf(state.map, state.openDoors, state.rules, state.broken, build.pieces);
+    if (!leanOutAllowed(ground, tileIndex(ground, tile), lean)) {
+      return reject('lean_out_not_allowed', `A Lean out toward ${lean} is not allowed on that Tile.`);
+    }
+  }
   return {
     ...state,
     combatants: state.combatants.map((other) =>
-      other.id === combatant.id ? { ...other, tile, facing, taskTile: tile } : other,
+      other.id === combatant.id ? { ...other, tile, facing, kneeling, lean, taskTile: tile } : other,
     ),
   };
 }
 
 /**
- * Placement, Begin: ends Placement and starts the fight at the time 0. Every Combatant then has its weapon lowered,
- * no Tactical order, is not Kneeling, has no Lean,
+ * Placement, Begin: ends Placement and starts the fight at the time 0. Every Combatant then has its weapon lowered
+ * and no Tactical order, and is Kneeling and has the Lean as it was placed,
  * and has the Stance and the Task that are its own at Begin, a decision falls due for each at once, and the Agents'
  * side has the Combat rating it starts with. A Tactical combat in which a side has no Combatant Able to fight ends at
  * once, as a Combat does at its start.

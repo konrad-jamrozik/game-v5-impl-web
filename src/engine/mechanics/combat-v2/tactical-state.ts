@@ -467,6 +467,11 @@ export interface TacticalCombatant {
    * whole number from 1 to 9 for each it carries, and no entry for one it carries none of.
    */
   readonly explosives: Readonly<Record<string, number>>;
+  /**
+   * TCOMBAT, Combatants, Invincible: true for a Combatant that whoever started the Tactical combat made invincible, whose
+   * current armor and current health nothing changes; absent on any other.
+   */
+  readonly invincible?: true;
   /** The Tile it stands on. During a Step that is the Tile it leaves. */
   readonly tile: TilePosition;
   readonly facing: Facing;
@@ -526,12 +531,17 @@ export interface TacticalCombatant {
 
 /** TCOMBAT, Tactical inputs, and TAI, Combatants the Tactical AI decides for: a Tactical input. */
 export type TacticalInput =
-  /** Place: puts a Combatant on a Tile of the Starting area of its side, with a Facing. */
+  /**
+   * Place: puts a Combatant on a Tile of the Starting area of its side, with a Facing, Kneeling or not, and with a Lean
+   * or none. Without `kneeling` it is not Kneeling, and without `lean` it has no Lean.
+   */
   | {
       readonly kind: 'place';
       readonly combatant: string;
       readonly tile: TilePosition;
       readonly facing: Facing;
+      readonly kneeling?: boolean;
+      readonly lean?: Direction | null;
     }
   /** Begin: ends Placement and starts the fight. */
   | { readonly kind: 'begin' }
@@ -731,6 +741,11 @@ export interface TacticalCombatantSetup {
    * whole number from 0 to 9 for each, and none of one that is not named.
    */
   readonly explosives?: Readonly<Record<string, number>>;
+  /**
+   * TCOMBAT, Combatants, Invincible: whether it is invincible, so that nothing changes its current armor and current
+   * health; it is not unless this says so.
+   */
+  readonly invincible?: boolean;
 }
 
 export interface TacticalCombatSetup {
@@ -739,6 +754,17 @@ export interface TacticalCombatSetup {
   readonly enemies: readonly TacticalCombatantSetup[];
   /** A permitted Campaign seed. */
   readonly seed: string;
+  /**
+   * TCOMBAT, Tactical combat in the Session API: Weapon handlings that stand for this Tactical combat in place of
+   * those of the Game build: each in place of the one of the Game build for the same Weapon, or as the Weapon handling
+   * of a Weapon that has none in the Game build. Each is a value its GDR permits, and no two are of one Weapon.
+   */
+  readonly weaponHandlings?: readonly WeaponHandling[];
+  /**
+   * TCOMBAT, Tactical combat in the Session API: TacticalCombatParameters, with all its properties, that stand for
+   * this Tactical combat in place of those of the Game build; a value its GDR permits.
+   */
+  readonly parameters?: TacticalRules;
 }
 
 /** The values of TacticalCombatParameters as a state holds them. */
@@ -1579,7 +1605,7 @@ function combatantOfValue(
       : null;
   const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
-  const { currentArmor, fireTeam } = entry;
+  const { currentArmor, fireTeam, invincible } = entry;
   const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
   const settledValue = entry['settled'];
   const settled =
@@ -1595,6 +1621,7 @@ function combatantOfValue(
       : null;
   if (
     carried === null ||
+    (invincible !== undefined && invincible !== true) ||
     !names(entry['action']) ||
     !names(entry['order']) ||
     tile === null ||
@@ -1643,6 +1670,7 @@ function combatantOfValue(
     currentArmor,
     ...derivedValues(combatValuesOf(values), handling, build),
     explosives: carried,
+    ...(invincible === true ? { invincible } : {}),
     tile,
     facing,
     kneeling,

@@ -10,6 +10,7 @@ import {
   detachedCombatRatings,
 } from './mechanics/combat/detached-combat.ts';
 import { builtInCombatMaps } from './mechanics/combat-v2/map.ts';
+import { aimSpreads, hitCounts, shotPicture, volleys } from './mechanics/combat-v2/shooting.ts';
 import {
   advanceTacticalCombat,
   applyTacticalInput,
@@ -256,6 +257,36 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getExplosives') {
         return tactical.explosives;
+      }
+      if (tool === 'getTacticalCombatParameters') {
+        return tactical.rules;
+      }
+      if (tool === 'getShotPicture') {
+        return shotPicture(
+          tactical,
+          given['state'],
+          given['shooter'],
+          given['target'],
+          given['spreads'],
+          given['aimPoint'],
+        );
+      }
+      if (tool === 'getAimSpreads') {
+        return aimSpreads(tactical, given['handling'], given['parameters'], given['shooter'], given['ticks']);
+      }
+      if (tool === 'getVolleys') {
+        return volleys(
+          tactical,
+          given['handling'],
+          given['parameters'],
+          given['shooter'],
+          given['shotType'],
+          given['span'],
+          given['lowered'],
+        );
+      }
+      if (tool === 'getHitCounts') {
+        return hitCounts(given['hitChances']);
       }
       if (tool === 'getPieceKinds') {
         return tactical.pieces.kinds;

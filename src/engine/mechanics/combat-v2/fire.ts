@@ -981,6 +981,15 @@ export interface ShotLine {
 }
 
 /**
+ * TCOMBAT, What a shot hits, Direction: how far a shot strays from the line to its Aim point, as a share of its Spread
+ * from 0 to 1, for a shot that lies within half the Spread (`inner`) or beyond it, and `part`, from 0 up to 1, that
+ * says where among those distances: every direction of the inner disc, or of the ring around it, is as likely as any
+ * other, so the square of the distance is spread evenly: from 0 to 1/4 within, and from 1/4 to 1 without.
+ */
+export const strayOf = (inner: boolean, part: number): number =>
+  inner ? 0.5 * Math.sqrt(part) : Math.sqrt(0.25 + 0.75 * part);
+
+/**
  * TCOMBAT, What a shot hits, Direction: the line of a shot aimed at the Aim point of what its shooter sees of its
  * target, turned aside by `distance`, as a share of the Spread from 0 to 1, toward `bearing`, an angle in radians
  * round the line to the Aim point.
@@ -1007,6 +1016,26 @@ export function aimPointOf(seen: Seen): VoxelPoint | null {
     x: weapon.x + line.dx * seen.aimAhead,
     y: weapon.y + line.dy * seen.aimAhead,
     z: weapon.z + line.dz * seen.aimAhead,
+  };
+}
+
+/**
+ * What a shooter sees of a body, with the shots aimed at another point in Voxels than the Aim point of the rules, e.g.
+ * one that a user picks; null where that point lies no farther ahead of the Weapon voxel than a part of a body that
+ * still shows in the plane.
+ */
+export function aimedAt(seen: Seen, point: VoxelPoint): Seen | null {
+  const x = point.x - seen.weapon.x;
+  const y = point.y - seen.weapon.y;
+  const ahead = x * seen.forwardX + y * seen.forwardY;
+  if (ahead < NEAREST_AHEAD) {
+    return null;
+  }
+  return {
+    ...seen,
+    aimA: (y * seen.forwardX - x * seen.forwardY) / ahead,
+    aimB: (point.z - seen.weapon.z) / ahead,
+    aimAhead: ahead,
   };
 }
 

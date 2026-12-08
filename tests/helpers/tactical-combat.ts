@@ -454,6 +454,13 @@ export const CONTENT: TacticalContent = {
   ai: AI,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
   explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
+  // The Weapons that a Weapon handling given in a setup may name: those of the Game build and the Fixture Weapons.
+  weapons: new Map<string, unknown>([
+    ...gdrs.weapons,
+    ...[TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE].map(
+      (handling) => [handling.weapon, handling] as const,
+    ),
+  ]),
 };
 
 /** The kinds of Piece of the Game build, which a CombatMap of the Game build names. */

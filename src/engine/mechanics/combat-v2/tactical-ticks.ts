@@ -10,7 +10,13 @@
 import { ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { combatRating, damageEffects, resolveHit, retreatedCheckHolds } from '../combat/combat.ts';
+import {
+  combatRating,
+  damageEffects,
+  resolveHit,
+  retreatedCheckHolds,
+  type HitResolution,
+} from '../combat/combat.ts';
 import { blastDamage, blastPlaceOf, breakingOf, burnedTiles, timeToBlast, type BlastPlace } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
 import {
@@ -20,7 +26,7 @@ import {
   type Explosive,
   type ExplosiveUnderWay,
 } from './explosives.ts';
-import { hitChanceOf, shotLine, traceShot, type Seen } from './fire.ts';
+import { hitChanceOf, shotLine, strayOf, traceShot, type Seen } from './fire.ts';
 import { angleBetween, facingNearest, inFront, inFrontScoped, type Facing } from './geometry.ts';
 import { areaOf, hasSight, tileAt, tileIndex, type Ground } from './ground.ts';
 import {
@@ -34,7 +40,7 @@ import {
 } from './map.ts';
 import {
   TICK,
-  TIME_UNIT,
+  stepCrossing,
   aimPace,
   aimStart,
   aimTime,
@@ -650,7 +656,7 @@ function crossingOf(sim: Sim, shooter: Unit, found: Standing): number {
   const from = shooter.c.tile;
   const leaves = tileAt(sim.ground, found.at);
   const angle = angleBetween(from.x, from.y, leaves.x, leaves.y, step.to.x, step.to.y);
-  return angle / ((step.ends - step.started) / TIME_UNIT);
+  return stepCrossing(angle, step.ends - step.started);
 }
 
 /**
@@ -864,6 +870,15 @@ function progress(
 const HALF = ratio(1, 2);
 
 /**
+ * TCOMBAT, Combatants, Invincible: what a hit, a Blast, or a burn takes from a Combatant: for an invincible one, no
+ * Armor removed and no Health removed, with the damage outcome as it was; for any other, what the effects say.
+ */
+const spared = (unit: Unit, effects: HitResolution): HitResolution =>
+  unit.c.invincible === true
+    ? { damage: effects.damage, armorRemoved: 0, healthRemovedHundredths: 0 }
+    : effects;
+
+/**
  * TCOMBAT, What a shot hits: makes the shots of the Fires of a Tick, in the fixed order of their shooters. Each shot
  * leaves the middle of the Weapon voxel along the line to the Aim point, turned aside by a random outcome: with a
  * Probability of 1/2 it lies at most half the Spread of the shot away from that line, and otherwise more than half of
@@ -891,11 +906,7 @@ function resolveShots(
         const inner = random.chance('tcombat.shot.half', HALF);
         const part = random.uniform('tcombat.shot.distance', 0, 999_999) / 1_000_000;
         const bearing = (random.uniform('tcombat.shot.bearing', 0, 359_999) / 180_000) * Math.PI;
-        // Every direction of the inner disc, or of the ring around it, is as likely as any other, so the square of
-        // the distance from the line to the Aim point is what is drawn evenly: from 0 to 1/4 of the square of the
-        // Spread within, and from 1/4 of it to the whole without.
-        const distance = inner ? 0.5 * Math.sqrt(part) : Math.sqrt(0.25 + 0.75 * part);
-        const line = shotLine(sighted.seen, sighted.spread, distance, bearing);
+        const line = shotLine(sighted.seen, sighted.spread, strayOf(inner, part), bearing);
         const end = traceShot(groundFound.fire, sighted.muzzle, line, sighted.bodies);
         const stop = end.stop;
         if (stop.kind !== 'body') {
@@ -913,7 +924,7 @@ function resolveShots(
           continue;
         }
         const struck = sighted.owners[stop.body] as Unit;
-        const outcome = resolveHit(
+        const resolved = resolveHit(
           {
             attacker: shooter.c.id,
             damageBounds: { lo: shooter.c.leastDamage, hi: shooter.c.greatestDamage },
@@ -922,6 +933,7 @@ function resolveShots(
           },
           random,
         );
+        const outcome = spared(struck, resolved);
         const wasAble = struck.able;
         struck.c.currentArmor -= outcome.armorRemoved;
         if (outcome.healthRemovedHundredths > 0) {
@@ -986,7 +998,7 @@ interface Burst {
  * hits it takes: its current armor absorbs what it can, and the rest removes current health.
  */
 function harm(sim: Sim, unit: Unit, damage: number): TacticalHarmRecord {
-  const effects = damageEffects(damage, unit.c.currentArmor, unit.c.healthHundredths);
+  const effects = spared(unit, damageEffects(damage, unit.c.currentArmor, unit.c.healthHundredths));
   const wasAble = unit.able;
   unit.c.currentArmor -= effects.armorRemoved;
   if (effects.healthRemovedHundredths > 0) {

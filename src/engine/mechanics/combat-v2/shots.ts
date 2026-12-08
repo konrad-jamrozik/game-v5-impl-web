@@ -184,6 +184,13 @@ export function aimPace(
 }
 
 /**
+ * TCOMBAT, Spread, Crossing: how fast a target crosses the view of a shooter, in degrees for each Time Unit, while it
+ * makes a Step: the angle, seen from the centre of the Tile of the shooter, between the centres of the Tile that the
+ * target leaves and the Tile it goes to, divided by the time of the Step in Time Units.
+ */
+export const stepCrossing = (angle: number, stepTime: number): number => angle / (stepTime / TIME_UNIT);
+
+/**
  * TCOMBAT, Spread, Narrowing: the Spread one Tick of an Aim gives a weapon:
  * `spread = best + (spread − best) × 0.5 ^ (pace / aim_half_time)`.
  */

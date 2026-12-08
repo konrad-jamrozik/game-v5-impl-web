@@ -1617,6 +1617,220 @@ function weaponHandlingProblems(
   return problems;
 }
 
+/**
+ * NUMBERS, Decimal quantities: a whole number of hundredths written as a GDR authors it, e.g. 150 as `1.50`, so that
+ * the schema reads it back; any other value as it is, for the schema to refuse.
+ */
+const authoredHundredths = (value: unknown): unknown =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? { $decimal: `${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}` }
+    : value;
+
+/** A nested mapping as a GDR file authors it; a value that is no object as it is, for the schema to refuse. */
+const authoredMapping = (
+  value: unknown,
+  keys: readonly (readonly [string, string, 'whole' | 'hundredths'])[],
+): unknown => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value;
+  }
+  const given = value as Record<string, unknown>;
+  const known = new Set(keys.map(([property]) => property));
+  return {
+    $entries: [
+      ...keys
+        .filter(([property]) => property in given)
+        .map(([property, key, kind]) => [
+          key,
+          kind === 'hundredths' ? authoredHundredths(given[property]) : given[property],
+        ]),
+      // A property it does not name stays, so that the strict schema refuses it.
+      ...Object.entries(given).filter(([property]) => !known.has(property)),
+    ],
+  };
+};
+
+/**
+ * The properties of a value as a Tactical combat holds it, e.g. `startSpread`, each with the property of its GDR,
+ * e.g. `start_spread`, and whether the GDR authors it as a whole number or as a Decimal quantity.
+ */
+type PropertyTable = readonly (readonly [string, string, 'whole' | 'hundredths' | 'other'])[];
+
+/** The value as its GDR authors it, with a property it does not name kept as it is, so that the schema refuses it. */
+function authoredOf(value: Record<string, unknown>, table: PropertyTable): Record<string, unknown> {
+  const known = new Set(table.map(([property]) => property));
+  const authored: Record<string, unknown> = {};
+  for (const [property, key, kind] of table) {
+    if (value[property] !== undefined) {
+      authored[key] = kind === 'hundredths' ? authoredHundredths(value[property]) : value[property];
+    }
+  }
+  for (const [property, given] of Object.entries(value)) {
+    if (!known.has(property)) {
+      authored[property] = given;
+    }
+  }
+  return authored;
+}
+
+/** The first problem a schema finds with a value, as a reader of it is told. */
+const schemaProblem = (owner: string, error: z.ZodError): string => {
+  const issue = error.issues[0];
+  if (issue === undefined) {
+    return `${owner}: not a permitted value`;
+  }
+  return issue.path.length === 0
+    ? `${owner}: ${issue.message}`
+    : `${owner}: ${issue.path.join('.')}: ${issue.message}`;
+};
+
+const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
+  ['weapon', 'weapon', 'other'],
+  ['raise', 'raise', 'whole'],
+  ['lower', 'lower', 'whole'],
+  ['recover', 'recover', 'whole'],
+  ['startSpread', 'start_spread', 'hundredths'],
+  ['bestSpread', 'best_spread', 'hundredths'],
+  ['aimHalfTime', 'aim_half_time', 'whole'],
+  ['kick', 'kick', 'hundredths'],
+  ['tracking', 'tracking', 'hundredths'],
+  ['range', 'range', 'whole'],
+  ['shotTypes', 'shot_types', 'other'],
+  ['pellets', 'pellets', 'whole'],
+  ['pelletSpread', 'pellet_spread', 'hundredths'],
+];
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: Weapon handlings given as values with the
+ * properties of a WeaponHandling as a Tactical combat holds them, e.g. as `getWeaponHandlings` returns them, each read
+ * by the schema the WeaponHandling GDRs of a Game build are read by, and all of them checked by the same rules as
+ * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets` and a `pellet_spread` of
+ * null stand for none.
+ */
+export function weaponHandlingsOfValues(
+  values: readonly unknown[],
+  weapons: ReadonlyMap<string, unknown>,
+): WeaponHandlingGdr[] | { problem: string } {
+  const handlings: WeaponHandlingGdr[] = [];
+  for (const [place, value] of values.entries()) {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+      return { problem: `Weapon handling ${place + 1}: not a value with the properties of a WeaponHandling` };
+    }
+    const given = { ...(value as Record<string, unknown>) };
+    if (given['pellets'] === null) {
+      delete given['pellets'];
+    }
+    if (given['pelletSpread'] === null) {
+      delete given['pelletSpread'];
+    }
+    if (Array.isArray(given['shotTypes'])) {
+      given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
+        SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,
+      );
+    }
+    const weapon = given['weapon'];
+    const handlingId = typeof weapon === 'string' && ID_PATTERN.test(weapon) ? weapon : 'weapon_handling';
+    const parsed = schemas.WeaponHandling.safeParse({
+      id: handlingId,
+      type: 'WeaponHandling',
+      ...authoredOf(given, WEAPON_HANDLING_PROPERTIES),
+    });
+    if (!parsed.success) {
+      return { problem: schemaProblem(`WeaponHandling ${handlingId}`, parsed.error) };
+    }
+    handlings.push(parsed.data);
+  }
+  const problem = weaponHandlingProblems(handlings, weapons)[0];
+  return problem === undefined ? handlings : { problem };
+}
+
+const STEP_TYPE_KEYS = [
+  ['stepTime', 'step_time', 'whole'],
+  ['diagonalStepTime', 'diagonal_step_time', 'whole'],
+  ['unsteadiness', 'unsteadiness', 'hundredths'],
+] as const;
+
+const SHOT_TYPE_VALUE_KEYS = [
+  ['aim', 'aim', 'whole'],
+  ['fires', 'fires', 'whole'],
+] as const;
+
+const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
+  ['doorOpeningTime', 'door_opening_time', 'whole'],
+  ['rotationTime', 'rotation_time', 'whole'],
+  ['kneelTime', 'kneel_time', 'whole'],
+  ['standUpTime', 'stand_up_time', 'whole'],
+  ['leanTime', 'lean_time', 'whole'],
+  ['burstInterval', 'burst_interval', 'whole'],
+  ['scopedSightAngle', 'scoped_sight_angle', 'hundredths'],
+  ['referenceSkill', 'reference_skill', 'whole'],
+  ['kneelingAimFactor', 'kneeling_aim_factor', 'hundredths'],
+  ['kneelingKickFactor', 'kneeling_kick_factor', 'hundredths'],
+  ['unseenAttackerSpread', 'unseen_attacker_spread', 'hundredths'],
+  ['unsteadinessHalfTime', 'unsteadiness_half_time', 'whole'],
+  ['burnInterval', 'burn_interval', 'whole'],
+  ['burnDamage', 'burn_damage', 'whole'],
+  ['doorBurnTime', 'door_burn_time', 'whole'],
+  ['timeLimit', 'time_limit', 'whole'],
+];
+
+/**
+ * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: TacticalCombatParameters given as a value with
+ * all its properties as a Tactical combat holds them, read by the schema the TacticalCombatParameters GDR of a Game
+ * build is read by and checked by the same rules; otherwise the first problem.
+ */
+export function tacticalCombatParametersOfValue(
+  value: unknown,
+): TacticalCombatParametersGdr | { problem: string } {
+  const owner = 'TacticalCombatParameters';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { problem: `${owner}: not a value with the properties of TacticalCombatParameters` };
+  }
+  const given = value as Record<string, unknown>;
+  const nested: Record<string, unknown> = {};
+  for (const [property, key] of [
+    ['cautiousStep', 'cautious_step'],
+    ['standardStep', 'standard_step'],
+    ['sprintStep', 'sprint_step'],
+  ] as const) {
+    if (given[property] !== undefined) {
+      nested[key] = authoredMapping(given[property], STEP_TYPE_KEYS);
+    }
+  }
+  const shotTypes = given['shotTypes'];
+  if (typeof shotTypes === 'object' && shotTypes !== null && !Array.isArray(shotTypes)) {
+    const extra = Object.keys(shotTypes).find((key) => !SHOT_TYPES.includes(key as ShotType));
+    if (extra !== undefined) {
+      return { problem: `${owner}: shotTypes.${extra} is no Shot type` };
+    }
+    for (const shotType of SHOT_TYPES) {
+      const values = (shotTypes as Record<string, unknown>)[shotType];
+      if (values !== undefined) {
+        nested[SHOT_TYPE_KEYS[shotType]] = authoredMapping(values, SHOT_TYPE_VALUE_KEYS);
+      }
+    }
+  } else if (shotTypes !== undefined) {
+    return { problem: `${owner}: shotTypes must hold the values of each Shot type` };
+  }
+  const flat = Object.fromEntries(
+    Object.entries(given).filter(
+      ([property]) => !['cautiousStep', 'standardStep', 'sprintStep', 'shotTypes'].includes(property),
+    ),
+  );
+  const parsed = schemas.TacticalCombatParameters.safeParse({
+    id: 'tactical_combat_parameters',
+    type: 'TacticalCombatParameters',
+    ...nested,
+    ...authoredOf(flat, TACTICAL_COMBAT_PARAMETERS_PROPERTIES),
+  });
+  if (!parsed.success) {
+    return { problem: schemaProblem(owner, parsed.error) };
+  }
+  const parameters = parsed.data as TacticalCombatParametersGdr;
+  const problem = tacticalCombatParametersProblems(parameters)[0];
+  return problem === undefined ? parameters : { problem };
+}
+
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
 const TILE_VOXELS = 15;
 

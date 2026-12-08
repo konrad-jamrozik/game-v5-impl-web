@@ -2,7 +2,14 @@ import { buildGdrCatalog } from './catalog.ts';
 import { RAW_GDR_FILES } from './generated/raw-gdrs.ts';
 import type { GdrCatalog } from './types.ts';
 
-export { buildGdrCatalog, COMBAT_GDR_VALUE_NAMES, withCombatGdrValues, type RawGdrFile } from './catalog.ts';
+export {
+  buildGdrCatalog,
+  COMBAT_GDR_VALUE_NAMES,
+  tacticalCombatParametersOfValue,
+  weaponHandlingsOfValues,
+  withCombatGdrValues,
+  type RawGdrFile,
+} from './catalog.ts';
 export { RAW_GDR_FILES };
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from './tutorial-bubbles.ts';
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from './compendium-articles.ts';
