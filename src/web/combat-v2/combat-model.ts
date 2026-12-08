@@ -772,6 +772,12 @@ export const HELP_SYMBOLS: readonly {
   {
     symbol: null,
     accent: false,
+    heading: 'Selection',
+    text: 'a ring in orange on the floor under each Combatant of the Selection, and a thicker one under the selected Combatant.',
+  },
+  {
+    symbol: null,
+    accent: false,
     heading: 'Line above the Map view',
     text: 'the Stance of each side: the arrow for Advance, the shield for Hold position, the arrow back for Fall back. The chevrons name the Fire team that makes the Bound.',
   },
