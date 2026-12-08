@@ -2952,7 +2952,8 @@ export interface ScoreBar {
     | 'travel'
     | 'pull'
     | 'spacing'
-    | 'shelter';
+    | 'shelter'
+    | 'fieldOfFire';
   readonly name: string;
   readonly value: string;
   /** What the row is and how its value came to be on the Tile shown, which its name and its value show as a tooltip. */
@@ -2971,7 +2972,7 @@ export function riskOf(caution: number, score: TileScore): number {
 /** CSIM2, Tile scores, Help: what the Tile score and each of its terms is, and how it is computed. */
 export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   score:
-    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter + the field of fire weight × the Field of fire, the share of the Approach Tiles of the Tile, the ground nearer the nearest opponent over which the other side would come, that the Combatant would see from it. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
+    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter + the field of fire weight × the Field of fire, rounded down to hundredths. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
   offence:
     'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
   exposure:
@@ -2986,6 +2987,8 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
     'What the Tile loses for each of the others of its side near it: the spacing penalty for one on a Tile beside it, less the further away that one is, and nothing from the spacing distance on. Where one of them goes counts as where it stands when that is nearer.',
   shelter:
     'What the Tile gains for its cover: the shelter bonus × the share of the opponents that count, i.e. those that would see the Tile and the nearest one, against whom a Piece beside the Tile gives the Combatant cover.',
+  fieldOfFire:
+    'What the Tile gains for the ground it sees: the field of fire weight × its Field of fire. The Field of fire is the share of the Approach Tiles of the Tile that the Combatant would have in sight from it, or from the Tile toward which a Lean past a corner of it goes, rounded down to hundredths. The Approach Tiles are the Tiles at most the approach distance away that lie nearer than the Tile to the opponent nearest to it and whose column and row are both even: the ground over which the other side would come. It is 0 where the Tile has no Approach Tile.',
 };
 
 /** CSIM2, Tile scores, Help: the Damage rate, in which Offence and Exposure are counted. */
@@ -3005,6 +3008,7 @@ const SCORE_NAMES: Readonly<Record<ScoreBar['key'], string>> = {
   pull: 'Pull',
   spacing: 'Spacing',
   shelter: 'Shelter',
+  fieldOfFire: 'Field of fire',
 };
 
 /** CSIM2, Tile scores, Help: the first column of the note: the Tile score and what it weighs with. */
@@ -3017,7 +3021,7 @@ export const SCORE_HELP_PARTS: readonly { readonly heading: string; readonly tex
 
 /** CSIM2, Tile scores, Help: the second column of the note: the other terms, in the order of the bars. */
 export const SCORE_HELP_TERMS: readonly { readonly heading: string; readonly text: string }[] = (
-  ['offence', 'exposure', 'travel', 'pull', 'spacing', 'shelter'] as const
+  ['offence', 'exposure', 'travel', 'pull', 'spacing', 'shelter', 'fieldOfFire'] as const
 ).map((key) => ({ heading: SCORE_NAMES[key], text: SCORE_EXPLANATIONS[key] }));
 
 /**
@@ -3035,7 +3039,7 @@ function scoreHere(
   const risk = riskOf(scores.caution, score);
   switch (key) {
     case 'score':
-      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} + field of fire weight ${text(ai.fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)} = ${text(score.score)}.`;
+      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} + Field of fire ${text(fieldOfFireTerm(ai, score))} = ${text(score.score)}, rounded down.`;
     case 'offence':
       return score.offence === 0
         ? 'Here: 0.00, so from this Tile it could hit no opponent.'
@@ -3077,12 +3081,19 @@ function scoreHere(
       return score.shelter === 0 || ai.shelterBonus <= 0
         ? 'Here: 0.00, so this Tile shelters it against no opponent that counts.'
         : `Here: shelter bonus ${text(ai.shelterBonus)} × about ${Math.round((score.shelter * 100) / ai.shelterBonus)}% of the opponents that count = ${text(score.shelter)}.`;
+    case 'fieldOfFire':
+      return `Here: field of fire weight ${pointsText(ai.fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)} = ${text(fieldOfFireTerm(ai, score))}${score.fieldOfFire === 0 ? ', so from this Tile it sees none of its Approach Tiles, or the Tile has none.' : '.'}`;
   }
 }
 
+/** TAI, Tile score: what the Field of fire adds to the Tile score, field_of_fire_weight × Field of fire, in hundredths. */
+function fieldOfFireTerm(ai: TacticalCombatState['ai'], score: TileScore): number {
+  return (ai.fieldOfFireWeight * score.fieldOfFire) / 100;
+}
+
 /**
- * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, Spacing, and
- * Shelter of one Candidate Tile. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
+ * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, Spacing,
+ * Shelter, and Field of fire of one Candidate Tile, whose value is what field_of_fire_weight × Field of fire adds. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
  * the Tile score or one of those terms has on any Candidate Tile; that of Caution by its share of the greatest Caution
  * that the TacticalAiParameters allow. What adds to the Tile score is in Positive, what takes from it follows the
  * Danger scale by its share, and the bar of the Tile score runs from the middle, to the right in Positive and to the
@@ -3106,6 +3117,7 @@ export function scoreBars(
       Math.abs(tile.pull),
       Math.abs(tile.spacing),
       Math.abs(tile.shelter),
+      Math.abs(fieldOfFireTerm(ai, tile)),
     );
   }
   const shareOf = (value: number, of: number): number => (of <= 0 ? 0 : Math.min(1, Math.abs(value) / of));
@@ -3146,6 +3158,7 @@ export function scoreBars(
     bar('pull', 'Pull', score.pull),
     bar('spacing', 'Spacing', taken(score.spacing)),
     bar('shelter', 'Shelter', score.shelter),
+    bar('fieldOfFire', 'Field of fire', fieldOfFireTerm(ai, score)),
   ];
 }
 
@@ -3163,18 +3176,17 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
 
 /**
  * CSIM2, Tile scores, Readout: the Tile score of a Candidate Tile with every term, e.g. "Tile score 0.82 = Offence 1.10
- * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00", followed, where the field of
- * fire weight is above 0, by what the Field of fire adds, e.g. " + 0.60 × Field of fire 0.40".
+ * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00", which always ends with what
+ * the Field of fire adds, e.g. " + 0.5 × Field of fire 0.40".
  */
 export function tileScoreLine(
   score: TileScore,
   caution: number,
-  candidate = true,
-  fieldOfFireWeight = 0,
+  candidate: boolean,
+  fieldOfFireWeight: number,
 ): string {
   const text = hundredthsText;
-  const seen =
-    fieldOfFireWeight > 0 ? ` + ${text(fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)}` : '';
+  const seen = ` + ${pointsText(fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)}`;
   return `${candidate ? '' : 'No Candidate Tile · '}Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}${seen}`;
 }
 

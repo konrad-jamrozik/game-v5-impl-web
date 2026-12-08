@@ -1792,7 +1792,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-score-whole').uncheck();
   // Tile scores, Bars: a bar for the Tile score and for each of its terms, of the Tile of the Choice.
   if ((await id(page, 'combat-score-bars').count()) > 0) {
-    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(9);
+    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(10);
     await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
     // Bars: the name and the value of a row tell what it is and how its value came to be, as a tooltip.
     await expect(id(page, 'combat-score-bar-risk').locator('.score-bar-name')).toHaveAttribute(
