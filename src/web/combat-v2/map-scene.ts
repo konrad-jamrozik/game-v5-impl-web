@@ -92,16 +92,23 @@ import {
  * - `click`: the primary or the secondary mouse button was pressed and released as a click (CSIM2, Camera), with the
  *   button and whether the Shift key was held.
  * - `leave`: the pointer left, or the camera started to move; it has no point.
+ * - `box`: a drag of the primary mouse button that drew a Selection box was released (CSIM2, Orders by pointer,
+ *   Selection box), with the point of the floor where it was pressed, whether the Shift key was held, and `inBox`.
  */
 export interface MapPointerEvent {
-  readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave' | 'click';
+  readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave' | 'click' | 'box';
   readonly point: { readonly x: number; readonly z: number } | null;
   /** How far, on the floor, a point 1 metre over the floor is seen from where it stands, as the camera looks. */
   readonly lean: { readonly x: number; readonly z: number };
   /** Of a click: the mouse button. Null for every other kind. */
   readonly button: 'primary' | 'secondary' | null;
-  /** Of a click: whether the Shift key was held. */
+  /** Of a click and a box: whether the Shift key was held. */
   readonly shift: boolean;
+  /**
+   * Of a box: whether a point of the scene, in metres east, up, and south of the north-west corner of the floor, is
+   * seen in the box. Null for every other kind.
+   */
+  readonly inBox: ((point: { readonly x: number; readonly y: number; readonly z: number }) => boolean) | null;
 }
 
 export interface MapSceneHandle {
@@ -125,6 +132,11 @@ export interface MapSceneHandle {
    * acts and a drag still moves the camera.
    */
   setActing(on: boolean): void;
+  /**
+   * CSIM2, Orders by pointer, Selection box: while on, a drag with the primary mouse button that the listener does not
+   * take draws a Selection box, in place of moving the camera, and its release is reported as a box.
+   */
+  setBoxing(on: boolean): void;
   /**
    * CSIM2, Combatants on the Map view: draws a Tactical combat over the Combat map as it is at one moment, or none.
    * It is cheap enough to be told at every frame while a Tactical combat runs.
@@ -712,7 +724,9 @@ export async function mountMapScene(
     positive: rgbOf(palette.combat.tints.positive),
     danger: rgbOf(palette.combat.tints.danger),
   };
+  // Orders by pointer: the ring of the selected Combatant, and the thinner one of each other Combatant of the Selection.
   const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
+  const thinRingGeometry = new THREE.RingGeometry(0.375, 0.425, 40).rotateX(-Math.PI / 2);
   const ballGeometry = new THREE.IcosahedronGeometry(1, 2);
   // Blasts on the Map view: a cylinder and a cone, each 1 long along +z and 1 wide, the cone with its point ahead; the
   // ring of a Blast, 1 in radius; and the picture of a mark of soot, which fades toward its ragged rim.
@@ -979,6 +993,7 @@ export async function mountMapScene(
     markOutlines: poolOf(unitBox, combatMaterials.ring, { order: 9.1 }),
     marks: poolOf(unitBox, combatMaterials.ring, { order: 9.2 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
+    thinRings: poolOf(thinRingGeometry, combatMaterials.ring, { order: 9 }),
     // Orders by pointer, Blast: the tint of a Tile that would burn lies on the floor, so a wall and a figure hide it.
     burning: poolOf(unitTile, combatMaterials.burning, { order: 1 }),
     // Fire: what glows is drawn last, and a wall in front hides it as it hides a figure.
@@ -2015,10 +2030,10 @@ export async function mountMapScene(
         for (const shape of heldShapes(pose)) {
           putShape(shape);
         }
-        if (figure.selected) {
+        if (figure.ring !== null) {
           const ring = standingPoint(figure);
           drawn.position.set(ring.x, RING_LIFT, ring.z);
-          pools.rings.put(
+          (figure.ring === 'selected' ? pools.rings : pools.thinRings).put(
             drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
             combatColours.ring,
           );
@@ -2190,8 +2205,8 @@ export async function mountMapScene(
           );
         }
       }
-      if (view.destinationTile !== null) {
-        putGoToMark(view.destinationTile, combatColours.destination);
+      for (const tile of view.destinationTiles) {
+        putGoToMark(tile, combatColours.destination);
       }
       for (const stretch of view.path) {
         putSolid(
@@ -2424,7 +2439,8 @@ export async function mountMapScene(
   const report = (
     kind: MapPointerEvent['kind'],
     event: { clientX: number; clientY: number } | null,
-    click: { button: 'primary' | 'secondary'; shift: boolean } | null = null,
+    click: { button: 'primary' | 'secondary' | null; shift: boolean } | null = null,
+    inBox: MapPointerEvent['inBox'] = null,
   ): boolean => {
     const button = click?.button ?? null;
     const shift = click?.shift ?? false;
@@ -2433,7 +2449,7 @@ export async function mountMapScene(
     const eye = cameraPosition(view, 1);
     const lean = { x: (view.targetX - eye.x) / eye.y, z: (view.targetZ - eye.z) / eye.y };
     if (event === null) {
-      return options.onPointer?.({ kind, point: null, lean, button, shift }) ?? false;
+      return options.onPointer?.({ kind, point: null, lean, button, shift, inBox }) ?? false;
     }
     const box = canvas.getBoundingClientRect();
     const point = floorPointAt(
@@ -2442,18 +2458,67 @@ export async function mountMapScene(
       event.clientY - box.top - box.height / 2,
       Math.max(1, box.height),
     );
-    return options.onPointer?.({ kind, point, lean, button, shift }) ?? false;
+    return options.onPointer?.({ kind, point, lean, button, shift, inBox }) ?? false;
   };
 
-  // CSIM2, Camera: a drag with the primary mouse button, or with the middle one, pans, and a drag with the secondary
-  // one turns the camera. A press released before the pointer was more than a few pixels away is a click instead,
-  // which is reported while the Map editor is open or a Tactical combat is acted on.
+  // CSIM2, Orders by pointer, Selection box: a thin outline in Accent over a faint Accent fill, from where the drag
+  // was pressed to the pointer.
+  let boxing = false;
+  const boxSheet = document.createElement('div');
+  Object.assign(boxSheet.style, {
+    position: 'absolute',
+    display: 'none',
+    pointerEvents: 'none',
+    boxSizing: 'border-box',
+    border: `1px solid ${palette.combat.ring}`,
+    background: `${palette.combat.ring}1f`,
+  });
+  host.appendChild(boxSheet);
+  const showBox = (box: { startX: number; startY: number; x: number; y: number } | null): void => {
+    if (box === null) {
+      boxSheet.style.display = 'none';
+      return;
+    }
+    const frame = host.getBoundingClientRect();
+    Object.assign(boxSheet.style, {
+      display: 'block',
+      left: `${Math.min(box.startX, box.x) - frame.left}px`,
+      top: `${Math.min(box.startY, box.y) - frame.top}px`,
+      width: `${Math.abs(box.x - box.startX)}px`,
+      height: `${Math.abs(box.y - box.startY)}px`,
+    });
+  };
+  /** Whether a point of the scene is seen within the box between two points of the screen, in client pixels. */
+  const seenIn = (box: {
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+  }): MapPointerEvent['inBox'] => {
+    camera.updateMatrixWorld();
+    const frame = canvas.getBoundingClientRect();
+    const left = Math.min(box.startX, box.x);
+    const right = Math.max(box.startX, box.x);
+    const top = Math.min(box.startY, box.y);
+    const bottom = Math.max(box.startY, box.y);
+    const seen = new THREE.Vector3();
+    return (point) => {
+      seen.set(point.x, point.y, point.z).project(camera);
+      const x = frame.left + ((seen.x + 1) / 2) * frame.width;
+      const y = frame.top + ((1 - seen.y) / 2) * frame.height;
+      return x >= left && x <= right && y >= top && y <= bottom;
+    };
+  };
+
+  // CSIM2, Camera: a drag with the middle mouse button, or with the primary one where that draws no Selection box,
+  // pans, and a drag with the secondary one turns the camera. A press released before the pointer was more than a few
+  // pixels away is a click instead, which is reported while the Map editor is open or a Tactical combat is acted on.
   // MAPED, Strokes, and CSIM2, Placement, Drag: a press of the primary mouse button that the listener takes is
   // reported to its end, and does nothing to the camera.
   type Press =
     | { readonly kind: 'taken' }
     | {
-        readonly kind: 'camera';
+        readonly kind: 'camera' | 'box';
         readonly button: MouseButton;
         readonly startX: number;
         readonly startY: number;
@@ -2475,7 +2540,8 @@ export async function mountMapScene(
       return;
     }
     press = {
-      kind: 'camera',
+      // Orders by pointer, Selection box: while it is on, a drag with the primary mouse button draws a box.
+      kind: boxing && reporting() && button === 'primary' ? 'box' : 'camera',
       button,
       startX: event.clientX,
       startY: event.clientY,
@@ -2503,6 +2569,15 @@ export async function mountMapScene(
         // The floor moves under the pointer while the camera does, so nothing is highlighted until it rests.
         report('leave', null);
       }
+      if (press.kind === 'box') {
+        showBox({ startX: press.startX, startY: press.startY, x: event.clientX, y: event.clientY });
+      }
+      return;
+    }
+    if (press.kind === 'box') {
+      press.x = event.clientX;
+      press.y = event.clientY;
+      showBox(press);
       return;
     }
     const dx = event.clientX - press.x;
@@ -2525,10 +2600,22 @@ export async function mountMapScene(
       return;
     }
     const cancelled = event.type === 'pointercancel';
+    if (ended.kind === 'box') {
+      showBox(null);
+    }
     if (ended.kind === 'taken') {
       report(cancelled ? 'cancel' : 'release', event);
     } else if (!reporting()) {
       return;
+    } else if (ended.kind === 'box' && ended.dragging && !cancelled) {
+      // The box is reported with the point of the floor where the drag was pressed.
+      report(
+        'box',
+        { clientX: ended.startX, clientY: ended.startY },
+        { button: null, shift: event.shiftKey },
+        seenIn({ ...ended, x: event.clientX, y: event.clientY }),
+      );
+      report('move', event);
     } else if (ended.dragging || cancelled || ended.button === 'middle') {
       report('move', event);
     } else {
@@ -2633,6 +2720,13 @@ export async function mountMapScene(
       acting = on;
       press = press?.kind === 'taken' ? null : press;
       canvas.style.cursor = editing ? 'crosshair' : acting ? 'default' : '';
+    },
+    setBoxing(on) {
+      boxing = on;
+      if (!on && press?.kind === 'box') {
+        press = null;
+        showBox(null);
+      }
     },
     setCombatView(next) {
       inDrawing(() => drawCombat(next));
@@ -2791,6 +2885,7 @@ export async function mountMapScene(
       dropTileTints();
       emptyGroup(ground, true);
       ringGeometry.dispose();
+      thinRingGeometry.dispose();
       ballGeometry.dispose();
       unitBox.dispose();
       unitTile.dispose();
@@ -2808,6 +2903,7 @@ export async function mountMapScene(
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
+      boxSheet.remove();
     },
   };
 }

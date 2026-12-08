@@ -60,6 +60,8 @@ import {
   outcomeLine,
   sideShotsLine,
   sideStanceButtonMarked,
+  moreSelectedLine,
+  selectionCombatants,
   stanceButtonMarked,
   stanceLine,
   weaponStateLine,
@@ -69,6 +71,7 @@ import {
   type LogLine,
   type RotateSide,
   type ScoreTerm,
+  type Selection,
   type TeamsSetup,
   type WatchedChoice,
   EXPOSURE_SYMBOLS_KEY,
@@ -282,7 +285,10 @@ function Combatants(props: {
   /** Which sides have their rows folded away, and what a press of the heading of a side asks for. */
   folded: Readonly<Record<Side, boolean>>;
   onFold: (side: Side, folded: boolean) => void;
-  onSelect: (id: string) => void;
+  /** The Combatants of the Selection, whose rows are marked. */
+  inSelection: readonly string[];
+  /** Pressing a row selects its Combatant; with the Shift key held it adds it to the Selection or takes it out. */
+  onSelect: (id: string, shift: boolean) => void;
 }) {
   const { state } = props;
   return (
@@ -306,6 +312,7 @@ function Combatants(props: {
           </h2>
           {(props.folded[side] ? [] : combatants).map((combatant) => {
             const chosen = props.selected === combatant.id;
+            const joined = !chosen && props.inSelection.includes(combatant.id);
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
             const tag = taskTag(combatant);
@@ -314,12 +321,12 @@ function Combatants(props: {
               <button
                 key={combatant.id}
                 type="button"
-                className={`combat-row combat-row-${side}${chosen ? ' selected' : ''}${condition === null ? '' : ' fallen'}`}
+                className={`combat-row combat-row-${side}${chosen ? ' selected' : ''}${joined ? ' in-selection' : ''}${condition === null ? '' : ' fallen'}`}
                 data-testid={`combat-row-${combatant.id}`}
                 data-sound="select"
                 aria-pressed={chosen}
-                onClick={() => {
-                  props.onSelect(combatant.id);
+                onClick={(event) => {
+                  props.onSelect(combatant.id, event.shiftKey);
                 }}
               >
                 <span className="combat-row-name">{combatant.name}</span>
@@ -895,6 +902,8 @@ export function CombatPanel(props: {
   message: string | null;
   /** CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
   rejection: string | null;
+  /** CSIM2, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
+  selection: Selection;
   goToReadout: string | null;
   /** CSIM2, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
   blastReadout: BlastReadout | null;
@@ -905,7 +914,7 @@ export function CombatPanel(props: {
   onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
   onPlace: () => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, shift: boolean) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
   /** CSIM2, Placement, Randomize. */
@@ -913,6 +922,8 @@ export function CombatPanel(props: {
   onBackToSetup: () => void;
   /** Makes a Tactical input of the fight: Set Tactical AI, Set Stance, Start retreat, Cancel retreat, or Order. */
   onInput: (input: TacticalInput) => void;
+  /** Makes a Tactical input for each Combatant of the Selection, e.g. Set Stance or the Order input of Cancel order. */
+  onInputs: (inputs: readonly TacticalInput[]) => void;
   onEndCombat: () => void;
   /** CSIM2, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
   onSeek: (time: number) => void;
@@ -921,6 +932,9 @@ export function CombatPanel(props: {
   const { state } = props;
   const shown = props.shown ?? state;
   const combatant = shown?.combatants.find((item) => item.id === props.selected) ?? null;
+  // CSIM2, Fight, Selected Combatant: the Stance buttons and Cancel order act for each Combatant of the Selection.
+  const group = shown === null ? [] : selectionCombatants(shown, props.selection);
+  const ordered = group.filter((item) => item.order !== null);
   // CSIM2, Log lines: whether the Tactical log part takes the whole height of the Combat panel.
   const { logExpanded, onLogExpanded: setLogExpanded } = props.sight;
   // The Tactical log is drawn anew only when what it shows changes, so what pressing a line does stays one function.
@@ -969,6 +983,7 @@ export function CombatPanel(props: {
             doing={false}
             folded={props.sight.folded}
             onFold={props.sight.onFold}
+            inSelection={props.selection.combatants}
             onSelect={props.onSelect}
           />
           <section
@@ -1068,6 +1083,7 @@ export function CombatPanel(props: {
             narrow={props.narrow}
             folded={props.sight.folded}
             onFold={props.sight.onFold}
+            inSelection={props.selection.combatants}
             onSelect={props.onSelect}
           />
           <section
@@ -1124,6 +1140,12 @@ export function CombatPanel(props: {
                     <p className="combat-panel-line" data-testid="combat-selected-order">
                       {orderLine(state, combatant)}
                     </p>
+                    {/* While the Selection holds more Combatants, a line says how many. */}
+                    {moreSelectedLine(group.length - 1) === null ? null : (
+                      <p className="combat-panel-line" data-testid="combat-selected-more">
+                        {moreSelectedLine(group.length - 1)}
+                      </p>
+                    )}
                   </>
                 )}
                 <div className="combat-panel-buttons">
@@ -1136,11 +1158,14 @@ export function CombatPanel(props: {
                           ? null
                           : `${combatant.name} is not Able to fight`
                     }
-                    marked={(stance) => combatant !== null && stanceButtonMarked(combatant, stance)}
+                    // The Stance in force is marked where every Combatant of the Selection has it.
+                    marked={(stance) =>
+                      group.length > 0 && group.every((item) => stanceButtonMarked(item, stance))
+                    }
                     onStance={(stance) => {
-                      if (combatant !== null) {
-                        props.onInput({ kind: 'setStance', combatant: combatant.id, stance });
-                      }
+                      props.onInputs(
+                        group.map((item) => ({ kind: 'setStance', combatant: item.id, stance })),
+                      );
                     }}
                   />
                   <Button
@@ -1149,14 +1174,16 @@ export function CombatPanel(props: {
                     disabledReason={
                       combatant === null
                         ? 'No Combatant is selected'
-                        : combatant.order === null
-                          ? `${combatant.name} has no Tactical order`
-                          : null
+                        : ordered.length > 0
+                          ? null
+                          : group.length > 1
+                            ? 'No Combatant of the Selection has a Tactical order'
+                            : `${combatant.name} has no Tactical order`
                     }
                     onClick={() => {
-                      if (combatant !== null) {
-                        props.onInput({ kind: 'order', combatant: combatant.id, order: null });
-                      }
+                      props.onInputs(
+                        ordered.map((item) => ({ kind: 'order', combatant: item.id, order: null })),
+                      );
                     }}
                   >
                     Cancel order
@@ -1310,6 +1337,7 @@ export function CombatPanel(props: {
             narrow={props.narrow}
             folded={props.sight.folded}
             onFold={props.sight.onFold}
+            inSelection={props.selection.combatants}
             onSelect={props.onSelect}
           />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />

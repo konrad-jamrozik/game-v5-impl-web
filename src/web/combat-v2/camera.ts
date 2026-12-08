@@ -173,8 +173,8 @@ export function mouseButtonOf(button: number): MouseButton | null {
 }
 
 /**
- * CSIM2, Camera: what a drag with a mouse button does. The primary one and the middle one pan, and the secondary one
- * turns the camera.
+ * CSIM2, Camera: what a drag with a mouse button that moves the camera does. The primary one, where it draws no
+ * Selection box, and the middle one pan, and the secondary one turns the camera.
  */
 export function cameraDragOf(button: MouseButton): 'pan' | 'turn' {
   return button === 'secondary' ? 'turn' : 'pan';

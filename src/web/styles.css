@@ -6805,6 +6805,11 @@ label:has(> input[type='checkbox']:disabled) {
   background: var(--raised);
 }
 
+/* CSIM2, Orders by pointer: the rows of the other Combatants of the Selection. */
+.combat-row.in-selection {
+  background: var(--raised);
+}
+
 .combat-row.selected {
   border-top-color: var(--accent);
   border-right-color: var(--accent);

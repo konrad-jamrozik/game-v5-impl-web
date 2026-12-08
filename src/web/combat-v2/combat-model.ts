@@ -767,7 +767,7 @@ export const HELP_SYMBOLS: readonly {
     symbol: null,
     accent: false,
     heading: 'Go to marks',
-    text: 'corner marks outlined in black on the Tile a Combatant goes to, in the colour of its side, or in orange for the selected Combatant, and a thin line along its Path.',
+    text: 'corner marks outlined in black on the Tile a Combatant goes to, in the colour of its side, or in orange for each Combatant of the Selection, and a thin line along its Path.',
   },
   {
     symbol: null,
@@ -1172,7 +1172,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  'With Orders by pointer on: select a Combatant to give it a Tactical order. Click a Tile to go to it, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to face it, with its body as it is, or a Combatant of the other side to shoot at it, by the Shot type whose button is marked there. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.';
+  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there. The Stance buttons and Cancel order act for each Combatant of the Selection. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
 
 /** CSIM2, Orders by pointer, Bomb and Blast: the help line of the Explosive buttons and of the Bomb by pointer. */
 export const BOMB_HELP_LINE =
@@ -1204,7 +1204,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
+    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection, then close.',
   },
 ];
 
@@ -1746,6 +1746,234 @@ export function secondaryClick(
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The Selection
+
+/**
+ * CSIM2, Orders by pointer: the Selection, in the order its Combatants joined it, and the selected Combatant, which is
+ * one of them. With no Combatant selected it is empty.
+ */
+export interface Selection {
+  readonly combatants: readonly string[];
+  readonly selected: string | null;
+}
+
+export const NO_SELECTION: Selection = { combatants: [], selected: null };
+
+/** The Selection of one Combatant alone, which is the selected Combatant; empty for none. */
+export function selectionOf(id: string | null): Selection {
+  return id === null ? NO_SELECTION : { combatants: [id], selected: id };
+}
+
+const sideOf = (state: TacticalCombatState, id: string | null): Side | null =>
+  state.combatants.find((combatant) => combatant.id === id)?.side ?? null;
+
+/**
+ * CSIM2, Orders by pointer, Select: a click with the Shift key held on the figure or the row of a Combatant adds it to
+ * the Selection, as the selected Combatant, or takes it out where it is in it. A Combatant of the other side than the
+ * Selection leaves it as it was, and an empty Selection becomes that Combatant alone. Where the selected Combatant is
+ * taken out, the one that joined the Selection last of those left is selected.
+ */
+export function shiftSelected(state: TacticalCombatState, selection: Selection, id: string): Selection {
+  const side = sideOf(state, selection.selected);
+  if (side === null || selection.combatants.length === 0) {
+    return selectionOf(id);
+  }
+  if (sideOf(state, id) !== side) {
+    return selection;
+  }
+  if (!selection.combatants.includes(id)) {
+    return { combatants: [...selection.combatants, id], selected: id };
+  }
+  const left = selection.combatants.filter((item) => item !== id);
+  return {
+    combatants: left,
+    selected: selection.selected === id ? (left.at(-1) ?? null) : selection.selected,
+  };
+}
+
+/** CSIM2, Orders by pointer, Selection box: the point of a figure that must stand in the box, this high over the floor. */
+export const FIGURE_MIDDLE_HEIGHT = 0.9;
+
+/**
+ * CSIM2, Orders by pointer, Selection box: the Selection a box makes when the button is released. `inBox` says whether
+ * a point of the scene, in metres east, up, and south of the north-west corner of the floor, is seen in the box, and
+ * `pressed` is the point of the floor where the drag was pressed. The Selection becomes the Combatants Able to fight
+ * whose figures stand in the box, of the Agents' side where any of them do and of the Enemies' side otherwise, and the
+ * selected Combatant is the one of them nearest to `pressed`. With `shift`, those of the side of the Selection join it
+ * instead, and the selected Combatant stays the one it was. A box that holds no such Combatant leaves the Selection
+ * as it was.
+ */
+export function boxSelected(
+  state: TacticalCombatState,
+  selection: Selection,
+  inBox: (point: { readonly x: number; readonly y: number; readonly z: number }) => boolean,
+  pressed: { readonly x: number; readonly z: number } | null,
+  shift: boolean,
+): Selection {
+  const boxed = state.combatants.flatMap((combatant) => {
+    if (!ableToFight(combatant)) {
+      return [];
+    }
+    const place = placeOf(combatant, state.time);
+    const middle = { x: place.x + 0.5, y: FIGURE_MIDDLE_HEIGHT, z: place.y + 0.5 };
+    return inBox(middle) ? [{ combatant, middle }] : [];
+  });
+  const side = sideOf(state, selection.selected);
+  if (shift && side !== null && selection.combatants.length > 0) {
+    const joining = boxed
+      .filter(({ combatant }) => combatant.side === side && !selection.combatants.includes(combatant.id))
+      .map(({ combatant }) => combatant.id);
+    return joining.length === 0
+      ? selection
+      : { combatants: [...selection.combatants, ...joining], selected: selection.selected };
+  }
+  const agents = boxed.filter(({ combatant }) => combatant.side === 'agents');
+  const picked = agents.length > 0 ? agents : boxed;
+  const [first] = picked;
+  if (first === undefined) {
+    return selection;
+  }
+  const distance = (middle: { readonly x: number; readonly z: number }): number =>
+    pressed === null ? 0 : Math.hypot(middle.x - pressed.x, middle.z - pressed.z);
+  let nearest = first;
+  for (const each of picked) {
+    if (distance(each.middle) < distance(nearest.middle)) {
+      nearest = each;
+    }
+  }
+  return {
+    combatants: [
+      nearest.combatant.id,
+      ...picked.flatMap(({ combatant }) => (combatant === nearest.combatant ? [] : [combatant.id])),
+    ],
+    selected: nearest.combatant.id,
+  };
+}
+
+/**
+ * CSIM2, Orders by pointer: the Combatants an order by pointer is given to: the selected Combatant, and the others of
+ * the Selection that are Able to fight, in the order they joined it. A Combatant of the Selection that is no longer
+ * Able to fight is left out of it.
+ */
+export function selectionCombatants(state: TacticalCombatState, selection: Selection): TacticalCombatant[] {
+  const selected = state.combatants.find((combatant) => combatant.id === selection.selected);
+  if (selected === undefined) {
+    return [];
+  }
+  const others = selection.combatants.flatMap((id) => {
+    const combatant = state.combatants.find((item) => item.id === id);
+    return combatant === undefined || combatant === selected || !ableToFight(combatant) ? [] : [combatant];
+  });
+  return [selected, ...others];
+}
+
+/** CSIM2, Fight, Selected Combatant: how many more Combatants the Selection holds, e.g. "4 more selected". */
+export function moreSelectedLine(more: number): string | null {
+  return more <= 0 ? null : `${groupDigits(more)} more selected`;
+}
+
+/**
+ * CSIM2, Orders by pointer, Go to: a Selection is sent to a Tile so that it gathers around it. This many Tiles nearest
+ * to the Tile clicked, for each Combatant of the Selection and some more, are looked at for the Tiles handed out.
+ */
+export const gatherTilesLookedAt = (combatants: number): number => 8 * combatants + 24;
+
+/**
+ * CSIM2, Orders by pointer, Go to: the Order inputs a click on a Tile makes to send the Selection, `combatants`, there
+ * with the Step type marked, so that it gathers around that Tile. The Tiles are that Tile and the Tiles nearest to it,
+ * in order of their distance from it, each one on which no Combatant Able to fight stands but one of the Selection, and
+ * to which `hasPath` says `getTacticalPath` returns a Path for a Combatant of the Selection, as many as there are
+ * Combatants. They are handed out one pair at a time, the pair of a Combatant and a Tile with a Path between them and
+ * the least distance between them first; of pairs as far apart, that of the Tile nearer to the Tile clicked, and then
+ * that of the Combatant that comes first in the Selection. A Combatant left without a Tile is given no Go to, but where
+ * none is given one, the first is given the Go to the Tile clicked, so that the rules say why it cannot go there.
+ * Only the Tiles nearest to the Tile clicked are looked at; see `gatherTilesLookedAt`.
+ */
+export function gatherInputs(
+  state: TacticalCombatState,
+  combatants: readonly TacticalCombatant[],
+  tile: TilePosition,
+  stepType: StepType,
+  hasPath: (combatant: string, tile: TilePosition) => boolean,
+): TacticalInput[] {
+  const goTo = (combatant: string, to: TilePosition): TacticalInput => ({
+    kind: 'order',
+    combatant,
+    order: { kind: 'goTo', tile: to, stepType },
+  });
+  const [first] = combatants;
+  if (first === undefined) {
+    return [];
+  }
+  const ids = new Set(combatants.map((combatant) => combatant.id));
+  const held = new Set(
+    state.combatants
+      .filter((combatant) => ableToFight(combatant) && !ids.has(combatant.id))
+      .map((combatant) => `${combatant.tile.x},${combatant.tile.y}`),
+  );
+  const known = new Map<string, boolean>();
+  const pathed = (combatant: string, to: TilePosition): boolean => {
+    const key = `${combatant}@${to.x},${to.y}`;
+    let found = known.get(key);
+    if (found === undefined) {
+      found = hasPath(combatant, to);
+      known.set(key, found);
+    }
+    return found;
+  };
+  const near: TilePosition[] = [];
+  for (let y = 0; y < state.map.height; y += 1) {
+    for (let x = 0; x < state.map.width; x += 1) {
+      near.push({ x, y });
+    }
+  }
+  const away = (a: TilePosition, b: TilePosition): number => Math.hypot(a.x - b.x, a.y - b.y);
+  near.sort((a, b) => away(a, tile) - away(b, tile) || a.y - b.y || a.x - b.x);
+  const tiles: TilePosition[] = [];
+  for (const each of near.slice(0, gatherTilesLookedAt(combatants.length))) {
+    if (tiles.length === combatants.length) {
+      break;
+    }
+    if (!held.has(`${each.x},${each.y}`) && combatants.some((combatant) => pathed(combatant.id, each))) {
+      tiles.push(each);
+    }
+  }
+  const pairs = combatants.flatMap((combatant, who) =>
+    tiles.map((to, where) => ({ combatant, to, who, where, distance: away(combatant.tile, to) })),
+  );
+  pairs.sort((a, b) => a.distance - b.distance || a.where - b.where || a.who - b.who);
+  const given = new Set<string>();
+  const taken = new Set<number>();
+  const inputs: TacticalInput[] = [];
+  for (const pair of pairs) {
+    if (given.has(pair.combatant.id) || taken.has(pair.where) || !pathed(pair.combatant.id, pair.to)) {
+      continue;
+    }
+    given.add(pair.combatant.id);
+    taken.add(pair.where);
+    inputs.push(goTo(pair.combatant.id, pair.to));
+  }
+  return inputs.length === 0 ? [goTo(first.id, tile)] : inputs;
+}
+
+/**
+ * CSIM2, Orders by pointer, Shoot and Face: the Order inputs a click of the secondary mouse button on a Tile makes in
+ * the fight, one for each Combatant of the Selection, `combatants`, by `secondaryClick`; a Combatant that stands on
+ * the Tile faced is given none. The Shot type of each is the one in force for it; see `shotTypeInForce`.
+ */
+export function secondaryClicks(
+  state: TacticalCombatState,
+  combatants: readonly TacticalCombatant[],
+  tile: TilePosition | null,
+  shotType: ShotType,
+): TacticalInput[] {
+  return combatants.flatMap((combatant) => {
+    const input = secondaryClick(state, combatant, tile, shotTypeInForce(combatant, shotType));
+    return input === null ? [] : [input];
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Figures
 
 /** How far a Tactical action has come at a time, from 0 as it starts to 1 as it ends. */
@@ -2018,11 +2246,13 @@ export const kneelingDrop = (kneelsUp: boolean): number =>
 export function figurePoses(
   state: TacticalCombatState,
   time: number,
-  selected: string | null,
+  selection: Selection,
   shotOf: ShotOf,
   covered: GroundCovered | null = null,
   bodies: readonly TacticalBody[] = [],
 ): FigurePose[] {
+  // Each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one.
+  const ringed = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
   const places = new Map(state.combatants.map((combatant) => [combatant.id, placeOf(combatant, time)]));
   const bodyOf = new Map(bodies.map((body) => [body.combatant, body]));
   return state.combatants.map((combatant): FigurePose => {
@@ -2076,7 +2306,7 @@ export function figurePoses(
       x: place.x,
       y: place.y,
       facing: turn,
-      selected: combatant.id === selected,
+      ring: combatant.id === selection.selected ? 'selected' : ringed.has(combatant.id) ? 'selection' : null,
       build: figureBuildOf(combatant.armor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
       stride: strideOf(combatant, time, covered),
@@ -2126,7 +2356,7 @@ export function firingPose(
       from.x === toward.x && from.z === toward.y
         ? facingTurn(combatant.facing)
         : Math.atan2(toward.x - from.x, toward.y - from.z),
-    selected: false,
+    ring: null,
     build: figureBuildOf(combatant.armor),
     shot,
     stride: null,
@@ -3150,18 +3380,19 @@ function figureLabels(
 }
 
 /**
- * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor. The Tile of the selected
- * Combatant is left to its mark in Accent.
+ * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor. The Tile of each Combatant of
+ * the Selection is left to its mark in Accent.
  */
 function goToMarks(
   state: TacticalCombatState,
   time: number,
-  selected: string | null,
+  selection: Selection,
   readings: ViewReadings,
 ): GoToMark[] {
   if (readings.goToMarks === 'off') {
     return [];
   }
+  const accented = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
   return state.combatants.flatMap((combatant) => {
     const { order } = combatant;
     if (!ableToFight(combatant) || order === null || order.kind !== 'goTo') {
@@ -3171,7 +3402,7 @@ function goToMarks(
     return [
       {
         side: combatant.side,
-        tile: combatant.id === selected ? null : order.tile,
+        tile: accented.has(combatant.id) ? null : order.tile,
         path: tiles === undefined || tiles.length === 0 ? [] : pathSegments(placeOf(combatant, time), tiles),
       },
     ];
@@ -3197,8 +3428,9 @@ export const NO_READINGS: ViewReadings = {
 
 /**
  * CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat at a time: the figure of each
- * Combatant by what it does then, the shots still seen, and, for the selected Combatant, the mark of the Tile its Go
- * to names, its Sight lines, the Path to the Tile under the pointer, and the bars of the Tile of the outlook.
+ * Combatant by what it does then, the shots still seen, the mark of the Tile the Go to of each Combatant of the
+ * Selection names, and, for the selected Combatant, its Sight lines, the Path to the Tile under the pointer, and the
+ * bars of the Tile of the outlook.
  * `time` is in hundredths of a Time Unit: that of the state, or less than a Tick after it.
  */
 export function combatViewAt(input: {
@@ -3206,7 +3438,7 @@ export function combatViewAt(input: {
   /** The kinds of Piece and the PieceMaterials of the Game build, of whose Voxels the chunks of a Blast are cut. */
   readonly pieces: PieceCatalog;
   readonly time: number;
-  readonly selected: string | null;
+  readonly selection: Selection;
   readonly shotOf: ShotOf;
   readonly readings: ViewReadings;
   /** CSIM2, Sight: whether Aim lines are on; while they are off, no line of an Aim is drawn. */
@@ -3233,21 +3465,13 @@ export function combatViewAt(input: {
    */
   readonly scorched?: readonly ScorchedTile[];
 }): CombatView {
-  const { state, time, readings } = input;
-  const posed = figurePoses(
-    state,
-    time,
-    input.selected,
-    input.shotOf,
-    input.covered ?? null,
-    input.bodies ?? [],
-  );
+  const { state, time, readings, selection } = input;
+  const posed = figurePoses(state, time, selection, input.shotOf, input.covered ?? null, input.bodies ?? []);
   const figures =
     input.aimLines === false
       ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))
       : posed;
-  const selected = state.combatants.find((combatant) => combatant.id === input.selected) ?? null;
-  const order = selected?.order ?? null;
+  const selected = state.combatants.find((combatant) => combatant.id === selection.selected) ?? null;
   const harms = harmsTaken(state, time);
   const flames = flamesOf(state);
   return {
@@ -3258,16 +3482,18 @@ export function combatViewAt(input: {
     shade: readings.shade,
     framed: readings.framed,
     chosenTile: readings.chosenTile,
-    destinationTile: order !== null && order.kind === 'goTo' ? order.tile : null,
-    lines: sightMapLines(readings.sightLines, input.selected, figures),
+    destinationTiles: selectionCombatants(state, selection).flatMap(({ order }) =>
+      order !== null && order.kind === 'goTo' ? [order.tile] : [],
+    ),
+    lines: sightMapLines(readings.sightLines, selection.selected, figures),
     path:
       selected === null || readings.path === null ? [] : pathSegments(placeOf(selected, time), readings.path),
     bars: readings.outlook === null ? [] : outlookBars(readings.outlook.tile, readings.outlook.sides),
     symbols: figureSymbols(state, figures, readings),
-    goTos: goToMarks(state, time, input.selected, readings),
+    goTos: goToMarks(state, time, selection, readings),
     labels: figureLabels(state, figures, {
       names: readings.names,
-      selected: input.selected,
+      selected: selection.selected,
       hovered: input.hovered ?? null,
       marked: input.marked ?? [],
     }),

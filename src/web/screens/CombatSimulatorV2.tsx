@@ -127,7 +127,14 @@ import {
   openingTeams,
   outlookHeading,
   outlookLines,
+  NO_SELECTION,
+  boxSelected,
+  gatherInputs,
   primaryClick,
+  selectionCombatants,
+  selectionOf,
+  secondaryClicks,
+  shiftSelected,
   replayMoved,
   replayStart,
   replayedState,
@@ -149,6 +156,7 @@ import {
   type GroundCovered,
   type LogLine,
   type RotateSide,
+  type Selection,
   type ShotOf,
   type TeamsSetup,
   type ViewReadings,
@@ -269,6 +277,8 @@ interface Shown {
   readonly marks: readonly TilePosition[];
   /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
   readonly acting: boolean;
+  /** CSIM2, Orders by pointer, Selection box: whether a drag with the primary mouse button draws a Selection box. */
+  readonly boxing: boolean;
   /** CSIM2, Combatants on the Map view: the Tactical combat the Map view draws, or none. */
   readonly combat: CombatView | null;
   /** PCAT, Panel, Voxel outlines: the outlines of the bodies of the figures, or null while no outline is drawn. */
@@ -361,6 +371,7 @@ function MapView({
       handle.setEditing(now.editing);
       handle.setMarks(now.marks);
       handle.setActing(now.acting);
+      handle.setBoxing(now.boxing);
       handle.setCombatView(now.combat);
       handle.setVoxelOutlines(now.outlines);
     });
@@ -372,8 +383,21 @@ function MapView({
     };
   }, [offered, scene, onPointer]);
 
-  const { id, map, cutWalls, textured, roofs, grid, editing, marks, acting, combat, outlines, lookAt } =
-    shown;
+  const {
+    id,
+    map,
+    cutWalls,
+    textured,
+    roofs,
+    grid,
+    editing,
+    marks,
+    acting,
+    boxing,
+    combat,
+    outlines,
+    lookAt,
+  } = shown;
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {
@@ -412,6 +436,9 @@ function MapView({
   useEffect(() => {
     scene.current?.setActing(acting);
   }, [acting, scene]);
+  useEffect(() => {
+    scene.current?.setBoxing(boxing);
+  }, [boxing, scene]);
   useEffect(() => {
     scene.current?.setCombatView(combat);
   }, [combat, scene]);
@@ -658,7 +685,9 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
     setRunning(on);
   };
-  const [selected, setSelected] = useState<string | null>(null);
+  /** CSIM2, Orders by pointer: the Selection, of which one Combatant is the selected Combatant. */
+  const [selection, setSelection] = useState<Selection>(NO_SELECTION);
+  const selected = selection.selected;
   /** The Tile under the pointer, while the pointer is read on the floor. */
   const [hover, setHover] = useState<TilePosition | null>(null);
   /** CSIM2, Placement, Drag: the Combatant being dragged. */
@@ -1107,7 +1136,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
           state: drawnState,
           pieces,
           time: drawnState.time + fight.extra,
-          selected,
+          selection,
           shotOf,
           readings,
           aimLines: aimLinesOn,
@@ -1165,21 +1194,39 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     showFight(null);
     keyframes.current = [];
     setRun(false);
-    setSelected(null);
+    setSelection(NO_SELECTION);
     setHover(null);
     setDragged(null);
     setRejection(null);
     setPressedExplosive(null);
   };
   /**
-   * Selects a Combatant, or none; the message of a rejection goes with another selection, and so does the mark of
-   * an Explosive.
+   * Makes another Selection; the message of a rejection goes with another selected Combatant, and so does the mark
+   * of an Explosive.
    */
-  const select = (id: string | null) => {
-    if (id !== selected) {
-      setSelected(id);
+  const choose = (next: Selection) => {
+    if (next.selected !== selected) {
       setRejection(null);
       setPressedExplosive(null);
+    }
+    setSelection(next);
+  };
+  /** Makes the Selection one Combatant alone, or empties it. */
+  const select = (id: string | null) => {
+    if (id !== selected || selection.combatants.length > 1) {
+      choose(selectionOf(id));
+    }
+  };
+  /**
+   * Orders by pointer, Select: a click with the Shift key held on the figure or the row of a Combatant adds it to the
+   * Selection or takes it out, in the fight; elsewhere it selects as a click does.
+   */
+  const selectWith = (id: string, shift: boolean) => {
+    const now = fightNow.current?.combat ?? null;
+    if (shift && now !== null && now.stage === 'fight') {
+      choose(shiftSelected(now, selection, id));
+    } else {
+      select(id);
     }
   };
   /**
@@ -1199,6 +1246,33 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       setRejection(result.error.message);
     }
     return result.ok;
+  };
+  /**
+   * Orders by pointer: makes Tactical inputs one after the other, each on the state the one before left. One the
+   * rules reject changes nothing for its Combatant, and its message stands among the readouts.
+   */
+  const actAll = (inputs: readonly TacticalInput[]): boolean => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage === 'ended' || inputs.length === 0) {
+      return false;
+    }
+    let combat = now.combat;
+    let message: string | null = null;
+    let made = false;
+    for (const input of inputs) {
+      const result = tools.applyTacticalInput(combat, input);
+      if (result.ok) {
+        combat = result.value;
+        made = true;
+      } else {
+        message = result.error.message;
+      }
+    }
+    setRejection(message);
+    if (made) {
+      showFight({ ...now, combat });
+    }
+    return made;
   };
   /** MAPED: closes the Map editor, so that the Combat panel shows. */
   const closeEditor = () => {
@@ -1556,6 +1630,17 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
           })
         : pointedTile(state, event.point, event.lean);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
+    if (event.kind === 'box') {
+      // Orders by pointer, Selection box: the Selection becomes the Combatants whose figures stand in the box.
+      if (state.stage === 'fight' && event.inBox !== null) {
+        const next = boxSelected(state, selection, event.inBox, event.point, event.shift);
+        if (next !== selection) {
+          playSound(SOUND.select);
+          choose(next);
+        }
+      }
+      return false;
+    }
     if (event.kind === 'press') {
       // Placement, Drag: pressing the primary mouse button on a Combatant selects it and starts dragging it. A drag
       // that starts anywhere else pans the camera.
@@ -1608,25 +1693,43 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       const click = primaryClick(state, selected, tile, stepType);
       if (click?.kind === 'select') {
         playSound(SOUND.select);
-        select(click.combatant);
-      } else if (
-        click?.kind === 'input' &&
+        selectWith(click.combatant, event.shift);
+      } else if (click?.kind === 'input' && state.stage === 'placement') {
         // Placement, Click: the checkbox "Orders by pointer" is of the fight alone.
-        (state.stage === 'placement' || ordersByPointerOn) &&
-        act(click.input, true)
-      ) {
-        playSound(click.input.kind === 'place' ? SOUND.select : SOUND.main);
+        if (act(click.input, true)) {
+          playSound(SOUND.select);
+        }
+      } else if (click?.kind === 'input' && ordersByPointerOn && tile !== null) {
+        // Go to: the Selection is sent to the Tile, so that it gathers around it.
+        const inputs = gatherInputs(
+          state,
+          selectionCombatants(state, selection),
+          tile,
+          stepType,
+          (id, to) => {
+            const found = tools.getTacticalPath(state, id, to, stepType);
+            return found.ok && found.value !== null;
+          },
+        );
+        if (actAll(inputs)) {
+          playSound(SOUND.main);
+        }
       }
     } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
       // Placement, Turn, and Orders by pointer, Shoot and Face: a Tactical input the rules reject shows its message.
       const who = state.combatants.find((item) => item.id === selected) ?? null;
-      // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order.
-      const input =
-        state.stage === 'fight' && !ordersByPointerOn
-          ? null
-          : secondaryClick(state, who, tile, shotTypeInForce(who, shotType));
-      if (input !== null && act(input, true)) {
-        playSound(input.kind === 'place' ? SOUND.select : SOUND.main);
+      if (state.stage === 'placement') {
+        const input = secondaryClick(state, who, tile, shotTypeInForce(who, shotType));
+        if (input !== null && act(input, true)) {
+          playSound(SOUND.select);
+        }
+      } else if (
+        // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order. Each Combatant of
+        // the Selection is given the Shoot or the Face.
+        ordersByPointerOn &&
+        actAll(secondaryClicks(state, selectionCombatants(state, selection), tile, shotType))
+      ) {
+        playSound(SOUND.main);
       }
     }
     return false;
@@ -2375,6 +2478,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                   editing: false,
                   marks: NO_MARKS,
                   acting: true,
+                  boxing: false,
                   combat: catalogue.combat,
                   outlines: catalogue.outlines,
                   lookAt: catalogue.lookAt,
@@ -2396,6 +2500,8 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                   editing: drawing,
                   marks,
                   acting: showing,
+                  // Orders by pointer, Selection box: while the checkbox is on, a drag draws a Selection box.
+                  boxing: fighting && ordersByPointerOn,
                   combat: drawnCombat,
                   outlines: null,
                   lookAt: null,
@@ -2589,6 +2695,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               }
             }}
             selected={selected}
+            selection={selection}
             weaponName={weaponName}
             mapValid={mapValid}
             message={setupMessage}
@@ -2697,13 +2804,16 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               setSetupMessage(null);
             }}
             onPlace={place}
-            onSelect={select}
+            onSelect={selectWith}
             onRotate={rotate}
             onBegin={begin}
             onRandomize={place}
             onBackToSetup={drop}
             onInput={(input) => {
               act(input, true);
+            }}
+            onInputs={(inputs) => {
+              actAll(inputs);
             }}
             onEndCombat={endCombat}
             onSeek={seekByHand}

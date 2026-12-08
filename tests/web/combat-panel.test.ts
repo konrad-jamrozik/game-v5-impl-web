@@ -11,9 +11,16 @@ import {
   layoutOf,
   startingAreaTiles,
   type TacticalCombatState,
+  type TilePosition,
 } from '../../src/engine/index.ts';
 import {
   KEYFRAME_SPACING,
+  NO_SELECTION,
+  boxSelected,
+  gatherInputs,
+  selectionCombatants,
+  selectionOf,
+  shiftSelected,
   OPENING_SEED,
   OPENING_SHOT_TYPE,
   OPENING_STEP_TYPE,
@@ -293,6 +300,88 @@ describe('CSIM2: Orders by pointer', () => {
     expect(primaryClick(ended, 'agents-1', at(5, 5), OPENING_STEP_TYPE)).toBeNull();
     expect(secondaryClick(ended, combatant(ended, 'agents-1'), at(8, 3), OPENING_SHOT_TYPE)).toBeNull();
   });
+
+  it('Select: with the Shift key held, a click adds a Combatant of the side of the Selection to it, or takes it out', () => {
+    const state = fight();
+    const one = selectionOf('agents-1');
+    const two = shiftSelected(state, one, 'agents-2');
+    // The Combatant added becomes the selected Combatant.
+    expect(two).toEqual({ combatants: ['agents-1', 'agents-2'], selected: 'agents-2' });
+    expect(shiftSelected(state, two, 'enemies-1')).toBe(two);
+    // Taking out the selected Combatant selects the one of those left that joined last.
+    expect(shiftSelected(state, two, 'agents-2')).toEqual({ combatants: ['agents-1'], selected: 'agents-1' });
+    expect(shiftSelected(state, two, 'agents-1')).toEqual({ combatants: ['agents-2'], selected: 'agents-2' });
+    expect(shiftSelected(state, NO_SELECTION, 'enemies-1')).toEqual(selectionOf('enemies-1'));
+    // An order by pointer is given to the selected Combatant and the others that are Able to fight.
+    const three = shiftSelected(state, two, 'agents-3');
+    const fallen = withValues(state, 'agents-2', { condition: 'dead' });
+    expect(selectionCombatants(fallen, three).map((item) => item.id)).toEqual(['agents-3', 'agents-1']);
+  });
+
+  it("Selection box: the Combatants whose figures stand in it, of the Agents' side first, the one nearest to the press selected", () => {
+    const state = fight();
+    const west = (point: { readonly x: number }) => point.x < 3;
+    const east = (point: { readonly x: number }) => point.x > 3;
+    expect(boxSelected(state, NO_SELECTION, west, { x: 0.5, z: 8 }, false)).toEqual({
+      combatants: ['agents-3', 'agents-1', 'agents-2'],
+      selected: 'agents-3',
+    });
+    expect(boxSelected(state, NO_SELECTION, east, { x: 11, z: 7 }, false)).toEqual({
+      combatants: ['enemies-1', 'enemies-2'],
+      selected: 'enemies-1',
+    });
+    expect(boxSelected(state, NO_SELECTION, () => true, null, false).combatants).toEqual([
+      'agents-1',
+      'agents-2',
+      'agents-3',
+    ]);
+    // With the Shift key held, those of the side of the Selection join it, and the selected Combatant stays.
+    const one = selectionOf('agents-1');
+    expect(boxSelected(state, one, () => true, { x: 0.5, z: 8 }, true)).toEqual({
+      combatants: ['agents-1', 'agents-2', 'agents-3'],
+      selected: 'agents-1',
+    });
+    // A box that holds no such Combatant leaves the Selection as it was.
+    expect(boxSelected(state, one, () => false, { x: 0.5, z: 8 }, false)).toBe(one);
+    expect(boxSelected(state, one, east, { x: 11, z: 7 }, true)).toBe(one);
+  });
+
+  it('Go to: a Selection gathers around the Tile clicked, the nearest pair of a Combatant and a Tile with a Path first', () => {
+    const state = fight();
+    const goTo = (combatant: string, tile: TilePosition) => ({
+      kind: 'order',
+      combatant,
+      order: { kind: 'goTo', tile, stepType: OPENING_STEP_TYPE },
+    });
+    const agents = ['agents-1', 'agents-2', 'agents-3'].map((id) => combatant(state, id));
+    const everywhere = () => true;
+    // Agent 1 on (2, 2) is nearest to (5, 4) and to (4, 5) alike, and takes the Tile nearer to the Tile clicked.
+    expect(gatherInputs(state, agents, at(5, 5), OPENING_STEP_TYPE, everywhere)).toEqual([
+      goTo('agents-1', at(5, 4)),
+      goTo('agents-2', at(4, 5)),
+      goTo('agents-3', at(5, 5)),
+    ]);
+    // A pair with no Path between them is passed over.
+    const notAgent2To45 = (id: string, tile: TilePosition) =>
+      !(id === 'agents-2' && tile.x === 4 && tile.y === 5);
+    expect(gatherInputs(state, agents, at(5, 5), OPENING_STEP_TYPE, notAgent2To45)).toEqual([
+      goTo('agents-1', at(5, 4)),
+      goTo('agents-3', at(4, 5)),
+      goTo('agents-2', at(5, 5)),
+    ]);
+    // Skipped: the Tile clicked, to which no Combatant of the Selection has a Path, and (0, 7), on which Agent 3
+    // stands, which is not of the Selection. The Tile of Agent 2 is taken by Agent 2 itself.
+    const pair = agents.slice(0, 2);
+    const not06 = (_id: string, tile: TilePosition) => !(tile.x === 0 && tile.y === 6);
+    expect(gatherInputs(state, pair, at(0, 6), OPENING_STEP_TYPE, not06)).toEqual([
+      goTo('agents-2', at(0, 5)),
+      goTo('agents-1', at(1, 6)),
+    ]);
+    // Where no Combatant is given a Tile, the first is given the Go to the Tile clicked, for the rules to say why.
+    expect(gatherInputs(state, pair, at(0, 6), OPENING_STEP_TYPE, () => false)).toEqual([
+      goTo('agents-1', at(0, 6)),
+    ]);
+  });
 });
 
 describe('CSIM2: Sight', () => {
@@ -300,10 +389,10 @@ describe('CSIM2: Sight', () => {
   const selected = combatant(state, 'agents-1');
   const other = combatant(state, 'enemies-2');
 
-  it('asks for the Watched Tiles the select names, in the colour of the side whose they are', () => {
+  it('asks for the Line of sight of the Combatant or the side the select names', () => {
     expect(watchedOf('off', selected, other)).toBeNull();
     expect(watchedOf('selected', selected, null)).toEqual({ who: { combatant: 'agents-1' }, side: 'agents' });
-    // While the pointer is over the Tile of another Combatant, its Watched Tiles are tinted in place of them.
+    // While the pointer is over the Tile of another Combatant, its Line of sight is shaded in place of that one.
     expect(watchedOf('selected', selected, other)).toEqual({
       who: { combatant: 'enemies-2' },
       side: 'enemies',

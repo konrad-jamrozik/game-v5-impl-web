@@ -42,7 +42,7 @@ export function bodyPose(stance: BodyStance, facing: Facing, lean: Direction | n
     x: 0,
     y: 0,
     facing: facingTurn(facing),
-    selected: false,
+    ring: null,
     build: BODY_BUILD,
     shot: BODY_SHOT,
     stride: null,

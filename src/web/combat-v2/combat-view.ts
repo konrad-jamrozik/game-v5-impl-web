@@ -110,8 +110,11 @@ export interface FigurePose {
   readonly x: number;
   readonly y: number;
   readonly facing: number;
-  /** The selected Combatant stands in a ring on the floor. */
-  readonly selected: boolean;
+  /**
+   * The ring it stands in on the floor: each Combatant of the Selection stands in one, and the selected Combatant in a
+   * thicker one.
+   */
+  readonly ring: 'selected' | 'selection' | null;
   /** Armor: what the figure wears, by its effective armor. */
   readonly build: FigureBuild;
   /** Weapon shape: the `shot` of its Weapon, by which its weapon is shaped and held. */
@@ -611,8 +614,8 @@ export interface CombatView {
   readonly framed: readonly TilePosition[];
   /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
   readonly chosenTile: TilePosition | null;
-  /** Orders by pointer, Order: the Tile marked on the floor in Accent, or none. */
-  readonly destinationTile: TilePosition | null;
+  /** Orders by pointer, Order: the Tiles that the Go to of each Combatant of the Selection names, marked in Accent. */
+  readonly destinationTiles: readonly TilePosition[];
   /** The lines at the height of the shoulders, e.g. the Sight lines of the selected Combatant. */
   readonly lines: readonly MapLine[];
   /** Orders by pointer, Path: the line of the Path on the floor. */
@@ -650,7 +653,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     shade: [],
     framed: [],
     chosenTile: null,
-    destinationTile: null,
+    destinationTiles: [],
     lines: [],
     path: [],
     bars: [],
