@@ -128,13 +128,13 @@ import {
   outlookHeading,
   outlookLines,
   NO_SELECTION,
-  bombClick,
+  explosiveClick,
   boxSelected,
-  dropsWaitingBomb,
+  dropsWaitingUseExplosive,
   isSet,
   standingOn,
-  waitingBombLine,
-  waitingBombNow,
+  waitingUseExplosiveLine,
+  waitingUseExplosiveNow,
   gatherInputs,
   primaryClick,
   selectionCombatants,
@@ -164,7 +164,7 @@ import {
   type RotateSide,
   type Selection,
   type ShotOf,
-  type WaitingBomb,
+  type WaitingUseExplosive,
   type TeamsSetup,
   type ViewReadings,
 } from '../combat-v2/combat-model.ts';
@@ -711,15 +711,18 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
    */
   const [shotType, setShotType] = useState<ShotType>(OPENING_SHOT_TYPE);
   /**
-   * CSIM2, Fight, Selected Combatant: the Explosive whose button was pressed last, which is marked for a Bomb by
+   * CSIM2, Fight, Selected Combatant: the Explosive whose button was pressed last, which is marked for a Use explosive by
    * pointer while the selected Combatant carries it; see `explosiveMarked`.
    */
   const [pressedExplosive, setPressedExplosive] = useState<string | null>(null);
   /**
-   * CSIM2, Orders by pointer, Set: the Bomb that a set by pointer waits to give, in the Tactical combat with that
+   * CSIM2, Orders by pointer, Set: the Use explosive that a set by pointer waits to give, in the Tactical combat with that
    * number.
    */
-  const [waitingBomb, setWaitingBomb] = useState<{ number: number; bomb: WaitingBomb } | null>(null);
+  const [waitingUseExplosive, setWaitingUseExplosive] = useState<{
+    number: number;
+    useExplosive: WaitingUseExplosive;
+  } | null>(null);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
   const [pressedLine, setPressedLine] = useState<{
     number: number;
@@ -1001,20 +1004,20 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     });
     return result.ok ? result.value : null;
   }, [tools, shownState, actorId, ownX, ownY, outlookX, outlookY, outlook]);
-  // CSIM2, Fight, Selected Combatant: the Explosive marked for a Bomb by pointer, while the selected Combatant
+  // CSIM2, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, while the selected Combatant
   // carries it.
-  const bombWith = fighting ? explosiveMarked(tactical, actor, pressedExplosive) : null;
+  const explosiveWith = fighting ? explosiveMarked(tactical, actor, pressedExplosive) : null;
   /** Orders by pointer, Set: whether the Explosive marked is set, so that a click on another Tile gives a Go to. */
-  const setting = tactical !== null && bombWith !== null && isSet(tactical, bombWith);
+  const setting = tactical !== null && explosiveWith !== null && isSet(tactical, explosiveWith);
   // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer for the marked Step type, while a Go to
   // can be given.
   const path = useMemo(() => {
-    // Orders by pointer: while the checkbox is off, no Path is shown for the Tile under the pointer. Bomb: while an
+    // Orders by pointer: while the checkbox is off, no Path is shown for the Tile under the pointer. Use explosive: while an
     // Explosive is marked, a click gives no Go to, so no Path is shown either, but for one that is set.
     if (
       !fighting ||
       (!ordersByPointerOn && !setting) ||
-      (bombWith !== null && !setting) ||
+      (explosiveWith !== null && !setting) ||
       actorId === null ||
       !actorAble ||
       hoverX === null ||
@@ -1028,7 +1031,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     tools,
     fighting,
     ordersByPointerOn,
-    bombWith,
+    explosiveWith,
     setting,
     tactical,
     actorId,
@@ -1040,25 +1043,25 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   // CSIM2, Orders by pointer, Blast: while an Explosive is marked, what `getTacticalBlast` returns for the selected
   // Combatant, that Explosive, and the Tile under the pointer, or the Tile the Combatant stands on while the pointer
   // is over none.
-  const blastX = bombWith === null || actor === null ? null : (hoverX ?? actor.tile.x);
-  const blastY = bombWith === null || actor === null ? null : (hoverY ?? actor.tile.y);
+  const blastX = explosiveWith === null || actor === null ? null : (hoverX ?? actor.tile.x);
+  const blastY = explosiveWith === null || actor === null ? null : (hoverY ?? actor.tile.y);
   const blast = useMemo(() => {
-    if (!fighting || bombWith === null || actorId === null || blastX === null || blastY === null) {
+    if (!fighting || explosiveWith === null || actorId === null || blastX === null || blastY === null) {
       return null;
     }
     const tile = { x: blastX, y: blastY };
     // Set: the Blast of an Explosive that is set is shown as though the Combatant stood on the Tile under the
     // pointer; where it cannot stand there, the rules say why it cannot be set there.
-    const asked = isSet(tactical, bombWith) ? standingOn(tactical, actorId, tile) : tactical;
-    const stood = tools.getTacticalBlast(asked, actorId, bombWith, tile);
-    const result = stood.ok ? stood : tools.getTacticalBlast(tactical, actorId, bombWith, tile);
+    const asked = isSet(tactical, explosiveWith) ? standingOn(tactical, actorId, tile) : tactical;
+    const stood = tools.getTacticalBlast(asked, actorId, explosiveWith, tile);
+    const result = stood.ok ? stood : tools.getTacticalBlast(tactical, actorId, explosiveWith, tile);
     return result.ok
       ? {
-          readout: blastReadout(tactical, bombWith, tile, result.value),
-          preview: blastPreviewOf(tactical, pieces, bombWith, result.value),
+          readout: blastReadout(tactical, explosiveWith, tile, result.value),
+          preview: blastPreviewOf(tactical, pieces, explosiveWith, result.value),
         }
       : null;
-  }, [tools, pieces, fighting, tactical, bombWith, actorId, blastX, blastY]);
+  }, [tools, pieces, fighting, tactical, explosiveWith, actorId, blastX, blastY]);
   // Placement, Drag: the Combatant follows the pointer over each Tile on which the Place input would put it.
   const preview = useMemo(() => {
     const who = tactical?.combatants.find((item) => item.id === dragged);
@@ -1264,7 +1267,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     setRejection(null);
     const result = tools.applyTacticalInput(now.combat, input);
     if (result.ok) {
-      dropWaitingBomb([input]);
+      dropWaitingUseExplosive([input]);
       showFight({ ...now, combat: result.value });
     } else if (telling) {
       setRejection(result.error.message);
@@ -1294,35 +1297,35 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
     setRejection(message);
     if (made) {
-      dropWaitingBomb(inputs);
+      dropWaitingUseExplosive(inputs);
       showFight({ ...now, combat });
     }
     return made;
   };
-  /** Orders by pointer, Set: another Order input for the Combatant drops the Bomb it waits to give. */
-  const dropWaitingBomb = (inputs: readonly TacticalInput[]) => {
-    setWaitingBomb((was) =>
-      was !== null && inputs.some((input) => dropsWaitingBomb(was.bomb, input)) ? null : was,
+  /** Orders by pointer, Set: another Order input for the Combatant drops the Use explosive it waits to give. */
+  const dropWaitingUseExplosive = (inputs: readonly TacticalInput[]) => {
+    setWaitingUseExplosive((was) =>
+      was !== null && inputs.some((input) => dropsWaitingUseExplosive(was.useExplosive, input)) ? null : was,
     );
   };
-  // Orders by pointer, Set: the screen makes the Order input of the waiting Bomb once the Combatant stands on its
+  // Orders by pointer, Set: the screen makes the Order input of the waiting Use explosive once the Combatant stands on its
   // Tile, in whichever state of the fight shows that first, also one the Web Worker worked out; it is then a
   // Tactical input of the Tactical log as any other.
   useEffect(() => {
-    if (waitingBomb === null || tactical === null) {
+    if (waitingUseExplosive === null || tactical === null) {
       return;
     }
-    if (fightNow.current?.number !== waitingBomb.number) {
-      setWaitingBomb(null);
+    if (fightNow.current?.number !== waitingUseExplosive.number) {
+      setWaitingUseExplosive(null);
       return;
     }
-    const next = waitingBombNow(tactical, waitingBomb.bomb);
+    const next = waitingUseExplosiveNow(tactical, waitingUseExplosive.useExplosive);
     if (next.input !== null) {
       act(next.input, true);
     } else if (next.waiting === null) {
-      setWaitingBomb(null);
+      setWaitingUseExplosive(null);
     }
-  }, [tactical, waitingBomb]);
+  }, [tactical, waitingUseExplosive]);
   /** MAPED: closes the Map editor, so that the Combat panel shows. */
   const closeEditor = () => {
     setEditing(false);
@@ -1726,20 +1729,20 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
         }
         return false;
       }
-      // Orders by pointer, Bomb: while an Explosive is marked, a click on any Tile makes the Order input that gives
-      // the selected Combatant the Bomb with it at that Tile, and takes the mark away, whether or not the Orders by
+      // Orders by pointer, Use explosive: while an Explosive is marked, a click on any Tile makes the Order input that gives
+      // the selected Combatant the Use explosive with it at that Tile, and takes the mark away, whether or not the Orders by
       // pointer checkbox is on. Such a click neither selects nor gives a Go to.
       // Set: an Explosive that is set is set on the Tile the Combatant stands on, so a click on another Tile gives the
-      // Go to that Tile, and the Bomb waits until the Combatant stands there.
-      const bomber = state.combatants.find((item) => item.id === selected) ?? null;
-      if (bombWith !== null && bomber !== null) {
+      // Go to that Tile, and the Use explosive waits until the Combatant stands there.
+      const sender = state.combatants.find((item) => item.id === selected) ?? null;
+      if (explosiveWith !== null && sender !== null) {
         if (tile !== null) {
-          const click = bombClick(state, bomber, bombWith, tile, stepType);
+          const click = explosiveClick(state, sender, explosiveWith, tile, stepType);
           if (act(click.input, true)) {
             playSound(SOUND.main);
             const number = fightNow.current?.number ?? null;
             if (click.waiting !== null && number !== null) {
-              setWaitingBomb({ number, bomb: click.waiting });
+              setWaitingUseExplosive({ number, useExplosive: click.waiting });
             }
           }
           setPressedExplosive(null);
@@ -1928,7 +1931,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
         return;
       }
       // Fight, Selected Combatant: the Escape key takes the mark of an Explosive away before it deselects anything.
-      if (bombWith !== null) {
+      if (explosiveWith !== null) {
         setPressedExplosive(null);
         return;
       }
@@ -2758,10 +2761,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
             }}
             selected={selected}
             selection={selection}
-            waitingBombLine={
-              tactical === null || selected === null || waitingBomb?.number !== fight?.number
+            waitingUseExplosiveLine={
+              tactical === null || selected === null || waitingUseExplosive?.number !== fight?.number
                 ? null
-                : waitingBombLine(tactical, waitingBomb?.bomb ?? null, selected)
+                : waitingUseExplosiveLine(tactical, waitingUseExplosive?.useExplosive ?? null, selected)
             }
             weaponName={weaponName}
             mapValid={mapValid}
@@ -2816,10 +2819,10 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               onStepType: setStepType,
               shotType: shotTypeInForce(actor, shotType),
               onShotType: setShotType,
-              explosiveMarked: bombWith,
+              explosiveMarked: explosiveWith,
               // Pressing the button of the marked Explosive again takes the mark away.
               onExplosiveMark: (explosive) => {
-                setPressedExplosive(bombWith === explosive ? null : explosive);
+                setPressedExplosive(explosiveWith === explosive ? null : explosive);
               },
               unsteadiness: bodies.find((body) => body.combatant === actorId)?.unsteadiness ?? null,
               ownOutlook,

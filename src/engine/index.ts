@@ -494,7 +494,7 @@ export interface Engine {
        */
       getTacticalBodies(state: TacticalCombatState): Result<readonly TacticalBody[]>;
       /**
-       * What a Bomb of the Combatant with the Explosive at the Tile would bring, were its Release to take effect in
+       * What a Use explosive of the Combatant with the Explosive at the Tile would bring, were its Release to take effect in
        * this Tick and the Explosive to burst in it: whether the rules would let that Release start once the Combatant
        * has turned toward the Tile and lowered its weapon, and why not where they would not; and where they would, the
        * Blast point, each Piece of which Voxel columns would break, with those Voxel columns and whether the Piece

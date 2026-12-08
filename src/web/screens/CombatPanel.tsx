@@ -529,7 +529,7 @@ export interface SightControls {
   readonly shotType: ShotType;
   readonly onShotType: (shotType: ShotType) => void;
   /**
-   * CSIM2, Fight, Selected Combatant: the Explosive marked for a Bomb by pointer, or null, and what the button of an
+   * CSIM2, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, or null, and what the button of an
    * Explosive that is not set asks for: the mark, or to take it away.
    */
   readonly explosiveMarked: string | null;
@@ -904,8 +904,8 @@ export function CombatPanel(props: {
   rejection: string | null;
   /** CSIM2, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
   selection: Selection;
-  /** CSIM2, Orders by pointer, Set: the Bomb a set by pointer waits to give the selected Combatant, e.g. "then C4 charge". */
-  waitingBombLine: string | null;
+  /** CSIM2, Orders by pointer, Set: the Use explosive a set by pointer waits to give the selected Combatant, e.g. "then C4 charge". */
+  waitingUseExplosiveLine: string | null;
   goToReadout: string | null;
   /** CSIM2, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
   blastReadout: BlastReadout | null;
@@ -1141,7 +1141,7 @@ export function CombatPanel(props: {
                     )}
                     <p className="combat-panel-line" data-testid="combat-selected-order">
                       {orderLine(state, combatant)}
-                      {props.waitingBombLine === null ? null : ` ${props.waitingBombLine}`}
+                      {props.waitingUseExplosiveLine === null ? null : ` ${props.waitingUseExplosiveLine}`}
                     </p>
                     {/* While the Selection holds more Combatants, a line says how many. */}
                     {moreSelectedLine(group.length - 1) === null ? null : (
@@ -1245,7 +1245,7 @@ export function CombatPanel(props: {
                         </Button>
                       ))}
                     </div>
-                    {/* The Explosives the Combatant carries, each marked for a Bomb by pointer. */}
+                    {/* The Explosives the Combatant carries, each marked for a Use explosive by pointer. */}
                     {explosiveButtons(state, combatant, props.sight.explosiveMarked).length === 0 ? null : (
                       <div className="combat-panel-buttons" data-testid="combat-explosive-buttons">
                         {explosiveButtons(state, combatant, props.sight.explosiveMarked).map((button) => (

@@ -497,7 +497,7 @@ export function lineStretches(line: MapLine): Segment[] {
 // Blast preview
 
 /**
- * CSIM2, Orders by pointer, Blast: what the Map view shows of the Blast that a Bomb would bring, before the Bomb is
+ * CSIM2, Orders by pointer, Blast: what the Map view shows of the Blast that a Use explosive would bring, before the Use explosive is
  * given: where it would burst, how far it would break Voxel columns and how far it would harm Combatants, each Voxel
  * column that would break, and each Tile that would burn.
  */
@@ -655,7 +655,7 @@ export interface CombatView {
   readonly scorched: readonly ScorchedTile[];
   /** Blasts on the Map view, Harm: what the Blasts and the burns took of late, by which a figure flashes. */
   readonly harms: readonly BlastHarm[];
-  /** Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do, or null while none is shown. */
+  /** Orders by pointer, Blast: what the Blast of the Use explosive under the pointer would do, or null while none is shown. */
   readonly blastPreview: BlastPreview | null;
 }
 

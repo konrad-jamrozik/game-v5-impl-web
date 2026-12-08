@@ -205,7 +205,7 @@ const HIGHLIGHT_HEIGHT = 0.08;
  */
 const TILE_TINT_LIFT = 0.006;
 /**
- * CSIM2, Orders by pointer, Blast: the tint of a Tile that the Blast of a Bomb would set burning lies this high, over
+ * CSIM2, Orders by pointer, Blast: the tint of a Tile that the Blast of a Use explosive would set burning lies this high, over
  * the other tints, and is this opaque. Blasts on the Map view, Flames: the glow on the floor of a Burning Tile lies as
  * high.
  */
@@ -2226,7 +2226,7 @@ export async function mountMapScene(
           );
         }
       }
-      // Orders by pointer, Blast: what the Blast of the Bomb under the pointer would do. A ring around the Blast
+      // Orders by pointer, Blast: what the Blast of the Use explosive under the pointer would do. A ring around the Blast
       // point marks how far it would break Voxel columns, in Accent, and a thinner one how far it would harm
       // Combatants, in Danger; each Voxel column that would break is tinted in Danger, and each Tile that would burn
       // in Warning.

@@ -2121,7 +2121,7 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(help).toContainText('Flames stand over each Burning Tile');
 });
 
-test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it for a Bomb by pointer, with the readout of its Blast', async ({
+test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it for a Use explosive by pointer, with the readout of its Blast', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -2159,7 +2159,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   await expectMarked(null);
   const readout = id(page, 'combat-blast-readout');
   await expect(readout).toHaveCount(0);
-  // A button of an Explosive that is not set marks it for a Bomb by pointer, and gives no Tactical order. The
+  // A button of an Explosive that is not set marks it for a Use explosive by pointer, and gives no Tactical order. The
   // readout then says what its Blast would do at the Tile the Combatant stands on, since the pointer is over no Tile:
   // it names the Explosive and the Tile, and each Combatant the Blast would harm with its damage outcome.
   await button('frag_grenade').click();

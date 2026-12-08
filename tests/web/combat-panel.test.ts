@@ -16,14 +16,14 @@ import {
 import {
   KEYFRAME_SPACING,
   NO_SELECTION,
-  bombClick,
-  bombInput,
+  explosiveClick,
+  useExplosiveInput,
   boxSelected,
-  dropsWaitingBomb,
+  dropsWaitingUseExplosive,
   explosiveButtons,
   explosiveMarked,
   gatherInputs,
-  waitingBombNow,
+  waitingUseExplosiveNow,
   selectionCombatants,
   selectionOf,
   shiftSelected,
@@ -390,7 +390,7 @@ describe('CSIM2: Orders by pointer', () => {
 });
 
 describe('CSIM2: Orders by pointer, Set', () => {
-  it('a click with an Explosive that is set gives the Go to another Tile, and the Bomb once the Combatant stands there', () => {
+  it('a click with an Explosive that is set gives the Go to another Tile, and the Use explosive once the Combatant stands there', () => {
     const state = withValues(fight(), 'agents-1', { explosives: { test_frag: 1, test_charge: 1 } });
     const agent = combatant(state, 'agents-1');
     // The button of each Explosive it carries marks it, also of one that is set.
@@ -401,14 +401,14 @@ describe('CSIM2: Orders by pointer, Set', () => {
       ['test_charge', true],
     ]);
     expect(explosiveMarked(state, agent, 'test_charge')).toBe('test_charge');
-    // On the Tile the Combatant stands on, and for an Explosive that is not set, a click gives the Bomb at once.
-    expect(bombClick(state, agent, 'test_charge', at(2, 2), 'standard')).toEqual({
-      input: bombInput('agents-1', 'test_charge', at(2, 2)),
+    // On the Tile the Combatant stands on, and for an Explosive that is not set, a click gives the Use explosive at once.
+    expect(explosiveClick(state, agent, 'test_charge', at(2, 2), 'standard')).toEqual({
+      input: useExplosiveInput('agents-1', 'test_charge', at(2, 2)),
       waiting: null,
     });
-    expect(bombClick(state, agent, 'test_frag', at(5, 2), 'standard').waiting).toBeNull();
+    expect(explosiveClick(state, agent, 'test_frag', at(5, 2), 'standard').waiting).toBeNull();
     const waiting = { combatant: 'agents-1', explosive: 'test_charge', tile: at(4, 2) };
-    expect(bombClick(state, agent, 'test_charge', at(4, 2), 'cautious')).toEqual({
+    expect(explosiveClick(state, agent, 'test_charge', at(4, 2), 'cautious')).toEqual({
       input: { kind: 'order', combatant: 'agents-1', order: goTo(at(4, 2), 'cautious') },
       waiting,
     });
@@ -419,15 +419,15 @@ describe('CSIM2: Orders by pointer, Set', () => {
       return action?.kind === 'step' ? action.to : null;
     };
     let going = ordered(state, 'agents-1', goTo(at(4, 2), 'cautious'));
-    expect(waitingBombNow(going, waiting)).toEqual({ input: null, waiting });
-    const bomb = { input: bombInput('agents-1', 'test_charge', at(4, 2)), waiting: null };
+    expect(waitingUseExplosiveNow(going, waiting)).toEqual({ input: null, waiting });
+    const useExplosive = { input: useExplosiveInput('agents-1', 'test_charge', at(4, 2)), waiting: null };
     const seen: string[] = [];
     let step = combatant(going, 'agents-1').action;
     for (let tick = 0; tick < 1000 && combatant(going, 'agents-1').order !== null; tick += 1) {
       const to = stepTo(going);
       step = to === null ? step : combatant(going, 'agents-1').action;
-      const now = waitingBombNow(going, waiting);
-      const line = `${to === null ? 'no Step' : `Step to (${to.x}, ${to.y})`}: ${now.input === null ? 'waits' : 'Bomb'}`;
+      const now = waitingUseExplosiveNow(going, waiting);
+      const line = `${to === null ? 'no Step' : `Step to (${to.x}, ${to.y})`}: ${now.input === null ? 'waits' : 'Use explosive'}`;
       if (seen.at(-1) !== line) {
         seen.push(line);
       }
@@ -437,30 +437,38 @@ describe('CSIM2: Orders by pointer, Set', () => {
       'no Step: waits',
       'Step to (3, 2): waits',
       'no Step: waits',
-      'Step to (4, 2): Bomb',
+      'Step to (4, 2): Use explosive',
     ]);
     expect(combatant(going, 'agents-1').tile).toEqual(at(4, 2));
-    expect(waitingBombNow(going, waiting)).toEqual(bomb);
+    expect(waitingUseExplosiveNow(going, waiting)).toEqual(useExplosive);
     const elsewhere = combatant(ordered(going, 'agents-1', goTo(at(6, 6))), 'agents-1').order;
     const byAi = elsewhere === null ? null : { ...elsewhere, by: 'ai' as const };
-    expect(waitingBombNow(withValues(going, 'agents-1', { order: byAi }), waiting)).toEqual(bomb);
+    expect(waitingUseExplosiveNow(withValues(going, 'agents-1', { order: byAi }), waiting)).toEqual(
+      useExplosive,
+    );
     // Another Tactical order by hand, a Go to that ended on another Tile, a Step off the Tile, and carrying none of
-    // it drop the Bomb.
+    // it drop the Use explosive.
     const dropped = { input: null, waiting: null };
-    expect(waitingBombNow(ordered(state, 'agents-1', goTo(at(5, 5))), waiting)).toEqual(dropped);
-    expect(waitingBombNow(state, waiting)).toEqual(dropped);
+    expect(waitingUseExplosiveNow(ordered(state, 'agents-1', goTo(at(5, 5))), waiting)).toEqual(dropped);
+    expect(waitingUseExplosiveNow(state, waiting)).toEqual(dropped);
     const off = step?.kind === 'step' ? { ...step, to: at(5, 2) } : null;
     expect(off).not.toBeNull();
-    expect(waitingBombNow(withValues(going, 'agents-1', { order: byAi, action: off }), waiting)).toEqual(
-      dropped,
-    );
-    expect(waitingBombNow(withValues(going, 'agents-1', { explosives: { test_frag: 1 } }), waiting)).toEqual(
-      dropped,
-    );
+    expect(
+      waitingUseExplosiveNow(withValues(going, 'agents-1', { order: byAi, action: off }), waiting),
+    ).toEqual(dropped);
+    expect(
+      waitingUseExplosiveNow(withValues(going, 'agents-1', { explosives: { test_frag: 1 } }), waiting),
+    ).toEqual(dropped);
     // So does another Order input for the Combatant, and nothing else.
-    expect(dropsWaitingBomb(waiting, { kind: 'order', combatant: 'agents-1', order: null })).toBe(true);
-    expect(dropsWaitingBomb(waiting, { kind: 'order', combatant: 'agents-2', order: null })).toBe(false);
-    expect(dropsWaitingBomb(waiting, { kind: 'setStance', combatant: 'agents-1', stance: null })).toBe(false);
+    expect(dropsWaitingUseExplosive(waiting, { kind: 'order', combatant: 'agents-1', order: null })).toBe(
+      true,
+    );
+    expect(dropsWaitingUseExplosive(waiting, { kind: 'order', combatant: 'agents-2', order: null })).toBe(
+      false,
+    );
+    expect(
+      dropsWaitingUseExplosive(waiting, { kind: 'setStance', combatant: 'agents-1', stance: null }),
+    ).toBe(false);
   });
 });
 

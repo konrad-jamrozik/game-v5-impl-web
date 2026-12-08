@@ -103,7 +103,7 @@ export function releaseRefusal(
 }
 
 /**
- * TCOMBAT, Tactical orders, Bomb: the Facing a Combatant on `from` with `facing` has once its Rotations, the shorter
+ * TCOMBAT, Tactical orders, Use explosive: the Facing a Combatant on `from` with `facing` has once its Rotations, the shorter
  * way round toward the Facing nearest to the direction to `tile`, have brought `tile` in front of it.
  */
 export function facingOnceTurned(from: TilePosition, facing: Facing, tile: TilePosition): Facing {
@@ -545,7 +545,7 @@ export interface ForeseenBlast {
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API, `getTacticalBlast`: what a Bomb of a Combatant with an Explosive at a
+ * TCOMBAT, Tactical combat in the Session API, `getTacticalBlast`: what a Use explosive of a Combatant with an Explosive at a
  * Tile would bring, were its Release to take effect in this Tick and the Explosive to burst in it, with every
  * Combatant as it stands and the Combatant turned toward the Tile.
  */

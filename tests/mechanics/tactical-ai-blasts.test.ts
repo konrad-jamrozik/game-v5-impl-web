@@ -1,5 +1,5 @@
 /**
- * Tests of TAI with Explosives and flames: the Bomb of a decision and its Blast value, the Candidate Tiles of a
+ * Tests of TAI with Explosives and flames: the Use explosive of a decision and its Blast value, the Candidate Tiles of a
  * Combatant on a Burning Tile and around one, the decision that falls due when its Tile comes to burn, and whole
  * Tactical combats in which the Combatants carry Explosives.
  *
@@ -76,8 +76,8 @@ const HOLDING: TacticalContent = { ...CONTENT, ai: { ...AI, holdRadius: 0 } };
 
 const sameTile = (a: TilePosition, b: TilePosition): boolean => a.x === b.x && a.y === b.y;
 
-/** A Bomb with an Explosive at a Tile. */
-const bomb = (explosive: Explosive, tile: TilePosition): TacticalOrderRequest => ({
+/** A Use explosive with an Explosive at a Tile. */
+const useExplosive = (explosive: Explosive, tile: TilePosition): TacticalOrderRequest => ({
   kind: 'bomb',
   explosive: explosive.id,
   tile,
@@ -160,7 +160,7 @@ function shotValue(state: TacticalCombatState, id: string, target: string): numb
   );
 }
 
-/** What a Bomb that the rules would let start would bring, as `getTacticalBlast` gives it. */
+/** What a Use explosive that the rules would let start would bring, as `getTacticalBlast` gives it. */
 function foreseen(state: TacticalCombatState, id: string, explosive: Explosive, tile: TilePosition) {
   const blast = tacticalBlast(HOLDING, state, id, explosive.id, tile);
   if (isRejection(blast) || !blast.allowed) {
@@ -170,9 +170,9 @@ function foreseen(state: TacticalCombatState, id: string, explosive: Explosive, 
 }
 
 /**
- * The Blast value of a Bomb: Σ over each opponent of (damage outcome + burns) × 10 / time, where the damage outcomes
+ * The Blast value of a Use explosive: Σ over each opponent of (damage outcome + burns) × 10 / time, where the damage outcomes
  * and the Tiles that would burn are those of the Blast as `getTacticalBlast` gives them, the burns are expected_burns
- * × burn_damage for an opponent on such a Tile, and the time is lower + release_time + raise, what the Bomb takes from
+ * × burn_damage for an opponent on such a Tile, and the time is lower + release_time + raise, what the Use explosive takes from
  * the shooting of the Combatant.
  */
 function blastValue(
@@ -206,7 +206,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
   const WEAK = { effectiveWeaponDamage: 1 };
   const STRONG = { effectiveWeaponDamage: 100 };
 
-  it('the worked measure: a Blast value is the damage outcomes of the Blast × 10 / the time the Bomb takes from its shooting', () => {
+  it('the worked measure: a Blast value is the damage outcomes of the Blast × 10 / the time the Use explosive takes from its shooting', () => {
     const state = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR]);
     // The Enemy stands on the Blast point and takes the whole damage of 40. The time is a Lower of 30, a
     // release_time of 50, and a Raise of 30: the flight and the fuse take nothing from its shooting.
@@ -215,11 +215,11 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     expect(blastValue(state, A1, TEST_FRAG, NEAR)).toBe((TEST_FRAG.damage * TIME_UNIT) / time);
   });
 
-  it('the Bomb with the greatest Blast value, where that is greater than every shot value, and the Shoot otherwise', () => {
+  it('the Use explosive with the greatest Blast value, where that is greater than every shot value, and the Shoot otherwise', () => {
     const weak = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR]);
     expect(shotValue(weak, A1, E1)).toBeGreaterThan(0);
     expect(blastValue(weak, A1, TEST_FRAG, NEAR)).toBeGreaterThan(shotValue(weak, A1, E1));
-    expect(decisionOf(weak, A1)).toEqual({ order: bomb(TEST_FRAG, NEAR), keepsTile: true });
+    expect(decisionOf(weak, A1)).toEqual({ order: useExplosive(TEST_FRAG, NEAR), keepsTile: true });
 
     const strong = keeping({ ...STRONG, explosives: carrying(TEST_FRAG) }, [NEAR]);
     expect(blastValue(strong, A1, TEST_FRAG, NEAR)).toBeLessThan(shotValue(strong, A1, E1));
@@ -232,7 +232,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     // The launched one bursts on the body of the Enemy, with more damage.
     const both = keeping({ ...WEAK, explosives: carrying(TEST_FRAG, TEST_ROCKET) }, [NEAR]);
     expect(blastValue(both, A1, TEST_ROCKET, NEAR)).toBeGreaterThan(blastValue(both, A1, TEST_FRAG, NEAR));
-    expect(decisionOf(both, A1).order).toEqual(bomb(TEST_ROCKET, NEAR));
+    expect(decisionOf(both, A1).order).toEqual(useExplosive(TEST_ROCKET, NEAR));
     // Two Enemies side by side and one alone, 4 Tiles south of them: the Blast at either of the two harms both.
     const [first, second, alone] = [NEAR, at(NEAR.x + 1, NEAR.y), at(NEAR.x, NEAR.y + 4)];
     const three = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [alone, first, second]);
@@ -241,7 +241,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     // The two are worth the same, and of Blast values that are the same the first, in the order of the opponents,
     // is given.
     expect(values[1]).toBe(values[2]);
-    expect(decisionOf(three, A1).order).toEqual(bomb(TEST_FRAG, first));
+    expect(decisionOf(three, A1).order).toEqual(useExplosive(TEST_FRAG, first));
   });
 
   it('weighs no Explosive whose delivery is set', () => {
@@ -255,15 +255,15 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     const beyond = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [far]);
     expect(decisionOf(beyond, A1).order).toMatchObject({ kind: 'shoot', target: E1 });
     // A Combatant that looks away with its weapon raised could not start the Release as it stands. It weighs the
-    // Bomb all the same, which turns it round and lowers its weapon first.
+    // Use explosive all the same, which turns it round and lowers its weapon first.
     const away = withValues(keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR]), A1, {
       facing: 'west',
     });
     expect(combatant(away, A1)).toMatchObject({ facing: 'west', raised: true });
-    expect(decisionOf(away, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
+    expect(decisionOf(away, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
     const lead = 3 * RULES.rotationTime + TEST_RIFLE.lower;
     const sent = after(
-      ordered(away, A1, bomb(TEST_FRAG, NEAR)),
+      ordered(away, A1, useExplosive(TEST_FRAG, NEAR)),
       lead + TEST_FRAG.releaseTime,
       MISSES,
       HOLDING,
@@ -273,7 +273,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     ]);
   });
 
-  it('weighs no Bomb whose Blast would harm the Combatant or one of the others of its side', () => {
+  it('weighs no Use explosive whose Blast would harm the Combatant or one of the others of its side', () => {
     // A second Agent 2 Tiles south of the Enemy, within the blast_radius of 3.5: the first Agent shoots.
     const beside: Placed = { tile: at(NEAR.x, NEAR.y + 2), values: READY };
     const close = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR], [beside]);
@@ -284,7 +284,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
       [NEAR],
       [{ ...beside, tile: at(NEAR.x, NEAR.y + 4) }],
     );
-    expect(decisionOf(apart, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
+    expect(decisionOf(apart, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
     // An Enemy 2 Tiles from the Combatant itself: its own Blast would harm it.
     const own = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [at(HOME.x + 2, HOME.y)]);
     expect(decisionOf(own, A1).order).toMatchObject({ kind: 'shoot', target: E1 });
@@ -324,7 +324,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     expect(blastValue(apart, A1, TEST_INCENDIARY, NEAR)).toBeLessThan(blastValue(apart, A1, TEST_FRAG, NEAR));
   });
 
-  it('weighs no Bomb whose Blast would set burning a Tile on which the Combatant or one of the others of its side stands', () => {
+  it('weighs no Use explosive whose Blast would set burning a Tile on which the Combatant or one of the others of its side stands', () => {
     /** The first Agent throws the Explosive that leaves flames beside the Enemy on `enemy`, and its flames spare `spared`. */
     const expectThrownBeside = (
       state: TacticalCombatState,
@@ -352,7 +352,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
       [NEAR],
       [{ ...beside, tile: at(NEAR.x, NEAR.y + 3) }],
     );
-    expect(decisionOf(apart, A1).order).toEqual(bomb(TEST_INCENDIARY, NEAR));
+    expect(decisionOf(apart, A1).order).toEqual(useExplosive(TEST_INCENDIARY, NEAR));
     // An Enemy 2 Tiles from the Combatant itself: the Blast would not harm it, and would set its own Tile burning.
     const own = keeping({ ...WEAK, explosives: carrying(TEST_INCENDIARY) }, [at(HOME.x + 2, HOME.y)]);
     const near = foreseen(own, A1, TEST_INCENDIARY, at(HOME.x + 2, HOME.y));
@@ -395,7 +395,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     }
   });
 
-  it('an opponent within the blast_radius of the Explosive of a Bomb that one of the others of its side has counts for nothing', () => {
+  it('an opponent within the blast_radius of the Explosive of a Use explosive that one of the others of its side has counts for nothing', () => {
     // Both Agents would throw at the Enemy.
     const second: Placed = {
       tile: at(HOME.x, HOME.y + 2),
@@ -403,41 +403,43 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
       values: READY,
     };
     const state = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR], [second]);
-    expect(decisionOf(state, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
-    expect(decisionOf(state, A2).order).toEqual(bomb(TEST_FRAG, NEAR));
-    // Once the second Agent has that Bomb, before its Release has started, the first Agent shoots.
-    const given = ordered(state, A2, bomb(TEST_FRAG, NEAR));
+    expect(decisionOf(state, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
+    expect(decisionOf(state, A2).order).toEqual(useExplosive(TEST_FRAG, NEAR));
+    // Once the second Agent has that Use explosive, before its Release has started, the first Agent shoots.
+    const given = ordered(state, A2, useExplosive(TEST_FRAG, NEAR));
     expect(combatant(given, A2).order).toMatchObject({ kind: 'bomb', tile: NEAR });
     expect(combatant(given, A2).action?.kind).not.toBe('release');
     expect(given.underWay).toEqual([]);
     expect(decisionOf(given, A1).order).toMatchObject({ kind: 'shoot', target: E1 });
-    // The Bomb the Combatant has itself takes nothing from its Blast value: the second Agent keeps it.
-    expect(decisionOf(given, A2).order).toEqual(bomb(TEST_FRAG, NEAR));
-    // The distance is that from the middle of the Tile the Bomb names. A Bomb at a Tile 3 Tiles south of the Enemy,
+    // The Use explosive the Combatant has itself takes nothing from its Blast value: the second Agent keeps it.
+    expect(decisionOf(given, A2).order).toEqual(useExplosive(TEST_FRAG, NEAR));
+    // The distance is that from the middle of the Tile the Use explosive names. A Use explosive at a Tile 3 Tiles south of the Enemy,
     // within the blast_radius of 3.5, leaves the Enemy counting for nothing, and one 4 Tiles south of it does not.
-    const within = ordered(state, A2, bomb(TEST_FRAG, at(NEAR.x, NEAR.y + 3)));
+    const within = ordered(state, A2, useExplosive(TEST_FRAG, at(NEAR.x, NEAR.y + 3)));
     expect(decisionOf(within, A1).order).toMatchObject({ kind: 'shoot', target: E1 });
-    const beyond = ordered(state, A2, bomb(TEST_FRAG, at(NEAR.x, NEAR.y + 4)));
-    expect(decisionOf(beyond, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
+    const beyond = ordered(state, A2, useExplosive(TEST_FRAG, at(NEAR.x, NEAR.y + 4)));
+    expect(decisionOf(beyond, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
     // A second Enemy beyond that blast_radius still counts: the first Agent throws at it.
     const farther = at(NEAR.x, NEAR.y + 4);
     const two = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR, farther], [second]);
-    expect(decisionOf(two, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
-    expect(decisionOf(ordered(two, A2, bomb(TEST_FRAG, NEAR)), A1).order).toEqual(bomb(TEST_FRAG, farther));
+    expect(decisionOf(two, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
+    expect(decisionOf(ordered(two, A2, useExplosive(TEST_FRAG, NEAR)), A1).order).toEqual(
+      useExplosive(TEST_FRAG, farther),
+    );
   });
 
   it('an opponent within the blast_radius of an Explosive under way counts for nothing', () => {
-    // The second Agent throws at the Enemy by an Order input. Before it is given that Bomb the first Agent would throw
-    // too. Once the Release has taken effect the Bomb has ended, the Explosive is under way, and the first Agent shoots.
+    // The second Agent throws at the Enemy by an Order input. Before it is given that Use explosive the first Agent would throw
+    // too. Once the Release has taken effect the Use explosive has ended, the Explosive is under way, and the first Agent shoots.
     const thrower: Placed = {
       tile: at(HOME.x, HOME.y + 2),
       setup: { explosives: carrying(TEST_FRAG) },
       values: { facing: 'east' },
     };
     const state = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR], [thrower]);
-    expect(decisionOf(state, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
+    expect(decisionOf(state, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
     const releasing = after(
-      ordered(state, A2, bomb(TEST_FRAG, NEAR)),
+      ordered(state, A2, useExplosive(TEST_FRAG, NEAR)),
       TEST_FRAG.releaseTime - TICK,
       MISSES,
       HOLDING,
@@ -453,14 +455,19 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     const farther = at(NEAR.x, NEAR.y + 4);
     const two = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR, farther], [thrower]);
     expect(blastValue(two, A1, TEST_FRAG, NEAR)).toBe(blastValue(two, A1, TEST_FRAG, farther));
-    expect(decisionOf(two, A1).order).toEqual(bomb(TEST_FRAG, NEAR));
-    const sent = after(ordered(two, A2, bomb(TEST_FRAG, NEAR)), TEST_FRAG.releaseTime, MISSES, HOLDING);
+    expect(decisionOf(two, A1).order).toEqual(useExplosive(TEST_FRAG, NEAR));
+    const sent = after(
+      ordered(two, A2, useExplosive(TEST_FRAG, NEAR)),
+      TEST_FRAG.releaseTime,
+      MISSES,
+      HOLDING,
+    );
     expect(sent.underWay).toMatchObject([{ tile: NEAR }]);
-    expect(decisionOf(sent, A1).order).toEqual(bomb(TEST_FRAG, farther));
+    expect(decisionOf(sent, A1).order).toEqual(useExplosive(TEST_FRAG, farther));
   });
 
-  it('a decision that gives the Bomb the Combatant already has changes nothing, and none is made during the Release', () => {
-    // With a rethink_time of 1 Time Unit the Agent decides again while it lowers its weapon, each time for the Bomb
+  it('a decision that gives the Use explosive the Combatant already has changes nothing, and none is made during the Release', () => {
+    // With a rethink_time of 1 Time Unit the Agent decides again while it lowers its weapon, each time for the Use explosive
     // it has, which goes on as it was given at the start.
     const content: TacticalContent = { ...HOLDING, ai: { ...HOLDING.ai, rethinkTime: TIME_UNIT } };
     const placed = scene(
@@ -516,12 +523,12 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     expect(!isRejection(refused) && refused.allowed).toBe(false);
     expect(foreseen(state, A1, TEST_FRAG, beside).harmed.map((harm) => harm.combatant)).toEqual([E1]);
     expect(combatant(after(state, TICK, MISSES, HOLDING), A1).order).toMatchObject({
-      ...bomb(TEST_FRAG, beside),
+      ...useExplosive(TEST_FRAG, beside),
       by: 'ai',
     });
   });
 
-  it('another Tile than it stands on: a Bomb comes first where its Blast value is greater than every shot value, and the next decision falls due once it ends', () => {
+  it('another Tile than it stands on: a Use explosive comes first where its Blast value is greater than every shot value, and the next decision falls due once it ends', () => {
     // The Agent stands in the open with a weapon so weak that every shot value is less than the Blast value, and the
     // Tile behind a Half-wall two Tiles north of it has a Tile score greater by at least commitment_margin.
     const cover = at(2, 1);
@@ -537,7 +544,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
       order: { kind: 'bomb', explosive: TEST_FRAG.id, tile: at(10, 3), by: 'ai', given: 0, decision: true },
       boundFrom: at(2, 3),
     });
-    // Once its Release takes effect the Bomb ends, and its next decision is made at once, long before rethink_time:
+    // Once its Release takes effect the Use explosive ends, and its next decision is made at once, long before rethink_time:
     // it goes.
     const [release] = entriesOf(after(state, AI.rethinkTime - TICK, MISSES), 'release');
     expect(release!.time).toBeLessThan(AI.rethinkTime - 2 * TICK);
@@ -548,7 +555,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
 });
 
 describe('TAI: Reflexes, with an Explosive', () => {
-  it('a Bomb at the nearest opponent it sees and to which it has no Line of fire, at its Tile or a Tile beside it; a Face where it carries none', () => {
+  it('a Use explosive at the nearest opponent it sees and to which it has no Line of fire, at its Tile or a Tile beside it; a Face where it carries none', () => {
     // The first Agent kneels with its weapon raised, looking north. The Enemy kneels 7 Tiles east of it behind a
     // Half-wall on the west side of its Tile, and the second Agent stands two Tiles east of the first, beyond the
     // blast_radius from the Tile of the Enemy and from each Tile beside it: the Enemy is out of the Line of fire of the
@@ -623,7 +630,7 @@ describe('TAI: Burning Tiles', () => {
     })),
   };
   const burst = after(
-    applied(state, { kind: 'order', combatant: A1, order: bomb(TEST_INCENDIARY, BLAST) }, UNBOUND),
+    applied(state, { kind: 'order', combatant: A1, order: useExplosive(TEST_INCENDIARY, BLAST) }, UNBOUND),
     burstTime,
     MISSES,
     UNBOUND,

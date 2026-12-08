@@ -1,5 +1,5 @@
 /**
- * Tests of TCOMBAT, Blasts: the Explosives a Combatant carries, the Release and the Bomb, the Blast with its three
+ * Tests of TCOMBAT, Blasts: the Explosives a Combatant carries, the Release and the Use explosive, the Blast with its three
  * steps, i.e. the Voxel columns it breaks, the harm it does, and the flames it leaves, Burning Tiles, what the Tactical
  * log and the state hold of them, `getTacticalBlast`, and the Explosive GDRs.
  *
@@ -97,8 +97,8 @@ const A2 = 'agents-2';
 const E1 = 'enemies-1';
 const E2 = 'enemies-2';
 
-/** A Bomb with an Explosive at a Tile. */
-const bomb = (explosive: Explosive, tile: TilePosition): TacticalOrderRequest => ({
+/** A Use explosive with an Explosive at a Tile. */
+const useExplosive = (explosive: Explosive, tile: TilePosition): TacticalOrderRequest => ({
   kind: 'bomb',
   explosive: explosive.id,
   tile,
@@ -199,7 +199,7 @@ function blastOf(
   return blast;
 }
 
-/** What `getTacticalBlast` returns for a Bomb whose Release the rules would let start. */
+/** What `getTacticalBlast` returns for a Use explosive whose Release the rules would let start. */
 function foreseen(state: TacticalCombatState, id: string, explosive: Explosive, tile: TilePosition) {
   const blast = blastOf(state, id, explosive, tile);
   if (!blast.allowed) {
@@ -208,7 +208,7 @@ function foreseen(state: TacticalCombatState, id: string, explosive: Explosive, 
   return blast;
 }
 
-/** Why the rules would not let the Release of a Bomb start. */
+/** Why the rules would not let the Release of a Use explosive start. */
 function refusal(
   state: TacticalCombatState,
   id: string,
@@ -219,7 +219,7 @@ function refusal(
   return blast.allowed ? null : blast.reason;
 }
 
-/** The time at which the Explosive of a Bomb given at the time 0 bursts, for a Combatant that need not turn. */
+/** The time at which the Explosive of a Use explosive given at the time 0 bursts, for a Combatant that need not turn. */
 const burstsAt = (explosive: Explosive, tilesFlown: number): number =>
   explosive.releaseTime + Math.floor((explosive.flightTime ?? 0) * tilesFlown) + explosive.fuse;
 
@@ -287,7 +287,7 @@ describe('TCOMBAT: Release', () => {
   const from = at(2, 5);
   const target = at(7, 5);
   const state = begunByHand(scene(field(), [carrier(from, TEST_FRAG)], [AWAY]));
-  const given = ordered(state, A1, bomb(TEST_FRAG, target));
+  const given = ordered(state, A1, useExplosive(TEST_FRAG, target));
   const weapon = weaponPoint(from, { kneeling: false, lean: null }, 'east', false);
   // The worked example: a flight_time of 8 and a fuse of 60, thrown at the Tile 5 columns east of its own.
   const flight = 40;
@@ -315,7 +315,7 @@ describe('TCOMBAT: Release', () => {
     expect(entriesOf(before, 'release')).toEqual([]);
 
     const released = after(before, TICK);
-    // The Bomb ends when the Release has taken effect.
+    // The Use explosive ends when the Release has taken effect.
     expect(combatant(released, A1)).toMatchObject({
       explosives: {},
       order: null,
@@ -375,11 +375,11 @@ describe('TCOMBAT: Release', () => {
     ]);
   });
 
-  it('a Bomb turns the Combatant the shorter way round until the Tile lies in front of it, lowers its weapon, and then releases', () => {
+  it('a Use explosive turns the Combatant the shorter way round until the Tile lies in front of it, lowers its weapon, and then releases', () => {
     const turnedAway = begunByHand(
       scene(field(), [{ ...carrier(from, TEST_FRAG), values: { facing: 'west', raised: true } }], [AWAY]),
     );
-    const turning = ordered(turnedAway, A1, bomb(TEST_FRAG, target));
+    const turning = ordered(turnedAway, A1, useExplosive(TEST_FRAG, target));
     // What lies in front reaches 60° to each side of the Facing, so a Tile due east lies in front from the Facing
     // north-east on: three Rotations of 45° from west.
     const turned = after(turning, 3 * RULES.rotationTime);
@@ -395,11 +395,11 @@ describe('TCOMBAT: Release', () => {
     expect(combatant(released, A1)).toMatchObject({ facing: 'northEast', kneeling: false, lean: null });
   });
 
-  it('a Kneeling Combatant releases as it kneels: a Bomb leaves its body as it is', () => {
+  it('a Kneeling Combatant releases as it kneels: a Use explosive leaves its body as it is', () => {
     const kneeling = begunByHand(
       scene(field(), [{ ...carrier(from, TEST_FRAG), values: { facing: 'east', kneeling: true } }], [AWAY]),
     );
-    const released = after(ordered(kneeling, A1, bomb(TEST_FRAG, target)), releasedAt);
+    const released = after(ordered(kneeling, A1, useExplosive(TEST_FRAG, target)), releasedAt);
     expect(combatant(released, A1)).toMatchObject({ kneeling: true, explosives: {} });
     // It leaves the middle of the Weapon voxel, which a Kneeling body has lower.
     expect(released.underWay[0]!.from).toEqual(
@@ -467,7 +467,7 @@ describe('TCOMBAT: Release', () => {
       const leaning = withValues(state, A1, body);
       expect(refusal(leaning, A1, TEST_FRAG, target)).toBeNull();
       // The Explosive leaves the middle of the Weapon voxel of the body it has.
-      const released = after(ordered(leaning, A1, bomb(TEST_FRAG, target)), TEST_FRAG.releaseTime);
+      const released = after(ordered(leaning, A1, useExplosive(TEST_FRAG, target)), TEST_FRAG.releaseTime);
       expect(released.underWay).toMatchObject([
         { tile: target, from: weaponPoint(corner, body, 'north', false), point: middleOf(target) },
       ]);
@@ -497,9 +497,9 @@ describe('TCOMBAT: Release', () => {
 
     it('only a Combatant that carries the Explosive releases it', () => {
       expect(refusal(placed, A2, TEST_FRAG, at(3, 0))).toBe('notCarried');
-      expect(rejected(placed, { kind: 'order', combatant: A2, order: bomb(TEST_FRAG, at(3, 0)) })).toBe(
-        'explosive_not_carried',
-      );
+      expect(
+        rejected(placed, { kind: 'order', combatant: A2, order: useExplosive(TEST_FRAG, at(3, 0)) }),
+      ).toBe('explosive_not_carried');
       expect(
         rejected(placed, {
           kind: 'order',
@@ -516,8 +516,8 @@ describe('TCOMBAT: Release', () => {
       }
     });
 
-    it('a Bomb fails when the Release cannot start, and the Combatant keeps its Explosive', () => {
-      const failed = after(ordered(on(at(1, 2)), A1, bomb(TEST_FRAG, at(6, 2))), TICK);
+    it('a Use explosive fails when the Release cannot start, and the Combatant keeps its Explosive', () => {
+      const failed = after(ordered(on(at(1, 2)), A1, useExplosive(TEST_FRAG, at(6, 2))), TICK);
       expect(combatant(failed, A1)).toMatchObject({ order: null, action: null, facing: 'east' });
       expect(combatant(failed, A1).explosives[TEST_FRAG.id]).toBe(1);
       const later = after(failed, 4 * TEST_FRAG.releaseTime);
@@ -554,7 +554,7 @@ describe('TCOMBAT: Blast, Breaking', () => {
   map = withPiece(map, at(7, 5), 'north', 'wall_with_window');
   map = withPiece(map, at(4, 5), 'north', 'wall');
   const state = begunByHand(scene(map, [carrier(at(2, 5), TEST_FRAG)], [AWAY]));
-  const burst = after(ordered(state, A1, bomb(TEST_FRAG, tile)), burstsAt(TEST_FRAG, 4));
+  const burst = after(ordered(state, A1, useExplosive(TEST_FRAG, tile)), burstsAt(TEST_FRAG, 4));
   /** The Pieces that fall, in the order of the Tactical log: those on west Edges, then those on north Edges. */
   const fallen: readonly (readonly [EdgePosition, string])[] = [
     [edgeOf(at(6, 4), 'west'), 'wall'],
@@ -798,7 +798,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     const state = begunByHand(scene(map, [thrower, ...agents], enemies));
     return {
       before: foreseen(state, A1, TEST_FRAG, blast),
-      burst: after(ordered(state, A1, bomb(TEST_FRAG, blast)), burstTime),
+      burst: after(ordered(state, A1, useExplosive(TEST_FRAG, blast)), burstTime),
     };
   };
   const harmedOf = (state: TacticalCombatState) => entriesOf(state, 'blast').flatMap((entry) => entry.harmed);
@@ -908,7 +908,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     expect(combatant(burst, E1).condition).not.toBe('ableToFight');
     // The second Agent throws its own at the same Tile.
     const again = after(
-      ordered(withValues(burst, A2, { facing: 'east' }), A2, bomb(TEST_FRAG, blast)),
+      ordered(withValues(burst, A2, { facing: 'east' }), A2, useExplosive(TEST_FRAG, blast)),
       TEST_FRAG.releaseTime + 200,
     );
     expect(entriesOf(again, 'blast')).toHaveLength(2);
@@ -920,7 +920,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     const state = begunByHand(scene(field(), [thrower], [{ tile: blast, values: { facing: 'west' } }, AWAY]));
     const firstFire = TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK;
     expect(firstFire).toBeLessThan(burstTime);
-    const thrown = after(ordered(state, A1, bomb(TEST_FRAG, blast)), burstTime - firstFire);
+    const thrown = after(ordered(state, A1, useExplosive(TEST_FRAG, blast)), burstTime - firstFire);
     const burst = after(ordered(thrown, E1, shootAt(A1)), firstFire, fixedShots(false));
     expect(burst.log.filter((entry) => entry.time === burstTime).map((entry) => entry.kind)).toEqual([
       'fire',
@@ -940,7 +940,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     const two = (enemy: Placed) => {
       const state = begunByHand(scene(map, [thrower, { ...carrier(at(2, 3), TEST_FRAG) }], [enemy, AWAY]));
       return after(
-        ordered(ordered(state, A1, bomb(TEST_FRAG, blast)), A2, bomb(TEST_FRAG, second)),
+        ordered(ordered(state, A1, useExplosive(TEST_FRAG, blast)), A2, useExplosive(TEST_FRAG, second)),
         burstTime,
       );
     };
@@ -1048,7 +1048,10 @@ describe('TCOMBAT: Release, launched', () => {
       ].filter((harm) => harm.damage > 0),
     );
 
-    const burst = after(ordered(state, A1, bomb(TEST_ROCKET, target)), TEST_ROCKET.releaseTime + before.time);
+    const burst = after(
+      ordered(state, A1, useExplosive(TEST_ROCKET, target)),
+      TEST_ROCKET.releaseTime + before.time,
+    );
     const [entry] = entriesOf(burst, 'blast');
     expect(entry).toMatchObject({ time: TEST_ROCKET.releaseTime + before.time, by: A1, tile: at(4, 2) });
     expect(entry!.point).toEqual(before.blastPoint);
@@ -1099,7 +1102,10 @@ describe('TCOMBAT: Release, launched', () => {
       { combatant: A1, damage: harmOn(from) },
       { combatant: E1, damage: harmOn(at(4, 2)) },
     ]);
-    const burst = after(ordered(state, A1, bomb(TEST_ROCKET, target)), TEST_ROCKET.releaseTime + before.time);
+    const burst = after(
+      ordered(state, A1, useExplosive(TEST_ROCKET, target)),
+      TEST_ROCKET.releaseTime + before.time,
+    );
     expect(entriesOf(burst, 'blast')[0]!.harmed.map((harm) => [harm.combatant, harm.damage])).toEqual(
       before.harmed.map((harm) => [harm.combatant, harm.damage]),
     );
@@ -1108,7 +1114,7 @@ describe('TCOMBAT: Release, launched', () => {
   it('its Blast point is settled by the state that the Tick of its Release found', () => {
     // The Enemy in the way walks off while the Explosive is released: the last Tick of the Release finds it gone.
     const state = launcherOn(field(), [{ tile: at(4, 2) }, AWAY]);
-    const leaving = ordered(ordered(state, A1, bomb(TEST_ROCKET, target)), E1, goTo(at(4, 6)));
+    const leaving = ordered(ordered(state, A1, useExplosive(TEST_ROCKET, target)), E1, goTo(at(4, 6)));
     const released = after(leaving, TEST_ROCKET.releaseTime);
     expect(combatant(released, E1).tile).not.toEqual(at(4, 2));
     expect(released.underWay[0]!.point).toEqual(middleOf(target));
@@ -1137,7 +1143,7 @@ describe('TCOMBAT: Burning Tiles', () => {
   const burningOf = (state: TacticalCombatState): TilePosition[] =>
     state.burning.map((entry) => entry.tile).sort((a, b) => a.y - b.y || a.x - b.x);
   const throwAt = (state: TacticalCombatState): TacticalCombatState =>
-    after(ordered(state, A1, bomb(TEST_INCENDIARY, blast)), burstTime);
+    after(ordered(state, A1, useExplosive(TEST_INCENDIARY, blast)), burstTime);
 
   it('in the open, every Tile whose centre lies at most the burn_radius from the Blast point burns, from that Tick until burn_time later', () => {
     expect(TEST_INCENDIARY).toMatchObject({ burnRadius: 240, burnTime: 700, fuse: 0 });
@@ -1222,7 +1228,7 @@ describe('TCOMBAT: Burning Tiles', () => {
     const launched = (map: CombatMap, tile: TilePosition) => {
       const state = begunByHand(scene(map, [launcher], [AWAY], SEED, content));
       const before = foreseen(state, A1, FLARE, tile);
-      const burst = after(ordered(state, A1, bomb(FLARE, tile)), FLARE.releaseTime + before.time);
+      const burst = after(ordered(state, A1, useExplosive(FLARE, tile)), FLARE.releaseTime + before.time);
       expect(burningOf(burst)).toEqual(before.burning);
       return { before, entry: entriesOf(burst, 'blast')[0]!, stands: standingOf(burst) };
     };
@@ -1257,7 +1263,10 @@ describe('TCOMBAT: Burning Tiles', () => {
     );
     const first = throwAt(state);
     // The second is thrown a column farther east, as soon as the first has burst.
-    const second = after(ordered(first, A1, bomb(TEST_INCENDIARY, at(6, 5))), burstsAt(TEST_INCENDIARY, 5));
+    const second = after(
+      ordered(first, A1, useExplosive(TEST_INCENDIARY, at(6, 5))),
+      burstsAt(TEST_INCENDIARY, 5),
+    );
     const secondTime = burstTime + burstsAt(TEST_INCENDIARY, 5);
     expect(entriesOf(second, 'blast').map((entry) => [entry.time, entry.tilesSetBurning])).toEqual([
       [burstTime, 21],
@@ -1272,11 +1281,11 @@ describe('TCOMBAT: Burning Tiles', () => {
   });
 
   describe('Burns', () => {
-    // An Enemy stands on the Tile of the Blast. The Bomb is given so late that the Explosive bursts in a Tick whose
+    // An Enemy stands on the Tile of the Blast. The Use explosive is given so late that the Explosive bursts in a Tick whose
     // time is a multiple of the burn_interval.
     const wait = 2 * RULES.burnInterval - burstTime;
     const state = begunByHand(scene(field(), [thrower], [{ tile: blast }, AWAY]));
-    const burst = after(ordered(after(state, wait), A1, bomb(TEST_INCENDIARY, blast)), burstTime);
+    const burst = after(ordered(after(state, wait), A1, useExplosive(TEST_INCENDIARY, blast)), burstTime);
     const health = combatant(state, E1).healthHundredths;
 
     it('in each Tick whose time is a multiple of burn_interval, after the Blasts of that Tick, a Combatant on a Burning Tile takes burn_damage', () => {
@@ -1383,7 +1392,7 @@ describe('TCOMBAT: Burning Tiles', () => {
       scene(map, [{ ...carrier(at(5, 1), TEST_INCENDIARY), values: { facing: 'south' } }], [AWAY]),
     );
     const burstAt = TEST_INCENDIARY.releaseTime + foreseen(state, A1, TEST_INCENDIARY, blast).time;
-    const burst = after(ordered(state, A1, bomb(TEST_INCENDIARY, blast)), burstAt);
+    const burst = after(ordered(state, A1, useExplosive(TEST_INCENDIARY, blast)), burstAt);
 
     it('a Door on an Edge of a Tile that has burned for door_burn_time burns through: all its Voxel columns break', () => {
       expect(burst.burning.some((entry) => entry.tile.x === 4 && entry.tile.y === 5)).toBe(true);
@@ -1424,14 +1433,14 @@ describe('TCOMBAT: Blasts in the state and in the Tactical log', () => {
     ),
   );
   const first = ordered(
-    ordered(state, A1, bomb(TEST_INCENDIARY, at(5, 5))),
+    ordered(state, A1, useExplosive(TEST_INCENDIARY, at(5, 5))),
     A2,
-    bomb(TEST_ROCKET, at(10, 7)),
+    useExplosive(TEST_ROCKET, at(10, 7)),
   );
-  /** The time at which the first Agent, whose first Release has taken effect, is given its second Bomb. */
+  /** The time at which the first Agent, whose first Release has taken effect, is given its second Use explosive. */
   const SECOND = 60;
   const thrown = after(first, SECOND);
-  const second = ordered(thrown, A1, bomb(TEST_FRAG, at(4, 5)));
+  const second = ordered(thrown, A1, useExplosive(TEST_FRAG, at(4, 5)));
   const end = after(second, 400);
 
   it('holds every Release, Blast, and burn, each with its time', () => {
@@ -1542,7 +1551,7 @@ describe('TCOMBAT: Blasts in the state and in the Tactical log', () => {
 });
 
 describe('TCOMBAT: Explosives in the Session API', () => {
-  it('getExplosives returns the Explosives of the Game build, in their order, and getTacticalBlast says what a Bomb would bring', async () => {
+  it('getExplosives returns the Explosives of the Game build, in their order, and getTacticalBlast says what a Use explosive would bring', async () => {
     const { engine } = await startEngine();
     const tools = engine.session.combatSimulator;
     const explosives = ok(tools.getExplosives());

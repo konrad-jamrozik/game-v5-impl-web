@@ -1,10 +1,10 @@
 /**
  * Tests of CSIM2, Selected Combatant, on the modules that decide it without a browser: when an Explosive is marked
- * for a Bomb by pointer, and the Order input of that Bomb.
+ * for a Use explosive by pointer, and the Order input of that Use explosive.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { type TacticalCombatState } from '../../src/engine/index.ts';
-import { bombInput, explosiveMarked, orderLine } from '../../src/web/combat-v2/combat-model.ts';
+import { useExplosiveInput, explosiveMarked, orderLine } from '../../src/web/combat-v2/combat-model.ts';
 import {
   TEST_CHARGE,
   TEST_FRAG,
@@ -60,7 +60,7 @@ describe('CSIM2: Selected Combatant, Explosive buttons', () => {
     expect(explosiveMarked(state, { ...agent, condition: 'dead' }, TEST_FRAG.id)).toBeNull();
     // The mark goes once the Combatant has made the Release of the last it carried.
     const thrown = after(
-      applied(state, bombInput('agents-1', TEST_FRAG.id, at(8, 2))),
+      applied(state, useExplosiveInput('agents-1', TEST_FRAG.id, at(8, 2))),
       TEST_FRAG.releaseTime,
     );
     expect(combatant(thrown, 'agents-1').explosives[TEST_FRAG.id] ?? 0).toBe(0);
@@ -70,14 +70,16 @@ describe('CSIM2: Selected Combatant, Explosive buttons', () => {
     expect(explosiveMarked({ ...state, stage: 'ended' }, agent, TEST_FRAG.id)).toBeNull();
   });
 
-  it('Bomb by pointer: the Order input gives the selected Combatant the Bomb with the marked Explosive at the Tile', () => {
-    const input = bombInput('agents-1', TEST_FRAG.id, at(8, 2));
+  it('Use explosive by pointer: the Order input gives the selected Combatant the Use explosive with the marked Explosive at the Tile', () => {
+    const input = useExplosiveInput('agents-1', TEST_FRAG.id, at(8, 2));
     expect(input).toEqual({
       kind: 'order',
       combatant: 'agents-1',
       order: { kind: 'bomb', explosive: TEST_FRAG.id, tile: at(8, 2) },
     });
     const sent = applied(state, input);
-    expect(orderLine(sent, combatant(sent, 'agents-1'))).toBe(`Bomb (9, 3) with a ${TEST_FRAG.name} by hand`);
+    expect(orderLine(sent, combatant(sent, 'agents-1'))).toBe(
+      `Use explosive (9, 3) with a ${TEST_FRAG.name} by hand`,
+    );
   });
 });

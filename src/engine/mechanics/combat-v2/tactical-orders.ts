@@ -86,7 +86,7 @@ export function pathOfGoTo(
  * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
  *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
  *   a Lean is named that it has not.
- * - Bomb: Rotations the shorter way round until the Tile lies in front of it, a Lower when its weapon is raised,
+ * - Use explosive: Rotations the shorter way round until the Tile lies in front of it, a Lower when its weapon is raised,
  *   then the Release. Its body stays as it is. It fails as soon as the Release cannot start whatever the Combatant
  *   turns to: it carries none of the Explosive, or the Tile is not as the `delivery` asks.
  */
@@ -172,7 +172,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         : start({ kind: 'aim', ...times(sim, lasts), target: target.c.id, shotType: order.shotType }, toward);
     }
     case 'bomb': {
-      // Bomb ends when the Release has taken effect.
+      // Use explosive ends when the Release has taken effect.
       if (fired) {
         return DONE;
       }
@@ -289,7 +289,7 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
 
 /**
  * TAI, Tactical order of a decision: whether a decision gives the Tactical order the Combatant already has: a Go to
- * that names the same Tile, a Shoot at the same target by the same Shot type, a Face that names the same, or a Bomb
+ * that names the same Tile, a Shoot at the same target by the same Shot type, a Face that names the same, or a Use explosive
  * with the same Explosive at the same Tile.
  */
 function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
@@ -363,7 +363,7 @@ export function breakOff(unit: Unit): void {
 /**
  * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reflex
  * falls due for it reaction_delay later (TAI, Reflexes). A decision falls due at once where the order was a Go to that
- * a decision gave it and the Go to failed, and where it was a Bomb that a decision gave it (TAI, Decisions). Where such
+ * a decision gave it and the Go to failed, and where it was a Use explosive that a decision gave it (TAI, Decisions). Where such
  * a Go to was carried out, that decision is left to the caller, which knows when no opponent stands on a Tile that the
  * Tile of the Combatant would have in sight.
  */

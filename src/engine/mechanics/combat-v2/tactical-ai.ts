@@ -1,7 +1,7 @@
 /**
  * TAI: the Tactical AI, the same rules and numbers for both sides. A decision gives each Candidate Tile of a Combatant
  * a Tile score, settles the Tile the Combatant keeps or takes, and gives the Tactical order that follows: a Go to
- * another Tile, a Face that takes the body of the Tile it stands on, a Shoot or a Bomb from that Tile, or a Face toward
+ * another Tile, a Face that takes the body of the Tile it stands on, a Shoot or a Use explosive from that Tile, or a Face toward
  * the nearest opponent. It knows what the state holds, which hides nothing. Every number it decides with is a value of
  * TacticalAiParameters, held in the state.
  *
@@ -1504,7 +1504,7 @@ function ownSideChances(
 }
 
 /**
- * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Bomb with the greatest Blast value
+ * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Use explosive with the greatest Blast value
  * among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives, at each
  * Tile of `targets`, in their order, for which the rules would let the Release start once the Combatant has turned
  * toward that Tile and lowered its weapon, with that Blast value; null where none is above 0. `foes` are its opponents
@@ -1515,17 +1515,17 @@ function ownSideChances(
  *                   any other
  *     time        = lower + release_time + raise
  *
- * The time is what the Bomb takes from its shooting: the Combatant shoots again while the Explosive flies and its
+ * The time is what the Use explosive takes from its shooting: the Combatant shoots again while the Explosive flies and its
  * fuse burns.
  *
  * The damage outcomes are those of the Blast, were the Release to take effect in this Tick and the Explosive to burst
  * in it, with every Combatant as it stands. An opponent counts for nothing while the middle of its body lies within
- * the `blast_radius` of an Explosive under way, from its Blast point, or of the Explosive of a Bomb that one of the
- * others of the side of the Combatant has, from the middle of the Tile that Bomb names. A Bomb whose Blast would harm
+ * the `blast_radius` of an Explosive under way, from its Blast point, or of the Explosive of a Use explosive that one of the
+ * others of the side of the Combatant has, from the middle of the Tile that Use explosive names. A Use explosive whose Blast would harm
  * the Combatant or one of the others of its side, or set burning a Tile on which one of them stands, is not weighed.
  * Every Combatant farther than `blast_radius` from the Blast point is left out before any Voxel is read.
  */
-function bombOf(
+function useExplosiveOf(
   sim: Sim,
   unit: Unit,
   foes: readonly Unit[],
@@ -1535,7 +1535,7 @@ function bombOf(
   const ground = sim.ground;
   const burns = sim.ai.expectedBurns * sim.rules.burnDamage;
   // Each Blast that is on its way to the opponents: that of an Explosive under way, from its Blast point, and that
-  // of the Bomb of one of the others of its side, from the middle of the Tile the Bomb names.
+  // of the Use explosive of one of the others of its side, from the middle of the Tile the Use explosive names.
   const coming: { explosive: Explosive; point: VoxelPoint }[] = [];
   for (const underWay of sim.underWay) {
     const sent = sim.explosives.get(underWay.explosive);
@@ -1620,10 +1620,10 @@ function bombOf(
 }
 
 /**
- * TAI, Tactical order of a decision, with an Explosive: the Tiles at which a Bomb is weighed against some opponents:
+ * TAI, Tactical order of a decision, with an Explosive: the Tiles at which a Use explosive is weighed against some opponents:
  * the Tile of each, then each Tile beside it in the order of the Facings, each Tile once.
  */
-function bombTargets(ground: Ground, foes: readonly Unit[]): number[] {
+function explosiveTargets(ground: Ground, foes: readonly Unit[]): number[] {
   const { width, height } = ground;
   const targets: number[] = [];
   const marked = new Set<number>();
@@ -1650,7 +1650,7 @@ function bombTargets(ground: Ground, foes: readonly Unit[]): number[] {
 }
 
 /** Whether a Combatant carries an Explosive whose `delivery` is not `set`. */
-function carriesBomb(sim: Sim, unit: Unit): boolean {
+function carriesSentExplosive(sim: Sim, unit: Unit): boolean {
   for (const explosive of sim.explosives.values()) {
     if (explosive.delivery !== 'set' && (unit.c.explosives[explosive.id] ?? 0) >= 1) {
       return true;
@@ -1687,28 +1687,30 @@ function bestShotOf(
 }
 
 /**
- * TAI, Tactical order of a decision: the Bomb with the greatest Blast value that the Combatant has from the Tile it
+ * TAI, Tactical order of a decision: the Use explosive with the greatest Blast value that the Combatant has from the Tile it
  * stands on, at the Tile of each opponent and at each Tile beside it, where that is above 0 and greater than every
  * shot value it has there; null otherwise. `bestShotAt` leaves out the effective weapon damage and holds each Hit
  * chance in thousandths, each weight in hundredths, and the focus_bonus in percent, so the shot value is that × the
  * effective weapon damage / 10⁶ in the measure of a Blast value.
  */
-function bombOver(
+function useExplosiveOver(
   sim: Sim,
   unit: Unit,
   opponents: readonly Opponent[],
   shotValue: () => number,
 ): TacticalOrderRequest | null {
-  if (!carriesBomb(sim, unit)) {
+  if (!carriesSentExplosive(sim, unit)) {
     return null;
   }
-  const bombing = probing.on ? probeStart() : 0;
+  const weighing = probing.on ? probeStart() : 0;
   const foes = opponents.map((opponent) => opponent.unit);
-  const bomb = bombOf(sim, unit, foes, bombTargets(sim.ground, foes));
+  const useExplosive = useExplosiveOf(sim, unit, foes, explosiveTargets(sim.ground, foes));
   if (probing.on) {
-    probeEnd('tai.bomb', bombing);
+    probeEnd('tai.useExplosive', weighing);
   }
-  return bomb !== null && bomb.value > (shotValue() * unit.c.weaponDamage) / 1_000_000 ? bomb.order : null;
+  return useExplosive !== null && useExplosive.value > (shotValue() * unit.c.weaponDamage) / 1_000_000
+    ? useExplosive.order
+    : null;
 }
 
 /**
@@ -1767,7 +1769,7 @@ function bestShotAt(
  * TAI, Reflexes: the Tactical order that a Reflex gives a Combatant Able to fight, by the first of these that holds:
  * where it has a Line of fire to an opponent, the Shoot at the nearest such opponent, and among those at the same
  * distance the first in the order of its side, with the Shot type of the greatest shot value at it, where that shot
- * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, the Bomb with the greatest
+ * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, the Use explosive with the greatest
  * Blast value at the Tile of the nearest such opponent and at the Tiles beside it, where that is above 0; otherwise,
  * where its Tile would have the Tile of an opponent in sight, a Face that names the Facing nearest to the direction to
  * the nearest such opponent, and the Kneeling and the Lean it has; otherwise none, so that it goes on with the
@@ -1801,17 +1803,17 @@ export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
   }
   for (const { foe } of foes) {
     if (hasSight(ground, unit.at, foe.at)) {
-      // Bomb: the Bomb with the greatest Blast value above 0 at the Tile of the nearest opponent it sees and at the
-      // Tiles beside it, weighed as a decision weighs a Bomb.
-      if (carriesBomb(sim, unit)) {
-        const bomb = bombOf(
+      // Use explosive: the Use explosive with the greatest Blast value above 0 at the Tile of the nearest opponent it sees and at the
+      // Tiles beside it, weighed as a decision weighs a Use explosive.
+      if (carriesSentExplosive(sim, unit)) {
+        const useExplosive = useExplosiveOf(
           sim,
           unit,
           foes.map((each) => each.foe),
-          bombTargets(ground, [foe]),
+          explosiveTargets(ground, [foe]),
         );
-        if (bomb !== null) {
-          return bomb.order;
+        if (useExplosive !== null) {
+          return useExplosive.order;
         }
       }
       return {
@@ -1827,7 +1829,7 @@ export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
 
 /**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on: a Face that takes the body of
- * the Tile, or the Shoot with the greatest shot value, or the Bomb with the greatest Blast value where that is
+ * the Tile, or the Shoot with the greatest shot value, or the Use explosive with the greatest Blast value where that is
  * greater, or a Face toward the opponent at the least distance, or none.
  */
 function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequest | null {
@@ -1872,11 +1874,11 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   //
   // The effective weapon damage is the same for each of them, so they are compared without it.
   const { shoot, value } = bestShotOf(sim, unit, opponents);
-  // The Tile it stands on, with an Explosive: the Bomb with the greatest Blast value, at the Tile of each opponent
+  // The Tile it stands on, with an Explosive: the Use explosive with the greatest Blast value, at the Tile of each opponent
   // and at each Tile beside it, where that is above 0 and greater than every shot value.
-  const bomb = bombOver(sim, unit, opponents, () => value);
-  if (bomb !== null) {
-    return bomb;
+  const useExplosive = useExplosiveOver(sim, unit, opponents, () => value);
+  if (useExplosive !== null) {
+    return useExplosive;
   }
   if (shoot !== null) {
     return shoot;
@@ -1957,16 +1959,21 @@ export interface Decision {
 
 /**
  * TAI, Tactical order of a decision: the Tactical order a decision gives a Combatant that is Able to fight once it has
- * settled on `chosen`: a Go to the Tile it takes, with the Step type that suits it, unless a Bomb comes first, or,
- * when it keeps the Tile it stands on, a Face, a Shoot, or a Bomb, or none. `scoring` has weighed `chosen`, by the state as it stands.
+ * settled on `chosen`: a Go to the Tile it takes, with the Step type that suits it, unless a Use explosive comes first, or,
+ * when it keeps the Tile it stands on, a Face, a Shoot, or a Use explosive, or none. `scoring` has weighed `chosen`, by the state as it stands.
  */
 function decisionOf(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): Decision {
   if (chosen !== unit.at) {
-    // Another Tile than it stands on: a Bomb comes first where its Blast value is above 0 and greater than every
+    // Another Tile than it stands on: a Use explosive comes first where its Blast value is above 0 and greater than every
     // shot value the Combatant has from the Tile it stands on, and the next decision falls due once it ends.
-    const bomb = bombOver(sim, unit, scoring.opponents, () => bestShotOf(sim, unit, scoring.opponents).value);
-    if (bomb !== null) {
-      return { order: bomb, keepsTile: false };
+    const useExplosive = useExplosiveOver(
+      sim,
+      unit,
+      scoring.opponents,
+      () => bestShotOf(sim, unit, scoring.opponents).value,
+    );
+    if (useExplosive !== null) {
+      return { order: useExplosive, keepsTile: false };
     }
     return {
       order: {

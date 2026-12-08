@@ -47,7 +47,7 @@ export interface MapPalette {
     readonly sight: string;
     /**
      * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Orders
-     * by pointer, Blast: each Tile that the Blast of a Bomb would set burning is tinted in Warning too.
+     * by pointer, Blast: each Tile that the Blast of a Use explosive would set burning is tinted in Warning too.
      */
     readonly warning: string;
     /** Blasts on the Map view: the colour by which the legend names a Burning Tile: Accent, as its flames are. */

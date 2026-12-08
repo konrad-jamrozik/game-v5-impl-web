@@ -522,7 +522,7 @@ function decideAll(sim: Sim): void {
     }
     if (request !== null) {
       giveOrder(sim, unit, request, 'ai');
-      // TAI, Decisions: the next decision falls due once a Bomb that a decision gave ends or fails.
+      // TAI, Decisions: the next decision falls due once a Use explosive that a decision gave ends or fails.
       const given = unit.c.order;
       if (request.kind === 'bomb' && given !== null && given.kind === 'bomb' && given.decision !== true) {
         unit.c.order = { ...given, decision: true };
@@ -664,7 +664,7 @@ function settleOrder(sim: Sim, unit: Unit, recovered: boolean, result: Progress)
       : order.kind === 'face'
         ? c.facing === order.facing && c.kneeling === order.kneeling && c.lean === order.lean && c.raised
         : order.kind === 'bomb'
-          ? // Bomb ends when its Release has taken effect.
+          ? // Use explosive ends when its Release has taken effect.
             order.fired
           : order.fired && recovered;
   if (done) {

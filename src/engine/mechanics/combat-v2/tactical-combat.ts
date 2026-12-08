@@ -602,7 +602,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const order = orderRequestOf(input['order'], sim.from.map);
       if (order === null) {
         return malformed(
-          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Bomb with an Explosive and a Tile.',
+          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
         );
       }
       // The ground as it stands: a Tile whose Tile object fell holds none.
@@ -614,8 +614,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         if (explosive === undefined) {
           return reject('unknown_explosive', 'The Tactical combat has no such Explosive.');
         }
-        // Bomb: it names an Explosive the Combatant carries. What else its Release asks is read when the Release
-        // would start, and the Bomb fails where that does not hold.
+        // Use explosive: it names an Explosive the Combatant carries. What else its Release asks is read when the Release
+        // would start, and the Use explosive fails where that does not hold.
         if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
           return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
         }
@@ -1315,12 +1315,12 @@ export interface TacticalBlastBreak {
   readonly falls: boolean;
 }
 
-/** TCOMBAT, Tactical combat in the Session API: what a Bomb of a Combatant with an Explosive at a Tile would bring. */
+/** TCOMBAT, Tactical combat in the Session API: what a Use explosive of a Combatant with an Explosive at a Tile would bring. */
 export type TacticalBlast =
   | {
       /** The rules would not let the Release start, even once the Combatant has turned and lowered its weapon. */
       readonly allowed: false;
-      /** Why not, as a stable identifier, and as a text for whoever gives the Bomb. */
+      /** Why not, as a stable identifier, and as a text for whoever gives the Use explosive. */
       readonly reason: ReleaseRefusal;
       readonly message: string;
     }
@@ -1338,7 +1338,7 @@ export type TacticalBlast =
       readonly burning: readonly TilePosition[];
     };
 
-/** Why a Release cannot start, for whoever gives the Bomb. */
+/** Why a Release cannot start, for whoever gives the Use explosive. */
 function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive): string {
   const { name } = unit.c;
   switch (reason) {
@@ -1358,7 +1358,7 @@ function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API: what a Bomb of the Combatant with the Explosive at `tile` would bring,
+ * TCOMBAT, Tactical combat in the Session API: what a Use explosive of the Combatant with the Explosive at `tile` would bring,
  * were its Release to take effect in this Tick and the Explosive to burst in it. It says whether the rules would let
  * that Release start once the Combatant has turned toward `tile` and lowered its weapon, and why not where they would
  * not. Where they would, it returns the Blast point, each Piece of which Voxel columns would break, with those Voxel

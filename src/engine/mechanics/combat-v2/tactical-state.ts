@@ -295,7 +295,7 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
 export type TacticalOrderRequest =
   | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
-  /** A Bomb names an Explosive the Combatant carries, by its identifier, and a Tile. */
+  /** A Use explosive names an Explosive the Combatant carries, by its identifier, and a Tile. */
   | { readonly kind: 'bomb'; readonly explosive: string; readonly tile: TilePosition }
   /** A Face names a Facing, whether to be Kneeling, and a Lean or none. */
   | {
@@ -312,11 +312,11 @@ export type TacticalOrder = TacticalOrderRequest & {
   readonly given: number;
   /**
    * Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it, or the Release of a
-   * Bomb has taken effect, so that the Bomb has ended.
+   * Use explosive has taken effect, so that the Use explosive has ended.
    */
   readonly fired: boolean;
   /**
-   * TAI, Decisions: true on a Bomb that a decision gave, so that the next decision falls due once it ends or fails;
+   * TAI, Decisions: true on a Use explosive that a decision gave, so that the next decision falls due once it ends or fails;
    * absent on any other Tactical order.
    */
   readonly decision?: true;
@@ -1417,7 +1417,7 @@ function combatantOfValue(
     return null;
   }
   const carried = carriedOfValue(entry['explosives'], explosives, 1);
-  // A Release and a Bomb name an Explosive of the Tactical combat.
+  // A Release and a Use explosive name an Explosive of the Tactical combat.
   const names = (value: unknown): boolean =>
     !isRecord(value) ||
     !('explosive' in value) ||
