@@ -81,6 +81,11 @@ export interface FigureAim {
   readonly spread: number;
   /** SSIM, Spread and Hit chance, On the Map view: whether a faint fill lies between the two lines beside it. */
   readonly fill?: boolean;
+  /**
+   * SSIM, Spread and Hit chance, On the Map view: whether dashed lines stand at half the Spread to either side, within
+   * which half the shots fall.
+   */
+  readonly half?: boolean;
 }
 
 /**
@@ -225,6 +230,8 @@ export interface AimLines {
   readonly to: ScenePoint;
   /** Where the two lines beside it end: as long as it, turned by the Spread to its left and to its right. */
   readonly beside: readonly [ScenePoint, ScenePoint];
+  /** SSIM, On the Map view: where the two lines at half the Spread to its left and to its right end. */
+  readonly half: readonly [ScenePoint, ScenePoint];
 }
 
 /**
@@ -246,7 +253,12 @@ export function aimLine(pose: FigurePose): AimLines | null {
     y: target.y,
     z: from.z + dx * Math.sin(angle) + dz * Math.cos(angle),
   });
-  return { from, to: target, beside: [turnedBy(-spread), turnedBy(spread)] };
+  return {
+    from,
+    to: target,
+    beside: [turnedBy(-spread), turnedBy(spread)],
+    half: [turnedBy(-spread / 2), turnedBy(spread / 2)],
+  };
 }
 
 /** The same figure moved over the floor, e.g. by the shake of a hit. A rag doll goes where its fall takes it. */

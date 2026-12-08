@@ -44,6 +44,7 @@ import {
   PLAY_ON_TIME,
   TIME_UNITS_A_SECOND,
   combatViewAt,
+  heardShotsFrom,
   pointedTile,
   tileUnder,
   type ShotOf,
@@ -51,6 +52,7 @@ import {
 import {
   scenePointOfVoxels,
   type CombatView,
+  type FigurePose,
   type ScenePoint,
   type ShotMark,
   type TileTint,
@@ -58,10 +60,21 @@ import {
 import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
 import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
 import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-model.ts';
-import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
+import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
+import { bodyOutlineBoxes, type OutlineBox } from '../combat-v2/piece-catalogue.ts';
+import { playShotSounds } from '../combat-v2/shot-sounds.ts';
+import type { ShotKind } from '../combat-replay.ts';
 import { sliderFill } from '../slider.ts';
-import { playSound } from '../sound-player.ts';
-import { SOUND } from '../sounds.ts';
+import { playReplaySound, playSound } from '../sound-player.ts';
+import { SOUND, shotSoundName } from '../sounds.ts';
+import {
+  firstFireTime,
+  playEndsOf,
+  playedPose,
+  playedShots,
+  spreadAt,
+  volleyPlayOf,
+} from '../shooting/playback.ts';
 import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
   HAND_SPREAD_LEAST,
@@ -113,6 +126,7 @@ import { MapView } from './MapView.tsx';
 import { ChartsTab } from './ShootingCharts.tsx';
 import { FireButtons, FireResults, HitCountsTable } from './ShootingFire.tsx';
 import { ValuesTab } from './ShootingValues.tsx';
+import { VolleyPlayback } from './ShootingPlayback.tsx';
 import { SightsView } from './SightsView.tsx';
 
 /** SSIM, Layout: the names of the tabs of the Shooting panel. */
@@ -190,6 +204,52 @@ const TARGET_REACH = 0.7;
 
 /** SSIM, Shooter and target, Target: the Tile a drag of the target would move it to is tinted so strongly. */
 const DRAG_TINT_STRENGTH = 0.8;
+
+/** How many Ticks of a Tactical combat pass in a second at the Speed 1×. */
+const TICKS_A_SECOND = TIME_UNITS_A_SECOND * TIME_UNIT;
+
+/** The property of the TacticalCombatParameters that holds the times of each Step type. */
+const STEP_TIMES = {
+  cautious: 'cautiousStep',
+  standard: 'standardStep',
+  sprint: 'sprintStep',
+} as const satisfies Record<StepType, string>;
+
+/**
+ * SSIM, Shooter and target, Target crossing: the target walks on the spot as if it had covered this much ground first,
+ * in Tiles, so that it is in its gait from the start.
+ */
+const WALK_COVERED = 100;
+
+/** SSIM, Volley playback: the playback shown, with the key of what it was played for, its time in Ticks, and whether it plays. */
+interface Played {
+  readonly key: string;
+  readonly time: number;
+  readonly playing: boolean;
+}
+
+/** The seconds since `running` became true, told again at each frame while it stays true; 0 while it is false. */
+function useFrameClock(running: boolean): number {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) {
+      setSeconds(0);
+      return undefined;
+    }
+    let request = 0;
+    let started: number | null = null;
+    const step = (now: number) => {
+      started ??= now;
+      setSeconds((now - started) / 1000);
+      request = requestAnimationFrame(step);
+    };
+    request = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(request);
+    };
+  }, [running]);
+  return seconds;
+}
 
 export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const { session } = theEngine();
@@ -365,6 +425,154 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, combat, aimPoint],
   );
 
+  // SSIM, Spread and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys`
+  // gives it.
+  const volley = useMemo(
+    () =>
+      values === null || handling === null || shotType === null
+        ? null
+        : volleyPlayOf(
+            tools,
+            values,
+            handling,
+            shotType,
+            { skill, shooterKneeling, lastStep, targetCrossing },
+            distance,
+          ),
+    [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, distance],
+  );
+  const volleyPlay = volley?.ok === true ? volley.play : null;
+  // SSIM, Volley playback, End: once any control of the shot changes, the views show the Spread of the first Fire again.
+  const playKey = JSON.stringify({
+    ...controls,
+    look: null,
+    gridShown: null,
+    tab: null,
+    panelWhole: null,
+    sightsEnlarged: null,
+    voxelsShown: null,
+    playbackSpeed: null,
+    ringShown: null,
+    ringDistance: null,
+    chartAim: null,
+    chartDistance: null,
+    chartsHidden: null,
+    aimAgain: null,
+    edits: editsText,
+  });
+  const [played, setPlayed] = useState<Played | null>(null);
+  const shownPlay = played !== null && played.key === playKey && volleyPlay !== null ? played : null;
+  const playTime = shownPlay?.time ?? (volleyPlay === null ? 0 : firstFireTime(volleyPlay));
+  const volleyPlaying = shownPlay?.playing === true;
+  const playSpeed = useRef(controls.playbackSpeed);
+  playSpeed.current = controls.playbackSpeed;
+  const playTimeNow = useRef(playTime);
+  playTimeNow.current = playTime;
+  // SSIM, Volley playback: the time moves on at the Speed, and each Fire is heard as a Tactical combat's is: by the
+  // Sound of its Weapon. Its shot ends nowhere, so no Sound of a hit or a miss follows it.
+  const shooterShot = useRef<ShotKind | null>(null);
+  shooterShot.current = handling === null ? null : shotOf(handling.weapon);
+  useEffect(() => {
+    if (!volleyPlaying || volleyPlay === null) {
+      return undefined;
+    }
+    let request = 0;
+    let last: number | null = null;
+    const step = (now: number) => {
+      const from = playTimeNow.current;
+      const elapsed = last === null ? 0 : (now - last) / 1000;
+      last = now;
+      const to = Math.min(volleyPlay.end, from + elapsed * TICKS_A_SECOND * playSpeed.current);
+      const shot = shooterShot.current;
+      volleyPlay.fires.forEach((fire, index) => {
+        if (shot !== null && fire.time > from && fire.time <= to) {
+          playReplaySound(shotSoundName(shot), index);
+        }
+      });
+      playTimeNow.current = to;
+      // SSIM, Volley playback, End: at the end of the Volley the playback stops at its last time.
+      setPlayed({ key: playKey, time: to, playing: to < volleyPlay.end });
+      if (to < volleyPlay.end) {
+        request = requestAnimationFrame(step);
+      }
+    };
+    request = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(request);
+    };
+  }, [volleyPlaying, volleyPlay, playKey]);
+  /** SSIM, Volley playback: "Play Volley" plays, "Pause" holds, and at the end the views show the first Fire again. */
+  const pressPlay = () => {
+    if (volleyPlay === null) {
+      return;
+    }
+    if (shownPlay === null) {
+      setPlayed({ key: playKey, time: 0, playing: true });
+    } else if (shownPlay.playing) {
+      setPlayed({ ...shownPlay, playing: false });
+    } else if (shownPlay.time >= volleyPlay.end) {
+      setPlayed({ key: playKey, time: 0, playing: true });
+    } else {
+      setPlayed({ ...shownPlay, playing: true });
+    }
+  };
+  // SSIM, Volley playback, Views: where a shot of each Spread of the Volley would end, asked once it is played.
+  const playShown = shownPlay !== null;
+  const playEnds = useMemo(
+    () =>
+      !playShown || volleyPlay === null || combat === null || !combat.ok
+        ? null
+        : playEndsOf(tools, combat.state, combat.shooter, combat.target, volleyPlay, aimPoint),
+    [playShown, volleyPlay, combat, tools, aimPoint],
+  );
+  const playSpread = shownPlay === null || volleyPlay === null ? null : spreadAt(volleyPlay, shownPlay.time);
+  const spreadShown = playSpread ?? spread;
+  const pictureShown = useMemo(() => {
+    const ends = playSpread === null ? undefined : playEnds?.get(playSpread);
+    return picture === null || ends === undefined ? picture : { ...picture, ends: [ends] };
+  }, [picture, playEnds, playSpread]);
+
+  // SSIM, Shooter and target, Target crossing: while it is not "Stays", the target's figure walks on the spot.
+  const [offered] = useState(webgl2Offered);
+  const walkSeconds = useFrameClock(offered && targetCrossing !== null);
+  const walkStepTime =
+    values === null || targetCrossing === null
+      ? null
+      : values.parameters[STEP_TIMES[targetCrossing]].stepTime;
+
+  // SSIM, Layout, Voxels: over each Combatant the outline of every Voxel of its body, as the rules hold it, in its Side
+  // colour; the Sights view leaves out the shooter, from whose Weapon voxel it sees.
+  const { voxelsShown } = controls;
+  const bodyOutlines = useMemo(() => {
+    if (!voxelsShown || combat === null || !combat.ok) {
+      return null;
+    }
+    return combat.state.combatants.map((combatant) => {
+      const body = bodies.find((item) => item.combatant === combatant.id);
+      const voxels = tools.getBodyVoxels(
+        combatant.facing,
+        combatant.kneeling,
+        body?.kneelsUp ?? false,
+        combatant.lean,
+      );
+      return {
+        combatant: combatant.id,
+        boxes: voxels.ok ? bodyOutlineBoxes(voxels.value, combatant.tile, combatant.side) : [],
+      };
+    });
+  }, [voxelsShown, combat, bodies, tools]);
+  const mapOutlines = useMemo<readonly OutlineBox[] | null>(
+    () => bodyOutlines?.flatMap((outline) => outline.boxes) ?? null,
+    [bodyOutlines],
+  );
+  const sightsOutlines = useMemo<readonly OutlineBox[] | null>(
+    () =>
+      bodyOutlines
+        ?.filter((outline) => combat?.ok !== true || outline.combatant !== combat.shooter)
+        .flatMap((outline) => outline.boxes) ?? null,
+    [bodyOutlines, combat],
+  );
+
   // SSIM, Fire mode, Marks: any change of the ground, the Combatants, the Shooting values, or the Shot type clears the
   // marks, so they are kept with the key of all of these.
   const firingKey = JSON.stringify({
@@ -419,21 +627,33 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     };
   }, [tools]);
   // SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view at the Speed 1×, and its marks stand once it is
-  // played.
+  // played. SOUNDS, Tactical combat Sounds: its shots are heard as the time moves on.
+  const shotOfNow = useRef(shotOf);
+  shotOfNow.current = shotOf;
   useEffect(() => {
     if (playing === null) {
       return undefined;
     }
     let request = 0;
     let started: number | null = null;
+    let heardAt = playing.states[0]?.time ?? 0;
     const step = (now: number) => {
       started ??= now;
-      const tick = Math.floor(((now - started) / 1000) * TIME_UNITS_A_SECOND * TIME_UNIT);
+      const tick = Math.floor(((now - started) / 1000) * TICKS_A_SECOND);
       if (tick >= playing.states.length) {
         addFiredNow.current(playing.key, playing.volleys);
         setPlayback(null);
         setFrame(0);
         return;
+      }
+      const shown = playing.states[tick];
+      if (shown !== undefined && shown.time > heardAt) {
+        playShotSounds(
+          heardShotsFrom(shown, heardAt, shotOfNow.current),
+          heardAt / TIME_UNIT,
+          shown.time / TIME_UNIT,
+        );
+        heardAt = shown.time;
       }
       setFrame(tick);
       request = requestAnimationFrame(step);
@@ -445,6 +665,14 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   }, [playing]);
   const playedState =
     playing === null ? null : (playing.states[Math.min(frame, playing.states.length - 1)] ?? null);
+  // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the bodies at the time played.
+  const playedBodies = useMemo(() => {
+    if (playedState === null) {
+      return NO_BODIES;
+    }
+    const result = tools.getTacticalBodies(playedState);
+    return result.ok ? result.value : NO_BODIES;
+  }, [tools, playedState]);
 
   /** SSIM, Fire mode, Firing: what a press fires, with the seed of the press; null where nothing can be fired. */
   const fireOrder = (count: number): FireOrder | null => {
@@ -502,6 +730,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       }
       setFrame(0);
       setPlayback({ key, states, volleys: result.volleys });
+      // SSIM, Volley playback, End: the views show the Volley fired in place of the one played.
+      setPlayed(null);
       return;
     }
     const worker = runner.current;
@@ -552,7 +782,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     () => (picture === null || picture.aimPoint === null ? null : scenePointOfVoxels(picture.aimPoint)),
     [picture],
   );
-  const mapCombat = useMemo<CombatView | null>(() => {
+  const placedView = useMemo<CombatView | null>(() => {
     if (combat === null || !combat.ok) {
       return null;
     }
@@ -566,10 +796,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
         shotOf,
         readings: { ...NO_READINGS, tints },
         aimLines: true,
-        bodies,
+        bodies: playedBodies,
       });
     }
-    const view = combatViewAt({
+    return combatViewAt({
       state: combat.state,
       pieces,
       time: combat.state.time,
@@ -579,20 +809,79 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       aimLines: true,
       bodies,
     });
+  }, [combat, playedState, pieces, shotOf, tints, bodies, playedBodies]);
+  const shooterDamage =
+    combat?.ok === true
+      ? (combat.state.combatants.find((item) => item.id === combat.shooter)?.weaponDamage ?? 0)
+      : 0;
+  const mapCombat = useMemo<CombatView | null>(() => {
+    if (placedView === null || combat === null || !combat.ok) {
+      return null;
+    }
+    // SSIM, Shooter and target, Target crossing: the target walks on the spot in the gait of the Step type, as far as
+    // the time since it began to cross lets it go at the time of a Step of that Step type.
+    const walked = (pose: FigurePose): FigurePose =>
+      pose.id !== combat.target || targetCrossing === null || walkStepTime === null
+        ? pose
+        : {
+            ...pose,
+            stride: {
+              stepType: targetCrossing,
+              covered: WALK_COVERED + (walkSeconds * TICKS_A_SECOND) / walkStepTime,
+              ahead: null,
+            },
+          };
+    if (playedState !== null) {
+      return { ...placedView, figures: placedView.figures.map(walked) };
+    }
+    const shooterPose = placedView.figures.find((pose) => pose.id === combat.shooter);
+    // SSIM, Volley playback, Views: the shooter's figure raising, aiming, firing with its flash, and recovering.
+    if (shownPlay !== null && volleyPlay !== null && shooterPose !== undefined && playSpread !== null) {
+      return {
+        ...placedView,
+        time: shownPlay.time / TIME_UNIT,
+        shots: playedShots(
+          shooterPose,
+          volleyPlay,
+          shownPlay.time,
+          aimScene,
+          shooterPose.shot,
+          shooterDamage,
+        ),
+        figures: placedView.figures.map((pose) =>
+          pose.id === combat.shooter
+            ? playedPose(pose, volleyPlay, shownPlay.time, aimScene, playSpread)
+            : walked(pose),
+        ),
+      };
+    }
     return {
-      ...view,
-      figures: view.figures.map((pose) =>
+      ...placedView,
+      figures: placedView.figures.map((pose) =>
         pose.id !== combat.shooter || aimScene === null || spread === null
-          ? pose
+          ? walked(pose)
           : {
               ...pose,
               raised: 1,
               facing: Math.atan2(aimScene.x - (pose.x + 0.5), aimScene.z - (pose.y + 0.5)),
-              aim: { target: aimScene, spread, fill: true },
+              aim: { target: aimScene, spread, fill: true, half: true },
             },
       ),
     };
-  }, [combat, playedState, pieces, shotOf, tints, bodies, aimScene, spread]);
+  }, [
+    placedView,
+    combat,
+    playedState,
+    targetCrossing,
+    walkStepTime,
+    walkSeconds,
+    shownPlay,
+    volleyPlay,
+    playSpread,
+    aimScene,
+    shooterDamage,
+    spread,
+  ]);
 
   // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
   const sightsCombat = useMemo<CombatView | null>(() => {
@@ -791,7 +1080,22 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           >
             Reset view
           </Button>
-          {/* SSIM, Layout, Voxels: the Voxels checkbox stands here, between Reset view and Panel. */}
+          {/* SSIM, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
+          <label
+            className="inline"
+            title="Outline every Voxel of each Piece and of the body of each Combatant, in its Side colour"
+          >
+            <input
+              type="checkbox"
+              data-testid="ssim-voxels"
+              checked={controls.voxelsShown}
+              onChange={(event) => {
+                setControls({ voxelsShown: event.target.checked });
+                event.currentTarget.blur();
+              }}
+            />
+            <span>Voxels</span>
+          </label>
           <Button
             testId="ssim-panel"
             sound="select"
@@ -841,7 +1145,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
               acting: true,
               boxing: false,
               combat: mapCombat,
-              outlines: null,
+              outlines: mapOutlines,
               lookAt: null,
               shotMarks,
               startingAreas: false,
@@ -855,7 +1159,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           combat={sightsCombat}
           eye={eye}
           aim={sightsAim}
-          spread={spread ?? 0}
+          spread={spreadShown ?? 0}
+          fitSpread={spread ?? 0}
+          outlines={sightsOutlines}
           target={targetPoints}
           onAim={(point: VoxelPoint) => {
             setControls({ aimPoint: point });
@@ -867,9 +1173,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           }}
         />
         <Readout
-          picture={picture}
+          picture={pictureShown}
           failure={message ?? (pictured?.ok === false ? pictured.message : null)}
-          spread={spread}
+          spread={spreadShown}
           distance={distance}
           aimedByHand={aimPoint !== null}
           onAimAutomatically={() => {
@@ -916,7 +1222,27 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                   />
                 }
               >
-                {/* SSIM, Volley playback: its controls stand here, above the Hit counts. */}
+                <VolleyPlayback
+                  play={volleyPlay}
+                  failure={volley?.ok === false ? volley.message : null}
+                  time={playTime}
+                  playing={volleyPlaying}
+                  speed={controls.playbackSpeed}
+                  busy={
+                    combat?.ok !== true
+                      ? 'The shooter has no place to shoot from'
+                      : playing !== null
+                        ? 'A Volley is being fired'
+                        : null
+                  }
+                  onPlay={pressPlay}
+                  onSpeed={(speed) => {
+                    setControls({ playbackSpeed: speed });
+                  }}
+                  onSeek={(time) => {
+                    setPlayed({ key: playKey, time, playing: false });
+                  }}
+                />
                 {hitCounts === null ? null : <HitCountsTable counts={hitCounts} />}
                 <FireResults
                   seed={seed}

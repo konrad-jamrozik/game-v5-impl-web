@@ -41,6 +41,12 @@ export const HAND_SPREAD_LEAST = 0.1;
 export const HAND_SPREAD_MOST = 50;
 export const HAND_SPREAD_STEP = 0.1;
 
+/** SSIM, Volley playback: the Speeds of the Speed select, as shares of the pace of a Tactical combat at 1×. */
+export const PLAYBACK_SPEEDS = [0.1, 0.25, 0.5, 1] as const;
+export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
+/** SSIM, Volley playback: the Speed select opens at 0.25×. */
+export const OPENING_PLAYBACK_SPEED: PlaybackSpeed = 0.25;
+
 /** What each control of the screen was last set to. */
 export interface ShootingControls {
   /** Layout: the Look button and the Grid checkbox of the row. */
@@ -52,6 +58,10 @@ export interface ShootingControls {
   readonly panelWhole: boolean;
   /** Layout, Enlarge sights: whether the Sights view and the Map view have swapped places. */
   readonly sightsEnlarged: boolean;
+  /** Layout, Voxels: whether the outlines of the Voxels of the Pieces and of the bodies are drawn. */
+  readonly voxelsShown: boolean;
+  /** Volley playback: the Speed select. */
+  readonly playbackSpeed: PlaybackSpeed;
   /** Ground: the Sandbags checkbox, the Edge select, and the Wall to lean from checkbox. */
   readonly sandbags: boolean;
   readonly edge: ShootingEdge;
@@ -130,6 +140,8 @@ export function openingShootingOptions(): ShootingOptions {
       tab: 'shot',
       panelWhole: false,
       sightsEnlarged: false,
+      voxelsShown: false,
+      playbackSpeed: OPENING_PLAYBACK_SPEED,
       sandbags: false,
       edge: 'none',
       wallToLeanFrom: false,
@@ -242,6 +254,8 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
       tab: choiceOf(SHOOTING_TABS, given['tab'], opening.tab),
       panelWhole: onOff(given['panelWhole'], opening.panelWhole),
       sightsEnlarged: onOff(given['sightsEnlarged'], opening.sightsEnlarged),
+      voxelsShown: onOff(given['voxelsShown'], opening.voxelsShown),
+      playbackSpeed: choiceOf(PLAYBACK_SPEEDS, given['playbackSpeed'], opening.playbackSpeed),
       sandbags: onOff(given['sandbags'], opening.sandbags),
       edge: choiceOf(SHOOTING_EDGES, given['edge'], opening.edge),
       wallToLeanFrom: onOff(given['wallToLeanFrom'], opening.wallToLeanFrom),

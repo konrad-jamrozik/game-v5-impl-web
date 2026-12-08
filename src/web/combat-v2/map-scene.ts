@@ -458,6 +458,9 @@ const AIM_SPREAD_WIDTH = 0.02;
  */
 const AIM_FILL_OPACITY = 0.12;
 const AIM_FILLS = 8;
+/** SSIM, On the Map view: the dashes of the lines at half the Spread, and the gaps between them, are this long. */
+const AIM_DASH = 0.35;
+const AIM_GAP = 0.25;
 /** SSIM, Sights view: the camera of the sights sees nothing nearer to it than this, in metres. */
 const SIGHTS_NEAR = 0.05;
 
@@ -798,6 +801,11 @@ export async function mountMapScene(
   const outlineColours = {
     stops: new THREE.Color(palette.outlines.stops),
     passes: new THREE.Color(palette.outlines.passes),
+    // SSIM, Layout, Voxels: the body of a Combatant in its Side colour.
+    sides: {
+      agents: new THREE.Color(palette.areas.agents),
+      enemies: new THREE.Color(palette.areas.enemies),
+    },
   };
 
   // CSIM2, Combatants on the Map view: a figure is lit as the Pieces are; what is read off the floor is not, and what
@@ -1488,7 +1496,14 @@ export async function mountMapScene(
     boxes.forEach((box, index) => {
       matrix.makeScale(box.sizeX, box.sizeY, box.sizeZ).setPosition(box.x, box.y, box.z);
       hull.setMatrixAt(index, matrix);
-      hull.setColorAt(index, box.stopsShots ? outlineColours.stops : outlineColours.passes);
+      hull.setColorAt(
+        index,
+        box.side !== undefined
+          ? outlineColours.sides[box.side]
+          : box.stopsShots
+            ? outlineColours.stops
+            : outlineColours.passes,
+      );
     });
     hull.instanceMatrix.needsUpdate = true;
     if (hull.instanceColor !== null) {
@@ -1831,6 +1846,27 @@ export async function mountMapScene(
     drawn.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
     drawn.scale.set(width, width, length);
     pool.put(drawn.matrix.compose(drawn.position, drawn.quaternion, drawn.scale), colour);
+  };
+  /** A dashed line of bars from one point to another, each dash `AIM_DASH` long after a gap of `AIM_GAP`. */
+  const putDashes = (
+    pool: Pool,
+    from: ScenePoint,
+    to: ScenePoint,
+    width: number,
+    colour: Three.Color,
+  ): void => {
+    const length = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+    const at = (along: number): ScenePoint => {
+      const share = Math.min(1, along / length);
+      return {
+        x: from.x + (to.x - from.x) * share,
+        y: from.y + (to.y - from.y) * share,
+        z: from.z + (to.z - from.z) * share,
+      };
+    };
+    for (let along = 0; along < length; along += AIM_DASH + AIM_GAP) {
+      putBetween(pool, at(along), at(along + AIM_DASH), width, colour);
+    }
   };
   /**
    * Blasts on the Map view: the colour of what glows this hot, this bright: from a dark red over Accent and Warning to
@@ -2307,6 +2343,12 @@ export async function mountMapScene(
           // The two lines beside it open from the weapon by the Spread, and close as the Aim narrows it.
           for (const beside of aim.beside) {
             putBetween(pools.fainter, aim.from, beside, AIM_SPREAD_WIDTH, combatColours.aim);
+          }
+          // SSIM, On the Map view: dashed lines at half the Spread to either side, within which half the shots fall.
+          if (pose.aim?.half === true) {
+            for (const half of aim.half) {
+              putDashes(pools.fainter, aim.from, half, AIM_SPREAD_WIDTH, combatColours.aim);
+            }
           }
           // SSIM, On the Map view: between them a faint fill, so that the Spread reads far off.
           if (pose.aim?.fill === true && aimFills < AIM_FILLS) {

@@ -257,6 +257,7 @@ export {
   type ShotPicture,
   type VolleyFire,
   type Volleys,
+  type VolleyTimes,
 } from './mechanics/combat-v2/shooting.ts';
 export {
   SHOOTING_EDGES,
@@ -481,7 +482,8 @@ export interface Engine {
       /**
        * TCOMBAT, Tactical combat in the Session API: what the shooter of `getAimSpreads` makes with a Shot type in
        * `span` Ticks at a target that stays: its Raise, then Volleys one after another, each after a Lower and a Raise
-       * where `lowered` is true. The Spread of the weapon times the Unsteadiness at each time, and each Fire.
+       * where `lowered` is true. The Spread of the weapon times the Unsteadiness at each time, each Fire, and when the
+       * Aim, the Fires, and the Recover of each Volley begin and end.
        */
       getVolleys(
         handling: WeaponHandling,

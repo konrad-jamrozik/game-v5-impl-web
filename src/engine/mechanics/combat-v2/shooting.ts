@@ -281,6 +281,20 @@ export interface Volleys {
   readonly spreads: readonly number[];
   /** Each Fire made within the span, in order. */
   readonly fires: readonly VolleyFire[];
+  /** The times of each Volley that begins its Aim within the span, in order. */
+  readonly volleys: readonly VolleyTimes[];
+}
+
+/**
+ * The times of one Volley of `getVolleys`, counted from the start of the first Raise: when its Aim begins, when the Aim
+ * has taken effect and its Fires begin, when its last Fire takes effect and its Recover begins, and when the Recover
+ * has taken effect. A time after the span is the time it would have.
+ */
+export interface VolleyTimes {
+  readonly aim: number;
+  readonly fires: number;
+  readonly recover: number;
+  readonly end: number;
 }
 
 /** The most Ticks of an Aim that `getAimSpreads` is asked about. */
@@ -467,10 +481,12 @@ export function volleys(
     }
   };
   const fires: VolleyFire[] = [];
+  const times: VolleyTimes[] = [];
   let now = raise;
   reach(now);
   for (let volley = 0; now <= span; volley += 1) {
     // Aim: it settles the weapon on the target, and each of its Ticks narrows the Spread.
+    const aimFrom = now;
     settled = aimStart(settled, start);
     reach(now);
     for (let tick = 0; tick < aim; tick += 1) {
@@ -478,11 +494,16 @@ export function volleys(
       now += TICK;
       reach(now);
     }
+    const firesFrom = now;
     for (let fire = 0; fire < firesEach; fire += 1) {
       const at = now + fireTime(rules, fire);
       reach(at - TICK);
       if (at > span) {
+        // The Fires left are made at their times after the span, which the times of the Volley count.
         now = at;
+        for (let later = fire + 1; later < firesEach; later += 1) {
+          now += fireTime(rules, later);
+        }
         break;
       }
       const unsteadiness = unsteadinessOf(rules, lastStepType, at);
@@ -498,7 +519,9 @@ export function volleys(
     }
     // Recover; and where the weapon is lowered between the Volleys, a Lower, which settles it on no target, and a
     // Raise.
+    const recoverFrom = now;
     now += handling.recover;
+    times.push({ aim: aimFrom, fires: firesFrom, recover: recoverFrom, end: now });
     reach(now);
     if (lowered) {
       settled = null;
@@ -507,7 +530,7 @@ export function volleys(
     }
   }
   reach(span);
-  return { raise, spreads, fires };
+  return { raise, spreads, fires, volleys: times };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TilePosition, VoxelPoint } from '../../engine/index.ts';
 import type { CombatView, ScenePoint, ShotMark } from '../combat-v2/combat-view.ts';
+import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import {
   SIGHTS_FIT,
@@ -43,6 +44,13 @@ export function SightsView(props: {
   aim: ScenePoint | null;
   /** The Spread, in degrees. */
   spread: number;
+  /**
+   * The Spread the view is fitted to, in degrees: SSIM, Volley playback: that of the first Fire, so that the view stays
+   * still while the circles show the Spread of each time.
+   */
+  fitSpread: number;
+  /** SSIM, Layout, Voxels: the outlines of the bodies, or null while no Voxel is outlined. */
+  outlines: readonly OutlineBox[] | null;
   /** Points the body of the target reaches, in metres, which the view keeps in sight. */
   target: readonly ScenePoint[];
   onAim: (point: VoxelPoint) => void;
@@ -78,13 +86,13 @@ export function SightsView(props: {
     setZoom(SIGHTS_FIT);
   }, [size]);
 
-  const { eye, aim, spread, target } = props;
+  const { eye, aim, spread, fitSpread, target } = props;
   const fitted = useMemo(
     () =>
       eye === null || aim === null
         ? null
-        : sightsCameraOf(eye, aim, spread, target, size.width / size.height),
-    [eye, aim, spread, target, size],
+        : sightsCameraOf(eye, aim, fitSpread, target, size.width / size.height),
+    [eye, aim, fitSpread, target, size],
   );
   const camera = useMemo(() => (fitted === null ? null : { ...fitted, zoom }), [fitted, zoom]);
   const shown: MapViewShown = {
@@ -96,7 +104,7 @@ export function SightsView(props: {
     acting: false,
     boxing: false,
     combat: props.combat,
-    outlines: null,
+    outlines: props.outlines,
     lookAt: null,
     sights: camera,
     shotMarks: props.shotMarks,

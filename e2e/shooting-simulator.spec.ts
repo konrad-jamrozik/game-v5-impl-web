@@ -94,6 +94,34 @@ test('SSIM, Shooter and target, Target: the Q and E keys turn the target by 45°
   await expect(facing).toHaveValue('east');
 });
 
+test('SSIM, Layout, Voxels: the Voxels checkbox opens off, and the screen keeps it', async ({ page }) => {
+  await page.goto('/?shooting-simulator');
+  const voxels = id(page, 'ssim-voxels');
+  await expect(voxels).not.toBeChecked();
+  await voxels.check();
+  await expect.poll(() => storedConfiguration(page)).toMatch(/voxelsShown\W+true/);
+  await page.reload();
+  await expect(id(page, 'ssim-voxels')).toBeChecked();
+});
+
+test('SSIM, Volley playback: Play Volley plays one Volley, reads Pause while it plays, and stops at the end of the Volley', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  const play = id(page, 'ssim-play-volley');
+  const bar = id(page, 'ssim-time-bar');
+  await expect(id(page, 'ssim-playback-speed')).toHaveValue('0.25');
+  await id(page, 'ssim-playback-speed').selectOption('1');
+  const end = Number(await bar.getAttribute('aria-valuemax'));
+  expect(end).toBeGreaterThan(0);
+  await play.click();
+  await expect(play).toHaveText('Pause');
+  await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+  // End: the playback stops at the last time of the Volley.
+  await expect(play).toHaveText('Play Volley', { timeout: 30_000 });
+  await expect(bar).toHaveAttribute('aria-valuenow', String(end));
+});
+
 test('MENU, Simulators: with Combat simulator V2 shown and Dev mode on, the Simulators dialog offers the Shooting simulator', async ({
   page,
 }) => {

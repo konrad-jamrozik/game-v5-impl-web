@@ -22,6 +22,7 @@ import {
   type Layout,
   type PieceCatalog,
   type PieceKind,
+  type Side,
   type TacticalBlastBreak,
   type TilePosition,
   type VoxelPoint,
@@ -209,13 +210,19 @@ export interface OutlineBox {
   readonly sizeZ: number;
   /** Whether its Voxels stop a shot, by which its outline has one colour or the other. */
   readonly stopsShots: boolean;
+  /**
+   * SSIM, Layout, Voxels: the side of the Combatant whose body it is, in whose Side colour its outline is drawn; left
+   * out for the colour of what stops a shot or does not.
+   */
+  readonly side?: Side;
 }
 
 /**
  * PCAT, Panel, Voxel outlines: the Voxels of a body, as `getBodyVoxels` returns them, of a Combatant on a Tile, as
- * boxes: the Voxels of one Voxel column that stand over one another are one box. A Voxel of a body stops a shot.
+ * boxes: the Voxels of one Voxel column that stand over one another are one box. A Voxel of a body stops a shot. SSIM,
+ * Layout, Voxels: with a side, each box has that side.
  */
-export function bodyOutlineBoxes(body: BodyVoxels, tile: TilePosition): OutlineBox[] {
+export function bodyOutlineBoxes(body: BodyVoxels, tile: TilePosition, side?: Side): OutlineBox[] {
   const middle = (TILE_VOXELS - 1) / 2;
   const columns = new Map<string, { x: number; y: number; heights: number[] }>();
   for (const voxel of body.voxels) {
@@ -238,6 +245,7 @@ export function bodyOutlineBoxes(body: BodyVoxels, tile: TilePosition): OutlineB
         sizeY: heightOfVoxels(to + 1 - from),
         sizeZ: VOXEL,
         stopsShots: true,
+        ...(side === undefined ? {} : { side }),
       });
     };
     for (const height of heights.slice(1)) {
