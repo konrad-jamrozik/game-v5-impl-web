@@ -24,6 +24,7 @@ import {
   type SightGround,
 } from './geometry.ts';
 import {
+  COMBAT_MAP_MAX_SIZE,
   DIRECTIONS,
   SIDES,
   isOpenTile,
@@ -374,8 +375,11 @@ export interface PathField {
   readonly reached: readonly number[];
 }
 
-/** A Tile with its time as one number, so that the least of them is the least time, and among those the least Tile. */
-const KEY = 65_536;
+/**
+ * A Tile with its time as one number, so that the least of them is the least time, and among those the least Tile: it
+ * is more than the index of every Tile of the largest Combat map.
+ */
+const KEY = COMBAT_MAP_MAX_SIZE * COMBAT_MAP_MAX_SIZE;
 
 function push(heap: number[], key: number): void {
   let at = heap.length;

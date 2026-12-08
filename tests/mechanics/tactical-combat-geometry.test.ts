@@ -253,8 +253,9 @@ describe('TCOMBAT: Line of sight', () => {
   it('is mutual between the Tiles of every Combat map of the Game build', () => {
     for (const map of builtInCombatMaps(gdrs, GAME_PIECES)) {
       const stands = layoutOf(map, GAME_PIECES);
-      // Every third Tile of every third row, so that the pairs stay few.
-      const tiles = allTiles(map).filter((tile) => tile.x % 3 === 0 && tile.y % 3 === 0);
+      // Every third Tile of every third row, and fewer on a large Combat map, so that the pairs stay few.
+      const stride = Math.max(3, Math.ceil(Math.max(map.width, map.height) / 20));
+      const tiles = allTiles(map).filter((tile) => tile.x % stride === 0 && tile.y % stride === 0);
       let seen = 0;
       for (const a of tiles) {
         for (const b of tiles) {

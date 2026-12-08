@@ -23,7 +23,7 @@ export type { CombatMapEdgePiece, CombatMapGroundMaterial, CombatMapObject, Comb
 export const COMBAT_MAP_FORMAT = 2;
 
 /** TCOMBAT, CombatMap: `width` and `height` are whole numbers from 1 to this. */
-export const COMBAT_MAP_MAX_SIZE = 100;
+export const COMBAT_MAP_MAX_SIZE = 300;
 
 /** TCOMBAT, Valid Combat maps, Room to stand: the fewest Tiles a Starting area has. */
 export const STARTING_AREA_MIN_TILES = 8;
