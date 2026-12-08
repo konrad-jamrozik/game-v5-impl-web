@@ -300,6 +300,17 @@ test('the Shooting simulator fits the Reference window', async ({ page }) => {
   await page.goto('/?shooting-simulator');
   await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
   await expectFits(page, 'the Shooting simulator');
+  // SSIM, Hit counts and Fire mode: the Shot tab of a Burst, with what Fire ×10 observed.
+  await id(page, 'ssim-shot-type').selectOption('burst');
+  await id(page, 'ssim-fire-10').click();
+  await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
+  await expectFits(page, 'the Shot tab of the Shooting simulator with Hit counts');
+  await id(page, 'ssim-tab-charts').click();
+  await expect(id(page, 'ssim-hits-expected')).toBeVisible();
+  await expectFits(page, 'the Charts tab of the Shooting simulator');
+  await id(page, 'ssim-tab-values').click();
+  await expect(id(page, 'ssim-values')).toBeVisible();
+  await expectFits(page, 'the Values tab of the Shooting simulator');
 });
 
 /** The box of an element, in whole px of the window. */

@@ -1786,7 +1786,32 @@ export function tacticalCombatParametersOfValue(
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return { problem: `${owner}: not a value with the properties of TacticalCombatParameters` };
   }
-  const given = value as Record<string, unknown>;
+  const authored = authoredParameters(value as Record<string, unknown>);
+  if ('problem' in authored) {
+    return authored;
+  }
+  const parsed = schemas.TacticalCombatParameters.safeParse({
+    id: 'tactical_combat_parameters',
+    type: 'TacticalCombatParameters',
+    ...authored.properties,
+  });
+  if (!parsed.success) {
+    return { problem: schemaProblem(owner, parsed.error) };
+  }
+  const parameters = parsed.data as TacticalCombatParametersGdr;
+  const problem = tacticalCombatParametersProblems(parameters)[0];
+  return problem === undefined ? parameters : { problem };
+}
+
+/**
+ * TacticalCombatParameters given as a value with its properties as a Tactical combat holds them, as the GDR authors
+ * them: by the properties of the GDR, e.g. `burst_interval` and `snap_shot`, and each Decimal quantity as one; a
+ * property it does not name stays as it is, so that the schema refuses it.
+ */
+function authoredParameters(
+  given: Readonly<Record<string, unknown>>,
+): { readonly properties: Record<string, unknown> } | { problem: string } {
+  const owner = 'TacticalCombatParameters';
   const nested: Record<string, unknown> = {};
   for (const [property, key] of [
     ['cautiousStep', 'cautious_step'],
@@ -1817,18 +1842,94 @@ export function tacticalCombatParametersOfValue(
       ([property]) => !['cautiousStep', 'standardStep', 'sprintStep', 'shotTypes'].includes(property),
     ),
   );
-  const parsed = schemas.TacticalCombatParameters.safeParse({
-    id: 'tactical_combat_parameters',
-    type: 'TacticalCombatParameters',
-    ...nested,
-    ...authoredOf(flat, TACTICAL_COMBAT_PARAMETERS_PROPERTIES),
-  });
-  if (!parsed.success) {
-    return { problem: schemaProblem(owner, parsed.error) };
+  return { properties: { ...nested, ...authoredOf(flat, TACTICAL_COMBAT_PARAMETERS_PROPERTIES) } };
+}
+
+/** A value of an authored GDR as a line of its YAML file writes it, e.g. `5.4`, `[hip_shot, snap_shot]`, or `{ aim: 1 }`. */
+function yamlValueText(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(yamlValueText).join(', ')}]`;
   }
-  const parameters = parsed.data as TacticalCombatParametersGdr;
-  const problem = tacticalCombatParametersProblems(parameters)[0];
-  return problem === undefined ? parameters : { problem };
+  if (typeof value === 'object' && value !== null) {
+    const record = value as Record<string, unknown>;
+    if (typeof record['$decimal'] === 'string') {
+      // A Decimal quantity as authored: without the zeros that end its decimals, e.g. 5.40 as 5.4 and 1.00 as 1.
+      return record['$decimal'].replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+    }
+    const entries: readonly (readonly [string, unknown])[] = Array.isArray(record['$entries'])
+      ? (record['$entries'] as [string, unknown][])
+      : Object.entries(record);
+    return `{ ${entries.map(([key, item]) => `${key}: ${yamlValueText(item)}`).join(', ')} }`;
+  }
+  return String(value);
+}
+
+/** The text of a GDR file of authored GDRs, one after another, each property on a line of its own. */
+function gdrFileText(gdrs: readonly Readonly<Record<string, unknown>>[]): string {
+  return gdrs
+    .map((gdr) =>
+      Object.entries(gdr)
+        .filter(([, value]) => value !== undefined && value !== null)
+        .map(([key, value]) => `${key}: ${yamlValueText(value)}`)
+        .join('\n'),
+    )
+    .join('\n---\n');
+}
+
+/** The authored GDRs of the GDR file at `path` of `files`, in their order; none where it has no such file. */
+const authoredGdrsOf = (files: readonly RawGdrFile[], path: string): readonly Record<string, unknown>[] =>
+  (files.find((file) => file.path === path)?.gdrs ?? []).filter(
+    (gdr): gdr is Record<string, unknown> => typeof gdr === 'object' && gdr !== null,
+  );
+
+/** SSIM, Values, Copy as GDR text: the GDR files that hold the Shooting values, by their paths under `content/`. */
+export const SHOOTING_VALUES_FILES = {
+  weaponHandlings: 'tactical-combat/weapon_handlings.yaml',
+  tacticalCombatParameters: 'tactical-combat/tactical_combat_parameters.yaml',
+} as const;
+
+/**
+ * SSIM, Values, Copy as GDR text: the text of the GDR files of the Weapon handlings and of the TacticalCombatParameters
+ * of `files`, as authored, with the values `handlings` and `parameters` in place of theirs, each given as a Tactical
+ * combat holds it, e.g. as `getWeaponHandlings` and `getTacticalCombatParameters` return them. Each GDR keeps its
+ * identifier and the order of its properties; a Weapon handling of a Weapon that `handlings` does not name stays as it
+ * is, and a property that is none, e.g. `pellets` of null, is left out. The text holds no comment of the files.
+ */
+export function shootingValuesGdrFiles(
+  handlings: readonly Readonly<Record<string, unknown>>[],
+  parameters: Readonly<Record<string, unknown>>,
+  files: readonly RawGdrFile[],
+): readonly { readonly path: string; readonly text: string }[] {
+  const handlingGdrs = authoredGdrsOf(files, SHOOTING_VALUES_FILES.weaponHandlings).map((gdr) => {
+    const handling = handlings.find((item) => item['weapon'] === gdr['weapon']);
+    if (handling === undefined) {
+      return gdr;
+    }
+    const given: Record<string, unknown> = { ...handling };
+    if (Array.isArray(given['shotTypes'])) {
+      given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
+        SHOT_TYPES.includes(shotType as ShotType) ? SHOT_TYPE_KEYS[shotType as ShotType] : shotType,
+      );
+    }
+    const authored = authoredOf(given, WEAPON_HANDLING_PROPERTIES);
+    for (const [property, key] of [
+      ['pellets', 'pellets'],
+      ['pelletSpread', 'pellet_spread'],
+    ] as const) {
+      if (given[property] === null) {
+        authored[key] = null;
+      }
+    }
+    return { ...gdr, ...authored };
+  });
+  const authoredParametersOf = authoredParameters(parameters);
+  const parameterGdrs = authoredGdrsOf(files, SHOOTING_VALUES_FILES.tacticalCombatParameters).map((gdr) =>
+    'problem' in authoredParametersOf ? gdr : { ...gdr, ...authoredParametersOf.properties },
+  );
+  return [
+    { path: SHOOTING_VALUES_FILES.weaponHandlings, text: gdrFileText(handlingGdrs) },
+    { path: SHOOTING_VALUES_FILES.tacticalCombatParameters, text: gdrFileText(parameterGdrs) },
+  ];
 }
 
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */

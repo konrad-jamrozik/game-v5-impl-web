@@ -453,6 +453,15 @@ export function pathSegments(from: TilePosition, path: readonly TilePosition[]):
 export type LineLook = 'each' | 'selectedOnly' | 'otherOnly';
 
 /** A line between two points of the floor, drawn at the height of the shoulders. */
+/** SSIM, Fire mode, Marks: what a shot did where it ended: hit the target, was stopped by a Piece, or went past. */
+export type ShotMarkTone = 'positive' | 'secondary' | 'danger';
+
+/** SSIM, Fire mode, Marks: the mark of the point where one shot ended, in metres. */
+export interface ShotMark {
+  readonly point: ScenePoint;
+  readonly tone: ShotMarkTone;
+}
+
 export interface MapLine {
   readonly from: FloorPoint;
   readonly to: FloorPoint;

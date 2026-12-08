@@ -23,6 +23,7 @@ import {
   type TacticalInputRecord,
   type TacticalTools,
 } from '../../engine/index.ts';
+import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
 import { inEngine } from './frame-profile.ts';
 
 /** How many of the states it handed out last the Worker keeps. */
@@ -45,7 +46,9 @@ export type TacticalRequest =
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
   | { readonly id: number; readonly kind: 'sightTiles'; readonly from: StateRef; readonly who: SightTilesOf }
-  | { readonly id: number; readonly kind: 'profile'; readonly on: boolean };
+  | { readonly id: number; readonly kind: 'profile'; readonly on: boolean }
+  /** SSIM, Fire mode: the Volleys of one press, fired apart from the drawing; see `shooting/fire.ts`. */
+  | { readonly id: number; readonly kind: 'fire'; readonly order: FireOrder };
 
 /**
  * A state as it crosses back from the Worker: the order of its fields, those of its fields that are not those of the
@@ -125,6 +128,12 @@ export type TacticalAnswer =
       readonly tiles: readonly SightTile[];
       readonly milliseconds: number;
       readonly probes: Readonly<Record<string, ProbeTotal>> | null;
+    }
+  | {
+      readonly id: number;
+      readonly ok: true;
+      readonly kind: 'fired';
+      readonly volleys: readonly FiredVolley[];
     }
   | { readonly id: number; readonly ok: false; readonly message: string };
 
@@ -324,6 +333,35 @@ export class TacticalRunner {
           value: { tiles: answer.tiles, milliseconds: answer.milliseconds, probes: answer.probes },
           autosaveFailures: [],
         });
+      });
+      worker.postMessage(request);
+    });
+  }
+
+  /**
+   * SSIM, Fire mode: the Volleys of one press, fired in the Worker, so that the screen answers its controls while a
+   * hundred Volleys are fired; or the engine's message where it refuses a Tactical input.
+   */
+  fire(order: FireOrder): Promise<Result<readonly FiredVolley[]>> {
+    const failed = (message: string): Result<readonly FiredVolley[]> => ({
+      ok: false,
+      error: { code: 'rejected', message, reason: null },
+    });
+    if (this.worker === null) {
+      const fired = fireVolleys(this.session, order);
+      return Promise.resolve(
+        fired.ok ? { ok: true, value: fired.volleys, autosaveFailures: [] } : failed(fired.message),
+      );
+    }
+    const worker = this.worker;
+    const request: TacticalRequest = { id: this.next++, kind: 'fire', order };
+    return new Promise((resolve) => {
+      this.waiting.set(request.id, (answer) => {
+        if (!answer.ok || answer.kind !== 'fired') {
+          resolve(failed(answer.ok ? 'The Worker fired no Volley.' : answer.message));
+          return;
+        }
+        resolve({ ok: true, value: answer.volleys, autosaveFailures: [] });
       });
       worker.postMessage(request);
     });

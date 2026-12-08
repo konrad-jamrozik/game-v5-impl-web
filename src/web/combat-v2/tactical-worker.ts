@@ -18,6 +18,7 @@ import {
   type TacticalAnswer,
   type TacticalRequest,
 } from './tactical-runner.ts';
+import { fireVolleys } from '../shooting/fire.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const tools = createTacticalTools();
@@ -59,6 +60,16 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
   if (request.kind === 'profile') {
     profiling = request.on;
     setTacticalProbes(request.on ? () => performance.now() : null);
+    return;
+  }
+  if (request.kind === 'fire') {
+    // SSIM, Fire mode: the Volleys of one press, of which only what each shot did crosses back.
+    const fired = fireVolleys(tools, request.order);
+    scope.postMessage(
+      fired.ok
+        ? ({ id: request.id, ok: true, kind: 'fired', volleys: fired.volleys } satisfies TacticalAnswer)
+        : ({ id: request.id, ok: false, message: fired.message } satisfies TacticalAnswer),
+    );
     return;
   }
   const started = performance.now();

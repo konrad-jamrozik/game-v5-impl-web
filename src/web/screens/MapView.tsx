@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TilePosition } from '../../engine/index.ts';
 import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
-import type { CombatView } from '../combat-v2/combat-view.ts';
+import type { CombatView, ShotMark } from '../combat-v2/combat-view.ts';
 import type { MapLook, MapShown } from '../combat-v2/map-model.ts';
 import {
   mountMapScene,
@@ -53,7 +53,11 @@ export interface MapViewShown {
    * out, for the camera of the Map view.
    */
   readonly sights?: SightsCamera | null;
+  /** SSIM, Fire mode, Marks: the points where the shots fired ended; none where left out. */
+  readonly shotMarks?: readonly ShotMark[];
 }
+
+const NO_SHOT_MARKS: readonly ShotMark[] = [];
 
 /** The Map view of one Combat map, or its message. It mounts the scene once and hands every later change down to it. */
 export function MapView({
@@ -112,6 +116,7 @@ export function MapView({
       handle.setCombatView(now.combat);
       handle.setVoxelOutlines(now.outlines);
       handle.setSights(now.sights ?? null);
+      handle.setShotMarks(now.shotMarks ?? NO_SHOT_MARKS);
     });
     return () => {
       live = false;
@@ -124,6 +129,10 @@ export function MapView({
   const { id, map, cutWalls, look, roofs, grid, editing, marks, acting, boxing, combat, outlines, lookAt } =
     shown;
   const sights = shown.sights ?? null;
+  const shotMarks = shown.shotMarks ?? NO_SHOT_MARKS;
+  useEffect(() => {
+    scene.current?.setShotMarks(shotMarks);
+  }, [shotMarks, scene]);
   useEffect(() => {
     const handle = scene.current;
     if (handle === null) {

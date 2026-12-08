@@ -7,7 +7,10 @@
  */
 import {
   DIRECTIONS,
+  HIT_COUNTS_SHOTS_MAX,
   SHOOTING_TARGET_TILE,
+  SHOT_PICTURE_SPREADS_MAX,
+  VOLLEYS_SPAN_MAX,
   aimTime,
   facingNearest,
   tileDistance,
@@ -16,14 +19,23 @@ import {
   type Direction,
   type Engine,
   type Facing,
+  type AimShooter,
+  type HitCounts,
   type ShotPicture,
   type ShotType,
   type TacticalCombatState,
+  type TacticalInput,
   type TilePosition,
   type VoxelPoint,
   type WeaponHandling,
 } from '../../engine/index.ts';
-import type { ShootingControls, ShootingValues } from './options.ts';
+import type { FiredVolley } from './fire.ts';
+import {
+  shootingValuesOf,
+  type ShootingControls,
+  type ShootingEdits,
+  type ShootingValues,
+} from './options.ts';
 import { PLACEMENT_SEED, sameTile, shootingSetup } from './shot.ts';
 
 export type CombatSimulatorTools = Engine['session']['combatSimulator'];
@@ -56,6 +68,8 @@ export type PlacedCombat =
       readonly targetLeans: readonly Direction[];
       readonly shooterLean: Direction | null;
       readonly targetLean: Direction | null;
+      /** The Place inputs that placed the target and then the shooter, for Fire mode to make again. */
+      readonly places: readonly TacticalInput[];
     }
   | { readonly ok: false; readonly message: string };
 
@@ -63,9 +77,18 @@ export type PlacedCombat =
 export const facingTarget = (tile: TilePosition): Facing =>
   facingNearest(SHOOTING_TARGET_TILE.x - tile.x, SHOOTING_TARGET_TILE.y - tile.y);
 
+/** The Place input of one Combatant. */
+const placeInput = (
+  combatant: string,
+  tile: TilePosition,
+  facing: Facing,
+  kneeling: boolean,
+  lean: Direction | null,
+): TacticalInput => ({ kind: 'place', combatant, tile, facing, kneeling, lean });
+
 /** The Place input of one Combatant, as the engine answers it. */
 function placed(
-  tools: CombatSimulatorTools,
+  tools: Pick<CombatSimulatorTools, 'applyTacticalInput'>,
   state: TacticalCombatState,
   combatant: string,
   tile: TilePosition,
@@ -73,7 +96,7 @@ function placed(
   kneeling: boolean,
   lean: Direction | null,
 ) {
-  return tools.applyTacticalInput(state, { kind: 'place', combatant, tile, facing, kneeling, lean });
+  return tools.applyTacticalInput(state, placeInput(combatant, tile, facing, kneeling, lean));
 }
 
 /**
@@ -161,7 +184,36 @@ export function placedCombat(
     targetLeans,
     shooterLean,
     targetLean,
+    places: [
+      placeInput(target.id, targetTile, TARGET_FACING, controls.targetKneeling, targetLean),
+      placeInput(shooter.id, shooterTile, facing, controls.shooterKneeling, shooterLean),
+    ],
   };
+}
+
+/**
+ * SSIM, Charts: the Tactical combat with the shooter placed on `tile` in place of its own, facing the target, Kneeling
+ * as it is and with its Lean where the Place input allows that Lean there; null where the shooter may not stand there.
+ */
+export function shooterPlacedAt(
+  tools: CombatSimulatorTools,
+  combat: PlacedCombat,
+  tile: TilePosition,
+  kneeling: boolean,
+): TacticalCombatState | null {
+  if (!combat.ok) {
+    return null;
+  }
+  const facing = facingTarget(tile);
+  const leaning =
+    combat.shooterLean === null
+      ? null
+      : placed(tools, combat.state, combat.shooter, tile, facing, kneeling, combat.shooterLean);
+  if (leaning?.ok === true) {
+    return leaning.value;
+  }
+  const upright = placed(tools, combat.state, combat.shooter, tile, facing, kneeling, null);
+  return upright.ok ? upright.value : null;
 }
 
 /** Whether the Place input puts the shooter on `tile`, i.e. whether the shooter may stand there. */
@@ -172,6 +224,17 @@ export function shooterMayStand(
 ): boolean {
   return combat.ok && placed(tools, combat.state, combat.shooter, tile, facingTarget(tile), false, null).ok;
 }
+
+/** The shooter of `getAimSpreads` and `getVolleys` that the controls describe, with its target `distance` Tiles away. */
+export const aimShooterOf = (controls: AimControls, distance: number): AimShooter => ({
+  skill: controls.skill,
+  kneeling: controls.shooterKneeling,
+  lastStepType: controls.lastStep,
+  targetSteps:
+    controls.targetCrossing === null
+      ? null
+      : { stepType: controls.targetCrossing, distance: Math.max(1, distance) },
+});
 
 /**
  * SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, as `getAimSpreads` gives it
@@ -187,20 +250,7 @@ export function aimedSpread(
   distance: number,
 ): { readonly ok: true; readonly spread: number } | { readonly ok: false; readonly message: string } {
   const ticks = aimTime(values.parameters, handling, shotType);
-  const result = tools.getAimSpreads(
-    handling,
-    values.parameters,
-    {
-      skill: controls.skill,
-      kneeling: controls.shooterKneeling,
-      lastStepType: controls.lastStep,
-      targetSteps:
-        controls.targetCrossing === null
-          ? null
-          : { stepType: controls.targetCrossing, distance: Math.max(1, distance) },
-    },
-    ticks,
-  );
+  const result = tools.getAimSpreads(handling, values.parameters, aimShooterOf(controls, distance), ticks);
   if (!result.ok) {
     return { ok: false, message: result.error.message };
   }
@@ -235,3 +285,195 @@ export function shotPictureOf(
 
 /** SSIM, Shooter and target: the distance from the shooter on `tile` to the target, in Tiles. */
 export const distanceToTarget = (tile: TilePosition): number => tileDistance(tile, SHOOTING_TARGET_TILE);
+
+/**
+ * The Hit chance of a shot of each Spread of `spreads`, in thousandths, as `getShotPicture` gives it for the shooter and
+ * the target of `state`, asked in as few calls as it permits; null where the shooter sees nothing of the target or the
+ * engine refuses.
+ */
+export function hitChancesOf(
+  tools: CombatSimulatorTools,
+  state: TacticalCombatState,
+  shooter: string,
+  target: string,
+  spreads: readonly number[],
+  aimPoint: VoxelPoint | null,
+): readonly number[] | null {
+  const chances: number[] = [];
+  for (let from = 0; from < spreads.length; from += SHOT_PICTURE_SPREADS_MAX) {
+    const part = spreads
+      .slice(from, from + SHOT_PICTURE_SPREADS_MAX)
+      .map((spread) => Math.min(SPREAD_MOST, Math.max(0, spread)));
+    const result = tools.getShotPicture(state, shooter, target, part, aimPoint);
+    if (!result.ok || result.value.ends.length !== part.length) {
+      return null;
+    }
+    chances.push(...result.value.ends.map((ends) => ends.hitChance));
+  }
+  return chances;
+}
+
+/** The shooter by which the Shooting values are checked; what the engine checks of them does not depend on it. */
+const CHECKING_SHOOTER: AimShooter = { skill: 100, kneeling: false, lastStepType: null, targetSteps: null };
+
+/**
+ * SSIM, Values, Edits: why the GDRs would not permit the Shooting values `values`, as the engine says when it reads them
+ * as `startTacticalCombat` reads them; null where they are permitted.
+ */
+export function valuesProblem(tools: CombatSimulatorTools, values: ShootingValues): string | null {
+  for (const handling of values.handlings) {
+    const result = tools.getAimSpreads(handling, values.parameters, CHECKING_SHOOTER, 0);
+    if (!result.ok) {
+      return result.error.message;
+    }
+  }
+  return null;
+}
+
+/**
+ * SSIM, Values: the edits of `edits` whose values their GDR permits, so that the setting holds no other: the edits of
+ * each Weapon handling are kept where the engine permits that Weapon handling with them, and the edits of the
+ * TacticalCombatParameters where it permits them all.
+ */
+export function permittedEdits(
+  tools: CombatSimulatorTools,
+  base: ShootingValues,
+  edits: ShootingEdits,
+): ShootingEdits {
+  const handlings = Object.fromEntries(
+    Object.entries(edits.handlings).filter(([weapon, edit]) => {
+      const values = shootingValuesOf(base, { handlings: { [weapon]: edit }, parameters: {} });
+      const handling = values.handlings.find((item) => item.weapon === weapon);
+      return (
+        handling !== undefined &&
+        valuesProblem(tools, { handlings: [handling], parameters: base.parameters }) === null
+      );
+    }),
+  );
+  const first = base.handlings[0];
+  const parameters =
+    first !== undefined &&
+    valuesProblem(tools, {
+      handlings: [first],
+      parameters: shootingValuesOf(base, { handlings: {}, parameters: edits.parameters }).parameters,
+    }) !== null
+      ? {}
+      : edits.parameters;
+  return { handlings, parameters };
+}
+
+/** SSIM, Hit counts: the Hit counts of a Volley of the Shot type, from a lowered weapon and aiming again at once. */
+export interface VolleyHitCounts {
+  /** How many shots the Volley makes: its Fires times the `pellets` of the Weapon handling. */
+  readonly shots: number;
+  /** The first Volley from a lowered weapon. */
+  readonly first: HitCounts;
+  /** A Volley that aims again at once after another; null where `getVolleys` gives no second Volley. */
+  readonly again: HitCounts | null;
+}
+
+/** How long `getVolleys` is asked about for the first two Volleys, in Ticks. */
+const TWO_VOLLEYS_SPAN = 4000;
+
+/**
+ * SSIM, Hit counts: where a Volley of the Shot type makes more than one shot, the Hit counts of `getHitCounts` over the
+ * Hit chances of its shots, as `getShotPicture` gives them for the Spreads of the Fires of `getVolleys`, for the first
+ * Volley from a lowered weapon and for the second of Volleys that aim again at once; null where a Volley makes one shot
+ * or the shooter sees nothing of the target.
+ */
+export function volleyHitCounts(
+  tools: CombatSimulatorTools,
+  values: ShootingValues,
+  handling: WeaponHandling,
+  shotType: ShotType,
+  controls: AimControls,
+  combat: PlacedCombat,
+  aimPoint: VoxelPoint | null,
+): VolleyHitCounts | null {
+  const pellets = handling.pellets ?? 1;
+  const shots = values.parameters.shotTypes[shotType].fires * pellets;
+  if (!combat.ok || shots <= 1 || shots > HIT_COUNTS_SHOTS_MAX) {
+    return null;
+  }
+  const shooter = aimShooterOf(controls, distanceToTarget(combat.shooterTile));
+  const countsOf = (lowered: boolean, volley: number): HitCounts | null => {
+    const result = tools.getVolleys(
+      handling,
+      values.parameters,
+      shooter,
+      shotType,
+      Math.min(VOLLEYS_SPAN_MAX, TWO_VOLLEYS_SPAN),
+      lowered,
+    );
+    if (!result.ok) {
+      return null;
+    }
+    const fires = result.value.fires.filter((fire) => fire.volley === volley);
+    if (fires.length === 0) {
+      return null;
+    }
+    const chances = hitChancesOf(
+      tools,
+      combat.state,
+      combat.shooter,
+      combat.target,
+      fires.map((fire) => fire.spread),
+      aimPoint,
+    );
+    if (chances === null) {
+      return null;
+    }
+    const counts = tools.getHitCounts(chances.flatMap((chance) => Array<number>(pellets).fill(chance)));
+    return counts.ok ? counts.value : null;
+  };
+  const first = countsOf(true, 0);
+  return first === null ? null : { shots, first, again: countsOf(false, 1) };
+}
+
+/**
+ * SSIM, Fire mode, Observed: of the Volleys fired, the share that had each Hit count and at least each, from 0 to the
+ * most shots of a Volley, against the share expected from the Hit chances that the Tactical log holds for those very
+ * Fires: the mean over the Volleys of the Probabilities of `getHitCounts`, in thousandths.
+ */
+export interface Observed {
+  readonly volleys: number;
+  readonly shots: number;
+  readonly exactly: readonly number[];
+  readonly atLeast: readonly number[];
+  readonly expectedExactly: readonly number[];
+  readonly expectedAtLeast: readonly number[];
+}
+
+export function observedOf(tools: CombatSimulatorTools, volleys: readonly FiredVolley[]): Observed | null {
+  if (volleys.length === 0) {
+    return null;
+  }
+  const shots = Math.max(0, ...volleys.map((volley) => volley.shots.length));
+  const zeros = () => Array<number>(shots + 1).fill(0);
+  const exactly = zeros();
+  const expectedExactly = zeros();
+  const expectedAtLeast = zeros();
+  for (const volley of volleys) {
+    const hits = volley.shots.filter((shot) => shot.hit === 'target').length;
+    exactly[hits] = (exactly[hits] ?? 0) + 1;
+    const counts = tools.getHitCounts(volley.hitChances.slice(0, HIT_COUNTS_SHOTS_MAX));
+    if (counts.ok) {
+      counts.value.exactly.forEach((value, count) => {
+        expectedExactly[count] = (expectedExactly[count] ?? 0) + value;
+      });
+      counts.value.atLeast.forEach((value, count) => {
+        expectedAtLeast[count] = (expectedAtLeast[count] ?? 0) + value;
+      });
+    }
+  }
+  const share = (count: number) => count / volleys.length;
+  const exactShares = exactly.map(share);
+  return {
+    volleys: volleys.length,
+    shots,
+    exactly: exactShares,
+    atLeast: exactShares.map((_, count) => exactShares.slice(count).reduce((sum, value) => sum + value, 0)),
+    expectedExactly: expectedExactly.map((value) => share(value) / 1000),
+    expectedAtLeast: expectedAtLeast.map((value) => share(value) / 1000),
+  };
+}

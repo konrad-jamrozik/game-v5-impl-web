@@ -45,6 +45,7 @@ import {
   type FloorBar,
   type FloorPoint,
   type ScenePoint,
+  type ShotMark,
   type Solid,
   type TileTint,
   type TintColour,
@@ -147,6 +148,11 @@ export interface MapSceneHandle {
   setHighlight(cover: Cover | null): void;
   /** MAPED, Checks: marks Tiles with a cross. */
   setMarks(tiles: readonly TilePosition[]): void;
+  /**
+   * SSIM, Fire mode, Marks: marks the point where each shot ended with a dot of its colour, of one size on the screen
+   * however far it is, and never hidden by what stands before it.
+   */
+  setShotMarks(marks: readonly ShotMark[]): void;
   /** CSIM2, Walls cut down: turns cutting walls down on or off. */
   setCutWalls(on: boolean): void;
   /** CSIM2, Drawing of the Pieces: shows the textured look, the look of flat colours, or that of mono colours. */
@@ -186,6 +192,10 @@ export function webgl2Offered(): boolean {
     return false;
   }
 }
+
+/** SSIM, Fire mode, Marks: each dot is this many pixels across, drawn from a round picture this many pixels a side. */
+const SHOT_MARK_PIXELS = 7;
+const SHOT_MARK_TEXTURE = 32;
 
 /** How high above the floor the tints and the grid lie, so that they do not flicker against it. */
 const TINT_LIFT = 0.004;
@@ -582,7 +592,9 @@ export async function mountMapScene(
   const combat = new THREE.Group();
   /** PCAT, Panel, Voxel outlines: the outlines of the Voxels of the Pieces shown and of the bodies given. */
   const outlines = new THREE.Group();
-  scene.add(ground, pieces, marks, combat, highlight, outlines);
+  /** SSIM, Fire mode, Marks: the dots where the shots fired ended. */
+  const shotMarks = new THREE.Group();
+  scene.add(ground, pieces, marks, combat, highlight, outlines, shotMarks);
   /** CSIM2, Drawing of the Pieces: the textured look and the look of mono colours, and what every look shares. */
   const looks = mountLook(THREE, {
     floor: palette.floor,
@@ -699,6 +711,58 @@ export async function mountMapScene(
     }),
   };
   const markMaterial = new THREE.MeshBasicMaterial({ color: palette.mark });
+  // SSIM, Fire mode, Marks: a round dot, drawn over everything, of one size on the screen.
+  const shotMarkTexture = (() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = SHOT_MARK_TEXTURE;
+    canvas.height = SHOT_MARK_TEXTURE;
+    const context = canvas.getContext('2d');
+    if (context !== null) {
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(SHOT_MARK_TEXTURE / 2, SHOT_MARK_TEXTURE / 2, SHOT_MARK_TEXTURE / 2 - 1, 0, 2 * Math.PI);
+      context.fill();
+    }
+    return new THREE.CanvasTexture(canvas);
+  })();
+  const shotMarkMaterial = new THREE.PointsMaterial({
+    size: SHOT_MARK_PIXELS,
+    sizeAttenuation: false,
+    vertexColors: true,
+    map: shotMarkTexture,
+    alphaTest: 0.5,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const shotMarkColours = {
+    positive: new THREE.Color(palette.shotMarks.positive),
+    secondary: new THREE.Color(palette.shotMarks.secondary),
+    danger: new THREE.Color(palette.shotMarks.danger),
+  };
+  const buildShotMarks = (list: readonly ShotMark[]): void => {
+    for (const child of [...shotMarks.children]) {
+      shotMarks.remove(child);
+      (child as Three.Points).geometry.dispose();
+    }
+    if (list.length === 0) {
+      return;
+    }
+    const positions = new Float32Array(list.length * 3);
+    const colours = new Float32Array(list.length * 3);
+    list.forEach((mark, index) => {
+      positions.set([mark.point.x, mark.point.y, mark.point.z], index * 3);
+      const colour = shotMarkColours[mark.tone];
+      colours.set([colour.r, colour.g, colour.b], index * 3);
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    const points = new THREE.Points(geometry, shotMarkMaterial);
+    points.renderOrder = 12;
+    points.frustumCulled = false;
+    shotMarks.add(points);
+  };
   // PCAT, Panel, Voxel outlines: the boxes are drawn twice, after everything else: first without colour, so that of
   // two boxes the nearer one hides the other, and then their lines, only where a box is the nearest.
   const outlineMaterials = {
@@ -2984,6 +3048,10 @@ export async function mountMapScene(
       buildMarks(tiles);
       requestDraw();
     },
+    setShotMarks(list) {
+      buildShotMarks(list);
+      requestDraw();
+    },
     setCutWalls(on) {
       cutWalls = on;
       markPieces();
@@ -3043,6 +3111,9 @@ export async function mountMapScene(
     },
     dispose() {
       disposed = true;
+      buildShotMarks([]);
+      shotMarkMaterial.dispose();
+      shotMarkTexture.dispose();
       combat.remove(aimFill);
       aimFillGeometry.dispose();
       aimFillMaterial.dispose();

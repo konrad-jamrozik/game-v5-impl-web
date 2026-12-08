@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TilePosition, VoxelPoint } from '../../engine/index.ts';
-import type { CombatView, ScenePoint } from '../combat-v2/combat-view.ts';
+import type { CombatView, ScenePoint, ShotMark } from '../combat-v2/combat-view.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { sightsCameraOf, sightsPointAt, sightsRadius } from '../shooting/shot.ts';
 import { MapView, type MapViewShown } from './MapView.tsx';
@@ -30,6 +30,8 @@ export function SightsView(props: {
   /** Points the body of the target reaches, in metres, which the view keeps in sight. */
   target: readonly ScenePoint[];
   onAim: (point: VoxelPoint) => void;
+  /** SSIM, Fire mode, Marks: the points where the shots fired ended. */
+  shotMarks: readonly ShotMark[];
 }) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<MapSceneHandle | null>(null);
@@ -71,6 +73,7 @@ export function SightsView(props: {
     outlines: null,
     lookAt: null,
     sights: camera,
+    shotMarks: props.shotMarks,
   };
   const middle = { x: size.width / 2, y: size.height / 2 };
 

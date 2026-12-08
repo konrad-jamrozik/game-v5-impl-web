@@ -72,7 +72,20 @@ export interface ShootingControls {
   readonly handSpread: number;
   /** Spread and Hit chance, Sights view: the Aim point a click set, in Voxels, or null for that of the rules. */
   readonly aimPoint: VoxelPoint | null;
+  /** Charts: the Aim slider, in Ticks, or null for the Aim of the Shot type, at which it opens. */
+  readonly chartAim: number | null;
+  /** Charts: the Distance slider, in Tiles, or null while it follows the shooter. */
+  readonly chartDistance: number | null;
+  /** Charts: the Weapons that the legends hide, by their identifiers. */
+  readonly chartsHidden: readonly string[];
+  /** Fire mode: the "Aim again" checkbox. */
+  readonly aimAgain: boolean;
 }
+
+/** SSIM, Charts: the Aim slider runs from 0 to 240 Ticks, and the Distance slider from 1 to 50 Tiles. */
+export const CHART_AIM_MOST = 240;
+export const CHART_DISTANCE_LEAST = 1;
+export const CHART_DISTANCE_MOST = 50;
 
 /**
  * SSIM, Values, Edits: the Game designer's edits of the Shooting values, each a value in the units a Tactical combat
@@ -120,6 +133,10 @@ export function openingShootingOptions(target: TilePosition): ShootingOptions {
       spreadByHand: false,
       handSpread: 1,
       aimPoint: null,
+      chartAim: null,
+      chartDistance: null,
+      chartsHidden: [],
+      aimAgain: false,
     },
     edits: NO_EDITS,
   };
@@ -194,6 +211,9 @@ export function shootingOptionsOf(value: unknown, target: TilePosition): Shootin
   const skill = given['skill'];
   const handSpread = given['handSpread'];
   const ringDistance = given['ringDistance'];
+  const chartAim = given['chartAim'];
+  const chartDistance = given['chartDistance'];
+  const chartsHidden = given['chartsHidden'];
   return {
     controls: {
       look: choiceOf(MAP_LOOKS, given['look'], opening.look),
@@ -220,6 +240,17 @@ export function shootingOptionsOf(value: unknown, target: TilePosition): Shootin
           ? handSpread
           : opening.handSpread,
       aimPoint: pointOf(given['aimPoint']),
+      chartAim: isWhole(chartAim) && chartAim >= 0 && chartAim <= CHART_AIM_MOST ? chartAim : null,
+      chartDistance:
+        isWhole(chartDistance) &&
+        chartDistance >= CHART_DISTANCE_LEAST &&
+        chartDistance <= CHART_DISTANCE_MOST
+          ? chartDistance
+          : null,
+      chartsHidden: Array.isArray(chartsHidden)
+        ? chartsHidden.filter((weapon): weapon is string => typeof weapon === 'string')
+        : opening.chartsHidden,
+      aimAgain: onOff(given['aimAgain'], opening.aimAgain),
     },
     edits: editsOf(held['edits']),
   };

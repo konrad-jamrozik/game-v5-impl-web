@@ -5,6 +5,8 @@ import type { GdrCatalog } from './types.ts';
 export {
   buildGdrCatalog,
   COMBAT_GDR_VALUE_NAMES,
+  SHOOTING_VALUES_FILES,
+  shootingValuesGdrFiles,
   tacticalCombatParametersOfValue,
   weaponHandlingsOfValues,
   withCombatGdrValues,

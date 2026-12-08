@@ -90,3 +90,50 @@ test('MENU, Simulators: with Combat simulator V2 shown and Dev mode on, the Simu
   await id(page, 'shooting-simulator-close').click();
   await expect(id(page, 'open-simulators')).toBeVisible();
 });
+
+test('SSIM, Charts: the Charts tab measures every Weapon, and its legend hides one', async ({ page }) => {
+  await page.goto('/?shooting-simulator');
+  await id(page, 'ssim-tab-charts').click();
+  await expect(id(page, 'ssim-chart-spread')).toBeVisible();
+  await expect(id(page, 'ssim-chart-hit-chance')).toBeVisible();
+  await expect(id(page, 'ssim-chart-shot-after-shot')).toBeVisible();
+  // SSIM, Charts, Hits expected in 400 Ticks: one decimal, the greatest of each Weapon in bold.
+  await expect(id(page, 'ssim-hits-expected').locator('td.ssim-most').first()).toHaveText(/^\d+\.\d$/);
+  const legend = id(page, 'ssim-chart-spread-legend-rifle');
+  await expect(legend).toHaveAttribute('aria-pressed', 'true');
+  await legend.click();
+  await expect(legend).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('SSIM, Values: an edit its GDR permits changes the Spread at once, and one it would not permit changes nothing', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  const opening = await id(page, 'ssim-spread').textContent();
+  await id(page, 'ssim-tab-values').click();
+  const startSpread = id(page, 'ssim-value-h-rifle-startSpread');
+  await startSpread.fill('8');
+  await startSpread.press('Enter');
+  await expect(id(page, 'ssim-spread')).not.toHaveText(opening ?? '');
+  const edited = await id(page, 'ssim-spread').textContent();
+  // best_spread must be at most start_spread, so 20 is refused, and the field shows why.
+  const bestSpread = id(page, 'ssim-value-h-rifle-bestSpread');
+  await bestSpread.fill('20');
+  await bestSpread.press('Enter');
+  await expect(id(page, 'ssim-values-refusal')).toContainText('best_spread');
+  await expect(id(page, 'ssim-spread')).toHaveText(edited ?? '');
+  await id(page, 'ssim-reset-all').click();
+  await expect(id(page, 'ssim-spread')).toHaveText(opening ?? '');
+});
+
+test('SSIM, Fire mode: Fire ×10 fires ten Volleys and shows what was observed', async ({ page }) => {
+  await page.goto('/?shooting-simulator');
+  await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
+  await id(page, 'ssim-fire-10').click();
+  await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
+  await expect(id(page, 'ssim-observed-hit')).toHaveText(/^\d+\.\d%$/);
+  await expect(id(page, 'ssim-last-press')).toContainText('#1');
+  // Clear marks removes them, and what was observed with them.
+  await id(page, 'ssim-clear-marks').click();
+  await expect(id(page, 'ssim-observed')).toHaveCount(0);
+});

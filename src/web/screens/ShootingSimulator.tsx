@@ -8,7 +8,7 @@
  * of `session.combatSimulator` for the Spread and the Hit chance. This component holds the controls, which the Global
  * configuration setting Shooting simulator options keeps, and draws what those operations answer.
  */
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   SHOOTING_EDGES,
   SHOOTING_GROUND_SIZE,
@@ -16,6 +16,7 @@ import {
   SHOT_TYPE_NAMES,
   STEP_TYPES,
   STEP_TYPE_NAMES,
+  TIME_UNIT,
   shootingGround,
   weaponPoint,
   type CombatSimulatorContent,
@@ -25,16 +26,28 @@ import {
   type ShotType,
   type StepType,
   type TacticalBody,
+  type TacticalCombatState,
   type VoxelPoint,
 } from '../../engine/index.ts';
+import { seedFrom } from '../combat-simulator.ts';
 import { lookButtonLabel, nextLook } from '../combat-simulator-v2.ts';
-import { NO_READINGS, NO_SELECTION, combatViewAt, type ShotOf } from '../combat-v2/combat-model.ts';
+import {
+  NO_READINGS,
+  NO_SELECTION,
+  PLAY_ON_TIME,
+  TIME_UNITS_A_SECOND,
+  combatViewAt,
+  type ShotOf,
+} from '../combat-v2/combat-model.ts';
 import {
   scenePointOfVoxels,
   type CombatView,
   type ScenePoint,
+  type ShotMark,
   type TileTint,
 } from '../combat-v2/combat-view.ts';
+import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
+import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
 import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-model.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { sliderFill } from '../slider.ts';
@@ -64,25 +77,33 @@ import {
 import {
   aimedSpread,
   distanceToTarget,
+  observedOf,
+  permittedEdits,
   placedCombat,
   shooterMayStand,
   shotPictureOf,
+  volleyHitCounts,
   type PlacedCombat,
 } from '../shooting/measure.ts';
 import {
   EDGE_NAMES,
   LEAN_OPTION_NAMES,
+  PLACEMENT_SEED,
   distanceText,
   handlingOf,
   percentText,
   ringTints,
   sameTile,
+  shootingSetup,
   shotTypeOf,
   spreadDegreesText,
 } from '../shooting/shot.ts';
 import { Button, CloseControl, NumberField, typingIn } from '../ui.tsx';
 import { HelpNote, type HelpPart, type HelpSymbol } from './HelpNote.tsx';
 import { MapView } from './MapView.tsx';
+import { ChartsTab } from './ShootingCharts.tsx';
+import { FireMode, HitCountsTable } from './ShootingFire.tsx';
+import { ValuesTab } from './ShootingValues.tsx';
 import { SightsView } from './SightsView.tsx';
 
 /** SSIM, Layout: the names of the tabs of the Shooting panel. */
@@ -120,6 +141,27 @@ const HELP_SYMBOLS: readonly HelpSymbol[] = [
 const NO_MARKS: readonly { x: number; y: number }[] = [];
 const NO_TINTS: readonly TileTint[] = [];
 const NO_BODIES: readonly TacticalBody[] = [];
+const NO_VOLLEYS: readonly FiredVolley[] = [];
+
+/**
+ * SSIM, Fire mode, Marks: the Volleys fired since the marks were last cleared, with the key of the ground, the
+ * Combatants, the Shooting values, and the Shot type they were fired with; a change of any of these clears them.
+ */
+interface FiredSet {
+  readonly key: string;
+  readonly volleys: readonly FiredVolley[];
+}
+
+/** SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view, Tick by Tick, at the Speed 1×. */
+interface Playback {
+  readonly key: string;
+  readonly states: readonly TacticalCombatState[];
+  readonly volleys: readonly FiredVolley[];
+}
+
+/** SSIM, Fire mode, Marks: the colour of the mark of a shot, by what it hit where it ended. */
+const toneOf = (hit: FiredVolley['shots'][number]['hit']): ShotMark['tone'] =>
+  hit === 'target' ? 'positive' : hit === 'piece' ? 'secondary' : 'danger';
 
 /** How far beside the middle of its Tile the Sights view keeps the target's body in sight, in metres, for a Lean. */
 const TARGET_REACH = 0.7;
@@ -142,7 +184,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const setControls = (change: Partial<ShootingControls>) => {
     store({ ...optionsNow.current, controls: { ...optionsNow.current.controls, ...change } });
   };
-  /** SSIM, Values, Edits: sets the edits of the Shooting values, and keeps them in the setting. Part 2 uses it. */
+  /** SSIM, Values, Edits: sets the edits of the Shooting values, and keeps them in the setting. */
   const setEdits = (edits: ShootingEdits) => {
     store({ ...optionsNow.current, edits });
   };
@@ -164,10 +206,15 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       : null;
   }, [tools]);
   // SSIM, Glossary, Shooting values: those of the Game build with the edits in place of the values they change. Edits
-  // of a Weapon or a property that the Game build no longer has are dropped.
+  // of a Weapon or a property that the Game build no longer has are dropped, and so are those its GDR does not permit.
+  // They are read by their text, so that a change of a control alone keeps the same Shooting values.
+  const editsText = JSON.stringify(options.edits);
   const edits = useMemo(
-    () => (base === null ? NO_EDITS : keptEdits(base, options.edits)),
-    [base, options.edits],
+    () =>
+      base === null
+        ? NO_EDITS
+        : permittedEdits(tools, base, keptEdits(base, JSON.parse(editsText) as ShootingEdits)),
+    [tools, base, editsText],
   );
   const values = useMemo(() => (base === null ? null : shootingValuesOf(base, edits)), [base, edits]);
   const handling = values === null ? null : handlingOf(controls, values.handlings);
@@ -188,7 +235,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const groundShown = useMemo(() => mapShown(ground, pieces), [ground, pieces]);
 
   // SSIM, Shooter and target: the Tactical combat in Placement, with both Combatants placed.
-  const { skill, shooterTile, shooterKneeling, shooterLean, targetKneeling, targetLean } = controls;
+  const { skill, shooterKneeling, shooterLean, targetKneeling, targetLean } = controls;
+  // The Tile is read by its column and row, so that a change of another control keeps the same Tactical combat.
+  const { x: shooterX, y: shooterY } = controls.shooterTile;
   const combat = useMemo<PlacedCombat | null>(() => {
     if (content === null || values === null || handling === null) {
       return null;
@@ -199,7 +248,14 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       ground,
       values,
       handling,
-      { skill, shooterTile, shooterKneeling, shooterLean, targetKneeling, targetLean },
+      {
+        skill,
+        shooterTile: { x: shooterX, y: shooterY },
+        shooterKneeling,
+        shooterLean,
+        targetKneeling,
+        targetLean,
+      },
       opening.shooterTile,
     );
   }, [
@@ -209,18 +265,22 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     values,
     handling,
     skill,
-    shooterTile,
+    shooterX,
+    shooterY,
     shooterKneeling,
     shooterLean,
     targetKneeling,
     targetLean,
     opening,
   ]);
-  const placedTile = combat?.ok === true ? combat.shooterTile : shooterTile;
+  const placedTile = combat?.ok === true ? combat.shooterTile : controls.shooterTile;
   const distance = distanceToTarget(placedTile);
 
   // SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, or the one set by hand.
-  const { lastStep, targetCrossing, spreadByHand, handSpread, aimPoint } = controls;
+  const { lastStep, targetCrossing, spreadByHand, handSpread } = controls;
+  // The Aim point is read by its text, so that a change of another control keeps the same one.
+  const aimPointText = JSON.stringify(controls.aimPoint);
+  const aimPoint = useMemo(() => JSON.parse(aimPointText) as VoxelPoint | null, [aimPointText]);
   const aimed = useMemo(() => {
     if (values === null || handling === null || shotType === null) {
       return null;
@@ -252,6 +312,185 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     return result.ok ? result.value : NO_BODIES;
   }, [tools, combat]);
 
+  // SSIM, Hit counts: where a Volley of the Shot type makes more than one shot.
+  const hitCounts = useMemo(
+    () =>
+      values === null || handling === null || shotType === null || combat === null
+        ? null
+        : volleyHitCounts(
+            tools,
+            values,
+            handling,
+            shotType,
+            { skill, shooterKneeling, lastStep, targetCrossing },
+            combat,
+            aimPoint,
+          ),
+    [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, combat, aimPoint],
+  );
+
+  // SSIM, Fire mode, Marks: any change of the ground, the Combatants, the Shooting values, or the Shot type clears the
+  // marks, so they are kept with the key of all of these.
+  const firingKey = JSON.stringify({
+    ground: ground.id,
+    sandbags,
+    edge,
+    wallToLeanFrom,
+    placed: combat?.ok === true ? combat.places : null,
+    skill,
+    weapon: handling?.weapon ?? null,
+    shotType,
+    edits: editsText,
+  });
+  const firingKeyNow = useRef(firingKey);
+  firingKeyNow.current = firingKey;
+  const [fired, setFired] = useState<FiredSet>({ key: '', volleys: NO_VOLLEYS });
+  const volleys = fired.key === firingKey ? fired.volleys : NO_VOLLEYS;
+  const addFired = (key: string, added: readonly FiredVolley[]) => {
+    if (key !== firingKeyNow.current) {
+      return;
+    }
+    setFired((was) => ({ key, volleys: was.key === key ? [...was.volleys, ...added] : added }));
+  };
+  const addFiredNow = useRef(addFired);
+  addFiredNow.current = addFired;
+  const shotMarks = useMemo<readonly ShotMark[]>(
+    () =>
+      volleys.flatMap((volley) =>
+        volley.shots.map((shot) => ({ point: scenePointOfVoxels(shot.at), tone: toneOf(shot.hit) })),
+      ),
+    [volleys],
+  );
+  const observed = useMemo(() => observedOf(tools, volleys), [tools, volleys]);
+
+  // SSIM, Fire mode: the Seed field opens at a seed chosen at random, and is kept by no setting; each press is counted
+  // from 1 for the seed it was made with.
+  const [seed, setSeed] = useState(() => seedFrom(Math.random()));
+  const presses = useRef({ seed: '', count: 0 });
+  const [lastPress, setLastPress] = useState<string | null>(null);
+  const [fireFailure, setFireFailure] = useState<string | null>(null);
+  const [firing, setFiring] = useState(false);
+  const [playback, setPlayback] = useState<Playback | null>(null);
+  const playing = playback !== null && playback.key === firingKey ? playback : null;
+  const [frame, setFrame] = useState(0);
+  const runner = useRef<TacticalRunner | null>(null);
+  useEffect(() => {
+    const made = new TacticalRunner(tools);
+    runner.current = made;
+    return () => {
+      made.close();
+      runner.current = null;
+    };
+  }, [tools]);
+  // SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view at the Speed 1×, and its marks stand once it is
+  // played.
+  useEffect(() => {
+    if (playing === null) {
+      return undefined;
+    }
+    let request = 0;
+    let started: number | null = null;
+    const step = (now: number) => {
+      started ??= now;
+      const tick = Math.floor(((now - started) / 1000) * TIME_UNITS_A_SECOND * TIME_UNIT);
+      if (tick >= playing.states.length) {
+        addFiredNow.current(playing.key, playing.volleys);
+        setPlayback(null);
+        setFrame(0);
+        return;
+      }
+      setFrame(tick);
+      request = requestAnimationFrame(step);
+    };
+    request = requestAnimationFrame(step);
+    return () => {
+      cancelAnimationFrame(request);
+    };
+  }, [playing]);
+  const playedState =
+    playing === null ? null : (playing.states[Math.min(frame, playing.states.length - 1)] ?? null);
+
+  /** SSIM, Fire mode, Firing: what a press fires, with the seed of the press; null where nothing can be fired. */
+  const fireOrder = (count: number): FireOrder | null => {
+    if (
+      content === null ||
+      values === null ||
+      handling === null ||
+      shotType === null ||
+      combat?.ok !== true
+    ) {
+      return null;
+    }
+    if (presses.current.seed !== seed) {
+      presses.current = { seed, count: 0 };
+    }
+    presses.current = { seed, count: presses.current.count + 1 };
+    const pressSeed = `${seed}#${presses.current.count}`;
+    setLastPress(pressSeed);
+    return {
+      setup: shootingSetup(content, ground, values, handling.weapon, skill, PLACEMENT_SEED),
+      places: combat.places,
+      shooter: combat.shooter,
+      target: combat.target,
+      shotType,
+      volleys: count,
+      aimAgain: controls.aimAgain,
+      seed: pressSeed,
+    };
+  };
+  const fire = (count: number) => {
+    const order = fireOrder(count);
+    if (order === null) {
+      return;
+    }
+    setFireFailure(null);
+    const key = firingKey;
+    if (count === 1) {
+      // The one Volley is fired at once, and its states are played after.
+      const states: TacticalCombatState[] = [];
+      const result = fireVolleys(tools, order, (state) => {
+        states.push(state);
+      });
+      if (!result.ok) {
+        setFireFailure(result.message);
+        return;
+      }
+      let last = states.at(-1);
+      for (let tick = 0; last !== undefined && last.stage === 'fight' && tick < PLAY_ON_TIME; tick += 1) {
+        const advanced = tools.advanceTacticalCombat(last, 1);
+        if (!advanced.ok) {
+          break;
+        }
+        last = advanced.value;
+        states.push(last);
+      }
+      setFrame(0);
+      setPlayback({ key, states, volleys: result.volleys });
+      return;
+    }
+    const worker = runner.current;
+    if (worker === null) {
+      return;
+    }
+    setFiring(true);
+    void worker.fire(order).then((result) => {
+      setFiring(false);
+      if (!result.ok) {
+        setFireFailure(result.error.message);
+        return;
+      }
+      addFired(key, result.value);
+    });
+  };
+  const fireBusy =
+    combat?.ok !== true
+      ? 'The shooter has no place to shoot from'
+      : playing !== null
+        ? 'A Volley is being played'
+        : firing
+          ? 'Volleys are being fired'
+          : null;
+
   // SSIM, Shooter and target, Distance ring: the Tiles as far from the target as the shooter, or as "Ring here" kept.
   const { ringShown, ringDistance } = controls;
   const ringAt = ringShown ? (ringDistance ?? distance) : null;
@@ -269,6 +508,19 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const mapCombat = useMemo<CombatView | null>(() => {
     if (combat === null || !combat.ok) {
       return null;
+    }
+    // SSIM, Fire mode, Firing: the Volley of "Fire ×1" drawn as the Combat simulator V2 draws a Tactical combat.
+    if (playedState !== null) {
+      return combatViewAt({
+        state: playedState,
+        pieces,
+        time: playedState.time,
+        selection: NO_SELECTION,
+        shotOf,
+        readings: { ...NO_READINGS, tints },
+        aimLines: true,
+        bodies,
+      });
     }
     const view = combatViewAt({
       state: combat.state,
@@ -293,7 +545,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             },
       ),
     };
-  }, [combat, pieces, shotOf, tints, bodies, aimScene, spread]);
+  }, [combat, playedState, pieces, shotOf, tints, bodies, aimScene, spread]);
 
   // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
   const sightsCombat = useMemo<CombatView | null>(() => {
@@ -363,7 +615,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     const tile = { x: Math.floor(event.point.x), y: Math.floor(event.point.z) };
     if (now.ok && !sameTile(tile, now.shooterTile) && shooterMayStand(tools, now, tile)) {
       playSound(SOUND.select);
-      setControls({ shooterTile: tile });
+      // SSIM, Charts: the Distance slider follows the shooter.
+      setControls({ shooterTile: tile, chartDistance: null });
     }
     return false;
   };
@@ -460,6 +713,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                 combat: mapCombat,
                 outlines: null,
                 lookAt: null,
+                shotMarks,
               }}
               scene={scene}
               onPointer={onPointer}
@@ -467,8 +721,12 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           </section>
         </div>
 
-        {/* SSIM, Layout: the Shooting panel, its tabs, and the Sights view under them in all three. */}
-        <aside className="shooting-panel" aria-label="Shooting panel">
+        {/* SSIM, Layout: the Shooting panel, its tabs, and the Sights view under them in all three. The Charts and the
+            Values take a wider panel, so that every Weapon has its row. */}
+        <aside
+          className={`shooting-panel${controls.tab === 'shot' ? '' : ' ssim-panel-wide'}`}
+          aria-label="Shooting panel"
+        >
           <div className="ssim-tabs" role="tablist">
             {SHOOTING_TABS.map((tab) => (
               <button
@@ -497,6 +755,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             onAim={(point: VoxelPoint) => {
               setControls({ aimPoint: point });
             }}
+            shotMarks={shotMarks}
           />
           <Readout
             picture={picture}
@@ -517,11 +776,56 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                 combat={combat}
                 aimed={aimed}
                 setControls={setControls}
-              />
+              >
+                {hitCounts === null ? null : <HitCountsTable counts={hitCounts} />}
+                <FireMode
+                  aimAgain={controls.aimAgain}
+                  onAimAgain={(on) => {
+                    setControls({ aimAgain: on });
+                  }}
+                  seed={seed}
+                  onSeed={setSeed}
+                  onNewSeed={() => {
+                    setSeed(seedFrom(Math.random()));
+                  }}
+                  onFire={fire}
+                  onClear={() => {
+                    setFired({ key: '', volleys: NO_VOLLEYS });
+                  }}
+                  busy={fireBusy}
+                  marked={volleys.length > 0}
+                  lastPress={lastPress}
+                  failure={fireFailure}
+                  observed={observed}
+                />
+              </ShotTab>
             ) : controls.tab === 'charts' ? (
-              <ChartsTab />
+              values === null || handling === null || shotType === null ? (
+                <div className="ssim-charts" data-testid="ssim-charts" />
+              ) : (
+                <ChartsTab
+                  tools={tools}
+                  values={values}
+                  handling={handling}
+                  shotType={shotType}
+                  controls={controls}
+                  combat={combat}
+                  distance={distance}
+                  weaponName={weaponName}
+                  setControls={setControls}
+                />
+              )
+            ) : base === null || values === null ? (
+              <div className="ssim-values" data-testid="ssim-values" />
             ) : (
-              <ValuesTab edits={edits} setEdits={setEdits} />
+              <ValuesTab
+                tools={tools}
+                base={base}
+                edits={edits}
+                values={values}
+                weaponName={weaponName}
+                setEdits={setEdits}
+              />
             )}
           </div>
         </aside>
@@ -654,6 +958,8 @@ function ShotTab(props: {
   combat: PlacedCombat | null;
   aimed: ReturnType<typeof aimedSpread> | null;
   setControls: (change: Partial<ShootingControls>) => void;
+  /** SSIM, Hit counts and Fire mode: the end of the tab. */
+  children: ReactNode;
 }) {
   const { controls, values, setControls, combat } = props;
   const handling = values === null ? null : handlingOf(controls, values.handlings);
@@ -742,7 +1048,8 @@ function ShotTab(props: {
             data-testid="ssim-weapon"
             value={handling?.weapon ?? ''}
             onChange={(event) => {
-              setControls({ weapon: event.target.value });
+              // SSIM, Charts: the Aim slider opens at the Aim of the Shot type again.
+              setControls({ weapon: event.target.value, chartAim: null });
               blurred(event);
             }}
           >
@@ -758,7 +1065,7 @@ function ShotTab(props: {
             data-testid="ssim-shot-type"
             value={shotType ?? ''}
             onChange={(event) => {
-              setControls({ shotType: event.target.value as ShotType });
+              setControls({ shotType: event.target.value as ShotType, chartAim: null });
               blurred(event);
             }}
           >
@@ -949,17 +1256,8 @@ function ShotTab(props: {
         </p>
       ) : null}
 
-      {/* SSIM, Hit counts and Fire mode: the Shot tab ends with them. Part 2 fills this place. */}
+      {/* SSIM, Hit counts and Fire mode: the Shot tab ends with them. */}
+      {props.children}
     </div>
   );
-}
-
-/** SSIM, Charts: the charts of every Weapon at once. Part 2 fills this tab. */
-function ChartsTab() {
-  return <div className="ssim-charts" data-testid="ssim-charts" />;
-}
-
-/** SSIM, Values: the editor of the Shooting values. Part 2 fills this tab, with `setEdits` to keep each edit. */
-function ValuesTab(_props: { edits: ShootingEdits; setEdits: (edits: ShootingEdits) => void }) {
-  return <div className="ssim-values" data-testid="ssim-values" />;
 }

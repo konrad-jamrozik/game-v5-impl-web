@@ -2,7 +2,13 @@
  * The public engine API: the three namespaces `session`, `player`, and `developer` of ENG, API hierarchy. Every user
  * interface is an adapter over this API and implements no gameplay rule of its own.
  */
-import { bootstrapGdrCatalog, buildGdrCatalog, type RawGdrFile } from '../gdr/index.ts';
+import {
+  RAW_GDR_FILES,
+  bootstrapGdrCatalog,
+  buildGdrCatalog,
+  shootingValuesGdrFiles,
+  type RawGdrFile,
+} from '../gdr/index.ts';
 import { BUILD_INFO, GAME_BUILD } from './game-build.ts';
 import { createGameRules } from './game-rules.ts';
 import type {
@@ -740,8 +746,30 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
  */
 export type TacticalTools = Pick<
   Engine['session']['combatSimulator'],
-  'advanceTacticalCombat' | 'applyTacticalInput' | 'getTacticalStateAt' | 'getExposures' | 'getSightTiles'
+  | 'startTacticalCombat'
+  | 'advanceTacticalCombat'
+  | 'applyTacticalInput'
+  | 'getTacticalStateAt'
+  | 'getExposures'
+  | 'getSightTiles'
 >;
+
+/**
+ * SSIM, Values, Copy as GDR text: the text of the Game build's GDR files `weapon_handlings.yaml` and
+ * `tactical_combat_parameters.yaml`, each with its path under `content/`, with the Weapon handlings and the
+ * TacticalCombatParameters given, as a Tactical combat holds them, in place of their values, each written as its GDR
+ * authors it, e.g. a Spread of 540 hundredths of a degree as `5.4`.
+ */
+export function shootingValuesGdrText(
+  handlings: readonly WeaponHandling[],
+  parameters: TacticalRules,
+): readonly { readonly path: string; readonly text: string }[] {
+  return shootingValuesGdrFiles(
+    handlings as unknown as readonly Readonly<Record<string, unknown>>[],
+    parameters as unknown as Readonly<Record<string, unknown>>,
+    RAW_GDR_FILES,
+  );
+}
 
 /**
  * CSIM2, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
@@ -763,6 +791,7 @@ export function createTacticalTools(): TacticalTools {
     }
   };
   return {
+    startTacticalCombat: (setup) => run('startTacticalCombat', setup as unknown as Record<string, unknown>),
     advanceTacticalCombat: (state, ticks) => run('advanceTacticalCombat', { state, ticks }),
     applyTacticalInput: (state, input) => run('applyTacticalInput', { state, input }),
     getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),

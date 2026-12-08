@@ -6,7 +6,7 @@
  */
 import type { Side } from '../../engine/index.ts';
 import type { ShapeColour } from './blast-effects.ts';
-import type { LineLook, TintColour } from './combat-view.ts';
+import type { LineLook, ShotMarkTone, TintColour } from './combat-view.ts';
 import type { FigureMaterial } from './figure-parts.ts';
 import type { EffectColour } from './shot-effects.ts';
 
@@ -33,6 +33,11 @@ export interface MapPalette {
    * Beam.
    */
   readonly outlines: { readonly stops: string; readonly passes: string };
+  /**
+   * SSIM, Fire mode, Marks: the mark where a shot ended: Positive where it hit the target, Text secondary where a Piece
+   * stopped it, and Danger where it went past.
+   */
+  readonly shotMarks: Readonly<Record<ShotMarkTone, string>>;
   /** CSIM2, Combatants on the Map view: what the Map view draws of a Tactical combat. */
   readonly combat: {
     /**
@@ -113,6 +118,7 @@ export const MAP_PALETTE: MapPalette = {
   refused: '#ff7f78',
   mark: '#e3c14b',
   outlines: { stops: '#ff7a1a', passes: '#7fd8f0' },
+  shotMarks: { positive: '#b7c77a', secondary: '#b8b3a6', danger: '#ff7f78' },
   combat: {
     figure: {
       cloth: { agents: '#7f8b55', enemies: '#b35954' },
