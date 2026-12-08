@@ -22,6 +22,7 @@ import {
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import type { BlastEffect, BlastHarm, FlameTile, ScorchedTile } from './blast-effects.ts';
+import type { Mat3 } from './figure-kit.ts';
 import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
 import { COMBATANT_HEIGHT, heightOfVoxels } from './map-model.ts';
@@ -125,8 +126,13 @@ export interface FigurePose {
   readonly raised: number;
   /** Recover: 1 at the Fire, when the weapon is kicked back, falling to 0 as it comes forward again. */
   readonly kick: number;
-  /** Fallen: 0 while it stands, rising to 1 as it collapses, and 1 while it lies on the floor, darkened. */
+  /** Fallen: 0 while it stands, rising to 1 as it falls, and 1 once it lies on the floor, darkened. */
   readonly fallen: number;
+  /**
+   * Fallen: its rag doll as it is at the time, from the time its Combatant ceased to be Able to fight on; null, or left
+   * out, while it stands. Where its rag doll is, the figure is drawn, and not on the place `x` and `y` say.
+   */
+  readonly limp?: FigureLimp | null;
   /**
    * Kneeling: how much lower than a figure that stands it is, in metres: 0 while it stands, and by how much the body
    * of a Kneeling Combatant is lower while it is down on one knee. It goes down over a Kneel and comes up over a Stand
@@ -160,6 +166,18 @@ export interface FigureRelease {
   readonly settled: number;
 }
 
+/**
+ * CSIM2, Combatants on the Map view, Fallen: the rag doll of a figure at one moment of its fall: each of its points in
+ * the scene, as `DOLL` of `figure-rig.ts` orders them, three numbers each, in metres.
+ */
+export interface FigureLimp {
+  readonly points: Float32Array;
+  /** How its weapon was turned in its hands as it began to fall, in the scene. */
+  readonly weaponTurn: Mat3;
+  /** How far the weapon has rolled onto its side, from 0 as it leaves the hands to 1. */
+  readonly roll: number;
+}
+
 /** Fallen: a figure that lies is this dark: each of its colours is this share of what it is on one that stands. */
 export const FALLEN_SHADE = 0.2;
 
@@ -185,20 +203,17 @@ export interface Solid {
   readonly pitch: number;
 }
 
-/** The middle of the place of a figure on the floor, where its ring lies. */
-export function standingPoint(pose: FigurePose): FloorPoint {
-  return { x: pose.x + 0.5, z: pose.y + 0.5 };
-}
-
-/** CSIM2, Combatants on the Map view, Fallen: a figure takes this many Time Units to collapse. */
-export const TOPPLE_TIME = 5;
-
 /**
- * CSIM2, Combatants on the Map view, Fallen: how far a figure has toppled, from 0 to 1, this many Time Units after its
- * Combatant ceased to be Able to fight. It starts slowly and ends fast, as a fall does.
+ * The middle of the place of a figure on the floor, where its ring lies and its name stands. A figure that has fallen
+ * has it under the belly of its rag doll, which is where the body is.
  */
-export function toppled(timeUnits: number): number {
-  return clamp01(timeUnits / TOPPLE_TIME) ** 2;
+export function standingPoint(pose: FigurePose): FloorPoint {
+  const limp = pose.limp ?? null;
+  if (limp !== null) {
+    // The belly is the 4th point of a rag doll; see `DOLL`.
+    return { x: limp.points[9] ?? pose.x + 0.5, z: limp.points[11] ?? pose.y + 0.5 };
+  }
+  return { x: pose.x + 0.5, z: pose.y + 0.5 };
 }
 
 /** CSIM2, Combatants on the Map view, Aim: the lines of an Aim: the one to the Aim point, and the two beside it. */
@@ -232,9 +247,11 @@ export function aimLine(pose: FigurePose): AimLines | null {
   return { from, to: target, beside: [turnedBy(-spread), turnedBy(spread)] };
 }
 
-/** The same figure moved over the floor, e.g. by the shake of a hit. */
+/** The same figure moved over the floor, e.g. by the shake of a hit. A rag doll goes where its fall takes it. */
 export function movedPose(pose: FigurePose, by: FloorPoint): FigurePose {
-  return by.x === 0 && by.z === 0 ? pose : { ...pose, x: pose.x + by.x, y: pose.y + by.z };
+  return (by.x === 0 && by.z === 0) || (pose.limp ?? null) !== null
+    ? pose
+    : { ...pose, x: pose.x + by.x, y: pose.y + by.z };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

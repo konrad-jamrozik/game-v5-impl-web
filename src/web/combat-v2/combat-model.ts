@@ -31,6 +31,7 @@ import {
   timeUnitsOf,
   weaponPoint,
   type BlastLook,
+  type BrokenPiece,
   type CombatMap,
   type CombatSimulatorContent,
   type Delivery,
@@ -83,7 +84,6 @@ import {
   pathSegments,
   scenePointOfVoxels,
   standingPoint,
-  toppled,
   turnBetween,
   type BlastPreview,
   type CombatView,
@@ -122,7 +122,8 @@ import {
   type SymbolId,
 } from './symbols.ts';
 import { figureBuildOf } from './figure-parts.ts';
-import { muzzlePoint, setDown } from './figure-rig.ts';
+import { dollStart, muzzlePoint, setDown } from './figure-rig.ts';
+import { NO_SOLIDS, fallOf, limpAt, numberOf, solidsOf, type FallCause, type Solids } from './rag-doll.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
@@ -2241,24 +2242,197 @@ export type ShotOf = (weapon: string) => ShotKind | null;
 const UNKNOWN_SHOT: ShotKind = 'rifle';
 
 /**
- * The time at which a Combatant that is not Able to fight ceased to be, by the Fire, the Blast, or the burn that
- * felled it; null if none did.
+ * CSIM2, Combatants on the Map view, Fallen: the time at which a Combatant that is not Able to fight ceased to be, and
+ * what threw it then: the shot of the Fire, or the Blast, that felled it, by the share of its effective max health that
+ * it took, or the burn, which throws it nowhere. Null where no entry of the Tactical log felled it.
  */
-function fellAt(state: TacticalCombatState, id: string): number | null {
+function felledBy(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+): { readonly time: number; readonly cause: FallCause } | null {
+  const { id } = combatant;
+  const took = (record: { readonly healthRemovedHundredths: number }): number =>
+    record.healthRemovedHundredths / Math.max(1, combatant.maxHealth * 100);
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
     if (entry === undefined) {
       continue;
     }
-    if (
-      (entry.kind === 'fire' && entry.shots.some((shot) => shot.combatant === id && shot.fell)) ||
-      (entry.kind === 'blast' && entry.harmed.some((harm) => harm.combatant === id && harm.fell)) ||
-      (entry.kind === 'burn' && entry.combatant === id && entry.fell)
-    ) {
-      return entry.time;
+    if (entry.kind === 'fire') {
+      const shot = entry.shots.find((item) => item.combatant === id && item.fell);
+      if (shot !== undefined) {
+        const at = scenePointOfVoxels(shot.at);
+        const from =
+          entry.muzzle === null
+            ? { x: entry.from.x + 0.5, y: at.y, z: entry.from.y + 0.5 }
+            : scenePointOfVoxels(entry.muzzle);
+        return { time: entry.time, cause: { kind: 'shot', from, at, took: took(shot) } };
+      }
+    } else if (entry.kind === 'blast') {
+      const harm = entry.harmed.find((item) => item.combatant === id && item.fell);
+      if (harm !== undefined) {
+        const explosive = state.explosives.find((item) => item.id === entry.explosive);
+        return {
+          time: entry.time,
+          cause: {
+            kind: 'blast',
+            point: scenePointOfVoxels(entry.point),
+            radius: (explosive?.blastRadius ?? 0) / 100,
+            took: took(harm),
+          },
+        };
+      }
+    } else if (entry.kind === 'burn' && entry.combatant === id && entry.fell) {
+      return { time: entry.time, cause: { kind: 'slump' } };
     }
   }
   return null;
+}
+
+/** What the Map view shows of the Combat map of a state, by that Combat map, without a Door open or a Piece broken. */
+const plainShown = new WeakMap<CombatMap, { readonly pieces: PieceCatalog; readonly shown: MapShown }>();
+
+/**
+ * The Pieces that stand on a Combat map, by what stands: the Blasts until then and the Open Doors, so that every body
+ * that falls among the same Pieces shares them. At most `SOLIDS_KEPT` are kept for a Combat map.
+ */
+const solidsKept = new WeakMap<CombatMap, Map<string, Solids>>();
+const SOLIDS_KEPT = 16;
+
+/**
+ * CSIM2, Combatants on the Map view, Fallen: the Pieces that stand at a time, among which a body falls: those of the
+ * Combat map with the Doors that are open, without the Voxel columns that the Blasts until then broke, and without
+ * the glass they shattered.
+ */
+function solidsAt(state: TacticalCombatState, pieces: PieceCatalog, time: number): Solids {
+  let plain = plainShown.get(state.map);
+  if (plain === undefined || plain.pieces !== pieces) {
+    plain = { pieces, shown: mapShown(state.map, pieces) };
+    plainShown.set(state.map, plain);
+    solidsKept.delete(state.map);
+  }
+  const blasts = state.log.filter((entry) => entry.kind === 'blast' && entry.time <= time);
+  const doors = state.openDoors.map((edge) => `${edge.line}${edge.x},${edge.y}`).join(';');
+  const key = `${blasts.length}|${doors}`;
+  let kept = solidsKept.get(state.map);
+  if (kept === undefined) {
+    kept = new Map();
+    solidsKept.set(state.map, kept);
+  }
+  const known = kept.get(key);
+  if (known !== undefined) {
+    return known;
+  }
+  const broken = new Map<string, { readonly where: BrokenPiece; readonly columns: Set<number> }>();
+  const bursts: Burst[] = [];
+  for (const entry of blasts) {
+    if (entry.kind !== 'blast') {
+      continue;
+    }
+    for (const piece of entry.pieces) {
+      const where =
+        piece.edge === null
+          ? `tile:${piece.tile?.x ?? 0},${piece.tile?.y ?? 0}`
+          : `${piece.edge.line}:${piece.edge.x},${piece.edge.y}`;
+      const had = broken.get(where);
+      if (had === undefined) {
+        broken.set(where, {
+          where:
+            piece.edge === null
+              ? { tile: piece.tile ?? { x: 0, y: 0 }, columns: [] }
+              : { edge: piece.edge, columns: [] },
+          columns: new Set(piece.columns),
+        });
+      } else {
+        for (const column of piece.columns) {
+          had.columns.add(column);
+        }
+      }
+    }
+    const explosive = state.explosives.find((item) => item.id === entry.explosive);
+    const point = scenePointOfVoxels(entry.point);
+    bursts.push({
+      x: point.x,
+      z: point.z,
+      breachRadius: (explosive?.breachRadius ?? 0) / 100,
+      blastRadius: (explosive?.blastRadius ?? 0) / 100,
+    });
+  }
+  const shown: MapShown = {
+    ...plain.shown,
+    openDoors: state.openDoors,
+    broken: [...broken.values()].map(({ where, columns }) => ({ ...where, columns: [...columns] })),
+  };
+  const solids = solidsOf(shown, bursts);
+  if (kept.size >= SOLIDS_KEPT) {
+    const oldest = kept.keys().next().value;
+    if (oldest !== undefined) {
+      kept.delete(oldest);
+    }
+  }
+  kept.set(key, solids);
+  return solids;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Fallen: how each Combatant Able to fight was last drawn, by the seed of its
+ * Tactical combat and its identifier, so that its fall starts from the pose it had, e.g. in a Step.
+ */
+const lastStanding = new Map<
+  string,
+  {
+    readonly pose: FigurePose;
+    readonly time: number;
+    readonly going: { readonly x: number; readonly z: number };
+  }
+>();
+const LAST_STANDING_KEPT = 2000;
+
+/** How fast the figure of a Combatant goes over the floor at a time, in metres a second: in a Step, and else not. */
+function goingOf(combatant: TacticalCombatant): { readonly x: number; readonly z: number } {
+  const { action, tile } = combatant;
+  if (action?.kind !== 'step') {
+    return { x: 0, z: 0 };
+  }
+  const seconds = (action.ends - (action.doorOpensAt ?? action.started)) / TIME_UNIT / TIME_UNITS_A_SECOND;
+  return seconds <= 0
+    ? { x: 0, z: 0 }
+    : { x: (action.to.x - tile.x) / seconds, z: (action.to.y - tile.y) / seconds };
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Fallen: the figure of a Combatant that is not Able to fight, at a time: its rag
+ * doll as its fall has it then, and how dark it is. The fall starts from how the figure was last drawn while it stood,
+ * where that was about the time it fell, and from `standing` otherwise.
+ */
+function fallenPose(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  standing: FigurePose,
+  time: number,
+  pieces: PieceCatalog | null,
+): FigurePose {
+  const felled = felledBy(state, combatant);
+  const at = felled?.time ?? null;
+  const key = `${state.seed}|${state.map.id}|${combatant.id}|${at ?? 'none'}|${combatant.tile.x},${combatant.tile.y}|${combatant.facing}`;
+  const fall = fallOf(key, () => {
+    const last = lastStanding.get(`${state.seed}|${combatant.id}`);
+    const fresh =
+      last !== undefined && at !== null && last.time <= at + TIME_UNIT && last.time >= at - 3 * TIME_UNIT;
+    const from = fresh ? last.pose : standing;
+    return {
+      build: from.build,
+      start: dollStart({ ...from, shot: standing.shot }),
+      going: fresh ? last.going : { x: 0, z: 0 },
+      cause: felled?.cause ?? { kind: 'slump' },
+      seed: numberOf(combatant.id) + (at ?? 0) * 0.37,
+      solids: pieces === null ? NO_SOLIDS : solidsAt(state, pieces, at ?? state.time),
+      bounds: { width: state.map.width, height: state.map.height },
+    };
+  });
+  const seconds = at === null ? Infinity : (time - at) / TIME_UNIT / TIME_UNITS_A_SECOND;
+  const { limp, fallen } = limpAt(fall, seconds);
+  return { ...standing, fallen, limp, aim: null, release: null };
 }
 
 /**
@@ -2337,12 +2511,13 @@ export const kneelingDrop = (kneelsUp: boolean): number =>
  *   Facing.
  * - **Release:** over its Release it throws, launches, or goes down and sets the Explosive on the floor, by the
  *   `delivery` of the Explosive, and comes back to how it holds itself once the Release took effect.
- * - **Fallen:** a Combatant that is not Able to fight topples from the Fire, the Blast, or the burn that felled it on,
- *   and then lies.
+ * - **Fallen:** a Combatant that is not Able to fight falls as a rag doll from the Fire, the Blast, or the burn that
+ *   felled it on, thrown by what felled it, and then lies where it came to rest; see `rag-doll.ts`.
  *
  * `time` is the time shown, which is that of the state or less than a Tick after it, and `covered` the ground
  * covered that goes with the state; see `strideOf`. `bodies` is what the rules hold of the body of each Combatant in
- * the state: without it no figure kneels, and no line of an Aim is drawn.
+ * the state: without it no figure kneels, and no line of an Aim is drawn. `pieces` gives the Pieces among which a body
+ * falls; without it a body falls through every Piece to the floor.
  */
 export function figurePoses(
   state: TacticalCombatState,
@@ -2351,6 +2526,7 @@ export function figurePoses(
   shotOf: ShotOf,
   covered: GroundCovered | null = null,
   bodies: readonly TacticalBody[] = [],
+  pieces: PieceCatalog | null = null,
 ): FigurePose[] {
   // Each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one.
   const ringed = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
@@ -2385,11 +2561,6 @@ export function figurePoses(
     } else if (action?.kind === 'recover' && combatant.settled !== null) {
       turn = turnBetween(toward(combatant.settled.target) ?? facing, facing, share);
     }
-    let fallen = 0;
-    if (!ableToFight(combatant)) {
-      const at = fellAt(state, combatant.id);
-      fallen = at === null ? 1 : toppled((time - at) / TIME_UNIT);
-    }
     // Kneeling: it goes down over its Kneel and comes up over its Stand up.
     const knelt =
       action?.kind === 'kneel' ? share : action?.kind === 'standUp' ? 1 - share : combatant.kneeling ? 1 : 0;
@@ -2401,7 +2572,7 @@ export function figurePoses(
       release?.delivery === 'set'
         ? (body === undefined ? SET_DROP : kneelingDrop(body.kneelsUp)) * setDown(release)
         : 0;
-    return {
+    const pose: FigurePose = {
       id: combatant.id,
       side: combatant.side,
       x: place.x,
@@ -2414,7 +2585,7 @@ export function figurePoses(
       raised:
         action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
       kick: action?.kind === 'recover' ? 1 - share : 0,
-      fallen,
+      fallen: 0,
       kneel: Math.max(kneel, drop),
       lean,
       // Aim: the line runs to the Aim point, and the two lines beside it open by the Spread of the weapon.
@@ -2424,6 +2595,17 @@ export function figurePoses(
           : { target: scenePointOfVoxels(aimPoint), spread: combatant.settled?.spread ?? 0 },
       ...(release === null ? {} : { release }),
     };
+    if (!ableToFight(combatant)) {
+      // Fallen: it falls as a rag doll from the pose it had.
+      return fallenPose(state, combatant, pose, time, pieces);
+    }
+    if (state.stage === 'fight') {
+      if (lastStanding.size >= LAST_STANDING_KEPT) {
+        lastStanding.clear();
+      }
+      lastStanding.set(`${state.seed}|${combatant.id}`, { pose, time, going: goingOf(combatant) });
+    }
+    return pose;
   });
 }
 
@@ -3587,7 +3769,15 @@ export function combatViewAt(input: {
   readonly scorched?: readonly ScorchedTile[];
 }): CombatView {
   const { state, time, readings, selection } = input;
-  const posed = figurePoses(state, time, selection, input.shotOf, input.covered ?? null, input.bodies ?? []);
+  const posed = figurePoses(
+    state,
+    time,
+    selection,
+    input.shotOf,
+    input.covered ?? null,
+    input.bodies ?? [],
+    input.pieces,
+  );
   const figures =
     input.aimLines === false
       ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))

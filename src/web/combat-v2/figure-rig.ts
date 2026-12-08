@@ -13,15 +13,17 @@
  * - **Lean:** it bends its upper body out, and holds its weapon as far out as its pose says.
  * - **Release:** its left arm throws the Explosive, lifts a tube to its shoulder, or sets the Explosive on the floor,
  *   while its right hand keeps its weapon.
- * - **Fallen:** it sinks onto its left side and curls up, lets go of its weapon, and lies on the floor of its Tile.
+ * - **Fallen:** it is a rag doll, whose points `rag-doll.ts` moves: each part of its body lies between the points of
+ *   its joints, and its weapon between the two points of its own.
  *
  * The rig works in centimetres of the model in the frame of the figure, +x to its left, +y up, and +z ahead of it, as
  * `figure-parts.ts` models the parts, and gives each part to the scene in metres, each `CENTIMETRE` long. Nothing here
  * reads the page.
  */
 import type { StepType } from '../../engine/index.ts';
+import type { ShotKind } from '../combat-replay.ts';
 import { explosiveShapes, type BlastShape } from './blast-effects.ts';
-import type { FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
+import type { FigureLimp, FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
 import {
   CENTIMETRE,
   IDENTITY,
@@ -47,6 +49,7 @@ import {
   type Vec3,
 } from './figure-kit.ts';
 import {
+  BODY_PARTS,
   SIDES,
   bodyMesh,
   bodyMeshKey,
@@ -375,8 +378,7 @@ const FLAT: Footing = { at: ORIGIN, pitch: 0 };
 function goingOf(pose: FigurePose, skeleton: Skeleton): Going {
   const { stride } = pose;
   const rest = skeleton.root[1];
-  // A figure that falls makes no Step.
-  if (stride === null || pose.fallen > 0) {
+  if (stride === null) {
     return {
       gait: GAITS.standard,
       strength: 0,
@@ -761,94 +763,6 @@ export function setDown(release: Pick<FigureRelease, 'share' | 'settled'>): numb
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Fallen
-
-/** CSIM2, Combatants on the Map view, Fallen: how a figure lies: on its left side, its legs and its arms drawn up. */
-const LYING = {
-  /** How far each hip and each knee is bent, in degrees: the leg underneath, and the one on top. */
-  hip: { left: 120, right: 138 },
-  knee: { left: 146, right: 150 },
-  /** How far toward the floor each foot is from its hip. */
-  drop: { left: 2, right: 12 },
-  bowed: 30,
-  /** The weapon lies on its side this far above the floor, this far ahead of the spine. */
-  weapon: { up: 3, ahead: 26, along: 38 },
-} as const;
-
-/** Where the feet and the hands of a figure that lies are, around the middle of its pelvis. */
-function lyingReach(skeleton: Skeleton): Reach {
-  const local = (point: Vec3): Vec3 => sub(point, skeleton.root);
-  const ankle = (side: BodySide): Vec3 => {
-    const hip = local(skeleton.hip[side]);
-    const thigh = lengthOf(sub(skeleton.knee[side], skeleton.hip[side]));
-    const shin = lengthOf(sub(skeleton.ankle[side], skeleton.knee[side]));
-    const up = (LYING.hip[side] * Math.PI) / 180;
-    const back = ((LYING.hip[side] - LYING.knee[side]) * Math.PI) / 180;
-    return [
-      hip[0] + LYING.drop[side],
-      hip[1] - thigh * Math.cos(up) - shin * Math.cos(back),
-      hip[2] + thigh * Math.sin(up) + shin * Math.sin(back),
-    ];
-  };
-  return {
-    ankle: sided(ankle),
-    knee: { left: [0, 0.5, 1], right: [0, 0.5, 1] },
-    hand: { left: [26 + skeleton.girth, 60, 36], right: [10, 40, 36] },
-    elbow: { left: [0, -1, -0.2], right: [0.3, -1, 0.2] },
-    loose: 1,
-    pitch: { left: 0, right: 0 },
-    lean: 0,
-    tilt: IDENTITY,
-    bowed: LYING.bowed,
-  };
-}
-
-/** A figure that lies, before it is turned on the floor: +x along its spine toward its head, and +y up. */
-const laid = (point: Vec3): Vec3 => turned(turnZ(-90), point);
-
-interface Lying {
-  readonly reach: Reach;
-  /** The turn around the upright axis, in degrees, at which it takes the least room of its Tile. */
-  readonly turn: number;
-  /** The middle of the room it takes, as it lies before that turn. */
-  readonly middle: Vec3;
-}
-
-const lyings = new Map<FigureBuild, Lying>();
-
-/**
- * Fallen: how a figure of a build lies so that it takes the least room of its Tile: a body is longer than a Tile is
- * wide, so it lies from corner to corner, about the middle of the Tile.
- */
-function lyingOf(build: FigureBuild): Lying {
-  let lying = lyings.get(build);
-  if (lying === undefined) {
-    const skeleton = skeletonOf(build);
-    const reach = lyingReach(skeleton);
-    const extent = bodyOf(skeleton, reach).extent.map(([point, around]) => [laid(point), around] as const);
-    let best = { room: Infinity, turn: 0, middle: ORIGIN };
-    for (let turn = 0; turn < 90; turn += 1) {
-      const by = turnY(turn);
-      let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
-      for (const [point, around] of extent) {
-        const at = turned(by, point);
-        west = Math.min(west, at[0] - around);
-        east = Math.max(east, at[0] + around);
-        north = Math.min(north, at[2] - around);
-        south = Math.max(south, at[2] + around);
-      }
-      const room = Math.max(east - west, south - north);
-      if (room < best.room) {
-        best = { room, turn, middle: turned(turnY(-turn), [(west + east) / 2, 0, (north + south) / 2]) };
-      }
-    }
-    lying = { reach, turn: best.turn, middle: best.middle };
-    lyings.set(build, lying);
-  }
-  return lying;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // The whole figure
 
 /** A figure in a pose: the frame of each part of its body and of its weapon, in the frame of the figure. */
@@ -873,25 +787,17 @@ function posedOf(pose: FigurePose): Posed {
   const hold = weaponHold(pose.shot, pose.build);
   const raised = eased(clamp01(pose.raised));
   const kick = clamp01(pose.kick);
-  const fallen = clamp01(pose.fallen);
 
   // As it stands or goes: its feet and its hips where its gait has them, and its hands on its weapon.
   const going = goingOf(pose, skeleton);
   const { gait, strength, beat } = going;
-  // Kneeling and Lean: a figure that falls lets go of both as it lets go of its weapon.
-  const upheld = 1 - eased(clamp01(fallen * 2));
-  const knelt = kneelingOf(
-    skeleton,
-    bootOf(pose.build),
-    going.hips,
-    (Math.max(0, pose.kneel) / CENTIMETRE) * upheld,
-  );
+  const knelt = kneelingOf(skeleton, bootOf(pose.build), going.hips, Math.max(0, pose.kneel) / CENTIMETRE);
   const down = knelt === null ? 0 : knelt.down;
   // How far out it holds its weapon, in its own frame.
   const out: Vec3 =
     pose.lean === null
       ? ORIGIN
-      : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), upheld / CENTIMETRE);
+      : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), 1 / CENTIMETRE);
   const far = lengthOf(out);
   const plain = knelt === null && far <= 0;
   // Its pelvis: lowered and back while it kneels, and out and a little lower while it leans.
@@ -979,9 +885,9 @@ function posedOf(pose: FigurePose): Posed {
   const high = supported(hold.support.raised);
   const other = mix(low, high, raised);
   // Release: its left arm throws the Explosive, lifts the tube, or sets the Explosive down, and its right hand keeps
-  // its weapon. A figure that falls lets go of it.
+  // its weapon.
   const release = pose.release ?? null;
-  const releasing = release === null || fallen > 0 ? null : releasingOf(skeleton, release);
+  const releasing = release === null ? null : releasingOf(skeleton, release);
   const usual = pumps > 0 ? mix(other, pumped('left'), pumps) : other;
   const leftHand =
     releasing === null
@@ -1041,84 +947,27 @@ function posedOf(pose: FigurePose): Posed {
     tilt,
     bowed: 0,
   };
-
-  // Fallen: it lets go of its weapon first, curls up as it sinks, and comes to lie about the middle of its Tile.
-  const lying = lyingOf(pose.build);
-  const curled = eased(fallen);
-  const loosed = eased(clamp01(fallen * 2));
-  const reach: Reach =
-    fallen <= 0
-      ? upright
-      : {
-          ankle: sided((side) => mix(upright.ankle[side], lying.reach.ankle[side], curled)),
-          knee: sided((side) => mix(unit(upright.knee[side]), lying.reach.knee[side], curled)),
-          hand: sided((side) => mix(upright.hand[side], lying.reach.hand[side], loosed)),
-          elbow: sided((side) => mix(unit(upright.elbow[side]), lying.reach.elbow[side], loosed)),
-          loose: curled,
-          pitch: upright.pitch,
-          lean: upright.lean,
-          tilt: upright.tilt,
-          bowed: LYING.bowed * curled,
-        };
-  // It lies at the turn nearest to its Facing of those at which it takes the least room.
-  const facing = degrees(pose.facing);
-  const settled = lying.turn + Math.round((facing - lying.turn) / 90) * 90 - facing;
-  const turn = after(turnY(settled * fallen), turnZ(-90 * fallen));
-  const rest = turned(turnY(settled), times(lying.middle, -1));
-  const body = bodyOf(skeleton, reach);
+  const body = bodyOf(skeleton, upright);
 
   // A figure that stands or goes is where its feet and its hips have it, and one that runs leaves the floor between
-  // two paces. One that falls stays on the floor: the lowest point of it touches the floor.
-  const loose: Frame = { turn, at: mix(standing, rest, fallen) };
-  let lowest = 0;
-  if (fallen > 0) {
-    lowest = Infinity;
-    for (const [point, around] of body.extent) {
-      lowest = Math.min(lowest, inFrame(loose, point)[1] - around);
-    }
-  }
-  const root: Frame = { turn, at: [loose.at[0], loose.at[1] - lowest, loose.at[2]] };
-  const placed = (frame: Frame): Frame => ({
-    turn: after(root.turn, frame.turn),
-    at: inFrame(root, frame.at),
-  });
+  // two paces.
+  const placed = (frame: Frame): Frame => ({ turn: frame.turn, at: add(standing, frame.at) });
   const parts = Object.fromEntries(
     Object.entries(body.parts).map(([part, frame]) => [part, placed(frame)]),
   ) as Record<BodyPart, Frame>;
-
-  // Its weapon falls from its hands to the floor, ahead of its chest and along its spine.
-  const dropped = eased(clamp01(fallen * 1.5));
-  const onFloor: Carried = {
-    at: turned(
-      turnY(settled),
-      sub([LYING.weapon.along - hold.middle, LYING.weapon.up, LYING.weapon.ahead], lying.middle),
-    ),
-    yaw: settled + 90,
-    pitch: 0,
-    roll: 90,
-  };
-  const weapon = frameOf(
-    fallen <= 0
-      ? held
-      : {
-          at: mix(held.at, [onFloor.at[0], LYING.weapon.up, onFloor.at[2]], dropped),
-          yaw: lerp(held.yaw, onFloor.yaw, dropped),
-          pitch: lerp(held.pitch, onFloor.pitch, dropped),
-          roll: lerp(held.roll, onFloor.roll, dropped),
-        },
-  );
+  const weapon = frameOf(held);
 
   const result: Posed = {
     parts,
     weapon,
     muzzle: inFrame(weapon, hold.muzzle),
-    chest: inFrame(
-      root,
+    chest: add(
+      standing,
       plain
         ? [0, CHEST - skeleton.root[1], 0]
         : turned(body.parts.torso.turn, [0, CHEST - skeleton.root[1], 0]),
     ),
-    extent: body.extent.map(([point, around]) => [inFrame(root, point), around] as const),
+    extent: body.extent.map(([point, around]) => [add(standing, point), around] as const),
     holds: releasing === null ? null : { hand: leftHand, axis: releasing.axis, held: releasing.held },
   };
   posed.set(pose, result);
@@ -1150,29 +999,32 @@ export interface PlacedPart {
   readonly matrix: readonly number[];
 }
 
+/** A turn and a place in the scene as the 16 numbers of a matrix, column by column. */
+function matrixOf(turn: Mat3, at: ScenePoint): number[] {
+  return [
+    turn[0][0],
+    turn[1][0],
+    turn[2][0],
+    0,
+    turn[0][1],
+    turn[1][1],
+    turn[2][1],
+    0,
+    turn[0][2],
+    turn[1][2],
+    turn[2][2],
+    0,
+    at.x,
+    at.y,
+    at.z,
+    1,
+  ];
+}
+
 function placedPart(pose: FigurePose, mesh: FigureMeshKey, frame: Frame): PlacedPart {
-  const turn = after(turnY(degrees(pose.facing)), frame.turn);
-  const at = scenePoint(pose, frame.at);
   return {
     mesh,
-    matrix: [
-      turn[0][0],
-      turn[1][0],
-      turn[2][0],
-      0,
-      turn[0][1],
-      turn[1][1],
-      turn[2][1],
-      0,
-      turn[0][2],
-      turn[1][2],
-      turn[2][2],
-      0,
-      at.x,
-      at.y,
-      at.z,
-      1,
-    ],
+    matrix: matrixOf(after(turnY(degrees(pose.facing)), frame.turn), scenePoint(pose, frame.at)),
   };
 }
 
@@ -1181,6 +1033,19 @@ function placedPart(pose: FigurePose, mesh: FigureMeshKey, frame: Frame): Placed
  * body, and then its weapon.
  */
 export function figureParts(pose: FigurePose): PlacedPart[] {
+  const limp = pose.limp ?? null;
+  if (limp !== null) {
+    // Fallen: each part of its rag doll, where it is in the scene.
+    const frames = framesOfLimp(pose.build, pose.shot, limp);
+    const inScene = (mesh: FigureMeshKey, frame: Frame): PlacedPart => ({
+      mesh,
+      matrix: matrixOf(frame.turn, { x: frame.at[0], y: frame.at[1], z: frame.at[2] }),
+    });
+    return [
+      ...BODY_PARTS.map((part) => inScene(bodyMeshKey(pose.build, part), frames[part])),
+      inScene(weaponMeshKey(pose.shot), frames.weapon),
+    ];
+  }
   const figure = posedOf(pose);
   return [
     ...Object.entries(figure.parts).map(([part, frame]) =>
@@ -1195,6 +1060,11 @@ export function figureParts(pose: FigurePose): PlacedPart[] {
  * line starts.
  */
 export function muzzlePoint(pose: FigurePose): ScenePoint {
+  const limp = pose.limp ?? null;
+  if (limp !== null) {
+    const [x, y, z] = pointOf(limp.points, 'weaponMuzzle');
+    return { x, y, z };
+  }
   return scenePoint(pose, posedOf(pose).muzzle);
 }
 
@@ -1237,8 +1107,336 @@ const HELD_UNDER = 0.06;
 
 /** The points of a figure that reach farthest, each with how far around it the figure reaches, in metres. */
 export function figureExtent(pose: FigurePose): { readonly at: ScenePoint; readonly around: number }[] {
+  const limp = pose.limp ?? null;
+  if (limp !== null) {
+    const { radius } = dollOf(pose.build);
+    return Array.from({ length: DOLL_BODY_POINTS }, (_, index) => ({
+      at: {
+        x: limp.points[index * 3] ?? 0,
+        y: limp.points[index * 3 + 1] ?? 0,
+        z: limp.points[index * 3 + 2] ?? 0,
+      },
+      around: radius[index] ?? 0,
+    }));
+  }
   return posedOf(pose).extent.map(([point, around]) => ({
     at: scenePoint(pose, point),
     around: around * CENTIMETRE,
   }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Fallen: the rag doll
+
+/**
+ * CSIM2, Combatants on the Map view, Fallen: the points of the rag doll of a figure, by their place among its points:
+ * the joints of its body, the middle of its head, a point of its belly and one at the toe of each boot, and the two
+ * ends of its weapon, which falls from its hands as a body of its own.
+ */
+export const DOLL = {
+  pelvis: 0,
+  chest: 1,
+  head: 2,
+  belly: 3,
+  shoulderLeft: 4,
+  shoulderRight: 5,
+  hipLeft: 6,
+  hipRight: 7,
+  elbowLeft: 8,
+  elbowRight: 9,
+  handLeft: 10,
+  handRight: 11,
+  kneeLeft: 12,
+  kneeRight: 13,
+  ankleLeft: 14,
+  ankleRight: 15,
+  toeLeft: 16,
+  toeRight: 17,
+  weaponBack: 18,
+  weaponMuzzle: 19,
+} as const;
+export type DollPoint = keyof typeof DOLL;
+export const DOLL_POINTS = 20;
+/** The points of the body: those before the two of the weapon. */
+export const DOLL_BODY_POINTS = 18;
+
+/** The middle of the head lies this far above and ahead of the foot of the neck, in centimetres. */
+const HEAD_MIDDLE: Vec3 = [0, 13.5, 0.5];
+/** The point of the belly lies this far above the middle of the pelvis, in centimetres. */
+const BELLY = 32;
+/** The point at the toe of a boot lies this far above its sole and behind its tip, in centimetres. */
+const TOE_IN = 3;
+
+/**
+ * Fallen: the rag doll of a build as a figure that stands holds it, in metres in the frame of the figure, each point
+ * with how far around it the figure reaches, and the length of each bone between two of them.
+ */
+export interface DollBuild {
+  /** Each point, three numbers each, of a figure that stands at rest with its arms hanging. */
+  readonly rest: Float64Array;
+  /** How far around each point the figure reaches, in metres: no part of it comes nearer to a floor or a Piece. */
+  readonly radius: Float64Array;
+}
+
+const dolls = new Map<FigureBuild, DollBuild>();
+
+/** The middle of the toe of the boot of a side, around its ankle, in centimetres. */
+function toeOf(skeleton: Skeleton, side: BodySide): Vec3 {
+  const corners = skeleton.sole[side];
+  const ahead = Math.max(...corners.map((corner) => corner[2]));
+  const front = corners.filter((corner) => corner[2] >= ahead - 1e-6);
+  const across = front.reduce((sum, corner) => sum + corner[0], 0) / Math.max(1, front.length);
+  return [across, (corners[0]?.[1] ?? 0) + TOE_IN, ahead - TOE_IN];
+}
+
+export function dollOf(build: FigureBuild): DollBuild {
+  let doll = dolls.get(build);
+  if (doll === undefined) {
+    const skeleton = skeletonOf(build);
+    const rest = new Float64Array(DOLL_POINTS * 3);
+    const radius = new Float64Array(DOLL_POINTS);
+    const put = (point: DollPoint, at: Vec3, around: number): void => {
+      const index = DOLL[point];
+      rest[index * 3] = at[0] * CENTIMETRE;
+      rest[index * 3 + 1] = at[1] * CENTIMETRE;
+      rest[index * 3 + 2] = at[2] * CENTIMETRE;
+      radius[index] = around * CENTIMETRE;
+    };
+    const { reach } = skeleton;
+    const deep = 10 + skeleton.girth + skeleton.vest;
+    put('pelvis', skeleton.root, 10 + skeleton.girth);
+    put('chest', skeleton.neck, deep);
+    put('head', add(skeleton.neck, HEAD_MIDDLE), reach.head);
+    put('belly', add(skeleton.root, [0, BELLY, 0]), deep);
+    for (const side of SIDES) {
+      const name = side === 'left' ? 'Left' : 'Right';
+      const shoulder = skeleton.shoulder[side];
+      const elbow = add(shoulder, [0, -skeleton.upperArm, 0]);
+      put(`shoulder${name}`, shoulder, reach.shoulder);
+      put(`hip${name}`, skeleton.hip[side], reach.hip * 0.9);
+      put(`elbow${name}`, elbow, reach.elbow);
+      put(`hand${name}`, add(elbow, [0, -skeleton.forearm, 0]), reach.hand);
+      put(`knee${name}`, skeleton.knee[side], reach.knee);
+      put(`ankle${name}`, skeleton.ankle[side], 5.5);
+      put(`toe${name}`, add(skeleton.ankle[side], toeOf(skeleton, side)), TOE_IN);
+    }
+    radius[DOLL.weaponBack] = 3 * CENTIMETRE;
+    radius[DOLL.weaponMuzzle] = 3 * CENTIMETRE;
+    doll = { rest, radius };
+    dolls.set(build, doll);
+  }
+  return doll;
+}
+
+/** Fallen: where the rag doll of a figure starts its fall, in metres of the scene, and how its weapon is turned then. */
+export interface DollStart {
+  readonly points: Float64Array;
+  readonly weaponTurn: Mat3;
+}
+
+/** The ends of a weapon along its barrel, in centimetres of its frame: its back, and its muzzle. */
+function weaponEnds(hold: WeaponHold): readonly [Vec3, Vec3] {
+  return [[hold.muzzle[0], hold.muzzle[1], hold.muzzle[2] - 2 * hold.middle], hold.muzzle];
+}
+
+/**
+ * Fallen: the rag doll of a figure as it stands in a pose, e.g. Kneeling, with a Lean, or in a Step, from which it
+ * falls: each point where the figure has the joint, and the weapon where its hands hold it.
+ */
+export function dollStart(pose: FigurePose): DollStart {
+  const figure = posedOf(pose);
+  const skeleton = skeletonOf(pose.build);
+  const hold = weaponHold(pose.shot, pose.build);
+  const points = new Float64Array(DOLL_POINTS * 3);
+  const put = (point: DollPoint, at: Vec3): void => {
+    const scene = scenePoint(pose, at);
+    const index = DOLL[point];
+    points[index * 3] = scene.x;
+    points[index * 3 + 1] = scene.y;
+    points[index * 3 + 2] = scene.z;
+  };
+  const { parts } = figure;
+  put('pelvis', parts.torso.at);
+  put('chest', parts.head.at);
+  put('head', inFrame(parts.head, HEAD_MIDDLE));
+  put('belly', inFrame(parts.torso, [0, BELLY, 0]));
+  for (const side of SIDES) {
+    const name = side === 'left' ? 'Left' : 'Right';
+    const forearm = parts[`forearm${name}`];
+    const foot = parts[`foot${name}`];
+    put(`shoulder${name}`, parts[`upperArm${name}`].at);
+    put(`hip${name}`, parts[`thigh${name}`].at);
+    put(`elbow${name}`, forearm.at);
+    put(`hand${name}`, inFrame(forearm, [0, -skeleton.forearm, 0]));
+    put(`knee${name}`, parts[`shin${name}`].at);
+    put(`ankle${name}`, foot.at);
+    put(`toe${name}`, inFrame(foot, toeOf(skeleton, side)));
+  }
+  const [back, muzzle] = weaponEnds(hold);
+  put('weaponBack', inFrame(figure.weapon, back));
+  put('weaponMuzzle', inFrame(figure.weapon, muzzle));
+  return { points, weaponTurn: after(turnY(degrees(pose.facing)), figure.weapon.turn) };
+}
+
+const pointOf = (points: ArrayLike<number>, point: DollPoint): Vec3 => {
+  const index = DOLL[point] * 3;
+  return [points[index] ?? 0, points[index + 1] ?? 0, points[index + 2] ?? 0];
+};
+
+/** The point of a rest pose of a doll in centimetres, as the skeleton gives it. */
+const restOf = (doll: DollBuild, point: DollPoint): Vec3 => times(pointOf(doll.rest, point), 1 / CENTIMETRE);
+
+/**
+ * The turn that brings two directions of a part as it rests onto two of it as it is: the first exactly, and the second
+ * as near as it can.
+ */
+function turnOfPair(restFirst: Vec3, restSecond: Vec3, first: Vec3, second: Vec3): Mat3 {
+  const basis = (a: Vec3, b: Vec3): Mat3 => {
+    const one = unit(a);
+    let two = sub(b, times(one, dot(b, one)));
+    two = lengthOf(two) < 1e-9 ? unit(cross(one, Math.abs(one[0]) < 0.9 ? X : Y)) : unit(two);
+    return [one, two, cross(one, two)];
+  };
+  // Each basis holds its three directions as rows; the turn takes the rows of the one at rest to those of the other.
+  const from = basis(restFirst, restSecond);
+  const to = basis(first, second);
+  const turn: number[][] = [
+    [0, 0, 0],
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      let sum = 0;
+      for (let k = 0; k < 3; k += 1) {
+        sum += (to[k]?.[row] ?? 0) * (from[k]?.[column] ?? 0);
+      }
+      (turn[row] as number[])[column] = sum;
+    }
+  }
+  return turn as unknown as Mat3;
+}
+
+/** A turn by this many radians around an axis of length 1. */
+function turnAround(axis: Vec3, angle: number): Mat3 {
+  const [x, y, z] = axis;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const t = 1 - cos;
+  return [
+    [t * x * x + cos, t * x * y - sin * z, t * x * z + sin * y],
+    [t * x * y + sin * z, t * y * y + cos, t * y * z - sin * x],
+    [t * x * z - sin * y, t * y * z + sin * x, t * z * z + cos],
+  ];
+}
+
+/** A part of a rag doll in the scene: how it is turned, and where its joint is, in metres. */
+type DollFrames = Readonly<Record<BodyPart, Frame>> & { readonly weapon: Frame };
+
+const limpFrames = new WeakMap<object, DollFrames>();
+
+/**
+ * CSIM2, Combatants on the Map view, Fallen: each part of the figure of a rag doll, in the scene: the torso as its
+ * pelvis, its chest, and its shoulders have it, and each other part from its joint toward the next point, turned with
+ * the part it hangs on. The weapon lies between its two points, and rolls onto its side as it falls.
+ */
+function framesOfLimp(build: FigureBuild, shot: ShotKind, limp: FigureLimp): DollFrames {
+  const known = limpFrames.get(limp.points);
+  if (known !== undefined) {
+    return known;
+  }
+  const doll = dollOf(build);
+  const skeleton = skeletonOf(build);
+  const at = (point: DollPoint): Vec3 => pointOf(limp.points, point);
+  const pelvis = at('pelvis');
+  const torsoTurn = turnOfPair(Y, X, sub(at('chest'), pelvis), sub(at('shoulderLeft'), at('shoulderRight')));
+  const onTorso = (point: Vec3): Vec3 =>
+    add(pelvis, times(turned(torsoTurn, sub(point, skeleton.root)), CENTIMETRE));
+  const parts: Partial<Record<BodyPart, Frame>> = {};
+  parts.torso = { turn: torsoTurn, at: pelvis };
+  const neck = onTorso(skeleton.neck);
+  parts.head = {
+    turn: after(turnFromTo(turned(torsoTurn, unit(HEAD_MIDDLE)), unit(sub(at('head'), neck))), torsoTurn),
+    at: neck,
+  };
+  /** A bone from its joint toward a point: turned from how it rests on the part it hangs on, and where it ends. */
+  const bone = (
+    from: Vec3,
+    toward: Vec3,
+    resting: Vec3,
+    long: number,
+    on: Mat3,
+  ): { readonly frame: Frame; readonly end: Vec3 } => {
+    const way = sub(toward, from);
+    const along = lengthOf(way) < 1e-9 ? turned(on, resting) : unit(way);
+    return {
+      frame: { turn: after(turnFromTo(turned(on, resting), along), on), at: from },
+      end: add(from, times(along, long * CENTIMETRE)),
+    };
+  };
+  for (const side of SIDES) {
+    const name = side === 'left' ? 'Left' : 'Right';
+    const hip = skeleton.hip[side];
+    const knee = skeleton.knee[side];
+    const ankle = skeleton.ankle[side];
+    const thigh = bone(
+      onTorso(hip),
+      at(`knee${name}`),
+      unit(sub(knee, hip)),
+      lengthOf(sub(knee, hip)),
+      torsoTurn,
+    );
+    const shin = bone(
+      thigh.end,
+      at(`ankle${name}`),
+      unit(sub(ankle, knee)),
+      lengthOf(sub(ankle, knee)),
+      thigh.frame.turn,
+    );
+    const toe = sub(restOf(doll, `toe${name}`), restOf(doll, `ankle${name}`));
+    parts[`thigh${name}`] = thigh.frame;
+    parts[`shin${name}`] = shin.frame;
+    parts[`foot${name}`] = {
+      turn: turnOfPair(
+        unit(toe),
+        unit(sub(ankle, knee)),
+        sub(at(`toe${name}`), shin.end),
+        sub(shin.end, thigh.end),
+      ),
+      at: shin.end,
+    };
+    const upper = bone(
+      onTorso(skeleton.shoulder[side]),
+      at(`elbow${name}`),
+      DOWN,
+      skeleton.upperArm,
+      torsoTurn,
+    );
+    const lower = bone(upper.end, at(`hand${name}`), DOWN, skeleton.forearm, upper.frame.turn);
+    parts[`upperArm${name}`] = upper.frame;
+    parts[`forearm${name}`] = lower.frame;
+  }
+  // The weapon: along the line between its two points, turned as it was in the hands, and rolled onto its side.
+  const hold = weaponHold(shot, build);
+  const [back, muzzle] = weaponEnds(hold);
+  const length = sub(muzzle, back);
+  const from = turned(limp.weaponTurn, unit(length));
+  const along = unit(sub(at('weaponMuzzle'), at('weaponBack')));
+  let turn = after(turnFromTo(from, along), limp.weaponTurn);
+  if (limp.roll > 0) {
+    const up = turned(turn, Y);
+    const level = cross(along, Y);
+    if (lengthOf(level) > 1e-6) {
+      const side = unit(level);
+      let angle = Math.atan2(dot(cross(up, side), along), dot(up, side));
+      angle = angle > Math.PI / 2 ? angle - Math.PI : angle < -Math.PI / 2 ? angle + Math.PI : angle;
+      turn = after(turnAround(along, angle * clamp01(limp.roll)), turn);
+    }
+  }
+  const frames = {
+    ...(parts as Record<BodyPart, Frame>),
+    weapon: { turn, at: sub(at('weaponBack'), times(turned(turn, back), CENTIMETRE)) },
+  };
+  limpFrames.set(limp.points, frames);
+  return frames;
 }
