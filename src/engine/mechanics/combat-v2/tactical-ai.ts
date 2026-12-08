@@ -971,7 +971,13 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
    * sight and each at the least distance from it, how many there are, and against how many of them the Tile shelters
    * the Combatant. A Sheltered Tile shelters it against each of them.
    */
+  // Each Tile is counted once a decision, since several Candidate Tile rules and the Tile score ask about it.
+  const sheltersKnown = new Int32Array(size).fill(-1);
   const shelterCount = (tile: number): { readonly counted: number; readonly against: number } => {
+    const known = sheltersKnown[tile] as number;
+    if (known >= 0) {
+      return { counted: known >> 16, against: known & 0xffff };
+    }
     const x = tile % width;
     const y = (tile - x) / width;
     let least = Infinity;
@@ -988,6 +994,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         }
       }
     }
+    sheltersKnown[tile] = (counted << 16) | against;
     return { counted, against };
   };
   /**
