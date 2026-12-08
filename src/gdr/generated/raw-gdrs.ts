@@ -53086,7 +53086,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "car_glass",
         "type": "PieceMaterial",
         "name": "Car glass",
-        "stops_shots": false,
+        "stops_shots": true,
         "color": "#232c36",
         "pattern": "glass",
         "breaks_as": "glass"
@@ -53095,7 +53095,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "car_interior",
         "type": "PieceMaterial",
         "name": "Car interior",
-        "stops_shots": false,
+        "stops_shots": true,
         "color": "#1d2228",
         "pattern": "plain",
         "breaks_as": "soft"
