@@ -6,9 +6,8 @@
  * TacticalAiParameters, held in the state.
  *
  * A Tile score and each of its terms is a Decimal quantity in health per Time Unit, held in hundredths. Each is
- * evaluated exactly, in whole numbers, and rounded once, as its formula says. A Hit chance measures the ground: a
- * Damage rate reads it in thousandths, from the Hit chances `chancesBetween` keeps for the way two bodies stand to
- * each other.
+ * evaluated exactly, in whole numbers, and rounded once, as its formula says. A Damage rate reads the Estimated Hit
+ * chance, in thousandths, from the tables of `estimate.ts`, and only a shot value reads the Hit chance itself.
  */
 import {
   blastDamage,
@@ -22,36 +21,24 @@ import {
   releaseRefusal,
 } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
+import { estimateOf, openChance, spreadPlace } from './estimate.ts';
 import { standingLayout, type Explosive } from './explosives.ts';
-import {
-  GRID_SIZE,
-  chanceToReach,
-  gridPlace,
-  hitChanceOf,
-  sightOf,
-  spreadRadius,
-  type Seen,
-} from './fire.ts';
+import { chanceToReach, hitChanceOf, sightOf, spreadRadius, type Seen } from './fire.ts';
 import { FACINGS, facingNearest, facingStep, shelterOnLine } from './geometry.ts';
 import {
   POSTURES,
   UNREACHED,
   areaTiles,
-  chanceRow,
-  chancesBetween,
-  chancesIn,
   distanceField,
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
   pathField,
   postureIndex,
-  seesInto,
   sheltered,
   tileAt,
   tileIndex,
   tilesOf,
-  type ChanceRow,
   type Ground,
 } from './ground.ts';
 import { DIRECTIONS, type Direction, type TilePosition } from './map.ts';
@@ -155,14 +142,14 @@ export interface TileScores {
 export type BoundState = 'moveToMake' | 'keepsTile' | null;
 
 /**
- * TAI, Damage rate: one Shot type as a shooter makes it: its time, and where the Spread of the shot of each of its
- * Fires lies among the Spreads at which `chancesBetween` gives a Hit chance.
+ * TAI, Damage rate: one Shot type as a shooter makes it: its time, and for each of its Fires the part that the Spread
+ * of its shot gives of the place in an Open Hit chance table, to which the length of the line adds its own part; see
+ * `spreadPlace`.
  */
 export interface ShotPlan {
   /** The time of the Aim, of the Fires, and of the Recover. */
   readonly time: number;
-  readonly places: Uint8Array;
-  readonly parts: Float64Array;
+  readonly places: Float64Array;
 }
 
 /** TAI, Damage rate: what the Damage rates of one shooter are formed from. */
@@ -192,16 +179,13 @@ function planOf(
   const pace = aimPace(rules, handling, skill, kneeling, 0);
   const aim = aimTime(rules, handling, shotType);
   const fires = rules.shotTypes[shotType].fires;
-  const places = new Uint8Array(fires);
-  const parts = new Float64Array(fires);
+  const places = new Float64Array(fires);
   let spread = best + (start - best) * Math.pow(0.5, (aim * pace) / handling.aimHalfTime);
   for (let fire = 0; fire < fires; fire += 1) {
-    const at = gridPlace(shotSpread(rules, handling, spread, 1, false));
-    places[fire] = at.place;
-    parts[fire] = at.part;
+    places[fire] = spreadPlace(shotSpread(rules, handling, spread, 1, false));
     spread = kicked(rules, handling, spread, start, kneeling);
   }
-  return { time: shotTime(rules, handling, shotType), places, parts };
+  return { time: shotTime(rules, handling, shotType), places };
 }
 
 const plansKept = new WeakMap<Unit, ShooterPlans>();
@@ -233,23 +217,26 @@ function plansOf(sim: Sim, unit: Unit): ShooterPlans {
  *     Round down to hundredths(Σ over each Fire of (hit chance) / 1000 × effective weapon damage × 10 / time)
  *
  * The time is in Ticks, of which a Time Unit has 10, so the Damage rate in hundredths is Round down(Σ hit chance ×
- * effective weapon damage / time). The Hit chances of the shooter at the target as both stand are those of `chances`
- * from the place `first` on.
+ * effective weapon damage / time). The hit chance of each Fire is its Estimated Hit chance, Round down(Open Hit
+ * chance × shown share): the Open Hit chance is what `table` gives at the place of the Fire, to which the length of
+ * the line adds `length`, and the shown share is `shown`, in hundredths.
  */
 export function damageRateOf(
-  chances: Uint16Array,
-  first: number,
   plans: readonly ShotPlan[],
   damage: number,
+  table: Uint16Array,
+  length: number,
+  shown: number,
 ): number {
+  if (shown === 0) {
+    return 0;
+  }
   let best = 0;
   for (const plan of plans) {
-    const { places, parts } = plan;
+    const { places } = plan;
     let hits = 0;
     for (let fire = 0; fire < places.length; fire += 1) {
-      const place = first + (places[fire] as number);
-      const low = chances[place] as number;
-      hits += Math.floor(low + ((chances[place + 1] as number) - low) * (parts[fire] as number));
+      hits += floorDiv(openChance(table, (places[fire] as number) + length) * shown, 100);
     }
     const rate = floorDiv(hits * damage, plan.time);
     if (rate > best) {
@@ -259,13 +246,32 @@ export function damageRateOf(
   return best;
 }
 
-/** The Damage rate by what a row holds of a pair of bodies, as `chancesIn` gives it; 0 where there is no Line of fire. */
-const rateIn = (row: ChanceRow, known: number, plans: readonly ShotPlan[], damage: number): number =>
-  known === 1 ? 0 : damageRateOf(row.tables, (known - 2) * GRID_SIZE, plans, damage);
+/**
+ * TAI, Damage rate, in hundredths, by Estimated Hit chances, of a shooter that makes the Shot types `plans` with the
+ * effective weapon damage `damage` from a Tile with a body at a target on another Tile with a body, each body a place
+ * in `POSTURES`. `fixed` says which of the two stays put while the Tactical AI weighs many Tiles of the other.
+ */
+function estimatedRate(
+  ground: Ground,
+  plans: readonly ShotPlan[],
+  damage: number,
+  from: number,
+  fromPosture: number,
+  to: number,
+  toPosture: number,
+  fixed: 'shooter' | 'target',
+): number {
+  if (from === to) {
+    // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
+    return 0;
+  }
+  const { table, length, shown } = estimateOf(ground, from, fromPosture, to, toPosture, fixed);
+  return damageRateOf(plans, damage, table, length, shown);
+}
 
 /**
  * TAI, Damage rate, in hundredths, of a Combatant that stands on a Tile with a body against another that stands on
- * another Tile with a body, each body a place in `POSTURES`. It is 0 where the shooter so has no Line of fire.
+ * another Tile with a body, each body a place in `POSTURES`, by Estimated Hit chances.
  */
 export function damageRate(
   sim: Sim,
@@ -276,15 +282,16 @@ export function damageRate(
   toPosture: number,
 ): number {
   const plans = plansOf(sim, shooter);
-  const chances = chancesBetween(sim.ground, from, fromPosture, to, toPosture);
-  return chances === null
-    ? 0
-    : damageRateOf(
-        chances,
-        0,
-        (POSTURES[fromPosture] as { kneeling: boolean }).kneeling ? plans.kneeling : plans.standing,
-        plans.damage,
-      );
+  return estimatedRate(
+    sim.ground,
+    (POSTURES[fromPosture] as { kneeling: boolean }).kneeling ? plans.kneeling : plans.standing,
+    plans.damage,
+    from,
+    fromPosture,
+    to,
+    toPosture,
+    'shooter',
+  );
 }
 
 /**
@@ -557,21 +564,17 @@ function foreseenRate(ground: Ground, foresight: Foresight, tile: number, postur
     from = foresightTile(ground, foresight.at, tile, foresight.distance);
     foresight.from[tile] = from;
   }
-  rate = 0;
-  if (from !== tile) {
-    // Where no straight line from the middle of the Tile it would shoot from leads into the Tile of the body, or into
-    // the Tile its Lean goes over, it has no Line of fire, and no Hit chance is worked out.
-    const lean = (POSTURES[posture] as { lean: Direction | null }).lean;
-    let reaches = seesInto(ground, from, tile);
-    if (!reaches && lean !== null) {
-      const [dx, dy] = DIRECTION_STEPS[DIRECTIONS.indexOf(lean)] as readonly [number, number];
-      reaches = seesInto(ground, from, tile + dy * ground.width + dx);
-    }
-    if (reaches) {
-      const chances = chancesBetween(ground, from, UPRIGHT_BODY, tile, posture);
-      rate = chances === null ? 0 : damageRateOf(chances, 0, foresight.plans, foresight.damage);
-    }
-  }
+  // The Tile it would shoot from differs from Tile to Tile, so neither stays put.
+  rate = estimatedRate(
+    ground,
+    foresight.plans,
+    foresight.damage,
+    from,
+    UPRIGHT_BODY,
+    tile,
+    posture,
+    'target',
+  );
   foresight.rates[place] = rate;
   return rate;
 }
@@ -589,9 +592,6 @@ interface Threat {
   readonly handling: WeaponHandling;
   readonly skill: number;
   readonly damage: number;
-  /** The Hit chances of the opponent at each body on each Tile, and of each body on each Tile at it. */
-  readonly shoots: ChanceRow;
-  readonly shotAt: ChanceRow;
   /** At `10 × tile + body`: the Damage rate of the opponent at that body on that Tile, in hundredths; -1 while unknown. */
   readonly rates: Int32Array;
 }
@@ -625,8 +625,6 @@ function threatOf(sim: Sim, foe: Unit, posture: number, plans: ShooterPlans): Th
     handling: c.handling,
     skill: plans.skill,
     damage: plans.damage,
-    shoots: chanceRow(ground, true, foe.at, posture),
-    shotAt: chanceRow(ground, false, foe.at, posture),
     rates: new Int32Array(ground.size * 10).fill(-1),
   };
   kept.set(c.id, threat);
@@ -644,9 +642,6 @@ interface Opponent {
   /** The Shot types it makes with the body it has, and its effective weapon damage. */
   readonly plans: readonly ShotPlan[];
   readonly damage: number;
-  /** The Hit chances of it at each body on each Tile, and of each body on each Tile at it. */
-  readonly shoots: ChanceRow;
-  readonly shotAt: ChanceRow;
   /** The threat map of the side of the Combatant for it: its Damage rates, as `Threat` keeps them. */
   readonly rates: Int32Array;
   /** Its Damage rates a few Tiles on; null where foresight_weight is 0, so that they count for nothing. */
@@ -711,8 +706,6 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
       posture,
       plans: foe.c.kneeling ? plans.kneeling : plans.standing,
       damage: plans.damage,
-      shoots: threat.shoots,
-      shotAt: threat.shotAt,
       rates: threat.rates,
       foresight: foresees ? foresightOf(sim, foe, plans) : null,
       bound: damageRateBound(rules, foe.c.handling, foe.c.weaponDamage),
@@ -744,15 +737,19 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
 
   /** The Damage rate of an opponent against the Combatant on a Tile with a body. */
   const takenFrom = (opponent: Opponent, tile: number, posture: number): number => {
-    if (tile === opponent.at) {
-      // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
-      return 0;
-    }
     const place = tile * 10 + posture;
     let rate = opponent.rates[place] as number;
     if (rate < 0) {
-      const row = opponent.shoots;
-      rate = rateIn(row, chancesIn(ground, row, tile, posture), opponent.plans, opponent.damage);
+      rate = estimatedRate(
+        ground,
+        opponent.plans,
+        opponent.damage,
+        opponent.at,
+        opponent.posture,
+        tile,
+        posture,
+        'shooter',
+      );
       opponent.rates[place] = rate;
     }
     return rate;
@@ -856,19 +853,17 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const plans = plansOf(sim, unit);
 
   /** The Damage rate of the Combatant on a Tile with a body against an opponent. */
-  const dealtTo = (opponent: Opponent, tile: number, posture: number): number => {
-    if (tile === opponent.at) {
-      // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
-      return 0;
-    }
-    const row = opponent.shotAt;
-    return rateIn(
-      row,
-      chancesIn(ground, row, tile, posture),
+  const dealtTo = (opponent: Opponent, tile: number, posture: number): number =>
+    estimatedRate(
+      ground,
       posture >= KNEELING_BODY ? plans.kneeling : plans.standing,
       plans.damage,
+      tile,
+      posture,
+      opponent.at,
+      opponent.posture,
+      'target',
     );
-  };
 
   /** TAI, Offence and Exposure, Offence: the greatest Damage rate of the Combatant, on the Tile with a body. */
   const offenceWith = (tile: number, posture: number): number => {

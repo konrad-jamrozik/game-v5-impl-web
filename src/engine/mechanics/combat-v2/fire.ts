@@ -703,10 +703,7 @@ function runMet(
  * TCOMBAT, Bodies: a body in which the Weapon voxel lies stops no line from it: of the others it hides nothing, and
  * the body looked at is reached by no line, so the shooter sees nothing of it.
  *
- * The body is looked at along `slices` upright slices. With `every` above 1, one slice of every `every` is looked
- * along first, and the others only as these leave open, which the Tactical AI asks for where it weighs many Tiles: a
- * body of which they show nothing counts as hidden, and one of which they show everything is taken to stand in the
- * open.
+ * The body is looked at along `slices` upright slices.
  */
 export function sightOf(
   ground: VoxelGround | null,
@@ -715,7 +712,6 @@ export function sightOf(
   others: readonly Body[],
   forward?: { readonly x: number; readonly y: number },
   slices = SLICES,
-  every = 1,
 ): Seen {
   if (probing.on) {
     probeCount('sight.body');
@@ -761,15 +757,15 @@ export function sightOf(
   let shown = 0;
   let sumA = 0;
   let sumB = 0;
-  /** Looks along one slice, past the Pieces of `pieces`: 0 where the body has no Voxel column on it, 1 where all of it there is hidden, 2 where a part is, and 3 where none is. */
-  const lookAlong = (slice: number, pieces: VoxelGround | null): number => {
+  /** Looks along one slice, past the Pieces of `pieces`. */
+  const lookAlong = (slice: number, pieces: VoxelGround | null): void => {
     const a = from + (slice + 0.5) * step;
     const dx = forwardX - a * forwardY;
     const dy = forwardY + a * forwardX;
     const last = columnsOf(body, wx, wy, dx, dy, keyWidth, looked);
     const count = looked.count;
     if (count === 0) {
-      return 0;
+      return;
     }
     if (pieces !== null) {
       let rest = 0;
@@ -811,7 +807,7 @@ export function sightOf(
     }
     whole += bitsOf(all);
     if (seen === 0) {
-      return 1;
+      return;
     }
     masks[slice] = seen;
     const bits = bitsOf(seen);
@@ -820,32 +816,9 @@ export function sightOf(
     for (let left = seen; left !== 0; left &= left - 1) {
       sumB += 31 - Math.clz32(left & -left);
     }
-    return seen === all ? 3 : 2;
   };
-  if (ground === null || every <= 1) {
-    for (let slice = 0; slice < slices; slice += 1) {
-      lookAlong(slice, ground);
-    }
-  } else {
-    // A first look along one slice of every `every`: where the Pieces hide all of the body on each of them, the body
-    // counts as hidden, and where they hide nothing on any of them, the slices between are looked along without them.
-    const start = every >> 1;
-    let hides = false;
-    let shows = false;
-    for (let slice = start; slice < slices; slice += every) {
-      const found = lookAlong(slice, ground);
-      hides ||= found === 1 || found === 2;
-      shows ||= found === 2 || found === 3;
-    }
-    if (hides && !shows) {
-      return hidden(weapon, forwardX, forwardY);
-    }
-    const pieces = shows && !hides ? null : ground;
-    for (let slice = 0; slice < slices; slice += 1) {
-      if ((slice - start) % every !== 0) {
-        lookAlong(slice, pieces);
-      }
-    }
+  for (let slice = 0; slice < slices; slice += 1) {
+    lookAlong(slice, ground);
   }
   if (shown === 0) {
     return hidden(weapon, forwardX, forwardY);
@@ -996,74 +969,6 @@ export function chanceToReach(seen: Seen, a: number, b: number, spread: number, 
  */
 export function hitChanceOf(seen: Seen, spread: number, samples = SAMPLES): number {
   return Math.floor(1000 * chanceToReach(seen, seen.aimA, seen.aimB, spread, samples));
-}
-
-/** The least radius, in the plane, of the discs at which `hitChances` gives a Hit chance: that of a Spread of 0.25°. */
-const GRID_LEAST = Math.tan((0.25 * Math.PI) / 180);
-
-/**
- * How many those discs are. Each radius is the one before it times the square root of 2, so that half a radius lies
- * two places before it, and the greatest is that of a Spread of about 66°.
- */
-export const GRID_SIZE = 19;
-
-/** The radii from the place −2 on, so that the one of a place stands 2 places after it. */
-const GRID_RADII = Float64Array.from({ length: GRID_SIZE + 2 }, (_, at) => {
-  const place = at - 2;
-  return GRID_LEAST * (place % 2 === 0 ? 1 : Math.SQRT2) * 2 ** Math.floor(place / 2);
-});
-
-/** The radius at a place among them. A place below 0 gives half the radius two places after it. */
-const gridRadius = (place: number): number => GRID_RADII[place + 2] as number;
-
-/**
- * Where a Spread in degrees lies among the discs of `hitChances`: the place of the greatest of them that is at most as
- * wide as the disc of the Spread, with how far the Spread lies from it toward the next, from 0 to 1. A Spread below
- * the least of them counts as the least, and one above the greatest as the greatest.
- */
-export function gridPlace(spread: number): { readonly place: number; readonly part: number } {
-  const at = Math.min(GRID_SIZE - 1, Math.max(0, 2 * Math.log2(spreadRadius(spread) / GRID_LEAST)));
-  const place = Math.min(GRID_SIZE - 2, Math.floor(at));
-  return { place, part: at - place };
-}
-
-/**
- * TCOMBAT, What a shot hits: the Hit chance, in thousandths, of a shot at what a shooter sees of its target, for each
- * of `GRID_SIZE` discs, from which the Hit chance at any Spread is read by `gridPlace`; null where the shooter has no
- * Line of fire. The Tactical AI weighs many Tiles by it, so it is worked out once for each way two bodies stand to
- * each other, and not for each shooter. The part of a disc that is filled serves twice: for its own Hit chance, and as
- * the inner disc of the one two places after it.
- */
-export function hitChances(seen: Seen, samples = SAMPLES): Uint16Array | null {
-  if (!seen.visible) {
-    return null;
-  }
-  const chances = new Uint16Array(GRID_SIZE);
-  // A disc that reaches the farthest of what is seen holds all of it, which is then measured once and not again for
-  // each wider disc.
-  const { aimA, aimB, masks } = seen;
-  let all = 0;
-  for (let slice = 0; slice < masks.length; slice += 1) {
-    all += bitsOf(masks[slice] as number);
-  }
-  all *= seen.step * seen.rise;
-  const farthest = Math.hypot(
-    Math.max(aimA - seen.from, seen.from + seen.step * masks.length - aimA),
-    Math.max(aimB - seen.low, seen.low + seen.rise * SLOPES - aimB),
-  );
-  const fill = (radius: number): number =>
-    radius >= farthest ? all : filled(seen, aimA, aimB, radius, samples);
-  let twoBefore = fill(gridRadius(-2));
-  let oneBefore = fill(gridRadius(-1));
-  for (let place = 0; place < GRID_SIZE; place += 1) {
-    const radius = gridRadius(place);
-    const whole = fill(radius);
-    const chance = (whole + 2 * twoBefore) / (1.5 * Math.PI * radius * radius);
-    chances[place] = Math.floor(1000 * Math.min(1, Math.max(0, chance)));
-    twoBefore = oneBefore;
-    oneBefore = whole;
-  }
-  return chances;
 }
 
 /** A direction of the plane of what a shooter sees, as the line it stands for goes: for each Voxel forward. */

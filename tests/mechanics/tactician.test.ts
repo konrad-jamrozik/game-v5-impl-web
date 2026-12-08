@@ -417,19 +417,29 @@ describe('TAI: Bounding overwatch', () => {
     expect(combatant(ordered(state, A1, goTo(at(6, 3))), A1).boundFrom).toBeNull();
   });
 
+  /** Fixture values with a commitment_margin that no Tile of an open field reaches, so that a Combatant keeps its Tile. */
+  const STAYING: TacticalContent = { ...CONTENT, ai: { ...AI, commitmentMargin: 10_000 } };
+
+  /** One Agent and one Enemy in the open, in range of each other, with the values of `content`; the Enemy does nothing. */
+  const alone = (content: TacticalContent): TacticalCombatState =>
+    applied(
+      begun(startedWith(field(), combatants(1), combatants(1), SEED, content), content),
+      ENEMIES_BY_HAND,
+      content,
+    );
+
   it('a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it stands on', () => {
-    // In the open, in range of the Enemy, no Tile is better by commitment_margin, so the Agent stays: it kneels,
-    // and then it shoots.
-    const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
+    // No Tile is better by commitment_margin, so the Agent stays: it kneels, and then it shoots.
+    const state = alone(STAYING);
     expect(combatant(state, A1).boundFrom).toEqual(at(0, 0));
     expect(scoresOf(state, A1).chosen).toEqual(at(0, 0));
-    expect(combatant(after(state, TICK, MISSES), A1)).toMatchObject({
+    expect(combatant(after(state, TICK, MISSES, STAYING), A1)).toMatchObject({
       boundFrom: null,
       order: { kind: 'face', kneeling: true, lean: null },
     });
     // Once it kneels with its weapon raised, its Face ends, and reaction_delay later a Reflex has it shoot.
     const ready = RULES.kneelTime + TEST_RIFLE.raise;
-    expect(combatant(after(state, ready + AI.reactionDelay + TICK, MISSES), A1)).toMatchObject({
+    expect(combatant(after(state, ready + AI.reactionDelay + TICK, MISSES, STAYING), A1)).toMatchObject({
       kneeling: true,
       order: { kind: 'shoot', target: E1 },
     });
@@ -437,25 +447,21 @@ describe('TAI: Bounding overwatch', () => {
 
   it('End of a Bound: the next Fire team starts its Bound once bound_pause has passed and each Bounding Combatant has raised its weapon', () => {
     // One Agent makes up the only Fire team of its side that has a Combatant, so that Fire team starts its Bound every time.
-    const state = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
+    const state = alone(STAYING);
     // It keeps its Tile in the first Tick, where it kneels, and has its weapon raised long before bound_pause has
     // passed.
     const ready = RULES.kneelTime + TEST_RIFLE.raise;
     expect(ready).toBeLessThan(AI.boundPause);
-    expect(after(state, AI.boundPause - TICK, MISSES).tacticians.agents).toMatchObject({
+    expect(after(state, AI.boundPause - TICK, MISSES, STAYING).tacticians.agents).toMatchObject({
       bounding: 0,
       boundSince: 0,
     });
-    const next = after(state, AI.boundPause, MISSES);
+    const next = after(state, AI.boundPause, MISSES, STAYING);
     expect(next.tacticians.agents).toMatchObject({ bounding: 0, boundSince: AI.boundPause });
     expect(combatant(next, A1).boundFrom).toEqual(at(0, 0));
     // With an bound_pause of one Tick, the change-over waits for the Raise.
-    const content = { ...CONTENT, ai: { ...AI, boundPause: TICK } };
-    const quick = applied(
-      begun(startedWith(field(), combatants(1), combatants(1), SEED, content), content),
-      ENEMIES_BY_HAND,
-      content,
-    );
+    const content = { ...STAYING, ai: { ...STAYING.ai, boundPause: TICK } };
+    const quick = alone(content);
     const raising = after(quick, ready - TICK, MISSES, content);
     expect(combatant(raising, A1)).toMatchObject({ raised: false, boundFrom: null });
     expect(raising.tacticians.agents.boundSince).toBe(0);
