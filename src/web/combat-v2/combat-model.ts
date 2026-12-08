@@ -65,8 +65,8 @@ import {
   type TileScore,
   type TileScores,
   type VoxelPoint,
-  type WatchedTile,
-  type WatchedTilesOf,
+  type SightTile,
+  type SightTilesOf,
   type WeaponHandling,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
@@ -92,6 +92,7 @@ import {
   type FigureStride,
   type FloorPoint,
   type MapLine,
+  type ShadedTile,
   type TileTint,
 } from './combat-view.ts';
 import {
@@ -172,7 +173,7 @@ export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
 /** CSIM2, Tile scores: the key that presses the checkbox. Sight: the keys of the select and of the checkbox. */
 export const TILE_SCORES_KEY = 'H';
-export const WATCHED_TILES_KEY = 'V';
+export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
 export const AIM_LINES_KEY = 'A';
 
@@ -1184,6 +1185,10 @@ export const BOMB_HELP_LINE =
 export const BLAST_HELP_LINE =
   'An Explosive bursts in a Blast at its Blast point. A Piece is drawn only where its Voxel columns stand: where a Blast broke some of them, the Piece is cut along those that stand, in flat faces darkened by soot, and a Piece that fell is gone. A roof is drawn no more within the breach radius of a Blast, and glass shatters within its blast radius. What a Blast broke lies on the floor as rubble, which looks like the PieceMaterial it was, and the floor around the Blast point is scorched. Flames stand over each Burning Tile, and die down over the last 15 Time Units for which it burns; its floor stays scorched. Rubble and scorch act on nothing, and stay until the Tactical combat is dropped.';
 
+/** CSIM2, Sight: the help line of the shade of the Line of sight select. */
+export const SIGHT_HELP_LINE =
+  'The Line of sight select shades in purple each Tile to which the selected Combatant, or the Combatant under the pointer, has Line of sight, and its Watched Tiles, which it sees without turning, more strongly. For a side, a Tile is the more strongly shaded the more of its Combatants watch it. A black line runs along the rim of the shaded Tiles, and a thinner one along the rim of the Watched Tiles.';
+
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
@@ -1192,13 +1197,14 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Fight', text: ORDERS_HELP_LINE },
   { heading: 'Explosives', text: BOMB_HELP_LINE },
   { heading: 'Blasts', text: BLAST_HELP_LINE },
+  { heading: 'Line of sight', text: SIGHT_HELP_LINE },
   {
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
   },
   {
     heading: 'View',
-    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Watched Tiles. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
+    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then deselect, then close.',
   },
 ];
 
@@ -2850,7 +2856,7 @@ export function boundingLine(scores: TileScores): string {
 // ---------------------------------------------------------------------------------------------------------------
 // Sight
 
-/** CSIM2, Sight: whose Watched Tiles the Map view tints. */
+/** CSIM2, Sight: whose Line of sight the Map view shades: the Line of sight select. */
 export type WatchedChoice = 'off' | 'selected' | Side;
 
 export const WATCHED_CHOICES: readonly { readonly choice: WatchedChoice; readonly label: string }[] = [
@@ -2870,15 +2876,14 @@ export function nextWatchedChoice(choice: WatchedChoice): WatchedChoice {
 }
 
 /**
- * CSIM2, Sight: whose Watched Tiles the select asks for, and in the colour of which side they are tinted. For
- * Selected Combatant they are those of the selected Combatant, or of another Combatant while the pointer is over its
- * Tile. Null where none are tinted.
+ * CSIM2, Sight: whose Line of sight the select asks for, and of which side they are. For Selected Combatant it is that
+ * of the selected Combatant, or of another Combatant while the pointer is over its Tile. Null where none is shaded.
  */
 export function watchedOf(
   choice: WatchedChoice,
   selected: TacticalCombatant | null,
   hovered: TacticalCombatant | null,
-): { readonly who: WatchedTilesOf; readonly side: Side } | null {
+): { readonly who: SightTilesOf; readonly side: Side } | null {
   if (choice === 'off') {
     return null;
   }
@@ -2893,26 +2898,20 @@ export function watchedOf(
 export const WATCHED_STEPS = 4;
 
 /**
- * CSIM2, Sight: the shade of each Watched Tile of a side: the stronger the more Combatants watch it, one step for
- * each up to 4, and the fourth step for more. The Watched Tiles of one Combatant
- * have one watcher each, and so one strength.
+ * CSIM2, Sight: the step of the shade of a Tile that `getSightTiles` gives, from the number of those asked about that
+ * watch it: 1 where none does, and a Watched Tile one more for each Combatant that watches it up to 4, and the last
+ * step for more. A Watched Tile of one Combatant has one watcher, and so the step 2.
  */
-export function watchedTints(tiles: readonly WatchedTile[], side: Side): TileTint[] {
-  return tiles.map((tile) => ({
-    tile: tile.tile,
-    colour: side,
-    strength: Math.min(WATCHED_STEPS, Math.max(1, tile.watchers)) / WATCHED_STEPS,
-  }));
+export function sightStep(watchers: number): number {
+  return 1 + Math.min(WATCHED_STEPS, Math.max(0, watchers));
 }
 
 /**
- * CSIM2, Sight: a Watched Tile is never tinted. It is shaded, and looks the same whatever else the Map view shows:
- * the shade of the Watched Tiles asked for.
+ * CSIM2, Sight: a Tile is never tinted for Line of sight. It is shaded, and looks the same whatever else the Map view
+ * shows: the shade of each Tile that `getSightTiles` gave for whom the select names.
  */
-export function watchedShade(
-  watched: { readonly tiles: readonly WatchedTile[]; readonly side: Side } | null,
-): TileTint[] {
-  return watched === null ? [] : watchedTints(watched.tiles, watched.side);
+export function sightShade(tiles: readonly SightTile[] | null): ShadedTile[] {
+  return tiles === null ? [] : tiles.map((item) => ({ tile: item.tile, step: sightStep(item.watchers) }));
 }
 
 /** CSIM2, Tile scores, Tint: the tints of the floor, which are those of the Tile scores shown. */
@@ -2920,6 +2919,17 @@ export function floorTints(
   scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
 ): TileTint[] {
   return scores === null ? [] : tileScoreTints(scores.scores, scores.term);
+}
+
+/** The same list of shaded Tiles when it holds what another holds, so that the Map view writes the shade anew only on a change. */
+export function keptShade(kept: readonly ShadedTile[], next: readonly ShadedTile[]): readonly ShadedTile[] {
+  const same =
+    kept.length === next.length &&
+    kept.every((item, index) => {
+      const other = next[index];
+      return other !== undefined && sameTile(item.tile, other.tile) && item.step === other.step;
+    });
+  return same ? kept : next;
 }
 
 /** The same list of tints when it holds what another holds, so that the Map view writes its tints anew only on a change. */
@@ -2970,10 +2980,10 @@ export function sightMapLines(
 
 /** What the Map view shows of a Tactical combat beside its figures and its shots, which the operations answered. */
 export interface ViewReadings {
-  /** The tinted Tiles: the Tile scores of the selected Combatant, or the Watched Tiles the Sight part asks for. */
+  /** The tinted Tiles: the Tile scores of the selected Combatant. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Watched Tiles, which are shaded. */
-  readonly shade: readonly TileTint[];
+  /** Sight: the Tiles to which the Combatants the Sight part names have Line of sight, which are shaded. */
+  readonly shade: readonly ShadedTile[];
   /** Tile scores, Candidate Tiles: the Tiles that are framed. */
   readonly framed: readonly TilePosition[];
   /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */

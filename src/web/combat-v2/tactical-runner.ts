@@ -17,6 +17,8 @@ import {
   type CombatantExposure,
   type ProbeTotal,
   type Result,
+  type SightTile,
+  type SightTilesOf,
   type TacticalCombatState,
   type TacticalInputRecord,
   type TacticalTools,
@@ -42,6 +44,7 @@ export type TacticalRequest =
       readonly target: number;
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
+  | { readonly id: number; readonly kind: 'sightTiles'; readonly from: StateRef; readonly who: SightTilesOf }
   | { readonly id: number; readonly kind: 'profile'; readonly on: boolean };
 
 /**
@@ -95,7 +98,7 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
 
 /**
  * What the Worker answers: a state with the number it gave it, as its changes from the state the request named, or
- * the Exposures of a state, with how long it took and the probes of that time.
+ * the Exposures or the Line of sight of a state, with how long it took and the probes of that time.
  */
 export type TacticalAnswer =
   | {
@@ -115,11 +118,26 @@ export type TacticalAnswer =
       readonly milliseconds: number;
       readonly probes: Readonly<Record<string, ProbeTotal>> | null;
     }
+  | {
+      readonly id: number;
+      readonly ok: true;
+      readonly kind: 'sightTiles';
+      readonly tiles: readonly SightTile[];
+      readonly milliseconds: number;
+      readonly probes: Readonly<Record<string, ProbeTotal>> | null;
+    }
   | { readonly id: number; readonly ok: false; readonly message: string };
 
 /** The Exposures of a state as the Worker worked them out, with the time it took and its probes. */
 export interface ExposuresRead {
   readonly exposures: readonly CombatantExposure[];
+  readonly milliseconds: number;
+  readonly probes: Readonly<Record<string, ProbeTotal>> | null;
+}
+
+/** What `getSightTiles` gives for a state as the Worker worked it out, with the time it took and its probes. */
+export interface SightTilesRead {
+  readonly tiles: readonly SightTile[];
   readonly milliseconds: number;
   readonly probes: Readonly<Record<string, ProbeTotal>> | null;
 }
@@ -267,6 +285,43 @@ export class TacticalRunner {
         resolve({
           ok: true,
           value: { exposures: answer.exposures, milliseconds: answer.milliseconds, probes: answer.probes },
+          autosaveFailures: [],
+        });
+      });
+      worker.postMessage(request);
+    });
+  }
+
+  /**
+   * CSIM2, Sight: what `session.combatSimulator.getSightTiles` gives for `state` and `who`, worked out apart from the
+   * drawing, so that the Line of sight of a side of a hundred Combatants holds up no frame.
+   */
+  sightTiles(state: TacticalCombatState, who: SightTilesOf): Promise<Result<SightTilesRead>> {
+    if (this.worker === null) {
+      const started = performance.now();
+      const result = this.session.getSightTiles(state, who);
+      return Promise.resolve(
+        result.ok
+          ? {
+              ok: true,
+              value: { tiles: result.value, milliseconds: performance.now() - started, probes: null },
+              autosaveFailures: [],
+            }
+          : result,
+      );
+    }
+    const worker = this.worker;
+    const request: TacticalRequest = { id: this.next++, kind: 'sightTiles', from: this.refOf(state), who };
+    return new Promise((resolve) => {
+      this.waiting.set(request.id, (answer) => {
+        if (!answer.ok || answer.kind !== 'sightTiles') {
+          const message = answer.ok ? 'The Worker gave no Line of sight.' : answer.message;
+          resolve({ ok: false, error: { code: 'rejected', message, reason: null } });
+          return;
+        }
+        resolve({
+          ok: true,
+          value: { tiles: answer.tiles, milliseconds: answer.milliseconds, probes: answer.probes },
           autosaveFailures: [],
         });
       });

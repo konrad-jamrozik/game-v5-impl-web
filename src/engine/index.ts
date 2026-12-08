@@ -68,8 +68,8 @@ import type {
   TacticalOutlook,
   TacticalPath,
   TacticalShotOption,
-  WatchedTile,
-  WatchedTilesOf,
+  SightTile,
+  SightTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import type {
   TacticalCombatSetup,
@@ -224,8 +224,8 @@ export {
   type TacticalPath,
   type TacticalShotOption,
   type TacticalSighting,
-  type WatchedTile,
-  type WatchedTilesOf,
+  type SightTile,
+  type SightTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
 export type {
   BoundState,
@@ -478,11 +478,11 @@ export interface Engine {
       /** The state the Tactical combat had at a time from 0 to the time of the state, played again from its start. */
       getTacticalStateAt(state: TacticalCombatState, time: number): Result<TacticalCombatState>;
       /**
-       * Every Tile that one Combatant watches, or that at least one Combatant Able to fight of a side watches, each
-       * with how many of them watch it. A Combatant watches a Tile that lies in its Field of view and has Line of
-       * sight to the Tile it stands on or, where it has a Lean, to the Tile toward which it leans.
+       * Every Tile to which a Tile that one Combatant Able to fight looks from has Line of sight, or a Tile that at
+       * least one Combatant Able to fight of a side looks from, each with how many of them watch it, 0 where none
+       * does. So the Watched Tiles of `who` are those with a number above 0.
        */
-      getWatchedTiles(state: TacticalCombatState, who: WatchedTilesOf): Result<readonly WatchedTile[]>;
+      getSightTiles(state: TacticalCombatState, who: SightTilesOf): Result<readonly SightTile[]>;
       /**
        * Each Combatant of the other side that is Able to fight and that the Combatant watches or that watches the
        * Combatant, with which of the two holds.
@@ -651,10 +651,13 @@ function playerApi(core: EngineCore<CampaignState>, principal: Principal): Playe
   };
 }
 
-/** The operations of `session.combatSimulator` by which a Tactical combat goes on, and the Exposures of its states. */
+/**
+ * The operations of `session.combatSimulator` by which a Tactical combat goes on, and the Exposures and the Line of
+ * sight of its states.
+ */
 export type TacticalTools = Pick<
   Engine['session']['combatSimulator'],
-  'advanceTacticalCombat' | 'applyTacticalInput' | 'getTacticalStateAt' | 'getExposures'
+  'advanceTacticalCombat' | 'applyTacticalInput' | 'getTacticalStateAt' | 'getExposures' | 'getSightTiles'
 >;
 
 /**
@@ -681,6 +684,7 @@ export function createTacticalTools(): TacticalTools {
     applyTacticalInput: (state, input) => run('applyTacticalInput', { state, input }),
     getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),
     getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),
+    getSightTiles: (state, who) => run<readonly SightTile[]>('getSightTiles', { state, who }),
   };
 }
 
@@ -826,11 +830,11 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             time,
           }) as Result<TacticalCombatState>,
-        getWatchedTiles: (state, who) =>
-          core.combatSimulatorTool(CONTROLLER, 'getWatchedTiles', {
+        getSightTiles: (state, who) =>
+          core.combatSimulatorTool(CONTROLLER, 'getSightTiles', {
             state,
             who,
-          }) as Result<readonly WatchedTile[]>,
+          }) as Result<readonly SightTile[]>,
         getSightLines: (state, combatant) =>
           core.combatSimulatorTool(CONTROLLER, 'getSightLines', {
             state,

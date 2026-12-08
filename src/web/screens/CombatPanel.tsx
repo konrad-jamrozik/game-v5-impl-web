@@ -39,7 +39,7 @@ import {
   STEP_TYPE_BUTTONS,
   TILE_SCORES_KEY,
   WATCHED_CHOICES,
-  WATCHED_TILES_KEY,
+  LINE_OF_SIGHT_KEY,
   ableToFight,
   armorLine,
   bodyButtons,
@@ -661,9 +661,12 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
       </section>
       <section className="combat-panel-part" aria-label="Sight">
         <div className="combat-panel-fields">
-          <label className="inline" title={`Whose Watched Tiles are tinted (${WATCHED_TILES_KEY})`}>
-            <span>Watched Tiles</span>
-            <kbd>{WATCHED_TILES_KEY}</kbd>
+          <label
+            className="inline"
+            title={`Whose Line of sight is shaded, and its Watched Tiles more strongly (${LINE_OF_SIGHT_KEY})`}
+          >
+            <span>Line of sight</span>
+            <kbd>{LINE_OF_SIGHT_KEY}</kbd>
             <select
               data-testid="combat-watched"
               value={sight.watched}

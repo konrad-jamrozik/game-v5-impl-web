@@ -1177,15 +1177,18 @@ export function tacticalBodies(
   });
 }
 
-/** TCOMBAT, Tactical combat in the Session API: one Tile that is watched, with how many watch it. */
-export interface WatchedTile {
+/**
+ * TCOMBAT, Tactical combat in the Session API: one Tile to which a Tile that a Combatant asked about looks from has
+ * Line of sight, with how many of them watch it; 0 where none does.
+ */
+export interface SightTile {
   readonly tile: TilePosition;
-  /** How many of the Combatants asked about watch the Tile. */
+  /** How many of the Combatants asked about watch the Tile; the Tile is a Watched Tile of them where it is above 0. */
   readonly watchers: number;
 }
 
-/** Whose watched Tiles are asked for: those of one Combatant, or those of every Combatant of a side. */
-export type WatchedTilesOf = { readonly combatant: string } | { readonly side: Side };
+/** Whose Line of sight is asked for: that of one Combatant, or that of every Combatant of a side. */
+export type SightTilesOf = { readonly combatant: string } | { readonly side: Side };
 
 /**
  * TCOMBAT, Tactical combat in the Session API: a Combatant of the other side that the Combatant asked about watches
@@ -1217,28 +1220,29 @@ function watchesUnit(sim: Sim, unit: Unit, other: Unit): boolean {
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API: every Tile that one Combatant watches, or that at least one Combatant
- * Able to fight of a side watches, each with how many of them watch it, row by row from the north and each row from
- * the west. A Combatant that is not Able to fight watches none.
+ * TCOMBAT, Tactical combat in the Session API: every Tile to which a Tile that one Combatant looks from has Line of
+ * sight, or a Tile that at least one Combatant Able to fight of a side looks from, each with how many of them watch
+ * it, 0 where none does, row by row from the north and each row from the west. A Combatant that is not Able to fight
+ * looks at none.
  */
-export function watchedTiles(
+export function sightTiles(
   build: TacticalBuild,
   stateValue: unknown,
   who: unknown,
-): readonly WatchedTile[] | Rejection {
+): readonly SightTile[] | Rejection {
   const state = tacticalCombatStateOf(stateValue, build);
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
   if (!isRecord(who) || (who['combatant'] === undefined) === (who['side'] === undefined)) {
-    return malformed('Watched Tiles are asked for one Combatant or for one side.');
+    return malformed('Line of sight is asked for one Combatant or for one side.');
   }
   const sim = simOf(state, build);
   let units: readonly Unit[];
   if (who['combatant'] === undefined) {
     const side = who['side'];
     if (!isSide(side)) {
-      return malformed('Watched Tiles are asked for one Combatant or for one side.');
+      return malformed('Line of sight is asked for one Combatant or for one side.');
     }
     units = sim.units.filter((unit) => unit.c.side === side && unit.able);
   } else {
@@ -1248,15 +1252,20 @@ export function watchedTiles(
     }
     units = unit.able ? [unit] : [];
   }
-  const tiles: WatchedTile[] = [];
+  const tiles: SightTile[] = [];
   for (let tile = 0; tile < sim.ground.size; tile += 1) {
+    let seen = false;
     let watchers = 0;
     for (const unit of units) {
-      if (watchesTile(sim, unit, tile)) {
-        watchers += 1;
+      // Field of view: a Combatant watches a Tile it looks at that lies in its Field of view.
+      if (looksAt(sim, unit, tile)) {
+        seen = true;
+        if (inViewOf(sim, unit, tileAt(sim.ground, tile))) {
+          watchers += 1;
+        }
       }
     }
-    if (watchers > 0) {
+    if (seen) {
       tiles.push({ tile: tileAt(sim.ground, tile), watchers });
     }
   }

@@ -1061,7 +1061,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
       state.combatants.map((item) => item.id),
     );
     expect(ok(simulator.getTacticalStateAt(state, state.time))).toEqual(state);
-    expect(ok(simulator.getWatchedTiles(state, { combatant: A1 }))).toContainEqual({ tile, watchers: 1 });
+    expect(ok(simulator.getSightTiles(state, { combatant: A1 }))).toContainEqual({ tile, watchers: 1 });
     expect(ok(simulator.getSightLines(state, A1))).toBeInstanceOf(Array);
     // What the rules do not allow comes back as an error that names its reason.
     const refused = simulator.applyTacticalInput(state, { kind: 'begin' });

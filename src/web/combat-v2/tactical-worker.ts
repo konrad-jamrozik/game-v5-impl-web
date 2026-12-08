@@ -87,6 +87,22 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
     );
     return;
   }
+  if (request.kind === 'sightTiles') {
+    const result = tools.getSightTiles(from, request.who);
+    scope.postMessage(
+      result.ok
+        ? ({
+            id: request.id,
+            ok: true,
+            kind: 'sightTiles',
+            tiles: result.value,
+            milliseconds: performance.now() - started,
+            probes: profiling ? takeTacticalProbes() : null,
+          } satisfies TacticalAnswer)
+        : ({ id: request.id, ok: false, message: result.error.message } satisfies TacticalAnswer),
+    );
+    return;
+  }
   if (request.kind === 'advance') {
     const result = tools.advanceTacticalCombat(from, request.ticks);
     answer(request.id, started, from, result.ok ? result.value : null, result.ok ? '' : result.error.message);

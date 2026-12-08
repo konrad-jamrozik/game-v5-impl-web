@@ -41,6 +41,8 @@ export interface MapPalette {
     readonly figure: Readonly<Record<FigureMaterial, string | Readonly<Record<Side, string>>>>;
     /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
     readonly ring: string;
+    /** Sight: the shade of the Tiles to which a Combatant has Line of sight: Sight. */
+    readonly sight: string;
     /**
      * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Orders
      * by pointer, Blast: each Tile that the Blast of a Bomb would set burning is tinted in Warning too.
@@ -123,6 +125,7 @@ export const MAP_PALETTE: MapPalette = {
       steel: '#e8e4d8',
     },
     ring: '#ff7a1a',
+    sight: '#b44dff',
     warning: '#e3c14b',
     burning: '#ff7a1a',
     flash: { armor: '#ffffff', health: '#ff0d00' },

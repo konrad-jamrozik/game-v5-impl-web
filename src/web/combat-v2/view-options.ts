@@ -65,7 +65,7 @@ export interface ViewOptions {
   readonly scoreTerm: ScoreTerm;
   /** Tile scores: the "Whole Combat map" checkbox. */
   readonly scoresWhole: boolean;
-  /** Sight: the Watched Tiles select, the Sight lines checkbox, and the Aim lines checkbox. */
+  /** Sight: the Line of sight select, the Sight lines checkbox, and the Aim lines checkbox. */
   readonly watched: WatchedChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;

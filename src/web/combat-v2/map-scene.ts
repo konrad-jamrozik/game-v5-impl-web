@@ -39,8 +39,8 @@ import {
   tileOutline,
   tintTexels,
   shadeTexels,
-  SHADE_STEPS,
-  shadeOpacity,
+  SHADE_OPACITIES,
+  type ShadedTile,
   type CombatView,
   type FloorBar,
   type FloorPoint,
@@ -276,24 +276,70 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
+/**
+ * CSIM2, Sight: the black line along an Edge between a shaded Tile and one that is not is this wide on each side of
+ * the Edge, as a share of the side of a Tile, and that along an Edge between a Watched Tile and a Tile that is not one
+ * this wide; neither is thinner on the screen than this many pixels on each side. Both are this opaque.
+ */
+const SIGHT_RIM = 0.05;
+const WATCHED_RIM = 0.022;
+const SIGHT_RIM_PIXELS = 1.1;
+const WATCHED_RIM_PIXELS = 0.55;
+const RIM_OPACITY = 0.9;
+/** The shade of a Tile in Sight at its step, read from the first value of its point, as `shadeTexels` writes it. */
+const SHADE_FILL = SHADE_OPACITIES.map(
+  (opacity, index) => `if (level > ${String(index)}.5) { fill = ${opacity.toFixed(3)}; }`,
+).join('\n  ');
 const SHADE_FRAGMENT = `
 uniform sampler2D strengths;
 uniform vec2 tiles;
 uniform vec3 colour;
-uniform float most;
+uniform vec3 rim;
+uniform vec3 frameColour;
 varying vec2 vUv;
+float stepOf(vec2 tile) {
+  if (tile.x < 0.0 || tile.y < 0.0 || tile.x >= tiles.x || tile.y >= tiles.y) {
+    return 0.0;
+  }
+  return floor(texture2D(strengths, (tile + 0.5) / tiles).r * 255.0 + 0.5);
+}
+float rimOf(float level, float other, float away, float pixel) {
+  float sightRim = max(${SIGHT_RIM.toFixed(3)}, pixel * ${SIGHT_RIM_PIXELS.toFixed(2)});
+  float watchedRim = max(${WATCHED_RIM.toFixed(3)}, pixel * ${WATCHED_RIM_PIXELS.toFixed(2)});
+  if ((level > 0.5) != (other > 0.5) && away < sightRim) {
+    return 1.0;
+  }
+  if ((level > 1.5) != (other > 1.5) && away < watchedRim) {
+    return 1.0;
+  }
+  return 0.0;
+}
 void main() {
-  vec4 point = texture2D(strengths, vUv);
-  float level = floor(point.r * most + 0.5);
-  float fill = level < 0.5 ? 0.0 : ${String(shadeOpacity(0))} + ${String(shadeOpacity(1) - shadeOpacity(0))} * level;
-  vec2 within = fract(vUv * tiles);
+  vec2 place = vUv * tiles;
+  vec2 tile = floor(place);
+  vec2 within = place - tile;
+  vec2 pixel = fwidth(place);
+  vec4 point = texture2D(strengths, (tile + 0.5) / tiles);
+  float level = floor(point.r * 255.0 + 0.5);
+  float fill = 0.0;
+  ${SHADE_FILL}
   float edge = min(min(within.x, 1.0 - within.x), min(within.y, 1.0 - within.y));
   float frame = point.g > 0.5 && edge < ${String(FRAME_WIDTH)} ? ${String(FRAME_OPACITY)} : 0.0;
-  float alpha = max(fill, frame);
-  if (alpha <= 0.0) {
-    discard;
+  float line = max(
+    max(rimOf(level, stepOf(tile + vec2(-1.0, 0.0)), within.x, pixel.x),
+      rimOf(level, stepOf(tile + vec2(1.0, 0.0)), 1.0 - within.x, pixel.x)),
+    max(rimOf(level, stepOf(tile + vec2(0.0, -1.0)), within.y, pixel.y),
+      rimOf(level, stepOf(tile + vec2(0.0, 1.0)), 1.0 - within.y, pixel.y)));
+  if (line > 0.5) {
+    gl_FragColor = vec4(rim, ${RIM_OPACITY.toFixed(2)});
+  } else if (frame > 0.0) {
+    gl_FragColor = vec4(frameColour, max(fill, frame));
+  } else {
+    if (fill <= 0.0) {
+      discard;
+    }
+    gl_FragColor = vec4(colour, fill);
   }
-  gl_FragColor = vec4(colour, alpha);
   #include <colorspace_fragment>
 }
 `;
@@ -652,8 +698,10 @@ export async function mountMapScene(
       beamFringe: colourOf(palette.combat.shots.beamFringe),
     } satisfies Record<EffectColour, Three.Color>,
   };
-  /** CSIM2, Sight: the shade of a Watched Tile is in Text. */
-  const shadeColour = new THREE.Color(palette.highlight);
+  /** CSIM2, Sight: the shade of a Tile to which a Combatant has Line of sight is in Sight. */
+  const shadeColour = new THREE.Color(palette.combat.sight);
+  /** CSIM2, Tile scores, Candidate Tiles: the frame of a Candidate Tile is in Text. */
+  const frameColour = new THREE.Color(palette.highlight);
   const tintColours: Record<TintColour, readonly [number, number, number]> = {
     agents: rgbOf(palette.combat.tints.agents),
     enemies: rgbOf(palette.combat.tints.enemies),
@@ -984,12 +1032,12 @@ export async function mountMapScene(
     readonly height: number;
   } | null = null;
   let tinted: readonly TileTint[] = [];
-  /** CSIM2, Sight: the shade of Watched Tiles: one picture with a point for each Tile, drawn in grey over the tints. */
+  /** CSIM2, Sight: the shade of the Tiles in Line of sight: one picture with a point for each Tile, drawn over the tints. */
   let tileShade: {
     readonly mesh: Three.Mesh<Three.BufferGeometry, Three.ShaderMaterial>;
     readonly texture: Three.DataTexture;
   } | null = null;
-  let shaded: readonly TileTint[] = [];
+  let shaded: readonly ShadedTile[] = [];
   let framedDrawn: readonly TilePosition[] = [];
 
   let view: CameraState = openingView(extent, 1);
@@ -1380,7 +1428,8 @@ export async function mountMapScene(
     shadeTexture.magFilter = THREE.NearestFilter;
     shadeTexture.minFilter = THREE.NearestFilter;
     shadeTexture.needsUpdate = true;
-    // Each Watched Tile is covered in grey, the more opaque the greater the strength of its shade.
+    // Sight: each Tile to which a Combatant has Line of sight is covered in Sight, the more opaque the higher the step
+    // of its shade, with black lines at the rims. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
     const shadeMesh = new THREE.Mesh(
       geometry.clone(),
       new THREE.ShaderMaterial({
@@ -1388,7 +1437,8 @@ export async function mountMapScene(
           strengths: { value: shadeTexture },
           tiles: { value: new THREE.Vector2(map.width, map.height) },
           colour: { value: shadeColour },
-          most: { value: SHADE_STEPS },
+          rim: { value: new THREE.Color('#000000') },
+          frameColour: { value: frameColour },
         },
         vertexShader: SHADE_VERTEX,
         fragmentShader: SHADE_FRAGMENT,
@@ -1431,7 +1481,7 @@ export async function mountMapScene(
     tileTints.texture.needsUpdate = true;
   };
 
-  const drawTileShade = (shade: readonly TileTint[], framed: readonly TilePosition[]): void => {
+  const drawTileShade = (shade: readonly ShadedTile[], framed: readonly TilePosition[]): void => {
     if (
       tileShade === null ||
       tileTints === null ||

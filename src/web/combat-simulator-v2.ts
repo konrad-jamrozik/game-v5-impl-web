@@ -3,7 +3,7 @@
  * opens the game at it, and what its legend names. Nothing here reads a browser.
  */
 import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
-import { WATCHED_STEPS } from './combat-v2/combat-model.ts';
+import { WATCHED_STEPS, sightStep } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
 import type { LegendPiece } from './combat-v2/map-model.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
@@ -217,8 +217,8 @@ export function watchedLegendEntries(palette: MapPalette, side: Side): LegendEnt
         watchers === WATCHED_STEPS
           ? `Watched by ${watchers} or more of the ${SIDE_NAMES[side]}`
           : `Watched by ${watchers} of the ${SIDE_NAMES[side]}`,
-      colour: palette.highlight,
-      opacity: shadeOpacity(watchers),
+      colour: palette.combat.sight,
+      opacity: shadeOpacity(sightStep(watchers)),
       line: null,
     };
   });

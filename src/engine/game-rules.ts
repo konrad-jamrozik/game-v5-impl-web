@@ -27,7 +27,7 @@ import {
   tacticalShots,
   tacticalStateAt,
   tileScores,
-  watchedTiles,
+  sightTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
 import { isRejection, type Rejection } from './result.ts';
@@ -308,8 +308,8 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getTacticalStateAt') {
         return handedOut(tacticalStateAt(tactical, given['state'], given['time']));
       }
-      if (tool === 'getWatchedTiles') {
-        return watchedTiles(tactical, given['state'], given['who']);
+      if (tool === 'getSightTiles') {
+        return sightTiles(tactical, given['state'], given['who']);
       }
       if (tool === 'getSightLines') {
         return sightLines(tactical, given['state'], given['combatant']);

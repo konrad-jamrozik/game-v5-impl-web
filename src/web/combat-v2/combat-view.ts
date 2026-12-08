@@ -287,23 +287,37 @@ export function tintTexels(
   return texels;
 }
 
-/** CSIM2, Sight: the shade of a Watched Tile has this many steps. */
-export const SHADE_STEPS = 4;
-
-/** CSIM2, Sight: how opaque the grey shade of a Watched Tile is at a step, from 1 on: each step adds as much. */
-export function shadeOpacity(step: number): number {
-  return 0.04 + 0.08 * Math.min(SHADE_STEPS, Math.max(0, step));
+/**
+ * CSIM2, Sight: one Tile that the Line of sight select shades, at a step of its shade: 1 for a Tile to which a
+ * Combatant has Line of sight and that none of them watches, and from 2 on for a Watched Tile, one step more for each
+ * Combatant that watches it, up to the last step.
+ */
+export interface ShadedTile {
+  readonly tile: TilePosition;
+  readonly step: number;
 }
 
 /**
- * CSIM2, Sight: the shade of the Watched Tiles of a Combat map `width` Tiles wide and `height` high as one picture,
- * one point for each Tile in the order of `tintTexels`: the first value of the point of a Tile is the strength of
- * its shade, out of 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
+ * CSIM2, Sight: how opaque the shade in Sight is at each step, from the step 1 on: 18% where a Combatant has Line of
+ * sight, and 40%, 50%, 60%, and 70% for a Watched Tile of one, two, three, and four or more Combatants.
+ */
+export const SHADE_OPACITIES: readonly number[] = [0.18, 0.4, 0.5, 0.6, 0.7];
+export const SHADE_STEPS = SHADE_OPACITIES.length;
+
+/** CSIM2, Sight: how opaque the shade is at a step, from 1 on; 0 below. */
+export function shadeOpacity(step: number): number {
+  return step < 1 ? 0 : (SHADE_OPACITIES[Math.min(SHADE_STEPS, Math.round(step)) - 1] ?? 0);
+}
+
+/**
+ * CSIM2, Sight: the shade of the Tiles of a Combat map `width` Tiles wide and `height` high as one picture, one point
+ * for each Tile in the order of `tintTexels`: the first value of the point of a Tile is the step of its shade, and 0
+ * for a Tile without one. A Tile that is not on the Combat map is left out.
  */
 export function shadeTexels(
   width: number,
   height: number,
-  shade: readonly TileTint[],
+  shade: readonly ShadedTile[],
   framed: readonly TilePosition[] = [],
 ): Uint8Array {
   const texels = new Uint8Array(width * height * 4);
@@ -320,7 +334,7 @@ export function shadeTexels(
       continue;
     }
     const at = (y * width + x) * 4;
-    texels[at] = Math.round(Math.min(1, Math.max(0, mark.strength)) * 255);
+    texels[at] = Math.min(SHADE_STEPS, Math.max(0, Math.round(mark.step)));
     texels[at + 3] = 255;
   }
   return texels;
@@ -591,8 +605,8 @@ export interface CombatView {
   readonly shots: readonly ShotEffect[];
   /** The tinted Tiles. The scene writes them anew only when given another list, so a list that changes is replaced. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Watched Tiles, which are shaded in grey, the more opaque the greater the strength; their colour is not read. */
-  readonly shade: readonly TileTint[];
+  /** Sight: the Tiles to which the Combatants the Sight part names have Line of sight, shaded in Sight by their step. */
+  readonly shade: readonly ShadedTile[];
   /** Tile scores, Candidate Tiles: the Tiles that are framed. */
   readonly framed: readonly TilePosition[];
   /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
