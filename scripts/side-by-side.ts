@@ -1,0 +1,111 @@
+/**
+ * PERF, Profiling a Tactical combat, Benchmark script: plays fights side by side, one worker thread for each up to the
+ * number of cores, for a hash check or for counts taken over many fights. Such runs slow each other, so nothing that
+ * runs side by side is timed.
+ *
+ * A script hands its jobs to `sideBySide` with the file of a worker, and that worker serves each job with `serveJobs`,
+ * e.g. by playing a fight of `tactical-benchmark.ts` and counting what happened in it. A job and its result must be
+ * values that a worker thread can pass, i.e. that the structured clone copies, e.g. plain objects of numbers and
+ * strings. The results come back in the order of the jobs, however the workers finish.
+ */
+import { availableParallelism } from 'node:os';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+
+/** What the main thread sends a worker: one job with its place among the jobs, or the end. */
+type Request = { readonly index: number; readonly job: unknown } | { readonly index: null };
+
+/** What a worker sends back for one job. */
+type Reply<R> =
+  | { readonly index: number; readonly result: R }
+  | { readonly index: number; readonly error: string };
+
+/**
+ * Runs each job in a worker thread of `worker`, at most `threads` of them at once, by default one for each core up to
+ * the number of jobs, and returns the results in the order of the jobs. `done` is called with each result as soon as
+ * it and every result before it have come back, so that a script prints them in order while the rest still run.
+ */
+export async function sideBySide<R>(
+  worker: URL,
+  jobs: readonly unknown[],
+  done?: (result: R, index: number) => void,
+  threads = availableParallelism(),
+): Promise<R[]> {
+  const results: (R | undefined)[] = Array.from({ length: jobs.length });
+  const finished: boolean[] = jobs.map(() => false);
+  let next = 0;
+  let reported = 0;
+  const count = Math.max(1, Math.min(threads, jobs.length));
+  await Promise.all(
+    Array.from(
+      { length: jobs.length === 0 ? 0 : count },
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const thread = new Worker(worker);
+          let failed = false;
+          const send = () => {
+            if (next >= jobs.length) {
+              thread.postMessage({ index: null } satisfies Request);
+              return;
+            }
+            const index = next;
+            next += 1;
+            thread.postMessage({ index, job: jobs[index] } satisfies Request);
+          };
+          thread.on('message', (reply: Reply<R>) => {
+            if ('error' in reply) {
+              failed = true;
+              reject(new Error(`Job ${reply.index} failed: ${reply.error}`));
+              void thread.terminate();
+              return;
+            }
+            results[reply.index] = reply.result;
+            finished[reply.index] = true;
+            while (reported < jobs.length && finished[reported] === true) {
+              done?.(results[reported] as R, reported);
+              reported += 1;
+            }
+            send();
+          });
+          thread.on('error', (error: Error) => {
+            failed = true;
+            reject(error);
+          });
+          thread.on('exit', () => {
+            if (!failed) {
+              resolve();
+            }
+          });
+          send();
+        }),
+    ),
+  );
+  return results as R[];
+}
+
+/**
+ * Serves the jobs that `sideBySide` sends this worker thread with `serve`, one at a time, until it is told to end. It
+ * does nothing on the main thread, so a worker file may also be run by itself.
+ */
+export function serveJobs(serve: (job: never) => unknown): void {
+  if (isMainThread || parentPort === null) {
+    return;
+  }
+  const port = parentPort;
+  port.on('message', (request: Request) => {
+    if (request.index === null) {
+      port.close();
+      return;
+    }
+    const index = request.index;
+    Promise.resolve()
+      .then(() => serve(request.job as never))
+      .then(
+        (result) => port.postMessage({ index, result } satisfies Reply<unknown>),
+        (error: unknown) =>
+          port.postMessage({
+            index,
+            error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+          } satisfies Reply<unknown>),
+      );
+  });
+}
