@@ -891,6 +891,44 @@ describe('TAI: Flanking', () => {
     expect(combatant(back, A1).task).not.toBe('flanking');
     expect(back.tacticians.agents.flankTile).toBeNull();
   });
+
+  it('Candidate Tiles of a Flanking Combatant: only those nearer to the Flank Tile, and it goes on at a Sprint step while it has another', () => {
+    const flank = withStance(
+      applied(
+        begun(
+          scene(
+            ground(at(12, 10)),
+            [{ tile: at(6, 10) }, { tile: at(6, 12) }],
+            [{ tile: at(12, 10), values: { kneeling: true } }],
+          ),
+        ),
+        ENEMIES_BY_HAND,
+      ),
+      A1,
+      'flank',
+    );
+    const flankTile = flank.tacticians.agents.flankTile!;
+    const here = combatant(flank, A1).tile;
+    // Every Candidate Tile takes it nearer to the Flank Tile, i.e. has a Pull above 0, and the Tile it stands on is
+    // none of them while it has another.
+    const scores = scoresOf(flank, A1);
+    expect(scores.task).toBe('flanking');
+    expect(scores.tiles.length).toBeGreaterThan(0);
+    expect(scores.tiles.every((item) => item.pull > 0)).toBe(true);
+    expect(isCandidate(scores, here)).toBe(false);
+    // Its decision sends it to one of them, at a Sprint step.
+    const going = ticked(flank, 400 / TICK).find((state) => {
+      const order = combatant(state, A1).order;
+      return order !== null && order.by === 'ai' && order.kind === 'goTo';
+    });
+    expect(combatant(going!, A1).order).toMatchObject({ kind: 'goTo', stepType: 'sprint' });
+    // On the way, on a Tile short of the Flank Tile, it again weighs only Tiles nearer to it, and not the one it stands on.
+    const onTheWay = scores.tiles.find((item) => !sameTile(item.tile, flankTile))!.tile;
+    const further = scoresOf(standing(flank, A1, onTheWay, { action: null, order: null }), A1);
+    expect(further.tiles.length).toBeGreaterThan(0);
+    expect(further.tiles.every((item) => item.pull > 0)).toBe(true);
+    expect(isCandidate(further, onTheWay)).toBe(false);
+  });
 });
 
 describe('TAI: the state of a Tactical combat', () => {

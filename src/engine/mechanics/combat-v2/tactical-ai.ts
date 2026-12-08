@@ -944,6 +944,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   // the way left is less than from its own, and one that is there only Tiles of that Starting area, so that it goes
   // back whatever lies on the way, by the best of the Tiles that take it there.
   const goingBack = c.task === 'fallingBack' && wayLeftHere >= 0;
+  // Flanking: a Flanking Combatant weighs only Tiles from which the way left to the Flank Tile is less than from its
+  // own, so that it keeps going round rather than stopping to shoot at whatever it sees on the way.
+  const goingRound = c.task === 'flanking' && wayLeftHere >= 0;
 
   // Bounding overwatch: in a side that is in Bounding overwatch, a Bounding Combatant has not made its move of the
   // Bound, from the Tile on which it stood when the Bound started, or it keeps its Tile, as an Overwatching one does.
@@ -1117,6 +1120,12 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         return false;
       }
     }
+    if (goingRound) {
+      const left = wayLeft(tile);
+      if (left < 0 || left >= wayLeftHere) {
+        return false;
+      }
+    }
     if (takesCover && !isSheltered(tile)) {
       return false;
     }
@@ -1190,9 +1199,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       candidates = near;
     }
   }
-  if ((inFlames || (goingBack && wayLeftHere > 0) || comingNearer) && candidates.length > 1) {
-    // In flames, Falling back, and Move of the Bound: the Tile it stands on is none of them while it has another, so
-    // that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the way.
+  if ((inFlames || (goingBack && wayLeftHere > 0) || goingRound || comingNearer) && candidates.length > 1) {
+    // In flames, Falling back, Flanking, and Move of the Bound: the Tile it stands on is none of them while it has
+    // another, so that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the
+    // way.
     candidates.shift();
     isCandidate[unit.at] = 0;
   }
@@ -1968,7 +1978,7 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
 /**
  * TAI, Step type of a Go to: the first of these whose condition holds: the Cautious step where the Path to the Tile has
  * at most cautious_reach Steps and the Task of the Combatant is not Falling back; the Sprint step where its Task is
- * Bounding or Falling back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the
+ * Bounding, Flanking, or Falling back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the
  * Standard step.
  */
 function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): StepType {
@@ -1982,7 +1992,9 @@ function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring, chosen: number):
   if (steps <= sim.ai.cautiousReach && task !== 'fallingBack') {
     return 'cautious';
   }
-  return task === 'bounding' || task === 'fallingBack' || exposed ? 'sprint' : 'standard';
+  return task === 'bounding' || task === 'flanking' || task === 'fallingBack' || exposed
+    ? 'sprint'
+    : 'standard';
 }
 
 /** TAI, Tactical order of a decision: what a decision comes to. */
