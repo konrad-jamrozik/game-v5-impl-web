@@ -100,17 +100,8 @@ import {
   type TacticalInput,
   type TacticalRules,
 } from './tactical-state.ts';
-import {
-  advance,
-  checkEnd,
-  ratingOf,
-  seededShotRandom,
-  stanceOf,
-  taskOf,
-  updateTasks,
-  type ShotRandom,
-} from './tactical-ticks.ts';
-import { command, fireTeamAt } from './tactician.ts';
+import { advance, checkEnd, ratingOf, seededShotRandom, type ShotRandom } from './tactical-ticks.ts';
+import { command, fireTeamAt, stanceOf, taskOf, updateTasks } from './tactician.ts';
 import { topOfSide } from './voxels.ts';
 
 /** What a Tactical combat reads of a Game build. */
@@ -649,7 +640,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const stance = input['stance'];
       if (stance !== null && !isStance(stance)) {
         return malformed(
-          'A Stance is Advance, Hold position, or Fall back, or null to leave it to the Tactical AI.',
+          'A Stance is Advance, Flank, Hold position, or Fall back, or null to leave it to the Tactical AI.',
         );
       }
       let units: readonly Unit[];

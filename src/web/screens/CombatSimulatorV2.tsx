@@ -257,7 +257,7 @@ const LEGEND_ROWS = 14;
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
 /** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
-const TASKS = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'] as const;
+const TASKS = ['advancing', 'bounding', 'overwatching', 'flanking', 'holding', 'fallingBack'] as const;
 /** CSIM2, Symbols: while a fight runs, the Exposures and the Paths of the Go tos are asked for this often, in ms. */
 const SYMBOLS_INTERVAL = 120;
 /** CSIM2, Log lines: no line of the Tactical log is pressed, so the Map view marks no Combatant. */

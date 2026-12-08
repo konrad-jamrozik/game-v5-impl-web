@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vite-plus/test';
 import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import { hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { builtInCombatMaps, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { builtInCombatMaps, layoutOf, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, TIME_UNIT, fireSpreads, shotTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import { decide, type Decision, type TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import {
@@ -21,11 +22,13 @@ import {
   type TacticalContent,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { inFrontOf, lineOfFire, simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
-import type {
-  TacticalCombatState,
-  TacticalInput,
-  TacticalLogEntry,
-  TacticalOrderRequest,
+import {
+  explosiveTokensAtBegin,
+  explosiveTokensHeld,
+  type TacticalCombatState,
+  type TacticalInput,
+  type TacticalLogEntry,
+  type TacticalOrderRequest,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { isRejection } from '../../src/engine/result.ts';
 import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
@@ -57,6 +60,7 @@ import {
   withValues,
   type Placed,
   GAME_PIECES,
+  PIECES,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -551,6 +555,132 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     const going = combatant(after(state, release!.time + 2 * TICK, MISSES), A1);
     expect(going).toMatchObject({ order: { kind: 'goTo', tile: cover, by: 'ai' } });
     expect(going.ai.decided).toBe(release!.time);
+  });
+});
+
+describe('TAI: Explosive tokens', () => {
+  /** One Explosive token for a side of up to 1000, which comes back 1000 Ticks after its Release. */
+  const TOKENS: TacticalContent = {
+    ...HOLDING,
+    ai: {
+      ...HOLDING.ai,
+      leastExplosiveTokens: 1,
+      combatantsPerExplosiveToken: 1000,
+      explosiveTokenTime: 1000,
+    },
+  };
+  const NEAR = at(HOME.x + 5, HOME.y);
+  const heldBy = (state: TacticalCombatState): number =>
+    explosiveTokensHeld(state.ai, state.combatants, 'agents', state.tacticians.agents, state.time);
+
+  /**
+   * The Agent kneels with a weapon so weak that every shot value is less than a Blast value, and carries 2 Explosives;
+   * the Enemy stands 5 Tiles east of it with so much health that no Blast brings it down.
+   */
+  const placed = scene(
+    field(32),
+    [{ tile: HOME, setup: { effectiveWeaponDamage: 1, explosives: { [TEST_FRAG.id]: 2 } }, values: READY }],
+    [{ tile: NEAR, setup: { currentHealth: 1000, effectiveMaxHealth: 1000 } }],
+  );
+  const inputs: TacticalInput[] = [
+    { kind: 'begin' },
+    ENEMIES_BY_HAND,
+    { kind: 'setStance', side: 'agents', stance: 'holdPosition' },
+  ];
+  const state = inputs.reduce((now, input) => applied(now, input, TOKENS), { ...placed, ai: TOKENS.ai });
+  const released = TEST_RIFLE.lower + TEST_FRAG.releaseTime;
+
+  it('the worked example: as many at Begin as the most of least_explosive_tokens and the Combatants divided by combatants_per_explosive_token', () => {
+    const ai = { ...AI, leastExplosiveTokens: 2, combatantsPerExplosiveToken: 8 };
+    expect([6, 30, 99].map((count) => explosiveTokensAtBegin(ai, count))).toEqual([2, 4, 13]);
+    expect(heldBy(state)).toBe(1);
+  });
+
+  it('a Use explosive the Tactical AI gives spends one, which comes back explosive_token_time after its Release, and none is given meanwhile', () => {
+    const throwing = after(state, TICK, MISSES, TOKENS);
+    expect(combatant(throwing, A1).order).toMatchObject({
+      kind: 'bomb',
+      by: 'ai',
+      decision: true,
+      token: true,
+    });
+    expect(heldBy(throwing)).toBe(0);
+    const away = after(state, released + TICK, MISSES, TOKENS);
+    expect(entriesOf(away, 'release').map((entry) => entry.time)).toEqual([released]);
+    expect(away.tacticians.agents.tokensBack).toEqual([released + TOKENS.ai.explosiveTokenTime]);
+    expect(heldBy(away)).toBe(0);
+    // While the side holds none, the Agent carries an Explosive and gives no Use explosive: it shoots.
+    let now = away;
+    let comesBack = -1;
+    while (now.time < released + TOKENS.ai.explosiveTokenTime + 3 * AI.rethinkTime) {
+      now = after(now, TICK, MISSES, TOKENS);
+      const order = combatant(now, A1).order;
+      if (order !== null && order.kind === 'bomb') {
+        comesBack = order.given;
+        break;
+      }
+      expect(heldBy(now)).toBe(now.time >= released + TOKENS.ai.explosiveTokenTime ? 1 : 0);
+    }
+    expect(combatant(away, A1).explosives).toEqual({ [TEST_FRAG.id]: 1 });
+    // Once it has come back, a decision gives the next Use explosive.
+    expect(comesBack).toBeGreaterThanOrEqual(released + TOKENS.ai.explosiveTokenTime);
+    expect(combatant(now, A1).order).toMatchObject({ kind: 'bomb', by: 'ai', token: true });
+    expect(now.tacticians.agents.tokensBack).toEqual([]);
+  });
+
+  it('an Order input sends an Explosive without an Explosive token, and spends none', () => {
+    const away = after(state, released + TICK, MISSES, TOKENS);
+    expect(heldBy(away)).toBe(0);
+    const sent = ordered(away, A1, useExplosive(TEST_FRAG, NEAR));
+    expect(combatant(sent, A1).order).toMatchObject({ kind: 'bomb', by: 'input' });
+    expect(combatant(sent, A1).order).not.toHaveProperty('token');
+    const twice = after(sent, 2 * (TEST_RIFLE.lower + TEST_FRAG.releaseTime), MISSES, TOKENS);
+    expect(entriesOf(twice, 'release')).toHaveLength(2);
+    expect(twice.tacticians.agents.tokensBack).toEqual([released + TOKENS.ai.explosiveTokenTime]);
+  });
+});
+
+describe('TAI: Blast value, cover', () => {
+  it('counts cover_value for an opponent whose Tile shelters it against the Combatant and would shelter it no more once the Blast breaks what it breaks', () => {
+    // The first Enemy stands in the open and the second kneels behind a Half-wall on the west side of its Tile, which
+    // shelters it against the Agent. A Blast on the Tile of either deals each the whole damage of the Explosive, and
+    // the one on the Tile of the second makes its Half-wall fall.
+    const [open, covered] = [at(7, 6), at(7, 1)];
+    const map = withPiece(field(32), covered, 'west', 'half_wall');
+    const placed = scene(
+      map,
+      [{ tile: HOME, setup: { effectiveWeaponDamage: 1, explosives: carrying(TEST_FRAG) }, values: READY }],
+      [{ tile: open }, { tile: covered, values: { kneeling: true } }],
+    );
+    const inputs: TacticalInput[] = [
+      { kind: 'begin' },
+      { kind: 'setTacticalAi', side: 'agents', on: false },
+      ENEMIES_BY_HAND,
+      { kind: 'setStance', side: 'agents', stance: 'holdPosition' },
+    ];
+    const state = inputs.reduce((now, input) => applied(now, input, HOLDING), { ...placed, ai: HOLDING.ai });
+    expect(sheltersAgainst(layoutOf(map, PIECES), covered, HOME)).toBe(true);
+    expect(sheltersAgainst(layoutOf(withPiece(map, covered, 'west', null), PIECES), covered, HOME)).toBe(
+      false,
+    );
+    expect(foreseen(state, A1, TEST_FRAG, covered).pieces).toMatchObject([
+      { piece: 'half_wall', falls: true },
+    ]);
+    expect(foreseen(state, A1, TEST_FRAG, open).pieces).toEqual([]);
+    expect(blastValue(state, A1, TEST_FRAG, covered)).toBe(blastValue(state, A1, TEST_FRAG, open));
+    // With no cover_value the two Blast values are the same, and of those the first in the order of the opponents is
+    // given; with a cover_value of only 0.01 the Blast that brings the Half-wall down is worth more.
+    const withCover = (coverValue: number): TacticalContent => ({
+      ...HOLDING,
+      ai: { ...HOLDING.ai, coverValue },
+    });
+    const coverOf = (coverValue: number): TacticalCombatState => ({ ...state, ai: withCover(coverValue).ai });
+    expect(decisionOf(coverOf(0), A1, withCover(0)).order).toEqual(useExplosive(TEST_FRAG, open));
+    expect(decisionOf(coverOf(1), A1, withCover(1)).order).toEqual(useExplosive(TEST_FRAG, covered));
+    // The open Enemy counts for no cover, whatever the cover_value: with the second Enemy away, the Blast at the first
+    // is given as without it.
+    const alone = withValues(coverOf(1000), E2, { healthHundredths: 0, condition: 'dead' });
+    expect(decisionOf(alone, A1, withCover(1000)).order).toEqual(useExplosive(TEST_FRAG, open));
   });
 });
 

@@ -22,7 +22,7 @@ import {
   releaseRefusal,
 } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
-import type { Explosive } from './explosives.ts';
+import { standingLayout, type Explosive } from './explosives.ts';
 import {
   GRID_SIZE,
   chanceToReach,
@@ -32,7 +32,7 @@ import {
   spreadRadius,
   type Seen,
 } from './fire.ts';
-import { FACINGS, facingNearest, facingStep } from './geometry.ts';
+import { FACINGS, facingNearest, facingStep, shelterOnLine } from './geometry.ts';
 import {
   POSTURES,
   UNREACHED,
@@ -90,6 +90,7 @@ import {
 } from './tactical-sim.ts';
 import {
   damageRateBound,
+  explosiveTokensHeld,
   type Stance,
   type TacticalAiRules,
   type TacticalOrderRequest,
@@ -314,7 +315,7 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
  * TAI, Pull: the Tiles a Combatant can stand on that would have one of the Tiles `foes` in sight at a distance of at
  * most `range`, i.e. those from which a Combatant with that range would see an opponent in range.
  */
-function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
+export function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
   const { width, height, open } = ground;
   const marked = new Uint8Array(ground.size);
   const tiles: number[] = [];
@@ -927,6 +928,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
     ways = distanceField(ground, STEP_TYPE, areaTiles(ground, c.side));
+  } else if (c.task === 'flanking' && tactician.flankTile !== null) {
+    // Flanking: the way to the Flank Tile of its side.
+    ways = distanceField(ground, STEP_TYPE, [tileIndex(ground, tactician.flankTile)]);
   }
   const wayLeft = (tile: number): number => {
     if (inRange !== null && inRange[tile] === 1) {
@@ -1567,6 +1571,12 @@ function useExplosiveOf(
     return null;
   }
   const own = sim.units.filter((other) => other.able && other.c.side === c.side);
+  // The cover: each opponent that counts whose Tile shelters it against the Combatant, which cover_value counts for
+  // where the Blast would bring down what shelters it.
+  const covered =
+    sim.ai.coverValue === 0 ? [] : counted.filter((foe) => sheltered(ground, foe.unit.at, unit.at));
+  const ux = c.tile.x;
+  const uy = c.tile.y;
   let order: TacticalOrderRequest | null = null;
   let greatest = 0;
   for (const explosive of sim.explosives.values()) {
@@ -1582,8 +1592,8 @@ function useExplosiveOf(
       const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(c.tile, c.facing, tile));
       const { point, over } = place;
       const reached = counted.filter((foe) => inBlast(explosive, point, foe.body));
-      // Flames may catch an opponent that the Blast does not reach.
-      if (reached.length === 0 && (burnRadius === null || burns === 0)) {
+      // Flames may catch an opponent that the Blast does not reach, and the Blast may bring down the cover of one.
+      if (reached.length === 0 && (burnRadius === null || burns === 0) && covered.length === 0) {
         continue;
       }
       // Harm and flames read the Pieces as the first step of the Blast would leave them.
@@ -1608,8 +1618,19 @@ function useExplosiveOf(
           damage += burns;
         }
       }
+      // Cover: a Piece shelters no more once it falls, so the Tiles shelter as the Pieces that still stand would.
+      let cover = 0;
+      if (covered.length > 0 && breaking.pieces.some((piece) => piece.fell)) {
+        const standing = standingLayout(ground.layout, [], breaking.broken, sim.build.pieces);
+        for (const foe of covered) {
+          if (!shelterOnLine(standing, ux, uy, foe.unit.c.tile.x, foe.unit.c.tile.y)) {
+            cover += sim.ai.coverValue;
+          }
+        }
+      }
       const time = c.handling.lower + explosive.releaseTime + c.handling.raise;
-      const value = (damage * TIME_UNIT) / time;
+      // The cover_value is in hundredths.
+      const value = ((damage + cover / 100) * TIME_UNIT) / time;
       if (value > greatest) {
         greatest = value;
         order = { kind: 'bomb', explosive: explosive.id, tile };
@@ -1649,14 +1670,32 @@ function explosiveTargets(ground: Ground, foes: readonly Unit[]): number[] {
   return targets;
 }
 
-/** Whether a Combatant carries an Explosive whose `delivery` is not `set`. */
-function carriesSentExplosive(sim: Sim, unit: Unit): boolean {
-  for (const explosive of sim.explosives.values()) {
-    if (explosive.delivery !== 'set' && (unit.c.explosives[explosive.id] ?? 0) >= 1) {
-      return true;
-    }
+/**
+ * Whether the Tactical AI may give a Combatant a Use explosive: whether it carries an Explosive whose `delivery` is
+ * not `set`, and, TAI, Explosive tokens, its side holds an Explosive token. A Use explosive that the Tactical AI gave
+ * it and that spent one holds that one for it, and each that a decision or a Reflex of this Tick came to spends one
+ * before it is given.
+ */
+function mayUseExplosive(sim: Sim, unit: Unit): boolean {
+  const c = unit.c;
+  if (
+    !Array.from(sim.explosives.values()).some(
+      (explosive) => explosive.delivery !== 'set' && (c.explosives[explosive.id] ?? 0) >= 1,
+    )
+  ) {
+    return false;
   }
-  return false;
+  const order = c.order;
+  const holds = order !== null && order.token === true && !order.fired;
+  const held = explosiveTokensHeld(
+    sim.ai,
+    sim.units.map((each) => each.c),
+    c.side,
+    sim.tacticians[c.side],
+    sim.time,
+    holds ? c.id : null,
+  );
+  return held - sim.tokensSpent[c.side] > 0;
 }
 
 /**
@@ -1699,7 +1738,7 @@ function useExplosiveOver(
   opponents: readonly Opponent[],
   shotValue: () => number,
 ): TacticalOrderRequest | null {
-  if (!carriesSentExplosive(sim, unit)) {
+  if (!mayUseExplosive(sim, unit)) {
     return null;
   }
   const weighing = probing.on ? probeStart() : 0;
@@ -1805,7 +1844,7 @@ export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
     if (hasSight(ground, unit.at, foe.at)) {
       // Use explosive: the Use explosive with the greatest Blast value above 0 at the Tile of the nearest opponent it sees and at the
       // Tiles beside it, weighed as a decision weighs a Use explosive.
-      if (carriesSentExplosive(sim, unit)) {
+      if (mayUseExplosive(sim, unit)) {
         const useExplosive = useExplosiveOf(
           sim,
           unit,

@@ -70,6 +70,12 @@ export interface Sim {
   readonly lastDecision: Record<Side, number | null>;
   /** TAI, Decisions: the decision each side has under way; a change replaces it. */
   readonly thinking: Record<Side, TacticalThinking | null>;
+  /**
+   * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions and the Reflexes
+   * of the Tick under way came to spend before they are given. It lasts only through a Tick, so the state holds none of
+   * it.
+   */
+  readonly tokensSpent: Record<Side, number>;
   retreating: boolean;
   aiMayRetreat: boolean;
   startRating: number;
@@ -113,6 +119,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
     lastDecision: { ...state.lastDecision },
     thinking: { ...state.thinking },
+    tokensSpent: { agents: 0, enemies: 0 },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
     startRating: state.startRating,

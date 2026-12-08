@@ -59,6 +59,7 @@ import {
   orderLine,
   outcomeLine,
   sideShotsLine,
+  explosiveTokensLine,
   sideStanceButtonMarked,
   moreSelectedLine,
   selectionCombatants,
@@ -370,7 +371,7 @@ function Combatants(props: {
   );
 }
 
-/** CSIM2, Fight: the four buttons of a Stance, for one Combatant or for a side. */
+/** CSIM2, Fight: the five buttons of a Stance, for one Combatant or for a side. */
 function StanceButtons(props: {
   testId: string;
   disabledReason: string | null;
@@ -1064,6 +1065,9 @@ export function CombatPanel(props: {
                       props.onInput({ kind: 'setStance', side, stance });
                     }}
                   />
+                  <span className="combat-explosive-tokens" data-testid={`combat-explosive-tokens-${side}`}>
+                    {explosiveTokensLine(state, side)}
+                  </span>
                   {side !== 'agents' ? null : (
                     <Button
                       testId="combat-retreat"

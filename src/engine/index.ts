@@ -169,6 +169,8 @@ export {
   STANCES,
   STANCE_NAMES,
   TASK_NAMES,
+  explosiveTokensAtBegin,
+  explosiveTokensHeld,
   TACTICAL_ACTION_NAMES,
   timeUnitsOf,
   type FireTeam,

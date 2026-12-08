@@ -1718,8 +1718,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
   // Its second column explains every symbol, and stands beside the first, not under it.
   await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
-  // The Exposure symbol is shown at 5 severities beside the 6 symbols of the entries.
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(18);
+  // The Exposure symbol is shown at 5 severities beside the 7 symbols of the entries, Flanking among them.
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(19);
   await expect(id(page, 'sim2-help-symbols')).toContainText('Yellow: its weapon is raised');
   // Help stands beside the close control, at the right end of the row, and never on a line of its own.
   const helpBox = (await id(page, 'sim2-help').boundingBox())!;
@@ -1857,6 +1857,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-row-enemies-1')).toBeVisible();
   // Sides: the line of a side marks AI while the Stances of its Combatants are left to the Tactical AI.
   await expect(id(page, 'combat-side-stance-agents-ai')).toHaveClass(/combat-marked/);
+  // It has the five Stance buttons, Flank among them, and reads how many Explosive tokens the side holds of those it
+  // held at Begin.
+  await expect(id(page, 'combat-side-stance-agents-flank')).toHaveText('Flank');
+  await expect(id(page, 'combat-explosive-tokens-agents')).toHaveText(/^Explosive tokens \d+ \/ \d+$/);
   // Layout, Panel: a narrow Combat panel holds only the name, the health, and the Task in a row, and a hidden one
   // leaves the Run controls in the row of controls. The P key presses the button.
   await expect(id(page, 'sim2-panel')).toContainText('Panel ›');
@@ -1882,6 +1886,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     'Advancing',
     'Bounding',
     'Overwatching',
+    'Flanking',
     'Holding',
     'Falling back',
   ]);

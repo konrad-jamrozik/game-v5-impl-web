@@ -18,6 +18,8 @@ import {
   SIDE_NAMES,
   STANCE_NAMES,
   STEP_TYPES,
+  explosiveTokensAtBegin,
+  explosiveTokensHeld,
   STEP_TYPE_NAMES,
   TASK_NAMES,
   TICK,
@@ -722,7 +724,13 @@ export const HELP_SYMBOLS: readonly {
     symbol: TASK_SYMBOLS.overwatching,
     accent: false,
     heading: TASK_NAMES.overwatching,
-    text: 'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound.',
+    text: 'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound or is Flanking.',
+  },
+  {
+    symbol: TASK_SYMBOLS.flanking,
+    accent: false,
+    heading: TASK_NAMES.flanking,
+    text: 'the Combatant goes round the side of the opponents toward the Flank Tile of its side, from which the cover of an opponent does not shelter that opponent.',
   },
   {
     symbol: TASK_SYMBOLS.holding,
@@ -780,14 +788,15 @@ export const HELP_SYMBOLS: readonly {
     symbol: null,
     accent: false,
     heading: 'Line above the Map view',
-    text: 'the Stance of each side: the arrow for Advance, the shield for Hold position, the arrow back for Fall back. The chevrons name the Fire team that makes the Bound.',
+    text: 'the Stance of each side: the arrow for Advance, the arrow that bends round for Flank, the shield for Hold position, the arrow back for Fall back. The chevrons name the Fire team that makes the Bound.',
   },
 ];
 
-/** CSIM2, Fight, Sides and Selected Combatant: the four buttons of a Stance, AI leaving it to the Tactical AI. */
+/** CSIM2, Fight, Sides and Selected Combatant: the five buttons of a Stance, AI leaving it to the Tactical AI. */
 export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly label: string }[] = [
   { stance: null, label: 'AI' },
   { stance: 'advance', label: STANCE_NAMES.advance },
+  { stance: 'flank', label: STANCE_NAMES.flank },
   { stance: 'holdPosition', label: STANCE_NAMES.holdPosition },
   { stance: 'fallBack', label: STANCE_NAMES.fallBack },
 ];
@@ -3169,7 +3178,7 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
   travel:
     'What getting to the Tile takes from its Tile score: the time of the Path to it, with the time to lower and to raise the weapon, to stand up, and to lean back, times the travel weight, plus the Exposure of each Tile of the Path for the time of its Step, times Caution and the route exposure weight. It is 0 on the Tile the Combatant stands on.',
-  pull: 'What the Tile gains for lying nearer than the Tile the Combatant stands on to what its Task draws it toward: the pull weight × the time by which the way left is less. Advancing, Bounding, and Overwatching draw toward where the Combatant would see an opponent in range, by the way its Pathfinder would go; Falling back draws toward the Starting area of its side; Holding draws nowhere. A Tile that lies further away has a Pull below 0.',
+  pull: 'What the Tile gains for lying nearer than the Tile the Combatant stands on to what its Task draws it toward: the pull weight × the time by which the way left is less. Advancing, Bounding, and Overwatching draw toward where the Combatant would see an opponent in range, by the way its Pathfinder would go; Flanking draws toward the Flank Tile of its side; Falling back draws toward the Starting area of its side; Holding draws nowhere. A Tile that lies further away has a Pull below 0.',
   spacing:
     'What the Tile loses for each of the others of its side near it: the spacing penalty for one on a Tile beside it, less the further away that one is, and nothing from the spacing distance on. Where one of them goes counts as where it stands when that is nearer.',
   shelter:
@@ -3589,7 +3598,10 @@ export interface SideCommand {
   readonly stanceText: string | null;
   /** Whether "AI" follows: the Stance of each of them is left to the Tactical AI. */
   readonly ai: boolean;
-  /** Bounding overwatch: the half of the Fire teams that makes the Bound, e.g. "Odd Fire teams"; null until the side is in it. */
+  /**
+   * Bounding overwatch: the half of the Fire teams that makes the Bound, e.g. "Odd Fire teams"; null until the side is
+   * in it, and while it has Flanking Fire teams, since no Fire team then makes a Bound.
+   */
   readonly fireTeam: string | null;
   /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
   readonly retreating: boolean;
@@ -3611,7 +3623,7 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     };
   }
   const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
-  const bounding = state.tacticians[side].bounding;
+  const { bounding, flanking } = state.tacticians[side];
   return {
     side,
     name: SIDE_NAMES[side],
@@ -3619,9 +3631,22 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
     stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
     ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
-    fireTeam: bounding === null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
+    fireTeam:
+      bounding === null || flanking !== null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
     retreating: side === 'agents' && state.retreating,
   };
+}
+
+/**
+ * CSIM2, Fight, Sides: how many Explosive tokens a side holds of those it held at Begin, e.g. "Explosive tokens 2 / 4".
+ */
+export function explosiveTokensLine(state: TacticalCombatState, side: Side): string {
+  const atBegin = explosiveTokensAtBegin(
+    state.ai,
+    state.combatants.filter((combatant) => combatant.side === side).length,
+  );
+  const held = explosiveTokensHeld(state.ai, state.combatants, side, state.tacticians[side], state.time);
+  return `Explosive tokens ${held} / ${atBegin}`;
 }
 
 /** CSIM2, Symbols: what stands over the head of each Combatant Able to fight. */

@@ -12,6 +12,7 @@ export type SymbolId =
   | 'arrow'
   | 'chevrons'
   | 'eye'
+  | 'arrowBend'
   | 'shield'
   | 'arrowBack'
   | 'triangle'
@@ -41,6 +42,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M2.5 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21.5 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 2.5 12Z',
     fill: 'M12 8.8A3.2 3.2 0 1 0 12 15.2A3.2 3.2 0 1 0 12 8.8Z',
   },
+  // Flanking, and the Stance Flank: an arrow that bends round to one side.
+  arrowBend: { stroke: 'M5 20V13C5 9.5 7.5 7 11 7H19M14.5 2.5L19 7L14.5 11.5', fill: '' },
   // Holding, and the Stance Hold position: a shield.
   shield: { stroke: 'M12 3.5L19.5 6.5V12C19.5 16.5 16.5 19.5 12 21C7.5 19.5 4.5 16.5 4.5 12V6.5Z', fill: '' },
   // Falling back, and the Stance Fall back: an arrow that points back.
@@ -78,16 +81,18 @@ export const TASK_SYMBOLS: Readonly<Record<Task, SymbolId>> = {
   advancing: 'arrow',
   bounding: 'chevrons',
   overwatching: 'eye',
+  flanking: 'arrowBend',
   holding: 'shield',
   fallingBack: 'arrowBack',
 };
 
 /**
- * CSIM2, Symbols: the symbol of Advance is that of Advancing, the symbol of Hold position that of Holding, and the
- * symbol of Fall back that of Falling back.
+ * CSIM2, Symbols: the symbol of Advance is that of Advancing, the symbol of Flank that of Flanking, the symbol of Hold
+ * position that of Holding, and the symbol of Fall back that of Falling back.
  */
 export const STANCE_SYMBOLS: Readonly<Record<Stance, SymbolId>> = {
   advance: TASK_SYMBOLS.advancing,
+  flank: TASK_SYMBOLS.flanking,
   holdPosition: TASK_SYMBOLS.holding,
   fallBack: TASK_SYMBOLS.fallingBack,
 };

@@ -47,7 +47,7 @@ import {
 } from './shots.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import { reflexOf, think, type Decision } from './tactical-ai.ts';
-import { command } from './tactician.ts';
+import { command, updateTasks } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, reflexBy, type Next } from './tactical-orders.ts';
 import {
   bodiesChanged,
@@ -67,14 +67,11 @@ import {
 } from './tactical-sim.ts';
 import {
   combatValuesOf,
-  halfOf,
-  type Stance,
   type TacticalOrderRequest,
   type TacticalAction,
   type TacticalBlastPiece,
   type TacticalHarmRecord,
   type TacticalShotRecord,
-  type Task,
 } from './tactical-state.ts';
 
 /** The source of the random outcomes of the shots of the Fire that is made after `firesBefore` others. */
@@ -222,84 +219,6 @@ function releasesOf(sim: Sim): ReleaseOfTick[] {
   return releases;
 }
 
-/**
- * TAI, Stance and Task: the Stance a Combatant has, by the first of these that holds: an Agent has Fall back while the
- * Agents' side is retreating; a Combatant to which a Set Stance input gave a Stance has that Stance; every other
- * Combatant has Advance.
- */
-export function stanceOf(sim: Sim, unit: Unit): Stance {
-  const c = unit.c;
-  if (c.side === 'agents' && sim.retreating) {
-    return 'fallBack';
-  }
-  return c.stanceChoice ?? 'advance';
-}
-
-/**
- * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
- * Fall back, or when no Set Stance input gave it its Stance and its current health is at most
- * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Overwatching when its
- * side is in Bounding overwatch and its Fire team is not among those that make the Bound; Bounding when its side is in
- * Bounding overwatch; Advancing otherwise.
- */
-export function taskOf(sim: Sim, unit: Unit): Task {
-  const c = unit.c;
-  const stance = stanceOf(sim, unit);
-  // The fraction is in hundredths, and so is the current health: health ≤ fraction × max, in whole numbers.
-  const wounded =
-    c.stanceChoice === null && c.healthHundredths <= sim.ai.fallBackHealthFraction * c.maxHealth;
-  if (stance === 'fallBack' || wounded) {
-    return 'fallingBack';
-  }
-  if (stance === 'holdPosition') {
-    return 'holding';
-  }
-  const bounding = sim.tacticians[c.side].bounding;
-  if (bounding === null) {
-    return 'advancing';
-  }
-  return halfOf(c.fireTeam) === bounding ? 'bounding' : 'overwatching';
-}
-
-/** Whether a Task is Advancing, Bounding, or Overwatching, i.e. one that the Tactician of a side gives. */
-export const goesForward = (task: Task): boolean =>
-  task === 'advancing' || task === 'bounding' || task === 'overwatching';
-
-/**
- * TAI, Stance and Task: gives every Combatant Able to fight the Stance it has by `stanceOf` and the Task it has by
- * `taskOf`. One whose Task changes, other than among Advancing, Bounding, and Overwatching, comes to have it on the Tile it stands
- * on, and a decision falls due for it after its reaction delay. Such a change that no Set Stance input made is to or
- * from Falling back, and is entered in the Tactical log.
- */
-export function updateTasks(sim: Sim, bySetStance = false): void {
-  for (const unit of sim.units) {
-    if (!unit.able) {
-      continue;
-    }
-    unit.c.stance = stanceOf(sim, unit);
-    const task = taskOf(sim, unit);
-    const before = unit.c.task;
-    if (task === before) {
-      continue;
-    }
-    unit.c.task = task;
-    if (task !== 'bounding') {
-      // TAI, Bounding overwatch: only a Bounding Combatant has a move of the Bound to make.
-      unit.c.boundFrom = null;
-    }
-    if (goesForward(task) && goesForward(before)) {
-      continue;
-    }
-    unit.c.taskTile = unit.c.tile;
-    // With another Task it may go straight back to the Tile it last left.
-    unit.c.left = null;
-    decideBy(unit, sim.time + sim.ai.reactionDelay);
-    if (!bySetStance) {
-      sim.log.push({ time: sim.time, kind: 'task', combatant: unit.c.id, task });
-    }
-  }
-}
-
 /** COMBAT, Combat rating, of a side of a Tactical combat as it stands. */
 export function ratingOf(sim: Sim, side: Side): number {
   return combatRating(
@@ -404,6 +323,21 @@ function turn(sim: Sim, facings: readonly (readonly [Unit, Facing])[]): void {
  */
 function decideAll(sim: Sim): void {
   const decisions: (readonly [Unit, Decision])[] = [];
+  // TAI, Explosive tokens: a Use explosive that a decision or a Reflex of this Tick comes to spends an Explosive token
+  // of its side before it is given, so that two of one Tick do not spend the last one twice. One that a Combatant
+  // comes to while it has a Use explosive that spent one takes that one.
+  sim.tokensSpent.agents = 0;
+  sim.tokensSpent.enemies = 0;
+  const spend = (unit: Unit, request: TacticalOrderRequest | null): void => {
+    const order = unit.c.order;
+    if (
+      request !== null &&
+      request.kind === 'bomb' &&
+      !(order !== null && order.token === true && !order.fired)
+    ) {
+      sim.tokensSpent[unit.c.side] += 1;
+    }
+  };
   for (const side of SIDES) {
     const under = sim.thinking[side];
     if (under !== null) {
@@ -426,6 +360,7 @@ function decideAll(sim: Sim): void {
       sim.thinking[side] = thought.thinking;
       if (thought.decision !== null) {
         decisions.push([unit, thought.decision]);
+        spend(unit, thought.decision.order);
       }
       continue;
     }
@@ -461,6 +396,7 @@ function decideAll(sim: Sim): void {
       sim.thinking[side] = thought.thinking;
       if (thought.decision !== null) {
         decisions.push([first, thought.decision]);
+        spend(first, thought.decision.order);
       }
     }
   }
@@ -489,7 +425,9 @@ function decideAll(sim: Sim): void {
       continue;
     }
     const reflexing = probing.on ? probeStart() : 0;
-    reflexes.push([unit, reflexOf(sim, unit)]);
+    const reflex = reflexOf(sim, unit);
+    reflexes.push([unit, reflex]);
+    spend(unit, reflex);
     if (probing.on) {
       probeEnd('tai.reflex', reflexing);
     }
@@ -511,6 +449,7 @@ function decideAll(sim: Sim): void {
       )
     ) {
       giveOrder(sim, unit, request, 'ai');
+      markUseExplosive(unit, false);
     }
   }
   for (const [unit, { order: request, keepsTile }] of decisions) {
@@ -522,16 +461,33 @@ function decideAll(sim: Sim): void {
     }
     if (request !== null) {
       giveOrder(sim, unit, request, 'ai');
-      // TAI, Decisions: the next decision falls due once a Use explosive that a decision gave ends or fails.
-      const given = unit.c.order;
-      if (request.kind === 'bomb' && given !== null && given.kind === 'bomb' && given.decision !== true) {
-        unit.c.order = { ...given, decision: true };
-      }
+      markUseExplosive(unit, true);
     } else {
       // Tactical order of a decision: a Combatant that is given no Tactical order waits.
       unit.c.order = null;
       breakOff(unit);
     }
+  }
+}
+
+/**
+ * Marks the Use explosive that the Tactical AI gave a Combatant: TAI, Explosive tokens: as one that spent an Explosive
+ * token of its side; and, where a decision gave it, TAI, Decisions: as one once which ends or fails the next decision
+ * falls due.
+ */
+function markUseExplosive(unit: Unit, byDecision: boolean): void {
+  const given = unit.c.order;
+  if (
+    given !== null &&
+    given.kind === 'bomb' &&
+    given.by === 'ai' &&
+    (given.token !== true || (byDecision && given.decision !== true))
+  ) {
+    unit.c.order = {
+      ...given,
+      token: true,
+      ...(byDecision || given.decision === true ? { decision: true } : {}),
+    };
   }
 }
 
@@ -885,6 +841,12 @@ function progress(
           order.tile.y === action.tile.y
         ) {
           c.order = { ...order, fired: true };
+          // TAI, Explosive tokens: the Explosive token it spent comes back explosive_token_time after the Release takes
+          // effect.
+          if (order.token === true) {
+            const tactician = sim.tacticians[c.side];
+            tactician.tokensBack = [...tactician.tokensBack, after + sim.ai.explosiveTokenTime];
+          }
         }
         break;
       }

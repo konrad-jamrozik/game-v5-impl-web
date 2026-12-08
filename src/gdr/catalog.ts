@@ -1204,6 +1204,14 @@ const schemas = {
       cautious_reach: whole(0),
       body_offence_share: hundredths(0),
       expected_burns: whole(0),
+      pinned_bounds: whole(1),
+      pinned_gain: hundredths(0),
+      flank_angle: whole(0),
+      flank_time: whole(1),
+      least_explosive_tokens: whole(0),
+      combatants_per_explosive_token: whole(1),
+      explosive_token_time: whole(0),
+      cover_value: hundredths(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -1246,6 +1254,14 @@ const schemas = {
       cautiousReach: g.cautious_reach,
       bodyOffenceShare: g.body_offence_share,
       expectedBurns: g.expected_burns,
+      pinnedBounds: g.pinned_bounds,
+      pinnedGain: g.pinned_gain,
+      flankAngle: g.flank_angle,
+      flankTime: g.flank_time,
+      leastExplosiveTokens: g.least_explosive_tokens,
+      combatantsPerExplosiveToken: g.combatants_per_explosive_token,
+      explosiveTokenTime: g.explosive_token_time,
+      coverValue: g.cover_value,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1475,6 +1491,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['bound_pause', parameters.boundPause],
     ['shelter_reach', parameters.shelterReach],
     ['bound_detour', parameters.boundDetour],
+    ['flank_time', parameters.flankTime],
+    ['explosive_token_time', parameters.explosiveTokenTime],
   ];
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1500,6 +1518,20 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.expectedBurns > 20) {
     problems.push(`${owner}: expected_burns must be from 0 to 20`);
+  }
+  if (parameters.flankAngle > 180) {
+    problems.push(`${owner}: flank_angle must be from 0 to 180`);
+  }
+  if (
+    parameters.pinnedBounds > 1000 ||
+    parameters.leastExplosiveTokens > 1000 ||
+    parameters.combatantsPerExplosiveToken > 1000 ||
+    parameters.pinnedGain > 100_000 ||
+    parameters.coverValue > 100_000
+  ) {
+    problems.push(
+      `${owner}: pinned_bounds, least_explosive_tokens, combatants_per_explosive_token, pinned_gain, and cover_value must be at most 1000`,
+    );
   }
   if (parameters.tilesPerTick > 100_000) {
     problems.push(`${owner}: tiles_per_tick must be at most 100000`);

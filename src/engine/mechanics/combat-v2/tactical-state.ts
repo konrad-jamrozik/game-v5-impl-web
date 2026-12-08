@@ -65,7 +65,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 12;
+export const TACTICAL_COMBAT_FORMAT = 13;
 
 /** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -101,7 +101,9 @@ export interface TacticalRules extends ShotRules {
  * of Ticks, and each weight and factor is in hundredths, but for `holdRadius`, `boundingOverwatchDistance`, and
  * `spacingDistance`, each a whole number of Tiles, `focusBonus`, a whole number of percent, and `cautiousReach`, a
  * whole number of Steps. `bodyOffenceShare` is a share from 0 to 1, i.e. at most 100 hundredths, and `expectedBurns`
- * is a whole number of burns from 0 to 20.
+ * is a whole number of burns from 0 to 20. `pinnedBounds`, `leastExplosiveTokens`, and
+ * `combatantsPerExplosiveToken` are whole numbers, `flankAngle` a whole number of degrees, `pinnedGain` is in
+ * hundredths of a Tile, and `coverValue` in hundredths of health.
  */
 export interface TacticalAiRules {
   readonly reactionDelay: number;
@@ -153,30 +155,55 @@ export interface TacticalAiRules {
   readonly cautiousReach: number;
   readonly bodyOffenceShare: number;
   readonly expectedBurns: number;
+  /** TAI, Flanking, Pinned: how many Bounds back a side looks to judge whether it is Pinned. */
+  readonly pinnedBounds: number;
+  /** TAI, Flanking, Pinned: the least distance by which those Bounds must have brought the side nearer. */
+  readonly pinnedGain: number;
+  /** TAI, Flanking, Flank Tile: the least angle at the flanked opponent between a Flank Tile and the rest of its side. */
+  readonly flankAngle: number;
+  /** TAI, Flanking, End: the longest time for which a Flank Tile stands. */
+  readonly flankTime: number;
+  /** TAI, Explosive tokens: the fewest Explosive tokens a side holds at Begin. */
+  readonly leastExplosiveTokens: number;
+  /** TAI, Explosive tokens: how many Combatants of a side give it one Explosive token at Begin, beyond the fewest. */
+  readonly combatantsPerExplosiveToken: number;
+  /** TAI, Explosive tokens: the time from the Release of an Explosive to when its Explosive token comes back. */
+  readonly explosiveTokenTime: number;
+  /** TAI, Tactical order of a decision: what a Blast value counts for an opponent whose cover the Blast brings down. */
+  readonly coverValue: number;
 }
 
 /** TAI, Glossary: the Stances. */
-export type Stance = 'advance' | 'holdPosition' | 'fallBack';
+export type Stance = 'advance' | 'flank' | 'holdPosition' | 'fallBack';
 
-export const STANCES: readonly Stance[] = ['advance', 'holdPosition', 'fallBack'];
+export const STANCES: readonly Stance[] = ['advance', 'flank', 'holdPosition', 'fallBack'];
 
 /** The Stances as the Glossary names them. */
 export const STANCE_NAMES: Readonly<Record<Stance, string>> = {
   advance: 'Advance',
+  flank: 'Flank',
   holdPosition: 'Hold position',
   fallBack: 'Fall back',
 };
 
 /** TAI, Glossary: the Tasks. */
-export type Task = 'advancing' | 'bounding' | 'overwatching' | 'holding' | 'fallingBack';
+export type Task = 'advancing' | 'bounding' | 'overwatching' | 'flanking' | 'holding' | 'fallingBack';
 
-export const TASKS: readonly Task[] = ['advancing', 'bounding', 'overwatching', 'holding', 'fallingBack'];
+export const TASKS: readonly Task[] = [
+  'advancing',
+  'bounding',
+  'overwatching',
+  'flanking',
+  'holding',
+  'fallingBack',
+];
 
 /** The Tasks as the Glossary names them. */
 export const TASK_NAMES: Readonly<Record<Task, string>> = {
   advancing: 'Advancing',
   bounding: 'Bounding',
   overwatching: 'Overwatching',
+  flanking: 'Flanking',
   holding: 'Holding',
   fallingBack: 'Falling back',
 };
@@ -202,12 +229,87 @@ export interface TacticalTactician {
    * Bounding overwatch.
    */
   readonly bounding: FireTeamHalf | null;
-  /** When that half started its Bound; 0 until the side is in Bounding overwatch. */
+  /**
+   * When that half started its Bound; 0 until the side is in Bounding overwatch. While the side has Flanking Fire
+   * teams, `bounding` is the half that made the last Bound, which starts the next once they cease to be.
+   */
   readonly boundSince: number;
+  /**
+   * TAI, Flanking, Pinned: the mean distance from each Bounding and each Overwatching Combatant of the side to its
+   * nearest opponent at the end of each of its last `pinned_bounds` Bounds since its Flanking Fire teams last ceased to
+   * be, the oldest first, each in hundredths of a Tile and rounded down.
+   */
+  readonly bounds: readonly number[];
+  /** TAI, Flanking: the half of the Fire teams of the side that are its Flanking Fire teams; null while it has none. */
+  readonly flanking: FireTeamHalf | null;
+  /** TAI, Flanking, Flank Tile: the opponent the side flanks, by its id; null while the side has no Flank Tile. */
+  readonly flanked: string | null;
+  /** TAI, Flanking: the Flank Tile of the side; null while it has none. */
+  readonly flankTile: TilePosition | null;
+  /** When the Tactician picked that Flank Tile; 0 while the side has none. */
+  readonly flankSince: number;
+  /**
+   * TAI, Explosive tokens: when each Explosive token of the side whose Explosive was released comes back, in the order
+   * of the Releases; only those that have not come back yet.
+   */
+  readonly tokensBack: readonly number[];
 }
 
 /** The Tactician of a side before the fight. */
-export const NO_TACTICIAN: TacticalTactician = { pathfinder: null, bounding: null, boundSince: 0 };
+export const NO_TACTICIAN: TacticalTactician = {
+  pathfinder: null,
+  bounding: null,
+  boundSince: 0,
+  bounds: [],
+  flanking: null,
+  flanked: null,
+  flankTile: null,
+  flankSince: 0,
+  tokensBack: [],
+};
+
+/**
+ * TAI, Explosive tokens: how many Explosive tokens a side of so many Combatants holds at Begin: the most of
+ * least_explosive_tokens and its Combatants divided by combatants_per_explosive_token and rounded up.
+ */
+export const explosiveTokensAtBegin = (ai: TacticalAiRules, combatants: number): number =>
+  Math.max(ai.leastExplosiveTokens, Math.ceil(combatants / ai.combatantsPerExplosiveToken));
+
+/**
+ * TAI, Explosive tokens: how many Explosive tokens a side holds at the time `time`: those it held at Begin, less each
+ * that a Use explosive the Tactical AI gave spent and that has not come back, i.e. one whose Release has not taken
+ * effect, or which comes back after `time`. A Use explosive that ended or failed before its Release took effect spent
+ * none, so its Explosive token came back at once. `except` names a Combatant whose own Use explosive counts as having
+ * spent none, so that a decision for it weighs the Explosive token which that Use explosive holds.
+ */
+export function explosiveTokensHeld(
+  ai: TacticalAiRules,
+  combatants: readonly TacticalCombatant[],
+  side: Side,
+  tactician: TacticalTactician,
+  time: number,
+  except: string | null = null,
+): number {
+  let held = explosiveTokensAtBegin(ai, combatants.filter((combatant) => combatant.side === side).length);
+  for (const at of tactician.tokensBack) {
+    if (at > time) {
+      held -= 1;
+    }
+  }
+  for (const combatant of combatants) {
+    const order = combatant.order;
+    if (
+      combatant.side === side &&
+      combatant.id !== except &&
+      order !== null &&
+      order.token === true &&
+      !order.fired
+    ) {
+      held -= 1;
+    }
+  }
+  return Math.max(0, held);
+}
 
 /**
  * TAI, Decisions: a decision under way, which thinks over several Ticks, weighing at most tiles_per_tick of its
@@ -320,6 +422,11 @@ export type TacticalOrder = TacticalOrderRequest & {
    * absent on any other Tactical order.
    */
   readonly decision?: true;
+  /**
+   * TAI, Explosive tokens: true on a Use explosive that the Tactical AI gave, which spent an Explosive token of its side;
+   * absent on any other Tactical order.
+   */
+  readonly token?: true;
 };
 
 export interface TacticalCombatant {
@@ -714,6 +821,14 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     cautiousReach: parameters.cautiousReach,
     bodyOffenceShare: parameters.bodyOffenceShare,
     expectedBurns: parameters.expectedBurns,
+    pinnedBounds: parameters.pinnedBounds,
+    pinnedGain: parameters.pinnedGain,
+    flankAngle: parameters.flankAngle,
+    flankTime: parameters.flankTime,
+    leastExplosiveTokens: parameters.leastExplosiveTokens,
+    combatantsPerExplosiveToken: parameters.combatantsPerExplosiveToken,
+    explosiveTokenTime: parameters.explosiveTokenTime,
+    coverValue: parameters.coverValue,
   };
 }
 
@@ -1181,7 +1296,17 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
   const { decisionInterval, tilesPerTick, fineReachTime, fireTeamSize, teamRadius } = value;
   const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
+  const { pinnedBounds, pinnedGain, flankAngle, flankTime, leastExplosiveTokens } = value;
+  const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
   if (
+    !isWhole(pinnedBounds, 1, 1000) ||
+    !isWhole(pinnedGain, 0, 100_000) ||
+    !isWhole(flankAngle, 0, 180) ||
+    !isTime(flankTime, TICK, 100_000) ||
+    !isWhole(leastExplosiveTokens, 0, 1000) ||
+    !isWhole(combatantsPerExplosiveToken, 1, 1000) ||
+    !isTime(explosiveTokenTime, 0, 100_000) ||
+    !isWhole(coverValue, 0, 100_000) ||
     !isWhole(shelterFieldOfFire, 0, 100) ||
     !isWhole(approachDistance, 1, 1000) ||
     !isWhole(foresightDistance, 0, 1000) ||
@@ -1241,6 +1366,14 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     cautiousReach,
     bodyOffenceShare,
     expectedBurns,
+    pinnedBounds,
+    pinnedGain,
+    flankAngle,
+    flankTime,
+    leastExplosiveTokens,
+    combatantsPerExplosiveToken,
+    explosiveTokenTime,
+    coverValue,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
       (typeof AI_WEIGHTS)[number],
       number
@@ -1395,16 +1528,27 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
   if (request === null || !isRecord(value)) {
     return null;
   }
-  const { by, given, fired, decision } = value;
+  const { by, given, fired, decision, token } = value;
   if ((by !== 'ai' && by !== 'input') || !isTime(given, 0) || typeof fired !== 'boolean') {
     return null;
   }
-  if (decision === undefined) {
-    return { ...request, by, given, fired };
+  // Only a Use explosive that the Tactical AI gave is marked as given by a decision or as one that spent an Explosive
+  // token.
+  const marked = by === 'ai' && request.kind === 'bomb';
+  if (
+    (decision !== undefined && (decision !== true || !marked)) ||
+    (token !== undefined && (token !== true || !marked))
+  ) {
+    return null;
   }
-  return decision === true && by === 'ai' && request.kind === 'bomb'
-    ? { ...request, by, given, fired, decision }
-    : null;
+  return {
+    ...request,
+    by,
+    given,
+    fired,
+    ...(decision === true ? { decision } : {}),
+    ...(token === true ? { token } : {}),
+  };
 }
 
 function combatantOfValue(
@@ -1520,19 +1664,45 @@ function combatantOfValue(
 }
 
 /** What the Tactician of a side has settled, as a value holds it, or null. */
-function tacticianOfValue(value: unknown): TacticalTactician | null {
+function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactician | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { pathfinder, bounding, boundSince } = value;
+  const { pathfinder, bounding, boundSince, bounds, flanking, flanked, flankSince, tokensBack } = value;
+  const flankTile = value['flankTile'] === null || map === null ? null : tileOf(value['flankTile'], map);
   if (
     (pathfinder !== null && typeof pathfinder !== 'string') ||
     (bounding !== null && bounding !== 0 && bounding !== 1) ||
-    !isTime(boundSince, 0)
+    !isTime(boundSince, 0) ||
+    !Array.isArray(bounds) ||
+    bounds.length > 1000 ||
+    !bounds.every((mean) => isWhole(mean, 0)) ||
+    (flanking !== null && flanking !== 0 && flanking !== 1) ||
+    (value['flankTile'] !== null && flankTile === null) ||
+    // A side has a flanked opponent and Flanking Fire teams only while it has a Flank Tile, and Flanking Fire teams
+    // only in Bounding overwatch.
+    (flankTile === null
+      ? flanked !== null || flanking !== null || flankSince !== 0
+      : typeof flanked !== 'string') ||
+    (flanking !== null && bounding === null) ||
+    !isTime(flankSince, 0) ||
+    !Array.isArray(tokensBack) ||
+    tokensBack.length > 100_000 ||
+    !tokensBack.every((at) => isTime(at, 0))
   ) {
     return null;
   }
-  return { pathfinder, bounding, boundSince };
+  return {
+    pathfinder,
+    bounding,
+    boundSince,
+    bounds: bounds,
+    flanking,
+    flanked: flanked as string | null,
+    flankTile,
+    flankSince,
+    tokensBack: tokensBack,
+  };
 }
 
 /**
@@ -1744,8 +1914,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
-  const agentsTactician = tacticianOfValue(tacticians['agents']);
-  const enemiesTactician = tacticianOfValue(tacticians['enemies']);
+  const agentsTactician = tacticianOfValue(tacticians['agents'], map);
+  const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
   const lastDecision = isRecord(value['lastDecision']) ? value['lastDecision'] : {};
   const decidedAt = (side: Side): number | null | undefined => {
     const at = lastDecision[side];
