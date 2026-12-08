@@ -26,7 +26,7 @@ import {
   type TilePosition,
   type VoxelPoint,
 } from '../../engine/index.ts';
-import { scorchOf, type BlastEffect } from './blast-effects.ts';
+import { BLAST_SEEN, scorchOf, type BlastEffect } from './blast-effects.ts';
 import { bodyPose } from './body-voxels.ts';
 import { blastWreckage } from './combat-model.ts';
 import type { FigurePose, FloorPoint } from './combat-view.ts';
@@ -560,4 +560,4 @@ export function catalogueBlast(
 export const CLOCK_TIME_UNITS_A_SECOND = 10;
 
 /** The clock runs on for this many Time Units after the last Blast, by when its smoke is gone and its rubble lies. */
-export const CLOCK_RUNS_ON = 60;
+export const CLOCK_RUNS_ON = BLAST_SEEN;

@@ -24,7 +24,7 @@ import {
   type MapSize,
   type MouseButton,
 } from './camera.ts';
-import { blastParts, harmFlash, type BlastShape } from './blast-effects.ts';
+import { blastParts, harmFlash, puffsOf, sparksOf, type BlastShape } from './blast-effects.ts';
 import {
   BLAST_RING_WIDTH,
   BREACH_RING_WIDTH,
@@ -218,14 +218,72 @@ const BURNING_OPACITY = 0.55;
 const SCORCH_LIFT = 0.003;
 const SCORCH_OPACITY = 0.8;
 const BLAST_RING_LIFT = 0.02;
-/**
- * Blasts on the Map view: at most this many Blasts and groups of Burning Tiles light what is around them at once; the
- * light of the strongest, and how it falls off: slowly, so that it reaches the Pieces and the figures around a Blast
- * without whitening the chunks that fly through it.
- */
+/** Blasts on the Map view: at most this many Blasts and groups of Burning Tiles light what is around them at once. */
 const BLAST_LIGHTS = 3;
-const BLAST_LIGHT_POWER = 5;
-const BLAST_LIGHT_DECAY = 0.6;
+/** Blasts on the Map view, Size: the colour of the rings of a Blast on the floor, and of its bubble. */
+const BLAST_RING_COLOUR = '#ffe6c0';
+const BLAST_BUBBLE_COLOUR = '#ffd9a0';
+/**
+ * Blasts on the Map view: a puff of a Blast is a disc that faces the camera, as wide as its size in metres. It is
+ * drawn nearer the camera than its middle by most of its size, so that the floor does not cut it in half.
+ */
+const PUFFS_VERTEX = `
+attribute vec4 pcolor;
+attribute float psize;
+attribute vec4 pfx;
+uniform float ppm;
+varying vec4 vColor;
+varying vec4 vFx;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  vec4 near = projectionMatrix * (mv + vec4(0.0, 0.0, psize * 0.8, 0.0));
+  gl_Position.z = near.z;
+  gl_PointSize = psize * ppm * mix(1.0, 1.3, pfx.w);
+  vColor = pcolor;
+  vFx = pfx;
+}
+`;
+/**
+ * Blasts on the Map view: a puff that glows is a soft disc; one of fire, smoke, or dust has a rim that billows and is
+ * eaten away as it ages, and a grain within, at the full sharpness of the screen. Its colour is the light it gives
+ * plus its smoke times its opacity, so that one puff goes from fire to smoke.
+ */
+const PUFFS_FRAGMENT = `
+varying vec4 vColor;
+varying vec4 vFx;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 17.0; a *= 0.5; }
+  return s;
+}
+void main() {
+  vec2 q = (gl_PointCoord - 0.5) * 2.0;
+  float d = length(q);
+  if (vFx.w < 0.5) {
+    float g = clamp(1.0 - d, 0.0, 1.0);
+    g *= g;
+    gl_FragColor = vec4(vColor.rgb * g, vColor.a * g);
+    return;
+  }
+  float c = cos(vFx.x), s = sin(vFx.x);
+  vec2 uv = vec2(q.x * c - q.y * s, q.x * s + q.y * c);
+  vec2 o = vec2(vFx.y * 53.1, vFx.y * 17.7);
+  float n = fbm(uv * 1.9 + o + vec2(0.0, -vFx.z * 0.9));
+  float edge = 1.0 - d * 1.08 - (n - 0.45) * 1.15 - vFx.z * 0.18;
+  float m = smoothstep(0.0, 0.24, edge);
+  float core = smoothstep(0.1, 0.9, edge);
+  float fine = fbm(uv * 4.3 + o * 1.7 + 9.0);
+  vec3 rgb = vColor.rgb * (0.55 + 0.75 * core + 0.6 * (fine - 0.5));
+  gl_FragColor = vec4(rgb * m, vColor.a * m * (0.75 + 0.5 * fine));
+}
+`;
 /**
  * Blasts on the Map view: the smoke and the dust of the Blasts and of the flames are drawn in this many steps of
  * opacity, up to this opacity, and at most this many puffs of them are drawn.
@@ -734,7 +792,7 @@ export async function mountMapScene(
   // ring of a Blast, 1 in radius; and the picture of a mark of soot, which fades toward its ragged rim.
   const cylinderGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateX(Math.PI / 2);
   const coneGeometry = new THREE.ConeGeometry(0.5, 1, 14).rotateX(Math.PI / 2);
-  const blastRingGeometry = new THREE.RingGeometry(0.9, 1, 72).rotateX(-Math.PI / 2);
+  const blastRingGeometry = new THREE.RingGeometry(0.93, 1, 72).rotateX(-Math.PI / 2);
   const scorchTexture = ((): Three.CanvasTexture => {
     const size = 256;
     const picture = document.createElement('canvas');
@@ -1015,6 +1073,88 @@ export async function mountMapScene(
   };
   /** Blasts on the Map view: the smoke and the dust, by their step of opacity, drawn before what glows. */
   const smokePools = blastMaterials.smoke.map((material) => poolOf(ballGeometry, material, { order: 9.7 }));
+  /** Blasts on the Map view, Size: the bubble of a Blast, a ball of light whose far side adds to its near side. */
+  const bubbleGeometry = new THREE.SphereGeometry(1, 28, 18);
+  const bubbleMaterial = new THREE.MeshBasicMaterial({
+    color: '#ffffff',
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const bubblePool = poolOf(bubbleGeometry, bubbleMaterial, { order: 4 });
+  // What glows is added to what lies behind it as the screen shows it, so it fades in the colours of the screen, as
+  // an opacity fades it, rather than in the colours that light adds up in.
+  const blastRingColour = colourOf(BLAST_RING_COLOUR).convertLinearToSRGB();
+  const blastBubbleColour = colourOf(BLAST_BUBBLE_COLOUR).convertLinearToSRGB();
+  /**
+   * Blasts on the Map view: the puffs and the sparks of the Blasts, written at each draw into room that is kept, and
+   * drawn as many points and as many streaks, so that a frame of many Blasts builds nothing.
+   */
+  const blastRoom = { puffs: puffsOf(), sparks: sparksOf() };
+  const puffGeometry = new THREE.BufferGeometry();
+  const puffAttributes = {
+    position: new THREE.BufferAttribute(blastRoom.puffs.position, 3).setUsage(THREE.DynamicDrawUsage),
+    pcolor: new THREE.BufferAttribute(blastRoom.puffs.colour, 4).setUsage(THREE.DynamicDrawUsage),
+    psize: new THREE.BufferAttribute(blastRoom.puffs.size, 1).setUsage(THREE.DynamicDrawUsage),
+    pfx: new THREE.BufferAttribute(blastRoom.puffs.fx, 4).setUsage(THREE.DynamicDrawUsage),
+  };
+  for (const [name, attribute] of Object.entries(puffAttributes)) {
+    puffGeometry.setAttribute(name, attribute);
+  }
+  puffGeometry.setDrawRange(0, 0);
+  /** How many pixels of the canvas a metre is wide, by which a puff has its size on the screen. */
+  const puffScale = { value: 40 };
+  const puffMaterial = new THREE.ShaderMaterial({
+    uniforms: { ppm: puffScale },
+    vertexShader: PUFFS_VERTEX,
+    fragmentShader: PUFFS_FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    // What a puff glows is added to what lies behind it, and its smoke hides that as far as it is opaque.
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+  const puffPoints = new THREE.Points(puffGeometry, puffMaterial);
+  puffPoints.frustumCulled = false;
+  puffPoints.renderOrder = 5;
+  combat.add(puffPoints);
+  const sparkGeometry = new THREE.BufferGeometry();
+  const sparkAttributes = {
+    position: new THREE.BufferAttribute(blastRoom.sparks.position, 3).setUsage(THREE.DynamicDrawUsage),
+    color: new THREE.BufferAttribute(blastRoom.sparks.colour, 3).setUsage(THREE.DynamicDrawUsage),
+  };
+  sparkGeometry.setAttribute('position', sparkAttributes.position);
+  sparkGeometry.setAttribute('color', sparkAttributes.color);
+  sparkGeometry.setDrawRange(0, 0);
+  const sparkLines = new THREE.LineSegments(
+    sparkGeometry,
+    new THREE.LineBasicMaterial({
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  sparkLines.frustumCulled = false;
+  sparkLines.renderOrder = 6;
+  combat.add(sparkLines);
+  /** Sends the first `count` items of each attribute to the graphics card, and no more than those. */
+  const sendFirst = (attributes: Readonly<Record<string, Three.BufferAttribute>>, count: number): void => {
+    // A range of nothing would send the whole of each.
+    if (count === 0) {
+      return;
+    }
+    for (const attribute of Object.values(attributes)) {
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, count * attribute.itemSize);
+      attribute.needsUpdate = true;
+    }
+  };
 
   // Fire: the lights of the shots are in the scene from the start, dark, so that lighting one compiles nothing anew.
   const shotLights = Array.from({ length: SHOT_LIGHTS }, () => {
@@ -1024,7 +1164,7 @@ export async function mountMapScene(
   });
   // Blasts on the Map view: the lights of the Blasts and of the flames are in the scene from the start too.
   const blastLights = Array.from({ length: BLAST_LIGHTS }, () => {
-    const light = new THREE.PointLight('#ffffff', 0, SHOT_LIGHT_REACH, BLAST_LIGHT_DECAY);
+    const light = new THREE.PointLight('#ffffff', 0, SHOT_LIGHT_REACH, 1);
     scene.add(light);
     return light;
   });
@@ -1978,7 +2118,7 @@ export async function mountMapScene(
     for (const pool of flashPools.values()) {
       pool.begin();
     }
-    for (const pool of smokePools) {
+    for (const pool of [...smokePools, bubblePool]) {
       pool.begin();
     }
     looks.chunks.begin();
@@ -2007,7 +2147,9 @@ export async function mountMapScene(
     // Blasts on the Map view: each Explosive, its Blast, the rubble and the scorch, and the flames, as they stand at
     // the time of the view. The camera stays still while the system asks for reduced motion.
     const blasts =
-      view === null ? null : blastParts(view.blasts, view.flames, view.scorched, view.time, stillFrames);
+      view === null
+        ? null
+        : blastParts(view.blasts, view.flames, view.scorched, view.time, stillFrames, blastRoom);
 
     if (view !== null) {
       for (const figure of view.figures) {
@@ -2333,7 +2475,14 @@ export async function mountMapScene(
         drawn.position.set(ring.at.x, BLAST_RING_LIFT, ring.at.z);
         pools.blastRings.put(
           drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(ring.radius, 1, ring.radius)),
-          heatColour(0.75, ring.glow),
+          drawn.colour.copy(blastRingColour).multiplyScalar(ring.glow).convertSRGBToLinear(),
+        );
+      }
+      for (const bubble of blasts.bubbles) {
+        drawn.position.set(bubble.at.x, bubble.at.y, bubble.at.z);
+        bubblePool.put(
+          drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.setScalar(bubble.radius)),
+          drawn.colour.copy(blastBubbleColour).multiplyScalar(bubble.glow).convertSRGBToLinear(),
         );
       }
       const puffs = Math.min(blasts.smoke.length, BLAST_SMOKE_MOST);
@@ -2352,14 +2501,26 @@ export async function mountMapScene(
         );
       }
     }
+    // The puffs and the sparks of the Blasts, as many as were written.
+    const puffCount = blasts?.puffs.count ?? 0;
+    const sparkCount = blasts?.sparks.count ?? 0;
+    puffGeometry.setDrawRange(0, puffCount);
+    sparkGeometry.setDrawRange(0, sparkCount * 2);
+    sendFirst(puffAttributes, puffCount);
+    sendFirst(sparkAttributes, sparkCount * 2);
     const lamps = [...(blasts?.lights ?? [])].sort((a, b) => b.strength - a.strength);
     blastLights.forEach((light, index) => {
       const from = lamps[index];
-      light.intensity = from === undefined ? 0 : from.strength * BLAST_LIGHT_POWER;
+      light.intensity = from === undefined ? 0 : from.strength;
       if (from !== undefined) {
         light.position.set(from.at.x, from.at.y, from.at.z);
         light.distance = from.reach;
-        light.color.copy(heatColour(from.heat, 1));
+        light.decay = from.decay;
+        if (from.colour === null) {
+          light.color.copy(heatColour(from.heat, 1));
+        } else {
+          light.color.set(from.colour);
+        }
       }
     });
     // Light and shake: the camera is moved by the Blasts of the moment, and a flash lies over the whole Map view.
@@ -2372,7 +2533,7 @@ export async function mountMapScene(
     flashSheet.visible = flashed > 0;
     blastMaterials.flash.opacity = flashed;
 
-    for (const pool of smokePools) {
+    for (const pool of [...smokePools, bubblePool]) {
       pool.end();
     }
     looks.chunks.end();
@@ -2399,8 +2560,9 @@ export async function mountMapScene(
     camera.far = distance * 2;
     aimCamera();
     camera.updateProjectionMatrix();
-    // The flash of a Blast covers the whole of what the camera shows.
+    // The flash of a Blast covers the whole of what the camera shows, and a puff is as wide on the screen as it is.
     flashSheet.scale.set(half * ratio, half, 1);
+    puffScale.value = canvas.height / view.viewHeight;
     // CSIM2, Symbols: the symbols keep their least size on the screen as the camera zooms.
     for (const sprite of symbolSprites) {
       sprite.scale.setScalar(symbolSize());
@@ -2816,7 +2978,7 @@ export async function mountMapScene(
       emptyGroup(outlines, false);
       outlineMaterials.hull.dispose();
       outlineMaterials.lines.dispose();
-      for (const pool of [...Object.values(pools), ...smokePools]) {
+      for (const pool of [...Object.values(pools), ...smokePools, bubblePool]) {
         pool.dispose();
       }
       for (const light of blastLights) {
@@ -2836,6 +2998,13 @@ export async function mountMapScene(
       cylinderGeometry.dispose();
       coneGeometry.dispose();
       blastRingGeometry.dispose();
+      bubbleGeometry.dispose();
+      bubbleMaterial.dispose();
+      combat.remove(puffPoints, sparkLines);
+      puffGeometry.dispose();
+      puffMaterial.dispose();
+      sparkGeometry.dispose();
+      sparkLines.material.dispose();
       for (const { pool, geometry } of figurePools.values()) {
         pool.dispose();
         geometry.dispose();

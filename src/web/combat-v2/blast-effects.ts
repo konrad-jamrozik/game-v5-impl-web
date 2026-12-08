@@ -75,9 +75,16 @@ export interface BlastSmoke {
   readonly dust: boolean;
 }
 
-/** A ring that glows on the floor around a point. */
+/** A ring that glows on the floor around a point: `glow` is how bright it is, from 0 to 1. */
 export interface BlastRing {
   readonly at: FloorPoint;
+  readonly radius: number;
+  readonly glow: number;
+}
+
+/** The bubble of a Blast: a ball of light that swells from the Blast point as it fades. */
+export interface BlastBubble {
+  readonly at: ScenePoint;
   readonly radius: number;
   readonly glow: number;
 }
@@ -89,13 +96,62 @@ export interface BlastScorch {
   readonly radius: number;
 }
 
-/** A light that a Blast or flames throw on what is around them: `strength` is from 0 to 1, and `reach` in metres. */
+/**
+ * A light that a Blast or flames throw on what is around them: `strength` is the intensity of a point light, `reach`
+ * in metres, and `decay` how fast it falls off within that reach. It has the colour given, or else that of its heat.
+ */
 export interface BlastLight {
   readonly at: ScenePoint;
   readonly strength: number;
   readonly reach: number;
+  readonly decay: number;
   readonly heat: Heat;
+  readonly colour: string | null;
 }
+
+/**
+ * CSIM2, Blasts on the Map view: the puffs of the Blasts, each a disc that faces the camera, written one after another
+ * as the graphics card reads them: where its middle is; its colour, i.e. the light it gives plus the colour of the
+ * smoke it is times how opaque that smoke is, and its opacity; how wide it is, in metres; and `fx`: how far it is
+ * turned, a number of its own, how far through its life it is, from 0 to 1, and 1 where its rim billows or 0 where
+ * it is a soft glow. Only the first `count` are drawn.
+ */
+export interface Puffs {
+  count: number;
+  readonly most: number;
+  readonly position: Float32Array;
+  readonly colour: Float32Array;
+  readonly size: Float32Array;
+  readonly fx: Float32Array;
+}
+
+/** CSIM2, Blasts on the Map view: the sparks, each a streak from its head to its tail, with the colour of each end. */
+export interface Sparks {
+  count: number;
+  readonly most: number;
+  readonly position: Float32Array;
+  readonly colour: Float32Array;
+}
+
+/** At most this many puffs and this many sparks are drawn at once; of more, those of each Blast are thinned out. */
+export const PUFFS_MOST = 5000;
+export const SPARKS_MOST = 900;
+
+/** Room for the puffs, and for the sparks, of the Blasts drawn at one time. */
+export const puffsOf = (most = PUFFS_MOST): Puffs => ({
+  count: 0,
+  most,
+  position: new Float32Array(most * 3),
+  colour: new Float32Array(most * 4),
+  size: new Float32Array(most),
+  fx: new Float32Array(most * 4),
+});
+export const sparksOf = (most = SPARKS_MOST): Sparks => ({
+  count: 0,
+  most,
+  position: new Float32Array(most * 6),
+  colour: new Float32Array(most * 6),
+});
 
 /** What a part of an Explosive, or of what a figure holds over a Release, is made of, by which it has its colour. */
 export type ShapeColour = 'frag' | 'can' | 'rocket' | 'nose' | 'pack' | 'tube';
@@ -129,13 +185,19 @@ export interface BlastParts {
   readonly shapes: BlastShape[];
   /** The chunks that fly, and the rubble. */
   readonly chunks: BlastSolid[];
+  /** What glows of the Explosives under way and of the flames. */
   readonly balls: BlastBall[];
   readonly streaks: BlastStreak[];
   /** Flames: the tongues of flame over the Burning Tiles, and the glow on the floor of each. */
   readonly tongues: BlastTongue[];
   readonly glows: BlastGlow[];
+  /** The smoke of the trail of a rocket and of the flames. */
   readonly smoke: BlastSmoke[];
+  /** The Blasts: their puffs of fire, smoke, and dust, their flashes and embers, and their sparks. */
+  readonly puffs: Puffs;
+  readonly sparks: Sparks;
   readonly rings: BlastRing[];
+  readonly bubbles: BlastBubble[];
   readonly scorch: BlastScorch[];
   readonly lights: BlastLight[];
   /** Light and shake: how far the camera is moved, to its right and up, in metres. */
@@ -228,7 +290,7 @@ export function chunksOf(
     length *= 1.25;
   }
   const every = Math.max(1, Math.ceil(count() / CHUNKS_OF_A_BLAST));
-  const power = LOOKS[blast.look].throw;
+  const power = BURSTS[blast.look].throw;
   const chunks: BlastChunk[] = [];
   let place = 0;
   for (const { box, turned } of columns) {
@@ -462,34 +524,49 @@ export interface BlastEffect {
   readonly burns: number | null;
 }
 
-/** How much each `blast` shows of each part of a Blast. */
-interface Look {
-  /** The white flash: how wide it is beside the breach radius; 0 for none. */
-  readonly flash: number;
-  /** The fireball: how many puffs, for how many Time Units, how hot, and how high beside how wide. */
-  readonly fireball: number;
-  readonly fireballTime: number;
-  readonly heat: Heat;
-  readonly fireballHeight: number;
-  /** How far past the breach radius its flame spreads over the floor as it fades, beside that radius. */
-  readonly spread: number;
-  /** The column of flame over it: how many puffs, and how high it rises, in metres. */
+/**
+ * How each `blast` bursts, as the Blast lab draws it, in metres and in seconds of the lab, for the breach radius
+ * `breach`: a Blast of another breach radius is drawn that much larger or smaller, apart from its rings.
+ */
+interface Burst {
+  readonly breach: number;
+  /** The fireball: how many puffs, how large and how fast they start, how long they live, for what share of their life they glow before they smoke, and how flat they spread, from 0, a half ball, to 1, over the floor. */
+  readonly fire: number;
+  readonly fireSize: number;
+  readonly fireSpeed: number;
+  readonly fireLife: number;
+  readonly heat: number;
+  readonly flat: number;
+  /** The column of flame that rises over it: how many puffs. */
   readonly column: number;
-  readonly columnHeight: number;
-  /** The smoke: how many puffs, for how many Time Units, how opaque, and how light. */
+  /** The smoke: how many puffs, how large, and how far from the Blast point they rise. */
   readonly smoke: number;
-  readonly smokeTime: number;
-  readonly smokeOpacity: number;
-  readonly smokeTone: number;
+  readonly smokeSize: number;
+  readonly smokeSpread: number;
+  /** The sparks: how many, how fast, how long they live at most beyond a quarter of a second, how flat they fly, and whether they are orange. */
   readonly sparks: number;
+  readonly sparkSpeed: number;
+  readonly sparkLife: number;
+  readonly sparkFlat: number;
+  readonly orange: boolean;
+  /** The dust that rolls out over the floor: how many puffs, and how fast. */
   readonly dust: number;
+  readonly dustSpeed: number;
+  /** The white flash: how wide. */
+  readonly flash: number;
   readonly embers: number;
+  /** The ring of the lab, of which the bubble is 0.62 as wide; and how many rings run out over the floor. */
+  readonly ring: number;
   readonly rings: number;
-  /** The flash over the whole Map view: how opaque at most. */
-  readonly viewFlash: number;
-  /** How hard it throws chunks, and how strongly it lights what is around it, from 0 to 1. */
-  readonly throw: number;
+  /** Light and shake: the strength of its light, how far it reaches, and for how long; how far the camera shakes. */
   readonly light: number;
+  readonly reach: number;
+  readonly lightLife: number;
+  readonly shake: number;
+  /** The flash over the whole Map view: how opaque at most; 0 for none. */
+  readonly screen: number;
+  /** How hard it throws chunks. */
+  readonly throw: number;
 }
 
 /**
@@ -503,117 +580,176 @@ interface Look {
  * - `charge`: the largest fireball, under a tall column of flame and thick smoke, with two rings on the floor and a
  *   flash over the whole Map view.
  */
-export const LOOKS: Readonly<Record<BlastLook, Look>> = {
+export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
   frag: {
-    flash: 1.5,
-    fireball: 9,
-    fireballTime: 4,
-    heat: 1,
-    fireballHeight: 0.9,
-    spread: 0,
+    breach: 1.15,
+    fire: 22,
+    fireSize: 0.55,
+    fireSpeed: 3.4,
+    fireLife: 0.9,
+    heat: 0.3,
+    flat: 0.2,
     column: 0,
-    columnHeight: 0,
-    smoke: 12,
-    smokeTime: 26,
-    smokeOpacity: 0.42,
-    smokeTone: 0.62,
-    sparks: 36,
-    dust: 14,
+    smoke: 14,
+    smokeSize: 1.1,
+    smokeSpread: 1.3,
+    sparks: 120,
+    sparkSpeed: 18,
+    sparkLife: 0.6,
+    sparkFlat: 0.05,
+    orange: false,
+    dust: 16,
+    dustSpeed: 5,
+    flash: 3.2,
     embers: 0,
+    ring: 2.8,
     rings: 1,
-    viewFlash: 0,
+    light: 60,
+    reach: 11.4,
+    lightLife: 0.665,
+    shake: 0.1,
+    screen: 0,
     throw: 1,
-    light: 0.8,
   },
   incendiary: {
-    flash: 0,
-    fireball: 18,
-    fireballTime: 9,
-    heat: 0.72,
-    fireballHeight: 0.28,
-    spread: 0.8,
-    column: 0,
-    columnHeight: 0,
-    smoke: 3,
-    smokeTime: 16,
-    smokeOpacity: 0.25,
-    smokeTone: 0.4,
-    sparks: 0,
+    breach: 0.75,
+    fire: 60,
+    fireSize: 0.6,
+    fireSpeed: 5.5,
+    fireLife: 1.3,
+    heat: 0.6,
+    flat: 0.75,
+    column: 6,
+    smoke: 10,
+    smokeSize: 1,
+    smokeSpread: 1,
+    sparks: 40,
+    sparkSpeed: 7,
+    sparkLife: 1.1,
+    sparkFlat: 0.5,
+    orange: true,
     dust: 0,
-    embers: 18,
+    dustSpeed: 0,
+    flash: 2.4,
+    embers: 30,
+    ring: 1.6,
     rings: 1,
-    viewFlash: 0,
+    light: 40,
+    reach: 8.25,
+    lightLife: 0.59,
+    shake: 0.04,
+    screen: 0,
     throw: 0.6,
-    light: 0.6,
   },
   rocket: {
-    flash: 1.3,
-    fireball: 14,
-    fireballTime: 6,
-    heat: 1,
-    fireballHeight: 1,
-    spread: 0,
-    column: 8,
-    columnHeight: 3.2,
-    smoke: 16,
-    smokeTime: 32,
-    smokeOpacity: 0.45,
-    smokeTone: 0.5,
-    sparks: 30,
-    dust: 14,
-    embers: 12,
+    breach: 1.9,
+    fire: 46,
+    fireSize: 0.9,
+    fireSpeed: 5.5,
+    fireLife: 1.2,
+    heat: 0.34,
+    flat: 0.15,
+    column: 10,
+    smoke: 30,
+    smokeSize: 1.6,
+    smokeSpread: 2.1,
+    sparks: 170,
+    sparkSpeed: 22,
+    sparkLife: 0.6,
+    sparkFlat: 0.05,
+    orange: false,
+    dust: 30,
+    dustSpeed: 8,
+    flash: 5.5,
+    embers: 20,
+    ring: 4.6,
     rings: 1,
-    viewFlash: 0,
+    light: 120,
+    reach: 14.1,
+    lightLife: 0.755,
+    shake: 0.22,
+    screen: 0.12,
     throw: 1.3,
-    light: 0.9,
   },
   charge: {
-    flash: 1.4,
-    fireball: 24,
-    fireballTime: 8,
-    heat: 1,
-    fireballHeight: 1,
-    spread: 0,
-    column: 16,
-    columnHeight: 5.5,
-    smoke: 30,
-    smokeTime: 45,
-    smokeOpacity: 0.6,
-    smokeTone: 0.28,
-    sparks: 50,
-    dust: 26,
-    embers: 20,
+    breach: 3.1,
+    fire: 90,
+    fireSize: 1.3,
+    fireSpeed: 8,
+    fireLife: 1.5,
+    heat: 0.36,
+    flat: 0.1,
+    column: 34,
+    smoke: 60,
+    smokeSize: 2.2,
+    smokeSpread: 3.3,
+    sparks: 260,
+    sparkSpeed: 27,
+    sparkLife: 0.6,
+    sparkFlat: 0.05,
+    orange: false,
+    dust: 60,
+    dustSpeed: 12,
+    flash: 9,
+    embers: 60,
+    ring: 7.5,
     rings: 2,
-    viewFlash: 0.4,
+    light: 260,
+    reach: 18.3,
+    lightLife: 0.86,
+    shake: 0.45,
+    screen: 0.4,
     throw: 1.7,
-    light: 1,
   },
 };
 
-/** CSIM2, Blasts on the Map view: how long each part of a Blast is seen, in Time Units from the Blast. */
+/** The Blasts are drawn as the Blast lab draws them, a second of whose is this many Time Units: a second at the Speed 1×. */
+const LAB_SECOND = 10;
+
+/** CSIM2, Blasts on the Map view: how long parts of a Blast are seen, in Time Units from the Blast. */
 export const BLAST_TIMES = {
-  /** The white flash at the Blast point. */
-  flash: 1.6,
-  /** A ring runs out to the blast radius in this time, and a second one starts this long after the first. */
-  ring: 4.5,
-  ringGap: 1.6,
-  /** The light on the Pieces and the figures around it, the shake of the camera, and the flash over the Map view. */
-  light: 5,
-  shake: 6,
-  viewFlash: 3,
-  sparks: 9,
-  dust: 16,
-  embers: 22,
+  /** Size: the first ring runs out to the blast radius in this time, and the second one, fainter, in this. */
+  ring: 4.2,
+  secondRing: 7.5,
+  bubble: 2.4,
+  /** The flash over the whole Map view. */
+  screen: 4.2,
   /** The soot spreads over the floor in this time. */
   scorch: 2,
   /** A puff of the trail of smoke of a rocket is seen for this long. */
   trail: 12,
 } as const;
 
-/** Light and shake: a Blast moves the camera by up to this share of its breach radius. */
-export const SHAKE_REACH = 0.09;
-/** Light and shake: the light of a Blast reaches this far past this multiple of its blast radius, in metres. */
-const LIGHT_REACH = { times: 1.5, past: 4 } as const;
+/** CSIM2, Blasts on the Map view: nothing of a Blast but its rubble and its scorch is seen this many Time Units after it. */
+export const BLAST_SEEN = 64;
+
+/** Light and shake: the camera shakes the less the longer ago the Blast was, by this much in a second of the lab. */
+const SHAKE_FADE = 5.5;
+
+/** Light and shake: the colour of the light of a Blast, how it falls off, and how its strength falls over its life. */
+const BLAST_LIGHT = { colour: '#ffb060', decay: 1.4, fade: 2.2 } as const;
+
+/**
+ * Light and shake: a value of the Blasts by their breach radius, e.g. the strength of their light, which runs
+ * straight between the values of the `blast`s of the lab at their breach radii, so that it is the greater the
+ * greater the breach radius, and is that of the lab where a breach radius is that of the lab.
+ */
+function byBreach(breachRadius: number, value: (burst: Burst) => number): number {
+  const stops = Object.values(BURSTS).sort((one, other) => one.breach - other.breach);
+  const first = stops[0] as Burst;
+  const last = stops[stops.length - 1] as Burst;
+  if (breachRadius <= first.breach) {
+    return (value(first) * Math.max(0, breachRadius)) / first.breach;
+  }
+  for (let stop = 1; stop < stops.length; stop += 1) {
+    const high = stops[stop] as Burst;
+    const low = stops[stop - 1] as Burst;
+    if (breachRadius <= high.breach) {
+      return lerp(value(low), value(high), (breachRadius - low.breach) / (high.breach - low.breach));
+    }
+  }
+  return (value(last) * breachRadius) / last.breach;
+}
 
 /** The marks of soot that a Blast with this breach radius leaves around its Blast point: one wide, and some beside it. */
 export function scorchOf(seed: number, point: FloorPoint, breachRadius: number): BlastScorch[] {
@@ -631,20 +767,27 @@ export function scorchOf(seed: number, point: FloorPoint, breachRadius: number):
   return marks;
 }
 
-const noParts = (): BlastParts => ({
-  shapes: [],
-  chunks: [],
-  balls: [],
-  streaks: [],
-  tongues: [],
-  glows: [],
-  smoke: [],
-  rings: [],
-  scorch: [],
-  lights: [],
-  shake: { x: 0, y: 0 },
-  flash: 0,
-});
+const noParts = (puffs: Puffs, sparks: Sparks): BlastParts => {
+  puffs.count = 0;
+  sparks.count = 0;
+  return {
+    shapes: [],
+    chunks: [],
+    balls: [],
+    streaks: [],
+    tongues: [],
+    glows: [],
+    smoke: [],
+    puffs,
+    sparks,
+    rings: [],
+    bubbles: [],
+    scorch: [],
+    lights: [],
+    shake: { x: 0, y: 0 },
+    flash: 0,
+  };
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // Under way
@@ -869,212 +1012,520 @@ function addTrail(parts: BlastParts, effect: BlastEffect, time: number): void {
 // ---------------------------------------------------------------------------------------------------------------
 // The Blast
 
-/** Everything of the Blast of an Explosive, this many Time Units after it: `age` is 0 or more. */
-function addBurst(parts: BlastParts, effect: BlastEffect, age: number, still: boolean): void {
-  const look = LOOKS[effect.look];
-  const { point } = effect;
-  const wide = effect.breachRadius;
+/** What a puff is: fire that glows and turns to smoke, smoke, dust, the white flash, or an ember. */
+const FIRE = 0;
+const SMOKE = 1;
+const DUST = 2;
+const FLASH = 3;
+const EMBER = 4;
+
+/**
+ * One puff of a Blast, as the Blast lab sends it off, in metres and seconds of the lab: where it starts, beside the
+ * Blast point over the floor and above the floor, how fast, how long it waits and then lives, how wide it is as it
+ * starts and as it ends, how fast it slows, and how fast it rises (or falls); and how it looks: for how much of its
+ * life fire glows, how light smoke is, how opaque dust or smoke is, how bright the flash is, and how it is turned.
+ */
+interface PuffPlan {
+  readonly kind: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly delay: number;
+  readonly life: number;
+  readonly from: number;
+  readonly to: number;
+  readonly drag: number;
+  readonly lift: number;
+  readonly heat: number;
+  readonly grey: number;
+  readonly opacity: number;
+  readonly bright: number;
+  readonly turn: number;
+  readonly spin: number;
+  readonly seed: number;
+}
+
+/** One spark, as the Blast lab sends it off from the Blast point: how fast, and how long it lives. */
+interface SparkPlan {
+  readonly vx: number;
+  readonly vy: number;
+  readonly vz: number;
+  readonly life: number;
+}
+
+/** Everything of a Blast that the Blast lab sends off as it bursts, and for how long, in seconds of the lab, any of it is seen. */
+interface BurstPlan {
+  readonly puffs: readonly PuffPlan[];
+  readonly sparks: readonly SparkPlan[];
+  readonly lasts: number;
+}
+
+/** The sparks slow by this much in a second of the lab, fall by this much, and at the floor keep this much of their speed. */
+const SPARK = { drag: 1.6, fall: 7, floor: 0.03, bounce: 0.4, slide: 0.6, tail: 0.03 } as const;
+/** A puff never sinks below this height. */
+const PUFF_FLOOR = 0.04;
+
+/** The plan of each Blast, made once: it follows from the Blast alone. */
+const plans = new WeakMap<BlastEffect, BurstPlan>();
+
+/**
+ * CSIM2, Blasts on the Map view: the puffs and the sparks of a Blast as the Blast lab sends them off, each by numbers
+ * of its own that follow from the place of the Explosive in the Tactical log, where the lab drew them at random.
+ */
+function planOf(effect: BlastEffect): BurstPlan {
+  const made = plans.get(effect);
+  if (made !== undefined) {
+    return made;
+  }
+  const burst = BURSTS[effect.look];
+  const base = Math.max(effect.point.y, 0.25);
+  const puffs: PuffPlan[] = [];
+  let part = 0;
+  /** A number of its own for each part of each Blast. */
   const chanceOf =
     (part: number) =>
     (salt: number): number =>
-      hash(effect.index * 131 + part, salt);
-
-  // The flash: white, at once, and gone.
-  if (look.flash > 0 && age < BLAST_TIMES.flash) {
-    const share = age / BLAST_TIMES.flash;
-    parts.balls.push({
-      at: { x: point.x, y: Math.max(point.y, wide * 0.3), z: point.z },
-      radius: wide * look.flash * (0.5 + 0.5 * share),
-      heat: 1.2,
-      glow: (1 - share) ** 2,
+      hash(effect.index * 7919 + part, salt);
+  /** A direction over a half ball, the flatter toward the floor the greater `flat`. */
+  const around = (chance: (salt: number) => number, flat: number, salt: number): [number, number, number] => {
+    const angle = chance(salt) * FULL_TURN;
+    const up = chance(salt + 1) * (1 - flat) + 0.04;
+    const level = Math.sqrt(Math.max(0, 1 - up * up));
+    return [Math.cos(angle) * level, up, Math.sin(angle) * level];
+  };
+  const puff = (
+    kind: number,
+    chance: (salt: number) => number,
+    plan: Omit<PuffPlan, 'kind' | 'turn' | 'spin' | 'seed'>,
+  ): void => {
+    puffs.push({
+      ...plan,
+      kind,
+      turn: chance(30) * FULL_TURN,
+      spin: (chance(31) - 0.5) * 1.6,
+      seed: chance(32),
+    });
+  };
+  const resting = { vx: 0, vy: 0, vz: 0, delay: 0, drag: 0, lift: 0, heat: 0, grey: 0, opacity: 0 };
+  // The white flash, at once, and a wider, fainter one after it.
+  puff(FLASH, chanceOf(part++), {
+    ...resting,
+    x: 0,
+    y: base + 0.2,
+    z: 0,
+    life: 0.13,
+    from: burst.flash,
+    to: burst.flash * 1.5,
+    bright: 1.5,
+  });
+  puff(FLASH, chanceOf(part++), {
+    ...resting,
+    x: 0,
+    y: base + 0.2,
+    z: 0,
+    life: 0.32,
+    from: burst.flash * 0.5,
+    to: burst.flash * 2.1,
+    bright: 0.55,
+  });
+  // The fireball: puffs that burst out, slow, rise, glow, and turn to smoke.
+  for (let fire = 0; fire < burst.fire; fire += 1) {
+    const chance = chanceOf(part++);
+    const [dx, dy, dz] = around(chance, burst.flat, 1);
+    const speed = burst.fireSpeed * (0.25 + chance(3));
+    const size = burst.fireSize * (0.5 + chance(4) * 0.5);
+    puff(FIRE, chance, {
+      ...resting,
+      x: dx * 0.2,
+      y: base + dy * 0.2,
+      z: dz * 0.2,
+      vx: dx * speed,
+      vy: dy * speed,
+      vz: dz * speed,
+      life: burst.fireLife * (0.6 + chance(5) * 0.8),
+      from: size,
+      to: size * 2.6,
+      drag: 3.2,
+      lift: 1.6,
+      heat: burst.heat * (0.7 + chance(6) * 0.6),
+      bright: 1,
     });
   }
+  // The column of flame that rises over a larger Blast.
+  for (let column = 0; column < burst.column; column += 1) {
+    const chance = chanceOf(part++);
+    const size = burst.fireSize * (0.5 + chance(1) * 0.4);
+    puff(FIRE, chance, {
+      ...resting,
+      x: (chance(2) - 0.5) * 0.6,
+      y: base + chance(3) * 0.5,
+      z: (chance(4) - 0.5) * 0.6,
+      vx: (chance(5) - 0.5) * 1.5,
+      vy: 3 + chance(6) * 5.5,
+      vz: (chance(7) - 0.5) * 1.5,
+      delay: chance(8) * 0.12,
+      life: 1.6 + chance(9) * 1.3,
+      from: size,
+      to: size * 3,
+      drag: 1.5,
+      lift: 2.2,
+      heat: 0.3,
+      bright: 1,
+    });
+  }
+  // The smoke, which billows up a moment later, spreads, and thins.
+  for (let smoke = 0; smoke < burst.smoke; smoke += 1) {
+    const chance = chanceOf(part++);
+    const angle = chance(1) * FULL_TURN;
+    const out = chance(2) * burst.smokeSpread * 0.7;
+    puff(SMOKE, chance, {
+      ...resting,
+      x: Math.cos(angle) * out,
+      y: 0.3 + chance(3) * 1.2,
+      z: Math.sin(angle) * out,
+      vx: Math.cos(angle) * 0.5,
+      vy: 0.4 + chance(4) * 1.3,
+      vz: Math.sin(angle) * 0.5,
+      delay: 0.15 + chance(5) * 0.35,
+      life: 2.5 + chance(6) * 3.2,
+      from: burst.smokeSize * 0.6,
+      to: burst.smokeSize * 2.2,
+      drag: 1.2,
+      lift: 0.25,
+      grey: 0.09 + chance(7) * 0.08,
+      opacity: 0.5,
+      bright: 1,
+    });
+  }
+  // The dust, which rolls out low over the floor.
+  for (let dust = 0; dust < burst.dust; dust += 1) {
+    const chance = chanceOf(part++);
+    const angle = chance(1) * FULL_TURN;
+    const speed = burst.dustSpeed * (0.6 + chance(2) * 0.6);
+    puff(DUST, chance, {
+      ...resting,
+      x: Math.cos(angle) * 0.3,
+      y: 0.15,
+      z: Math.sin(angle) * 0.3,
+      vx: Math.cos(angle) * speed,
+      vy: 0.3 + chance(3) * 0.5,
+      vz: Math.sin(angle) * speed,
+      life: 0.9 + chance(4) * 0.9,
+      from: 0.5,
+      to: 1.8 + chance(5),
+      drag: 2.8,
+      opacity: 0.3,
+      bright: 1,
+    });
+  }
+  // The embers, which fly up and glimmer.
+  for (let ember = 0; ember < burst.embers; ember += 1) {
+    const chance = chanceOf(part++);
+    const [dx, dy, dz] = around(chance, 0.2, 1);
+    const speed = 1 + chance(3) * 4;
+    puff(EMBER, chance, {
+      ...resting,
+      x: 0,
+      y: base + 0.3,
+      z: 0,
+      vx: dx * speed,
+      vy: dy * speed + 1.5,
+      vz: dz * speed,
+      delay: chance(4) * 0.3,
+      life: 1.5 + chance(5) * 2.5,
+      from: 0.09,
+      to: 0.05,
+      drag: 1.2,
+      lift: 0.5,
+      bright: 1,
+    });
+  }
+  // The sparks, which fly out low and fast.
+  const sparks: SparkPlan[] = [];
+  for (let spark = 0; spark < burst.sparks; spark += 1) {
+    const chance = chanceOf(100_000 + spark);
+    const [dx, dy, dz] = around(chance, burst.sparkFlat, 1);
+    const speed = burst.sparkSpeed * (0.3 + chance(3) * 0.9);
+    sparks.push({ vx: dx * speed, vy: dy * speed, vz: dz * speed, life: 0.25 + chance(4) * burst.sparkLife });
+  }
+  const lasts = Math.max(
+    burst.lightLife,
+    ...puffs.map((plan) => plan.delay + plan.life),
+    ...sparks.map((plan) => plan.life),
+  );
+  const plan = { puffs, sparks, lasts };
+  plans.set(effect, plan);
+  return plan;
+}
 
-  // Size: the fireball is as wide as the breach radius. It bursts out at once, cools, and fades.
-  if (age < look.fireballTime) {
-    const share = age / look.fireballTime;
-    const grown = easedOut(age / 1.2, 3);
-    // The puffs lie over each other, and what glows adds up. Each glows the less the more of them there are and the
-    // closer they lie, so that the fireball is pale at its core alone and has the colour of flame toward its rim.
-    const bright = Math.min(0.85, (4 / look.fireball) * (1 + look.spread * share) ** 2);
-    for (let puff = 0; puff < look.fireball; puff += 1) {
-      const chance = chanceOf(puff);
-      const around = chance(1) * FULL_TURN;
-      const size = wide * (0.34 + 0.22 * chance(3));
-      const out = (Math.max(0, wide - size) * grown + wide * look.spread * share) * Math.sqrt(chance(2));
-      const radius = size * (0.45 + 0.55 * grown) * (1 - 0.35 * share);
-      parts.balls.push({
-        at: {
-          x: point.x + Math.cos(around) * out,
-          y: Math.max(
-            radius * 0.3,
-            point.y +
-              (chance(4) - 0.2) * wide * look.fireballHeight * grown +
-              0.05 * age * look.fireballHeight,
-          ),
-          z: point.z + Math.sin(around) * out,
-        },
-        radius,
-        heat: look.heat * (0.82 - share * (0.55 + 0.25 * chance(5))),
-        glow: bright * (1 - share) ** 1.2,
+/**
+ * How far something has come `since` seconds after it started at `from` with the speed `speed`, as it slows by `drag`
+ * in a second and gains `lift` of speed upward in a second.
+ */
+function flown(from: number, speed: number, drag: number, lift: number, since: number): number {
+  if (drag <= 0) {
+    return from + speed * since + (lift / 2) * since * since;
+  }
+  const slowed = (1 - Math.exp(-drag * since)) / drag;
+  return from + speed * slowed + (lift / drag) * (since - slowed);
+}
+/** The speed of the same at that time. */
+function speedAt(speed: number, drag: number, lift: number, since: number): number {
+  if (drag <= 0) {
+    return speed + lift * since;
+  }
+  const kept = Math.exp(-drag * since);
+  return speed * kept + (lift / drag) * (1 - kept);
+}
+
+/**
+ * CSIM2, Blasts on the Map view: a puff of a Blast, `since` seconds of the lab after it started to live, written into
+ * `puffs` at `place`: where it is, as wide as `scale` times its plan, and its colour: fire glows from pale yellow over
+ * orange to a dark red and turns to smoke, smoke and dust come and thin, the flash fades, and an ember glimmers.
+ */
+function putPuff(
+  puffs: Puffs,
+  place: number,
+  plan: PuffPlan,
+  point: FloorPoint,
+  scale: number,
+  since: number,
+): void {
+  const share = since / plan.life;
+  const x = flown(plan.x, plan.vx, plan.drag, 0, since);
+  const y = Math.max(PUFF_FLOOR, flown(plan.y, plan.vy, plan.drag, plan.lift, since));
+  const z = flown(plan.z, plan.vz, plan.drag, 0, since);
+  let red: number;
+  let green: number;
+  let blue: number;
+  let opacity = 0;
+  if (plan.kind === FIRE) {
+    if (share < plan.heat) {
+      const glowing = share / plan.heat;
+      const bright = 1.25 - glowing * 0.75;
+      if (glowing < 0.3) {
+        const step = glowing / 0.3;
+        red = 1;
+        green = lerp(0.95, 0.62, step);
+        blue = lerp(0.8, 0.16, step);
+      } else {
+        const step = (glowing - 0.3) / 0.7;
+        red = lerp(1, 0.62, step);
+        green = lerp(0.62, 0.13, step);
+        blue = lerp(0.16, 0.02, step);
+      }
+      opacity = glowing * glowing * 0.55;
+      red = red * bright + 0.06 * opacity;
+      green = green * bright + 0.055 * opacity;
+      blue = blue * bright + 0.05 * opacity;
+    } else {
+      const smoking = (share - plan.heat) / (1 - plan.heat);
+      const glow = Math.max(0, 1 - smoking * 4) * 0.5;
+      const grey = 0.06 + 0.1 * smoking;
+      opacity = 0.55 * (1 - smoking) ** 1.5;
+      red = grey * opacity + 0.62 * glow;
+      green = grey * opacity + 0.13 * glow;
+      blue = grey * opacity + 0.02 * glow;
+    }
+  } else if (plan.kind === SMOKE || plan.kind === DUST) {
+    opacity = plan.opacity * Math.min(1, share * 6) * (1 - share) ** 1.3;
+    if (plan.kind === SMOKE) {
+      red = plan.grey * opacity;
+      green = plan.grey * opacity;
+      blue = plan.grey * opacity * 0.95;
+    } else {
+      red = DUST_COLOUR[0] * opacity;
+      green = DUST_COLOUR[1] * opacity;
+      blue = DUST_COLOUR[2] * opacity;
+    }
+  } else if (plan.kind === FLASH) {
+    const bright = (1 - share) ** 2 * plan.bright;
+    red = bright;
+    green = 0.9 * bright;
+    blue = 0.68 * bright;
+  } else {
+    const bright = (1 - share) * (0.6 + 0.4 * Math.sin(since * 30 + plan.turn));
+    red = bright;
+    green = 0.5 * bright;
+    blue = 0.1 * bright;
+  }
+  puffs.position[place * 3] = point.x + x * scale;
+  puffs.position[place * 3 + 1] = y * scale;
+  puffs.position[place * 3 + 2] = point.z + z * scale;
+  puffs.colour[place * 4] = red;
+  puffs.colour[place * 4 + 1] = green;
+  puffs.colour[place * 4 + 2] = blue;
+  puffs.colour[place * 4 + 3] = opacity;
+  puffs.size[place] = (plan.from + (plan.to - plan.from) * (1 - (1 - share) ** 2)) * scale;
+  puffs.fx[place * 4] = plan.turn + plan.spin * since;
+  puffs.fx[place * 4 + 1] = plan.seed;
+  puffs.fx[place * 4 + 2] = share;
+  puffs.fx[place * 4 + 3] = plan.kind === FLASH || plan.kind === EMBER ? 0 : 1;
+}
+
+/** The colour of dust. */
+const DUST_COLOUR = [0.45, 0.42, 0.36] as const;
+
+/**
+ * CSIM2, Blasts on the Map view: a spark of a Blast, `since` seconds of the lab after the Blast, written into `sparks`
+ * at `place`: it flies from the Blast point, slows, falls, and hops off the floor, a streak bright at its head that
+ * fades as it dies, orange from an Incendiary grenade and from white to orange from any other.
+ */
+function putSpark(
+  sparks: Sparks,
+  place: number,
+  plan: SparkPlan,
+  from: ScenePoint,
+  scale: number,
+  since: number,
+  orange: boolean,
+): void {
+  const { drag, fall, floor } = SPARK;
+  const high = (when: number): number => flown(from.y, plan.vy, drag, -fall, when);
+  let start = { x: 0, y: from.y, z: 0 };
+  let speed = { x: plan.vx, y: plan.vy, z: plan.vz };
+  let after = since;
+  if (high(since) < floor) {
+    // It hops off the floor where it first comes down to it.
+    let low = 0;
+    let top = since;
+    for (let step = 0; step < 14; step += 1) {
+      const middle = (low + top) / 2;
+      if (high(middle) < floor) {
+        top = middle;
+      } else {
+        low = middle;
+      }
+    }
+    start = { x: flown(0, plan.vx, drag, 0, low), y: floor, z: flown(0, plan.vz, drag, 0, low) };
+    speed = {
+      x: speedAt(plan.vx, drag, 0, low) * SPARK.slide,
+      y: -speedAt(plan.vy, drag, -fall, low) * SPARK.bounce,
+      z: speedAt(plan.vz, drag, 0, low) * SPARK.slide,
+    };
+    after = since - low;
+  }
+  const x = flown(start.x, speed.x, drag, 0, after);
+  const y = Math.max(floor, flown(start.y, speed.y, drag, -fall, after));
+  const z = flown(start.z, speed.z, drag, 0, after);
+  const share = since / plan.life;
+  const bright = 1 - share;
+  const green = orange ? 0.45 : lerp(0.9, 0.4, share);
+  const blue = orange ? 0.08 : lerp(0.6, 0.05, share);
+  const at = place * 6;
+  sparks.position[at] = from.x + x * scale;
+  sparks.position[at + 1] = y * scale;
+  sparks.position[at + 2] = from.z + z * scale;
+  sparks.position[at + 3] = from.x + (x - speedAt(speed.x, drag, 0, after) * SPARK.tail) * scale;
+  sparks.position[at + 4] = (y - speedAt(speed.y, drag, -fall, after) * SPARK.tail) * scale;
+  sparks.position[at + 5] = from.z + (z - speedAt(speed.z, drag, 0, after) * SPARK.tail) * scale;
+  sparks.colour[at] = bright;
+  sparks.colour[at + 1] = green * bright;
+  sparks.colour[at + 2] = blue * bright;
+  sparks.colour[at + 3] = bright * 0.3;
+  sparks.colour[at + 4] = green * bright * 0.2;
+  sparks.colour[at + 5] = 0;
+}
+
+/** CSIM2, Blasts on the Map view: the Blasts that are seen at a time, with how long ago each was, in seconds of the lab. */
+interface Seen {
+  readonly effect: BlastEffect;
+  readonly plan: BurstPlan;
+  readonly since: number;
+}
+
+/**
+ * CSIM2, Blasts on the Map view: the puffs and the sparks of the Blasts seen. Of more than there is room for, each
+ * Blast draws only every so many of its own, the same ones at every time while the same Blasts are seen, so that a
+ * burst of many Blasts thins out rather than holds up the frame.
+ */
+function addBursts(parts: BlastParts, seen: readonly Seen[]): void {
+  const { puffs, sparks } = parts;
+  const wanted = {
+    puffs: seen.reduce((sum, item) => sum + item.plan.puffs.length, 0),
+    sparks: seen.reduce((sum, item) => sum + item.plan.sparks.length, 0),
+  };
+  const every = {
+    puffs: Math.max(1, Math.ceil(wanted.puffs / puffs.most)),
+    sparks: Math.max(1, Math.ceil(wanted.sparks / sparks.most)),
+  };
+  for (const { effect, plan, since } of seen) {
+    const scale = effect.breachRadius / BURSTS[effect.look].breach;
+    for (let place = 0; place < plan.puffs.length && puffs.count < puffs.most; place += every.puffs) {
+      const puff = plan.puffs[place] as PuffPlan;
+      const lived = since - puff.delay;
+      if (lived >= 0 && lived < puff.life) {
+        putPuff(puffs, puffs.count, puff, effect.point, scale, lived);
+        puffs.count += 1;
+      }
+    }
+    const from = { x: effect.point.x, y: Math.max(effect.point.y, 0.25), z: effect.point.z };
+    const orange = BURSTS[effect.look].orange;
+    for (let place = 0; place < plan.sparks.length && sparks.count < sparks.most; place += every.sparks) {
+      const spark = plan.sparks[place] as SparkPlan;
+      if (since < spark.life) {
+        putSpark(sparks, sparks.count, spark, from, scale, since, orange);
+        sparks.count += 1;
+      }
+    }
+  }
+}
+
+/**
+ * Everything of the Blast of an Explosive but its puffs and sparks and the shake of the camera, this many Time Units
+ * after it: `age` is 0 or more. Returns how far it shakes the camera.
+ */
+function addBurst(parts: BlastParts, effect: BlastEffect, age: number): number {
+  const burst = BURSTS[effect.look];
+  const { point } = effect;
+  const scale = effect.breachRadius / burst.breach;
+  const since = age / LAB_SECOND;
+  const base = Math.max(point.y, 0.25);
+
+  // Size: a ring runs out over the floor from the Blast point to the blast radius, fast; a second, fainter one more
+  // slowly; and a bubble of light swells over it for a moment.
+  const rings = [
+    { lasts: BLAST_TIMES.ring, glow: 0.75 },
+    { lasts: BLAST_TIMES.secondRing, glow: 0.35 },
+  ].slice(0, burst.rings);
+  for (const ring of rings) {
+    if (age < ring.lasts) {
+      const share = age / ring.lasts;
+      parts.rings.push({
+        at: { x: point.x, z: point.z },
+        radius: effect.blastRadius * easedOut(share, 3),
+        glow: ring.glow * (1 - share) ** 2,
       });
     }
   }
-
-  // The column of flame that rises over a larger Blast.
-  for (let puff = 0; puff < look.column; puff += 1) {
-    const chance = chanceOf(100 + puff);
-    const since = age - (puff / look.column) * 3;
-    const lasts = 10 + 6 * chance(1);
-    if (since < 0 || since >= lasts) {
-      continue;
-    }
-    const share = since / lasts;
-    parts.balls.push({
-      at: {
-        x: point.x + (chance(2) - 0.5) * wide * 0.5,
-        y:
-          point.y +
-          wide * 0.4 +
-          look.columnHeight * easedOut(share) * (0.45 + (0.55 * (puff + 1)) / look.column),
-        z: point.z + (chance(3) - 0.5) * wide * 0.5,
-      },
-      radius: wide * (0.3 + 0.25 * share) * (0.7 + 0.5 * chance(4)),
-      heat: 0.85 - 0.8 * share,
-      glow: 0.7 * (1 - share) ** 1.5,
-    });
-  }
-
-  // The smoke the fireball turns to, which rises, spreads, drifts, and thins.
-  for (let puff = 0; puff < look.smoke; puff += 1) {
-    const chance = chanceOf(200 + puff);
-    const since = age - look.fireballTime * (0.25 + 0.6 * chance(1));
-    const lasts = look.smokeTime * (0.6 + 0.4 * chance(2));
-    if (since < 0 || since >= lasts) {
-      continue;
-    }
-    const share = since / lasts;
-    const around = chance(3) * FULL_TURN;
-    const out = wide * 0.7 * Math.sqrt(chance(4));
-    const rises = look.columnHeight > 0 ? look.columnHeight * (0.5 + 0.7 * chance(5)) : 0.9 + 1.4 * chance(5);
-    parts.smoke.push({
-      at: {
-        x: point.x + Math.cos(around) * out + 0.02 * since,
-        y: point.y + wide * look.fireballHeight * (0.3 + 0.6 * chance(6)) + rises * easedOut(share),
-        z: point.z + Math.sin(around) * out + 0.006 * since,
-      },
-      radius: Math.max(0.25, wide * (0.35 + 0.5 * share) * (0.7 + 0.6 * chance(7))),
-      opacity: look.smokeOpacity * clamp01(since / 1.5) * (1 - share) ** 1.4,
-      tone: look.smokeTone + (chance(8) - 0.5) * 0.16,
-      dust: false,
-    });
-  }
-
-  // The sparks, which fly out and up, fall, and die where they land.
-  for (let spark = 0; spark < look.sparks; spark += 1) {
-    const chance = chanceOf(300 + spark);
-    const around = chance(1) * FULL_TURN;
-    const up = 0.25 + 1.1 * chance(2);
-    const speed = (0.35 + 0.75 * chance(3)) * (0.7 + 0.25 * wide);
-    const rise = speed * Math.sin(up);
-    const start = Math.max(point.y, 0.1);
-    const lands = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * start)) / GRAVITY;
-    const lasts = Math.min(lands, BLAST_TIMES.sparks * (0.45 + 0.55 * chance(4)));
-    if (age >= lasts) {
-      continue;
-    }
-    const at = (when: number): ScenePoint => ({
-      x: point.x + Math.cos(around) * speed * Math.cos(up) * when,
-      y: Math.max(0.02, start + rise * when - (GRAVITY / 2) * when * when),
-      z: point.z + Math.sin(around) * speed * Math.cos(up) * when,
-    });
-    parts.streaks.push({
-      from: at(Math.max(0, age - 0.6)),
-      to: at(age),
-      width: 0.05,
-      heat: 0.95 - (0.5 * age) / lasts,
-      glow: (1 - age / lasts) ** 1.2,
-    });
-  }
-
-  // The dust, which rolls out low over the floor toward the blast radius.
-  for (let puff = 0; puff < look.dust; puff += 1) {
-    const chance = chanceOf(400 + puff);
-    const lasts = BLAST_TIMES.dust * (0.6 + 0.4 * chance(1));
-    if (age >= lasts) {
-      continue;
-    }
-    const share = age / lasts;
-    const around = ((puff + chance(2)) / look.dust) * FULL_TURN;
-    const out =
-      wide * 0.4 +
-      Math.max(0, effect.blastRadius * 0.85 - wide * 0.4) * easedOut(share, 2.5) * (0.6 + 0.4 * chance(3));
-    parts.smoke.push({
-      at: {
-        x: point.x + Math.cos(around) * out,
-        y: 0.12 + 0.25 * share + 0.1 * chance(4),
-        z: point.z + Math.sin(around) * out,
-      },
-      radius: 0.22 + 0.55 * share * (0.7 + 0.6 * chance(5)),
-      opacity: 0.34 * clamp01(age / 0.8) * (1 - share) ** 1.3,
-      tone: 0.6,
-      dust: true,
-    });
-  }
-
-  // The embers, which drift up and glimmer.
-  for (let ember = 0; ember < look.embers; ember += 1) {
-    const chance = chanceOf(500 + ember);
-    const since = age - 3 * chance(1);
-    const lasts = BLAST_TIMES.embers * (0.4 + 0.6 * chance(2));
-    if (since < 0 || since >= lasts) {
-      continue;
-    }
-    const share = since / lasts;
-    const around = chance(3) * FULL_TURN;
-    const out = wide * (1 + look.spread) * (0.3 + 0.9 * chance(4));
-    parts.balls.push({
-      at: {
-        x: point.x + Math.cos(around) * out + 0.12 * Math.sin(since * 0.9 + ember),
-        y: 0.1 + (0.5 + 1.6 * chance(5)) * easedOut(share),
-        z: point.z + Math.sin(around) * out,
-      },
-      radius: 0.035 + 0.02 * chance(6),
-      heat: 0.75 - 0.4 * share,
-      glow: (1 - share) ** 1.2 * (0.7 + 0.3 * Math.sin(since * 2.3 + ember)),
-    });
-  }
-
-  // Size: a ring runs out over the floor from the Blast point to the blast radius.
-  for (let ring = 0; ring < look.rings; ring += 1) {
-    const since = age - ring * BLAST_TIMES.ringGap;
-    if (since < 0 || since >= BLAST_TIMES.ring) {
-      continue;
-    }
-    const share = since / BLAST_TIMES.ring;
-    parts.rings.push({
-      at: { x: point.x, z: point.z },
-      radius: effect.blastRadius * easedOut(share),
-      glow: 0.8 * (1 - share) ** 1.2,
+  if (age < BLAST_TIMES.bubble) {
+    const share = age / BLAST_TIMES.bubble;
+    parts.bubbles.push({
+      at: { x: point.x, y: base * scale, z: point.z },
+      radius: burst.ring * 0.62 * scale * easedOut(share, 3),
+      glow: 0.3 * (1 - share) ** 2,
     });
   }
 
   // Light and shake: it lights what is around it for a moment, and shakes the camera, the more the wider it breaks.
-  if (age < BLAST_TIMES.light) {
+  const lightLife = burst.lightLife;
+  if (since < lightLife) {
     parts.lights.push({
-      at: { x: point.x, y: point.y + 0.8, z: point.z },
-      strength: look.light * (1 - age / BLAST_TIMES.light) ** 2,
-      reach: effect.blastRadius * LIGHT_REACH.times + LIGHT_REACH.past,
-      heat: 0.9,
+      at: { x: point.x, y: (base + 0.8) * scale, z: point.z },
+      strength:
+        byBreach(effect.breachRadius, (each) => each.light) * (1 - since / lightLife) ** BLAST_LIGHT.fade,
+      reach: byBreach(effect.breachRadius, (each) => each.reach),
+      decay: BLAST_LIGHT.decay,
+      heat: 1,
+      colour: BLAST_LIGHT.colour,
     });
   }
-  if (!still && age < BLAST_TIMES.shake) {
-    const reach = SHAKE_REACH * wide * (1 - age / BLAST_TIMES.shake) ** 2;
-    parts.shake.x += reach * Math.sin(FULL_TURN * 0.7 * age + effect.index);
-    parts.shake.y += reach * Math.cos(FULL_TURN * 0.9 * age + effect.index * 1.7);
-  }
-  if (look.viewFlash > 0 && age < BLAST_TIMES.viewFlash) {
-    parts.flash = Math.max(parts.flash, look.viewFlash * (1 - age / BLAST_TIMES.viewFlash) ** 2);
+  if (burst.screen > 0 && age < BLAST_TIMES.screen) {
+    // It eases out as the flash of the lab does.
+    parts.flash = Math.max(parts.flash, burst.screen * (1 - easedOut(age / BLAST_TIMES.screen, 1.8)));
   }
 
   // The soot spreads over the floor around the Blast point, and stays.
@@ -1082,6 +1533,22 @@ function addBurst(parts: BlastParts, effect: BlastEffect, age: number, still: bo
   for (const mark of effect.scorch) {
     parts.scorch.push(sooted >= 1 ? mark : { ...mark, radius: mark.radius * sooted });
   }
+  return byBreach(effect.breachRadius, (each) => each.shake) * Math.exp(-SHAKE_FADE * since);
+}
+
+/**
+ * Light and shake: the camera shakes as far as the strongest shake of the Blasts of the moment, `reach`, and quickly
+ * to and fro by the time of the Tactical combat, in Time Units, as the camera of the lab does.
+ */
+function shakeOf(reach: number, time: number): { x: number; y: number } {
+  if (reach <= 0.001) {
+    return { x: 0, y: 0 };
+  }
+  const at = (time / LAB_SECOND) * 60;
+  return {
+    x: (Math.sin(at * 1.7) + Math.sin(at * 2.9 + 1)) * 0.5 * reach,
+    y: (Math.sin(at * 2.3 + 2) + Math.sin(at * 3.7)) * 0.5 * reach,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1106,6 +1573,11 @@ const FLAMES_FLARE = 3;
 /** Flames: so many tongues of flame stand over a Burning Tile, and the soot of one spreads in so many Time Units. */
 export const TONGUES = 4;
 const TILE_SCORCH = { radius: 0.62, time: 6 } as const;
+/**
+ * Flames: the light of the strongest Burning Tiles, and how it falls off: slowly, so that it reaches the Pieces and
+ * the figures around them.
+ */
+const FLAME_LIGHT = { power: 5, decay: 0.6 } as const;
 
 /**
  * CSIM2, Blasts on the Map view, Flames: how strongly a Burning Tile burns at a time, from 0 to 1: it flares up as it
@@ -1204,11 +1676,14 @@ function addFlames(parts: BlastParts, flames: readonly FlameTile[], time: number
     parts.lights.push({
       at: { x: group.x / group.tiles, y: 0.9, z: group.z / group.tiles },
       strength:
+        FLAME_LIGHT.power *
         0.5 *
         (group.strength / group.tiles) *
         (0.75 + 0.15 * Math.sin(time * 3.1 + since) + 0.1 * Math.sin(time * 7.3 + since * 1.3)),
       reach: 3.5 + Math.sqrt(group.tiles),
+      decay: FLAME_LIGHT.decay,
       heat: 0.6,
+      colour: null,
     });
   }
 }
@@ -1220,7 +1695,8 @@ function addFlames(parts: BlastParts, flames: readonly FlameTile[], time: number
  * CSIM2, Blasts on the Map view: everything drawn of some Explosives, of the flames over the Burning Tiles, and of the
  * scorched Tiles, at a time of the Tactical combat. Of an Explosive nothing is drawn before its Release took effect.
  * It is drawn under way until it bursts, and then its Blast, and from then on the rubble and the scorch it left. While
- * `still`, the camera stays where it is: the system asks for reduced motion.
+ * `still`, the camera stays where it is: the system asks for reduced motion. The puffs and the sparks of the Blasts
+ * are written into `room`, which a caller that draws at every frame keeps, so that no frame makes them anew.
  */
 export function blastParts(
   effects: readonly BlastEffect[],
@@ -1228,20 +1704,23 @@ export function blastParts(
   scorched: readonly ScorchedTile[],
   time: number,
   still = false,
+  room: { readonly puffs: Puffs; readonly sparks: Sparks } = { puffs: puffsOf(), sparks: sparksOf() },
 ): BlastParts {
-  const parts = noParts();
+  const parts = noParts(room.puffs, room.sparks);
   // Of the rubble of more chunks than the Map view draws, that of the earliest Blasts is thinned out.
-  let room = RUBBLE_MOST;
+  let rubbleRoom = RUBBLE_MOST;
   const thinned = new Map<BlastEffect, number>();
   for (let place = effects.length - 1; place >= 0; place -= 1) {
     const effect = effects[place];
     if (effect === undefined || !effect.burst || time < effect.burstsAt || effect.chunks.length === 0) {
       continue;
     }
-    const drawn = Math.min(effect.chunks.length, Math.max(room, 24));
+    const drawn = Math.min(effect.chunks.length, Math.max(rubbleRoom, 24));
     thinned.set(effect, Math.ceil(effect.chunks.length / drawn));
-    room -= drawn;
+    rubbleRoom -= drawn;
   }
+  const seen: Seen[] = [];
+  let shake = 0;
   for (const effect of effects) {
     if (time < effect.releasedAt) {
       continue;
@@ -1252,11 +1731,21 @@ export function blastParts(
       addUnderWay(parts, effect, time);
       continue;
     }
-    addBurst(parts, effect, age, still);
+    shake = Math.max(shake, addBurst(parts, effect, age));
+    if (age < BLAST_SEEN) {
+      const plan = planOf(effect);
+      if (age / LAB_SECOND < plan.lasts) {
+        seen.push({ effect, plan, since: age / LAB_SECOND });
+      }
+    }
     const every = thinned.get(effect) ?? 1;
     for (let chunk = 0; chunk < effect.chunks.length; chunk += every) {
       parts.chunks.push(chunkSolid(effect.chunks[chunk] as BlastChunk, age));
     }
+  }
+  addBursts(parts, seen);
+  if (!still) {
+    parts.shake = shakeOf(shake, time);
   }
   addFlames(parts, flames, time);
   for (const { tile, since } of scorched) {
