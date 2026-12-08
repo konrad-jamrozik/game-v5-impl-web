@@ -362,14 +362,15 @@ export function breakOff(unit: Unit): void {
 
 /**
  * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reflex
- * falls due for it reaction_delay later (TAI, Reflexes), and where the order was a Go to that a decision gave it, a
- * decision falls due at once when the Go to failed (TAI, Decisions). Where it was carried out, that decision is left
- * to the caller, which knows when no opponent stands on a Tile that the Tile of the Combatant would have in sight.
+ * falls due for it reaction_delay later (TAI, Reflexes). A decision falls due at once where the order was a Go to that
+ * a decision gave it and the Go to failed, and where it was a Bomb that a decision gave it (TAI, Decisions). Where such
+ * a Go to was carried out, that decision is left to the caller, which knows when no opponent stands on a Tile that the
+ * Tile of the Combatant would have in sight.
  */
 export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): void {
   const order = unit.c.order;
   unit.c.order = null;
-  if (failed && order !== null && order.kind === 'goTo' && order.by === 'ai') {
+  if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
     decideBy(unit, at);
   }
   reflexBy(unit, at + sim.ai.reactionDelay);

@@ -1193,6 +1193,12 @@ const schemas = {
       spacing_distance: whole(1),
       shelter_bonus: hundredths(0),
       shelter_reach: whole(1),
+      shelter_field_of_fire: hundredths(0),
+      approach_distance: whole(1),
+      field_of_fire_weight: hundredths(0),
+      foresight_distance: whole(0),
+      foresight_weight: hundredths(0),
+      bound_detour: whole(0),
       focus_bonus: whole(0),
       friendly_fire_weight: hundredths(0),
       cautious_reach: whole(0),
@@ -1229,6 +1235,12 @@ const schemas = {
       spacingDistance: g.spacing_distance,
       shelterBonus: g.shelter_bonus,
       shelterReach: g.shelter_reach,
+      shelterFieldOfFire: g.shelter_field_of_fire,
+      approachDistance: g.approach_distance,
+      fieldOfFireWeight: g.field_of_fire_weight,
+      foresightDistance: g.foresight_distance,
+      foresightWeight: g.foresight_weight,
+      boundDetour: g.bound_detour,
       focusBonus: g.focus_bonus,
       friendlyFireWeight: g.friendly_fire_weight,
       cautiousReach: g.cautious_reach,
@@ -1462,6 +1474,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['bound_reach', parameters.boundReach],
     ['bound_pause', parameters.boundPause],
     ['shelter_reach', parameters.shelterReach],
+    ['bound_detour', parameters.boundDetour],
   ];
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1475,6 +1488,15 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.bodyOffenceShare > 100) {
     problems.push(`${owner}: body_offence_share must be from 0 to 1`);
+  }
+  if (parameters.shelterFieldOfFire > 100) {
+    problems.push(`${owner}: shelter_field_of_fire must be from 0 to 1`);
+  }
+  if (parameters.foresightWeight > 100) {
+    problems.push(`${owner}: foresight_weight must be from 0 to 1`);
+  }
+  if (parameters.approachDistance > 1000 || parameters.foresightDistance > 1000) {
+    problems.push(`${owner}: approach_distance and foresight_distance must be at most 1000`);
   }
   if (parameters.expectedBurns > 20) {
     problems.push(`${owner}: expected_burns must be from 0 to 20`);
@@ -1499,6 +1521,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['pull_weight', parameters.pullWeight],
     ['spacing_penalty', parameters.spacingPenalty],
     ['shelter_bonus', parameters.shelterBonus],
+    ['field_of_fire_weight', parameters.fieldOfFireWeight],
     ['friendly_fire_weight', parameters.friendlyFireWeight],
   ] as const) {
     if (value > 10_000) {

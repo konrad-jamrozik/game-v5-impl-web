@@ -131,6 +131,16 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   spacingDistance: 1,
   shelterBonus: 0,
   shelterReach: 1,
+  // With no shelter_field_of_fire every Tile that shelters a Combatant is a Sheltered Tile, with no
+  // field_of_fire_weight the Field of fire adds nothing to a Tile score, with no foresight_weight the Exposure counts
+  // no Damage rate a few Tiles on, and with no bound_detour a move of the Bound takes no Tile further from where it
+  // is drawn, unless a test sets them.
+  shelterFieldOfFire: 0,
+  approachDistance: 8,
+  fieldOfFireWeight: 0,
+  foresightDistance: 3,
+  foresightWeight: 0,
+  boundDetour: 0,
   focusBonus: 15,
   friendlyFireWeight: 100,
   // With a cautious_reach of 0 no Go to of a decision is made by Cautious steps, unless a test sets it.

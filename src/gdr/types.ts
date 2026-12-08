@@ -960,6 +960,18 @@ export interface TacticalAiParametersGdr {
   readonly shelterBonus: number;
   /** The longest time of a Path to a Sheltered Tile that a Combatant which keeps its Tile may take. */
   readonly shelterReach: number;
+  /** The least Field of fire of a Sheltered Tile: from 0 to 1, i.e. at most 100 hundredths. */
+  readonly shelterFieldOfFire: number;
+  /** The greatest distance of an Approach Tile from its Tile: a whole number of Tiles of at least 1. */
+  readonly approachDistance: number;
+  /** What a Field of fire of 1 adds to a Tile score. */
+  readonly fieldOfFireWeight: number;
+  /** How many Tiles nearer an opponent counts a Damage rate a few Tiles on from: a whole number of at least 0. */
+  readonly foresightDistance: number;
+  /** How much a Damage rate a few Tiles on weighs against one from where the opponent stands: from 0 to 1. */
+  readonly foresightWeight: number;
+  /** How much greater the way left from a Sheltered Tile of a move of the Bound may be than from where it stands. */
+  readonly boundDetour: number;
   /** A whole number of percent. */
   readonly focusBonus: number;
   /** How much the chance that a shot hits one of the others of its side weighs against its Hit chance. */

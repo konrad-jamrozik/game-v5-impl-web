@@ -136,6 +136,18 @@ export interface TacticalAiRules {
   readonly spacingDistance: number;
   readonly shelterBonus: number;
   readonly shelterReach: number;
+  /** TAI, Sheltered Tiles: the least Field of fire of a Sheltered Tile, in hundredths. */
+  readonly shelterFieldOfFire: number;
+  /** TAI, Field of fire: the greatest distance of an Approach Tile from its Tile, a whole number of Tiles. */
+  readonly approachDistance: number;
+  /** TAI, Tile score: what a Field of fire of 1 adds to a Tile score, in hundredths. */
+  readonly fieldOfFireWeight: number;
+  /** TAI, Offence and Exposure: how many Tiles nearer an opponent counts a Damage rate a few Tiles on from. */
+  readonly foresightDistance: number;
+  /** TAI, Offence and Exposure: how much a Damage rate a few Tiles on weighs, in hundredths. */
+  readonly foresightWeight: number;
+  /** TAI, Candidate Tiles: how much greater the way left from a Sheltered Tile of a move of the Bound may be. */
+  readonly boundDetour: number;
   readonly focusBonus: number;
   readonly friendlyFireWeight: number;
   readonly cautiousReach: number;
@@ -303,6 +315,11 @@ export type TacticalOrder = TacticalOrderRequest & {
    * Bomb has taken effect, so that the Bomb has ended.
    */
   readonly fired: boolean;
+  /**
+   * TAI, Decisions: true on a Bomb that a decision gave, so that the next decision falls due once it ends or fails;
+   * absent on any other Tactical order.
+   */
+  readonly decision?: true;
 };
 
 export interface TacticalCombatant {
@@ -686,6 +703,12 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     spacingDistance: parameters.spacingDistance,
     shelterBonus: parameters.shelterBonus,
     shelterReach: parameters.shelterReach,
+    shelterFieldOfFire: parameters.shelterFieldOfFire,
+    approachDistance: parameters.approachDistance,
+    fieldOfFireWeight: parameters.fieldOfFireWeight,
+    foresightDistance: parameters.foresightDistance,
+    foresightWeight: parameters.foresightWeight,
+    boundDetour: parameters.boundDetour,
     focusBonus: parameters.focusBonus,
     friendlyFireWeight: parameters.friendlyFireWeight,
     cautiousReach: parameters.cautiousReach,
@@ -1145,6 +1168,7 @@ const AI_WEIGHTS = [
   'pullWeight',
   'spacingPenalty',
   'shelterBonus',
+  'fieldOfFireWeight',
   'friendlyFireWeight',
 ] as const;
 
@@ -1156,7 +1180,13 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
   const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
   const { decisionInterval, tilesPerTick, fineReachTime, fireTeamSize, teamRadius } = value;
+  const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
   if (
+    !isWhole(shelterFieldOfFire, 0, 100) ||
+    !isWhole(approachDistance, 1, 1000) ||
+    !isWhole(foresightDistance, 0, 1000) ||
+    !isWhole(foresightWeight, 0, 100) ||
+    !isTime(boundDetour, 0, 100_000) ||
     // TAI, TacticalAiParameters: decision_interval and tiles_per_tick are at least 1, and fine_reach_time from 0 to
     // reach_time.
     !isTime(decisionInterval, TICK, 100_000) ||
@@ -1201,6 +1231,11 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     boundPause,
     spacingDistance,
     shelterReach,
+    shelterFieldOfFire,
+    approachDistance,
+    foresightDistance,
+    foresightWeight,
+    boundDetour,
     fallBackHealthFraction,
     focusBonus,
     cautiousReach,
@@ -1360,11 +1395,16 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
   if (request === null || !isRecord(value)) {
     return null;
   }
-  const { by, given, fired } = value;
+  const { by, given, fired, decision } = value;
   if ((by !== 'ai' && by !== 'input') || !isTime(given, 0) || typeof fired !== 'boolean') {
     return null;
   }
-  return { ...request, by, given, fired };
+  if (decision === undefined) {
+    return { ...request, by, given, fired };
+  }
+  return decision === true && by === 'ai' && request.kind === 'bomb'
+    ? { ...request, by, given, fired, decision }
+    : null;
 }
 
 function combatantOfValue(

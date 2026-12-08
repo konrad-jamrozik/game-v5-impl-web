@@ -2971,11 +2971,11 @@ export function riskOf(caution: number, score: TileScore): number {
 /** CSIM2, Tile scores, Help: what the Tile score and each of its terms is, and how it is computed. */
 export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   score:
-    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
+    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter + the field of fire weight × the Field of fire, the share of the Approach Tiles of the Tile, the ground nearer the nearest opponent over which the other side would come, that the Combatant would see from it. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
   offence:
     'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
   exposure:
-    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
+    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. Each counts also what it would deal once it came a few Tiles nearer on the line to the Tile, as far as a Step could take it, times the foresight weight, where that is more, so that a Tile that an opponent would see by walking round the end of a Wall is not taken for safe. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
   caution:
     'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × the factor of its Task. It is the same on every Tile.',
   risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
@@ -3035,7 +3035,7 @@ function scoreHere(
   const risk = riskOf(scores.caution, score);
   switch (key) {
     case 'score':
-      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} = ${text(score.score)}.`;
+      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} + field of fire weight ${text(ai.fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)} = ${text(score.score)}.`;
     case 'offence':
       return score.offence === 0
         ? 'Here: 0.00, so from this Tile it could hit no opponent.'
@@ -3163,11 +3163,19 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
 
 /**
  * CSIM2, Tile scores, Readout: the Tile score of a Candidate Tile with every term, e.g. "Tile score 0.82 = Offence 1.10
- * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00".
+ * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00", followed, where the field of
+ * fire weight is above 0, by what the Field of fire adds, e.g. " + 0.60 × Field of fire 0.40".
  */
-export function tileScoreLine(score: TileScore, caution: number, candidate = true): string {
+export function tileScoreLine(
+  score: TileScore,
+  caution: number,
+  candidate = true,
+  fieldOfFireWeight = 0,
+): string {
   const text = hundredthsText;
-  return `${candidate ? '' : 'No Candidate Tile · '}Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}`;
+  const seen =
+    fieldOfFireWeight > 0 ? ` + ${text(fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)}` : '';
+  return `${candidate ? '' : 'No Candidate Tile · '}Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}${seen}`;
 }
 
 /**

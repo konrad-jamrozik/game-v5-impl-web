@@ -31751,6 +31751,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "bounding_overwatch_distance": 25,
         "bound_reach": 320,
         "bound_pause": 100,
+        "bound_detour": 120,
         "commitment_margin": {
           "$decimal": "0.2"
         },
@@ -31783,6 +31784,17 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "spacing_distance": 6,
         "shelter_bonus": 1,
         "shelter_reach": 200,
+        "shelter_field_of_fire": {
+          "$decimal": "0.25"
+        },
+        "approach_distance": 8,
+        "field_of_fire_weight": {
+          "$decimal": "0.6"
+        },
+        "foresight_distance": 3,
+        "foresight_weight": {
+          "$decimal": "0.5"
+        },
         "focus_bonus": 15,
         "friendly_fire_weight": 1,
         "cautious_reach": 2,

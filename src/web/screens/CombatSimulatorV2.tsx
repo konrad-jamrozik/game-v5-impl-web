@@ -2201,7 +2201,12 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
     return scores === null || score === null
       ? null
-      : tileScoreLine(score, scores.caution, isCandidateTile(scores, score));
+      : tileScoreLine(
+          score,
+          scores.caution,
+          isCandidateTile(scores, score),
+          shownState?.ai.fieldOfFireWeight ?? 0,
+        );
   })();
   const shownBars = (() => {
     const score = shownTileScore(scores, hover);

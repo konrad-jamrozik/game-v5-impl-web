@@ -1,8 +1,8 @@
 /**
  * TAI: the Tactical AI, the same rules and numbers for both sides. A decision gives each Candidate Tile of a Combatant
  * a Tile score, settles the Tile the Combatant keeps or takes, and gives the Tactical order that follows: a Go to
- * another Tile, a Face that takes the body of the Tile it stands on, a Shoot from that Tile, or a Face toward the
- * nearest opponent. It knows what the state holds, which hides nothing. Every number it decides with is a value of
+ * another Tile, a Face that takes the body of the Tile it stands on, a Shoot or a Bomb from that Tile, or a Face toward
+ * the nearest opponent. It knows what the state holds, which hides nothing. Every number it decides with is a value of
  * TacticalAiParameters, held in the state.
  *
  * A Tile score and each of its terms is a Decimal quantity in health per Time Unit, held in hundredths. Each is
@@ -20,7 +20,6 @@ import {
   inBlast,
   middleOf,
   releaseRefusal,
-  timeToBlast,
 } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
 import type { Explosive } from './explosives.ts';
@@ -33,7 +32,7 @@ import {
   spreadRadius,
   type Seen,
 } from './fire.ts';
-import { FACINGS, facingNearest } from './geometry.ts';
+import { FACINGS, facingNearest, facingStep } from './geometry.ts';
 import {
   POSTURES,
   UNREACHED,
@@ -47,6 +46,7 @@ import {
   kneelingLeanIndex,
   pathField,
   postureIndex,
+  seesInto,
   sheltered,
   tileAt,
   tileIndex,
@@ -108,7 +108,10 @@ const KNEELING_BODY = 5;
 /** TAI, Tile score: one Candidate Tile with its Tile score and each term of it, each in hundredths. */
 export interface TileScore {
   readonly tile: TilePosition;
-  /** Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter). */
+  /**
+   * Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter + field_of_fire_weight ×
+   * Field of fire).
+   */
   readonly score: number;
   readonly offence: number;
   readonly exposure: number;
@@ -116,6 +119,8 @@ export interface TileScore {
   readonly pull: number;
   readonly spacing: number;
   readonly shelter: number;
+  /** TAI, Field of fire: the share of the Approach Tiles of the Tile that a Combatant on it would see. */
+  readonly fieldOfFire: number;
   /** TAI, Body on a Tile: the body the Tile is weighed with: whether it is Kneeling, and its Lean. */
   readonly kneeling: boolean;
   readonly lean: Direction | null;
@@ -347,6 +352,229 @@ function gcd(a: number, b: number): number {
   return x;
 }
 
+/** How far the Tile toward each of `DIRECTIONS` lies, in columns and in rows. */
+const DIRECTION_STEPS: readonly (readonly [number, number])[] = [
+  [0, -1],
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+];
+
+/** The Fields of fire kept, by the ground they read, each by `fieldOfFireKey`: for each Tile, in hundredths; -1 while unknown. */
+const fieldsOfFireKept = new WeakMap<Ground, Map<number, Int16Array>>();
+
+/**
+ * TAI, Field of fire, in hundredths, of a Tile against the nearest opponent standing on the Tile `nearest`:
+ *
+ *     Field of fire = Round down to hundredths(Approach Tiles in Line of sight / Approach Tiles)
+ *
+ * The Approach Tiles are the Tiles a Combatant can stand on, at a distance of at most `reach` from the Tile, nearer than
+ * it to `nearest`, whose column and row are both even. One is in Line of sight where the Tile, or the Tile toward which
+ * a Lean past a corner of the Tile goes, would have it in sight. It is 0 where the Tile has no Approach Tile. It depends
+ * on the ground and the two Tiles alone, so a ground keeps it.
+ */
+export function fieldOfFire(ground: Ground, tile: number, nearest: number, reach: number): number {
+  let kept = fieldsOfFireKept.get(ground);
+  if (kept === undefined) {
+    kept = new Map();
+    fieldsOfFireKept.set(ground, kept);
+  }
+  const key = nearest * 1024 + reach;
+  let known = kept.get(key);
+  if (known === undefined) {
+    known = new Int16Array(ground.size).fill(-1);
+    kept.set(key, known);
+  }
+  const value = known[tile] as number;
+  if (value >= 0) {
+    return value;
+  }
+  const { width, height, open } = ground;
+  const x = tile % width;
+  const y = (tile - x) / width;
+  const ox = nearest % width;
+  const oy = (nearest - ox) / width;
+  const here = distanceOf(x - ox, y - oy);
+  const looks = [tile];
+  for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
+    if (hasCornerLean(ground, tile, direction)) {
+      const [dx, dy] = DIRECTION_STEPS[direction] as readonly [number, number];
+      looks.push(tile + dy * width + dx);
+    }
+  }
+  let count = 0;
+  let seen = 0;
+  const firstY = Math.max(0, y - reach);
+  const firstX = Math.max(0, x - reach);
+  for (let ay = firstY + (firstY % 2); ay <= Math.min(height - 1, y + reach); ay += 2) {
+    for (let ax = firstX + (firstX % 2); ax <= Math.min(width - 1, x + reach); ax += 2) {
+      const approach = ay * width + ax;
+      if (
+        open[approach] !== 1 ||
+        distanceOf(ax - x, ay - y) > reach ||
+        distanceOf(ax - ox, ay - oy) >= here
+      ) {
+        continue;
+      }
+      count += 1;
+      // The sight of an Approach Tile is asked from it, since there are fewer Approach Tiles than Tiles weighed.
+      if (looks.some((look) => hasSight(ground, approach, look))) {
+        seen += 1;
+      }
+    }
+  }
+  const found = count === 0 ? 0 : floorDiv(100 * seen, count);
+  known[tile] = found;
+  return found;
+}
+
+/** The place in `FACINGS` of the Step that goes `1 + dx` columns and `1 + dy` rows, at `3 × (1 + dy) + 1 + dx`. */
+const FACING_OF_STEP: readonly number[] = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+
+/**
+ * TAI, Offence and Exposure, Damage rate a few Tiles on: the Tile from which an opponent on the Tile `from` would shoot
+ * at the Tile `to`: the first Tile at a distance of at least `distance` from `from` that the straight line from the
+ * centre of `from` to the centre of `to` passes over, or the last Tile before it that the line reaches without crossing
+ * a Piece that a Standard step cannot pass, and `from` where `to` is nearer than `distance`. It is never `to`: where the
+ * line comes to `to` first, it is the Tile before it.
+ *
+ * The line is walked from Tile to Tile in half Tiles, as Line of sight walks it: it goes to the Tile beside across the
+ * grid line it meets first, and across a corner of four Tiles to the Tile beyond the corner where it meets both at once.
+ */
+export function foresightTile(ground: Ground, from: number, to: number, distance: number): number {
+  const { width } = ground;
+  const fx = from % width;
+  const fy = (from - fx) / width;
+  const tx = to % width;
+  const ty = (to - tx) / width;
+  if (distance === 0 || distanceOf(tx - fx, ty - fy) < distance) {
+    return from;
+  }
+  const sx = Math.sign(tx - fx);
+  const sy = Math.sign(ty - fy);
+  const dx = 2 * Math.abs(tx - fx);
+  const dy = 2 * Math.abs(ty - fy);
+  const steps = ground.stepTime[STEP_TYPE];
+  let at = from;
+  let crossedX = 0;
+  let crossedY = 0;
+  for (;;) {
+    // The line meets the next grid line between columns after (2 × crossedX + 1) / dx of its length, and the next one
+    // between rows after (2 × crossedY + 1) / dy of it.
+    let mx = 0;
+    let my = 0;
+    if (dx === 0) {
+      my = sy;
+    } else if (dy === 0) {
+      mx = sx;
+    } else {
+      const acrossColumn = (2 * crossedX + 1) * dy;
+      const acrossRow = (2 * crossedY + 1) * dx;
+      mx = acrossColumn <= acrossRow ? sx : 0;
+      my = acrossRow <= acrossColumn ? sy : 0;
+    }
+    const facing = FACING_OF_STEP[3 * (1 + my) + 1 + mx] as number;
+    const next = at + my * width + mx;
+    if ((steps[at * 8 + facing] as number) === 0 || next === to) {
+      return at;
+    }
+    at = next;
+    crossedX += mx === 0 ? 0 : 1;
+    crossedY += my === 0 ? 0 : 1;
+    if (distanceOf(crossedX, crossedY) >= distance) {
+      return at;
+    }
+  }
+}
+
+/**
+ * TAI, Offence and Exposure, Damage rate a few Tiles on: for one opponent as it stands, the Tile from which it would
+ * shoot at each Tile a few Tiles on, and its Damage rate from there, standing and with no Lean, against a Combatant on
+ * each Tile with each body. It holds while the opponent keeps its Tile, its Weapon handling, its effective skill, and
+ * its effective weapon damage, and while the ground keeps its Pieces.
+ */
+interface Foresight {
+  readonly at: number;
+  readonly handling: WeaponHandling;
+  readonly skill: number;
+  readonly damage: number;
+  readonly distance: number;
+  readonly plans: readonly ShotPlan[];
+  /** For each Tile: the Tile the opponent would shoot at it from; -1 while unknown. */
+  readonly from: Int32Array;
+  /** At `10 × tile + body`: the Damage rate from there, in hundredths; -1 while unknown. */
+  readonly rates: Int32Array;
+}
+
+/** The Damage rates a few Tiles on, by the ground they read, each by the id of the opponent. */
+const foresightsKept = new WeakMap<Ground, Map<string, Foresight>>();
+
+/** The Damage rates a few Tiles on of an opponent as it stands, made anew where what they depend on has changed. */
+function foresightOf(sim: Sim, foe: Unit, plans: ShooterPlans): Foresight {
+  const { ground } = sim;
+  let kept = foresightsKept.get(ground);
+  if (kept === undefined) {
+    kept = new Map();
+    foresightsKept.set(ground, kept);
+  }
+  const c = foe.c;
+  const distance = sim.ai.foresightDistance;
+  const known = kept.get(c.id);
+  if (
+    known !== undefined &&
+    known.at === foe.at &&
+    known.handling === c.handling &&
+    known.skill === plans.skill &&
+    known.damage === plans.damage &&
+    known.distance === distance
+  ) {
+    return known;
+  }
+  const foresight: Foresight = {
+    at: foe.at,
+    handling: c.handling,
+    skill: plans.skill,
+    damage: plans.damage,
+    distance,
+    plans: plans.standing,
+    from: new Int32Array(ground.size).fill(-1),
+    rates: new Int32Array(ground.size * 10).fill(-1),
+  };
+  kept.set(c.id, foresight);
+  return foresight;
+}
+
+/** The Damage rate a few Tiles on of an opponent against a Combatant on a Tile with a body, a place in `POSTURES`. */
+function foreseenRate(ground: Ground, foresight: Foresight, tile: number, posture: number): number {
+  const place = tile * 10 + posture;
+  let rate = foresight.rates[place] as number;
+  if (rate >= 0) {
+    return rate;
+  }
+  let from = foresight.from[tile] as number;
+  if (from < 0) {
+    from = foresightTile(ground, foresight.at, tile, foresight.distance);
+    foresight.from[tile] = from;
+  }
+  rate = 0;
+  if (from !== tile) {
+    // Where no straight line from the middle of the Tile it would shoot from leads into the Tile of the body, or into
+    // the Tile its Lean goes over, it has no Line of fire, and no Hit chance is worked out.
+    const lean = (POSTURES[posture] as { lean: Direction | null }).lean;
+    let reaches = seesInto(ground, from, tile);
+    if (!reaches && lean !== null) {
+      const [dx, dy] = DIRECTION_STEPS[DIRECTIONS.indexOf(lean)] as readonly [number, number];
+      reaches = seesInto(ground, from, tile + dy * ground.width + dx);
+    }
+    if (reaches) {
+      const chances = chancesBetween(ground, from, UPRIGHT_BODY, tile, posture);
+      rate = chances === null ? 0 : damageRateOf(chances, 0, foresight.plans, foresight.damage);
+    }
+  }
+  foresight.rates[place] = rate;
+  return rate;
+}
+
 /**
  * TAI, Offence and Exposure: the threat map of a side, for one opponent of it as that opponent stands: the Damage rate
  * of the opponent against a Combatant of the side on each Tile with each body. The body of every Combatant is the
@@ -420,6 +648,10 @@ interface Opponent {
   readonly shotAt: ChanceRow;
   /** The threat map of the side of the Combatant for it: its Damage rates, as `Threat` keeps them. */
   readonly rates: Int32Array;
+  /** Its Damage rates a few Tiles on; null where foresight_weight is 0, so that they count for nothing. */
+  readonly foresight: Foresight | null;
+  /** The greatest Damage rate it could have, as `damageRateBound` gives it, in hundredths. */
+  readonly bound: number;
   /** 1 + the number of the others of the side of the Combatant whose Tile its Tile would have in sight. */
   readonly shared: number;
   /** Its part of the common denominator of an Exposure: that denominator / `shared`. */
@@ -449,11 +681,16 @@ interface Exposing {
  * TAI, Offence and Exposure: the opponents of a Combatant as its Tile scores read them, each on the Tile on which it
  * stands and with the body it has, and the Exposure they bring about:
  *
- *     Exposure = Round down to hundredths(Σ over each opponent of (Damage rate of the opponent / (1 + others seen)))
+ *     Exposure = Round down to hundredths(Σ over each opponent of (max(Damage rate of the opponent,
+ *                foresight_weight × Damage rate a few Tiles on) / (1 + others seen)))
  */
 function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exposing {
-  const { ground, rules } = sim;
+  const { ground, rules, ai } = sim;
   const { width } = ground;
+  // With a foresight_weight of 0 a Damage rate a few Tiles on counts for nothing, and none is worked out. Otherwise
+  // each term is held 100 times over, as foresight_weight is in hundredths.
+  const foresees = ai.foresightWeight > 0;
+  const scale = foresees ? 100 : 1;
   const opponents = foes.map((foe): Opponent => {
     // Only the others seen are worked out for each Combatant; the rest is read from the threat map of its side.
     let seen = 0;
@@ -476,6 +713,8 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
       shoots: threat.shoots,
       shotAt: threat.shotAt,
       rates: threat.rates,
+      foresight: foresees ? foresightOf(sim, foe, plans) : null,
+      bound: damageRateBound(rules, foe.c.handling, foe.c.weaponDamage),
       shared: 1 + seen,
       weight: 1,
     };
@@ -496,9 +735,8 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
   if (exact) {
     let most = 0;
     for (const opponent of opponents) {
-      const { handling, weaponDamage } = opponent.unit.c;
       opponent.weight = common / opponent.shared;
-      most += damageRateBound(rules, handling, weaponDamage) * opponent.weight;
+      most += scale * opponent.bound * opponent.weight;
     }
     exact = most < EXACT;
   }
@@ -519,22 +757,39 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
     return rate;
   };
 
+  /**
+   * max(Damage rate of an opponent, foresight_weight × Damage rate a few Tiles on), `scale` times over. A Damage rate
+   * a few Tiles on is worked out only where it could be the greater.
+   */
+  const termOf = (opponent: Opponent, tile: number, posture: number): number => {
+    const now = takenFrom(opponent, tile, posture);
+    const { foresight } = opponent;
+    if (foresight === null) {
+      return now;
+    }
+    const held = 100 * now;
+    if (ai.foresightWeight * opponent.bound <= held) {
+      return held;
+    }
+    return Math.max(held, ai.foresightWeight * foreseenRate(ground, foresight, tile, posture));
+  };
+
   const exposureAt = (tile: number, posture: number): number => {
     if (exact) {
       let sum = 0;
       for (const opponent of opponents) {
-        sum += takenFrom(opponent, tile, posture) * opponent.weight;
+        sum += termOf(opponent, tile, posture) * opponent.weight;
       }
-      return floorDiv(sum, common);
+      return floorDiv(sum, scale * common);
     }
     let over = 0n;
     let under = 1n;
     for (const opponent of opponents) {
       const shared = BigInt(opponent.shared);
-      over = over * shared + BigInt(takenFrom(opponent, tile, posture)) * under;
+      over = over * shared + BigInt(termOf(opponent, tile, posture)) * under;
       under *= shared;
     }
-    return Number(over / under);
+    return Number(over / (BigInt(scale) * under));
   };
   return { opponents, exposureAt };
 }
@@ -560,6 +815,7 @@ interface Scoring {
   readonly pull: Float64Array;
   readonly spacing: Float64Array;
   readonly shelter: Float64Array;
+  readonly fieldsOfFire: Float64Array;
   /** TAI, Body on a Tile: the body each Tile is weighed with, as a place in `POSTURES`. */
   readonly body: Uint8Array;
   /** TAI, Travel, Exposure of a Step: the Exposure of each Tile for the Combatant not Kneeling and with no Lean. */
@@ -702,7 +958,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
           : 'keepsTile';
   // Candidate Tiles, move of the Bound: the way to the Tile from the Tile on which it stood when the Bound started
   // is at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the
-  // Tile is less than that.
+  // Tile is less than that, or, for a Sheltered Tile, at most bound_detour more than that.
   const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
   if (probing.on) {
@@ -734,9 +990,31 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
     return { counted, against };
   };
+  /**
+   * TAI, Field of fire: that of a Tile against the opponent at the least distance from it, and of several at that
+   * distance the first in the order of their side; 0 where there is none.
+   */
+  const fieldOfFireAt = (tile: number): number => {
+    const x = tile % width;
+    const y = (tile - x) / width;
+    let nearest: Opponent | null = null;
+    let least = Infinity;
+    for (const opponent of opponents) {
+      const distance = distanceOf(x - opponent.x, y - opponent.y);
+      if (distance < least) {
+        least = distance;
+        nearest = opponent;
+      }
+    }
+    return nearest === null ? 0 : fieldOfFire(ground, tile, nearest.at, ai.approachDistance);
+  };
+  // Sheltered Tiles: a Tile that shelters the Combatant against each opponent that counts, and whose Field of fire is
+  // at least shelter_field_of_fire.
   const isSheltered = (tile: number): boolean => {
     const { counted, against } = shelterCount(tile);
-    return against === counted;
+    return (
+      against === counted && (ai.shelterFieldOfFire === 0 || fieldOfFireAt(tile) >= ai.shelterFieldOfFire)
+    );
   };
   // Shelter: Round down to hundredths(shelter_bonus × opponents it is sheltered against / opponents that count).
   const shelterAt = (tile: number): number => {
@@ -836,7 +1114,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
     if (comingNearer) {
       const left = wayLeft(tile);
-      if (left < 0 || left >= wayLeftHere) {
+      if (left < 0 || (left >= wayLeftHere && (left > wayLeftHere + ai.boundDetour || !isSheltered(tile)))) {
         return false;
       }
     }
@@ -956,6 +1234,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const pull = new Float64Array(size);
   const spacing = new Float64Array(size);
   const shelter = new Float64Array(size);
+  const fieldsOfFire = new Float64Array(size);
   const body = new Uint8Array(size).fill(KNEELING_BODY);
   /** Body on a Tile: the Offence of one Tile with a Lean toward each direction; −1 where it has no Lean past a corner. */
   const leaning = new Float64Array(DIRECTIONS.length);
@@ -1037,10 +1316,14 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     exposure[tile] = exposed;
     spacing[tile] = spacingAt(tile);
     shelter[tile] = shelterAt(tile);
-    // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter).
+    const seesOver = fieldOfFireAt(tile);
+    fieldsOfFire[tile] = seesOver;
+    // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter +
+    // field_of_fire_weight × Field of fire).
     score[tile] = floorDiv(
       100 * (most - (travel[tile] as number) + (pull[tile] as number) - spacing[tile] + shelter[tile]) -
-        caution * exposed,
+        caution * exposed +
+        ai.fieldOfFireWeight * seesOver,
       100,
     );
   }
@@ -1090,6 +1373,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     pull,
     spacing,
     shelter,
+    fieldsOfFire,
     body,
     stepExposure,
     from: field.from,
@@ -1115,6 +1399,7 @@ export function tileScoresOf(sim: Sim, unit: Unit, whole = false): TileScores {
       pull: scoring.pull[tile] as number,
       spacing: scoring.spacing[tile] as number,
       shelter: scoring.shelter[tile] as number,
+      fieldOfFire: scoring.fieldsOfFire[tile] as number,
       kneeling: held.kneeling,
       lean: held.lean,
     };
@@ -1213,14 +1498,18 @@ function ownSideChances(
 
 /**
  * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Bomb with the greatest Blast value
- * among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives, at the
- * Tile of each opponent for which the rules would let the Release start once the Combatant has turned toward that Tile
- * and lowered its weapon, with that Blast value; null where none is above 0.
+ * among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives, at each
+ * Tile of `targets`, in their order, for which the rules would let the Release start once the Combatant has turned
+ * toward that Tile and lowered its weapon, with that Blast value; null where none is above 0. `foes` are its opponents
+ * Able to fight, and the targets are the Tiles of some of them and the Tiles beside those.
  *
  *     Blast value = Σ over each opponent of (damage outcome + burns) × 10 / time
  *     burns       = expected_burns × burn_damage for an opponent on a Tile that the Blast would set burning, and 0 for
  *                   any other
- *     time        = lower + release_time + time from the Release to the Blast + raise
+ *     time        = lower + release_time + raise
+ *
+ * The time is what the Bomb takes from its shooting: the Combatant shoots again while the Explosive flies and its
+ * fuse burns.
  *
  * The damage outcomes are those of the Blast, were the Release to take effect in this Tick and the Explosive to burst
  * in it, with every Combatant as it stands. An opponent counts for nothing while the middle of its body lies within
@@ -1232,7 +1521,8 @@ function ownSideChances(
 function bombOf(
   sim: Sim,
   unit: Unit,
-  opponents: readonly Opponent[],
+  foes: readonly Unit[],
+  targets: readonly number[],
 ): { readonly order: TacticalOrderRequest; readonly value: number } | null {
   const c = unit.c;
   const ground = sim.ground;
@@ -1260,7 +1550,7 @@ function bombOf(
   }
   // The opponents that count, each with its body.
   const counted: { unit: Unit; body: Body }[] = [];
-  for (const { unit: foe } of opponents) {
+  for (const foe of foes) {
     const body = bodyOfUnit(sim, foe);
     if (!coming.some((blast) => inBlast(blast.explosive, blast.point, body))) {
       counted.push({ unit: foe, body });
@@ -1277,11 +1567,11 @@ function bombOf(
       continue;
     }
     const { burnRadius } = explosive;
-    for (const opponent of opponents) {
-      if (releaseRefusal(sim, unit, explosive, opponent.at) !== null) {
+    for (const target of targets) {
+      if (releaseRefusal(sim, unit, explosive, target) !== null) {
         continue;
       }
-      const tile = tileAt(ground, opponent.at);
+      const tile = tileAt(ground, target);
       const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(c.tile, c.facing, tile));
       const { point, over } = place;
       const reached = counted.filter((foe) => inBlast(explosive, point, foe.body));
@@ -1311,11 +1601,7 @@ function bombOf(
           damage += burns;
         }
       }
-      const time =
-        c.handling.lower +
-        explosive.releaseTime +
-        timeToBlast(explosive, place.from, point) +
-        c.handling.raise;
+      const time = c.handling.lower + explosive.releaseTime + c.handling.raise;
       const value = (damage * TIME_UNIT) / time;
       if (value > greatest) {
         greatest = value;
@@ -1324,6 +1610,98 @@ function bombOf(
     }
   }
   return order === null ? null : { order, value: greatest };
+}
+
+/**
+ * TAI, Tactical order of a decision, with an Explosive: the Tiles at which a Bomb is weighed against some opponents:
+ * the Tile of each, then each Tile beside it in the order of the Facings, each Tile once.
+ */
+function bombTargets(ground: Ground, foes: readonly Unit[]): number[] {
+  const { width, height } = ground;
+  const targets: number[] = [];
+  const marked = new Set<number>();
+  const mark = (tile: number): void => {
+    if (!marked.has(tile)) {
+      marked.add(tile);
+      targets.push(tile);
+    }
+  };
+  for (const foe of foes) {
+    mark(foe.at);
+    const x = foe.at % width;
+    const y = (foe.at - x) / width;
+    for (const facing of FACINGS) {
+      const step = facingStep(facing);
+      const bx = x + step.x;
+      const by = y + step.y;
+      if (bx >= 0 && by >= 0 && bx < width && by < height) {
+        mark(by * width + bx);
+      }
+    }
+  }
+  return targets;
+}
+
+/** Whether a Combatant carries an Explosive whose `delivery` is not `set`. */
+function carriesBomb(sim: Sim, unit: Unit): boolean {
+  for (const explosive of sim.explosives.values()) {
+    if (explosive.delivery !== 'set' && (unit.c.explosives[explosive.id] ?? 0) >= 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * TAI, Tactical order of a decision, the Tile it stands on, with a target: among every opponent to which the
+ * Combatant has a Line of fire and every Shot type its Weapon handling offers, the Shoot with the greatest shot value,
+ * where that is above 0, and that shot value, as `bestShotAt` gives it; 0 where none is above 0.
+ */
+function bestShotOf(
+  sim: Sim,
+  unit: Unit,
+  opponents: readonly Opponent[],
+): { readonly shoot: TacticalOrderRequest | null; readonly value: number } {
+  let shoot: TacticalOrderRequest | null = null;
+  let greatest = 0;
+  for (const opponent of opponents) {
+    const foe = opponent.unit;
+    const seen = lineOfFire(sim, unit, foe);
+    if (!seen.visible) {
+      continue;
+    }
+    const shot = bestShotAt(sim, unit, foe, seen);
+    if (shot.value > greatest) {
+      greatest = shot.value;
+      shoot = { kind: 'shoot', target: foe.c.id, shotType: shot.shotType };
+    }
+  }
+  return { shoot, value: greatest };
+}
+
+/**
+ * TAI, Tactical order of a decision: the Bomb with the greatest Blast value that the Combatant has from the Tile it
+ * stands on, at the Tile of each opponent and at each Tile beside it, where that is above 0 and greater than every
+ * shot value it has there; null otherwise. `bestShotAt` leaves out the effective weapon damage and holds each Hit
+ * chance in thousandths, each weight in hundredths, and the focus_bonus in percent, so the shot value is that × the
+ * effective weapon damage / 10⁶ in the measure of a Blast value.
+ */
+function bombOver(
+  sim: Sim,
+  unit: Unit,
+  opponents: readonly Opponent[],
+  shotValue: () => number,
+): TacticalOrderRequest | null {
+  if (!carriesBomb(sim, unit)) {
+    return null;
+  }
+  const bombing = probing.on ? probeStart() : 0;
+  const foes = opponents.map((opponent) => opponent.unit);
+  const bomb = bombOf(sim, unit, foes, bombTargets(sim.ground, foes));
+  if (probing.on) {
+    probeEnd('tai.bomb', bombing);
+  }
+  return bomb !== null && bomb.value > (shotValue() * unit.c.weaponDamage) / 1_000_000 ? bomb.order : null;
 }
 
 /**
@@ -1382,10 +1760,11 @@ function bestShotAt(
  * TAI, Reflexes: the Tactical order that a Reflex gives a Combatant Able to fight, by the first of these that holds:
  * where it has a Line of fire to an opponent, the Shoot at the nearest such opponent, and among those at the same
  * distance the first in the order of its side, with the Shot type of the greatest shot value at it, where that shot
- * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, a Face that names the
- * Facing nearest to the direction to the nearest such opponent, and the Kneeling and the Lean it has; otherwise none,
- * so that it goes on with the Tactical order it has. It weighs no Tile, and asks for the Hit chances of one opponent at
- * most.
+ * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, the Bomb with the greatest
+ * Blast value at the Tile of the nearest such opponent and at the Tiles beside it, where that is above 0; otherwise,
+ * where its Tile would have the Tile of an opponent in sight, a Face that names the Facing nearest to the direction to
+ * the nearest such opponent, and the Kneeling and the Lean it has; otherwise none, so that it goes on with the
+ * Tactical order it has. It weighs no Tile, and asks for the Hit chances of one opponent at most.
  */
 export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
   const c = unit.c;
@@ -1415,6 +1794,19 @@ export function reflexOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
   }
   for (const { foe } of foes) {
     if (hasSight(ground, unit.at, foe.at)) {
+      // Bomb: the Bomb with the greatest Blast value above 0 at the Tile of the nearest opponent it sees and at the
+      // Tiles beside it, weighed as a decision weighs a Bomb.
+      if (carriesBomb(sim, unit)) {
+        const bomb = bombOf(
+          sim,
+          unit,
+          foes.map((each) => each.foe),
+          bombTargets(ground, [foe]),
+        );
+        if (bomb !== null) {
+          return bomb.order;
+        }
+      }
       return {
         kind: 'face',
         facing: facingNearest(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y),
@@ -1472,31 +1864,12 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   //                  × effective weapon damage × 10 / time
   //
   // The effective weapon damage is the same for each of them, so they are compared without it.
-  let shoot: TacticalOrderRequest | null = null;
-  let greatest = 0;
-  for (const opponent of opponents) {
-    const foe = opponent.unit;
-    const seen = lineOfFire(sim, unit, foe);
-    if (!seen.visible) {
-      continue;
-    }
-    const shot = bestShotAt(sim, unit, foe, seen);
-    if (shot.value > greatest) {
-      greatest = shot.value;
-      shoot = { kind: 'shoot', target: foe.c.id, shotType: shot.shotType };
-    }
-  }
-  // The Tile it stands on, with an Explosive: the Bomb with the greatest Blast value, where that is above 0 and
-  // greater than every shot value. `greatest` leaves out the effective weapon damage and holds each Hit chance in
-  // thousandths, each weight in hundredths, and the focus_bonus in percent, so the shot value is that × the effective
-  // weapon damage / 10⁶ in the measure of a Blast value.
-  const bombing = probing.on ? probeStart() : 0;
-  const bomb = bombOf(sim, unit, opponents);
-  if (probing.on) {
-    probeEnd('tai.bomb', bombing);
-  }
-  if (bomb !== null && bomb.value > (greatest * c.weaponDamage) / 1_000_000) {
-    return bomb.order;
+  const { shoot, value } = bestShotOf(sim, unit, opponents);
+  // The Tile it stands on, with an Explosive: the Bomb with the greatest Blast value, at the Tile of each opponent
+  // and at each Tile beside it, where that is above 0 and greater than every shot value.
+  const bomb = bombOver(sim, unit, opponents, () => value);
+  if (bomb !== null) {
+    return bomb;
   }
   if (shoot !== null) {
     return shoot;
@@ -1577,11 +1950,17 @@ export interface Decision {
 
 /**
  * TAI, Tactical order of a decision: the Tactical order a decision gives a Combatant that is Able to fight once it has
- * settled on `chosen`: a Go to the Tile it takes, with the Step type that suits it, or, when it keeps the Tile it
- * stands on, a Face or a Shoot, or none. `scoring` has weighed `chosen`, by the state as it stands.
+ * settled on `chosen`: a Go to the Tile it takes, with the Step type that suits it, unless a Bomb comes first, or,
+ * when it keeps the Tile it stands on, a Face, a Shoot, or a Bomb, or none. `scoring` has weighed `chosen`, by the state as it stands.
  */
 function decisionOf(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): Decision {
   if (chosen !== unit.at) {
+    // Another Tile than it stands on: a Bomb comes first where its Blast value is above 0 and greater than every
+    // shot value the Combatant has from the Tile it stands on, and the next decision falls due once it ends.
+    const bomb = bombOver(sim, unit, scoring.opponents, () => bestShotOf(sim, unit, scoring.opponents).value);
+    if (bomb !== null) {
+      return { order: bomb, keepsTile: false };
+    }
     return {
       order: {
         kind: 'goTo',

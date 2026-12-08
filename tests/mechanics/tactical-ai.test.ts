@@ -817,6 +817,45 @@ describe('TAI: Tile score', () => {
     );
   });
 
+  it('Exposure: max(Damage rate, foresight_weight × Damage rate a few Tiles on), from foresight_distance Tiles along the line, or from where a Step cannot pass', () => {
+    // The Agent kneels 9 Tiles west of the Enemy, which stands in the open. A few Tiles on, the Enemy stands
+    // foresight_distance = 3 Tiles nearer, on the line between them, upright and with no Lean.
+    const [AGENT, ENEMY, ON] = [at(3, 3), at(12, 3), at(9, 3)];
+    const exposureWith = (map: CombatMap, foresightWeight: number) => {
+      const placed = scene(map, [{ tile: AGENT, values: READY }], [{ tile: ENEMY }]);
+      const { state, content } = byHandWith(placed, { foresightDistance: 3, foresightWeight });
+      const sim = simOf(state, content);
+      const index = (tile: TilePosition): number => tileIndex(sim.ground, tile);
+      const rate = (from: TilePosition): number =>
+        damageRate(sim, unitOf(sim, E1), index(from), UPRIGHT, index(AGENT), KNEELING);
+      const exposure = (exposures(content, state) as readonly CombatantExposure[]).find(
+        (item) => item.combatant === A1,
+      )!.exposure;
+      return { exposure, rate };
+    };
+    const open = field(16);
+    const { exposure, rate } = exposureWith(open, 50);
+    // Nearer, it deals more.
+    expect(rate(ON)).toBeGreaterThan(rate(ENEMY));
+    // The Enemy sees no other of the side, so it counts whole: Round down to hundredths(max(rate, 0.5 × rate on)).
+    expect(exposure).toBe(Math.floor(Math.max(100 * rate(ENEMY), 50 * rate(ON)) / 100));
+    expect(exposureWith(open, 100).exposure).toBe(Math.max(rate(ENEMY), rate(ON)));
+    // With no foresight_weight only the Damage rate from where it stands counts.
+    expect(exposureWith(open, 0).exposure).toBe(rate(ENEMY));
+    // A long Wall on the west side of the column 2 Tiles west of the Enemy, with a Doorway at its north end, hides the
+    // Agent from it, and no Step crosses it on the line: the line stops on the last Tile before the Wall, from which
+    // the Agent is hidden too, though the Enemy would deal to it from 3 Tiles on.
+    let walled = field(16);
+    for (let y = 0; y < walled.height; y += 1) {
+      walled = withPiece(walled, at(ENEMY.x - 2, y), 'west', y === 0 ? 'doorway' : 'wall');
+    }
+    const stopped = exposureWith(walled, 100);
+    expect(stopped.rate(ENEMY)).toBe(0);
+    expect(stopped.rate(at(ENEMY.x - 2, ENEMY.y))).toBe(0);
+    expect(stopped.rate(ON)).toBeGreaterThan(0);
+    expect(stopped.exposure).toBe(0);
+  });
+
   it('Candidate Tiles: the Tile it stands on, and each other Tile to which a Path of at most reach_time leads', () => {
     const content = {
       ...CONTENT,

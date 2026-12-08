@@ -6,11 +6,18 @@
  * expected value from the rule. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { wouldHaveInSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
-import { type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
+import { directionStep } from '../../src/engine/mechanics/combat-v2/bodies.ts';
+import {
+  leansPastCorner,
+  wouldHaveInSight,
+  sheltersAgainst,
+} from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
+import { DIRECTIONS, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import type { TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import { tileScores, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import type { Stance, TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import {
   AI,
@@ -322,6 +329,35 @@ describe('TAI: Bounding overwatch', () => {
     expect(sameTile(scores.chosen, FROM)).toBe(false);
   });
 
+  it('Candidate Tiles of a move of the Bound: a Sheltered Tile from which the way left is at most bound_detour more than from where it stands', () => {
+    // Sandbags south-west of the Bounding Agent: the Tile west of them shelters it against the Enemy, and lies
+    // further than its own Tile from where the Agent is drawn. With a pull_weight of 0.10 the Pull of a Tile is the
+    // way left from the Tile the Agent stands on − the way left from the Tile, so it shows how much further that is.
+    const SHELTER = at(FROM.x - 1, FROM.y + 3);
+    const map = withObject(field(32), at(FROM.x, FROM.y + 3));
+    const state = applied(
+      begun(scene(map, [{ tile: FROM }, { tile: COVERING }], [{ tile: at(29, 3) }])),
+      ENEMIES_BY_HAND,
+    );
+    const detouring = (boundDetour: number): TileScores =>
+      scoresOf({ ...state, ai: { ...state.ai, pullWeight: 10, boundDetour } }, A1);
+    const wide = detouring(1000);
+    expect(wide.bound).toBe('moveToMake');
+    const further = -wide.tiles.find((item) => sameTile(item.tile, SHELTER))!.pull;
+    expect(further).toBeGreaterThan(0);
+    // It goes from cover to cover, so it weighs only that Sheltered Tile, which a Bound may now end on.
+    expect(wide.tiles.map((item) => item.tile)).toEqual([SHELTER]);
+    expect(detouring(further).tiles.map((item) => item.tile)).toEqual([SHELTER]);
+    // Beyond bound_detour, as with none, it is no Candidate Tile, and the Agent weighs the Tiles nearer to where it is
+    // drawn.
+    for (const boundDetour of [further - 1, 0]) {
+      const scores = detouring(boundDetour);
+      expect(isCandidate(scores, SHELTER)).toBe(false);
+      expect(scores.tiles.length).toBeGreaterThan(1);
+      expect(scores.tiles.every((item) => item.pull > 0)).toBe(true);
+    }
+  });
+
   it('Keeping its Tile: an Overwatching Combatant weighs only the Tile it stands on', () => {
     const state = going();
     const scores = scoresOf(state, A2);
@@ -540,6 +576,74 @@ describe('TAI: Sheltered Tiles', () => {
     expect(shelteredOn(state, at(7, 4), [at(18, 3)])).toEqual([false]);
     expect(isCandidate(scores, hidden)).toBe(true);
     expect(isCandidate(scores, at(7, 4))).toBe(false);
+  });
+
+  it('Field of fire: the share of the Approach Tiles that the Tile or a Lean past a corner of it sees; a Sheltered Tile has at least shelter_field_of_fire', () => {
+    const ENEMY = at(18, 3);
+    /**
+     * The Field of fire by its formula, in hundredths: the Approach Tiles are the Tiles a Combatant can stand on, at a
+     * distance of at most approach_distance from the Tile, nearer than it to the Enemy, whose column and row are even.
+     */
+    const byRule = (state: TacticalCombatState, tile: TilePosition): number => {
+      const map = layout(state.map);
+      const { ground } = simOf(state, CONTENT);
+      const looks = [
+        tile,
+        ...DIRECTIONS.filter((direction) => leansPastCorner(map, tile, direction)).map((direction) => ({
+          x: tile.x + directionStep(direction).x,
+          y: tile.y + directionStep(direction).y,
+        })),
+      ];
+      let count = 0;
+      let seen = 0;
+      for (let y = 0; y < state.map.height; y += 2) {
+        for (let x = 0; x < state.map.width; x += 2) {
+          const approach = at(x, y);
+          if (
+            ground.open[tileIndex(ground, approach)] === 1 &&
+            tileDistance(approach, tile) <= AI.approachDistance &&
+            tileDistance(approach, ENEMY) < tileDistance(tile, ENEMY)
+          ) {
+            count += 1;
+            seen += looks.some((look) => wouldHaveInSight(map, approach, look)) ? 1 : 0;
+          }
+        }
+      }
+      return count === 0 ? 0 : Math.floor((100 * seen) / count);
+    };
+    const asking = (state: TacticalCombatState, shelterFieldOfFire: number): TacticalCombatState => ({
+      ...state,
+      ai: { ...state.ai, shelterFieldOfFire },
+    });
+    // The worked example: the Tile west of Sandbags sees east over them, so it stays a Sheltered Tile with a
+    // shelter_field_of_fire of 0.25, and the Agent still goes from cover to cover.
+    const sandbags = asking(fight(withObject(field(24), at(9, 3)), [ENEMY]), 25);
+    const covered = scoresOf(sandbags, A1);
+    for (const item of covered.tiles) {
+      expect(item.fieldOfFire).toBe(byRule(sandbags, item.tile));
+    }
+    expect(covered.tiles.find((item) => sameTile(item.tile, BEHIND))!.fieldOfFire).toBeGreaterThanOrEqual(25);
+    expect(isCandidate(covered, BEHIND)).toBe(true);
+    expect(isCandidate(covered, at(7, 3))).toBe(false);
+    // The Tile west of a long Wall shelters the Agent just as well, but sees none of the ground east of the Wall: its
+    // Field of fire is 0. With a shelter_field_of_fire of 0 it is a Sheltered Tile, and the Agent weighs only such
+    // Tiles. With one of 0.25 it is none: of the Tiles along the Wall only the one beside the Doorway at its north end
+    // sees through it, enough to be a Sheltered Tile, and the Agent weighs only that one.
+    let long = field(24);
+    for (let y = 0; y < long.height; y += 1) {
+      long = withPiece(long, at(BEHIND.x, y), 'east', y === 0 ? 'doorway' : 'wall');
+    }
+    const walled = fight(long, [ENEMY]);
+    expect(shelteredOn(walled, BEHIND, [ENEMY])).toEqual([true]);
+    expect(byRule(walled, BEHIND)).toBe(0);
+    const none = scoresOf(asking(walled, 0), A1);
+    expect(none.tiles.find((item) => sameTile(item.tile, BEHIND))!.fieldOfFire).toBe(0);
+    expect(isCandidate(none, at(7, 3))).toBe(false);
+    const some = scoresOf(asking(walled, 25), A1);
+    const doorway = at(BEHIND.x, 1);
+    expect(some.tiles.map((item) => item.tile)).toEqual([doorway]);
+    expect(some.tiles[0]!.fieldOfFire).toBe(byRule(walled, doorway));
+    expect(some.tiles[0]!.fieldOfFire).toBeGreaterThanOrEqual(25);
   });
 });
 
