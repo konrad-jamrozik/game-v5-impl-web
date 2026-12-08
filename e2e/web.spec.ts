@@ -2121,7 +2121,7 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(help).toContainText('Flames stand over each Burning Tile');
 });
 
-test('CSIM2, Selected Combatant: a button for each Explosive it carries gives the Bomb where it stands or marks the Explosive for a Bomb by pointer, with the readout of its Blast', async ({
+test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it for a Bomb by pointer, with the readout of its Blast', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -2198,22 +2198,14 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries gives th
   await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
   await expectMarked(null);
   await expect(readout).toHaveCount(0);
-  // The button of an Explosive that is set makes the Order input that gives the Combatant the Bomb with it at the
-  // Tile it stands on, and marks nothing.
+  // The button of an Explosive that is set marks it as any other, and gives no Tactical order: the readout says what
+  // its Blast would do at the Tile the Combatant stands on, where it is set.
   await id(page, 'combat-row-agents-1').click();
   await button('c4_charge').click();
-  await expectMarked(null);
-  await expect(id(page, 'combat-selected-order')).toHaveText(/^Bomb \(\d+, \d+\) with a C4 charge by hand$/);
-  await expect(id(page, 'combat-log')).toContainText(
-    /Agent 1 is ordered: Bomb \(\d+, \d+\) with a C4 charge/,
-  );
-  // Once its Release took effect, the Combatant carries none of it, so its button is gone.
-  await page.keyboard.press('6');
-  await expect(
-    id(page, 'combat-log').locator('li', { hasText: /Agent 1 sets a C4 charge at \(\d+, \d+\)$/ }),
-  ).toBeVisible({ timeout: 120_000 });
-  await page.keyboard.press('Backquote');
-  await expect(button('c4_charge')).toHaveCount(0);
+  await expectMarked('c4_charge');
+  await expect(readout).toHaveText(/^C4 charge at \(\d+, \d+\): /);
+  await expect(readout).not.toHaveClass(/tone-warning/);
+  await expect(id(page, 'combat-log')).not.toContainText('is ordered');
 });
 
 test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({

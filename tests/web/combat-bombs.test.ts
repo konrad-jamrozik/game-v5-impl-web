@@ -50,11 +50,10 @@ describe('CSIM2: Selected Combatant, Explosive buttons', () => {
   it('an Explosive is marked while the fight goes on and the selected Combatant is Able to fight and carries it', () => {
     expect(explosiveMarked(state, agent, TEST_FRAG.id)).toBe(TEST_FRAG.id);
     expect(explosiveMarked(state, agent, TEST_ROCKET.id)).toBe(TEST_ROCKET.id);
-    // None was pressed, none is selected, and an Explosive that is set is never marked.
+    // None was pressed, or none is selected.
     expect(explosiveMarked(state, agent, null)).toBeNull();
     expect(explosiveMarked(state, null, TEST_FRAG.id)).toBeNull();
     expect(explosiveMarked(null, agent, TEST_FRAG.id)).toBeNull();
-    expect(explosiveMarked(state, agent, TEST_CHARGE.id)).toBeNull();
     expect(explosiveMarked(state, agent, 'no_explosive')).toBeNull();
     // Another Combatant, which carries none of it, has no mark.
     expect(explosiveMarked(state, combatant(state, 'agents-2'), TEST_FRAG.id)).toBeNull();

@@ -904,6 +904,8 @@ export function CombatPanel(props: {
   rejection: string | null;
   /** CSIM2, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
   selection: Selection;
+  /** CSIM2, Orders by pointer, Set: the Bomb a set by pointer waits to give the selected Combatant, e.g. "then C4 charge". */
+  waitingBombLine: string | null;
   goToReadout: string | null;
   /** CSIM2, Orders by pointer, Blast: the readout of the Blast of the marked Explosive; null while none is marked. */
   blastReadout: BlastReadout | null;
@@ -1139,6 +1141,7 @@ export function CombatPanel(props: {
                     )}
                     <p className="combat-panel-line" data-testid="combat-selected-order">
                       {orderLine(state, combatant)}
+                      {props.waitingBombLine === null ? null : ` ${props.waitingBombLine}`}
                     </p>
                     {/* While the Selection holds more Combatants, a line says how many. */}
                     {moreSelectedLine(group.length - 1) === null ? null : (
@@ -1242,25 +1245,20 @@ export function CombatPanel(props: {
                         </Button>
                       ))}
                     </div>
-                    {/* The Explosives the Combatant carries: one that is set gives the Bomb where the Combatant
-                        stands, and any other is marked for a Bomb by pointer. */}
+                    {/* The Explosives the Combatant carries, each marked for a Bomb by pointer. */}
                     {explosiveButtons(state, combatant, props.sight.explosiveMarked).length === 0 ? null : (
                       <div className="combat-panel-buttons" data-testid="combat-explosive-buttons">
                         {explosiveButtons(state, combatant, props.sight.explosiveMarked).map((button) => (
                           <Button
                             key={button.explosive}
                             testId={`combat-explosive-button-${button.explosive}`}
-                            // SOUNDS: a mark only selects, and a Bomb is given with a Main click.
-                            {...(button.input === null ? { sound: 'select' as const } : {})}
+                            // SOUNDS: a mark only selects.
+                            sound="select"
                             className={button.marked ? 'combat-marked' : ''}
                             tooltip={button.tooltip}
                             disabledReason={button.disabledReason}
                             onClick={() => {
-                              if (button.input === null) {
-                                props.sight.onExplosiveMark(button.explosive);
-                              } else {
-                                props.onInput(button.input);
-                              }
+                              props.sight.onExplosiveMark(button.explosive);
                             }}
                           >
                             {button.label}

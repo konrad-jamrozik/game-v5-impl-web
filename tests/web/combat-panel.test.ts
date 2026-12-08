@@ -16,8 +16,14 @@ import {
 import {
   KEYFRAME_SPACING,
   NO_SELECTION,
+  bombClick,
+  bombInput,
   boxSelected,
+  dropsWaitingBomb,
+  explosiveButtons,
+  explosiveMarked,
   gatherInputs,
+  waitingBombNow,
   selectionCombatants,
   selectionOf,
   shiftSelected,
@@ -48,12 +54,15 @@ import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
+  after,
   at,
   begunByHand,
   combatant,
   field,
+  goTo,
   layout,
   open,
+  ordered,
   scene,
   withValues,
 } from '../helpers/tactical-combat.ts';
@@ -348,39 +357,110 @@ describe('CSIM2: Orders by pointer', () => {
 
   it('Go to: a Selection gathers around the Tile clicked, the nearest pair of a Combatant and a Tile with a Path first', () => {
     const state = fight();
-    const goTo = (combatant: string, tile: TilePosition) => ({
-      kind: 'order',
-      combatant,
-      order: { kind: 'goTo', tile, stepType: OPENING_STEP_TYPE },
-    });
+    const sent = (id: string, tile: TilePosition) => ({ kind: 'order', combatant: id, order: goTo(tile) });
     const agents = ['agents-1', 'agents-2', 'agents-3'].map((id) => combatant(state, id));
     const everywhere = () => true;
     // Agent 1 on (2, 2) is nearest to (5, 4) and to (4, 5) alike, and takes the Tile nearer to the Tile clicked.
     expect(gatherInputs(state, agents, at(5, 5), OPENING_STEP_TYPE, everywhere)).toEqual([
-      goTo('agents-1', at(5, 4)),
-      goTo('agents-2', at(4, 5)),
-      goTo('agents-3', at(5, 5)),
+      sent('agents-1', at(5, 4)),
+      sent('agents-2', at(4, 5)),
+      sent('agents-3', at(5, 5)),
     ]);
     // A pair with no Path between them is passed over.
     const notAgent2To45 = (id: string, tile: TilePosition) =>
       !(id === 'agents-2' && tile.x === 4 && tile.y === 5);
     expect(gatherInputs(state, agents, at(5, 5), OPENING_STEP_TYPE, notAgent2To45)).toEqual([
-      goTo('agents-1', at(5, 4)),
-      goTo('agents-3', at(4, 5)),
-      goTo('agents-2', at(5, 5)),
+      sent('agents-1', at(5, 4)),
+      sent('agents-3', at(4, 5)),
+      sent('agents-2', at(5, 5)),
     ]);
     // Skipped: the Tile clicked, to which no Combatant of the Selection has a Path, and (0, 7), on which Agent 3
     // stands, which is not of the Selection. The Tile of Agent 2 is taken by Agent 2 itself.
     const pair = agents.slice(0, 2);
     const not06 = (_id: string, tile: TilePosition) => !(tile.x === 0 && tile.y === 6);
     expect(gatherInputs(state, pair, at(0, 6), OPENING_STEP_TYPE, not06)).toEqual([
-      goTo('agents-2', at(0, 5)),
-      goTo('agents-1', at(1, 6)),
+      sent('agents-2', at(0, 5)),
+      sent('agents-1', at(1, 6)),
     ]);
     // Where no Combatant is given a Tile, the first is given the Go to the Tile clicked, for the rules to say why.
     expect(gatherInputs(state, pair, at(0, 6), OPENING_STEP_TYPE, () => false)).toEqual([
-      goTo('agents-1', at(0, 6)),
+      sent('agents-1', at(0, 6)),
     ]);
+  });
+});
+
+describe('CSIM2: Orders by pointer, Set', () => {
+  it('a click with an Explosive that is set gives the Go to another Tile, and the Bomb once the Combatant stands there', () => {
+    const state = withValues(fight(), 'agents-1', { explosives: { test_frag: 1, test_charge: 1 } });
+    const agent = combatant(state, 'agents-1');
+    // The button of each Explosive it carries marks it, also of one that is set.
+    expect(
+      explosiveButtons(state, agent, 'test_charge').map((button) => [button.explosive, button.marked]),
+    ).toEqual([
+      ['test_frag', false],
+      ['test_charge', true],
+    ]);
+    expect(explosiveMarked(state, agent, 'test_charge')).toBe('test_charge');
+    // On the Tile the Combatant stands on, and for an Explosive that is not set, a click gives the Bomb at once.
+    expect(bombClick(state, agent, 'test_charge', at(2, 2), 'standard')).toEqual({
+      input: bombInput('agents-1', 'test_charge', at(2, 2)),
+      waiting: null,
+    });
+    expect(bombClick(state, agent, 'test_frag', at(5, 2), 'standard').waiting).toBeNull();
+    const waiting = { combatant: 'agents-1', explosive: 'test_charge', tile: at(4, 2) };
+    expect(bombClick(state, agent, 'test_charge', at(4, 2), 'cautious')).toEqual({
+      input: { kind: 'order', combatant: 'agents-1', order: goTo(at(4, 2), 'cautious') },
+      waiting,
+    });
+    // It waits while the Go to there is under way, and is given once the Step onto the Tile is under way, which is
+    // never broken off, and once the Combatant stands there with no order by hand.
+    const stepTo = (at: TacticalCombatState) => {
+      const action = combatant(at, 'agents-1').action;
+      return action?.kind === 'step' ? action.to : null;
+    };
+    let going = ordered(state, 'agents-1', goTo(at(4, 2), 'cautious'));
+    expect(waitingBombNow(going, waiting)).toEqual({ input: null, waiting });
+    const bomb = { input: bombInput('agents-1', 'test_charge', at(4, 2)), waiting: null };
+    const seen: string[] = [];
+    let step = combatant(going, 'agents-1').action;
+    for (let tick = 0; tick < 1000 && combatant(going, 'agents-1').order !== null; tick += 1) {
+      const to = stepTo(going);
+      step = to === null ? step : combatant(going, 'agents-1').action;
+      const now = waitingBombNow(going, waiting);
+      const line = `${to === null ? 'no Step' : `Step to (${to.x}, ${to.y})`}: ${now.input === null ? 'waits' : 'Bomb'}`;
+      if (seen.at(-1) !== line) {
+        seen.push(line);
+      }
+      going = after(going, TICK);
+    }
+    expect(seen).toEqual([
+      'no Step: waits',
+      'Step to (3, 2): waits',
+      'no Step: waits',
+      'Step to (4, 2): Bomb',
+    ]);
+    expect(combatant(going, 'agents-1').tile).toEqual(at(4, 2));
+    expect(waitingBombNow(going, waiting)).toEqual(bomb);
+    const elsewhere = combatant(ordered(going, 'agents-1', goTo(at(6, 6))), 'agents-1').order;
+    const byAi = elsewhere === null ? null : { ...elsewhere, by: 'ai' as const };
+    expect(waitingBombNow(withValues(going, 'agents-1', { order: byAi }), waiting)).toEqual(bomb);
+    // Another Tactical order by hand, a Go to that ended on another Tile, a Step off the Tile, and carrying none of
+    // it drop the Bomb.
+    const dropped = { input: null, waiting: null };
+    expect(waitingBombNow(ordered(state, 'agents-1', goTo(at(5, 5))), waiting)).toEqual(dropped);
+    expect(waitingBombNow(state, waiting)).toEqual(dropped);
+    const off = step?.kind === 'step' ? { ...step, to: at(5, 2) } : null;
+    expect(off).not.toBeNull();
+    expect(waitingBombNow(withValues(going, 'agents-1', { order: byAi, action: off }), waiting)).toEqual(
+      dropped,
+    );
+    expect(waitingBombNow(withValues(going, 'agents-1', { explosives: { test_frag: 1 } }), waiting)).toEqual(
+      dropped,
+    );
+    // So does another Order input for the Combatant, and nothing else.
+    expect(dropsWaitingBomb(waiting, { kind: 'order', combatant: 'agents-1', order: null })).toBe(true);
+    expect(dropsWaitingBomb(waiting, { kind: 'order', combatant: 'agents-2', order: null })).toBe(false);
+    expect(dropsWaitingBomb(waiting, { kind: 'setStance', combatant: 'agents-1', stance: null })).toBe(false);
   });
 });
 

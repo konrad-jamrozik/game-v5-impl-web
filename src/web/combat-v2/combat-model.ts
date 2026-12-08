@@ -902,11 +902,6 @@ export interface ExplosiveButton {
   readonly label: string;
   /** Whether its Explosive is marked for a Bomb by pointer. */
   readonly marked: boolean;
-  /**
-   * The Order input the button makes: the Bomb with its Explosive at the Tile the Combatant stands on, for an
-   * Explosive whose `delivery` is `set`. Null for any other, whose button marks its Explosive.
-   */
-  readonly input: TacticalInput | null;
   readonly disabledReason: string | null;
   readonly tooltip: string;
 }
@@ -918,9 +913,8 @@ export function bombInput(combatant: string, explosive: string, tile: TilePositi
 
 /**
  * CSIM2, Fight, Selected Combatant: the last row of buttons, one for each Explosive the Combatant carries, in the
- * order of the Explosives of the Tactical combat. The button of an Explosive whose `delivery` is `set` makes the
- * Order input that gives the Combatant the Bomb with it at the Tile it stands on. Any other marks its Explosive for
- * a Bomb by pointer, and takes the mark away when it is pressed again; `marked` is the Explosive marked.
+ * order of the Explosives of the Tactical combat. Each marks its Explosive for a Bomb by pointer, and takes the mark
+ * away when it is pressed again; `marked` is the Explosive marked.
  */
 export function explosiveButtons(
   state: TacticalCombatState,
@@ -934,19 +928,20 @@ export function explosiveButtons(
       return [];
     }
     const set = explosive.delivery === 'set';
-    const isMarked = !set && marked === explosive.id;
+    const isMarked = marked === explosive.id;
+    // Set: the Explosive is set on the Tile the Combatant stands on, so a click on another Tile sends it there first.
+    const click = set
+      ? 'a click on the Tile the Combatant stands on gives it the Bomb with it there, and a click on another Tile gives it the Go to that Tile and then the Bomb'
+      : 'a click on a Tile gives the Combatant the Bomb with it at that Tile';
     return [
       {
         explosive: explosive.id,
         label: `${explosive.name} ×${count}`,
         marked: isMarked,
-        input: set ? bombInput(combatant.id, explosive.id, combatant.tile) : null,
         disabledReason: unable,
-        tooltip: set
-          ? `Give the Combatant the Bomb with the ${explosive.name} at the Tile it stands on`
-          : isMarked
-            ? `The ${explosive.name} is marked: a click on a Tile of the Map view gives the Combatant the Bomb with it at that Tile. Press again, or Escape, to take the mark away`
-            : `Mark the ${explosive.name}: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile`,
+        tooltip: isMarked
+          ? `The ${explosive.name} is marked: ${click}. Press again, or Escape, to take the mark away`
+          : `Mark the ${explosive.name}: the Map view then shows what its Blast would do at the Tile under the pointer, and ${click}`,
       },
     ];
   });
@@ -966,12 +961,112 @@ export function explosiveMarked(
     return null;
   }
   const explosive = state.explosives.find((item) => item.id === marked);
-  return explosive !== undefined &&
-    explosive.delivery !== 'set' &&
-    ableToFight(combatant) &&
-    (combatant.explosives[marked] ?? 0) > 0
+  return explosive !== undefined && ableToFight(combatant) && (combatant.explosives[marked] ?? 0) > 0
     ? marked
     : null;
+}
+
+/**
+ * CSIM2, Orders by pointer, Set: the Bomb that a set by pointer waits to give: the Combatant, the Explosive whose
+ * `delivery` is `set`, and the Tile on which it is set.
+ */
+export interface WaitingBomb {
+  readonly combatant: string;
+  readonly explosive: string;
+  readonly tile: TilePosition;
+}
+
+/** Whether an Explosive is set on the Tile its Combatant stands on, by its `delivery`. */
+export const isSet = (state: TacticalCombatState, explosive: string): boolean =>
+  state.explosives.find((item) => item.id === explosive)?.delivery === 'set';
+
+/**
+ * CSIM2, Orders by pointer, Bomb and Set: the Order input a click on a Tile makes while an Explosive is marked, and
+ * the Bomb it leaves waiting. It is the Bomb with that Explosive at that Tile, but for an Explosive whose `delivery` is
+ * `set` on another Tile than the one the Combatant stands on: then it is the Go to that Tile with the Step type
+ * marked, and the Bomb waits until the Combatant stands there.
+ */
+export function bombClick(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  explosive: string,
+  tile: TilePosition,
+  stepType: StepType,
+): { readonly input: TacticalInput; readonly waiting: WaitingBomb | null } {
+  return isSet(state, explosive) && !sameTile(combatant.tile, tile)
+    ? {
+        input: { kind: 'order', combatant: combatant.id, order: { kind: 'goTo', tile, stepType } },
+        waiting: { combatant: combatant.id, explosive, tile },
+      }
+    : { input: bombInput(combatant.id, explosive, tile), waiting: null };
+}
+
+/**
+ * CSIM2, Orders by pointer, Set: what becomes of a waiting Bomb in a state of the fight. Once the Combatant stands on
+ * the Tile with no Tactical order that an Order input gave it, it is given the Bomb, by `input`, and waits no more.
+ * So it is already while the Step of its Go to onto that Tile is under way: a Step is never broken off, so the Bomb
+ * starts once it has taken effect, before the Tactical AI of its side could decide for the Combatant and take it
+ * elsewhere between two states the screen shows. While the rest of its Go to that Tile is under way it waits on. It is
+ * dropped once its Go to ended on another Tile, once it steps off the Tile, once it has another Tactical order that an
+ * Order input gave it, and once it is no longer Able to fight, carries none of the Explosive, or the fight is over.
+ * Another Order input for the Combatant drops it too; see `dropsWaitingBomb`.
+ */
+export function waitingBombNow(
+  state: TacticalCombatState,
+  waiting: WaitingBomb,
+): { readonly input: TacticalInput | null; readonly waiting: WaitingBomb | null } {
+  const combatant = state.combatants.find((item) => item.id === waiting.combatant);
+  if (
+    state.stage !== 'fight' ||
+    combatant === undefined ||
+    !ableToFight(combatant) ||
+    (combatant.explosives[waiting.explosive] ?? 0) <= 0
+  ) {
+    return { input: null, waiting: null };
+  }
+  const { order, action } = combatant;
+  const bomb = { input: bombInput(combatant.id, waiting.explosive, waiting.tile), waiting: null };
+  const stepping = action?.kind === 'step' ? action.to : null;
+  if (order !== null && order.by === 'input') {
+    if (order.kind !== 'goTo' || !sameTile(order.tile, waiting.tile)) {
+      return { input: null, waiting: null };
+    }
+    return stepping !== null && sameTile(stepping, waiting.tile) ? bomb : { input: null, waiting };
+  }
+  return sameTile(combatant.tile, waiting.tile) && stepping === null ? bomb : { input: null, waiting: null };
+}
+
+/** CSIM2, Orders by pointer, Set: whether a Tactical input drops a waiting Bomb: an Order input for its Combatant. */
+export function dropsWaitingBomb(waiting: WaitingBomb, input: TacticalInput): boolean {
+  return input.kind === 'order' && input.combatant === waiting.combatant;
+}
+
+/**
+ * CSIM2, Orders by pointer, Blast: the state in which the Blast of a set Explosive is asked for a Tile the Combatant
+ * does not stand on: the state as though it stood there, with no Tactical action under way.
+ */
+export function standingOn(
+  state: TacticalCombatState,
+  combatant: string,
+  tile: TilePosition,
+): TacticalCombatState {
+  return {
+    ...state,
+    combatants: state.combatants.map((item) =>
+      item.id === combatant ? { ...item, tile, action: null } : item,
+    ),
+  };
+}
+
+/** CSIM2, Fight, Selected Combatant: the Bomb a set by pointer waits to give follows its Tactical order. */
+export function waitingBombLine(
+  state: TacticalCombatState,
+  waiting: WaitingBomb | null,
+  combatant: string,
+): string | null {
+  return waiting === null || waiting.combatant !== combatant
+    ? null
+    : `then ${explosiveName(state, waiting.explosive)}`;
 }
 
 /** CSIM2, Orders by pointer, Blast: the readout of the Blast that a Bomb would bring, in Warning where `refused`. */
@@ -1176,7 +1271,7 @@ export const ORDERS_HELP_LINE =
 
 /** CSIM2, Orders by pointer, Bomb and Blast: the help line of the Explosive buttons and of the Bomb by pointer. */
 export const BOMB_HELP_LINE =
-  'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many it carries. The button of an Explosive that is set gives the Combatant the Bomb with it at the Tile it stands on. Any other button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile and takes the mark away, whether or not Orders by pointer is on. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
+  'The last row of buttons in the Selected Combatant part has one for each Explosive the selected Combatant carries, with how many it carries. Each button marks its Explosive: the Map view then shows what its Blast would do at the Tile under the pointer, and a click on a Tile gives the Combatant the Bomb with it at that Tile and takes the mark away, whether or not Orders by pointer is on. An Explosive that is set, e.g. a C4 charge, is set on the Tile the Combatant stands on: a click on another Tile sends the Combatant there first, its Blast is shown as though it stood there, and the Combatant sets it once it stands on that Tile; another order drops that Bomb. The ring in Accent marks how far the Blast would break Voxel columns, and the thinner ring in Danger how far it would harm Combatants. Each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Pressing the button again, or Escape, takes the mark away.';
 
 /**
  * CSIM2, Drawing of the Pieces and Blasts on the Map view: the help line of what a Blast leaves on the Map view: the
