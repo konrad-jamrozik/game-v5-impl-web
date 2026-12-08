@@ -767,7 +767,7 @@ export const HELP_SYMBOLS: readonly {
     symbol: null,
     accent: false,
     heading: 'Go to marks',
-    text: 'corner marks on the Tile a Combatant goes to, in the colour of its side, and a thin line along its Path.',
+    text: 'corner marks outlined in black on the Tile a Combatant goes to, in the colour of its side, or in orange for the selected Combatant, and a thin line along its Path.',
   },
   {
     symbol: null,

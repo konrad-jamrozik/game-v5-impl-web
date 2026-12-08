@@ -351,6 +351,8 @@ const PATH_WIDTH = 0.12;
 const PATH_HEIGHT = 0.03;
 /** CSIM2, Symbols, Go to marks: the line of the Path of a Go to is thinner than that of the Path under the pointer. */
 const GO_TO_PATH_WIDTH = 0.05;
+/** CSIM2, Symbols, Go to marks: the black outline of each bar of a Go to mark is this wide, in metres. */
+const GO_TO_OUTLINE = 0.035;
 /**
  * CSIM2, Symbols: a symbol over a Combatant is this many metres on a side and stands this high over the floor, clear
  * of the head of the figure, and its picture is this many points on a side.
@@ -702,6 +704,8 @@ export async function mountMapScene(
   const shadeColour = new THREE.Color(palette.combat.sight);
   /** CSIM2, Tile scores, Candidate Tiles: the frame of a Candidate Tile is in Text. */
   const frameColour = new THREE.Color(palette.highlight);
+  /** CSIM2, Symbols, Go to marks: the outline of a Go to mark is black. */
+  const markOutline = new THREE.Color('#000000');
   const tintColours: Record<TintColour, readonly [number, number, number]> = {
     agents: rgbOf(palette.combat.tints.agents),
     enemies: rgbOf(palette.combat.tints.enemies),
@@ -971,6 +975,9 @@ export async function mountMapScene(
     over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
     faint: poolOf(unitBox, combatMaterials.faint, { order: 9 }),
     fainter: poolOf(unitBox, combatMaterials.fainter, { order: 9 }),
+    // Symbols, Go to marks: fully opaque over everything, each bar over a black one a little larger, its outline.
+    markOutlines: poolOf(unitBox, combatMaterials.ring, { order: 9.1 }),
+    marks: poolOf(unitBox, combatMaterials.ring, { order: 9.2 }),
     rings: poolOf(ringGeometry, combatMaterials.ring, { order: 9 }),
     // Orders by pointer, Blast: the tint of a Tile that would burn lies on the floor, so a wall and a figure hide it.
     burning: poolOf(unitTile, combatMaterials.burning, { order: 1 }),
@@ -1584,10 +1591,27 @@ export async function mountMapScene(
       colour,
     );
   };
+  /**
+   * CSIM2, Symbols, Go to marks: the mark of the Tile a Go to names, fully opaque in its colour and outlined in black,
+   * so that it stands out on every floor of the textured look.
+   */
+  const putGoToMark = (tile: TilePosition, colour: Three.Color): void => {
+    for (const bar of destinationMark(tile)) {
+      putFloorBar(
+        { ...bar, sizeX: bar.sizeX + GO_TO_OUTLINE * 2, sizeZ: bar.sizeZ + GO_TO_OUTLINE * 2 },
+        FLOOR_MARK_LIFT,
+        markOutline,
+        pools.markOutlines,
+      );
+    }
+    for (const bar of destinationMark(tile)) {
+      putFloorBar(bar, FLOOR_MARK_LIFT, colour, pools.marks);
+    }
+  };
   /** A flat bar that lies on the floor. */
-  const putFloorBar = (bar: FloorBar, lift: number, colour: Three.Color): void => {
+  const putFloorBar = (bar: FloorBar, lift: number, colour: Three.Color, pool: Pool = pools.over): void => {
     putSolid(
-      pools.over,
+      pool,
       {
         x: bar.x,
         y: lift,
@@ -2103,9 +2127,7 @@ export async function mountMapScene(
       for (const mark of view.goTos) {
         const colour = combatColours.areas[mark.side];
         if (mark.tile !== null) {
-          for (const bar of destinationMark(mark.tile)) {
-            putFloorBar(bar, FLOOR_MARK_LIFT, colour);
-          }
+          putGoToMark(mark.tile, colour);
         }
         for (const stretch of mark.path) {
           putSolid(
@@ -2169,9 +2191,7 @@ export async function mountMapScene(
         }
       }
       if (view.destinationTile !== null) {
-        for (const bar of destinationMark(view.destinationTile)) {
-          putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.destination);
-        }
+        putGoToMark(view.destinationTile, combatColours.destination);
       }
       for (const stretch of view.path) {
         putSolid(
