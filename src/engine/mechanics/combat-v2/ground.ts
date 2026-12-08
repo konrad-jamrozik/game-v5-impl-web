@@ -1,7 +1,7 @@
 /**
  * TCOMBAT: the ground of a Tactical combat as it stands, i.e. the Pieces of its Combat map with every Open Door as a
  * Piece of the kind its Door opens as and without each Piece of which no Voxel column stands, together with what the
- * rules ask of it again and again: the Steps from each Tile, Line of sight, the standing Voxels of its Pieces that
+ * rules ask of it again and again: the Steps from each Tile, which Tile would have which in sight, the standing Voxels of its Pieces that
  * stop a shot, what a body on one Tile shows to a Weapon voxel on another, and the least time between Tiles.
  * Everything kept here follows from the ground and the times of the Steps alone, so keeping it changes no answer; it
  * only saves working the same answer out twice. A ground is built anew when a Door opens and when a Voxel column
@@ -27,7 +27,7 @@ import {
   facingStep,
   leanAllowed,
   leansPastCorner,
-  lineOfSightOn,
+  lineUnblockedOn,
   shelterOnLine,
   sightGroundOf,
   type Facing,
@@ -91,7 +91,7 @@ export interface Ground {
   readonly open: Uint8Array;
   /** TCOMBAT, Line of sight: where Sight is Blocked, read once from the Pieces. */
   readonly sightGround: SightGround;
-  /** For each Tile asked about, and each other Tile: 0 while unknown, 1 for Line of sight, 2 for none. */
+  /** For each Tile asked about, and each other Tile: 0 while unknown, 1 where it would have it in sight, 2 where not. */
   readonly sight: (Uint8Array | undefined)[];
   /** TCOMBAT, Line of fire, Pieces: the standing Voxels of the Pieces, as a line from a Weapon voxel reads them. */
   readonly fire: VoxelGround;
@@ -352,7 +352,10 @@ export const tileAt = (ground: Ground, index: number): TilePosition => ({
   y: Math.floor(index / ground.width),
 });
 
-/** TCOMBAT, Line of sight, between two Tiles by their indices. Ask with the Tile a Combatant stands on first. */
+/**
+ * TCOMBAT, Line of sight: whether one Tile would have another in sight, by their indices. Ask with the Tile a
+ * Combatant stands on first.
+ */
 export function hasSight(ground: Ground, from: number, to: number): boolean {
   let row = ground.sight[from];
   if (row === undefined) {
@@ -364,7 +367,7 @@ export function hasSight(ground: Ground, from: number, to: number): boolean {
     const width = ground.width;
     const fromX = from % width;
     const toX = to % width;
-    const seen = lineOfSightOn(ground.sightGround, fromX, (from - fromX) / width, toX, (to - toX) / width);
+    const seen = lineUnblockedOn(ground.sightGround, fromX, (from - fromX) / width, toX, (to - toX) / width);
     known = seen ? 1 : 2;
     row[to] = known;
   }

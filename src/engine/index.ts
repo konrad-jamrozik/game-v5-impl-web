@@ -458,7 +458,7 @@ export interface Engine {
        * greater of the top of the Edge piece on its Edge and the top of the Tile object on the Tile beyond it, and
        * whether the rules allow a Lean out across it; and each Combatant of the other side that is Able to fight
        * and would have a Line of fire to it, with the share of its body that one would see and whether the Tile lies
-       * in the Field of view of that one.
+       * in front of that one.
        */
       getTacticalOutlook(
         state: TacticalCombatState,
@@ -478,14 +478,13 @@ export interface Engine {
       /** The state the Tactical combat had at a time from 0 to the time of the state, played again from its start. */
       getTacticalStateAt(state: TacticalCombatState, time: number): Result<TacticalCombatState>;
       /**
-       * Every Tile to which a Tile that one Combatant Able to fight looks from has Line of sight, or a Tile that at
-       * least one Combatant Able to fight of a side looks from, each with how many of them watch it, 0 where none
-       * does. So the Watched Tiles of `who` are those with a number above 0.
+       * The Line of sight of `who`, one Combatant or one side: every Tile in sight of the Combatant, or of at least
+       * one Combatant of the side, each with the number of them that have it in sight.
        */
       getSightTiles(state: TacticalCombatState, who: SightTilesOf): Result<readonly SightTile[]>;
       /**
-       * Each Combatant of the other side that is Able to fight and that the Combatant watches or that watches the
-       * Combatant, with which of the two holds.
+       * Each Combatant of the other side that is Able to fight and that the Combatant has in sight or that has the
+       * Combatant in sight, with which of the two holds, or both.
        */
       getSightLines(state: TacticalCombatState, combatant: string): Result<readonly SightLine[]>;
       /**

@@ -596,7 +596,7 @@ export interface PieceKindGdr {
   readonly size: readonly [number, number] | null;
   /** For a kind of Edge piece: whether a Combatant passes it; null for a kind of Tile object. */
   readonly movement: 'open' | 'blocked' | null;
-  /** Whether a Line of sight crosses it. */
+  /** Whether it hides what lies behind it. */
   readonly sight: 'open' | 'blocked';
   /** Whether the Tactical AI takes a Piece of the kind for one that shelters. */
   readonly shelters: boolean;
@@ -887,7 +887,7 @@ export interface TacticalCombatParametersGdr {
   /** The time of each Fire of a Shot type after its first. */
   readonly burstInterval: number;
   /** The degrees to either side of its target that a shooter sees during the Aim of a Scoped shot, in hundredths. */
-  readonly scopedFieldOfView: number;
+  readonly scopedSightAngle: number;
   /** The effective skill at which a shooter has the Spreads and the pace of its Weapon handling as authored. */
   readonly referenceSkill: number;
   /** What the pace of the Aim of a Kneeling shooter is multiplied by, in hundredths. */
@@ -918,7 +918,7 @@ export interface TacticalAiParametersGdr {
   readonly id: string;
   /** The time from something happening to the decision it brings. */
   readonly reactionDelay: number;
-  /** That time when the opponent that brought it stands outside the Field of view of the Combatant. */
+  /** That time when the opponent that brought it stands on a Tile that does not lie in front of the Combatant. */
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;

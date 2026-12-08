@@ -40918,9 +40918,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "id": "c4_charge",
         "type": "Explosive",
         "name": "C4 charge",
-        "delivery": "set",
-        "release_time": 150,
-        "fuse": 400,
+        "delivery": "thrown",
+        "range": 12,
+        "release_time": 80,
+        "flight_time": 10,
+        "fuse": 100,
         "breach_radius": {
           "$decimal": "3.1"
         },
@@ -53424,7 +53426,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           ]
         },
         "burst_interval": 3,
-        "scoped_field_of_view": 15,
+        "scoped_sight_angle": 15,
         "reference_skill": 100,
         "kneeling_aim_factor": {
           "$decimal": "1.5"

@@ -1,5 +1,5 @@
 /**
- * Tests of TCOMBAT: Facing, Step and Lean as far as the ground decides them, Path, Line of sight, Field of view,
+ * Tests of TCOMBAT: Facing, Step and Lean as far as the ground decides them, Path, Line of sight, what lies in front of a Combatant,
  * Bodies, Line of fire, and what a shot hits as far as the ground decides it, i.e. what the ground of a Tactical
  * combat says, whoever stands on it.
  *
@@ -38,10 +38,10 @@ import {
 import {
   FACINGS,
   facingNearest,
-  inFieldOfView,
-  inScopedFieldOfView,
+  inFront,
+  inFrontScoped,
   leanAllowed,
-  lineOfSight,
+  wouldHaveInSight,
   rotatedFacing,
   type Facing,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
@@ -170,9 +170,9 @@ describe('TCOMBAT: Path', () => {
 
 describe('TCOMBAT: Line of sight', () => {
   const sees = (map: CombatMap, a: TilePosition, b: TilePosition): boolean => {
-    const there = lineOfSight(layout(map), a, b);
+    const there = wouldHaveInSight(layout(map), a, b);
     // One answer for both.
-    expect(lineOfSight(layout(map), b, a)).toBe(there);
+    expect(wouldHaveInSight(layout(map), b, a)).toBe(there);
     return there;
   };
 
@@ -258,9 +258,9 @@ describe('TCOMBAT: Line of sight', () => {
       let seen = 0;
       for (const a of tiles) {
         for (const b of tiles) {
-          const there = lineOfSight(stands, a, b);
+          const there = wouldHaveInSight(stands, a, b);
           seen += there ? 1 : 0;
-          if (there !== lineOfSight(stands, b, a)) {
+          if (there !== wouldHaveInSight(stands, b, a)) {
             throw new Error(`Line of sight differs between ${a.x},${a.y} and ${b.x},${b.y} of ${map.id}`);
           }
         }
@@ -405,35 +405,35 @@ describe('TCOMBAT: Kneeling and Lean, as far as the ground decides it', () => {
   });
 });
 
-describe('TCOMBAT: Field of view', () => {
+describe('TCOMBAT: what lies in front of a Combatant', () => {
   const tile = at(10, 10);
   const off = (east: number, south: number): TilePosition => at(tile.x + east, tile.y + south);
 
   it('holds its own Tile and every Tile at most 60° from the Facing: the worked example', () => {
-    expect(inFieldOfView(tile, 'north', tile)).toBe(true);
-    expect(inFieldOfView(tile, 'north', off(0, -5))).toBe(true);
+    expect(inFront(tile, 'north', tile)).toBe(true);
+    expect(inFront(tile, 'north', off(0, -5))).toBe(true);
     // 2 rows to the north and 3 columns to the east lies 56.3° from north.
-    expect(inFieldOfView(tile, 'north', off(3, -2))).toBe(true);
-    expect(inFieldOfView(tile, 'north', off(-3, -2))).toBe(true);
+    expect(inFront(tile, 'north', off(3, -2))).toBe(true);
+    expect(inFront(tile, 'north', off(-3, -2))).toBe(true);
     // 1 row to the north and 2 columns to the east lies 63.4° from it.
-    expect(inFieldOfView(tile, 'north', off(2, -1))).toBe(false);
-    expect(inFieldOfView(tile, 'north', off(-2, -1))).toBe(false);
+    expect(inFront(tile, 'north', off(2, -1))).toBe(false);
+    expect(inFront(tile, 'north', off(-2, -1))).toBe(false);
     // Beside it and behind it.
-    expect(inFieldOfView(tile, 'north', off(4, 0))).toBe(false);
-    expect(inFieldOfView(tile, 'north', off(0, 3))).toBe(false);
+    expect(inFront(tile, 'north', off(4, 0))).toBe(false);
+    expect(inFront(tile, 'north', off(0, 3))).toBe(false);
   });
 
   it('is 120° wide around a diagonal Facing too', () => {
     // East and north each lie 45° from north-east.
-    expect(inFieldOfView(tile, 'northEast', off(3, 0))).toBe(true);
-    expect(inFieldOfView(tile, 'northEast', off(0, -3))).toBe(true);
-    expect(inFieldOfView(tile, 'northEast', off(4, -4))).toBe(true);
+    expect(inFront(tile, 'northEast', off(3, 0))).toBe(true);
+    expect(inFront(tile, 'northEast', off(0, -3))).toBe(true);
+    expect(inFront(tile, 'northEast', off(4, -4))).toBe(true);
     // South-east and north-west lie 90° from it.
-    expect(inFieldOfView(tile, 'northEast', off(3, 3))).toBe(false);
-    expect(inFieldOfView(tile, 'northEast', off(-3, -3))).toBe(false);
+    expect(inFront(tile, 'northEast', off(3, 3))).toBe(false);
+    expect(inFront(tile, 'northEast', off(-3, -3))).toBe(false);
     // 1 column to the east and 4 rows to the south lies 121° from it; 4 to the east and 1 to the south lies 59°.
-    expect(inFieldOfView(tile, 'northEast', off(4, 1))).toBe(true);
-    expect(inFieldOfView(tile, 'northEast', off(1, 4))).toBe(false);
+    expect(inFront(tile, 'northEast', off(4, 1))).toBe(true);
+    expect(inFront(tile, 'northEast', off(1, 4))).toBe(false);
   });
 
   it('turns with the Facing: each Facing holds the Tile it points at and not the one behind', () => {
@@ -446,34 +446,34 @@ describe('TCOMBAT: Field of view', () => {
         southWest: off(-2, 2),
         northWest: off(-2, -2),
       };
-      expect(inFieldOfView(tile, facing, toward[facing])).toBe(true);
-      expect(inFieldOfView(tile, rotatedFacing(facing, 4), toward[facing])).toBe(false);
+      expect(inFront(tile, facing, toward[facing])).toBe(true);
+      expect(inFront(tile, rotatedFacing(facing, 4), toward[facing])).toBe(false);
     }
   });
 
-  it('during the Aim of a Scoped shot holds its own Tile and only the Tiles at most scoped_field_of_view from the direction to the target', () => {
+  it('during the Aim of a Scoped shot holds its own Tile and only the Tiles at most scoped_sight_angle from the direction to the target', () => {
     const target = off(10, 0);
-    // With a scoped_field_of_view of 15: 2 rows off at 10 columns lies 11.3° away, and 3 rows off 16.7°.
-    expect(inScopedFieldOfView(tile, target, tile, 15)).toBe(true);
-    expect(inScopedFieldOfView(tile, target, target, 15)).toBe(true);
-    expect(inScopedFieldOfView(tile, target, off(10, 2), 15)).toBe(true);
-    expect(inScopedFieldOfView(tile, target, off(10, -2), 15)).toBe(true);
-    expect(inScopedFieldOfView(tile, target, off(10, 3), 15)).toBe(false);
-    expect(inScopedFieldOfView(tile, target, off(10, -3), 15)).toBe(false);
+    // With a scoped_sight_angle of 15: 2 rows off at 10 columns lies 11.3° away, and 3 rows off 16.7°.
+    expect(inFrontScoped(tile, target, tile, 15)).toBe(true);
+    expect(inFrontScoped(tile, target, target, 15)).toBe(true);
+    expect(inFrontScoped(tile, target, off(10, 2), 15)).toBe(true);
+    expect(inFrontScoped(tile, target, off(10, -2), 15)).toBe(true);
+    expect(inFrontScoped(tile, target, off(10, 3), 15)).toBe(false);
+    expect(inFrontScoped(tile, target, off(10, -3), 15)).toBe(false);
     // Nearer than the target and beyond it, along the line.
-    expect(inScopedFieldOfView(tile, target, off(3, 0), 15)).toBe(true);
-    expect(inScopedFieldOfView(tile, target, off(15, 0), 15)).toBe(true);
+    expect(inFrontScoped(tile, target, off(3, 0), 15)).toBe(true);
+    expect(inFrontScoped(tile, target, off(15, 0), 15)).toBe(true);
     // Beside the shooter and behind it.
-    expect(inScopedFieldOfView(tile, target, off(0, 1), 15)).toBe(false);
-    expect(inScopedFieldOfView(tile, target, off(-5, 0), 15)).toBe(false);
+    expect(inFrontScoped(tile, target, off(0, 1), 15)).toBe(false);
+    expect(inFrontScoped(tile, target, off(-5, 0), 15)).toBe(false);
     // The target lies in it wherever it stands, e.g. on a line that is no row, column, or diagonal.
     for (const there of [off(7, 3), off(-2, 9), off(-6, -1), off(1, -8)]) {
-      expect(inScopedFieldOfView(tile, there, there, 15)).toBe(true);
-      expect(inScopedFieldOfView(tile, there, there, 0.01)).toBe(true);
+      expect(inFrontScoped(tile, there, there, 15)).toBe(true);
+      expect(inFrontScoped(tile, there, there, 0.01)).toBe(true);
     }
-    // At 60° it holds what the Field of view of a Combatant that faces the target holds.
-    expect(inScopedFieldOfView(tile, off(0, -5), off(3, -2), 60)).toBe(true);
-    expect(inScopedFieldOfView(tile, off(0, -5), off(2, -1), 60)).toBe(false);
+    // At 60° it holds what lies in front of a Combatant that faces the target.
+    expect(inFrontScoped(tile, off(0, -5), off(3, -2), 60)).toBe(true);
+    expect(inFrontScoped(tile, off(0, -5), off(2, -1), 60)).toBe(false);
   });
 });
 
@@ -877,7 +877,7 @@ describe('TCOMBAT: Line of fire', () => {
     // The Wall is 2 Voxels thick and reaches a Voxel past the end of its Edge, so the Weapon voxel of the Lean, which
     // stands 2.5 Voxels north of that Edge, looks past it only along the row to the north of the Wall.
     const target = at(6, 2);
-    expect(lineOfSight(layout(map), at(2, 2), target)).toBe(false);
+    expect(wouldHaveInSight(layout(map), at(2, 2), target)).toBe(false);
     expect(seenOn(map, at(2, 2), target).visible).toBe(false);
     expect(seenOn(map, at(2, 2), target, { shooter: kneeling }).visible).toBe(false);
     const leaning = seenOn(map, at(2, 2), target, { shooter: { kneeling: false, lean: 'north' } });
@@ -906,7 +906,9 @@ describe('TCOMBAT: Line of fire', () => {
     expect(there.share).toBeLessThan(0.5);
     expect(seenOn(map, at(6, 4), at(2, 0)).visible).toBe(false);
     // The Tiles of the two have Line of sight or have none, the same for both.
-    expect(lineOfSight(layout(map), at(2, 0), at(6, 4))).toBe(lineOfSight(layout(map), at(6, 4), at(2, 0)));
+    expect(wouldHaveInSight(layout(map), at(2, 0), at(6, 4))).toBe(
+      wouldHaveInSight(layout(map), at(6, 4), at(2, 0)),
+    );
   });
 
   describe('Bodies: a body in which the Weapon voxel of another Combatant lies', () => {

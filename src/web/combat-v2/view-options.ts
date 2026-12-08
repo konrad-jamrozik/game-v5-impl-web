@@ -11,18 +11,18 @@ import {
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
   OPENING_SPEED,
-  OPENING_WATCHED_CHOICE,
+  OPENING_SIGHT_CHOICE,
   PANEL_CHOICES,
   SCORE_TERMS,
   SPEEDS,
-  WATCHED_CHOICES,
+  SIGHT_CHOICES,
   keptExplosives,
   type ExplosivesSetup,
   type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
   type TeamsSetup,
-  type WatchedChoice,
+  type SightChoice,
 } from './combat-model.ts';
 import { MAP_LOOKS, type MapLook } from './map-model.ts';
 import {
@@ -67,7 +67,7 @@ export interface ViewOptions {
   /** Tile scores: the "Whole Combat map" checkbox. */
   readonly scoresWhole: boolean;
   /** Sight: the Line of sight select, the Sight lines checkbox, and the Aim lines checkbox. */
-  readonly watched: WatchedChoice;
+  readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   /** Symbols: the Task symbols checkbox, the Exposure symbols checkbox, and the Go to marks select. */
@@ -112,7 +112,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   tileScoresOn: false,
   scoreTerm: 'score',
   scoresWhole: false,
-  watched: OPENING_WATCHED_CHOICE,
+  sightOf: OPENING_SIGHT_CHOICE,
   sightLinesOn: true,
   aimLinesOn: true,
   taskSymbolsOn: true,
@@ -197,7 +197,8 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   const opening = OPENING_VIEW_OPTIONS;
   const speed = held['speed'];
   const scoreTerm = held['scoreTerm'];
-  const watched = held['watched'];
+  // A choice stored before the select was named for the Line of sight was stored as `watched`.
+  const sightOf = held['sightOf'] ?? held['watched'];
   return {
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
@@ -214,7 +215,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     tileScoresOn: onOff(held['tileScoresOn'], opening.tileScoresOn),
     scoreTerm: SCORE_TERMS.find((item) => item.term === scoreTerm)?.term ?? opening.scoreTerm,
     scoresWhole: onOff(held['scoresWhole'], opening.scoresWhole),
-    watched: WATCHED_CHOICES.find((item) => item.choice === watched)?.choice ?? opening.watched,
+    sightOf: SIGHT_CHOICES.find((item) => item.choice === sightOf)?.choice ?? opening.sightOf,
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
     taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),

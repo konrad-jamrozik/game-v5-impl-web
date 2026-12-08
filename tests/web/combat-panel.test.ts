@@ -34,7 +34,7 @@ import {
   combatantOn,
   pointedTile,
   tileUnder,
-  nextWatchedChoice,
+  nextSightChoice,
   offeredEnemyArchetypes,
   offeredWeapons,
   openingTeams,
@@ -46,9 +46,9 @@ import {
   secondaryClick,
   tacticalSetupOf,
   ticksOver,
-  watchedOf,
+  sightAskedOf,
   withKeyframe,
-  type WatchedChoice,
+  type SightChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { numbersOf } from '../../src/web/combat-simulator.ts';
@@ -470,24 +470,30 @@ describe('CSIM2: Sight', () => {
   const other = combatant(state, 'enemies-2');
 
   it('asks for the Line of sight of the Combatant or the side the select names', () => {
-    expect(watchedOf('off', selected, other)).toBeNull();
-    expect(watchedOf('selected', selected, null)).toEqual({ who: { combatant: 'agents-1' }, side: 'agents' });
+    expect(sightAskedOf('off', selected, other)).toBeNull();
+    expect(sightAskedOf('selected', selected, null)).toEqual({
+      who: { combatant: 'agents-1' },
+      side: 'agents',
+    });
     // While the pointer is over the Tile of another Combatant, its Line of sight is shaded in place of that one.
-    expect(watchedOf('selected', selected, other)).toEqual({
+    expect(sightAskedOf('selected', selected, other)).toEqual({
       who: { combatant: 'enemies-2' },
       side: 'enemies',
     });
-    expect(watchedOf('selected', null, other)).toEqual({ who: { combatant: 'enemies-2' }, side: 'enemies' });
-    expect(watchedOf('selected', null, null)).toBeNull();
-    expect(watchedOf('agents', null, other)).toEqual({ who: { side: 'agents' }, side: 'agents' });
-    expect(watchedOf('enemies', selected, null)).toEqual({ who: { side: 'enemies' }, side: 'enemies' });
+    expect(sightAskedOf('selected', null, other)).toEqual({
+      who: { combatant: 'enemies-2' },
+      side: 'enemies',
+    });
+    expect(sightAskedOf('selected', null, null)).toBeNull();
+    expect(sightAskedOf('agents', null, other)).toEqual({ who: { side: 'agents' }, side: 'agents' });
+    expect(sightAskedOf('enemies', selected, null)).toEqual({ who: { side: 'enemies' }, side: 'enemies' });
   });
 
   it('steps through the options of the select with the V key, and from the last to the first', () => {
-    const seen: WatchedChoice[] = [];
-    let choice: WatchedChoice = 'selected';
+    const seen: SightChoice[] = [];
+    let choice: SightChoice = 'selected';
     for (let press = 0; press < 4; press += 1) {
-      choice = nextWatchedChoice(choice);
+      choice = nextSightChoice(choice);
       seen.push(choice);
     }
     expect(seen).toEqual(['agents', 'enemies', 'off', 'selected']);

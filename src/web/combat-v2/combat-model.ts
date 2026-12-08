@@ -2,7 +2,7 @@
  * CSIM2, Combat panel: what the Combat panel and the Map view decide of a Tactical combat without drawing: the teams
  * of the setup, what the lines and the buttons read, what a click on the Map view asks for, and what the Map view
  * draws over the Combat map, as the values of `combat-view.ts`, so that it is decided and tested without a browser.
- * Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant watches, and how a Tile scores
+ * Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant has in sight, and how a Tile scores
  * come from the operations of `session.combatSimulator`.
  *
  * The times of a Tactical combat are in hundredths of a Time Unit here, as its state holds them; the Map view draws
@@ -1215,8 +1215,8 @@ export function goToLine(time: number): string {
 /**
  * CSIM2, Orders by pointer, Outlook: a Combatant of the other side with a Line of fire to the selected Combatant on
  * the Tile, or to which that one would have a Line of fire from it: the share of the body of the selected Combatant
- * that it would see, where the Tile lies outside its Field of view, and the Hit chance of each shot the selected
- * Combatant would have at it from the Tile, e.g. "Soldier 2: sees 45% of Agent 1, outside its Field of view · Hip
+ * that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the
+ * selected Combatant would have at it from the Tile, e.g. "Soldier 2: sees 45% of Agent 1, not facing it · Hip
  * 12.4% · Snap 26.6% · Aimed 41.0% · Burst 26.6% to 9.1%". A Combatant with no Line of fire to the selected one, for
  * which `sighting` is null, sees 0% of it.
  */
@@ -1227,7 +1227,7 @@ export function sightingLine(
   shots: readonly TacticalShotOption[],
 ): string {
   const share = sighting === null ? 0 : Math.round(sighting.share * 100);
-  const outside = sighting !== null && !sighting.inItsFieldOfView ? ', outside its Field of view' : '';
+  const outside = sighting !== null && !sighting.inFrontOfIt ? ', not facing it' : '';
   const chances = shots.map((shot) => ` · ${shotChances(shot)}`);
   return `${name}: sees ${share}% of ${selectedName}${outside}${chances.join('')}`;
 }
@@ -1242,7 +1242,7 @@ export function outlookHeading(side: Side, tile: TilePosition): string {
 
 /** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
 export const OUTLOOK_HELP =
-  'Each Combatant of the other side that would have a Line of fire to the selected Combatant on this Tile, or to which the selected Combatant would have one from it: the share of the body of the selected Combatant that it would see, whether the Tile lies outside its Field of view, and the Hit chance of each shot the selected Combatant would have at it from the Tile, for a Shot type of several Fires that of its first and of its last. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
+  'Each Combatant of the other side that would have a Line of fire to the selected Combatant on this Tile, or to which the selected Combatant would have one from it: the share of the body of the selected Combatant that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the selected Combatant would have at it from the Tile, for a Shot type of several Fires that of its first and of its last. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
 
 /**
  * CSIM2, Orders by pointer, Outlook: the lines of the outlook of a Tile: one for each Combatant of the other side
@@ -1288,7 +1288,7 @@ export const BLAST_HELP_LINE =
 
 /** CSIM2, Sight: the help line of the shade of the Line of sight select. */
 export const SIGHT_HELP_LINE =
-  'The Line of sight select shades in purple each Tile to which the selected Combatant, or the Combatant under the pointer, has Line of sight, and its Watched Tiles, which it sees without turning, more strongly. For a side, a Tile is the more strongly shaded the more of its Combatants watch it. A black line runs along the rim of the shaded Tiles, and a thinner one along the rim of the Watched Tiles.';
+  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of it that no Piece hides from it. What lies behind it has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -2975,7 +2975,7 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   offence:
     'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
   exposure:
-    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side to whose Tile that opponent has Line of sight. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
+    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
   caution:
     'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × the factor of its Task. It is the same on every Tile.',
   risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
@@ -3043,7 +3043,7 @@ function scoreHere(
     case 'exposure':
       return score.exposure === 0
         ? 'Here: 0.00, so on this Tile no opponent could hit it.'
-        : `Here: its opponents would together take ${text(score.exposure)} health from it in each Time Unit on this Tile, on average, if each that has Line of sight to it kept shooting.`;
+        : `Here: its opponents would together take ${text(score.exposure)} health from it in each Time Unit on this Tile, on average, if each with a Line of fire to it kept shooting.`;
     case 'caution': {
       if (combatant === null) {
         return `Here: ${text(scores.caution)}.`;
@@ -3188,9 +3188,9 @@ export function boundingLine(scores: TileScores): string {
 // Sight
 
 /** CSIM2, Sight: whose Line of sight the Map view shades: the Line of sight select. */
-export type WatchedChoice = 'off' | 'selected' | Side;
+export type SightChoice = 'off' | 'selected' | Side;
 
-export const WATCHED_CHOICES: readonly { readonly choice: WatchedChoice; readonly label: string }[] = [
+export const SIGHT_CHOICES: readonly { readonly choice: SightChoice; readonly label: string }[] = [
   { choice: 'off', label: 'Off' },
   { choice: 'selected', label: 'Selected Combatant' },
   { choice: 'agents', label: SIDE_NAMES.agents },
@@ -3198,20 +3198,20 @@ export const WATCHED_CHOICES: readonly { readonly choice: WatchedChoice; readonl
 ];
 
 /** CSIM2, Sight: the select opens at Selected Combatant. */
-export const OPENING_WATCHED_CHOICE: WatchedChoice = 'selected';
+export const OPENING_SIGHT_CHOICE: SightChoice = 'selected';
 
 /** CSIM2, Sight: the V key steps through the options of the select, and from the last to the first. */
-export function nextWatchedChoice(choice: WatchedChoice): WatchedChoice {
-  const at = WATCHED_CHOICES.findIndex((item) => item.choice === choice);
-  return WATCHED_CHOICES[(at + 1) % WATCHED_CHOICES.length]?.choice ?? 'off';
+export function nextSightChoice(choice: SightChoice): SightChoice {
+  const at = SIGHT_CHOICES.findIndex((item) => item.choice === choice);
+  return SIGHT_CHOICES[(at + 1) % SIGHT_CHOICES.length]?.choice ?? 'off';
 }
 
 /**
  * CSIM2, Sight: whose Line of sight the select asks for, and of which side they are. For Selected Combatant it is that
  * of the selected Combatant, or of another Combatant while the pointer is over its Tile. Null where none is shaded.
  */
-export function watchedOf(
-  choice: WatchedChoice,
+export function sightAskedOf(
+  choice: SightChoice,
   selected: TacticalCombatant | null,
   hovered: TacticalCombatant | null,
 ): { readonly who: SightTilesOf; readonly side: Side } | null {
@@ -3225,16 +3225,16 @@ export function watchedOf(
   return whose === null ? null : { who: { combatant: whose.id }, side: whose.side };
 }
 
-/** CSIM2, Sight: the shade of the Watched Tiles of a side has this many steps. */
-export const WATCHED_STEPS = 4;
+/** CSIM2, Sight: the shade of the Line of sight of a side has this many steps. */
+export const SIGHT_STEPS = 4;
 
 /**
  * CSIM2, Sight: the step of the shade of a Tile that `getSightTiles` gives, from the number of those asked about that
- * watch it: 1 where none does, and a Watched Tile one more for each Combatant that watches it up to 4, and the last
- * step for more. A Watched Tile of one Combatant has one watcher, and so the step 2.
+ * have it in sight: one step for each of them up to 4, and the last step for more. A Tile in sight of one Combatant
+ * has the step 1.
  */
-export function sightStep(watchers: number): number {
-  return 1 + Math.min(WATCHED_STEPS, Math.max(0, watchers));
+export function sightStep(count: number): number {
+  return Math.min(SIGHT_STEPS, Math.max(1, count));
 }
 
 /**
@@ -3242,7 +3242,7 @@ export function sightStep(watchers: number): number {
  * shows: the shade of each Tile that `getSightTiles` gave for whom the select names.
  */
 export function sightShade(tiles: readonly SightTile[] | null): ShadedTile[] {
-  return tiles === null ? [] : tiles.map((item) => ({ tile: item.tile, step: sightStep(item.watchers) }));
+  return tiles === null ? [] : tiles.map((item) => ({ tile: item.tile, step: sightStep(item.count) }));
 }
 
 /** CSIM2, Tile scores, Tint: the tints of the floor, which are those of the Tile scores shown. */
@@ -3281,7 +3281,7 @@ export function keptTints(kept: readonly TileTint[], next: readonly TileTint[]):
 
 /**
  * CSIM2, Sight: each Sight line of the selected Combatant as a line between the two figures, in the look that tells
- * who watches: each watches the other, the selected Combatant alone, or the other Combatant alone.
+ * who has whom in sight: each has the other in sight, only the selected Combatant, or only the other Combatant.
  */
 export function sightMapLines(
   lines: readonly SightLine[],
@@ -3294,13 +3294,13 @@ export function sightMapLines(
   }
   return lines.flatMap((line): MapLine[] => {
     const to = poses.find((pose) => pose.id === line.combatant);
-    return to === undefined || (!line.watches && !line.watchedBy)
+    return to === undefined || (!line.hasInSight && !line.inSightOf)
       ? []
       : [
           {
             from: standingPoint(from),
             to: standingPoint(to),
-            look: line.watches && line.watchedBy ? 'each' : line.watches ? 'watches' : 'watched',
+            look: line.hasInSight && line.inSightOf ? 'each' : line.hasInSight ? 'selectedOnly' : 'otherOnly',
           },
         ];
   });
@@ -3313,7 +3313,7 @@ export function sightMapLines(
 export interface ViewReadings {
   /** The tinted Tiles: the Tile scores of the selected Combatant. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Tiles to which the Combatants the Sight part names have Line of sight, which are shaded. */
+  /** Sight: the Tiles in sight of the Combatants the Sight part names, which are shaded. */
   readonly shade: readonly ShadedTile[];
   /** Tile scores, Candidate Tiles: the Tiles that are framed. */
   readonly framed: readonly TilePosition[];

@@ -241,7 +241,7 @@ export function movedPose(pose: FigurePose, by: FloorPoint): FigurePose {
 // Tile tints
 
 /**
- * The colour of a tint: that of the Starting area of a side, e.g. for the Watched Tiles of a Combatant of it; and
+ * The colour of a tint: that of the Starting area of a side, e.g. for the Tiles of a Starting area; and
  * Positive and Danger, for what adds to a Tile score and what takes from it.
  */
 export type TintColour = Side | 'positive' | 'danger';
@@ -291,9 +291,8 @@ export function tintTexels(
 }
 
 /**
- * CSIM2, Sight: one Tile that the Line of sight select shades, at a step of its shade: 1 for a Tile to which a
- * Combatant has Line of sight and that none of them watches, and from 2 on for a Watched Tile, one step more for each
- * Combatant that watches it, up to the last step.
+ * CSIM2, Sight: one Tile that the Line of sight select shades, at a step of its shade: 1 for a Tile in sight of one
+ * Combatant, and one step more for each further Combatant that has it in sight, up to the last step.
  */
 export interface ShadedTile {
   readonly tile: TilePosition;
@@ -301,10 +300,10 @@ export interface ShadedTile {
 }
 
 /**
- * CSIM2, Sight: how opaque the shade in Sight is at each step, from the step 1 on: 18% where a Combatant has Line of
- * sight, and 40%, 50%, 60%, and 70% for a Watched Tile of one, two, three, and four or more Combatants.
+ * CSIM2, Sight: how opaque the shade in Sight is at each step, from the step 1 on: 40%, 50%, 60%, and 70% for a Tile
+ * in sight of one, two, three, and four or more Combatants.
  */
-export const SHADE_OPACITIES: readonly number[] = [0.18, 0.4, 0.5, 0.6, 0.7];
+export const SHADE_OPACITIES: readonly number[] = [0.4, 0.5, 0.6, 0.7];
 export const SHADE_STEPS = SHADE_OPACITIES.length;
 
 /** CSIM2, Sight: how opaque the shade is at a step, from 1 on; 0 below. */
@@ -427,12 +426,12 @@ export function pathSegments(from: TilePosition, path: readonly TilePosition[]):
 /**
  * The look of a line at the height of the shoulders between two Combatants.
  *
- * CSIM2, Sight: the three looks of a Sight line of a Combatant, which tell who watches:
- * - `each`: each watches the other;
- * - `watches`: the Combatant alone watches the other one;
- * - `watched`: the other Combatant alone watches it.
+ * CSIM2, Sight: the three looks of a Sight line of a Combatant, which tell who has whom in sight:
+ * - `each`: each has the other in sight;
+ * - `selectedOnly`: only the Combatant has the other one in sight;
+ * - `otherOnly`: only the other Combatant has it in sight.
  */
-export type LineLook = 'each' | 'watches' | 'watched';
+export type LineLook = 'each' | 'selectedOnly' | 'otherOnly';
 
 /** A line between two points of the floor, drawn at the height of the shoulders. */
 export interface MapLine {
@@ -444,8 +443,8 @@ export interface MapLine {
 /** How wide the line of each look is, in metres, and whether it is dashed. */
 export const LINE_LOOKS: Readonly<Record<LineLook, { readonly width: number; readonly dashed: boolean }>> = {
   each: { width: 0.09, dashed: false },
-  watches: { width: 0.035, dashed: false },
-  watched: { width: 0.035, dashed: true },
+  selectedOnly: { width: 0.035, dashed: false },
+  otherOnly: { width: 0.035, dashed: true },
 };
 
 /** A dashed line is drawn as stretches this long with gaps this long between them, in metres. */
@@ -608,7 +607,7 @@ export interface CombatView {
   readonly shots: readonly ShotEffect[];
   /** The tinted Tiles. The scene writes them anew only when given another list, so a list that changes is replaced. */
   readonly tints: readonly TileTint[];
-  /** Sight: the Tiles to which the Combatants the Sight part names have Line of sight, shaded in Sight by their step. */
+  /** Sight: the Tiles in sight of the Combatants the Sight part names, shaded in Sight by their step. */
   readonly shade: readonly ShadedTile[];
   /** Tile scores, Candidate Tiles: the Tiles that are framed. */
   readonly framed: readonly TilePosition[];

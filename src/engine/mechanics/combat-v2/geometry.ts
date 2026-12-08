@@ -1,6 +1,7 @@
 /**
- * TCOMBAT: what the ground of a Combat map decides between two Tiles: the Facing of a direction, Line of sight, where
- * a Lean out is allowed, and the Field of view. Every answer but the Field of view of a Scoped shot is computed in
+ * TCOMBAT: what the ground of a Combat map decides between two Tiles: the Facing of a direction, whether one would
+ * have the other in sight, where a Lean out is allowed, and whether one lies in front of a Combatant on the other.
+ * Every answer but what lies in front of a shooter during the Aim of a Scoped shot is computed in
  * whole numbers, so that it is the same on every machine. The Pieces handed in are those of the ground as it stands:
  * an Open Door is a Piece of the kind its Door opens as.
  */
@@ -115,7 +116,7 @@ export function facingNearest(dx: number, dy: number): Facing {
   );
 }
 
-/** TCOMBAT, Line of sight: what the rule reads of the ground, i.e. where Sight is Blocked. */
+/** TCOMBAT, Line of sight: what the rule of a blocked line reads of the ground, i.e. where Sight is Blocked. */
 export interface SightGround {
   /** Whether the Edge piece on the west Edge of the Tile in column `x` of row `y` has Sight Blocked. */
   readonly westBlocked: (x: number, y: number) => boolean;
@@ -141,15 +142,15 @@ function floorDiv(numerator: number, denominator: number): number {
 }
 
 /**
- * TCOMBAT, Line of sight: whether two Tiles of the ground have Line of sight, i.e. the straight line between their
- * centres is blocked nowhere. It is the same for both, because the same line serves both. It is the one implementation
- * of the rule; `lineOfSight` asks it for a Combat map, and the ground of a Tactical combat for what it keeps.
+ * TCOMBAT, Line of sight: whether one Tile of the ground would have another in sight, i.e. the straight line between
+ * their centres is blocked nowhere. It is the same for both, because the same line serves both. It is the one implementation
+ * of the rule; `wouldHaveInSight` asks it for a Combat map, and the ground of a Tactical combat for what it keeps.
  *
  * The line is walked in half Tiles, so that the centres and the grid lines are whole numbers: the centre of the Tile
  * in column x is at 2x + 1, and the grid line west of it at 2x. The line crosses each grid line between the two
  * centres once: in the middle of an Edge, or exactly at a corner of four Tiles, where the corner rule decides.
  */
-export function lineOfSightOn(
+export function lineUnblockedOn(
   ground: SightGround,
   fromX: number,
   fromY: number,
@@ -211,9 +212,9 @@ export function lineOfSightOn(
   return true;
 }
 
-/** TCOMBAT, Line of sight: whether two Tiles of a Combat map have Line of sight; see `lineOfSightOn`. */
-export function lineOfSight(map: Layout, a: TilePosition, b: TilePosition): boolean {
-  return hasTile(map, a) && hasTile(map, b) && lineOfSightOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
+/** TCOMBAT, Line of sight: whether one Tile of a Combat map would have another in sight; see `lineUnblockedOn`. */
+export function wouldHaveInSight(map: Layout, a: TilePosition, b: TilePosition): boolean {
+  return hasTile(map, a) && hasTile(map, b) && lineUnblockedOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
 }
 
 /**
@@ -261,7 +262,7 @@ export function leansPastCorner(map: Layout, tile: TilePosition, direction: Dire
  * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
  * beside `from`, and which the straight line between the centres of the two Tiles meets: the line crosses its Edge or
  * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways
- * around the corner must hold such a Piece. The line is walked as `lineOfSightOn` walks it.
+ * around the corner must hold such a Piece. The line is walked as `lineUnblockedOn` walks it.
  */
 export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: number, toY: number): boolean {
   const { width, height, northEdges, westEdges, objects, objectOn } = map;
@@ -336,12 +337,11 @@ export function sheltersAgainst(map: Layout, tile: TilePosition, from: TilePosit
 }
 
 /**
- * TCOMBAT, Field of view: whether a Tile lies in the Field of view of a Combatant on `tile` with `facing`: its own
- * Tile, and every Tile whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one
+ * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant on `tile` with `facing`: its own Tile, and every Tile whose centre lies in a direction at most 60° away from the Facing. The cosine of 60° is one
  * half, so the angle is at most 60° exactly when the two directions point the same way and
  * 4 × (d · f)² ≥ |d|² × |f|², which is worked out in whole numbers.
  */
-export function inFieldOfView(tile: TilePosition, facing: Facing, other: TilePosition): boolean {
+export function inFront(tile: TilePosition, facing: Facing, other: TilePosition): boolean {
   const dx = other.x - tile.x;
   const dy = other.y - tile.y;
   if (dx === 0 && dy === 0) {
@@ -353,12 +353,11 @@ export function inFieldOfView(tile: TilePosition, facing: Facing, other: TilePos
 }
 
 /**
- * TCOMBAT, Field of view, during the Aim of a Scoped shot: whether a Tile lies in the Field of view of a shooter on
- * `tile` whose target stands on `target`: its own Tile, and every Tile in a direction at most `degrees` away from the
+ * TCOMBAT, Line of sight, during the Aim of a Scoped shot: whether a Tile lies in front of a shooter on `tile` whose target stands on `target`: its own Tile, and every Tile in a direction at most `degrees` away from the
  * direction to the Tile of its target. The angle is at most `degrees`, which is at most 60, exactly when the two
  * directions point the same way and (d · t)² ≥ cos²(degrees) × |d|² × |t|².
  */
-export function inScopedFieldOfView(
+export function inFrontScoped(
   tile: TilePosition,
   target: TilePosition,
   other: TilePosition,

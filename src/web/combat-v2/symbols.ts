@@ -52,7 +52,7 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M4 4H20V20H4ZM12 4V20M4 12H20',
     fill: 'M4 4H12V12H4ZM12 12H20V20H12Z',
   },
-  // Watched Tiles: the Field of view of a Combatant, from the Tile it stands on.
+  // Line of sight: what lies in front of a Combatant, from the Tile it stands on.
   cone: {
     stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
     fill: 'M4 12m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0',

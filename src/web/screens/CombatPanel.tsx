@@ -38,7 +38,7 @@ import {
   STANCE_BUTTONS,
   STEP_TYPE_BUTTONS,
   TILE_SCORES_KEY,
-  WATCHED_CHOICES,
+  SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
   armorLine,
@@ -73,7 +73,7 @@ import {
   type ScoreTerm,
   type Selection,
   type TeamsSetup,
-  type WatchedChoice,
+  type SightChoice,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   GO_TO_CHOICES,
@@ -514,7 +514,7 @@ export interface SightControls {
   readonly boundingReadout: string | null;
   /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
   readonly scoreReadout: string | null;
-  readonly watched: WatchedChoice;
+  readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   /** CSIM2, Tile scores, Bars: the rows under the readout; null where there is no readout. */
@@ -563,7 +563,7 @@ export interface SightControls {
   readonly onGoToMarks: (choice: GoToChoice) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
-  readonly onWatched: (choice: WatchedChoice) => void;
+  readonly onSightOf: (choice: SightChoice) => void;
   readonly onSightLines: (on: boolean) => void;
   readonly onAimLines: (on: boolean) => void;
 }
@@ -670,19 +670,19 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
         <div className="combat-panel-fields">
           <label
             className="inline"
-            title={`Whose Line of sight is shaded, and its Watched Tiles more strongly (${LINE_OF_SIGHT_KEY})`}
+            title={`Whose Line of sight is shaded: the Tiles it has in sight (${LINE_OF_SIGHT_KEY})`}
           >
             <span>Line of sight</span>
             <kbd>{LINE_OF_SIGHT_KEY}</kbd>
             <select
-              data-testid="combat-watched"
-              value={sight.watched}
+              data-testid="combat-sight-of"
+              value={sight.sightOf}
               onChange={(event) => {
-                sight.onWatched(event.target.value as WatchedChoice);
+                sight.onSightOf(event.target.value as SightChoice);
                 letGo(event);
               }}
             >
-              {WATCHED_CHOICES.map(({ choice, label }) => (
+              {SIGHT_CHOICES.map(({ choice, label }) => (
                 <option key={choice} value={choice}>
                   {label}
                 </option>

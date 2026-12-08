@@ -349,13 +349,11 @@ void main() {
 `;
 /**
  * CSIM2, Sight: the black line along an Edge between a shaded Tile and one that is not is this wide on each side of
- * the Edge, as a share of the side of a Tile, and that along an Edge between a Watched Tile and a Tile that is not one
- * this wide; neither is thinner on the screen than this many pixels on each side. Both are this opaque.
+ * the Edge, as a share of the side of a Tile, and no thinner on the screen than this many pixels on each side. It is
+ * this opaque.
  */
 const SIGHT_RIM = 0.05;
-const WATCHED_RIM = 0.022;
 const SIGHT_RIM_PIXELS = 1.1;
-const WATCHED_RIM_PIXELS = 0.55;
 const RIM_OPACITY = 0.9;
 /** The shade of a Tile in Sight at its step, read from the first value of its point, as `shadeTexels` writes it. */
 const SHADE_FILL = SHADE_OPACITIES.map(
@@ -376,11 +374,7 @@ float stepOf(vec2 tile) {
 }
 float rimOf(float level, float other, float away, float pixel) {
   float sightRim = max(${SIGHT_RIM.toFixed(3)}, pixel * ${SIGHT_RIM_PIXELS.toFixed(2)});
-  float watchedRim = max(${WATCHED_RIM.toFixed(3)}, pixel * ${WATCHED_RIM_PIXELS.toFixed(2)});
   if ((level > 0.5) != (other > 0.5) && away < sightRim) {
-    return 1.0;
-  }
-  if ((level > 1.5) != (other > 1.5) && away < watchedRim) {
     return 1.0;
   }
   return 0.0;
@@ -761,8 +755,8 @@ export async function mountMapScene(
     outlookBar: colourOf(palette.combat.outlookBar),
     lines: {
       each: colourOf(palette.combat.lines.each),
-      watches: colourOf(palette.combat.lines.watches),
-      watched: colourOf(palette.combat.lines.watched),
+      selectedOnly: colourOf(palette.combat.lines.selectedOnly),
+      otherOnly: colourOf(palette.combat.lines.otherOnly),
     },
     shots: {
       muzzle: colourOf(palette.combat.shots.muzzle),
@@ -772,7 +766,7 @@ export async function mountMapScene(
       beamFringe: colourOf(palette.combat.shots.beamFringe),
     } satisfies Record<EffectColour, Three.Color>,
   };
-  /** CSIM2, Sight: the shade of a Tile to which a Combatant has Line of sight is in Sight. */
+  /** CSIM2, Sight: the shade of a Tile in sight of a Combatant is in Sight. */
   const shadeColour = new THREE.Color(palette.combat.sight);
   /** CSIM2, Tile scores, Candidate Tiles: the frame of a Candidate Tile is in Text. */
   const frameColour = new THREE.Color(palette.highlight);
@@ -1196,7 +1190,7 @@ export async function mountMapScene(
     readonly height: number;
   } | null = null;
   let tinted: readonly TileTint[] = [];
-  /** CSIM2, Sight: the shade of the Tiles in Line of sight: one picture with a point for each Tile, drawn over the tints. */
+  /** CSIM2, Sight: the shade of the Tiles in sight: one picture with a point for each Tile, drawn over the tints. */
   let tileShade: {
     readonly mesh: Three.Mesh<Three.BufferGeometry, Three.ShaderMaterial>;
     readonly texture: Three.DataTexture;
@@ -1592,8 +1586,8 @@ export async function mountMapScene(
     shadeTexture.magFilter = THREE.NearestFilter;
     shadeTexture.minFilter = THREE.NearestFilter;
     shadeTexture.needsUpdate = true;
-    // Sight: each Tile to which a Combatant has Line of sight is covered in Sight, the more opaque the higher the step
-    // of its shade, with black lines at the rims. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
+    // Sight: each Tile in sight of a Combatant is covered in Sight, the more opaque the higher the step of its shade,
+    // with a black line at the rim. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
     const shadeMesh = new THREE.Mesh(
       geometry.clone(),
       new THREE.ShaderMaterial({

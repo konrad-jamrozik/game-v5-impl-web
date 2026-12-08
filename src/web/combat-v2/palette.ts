@@ -43,7 +43,7 @@ export interface MapPalette {
     readonly figure: Readonly<Record<FigureMaterial, string | Readonly<Record<Side, string>>>>;
     /** The ring of the selected Combatant, the line of the Path, and the mark of the Tile a Go to names: Accent. */
     readonly ring: string;
-    /** Sight: the shade of the Tiles to which a Combatant has Line of sight: Sight. */
+    /** Sight: the shade of the Tiles in sight of a Combatant: Sight. */
     readonly sight: string;
     /**
      * Symbols: a Task symbol is in Warning while the weapon of its Combatant is raised and it shoots at no one. Orders
@@ -61,13 +61,13 @@ export interface MapPalette {
     /** Aim: the faint line from a weapon to its target: Warning. */
     readonly aim: string;
     /**
-     * The tints of Tiles: the colour of the Starting area of each side, e.g. for its Watched Tiles; and Positive and
+     * The tints of Tiles: the colour of the Starting area of each side, e.g. for the Tiles of that area; and Positive and
      * Danger for what adds to a Tile score and what takes from it.
      */
     readonly tints: Readonly<Record<TintColour, string>>;
     /**
-     * Sight: the Sight lines, at the height of the shoulders: Text where each watches the other, Positive where the
-     * selected Combatant alone watches, and Danger where the other one alone does.
+     * Sight: the Sight lines, at the height of the shoulders: Text where each has the other in sight, Positive where
+     * only the selected Combatant has the other in sight, and Danger where only the other one has it in sight.
      */
     readonly lines: Readonly<Record<LineLook, string>>;
     /** Outlook: the bar along each side of a Tile on which a Piece stands that stops a shot: Positive bright. */
@@ -144,8 +144,8 @@ export const MAP_PALETTE: MapPalette = {
     },
     lines: {
       each: '#e8e4d8',
-      watches: '#b7c77a',
-      watched: '#ff7f78',
+      selectedOnly: '#b7c77a',
+      otherOnly: '#ff7f78',
     },
     outlookBar: '#5fe08a',
     shots: {

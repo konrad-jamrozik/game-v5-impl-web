@@ -21,7 +21,7 @@ import {
   type ExplosiveUnderWay,
 } from './explosives.ts';
 import { hitChanceOf, shotLine, traceShot, type Seen } from './fire.ts';
-import { angleBetween, facingNearest, inFieldOfView, inScopedFieldOfView, type Facing } from './geometry.ts';
+import { angleBetween, facingNearest, inFront, inFrontScoped, type Facing } from './geometry.ts';
 import { areaOf, hasSight, tileAt, tileIndex, type Ground } from './ground.ts';
 import {
   DIRECTIONS,
@@ -52,7 +52,7 @@ import { breakOff, decideBy, giveOrder, loseOrder, nextOf, reflexBy, type Next }
 import {
   bodiesChanged,
   bodyOfUnit,
-  inViewOf,
+  inFrontOf,
   lineOfFire,
   hasGoTo,
   neverBrokenOff,
@@ -126,7 +126,7 @@ interface FireOfTick {
 }
 
 /**
- * TCOMBAT, Field of view: whether a Tile lay in the Field of view of a Combatant as a Tick found it: with the Facing
+ * TCOMBAT, Line of sight: whether a Tile lay in front of a Combatant as a Tick found it: with the Facing
  * it then had, and narrowed while it was making the Aim of a Scoped shot.
  */
 function sawAsFound(sim: Sim, unit: Unit, found: Standing, tile: TilePosition): boolean {
@@ -134,10 +134,10 @@ function sawAsFound(sim: Sim, unit: Unit, found: Standing, tile: TilePosition): 
   if (action !== null && action.kind === 'aim' && action.shotType === 'scopedShot') {
     const target = sim.byId.get(action.target);
     if (target !== undefined) {
-      return inScopedFieldOfView(unit.c.tile, target.c.tile, tile, sim.rules.scopedFieldOfView / 100);
+      return inFrontScoped(unit.c.tile, target.c.tile, tile, sim.rules.scopedSightAngle / 100);
     }
   }
-  return inFieldOfView(unit.c.tile, found.facing, tile);
+  return inFront(unit.c.tile, found.facing, tile);
 }
 
 /**
@@ -173,7 +173,7 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
       // Unsteadiness: the time is counted from the Tick in which the last Step took effect.
       const last = c.lastStep;
       const unsteadiness = last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, after - last.at);
-      // Unseen attacker: the shot is made from a Tile outside the Field of view of the Combatant it is made at.
+      // Unseen attacker: the shot is made from a Tile that does not lie in front of the Combatant it is made at.
       const targetFound = found[target.place];
       const unseen = targetFound !== undefined && !sawAsFound(sim, target, targetFound, c.tile);
       const spread = shotSpread(sim.rules, c.handling, weaponSpread, unsteadiness, unseen);
@@ -585,7 +585,7 @@ function startActions(sim: Sim): (readonly [Unit, Facing])[] {
         // TAI, Bounding overwatch, Move of the Bound: its Go to ends on the Tile it names.
         unit.c.boundFrom = null;
         // TAI, Decisions: a decision falls due at once when a Go to that a decision gave it ends while no opponent
-        // stands on a Tile to which its Tile has Line of sight.
+        // stands on a Tile that its Tile would have in sight.
         if (order.by === 'ai' && !seesOpponent(sim, unit)) {
           decideBy(unit, sim.time);
         }
@@ -637,7 +637,7 @@ interface Progress {
 }
 
 /**
- * TAI, Decisions: whether an opponent of a Combatant stands on a Tile to which the Tile of the Combatant has Line of
+ * TAI, Decisions: whether an opponent of a Combatant stands on a Tile that the Tile of the Combatant would have in
  * sight.
  */
 function seesOpponent(sim: Sim, unit: Unit): boolean {
@@ -991,10 +991,10 @@ function resolveShots(
       shots,
     });
     // TAI, Decisions and Reflexes: a decision falls due for the target of a Fire that has a Go to after its reaction
-    // delay, the longer one when the shooter stands on a Tile outside its Field of view, and a Reflex for one that
+    // delay, the longer one when the shooter stands on a Tile that does not lie in front of it, and a Reflex for one that
     // has none.
     if (target.able) {
-      const seen = inViewOf(sim, target, fire.from);
+      const seen = inFrontOf(sim, target, fire.from);
       const at = after + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay);
       if (hasGoTo(target)) {
         decideBy(target, at);
@@ -1218,9 +1218,9 @@ function burst(sim: Sim): Burst {
 
 /**
  * TAI, Decisions and Reflexes: after its reaction delay, the longer one when that opponent then stands on a Tile
- * outside its Field of view, a decision falls due for a Combatant that has a Go to when its Tile and the Tile of an
- * opponent come to have Line of sight, and a Reflex for one that has none when they come to have it or cease to have
- * it, or an opponent on a Tile that has it ceases to be Able to fight.
+ * that does not lie in front of it, a decision falls due for a Combatant that has a Go to when its Tile comes to
+ * have the Tile of an opponent in sight, and a Reflex for one that has none when it comes to have it in sight or
+ * ceases to, or an opponent on such a Tile ceases to be Able to fight.
  */
 function noticeSightChanges(sim: Sim, before: readonly Standing[], groundBefore: Ground): void {
   for (const unit of sim.units) {
@@ -1236,7 +1236,7 @@ function noticeSightChanges(sim: Sim, before: readonly Standing[], groundBefore:
       const was = otherBefore.able && hasSight(groundBefore, otherBefore.at, unitBefore.at);
       const is = other.able && hasSight(sim.ground, other.at, unit.at);
       if (was !== is) {
-        const seen = inViewOf(sim, unit, other.c.tile);
+        const seen = inFrontOf(sim, unit, other.c.tile);
         const at = sim.time + (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay);
         if (!hasGoTo(unit)) {
           reflexBy(unit, at);
@@ -1331,7 +1331,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     stopThinking(sim, unit);
   }
   // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends while no opponent
-  // stands on a Tile to which its Tile has Line of sight, by the state the Tick left.
+  // stands on a Tile that its Tile would have in sight, by the state the Tick left.
   for (const unit of done.arrived) {
     if (unit.able && !seesOpponent(sim, unit)) {
       decideBy(unit, sim.time);

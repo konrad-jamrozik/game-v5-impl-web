@@ -6,7 +6,7 @@
 import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { sightOf, type Seen } from './fire.ts';
-import { facingNearest, inFieldOfView, inScopedFieldOfView } from './geometry.ts';
+import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
 import { bodyOn, groundOf, hasSight, tileIndex, weaponOn, type Ground } from './ground.ts';
 import { hasTile, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf } from './shots.ts';
@@ -217,10 +217,10 @@ export function leanTileOf(sim: Sim, unit: Unit): number {
 }
 
 /**
- * TCOMBAT, Field of view: whether a Tile has Line of sight to a Tile a Combatant looks from: the Tile it stands on
- * and, while it has a Lean, also the Tile toward which it leans.
+ * TCOMBAT, Line of sight: whether a Tile is not hidden from a Combatant, i.e. the line to it from a Tile it looks from
+ * is blocked nowhere: from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans.
  */
-export function looksAt(sim: Sim, unit: Unit, tile: number): boolean {
+export function notHidden(sim: Sim, unit: Unit, tile: number): boolean {
   const leansOver = leanTileOf(sim, unit);
   return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
 }
@@ -268,19 +268,19 @@ export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
 }
 
 /**
- * TCOMBAT, Field of view: whether a Tile lies in the Field of view of a Combatant: its own Tile and every Tile in a
+ * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant: its own Tile and every Tile in a
  * direction at most 60° away from its Facing, and during the Aim of a Scoped shot its own Tile and only the Tiles in a
- * direction at most `scoped_field_of_view` away from the direction to the Tile of its target.
+ * direction at most `scoped_sight_angle` away from the direction to the Tile of its target.
  */
-export function inViewOf(sim: Sim, unit: Unit, tile: TilePosition): boolean {
+export function inFrontOf(sim: Sim, unit: Unit, tile: TilePosition): boolean {
   const action = unit.c.action;
   if (action !== null && action.kind === 'aim' && action.shotType === 'scopedShot') {
     const target = sim.byId.get(action.target);
     if (target !== undefined) {
-      return inScopedFieldOfView(unit.c.tile, target.c.tile, tile, sim.rules.scopedFieldOfView / 100);
+      return inFrontScoped(unit.c.tile, target.c.tile, tile, sim.rules.scopedSightAngle / 100);
     }
   }
-  return inFieldOfView(unit.c.tile, unit.c.facing, tile);
+  return inFront(unit.c.tile, unit.c.facing, tile);
 }
 
 /**

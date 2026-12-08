@@ -20,7 +20,7 @@ import {
   tileScores,
   type TacticalContent,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { inViewOf, lineOfFire, simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+import { inFrontOf, lineOfFire, simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import type {
   TacticalCombatState,
   TacticalInput,
@@ -151,7 +151,7 @@ function shotValue(state: TacticalCombatState, id: string, target: string): numb
         kneeling,
         settled: null,
         lastStep: null,
-        unseenAttacker: !inViewOf(sim, foe, tile),
+        unseenAttacker: !inFrontOf(sim, foe, tile),
       });
       const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0);
       return ((hits / 1000) * weaponDamage * TIME_UNIT) / shotTime(RULES, handling, shotType);

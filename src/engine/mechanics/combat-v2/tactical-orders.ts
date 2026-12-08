@@ -4,7 +4,7 @@
  * action, wait, or end the order, carried out or failed.
  */
 import { releaseRefusal } from './blast.ts';
-import { FACINGS, facingNearest, facingOfStep, inFieldOfView, type Facing } from './geometry.ts';
+import { FACINGS, facingNearest, facingOfStep, inFront, type Facing } from './geometry.ts';
 import { leanOutAllowed, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
 import { TICK, aimTime } from './shots.ts';
@@ -81,12 +81,12 @@ export function pathOfGoTo(
  *
  * - Go to: a Lean back when it has a Lean, a Stand up when it is Kneeling, a Raise when its weapon is lowered and the
  *   Step type is the Cautious step, or a Lower when its weapon is raised and the Step type is another.
- * - Shoot: Rotations the shorter way round until the Tile of the target lies in its Field of view, a Raise when its
+ * - Shoot: Rotations the shorter way round until the Tile of the target lies in front of it, a Raise when its
  *   weapon is lowered, then the Aim. Its body stays as it is.
  * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
  *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
  *   a Lean is named that it has not.
- * - Bomb: Rotations the shorter way round until the Tile lies in its Field of view, a Lower when its weapon is raised,
+ * - Bomb: Rotations the shorter way round until the Tile lies in front of it, a Lower when its weapon is raised,
  *   then the Release. Its body stays as it is. It fails as soon as the Release cannot start whatever the Combatant
  *   turns to: it carries none of the Explosive, or the Tile is not as the `delivery` asks.
  */
@@ -144,7 +144,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         return FAILED;
       }
       const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
-      if (!inFieldOfView(c.tile, c.facing, target.c.tile)) {
+      if (!inFront(c.tile, c.facing, target.c.tile)) {
         return rotationToward(sim, c.facing, toward);
       }
       if (!c.raised) {
@@ -183,8 +183,8 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       ) {
         return FAILED;
       }
-      // Release: it starts only while the Tile lies in the Field of view of the Combatant and its weapon is lowered.
-      if (!inFieldOfView(c.tile, c.facing, order.tile)) {
+      // Release: it starts only while the Tile lies in front of the Combatant and its weapon is lowered.
+      if (!inFront(c.tile, c.facing, order.tile)) {
         return rotationToward(sim, c.facing, facingNearest(order.tile.x - c.tile.x, order.tile.y - c.tile.y));
       }
       if (c.raised) {
@@ -364,7 +364,7 @@ export function breakOff(unit: Unit): void {
  * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reflex
  * falls due for it reaction_delay later (TAI, Reflexes), and where the order was a Go to that a decision gave it, a
  * decision falls due at once when the Go to failed (TAI, Decisions). Where it was carried out, that decision is left
- * to the caller, which knows when no opponent stands on a Tile to which the Tile of the Combatant has Line of sight.
+ * to the caller, which knows when no opponent stands on a Tile that the Tile of the Combatant would have in sight.
  */
 export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): void {
   const order = unit.c.order;

@@ -22,7 +22,7 @@ import {
   type Explosive,
 } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import { traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { lineOfSight } from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { wouldHaveInSight } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { groundOf } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import {
   edgeOf,
@@ -375,12 +375,12 @@ describe('TCOMBAT: Release', () => {
     ]);
   });
 
-  it('a Bomb turns the Combatant the shorter way round until the Tile lies in its Field of view, lowers its weapon, and then releases', () => {
+  it('a Bomb turns the Combatant the shorter way round until the Tile lies in front of it, lowers its weapon, and then releases', () => {
     const turnedAway = begunByHand(
       scene(field(), [{ ...carrier(from, TEST_FRAG), values: { facing: 'west', raised: true } }], [AWAY]),
     );
     const turning = ordered(turnedAway, A1, bomb(TEST_FRAG, target));
-    // The Field of view reaches 60° to each side of the Facing, so a Tile due east lies in it from the Facing
+    // What lies in front reaches 60° to each side of the Facing, so a Tile due east lies in front from the Facing
     // north-east on: three Rotations of 45° from west.
     const turned = after(turning, 3 * RULES.rotationTime);
     expect(combatant(turned, A1)).toMatchObject({ facing: 'northEast', raised: true });
@@ -437,13 +437,13 @@ describe('TCOMBAT: Release', () => {
       expect(refusal(thrower, A1, TEST_FRAG, at(11, 6))).toBeNull();
       expect(refusal(thrower, A1, TEST_FRAG, at(12, 6))).toBe('outOfRange');
       // 10 columns east and 4 rows south is a distance of 10.77, which is 10 rounded down.
-      expect(lineOfSight(layout(map), at(1, 3), at(11, 7))).toBe(true);
+      expect(wouldHaveInSight(layout(map), at(1, 3), at(11, 7))).toBe(true);
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(11, 7))).toBeNull();
     });
 
     it('thrown: with Line of sight, so over a Half-wall and through a window, and not over a Wall', () => {
-      expect(lineOfSight(layout(map), at(1, 2), at(6, 2))).toBe(false);
-      expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBe('noLineOfSight');
+      expect(wouldHaveInSight(layout(map), at(1, 2), at(6, 2))).toBe(false);
+      expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBe('hidden');
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(6, 3))).toBeNull();
       expect(refusal(on(at(1, 4)), A1, TEST_FRAG, at(6, 4))).toBeNull();
     });
@@ -459,9 +459,9 @@ describe('TCOMBAT: Release', () => {
       const state = begunByHand(
         scene(cornered, [{ ...carrier(corner, TEST_FRAG), values: { facing: 'north' } }], [AWAY]),
       );
-      expect(lineOfSight(layout(cornered), corner, target)).toBe(false);
-      expect(lineOfSight(layout(cornered), at(5, 3), target)).toBe(true);
-      expect(refusal(state, A1, TEST_FRAG, target)).toBe('noLineOfSight');
+      expect(wouldHaveInSight(layout(cornered), corner, target)).toBe(false);
+      expect(wouldHaveInSight(layout(cornered), at(5, 3), target)).toBe(true);
+      expect(refusal(state, A1, TEST_FRAG, target)).toBe('hidden');
       // With a Lean east it looks from the Tile east of its own too.
       const body = { kneeling: true, lean: 'east' } as const;
       const leaning = withValues(state, A1, body);
@@ -749,7 +749,7 @@ describe('TCOMBAT: Blast, Breaking', () => {
       ).toBe('edge');
       // The Wall keeps the Movement and the Sight of its kind.
       expect(edgePieceOn(standsAfter(gap), edge)).toEqual(edgePieceOn(layout(wallMap), edge));
-      expect(lineOfSight(standsAfter(gap), at(4, 2), at(5, 2))).toBe(false);
+      expect(wouldHaveInSight(standsAfter(gap), at(4, 2), at(5, 2))).toBe(false);
     });
 
     it('a Tile object has a Voxel column over each Voxel of the ground it stands on, and stops a line only where they stand', () => {
@@ -1061,10 +1061,10 @@ describe('TCOMBAT: Release, launched', () => {
       const beside = at(edge.x, edge.y);
       expect(brokenOn(burst, beside, 'west')).toEqual(columns);
       expect(edgePieceOn(standingOf(burst), edge)?.kind.id).toBe('wall');
-      expect(lineOfSight(standingOf(burst), at(beside.x - 1, beside.y), beside)).toBe(false);
+      expect(wouldHaveInSight(standingOf(burst), at(beside.x - 1, beside.y), beside)).toBe(false);
     }
     expect(edgePieceOn(standingOf(burst), edgeOf(at(5, 2), 'west'))).toBeNull();
-    expect(lineOfSight(standingOf(burst), from, at(6, 2))).toBe(true);
+    expect(wouldHaveInSight(standingOf(burst), from, at(6, 2))).toBe(true);
   });
 
   it('bursts on the body of another Combatant that stops its line, and reaches all of that body', () => {
@@ -1396,7 +1396,7 @@ describe('TCOMBAT: Burning Tiles', () => {
       expect(through.broken).toEqual([{ edge: door, columns: WHOLE_EDGE }]);
       expect(edgePieceOn(standingOf(through), door)).toBeNull();
       // Its Edge holds no Edge piece, so a Path crosses it without opening anything.
-      expect(lineOfSight(standingOf(through), at(3, 5), at(4, 5))).toBe(true);
+      expect(wouldHaveInSight(standingOf(through), at(3, 5), at(4, 5))).toBe(true);
     });
 
     it('an Open Door does not burn through', () => {
@@ -1677,10 +1677,8 @@ describe('TCOMBAT: Explosive and the TacticalCombatParameters of Burning Tiles',
     const [first] = gdrs.explosives;
     expect(first).toMatchObject({ type: 'Explosive', delivery: 'thrown', burnRadius: null, burnTime: null });
     expect(Number.isInteger(first!.breachRadius) && Number.isInteger(first!.blastRadius)).toBe(true);
-    expect(new Set(gdrs.explosives.map((explosive) => explosive.delivery))).toEqual(
-      new Set(['thrown', 'launched', 'set']),
-    );
     for (const explosive of gdrs.explosives) {
+      expect(['thrown', 'launched', 'set']).toContain(explosive.delivery);
       expect(explosive.range !== null).toBe(explosive.delivery !== 'set');
       expect(explosive.flightTime !== null).toBe(explosive.delivery !== 'set');
       expect(explosive.burnTime !== null).toBe(explosive.burnRadius !== null);

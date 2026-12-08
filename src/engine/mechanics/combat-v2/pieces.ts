@@ -56,7 +56,7 @@ export interface PieceKind {
   readonly size: readonly [number, number] | null;
   /** For a kind of Edge piece: whether a Combatant passes it, across its Edge; null for a kind of Tile object. */
   readonly movement: Passage | null;
-  /** Whether a Line of sight crosses it. */
+  /** Whether it hides what lies behind it. */
   readonly sight: Passage;
   /** TAI, Sheltered Tiles: whether the Tactical AI takes a Piece of the kind for one that shelters. */
   readonly shelters: boolean;

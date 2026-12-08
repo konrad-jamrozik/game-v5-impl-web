@@ -1118,7 +1118,7 @@ const schemas = {
       burst: shotTypeValues,
       full_auto: shotTypeValues,
       burst_interval: whole(1),
-      scoped_field_of_view: hundredths(1),
+      scoped_sight_angle: hundredths(1),
       reference_skill: whole(1),
       kneeling_aim_factor: hundredths(100),
       kneeling_kick_factor: hundredths(0),
@@ -1149,7 +1149,7 @@ const schemas = {
         fullAuto: g.full_auto,
       },
       burstInterval: g.burst_interval,
-      scopedFieldOfView: g.scoped_field_of_view,
+      scopedSightAngle: g.scoped_sight_angle,
       referenceSkill: g.reference_skill,
       kneelingAimFactor: g.kneeling_aim_factor,
       kneelingKickFactor: g.kneeling_kick_factor,
@@ -1385,8 +1385,8 @@ function longTimeProblems(owner: string, values: readonly (readonly [string, num
 /**
  * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
  * a diagonal Step of a Step type lasts at least as long as a straight one, each time of the Standard step is at most
- * that of the Cautious step and at least that of the Sprint step, the Field of view of a Scoped shot is at most that
- * of a Combatant, a Kneeling shooter kicks no more than another, and an Unseen attacker strays no further than
+ * that of the Cautious step and at least that of the Sprint step, the angle in which Tiles lie in front of a shooter
+ * during the Aim of a Scoped shot is at most that of a Combatant, a Kneeling shooter kicks no more than another, and an Unseen attacker strays no further than
  * another.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
@@ -1434,8 +1434,8 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
       problems.push(`${owner}: standard_step.${time} must be at least sprint_step.${time}`);
     }
   }
-  if (parameters.scopedFieldOfView > 6000) {
-    problems.push(`${owner}: scoped_field_of_view must be more than 0 and at most 60`);
+  if (parameters.scopedSightAngle > 6000) {
+    problems.push(`${owner}: scoped_sight_angle must be more than 0 and at most 60`);
   }
   if (parameters.kneelingKickFactor > 100) {
     problems.push(`${owner}: kneeling_kick_factor must be from 0 to 1`);
@@ -1447,8 +1447,8 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
 }
 
 /**
- * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent outside
- * its Field of view than to one in it, fine_reach_time is at most reach_time, and the share of health at which a Combatant falls back is at most all of it. No value
+ * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent on a
+ * Tile that does not lie in front of it than to one in front of it, fine_reach_time is at most reach_time, and the share of health at which a Combatant falls back is at most all of it. No value
  * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {

@@ -79,7 +79,7 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
     fullAuto: { aim: 1, fires: 10 },
   },
   burstInterval: 3,
-  scopedFieldOfView: 1500,
+  scopedSightAngle: 1500,
   referenceSkill: 100,
   kneelingAimFactor: 150,
   kneelingKickFactor: 70,

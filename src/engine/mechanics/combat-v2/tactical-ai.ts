@@ -77,7 +77,7 @@ import {
 } from './shots.ts';
 import {
   bodyOfUnit,
-  inViewOf,
+  inFrontOf,
   lineOfFire,
   orderOf,
   orderedTo,
@@ -306,7 +306,7 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
 }
 
 /**
- * TAI, Pull: the Tiles a Combatant can stand on that have Line of sight to one of the Tiles `foes` at a distance of at
+ * TAI, Pull: the Tiles a Combatant can stand on that would have one of the Tiles `foes` in sight at a distance of at
  * most `range`, i.e. those from which a Combatant with that range would see an opponent in range.
  */
 function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
@@ -420,7 +420,7 @@ interface Opponent {
   readonly shotAt: ChanceRow;
   /** The threat map of the side of the Combatant for it: its Damage rates, as `Threat` keeps them. */
   readonly rates: Int32Array;
-  /** 1 + the number of the others of the side of the Combatant to whose Tile its Tile has Line of sight. */
+  /** 1 + the number of the others of the side of the Combatant whose Tile its Tile would have in sight. */
   readonly shared: number;
   /** Its part of the common denominator of an Exposure: that denominator / `shared`. */
   weight: number;
@@ -638,7 +638,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   let inRange: Uint8Array | null = null;
   if (forward && foes.length > 0) {
     // Advancing, Bounding, and Overwatching: 0 from a Tile from which the Combatant would see an opponent in range,
-    // i.e. one that has Line of sight to the Tile of an opponent at a distance of at most the range of its Weapon
+    // i.e. one that would have the Tile of an opponent in sight at a distance of at most the range of its Weapon
     // handling. From every other Tile it is the way to one such Tile: the one at the least way from the Tile on which
     // the Pathfinder of its side stands, and of several at that way the northernmost, and of those the westernmost,
     // i.e. the one of the least index. A Combatant whose side has no Pathfinder takes the Tile it stands on in place
@@ -711,8 +711,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   }
 
   /**
-   * TAI, Sheltered Tiles and Shelter: of the opponents that count for a Tile, i.e. each whose Tile has Line of sight
-   * to it and each at the least distance from it, how many there are, and against how many of them the Tile shelters
+   * TAI, Sheltered Tiles and Shelter: of the opponents that count for a Tile, i.e. each whose Tile would have it in
+   * sight and each at the least distance from it, how many there are, and against how many of them the Tile shelters
    * the Combatant. A Sheltered Tile shelters it against each of them.
    */
   const shelterCount = (tile: number): { readonly counted: number; readonly against: number } => {
@@ -1352,7 +1352,7 @@ function bestShotAt(
     kneeling: c.kneeling,
     settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
     lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
-    unseenAttacker: !inViewOf(sim, foe, c.tile),
+    unseenAttacker: !inFrontOf(sim, foe, c.tile),
   };
   const focused = sim.units.some((other) => {
     if (other === unit || !other.able || other.c.side !== c.side) {
@@ -1382,7 +1382,7 @@ function bestShotAt(
  * TAI, Reflexes: the Tactical order that a Reflex gives a Combatant Able to fight, by the first of these that holds:
  * where it has a Line of fire to an opponent, the Shoot at the nearest such opponent, and among those at the same
  * distance the first in the order of its side, with the Shot type of the greatest shot value at it, where that shot
- * value is above 0; otherwise, where its Tile has Line of sight to the Tile of an opponent, a Face that names the
+ * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, a Face that names the
  * Facing nearest to the direction to the nearest such opponent, and the Kneeling and the Lean it has; otherwise none,
  * so that it goes on with the Tactical order it has. It weighs no Tile, and asks for the Hit chances of one opponent at
  * most.
@@ -1504,7 +1504,7 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
 
   // The Tile it stands on, without a target: where no shot value and no Blast value is above 0, a Face that names
   // Kneeling, the Facing nearest to the direction to the
-  // Tile of the opponent at the least distance, and the Lean with which it watches round a corner: the Lean toward
+  // Tile of the opponent at the least distance, and the Lean with which it looks round a corner: the Lean toward
   // the Tile to which the first Step of the way to the Tile of that opponent goes, where the Tile has that Lean past
   // a corner, and none otherwise.
   let nearest: Opponent | null = null;

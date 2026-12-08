@@ -3,7 +3,7 @@
  * opens the game at it, and what its legend names. Nothing here reads a browser.
  */
 import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
-import { WATCHED_STEPS, sightStep } from './combat-v2/combat-model.ts';
+import { SIGHT_STEPS, sightStep } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
 import { MAP_LOOKS, type LegendPiece, type MapLook } from './combat-v2/map-model.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
@@ -216,34 +216,34 @@ export function blastLegendEntries(palette: MapPalette): LegendEntry[] {
 }
 
 /**
- * CSIM2, Layout: while the Sight part shades the Watched Tiles of a side, the legend also shows the four steps of
- * that shade: one for each Combatant of the side that watches a Tile up to 4, and the fourth for more.
+ * CSIM2, Layout: while the Sight part shades the Line of sight of a side, the legend also shows the four steps of
+ * that shade: one for each Combatant of the side that has a Tile in sight up to 4, and the fourth for more.
  */
-export function watchedLegendEntries(palette: MapPalette, side: Side): LegendEntry[] {
-  return Array.from({ length: WATCHED_STEPS }, (_, index) => {
-    const watchers = index + 1;
+export function sightLegendEntries(palette: MapPalette, side: Side): LegendEntry[] {
+  return Array.from({ length: SIGHT_STEPS }, (_, index) => {
+    const count = index + 1;
     return {
-      key: `watched-${watchers}`,
+      key: `in-sight-${count}`,
       name:
-        watchers === WATCHED_STEPS
-          ? `Watched by ${watchers} or more of the ${SIDE_NAMES[side]}`
-          : `Watched by ${watchers} of the ${SIDE_NAMES[side]}`,
+        count === SIGHT_STEPS
+          ? `In sight of ${count} or more of the ${SIDE_NAMES[side]}`
+          : `In sight of ${count} of the ${SIDE_NAMES[side]}`,
       colour: palette.combat.sight,
-      opacity: shadeOpacity(sightStep(watchers)),
+      opacity: shadeOpacity(sightStep(count)),
       line: null,
     };
   });
 }
 
 const SIGHT_LINE_NAMES: Readonly<Record<LineLook, string>> = {
-  each: 'Sight line: each watches the other',
-  watches: 'Sight line: the selected Combatant alone watches',
-  watched: 'Sight line: the other Combatant alone watches',
+  each: 'Sight line: each has the other in sight',
+  selectedOnly: 'Sight line: only the selected Combatant has it in sight',
+  otherOnly: 'Sight line: only the other Combatant has it in sight',
 };
 
 /** CSIM2, Layout: while the Sight part draws Sight lines, the legend also shows their three looks. */
 export function sightLineLegendEntries(palette: MapPalette): LegendEntry[] {
-  return (['each', 'watches', 'watched'] as const).map((look) => ({
+  return (['each', 'selectedOnly', 'otherOnly'] as const).map((look) => ({
     key: `sight-line-${look}`,
     name: SIGHT_LINE_NAMES[look],
     colour: palette.combat.lines[look],

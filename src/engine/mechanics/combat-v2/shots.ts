@@ -88,7 +88,7 @@ export interface ShotTypeValues {
 export interface ShotRules extends StepRules {
   readonly shotTypes: Readonly<Record<ShotType, ShotTypeValues>>;
   readonly burstInterval: number;
-  readonly scopedFieldOfView: number;
+  readonly scopedSightAngle: number;
   readonly referenceSkill: number;
   readonly kneelingAimFactor: number;
   readonly kneelingKickFactor: number;

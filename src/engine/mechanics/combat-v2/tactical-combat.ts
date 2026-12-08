@@ -58,10 +58,10 @@ import { exposuresOf, tileScoresOf, type CombatantExposure, type TileScores } fr
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
-  inViewOf,
+  inFrontOf,
   leanTileOf,
   lineOfFire,
-  looksAt,
+  notHidden,
   simOf,
   stateOf,
   stopThinking,
@@ -165,8 +165,8 @@ export interface TacticalSighting {
   readonly combatant: string;
   /** The share of the body of the Combatant on the Tile that this one would see, from 0 to 1. */
   readonly share: number;
-  /** Whether the Tile lies in the Field of view of this one. */
-  readonly inItsFieldOfView: boolean;
+  /** Whether the Tile lies in front of this one. */
+  readonly inFrontOfIt: boolean;
 }
 
 /** One side of a Tile, as an outlook tells it. */
@@ -1043,7 +1043,7 @@ export function tacticalShots(
     if (!seen.visible) {
       continue;
     }
-    const unseenAttacker = !inViewOf(sim, target, tile);
+    const unseenAttacker = !inFrontOf(sim, target, tile);
     const step = c.action !== null && c.action.kind === 'step' ? c.action : null;
     const conditions: AimConditions = {
       skill: c.effectiveSkill,
@@ -1082,7 +1082,7 @@ export function tacticalShots(
  * for each of the four sides of the Tile, the greater of the top of the Edge piece on its Edge and the top of the Tile
  * object on the Tile beyond it, and whether the rules allow a Lean out across it; and each Combatant of the other
  * side that is Able to fight and would have a Line of fire to it, in the order of that side, with the share of its
- * body that one would see and whether the Tile lies in the Field of view of that one.
+ * body that one would see and whether the Tile lies in front of that one.
  */
 export function tacticalOutlook(
   build: TacticalBuild,
@@ -1122,7 +1122,7 @@ export function tacticalOutlook(
       sighted.push({
         combatant: other.c.id,
         share: seen.share,
-        inItsFieldOfView: inViewOf(sim, other, tile),
+        inFrontOfIt: inFrontOf(sim, other, tile),
       });
     }
   }
@@ -1178,52 +1178,52 @@ export function tacticalBodies(
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API: one Tile to which a Tile that a Combatant asked about looks from has
- * Line of sight, with how many of them watch it; 0 where none does.
+ * TCOMBAT, Tactical combat in the Session API: one Tile in sight of a Combatant asked about, with how many of them
+ * have it in sight.
  */
 export interface SightTile {
   readonly tile: TilePosition;
-  /** How many of the Combatants asked about watch the Tile; the Tile is a Watched Tile of them where it is above 0. */
-  readonly watchers: number;
+  /** How many of the Combatants asked about have the Tile in sight, at least 1. */
+  readonly count: number;
 }
 
 /** Whose Line of sight is asked for: that of one Combatant, or that of every Combatant of a side. */
 export type SightTilesOf = { readonly combatant: string } | { readonly side: Side };
 
 /**
- * TCOMBAT, Tactical combat in the Session API: a Combatant of the other side that the Combatant asked about watches
- * or that watches it.
+ * TCOMBAT, Tactical combat in the Session API: a Combatant of the other side that the Combatant asked about has in
+ * sight or that has it in sight.
  */
 export interface SightLine {
   readonly combatant: string;
-  /** Whether the Combatant asked about watches this one. */
-  readonly watches: boolean;
-  /** Whether this one watches the Combatant asked about. */
-  readonly watchedBy: boolean;
+  /** Whether the Combatant asked about has this one in sight. */
+  readonly hasInSight: boolean;
+  /** Whether this one has the Combatant asked about in sight. */
+  readonly inSightOf: boolean;
 }
 
 /**
- * TCOMBAT, Field of view: a Combatant watches each Tile that lies in its Field of view and has Line of sight to a
- * Tile it looks from: the Tile it stands on and, while it has a Lean, also the Tile toward which it leans.
+ * TCOMBAT, Line of sight: a Combatant has in sight each Tile that lies in front of it and is not hidden from it, i.e.
+ * the line to it from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans is blocked
+ * nowhere.
  */
-function watchesTile(sim: Sim, unit: Unit, tile: number): boolean {
-  return inViewOf(sim, unit, tileAt(sim.ground, tile)) && looksAt(sim, unit, tile);
+function hasTileInSight(sim: Sim, unit: Unit, tile: number): boolean {
+  return inFrontOf(sim, unit, tileAt(sim.ground, tile)) && notHidden(sim, unit, tile);
 }
 
 /**
- * TCOMBAT, Field of view: a Combatant watches another when it watches the Tile on which that Combatant stands, or the
- * Tile toward which that Combatant leans.
+ * TCOMBAT, Line of sight: a Combatant has another in sight when it has in sight the Tile on which that Combatant
+ * stands, or the Tile toward which that Combatant leans.
  */
-function watchesUnit(sim: Sim, unit: Unit, other: Unit): boolean {
+function hasUnitInSight(sim: Sim, unit: Unit, other: Unit): boolean {
   const leansOver = leanTileOf(sim, other);
-  return watchesTile(sim, unit, other.at) || (leansOver >= 0 && watchesTile(sim, unit, leansOver));
+  return hasTileInSight(sim, unit, other.at) || (leansOver >= 0 && hasTileInSight(sim, unit, leansOver));
 }
 
 /**
- * TCOMBAT, Tactical combat in the Session API: every Tile to which a Tile that one Combatant looks from has Line of
- * sight, or a Tile that at least one Combatant Able to fight of a side looks from, each with how many of them watch
- * it, 0 where none does, row by row from the north and each row from the west. A Combatant that is not Able to fight
- * looks at none.
+ * TCOMBAT, Tactical combat in the Session API: the Line of sight of one Combatant or of a side: every Tile in sight of
+ * the Combatant, or of at least one Combatant Able to fight of the side, each with how many of them have it in sight,
+ * row by row from the north and each row from the west. A Combatant that is not Able to fight has none in sight.
  */
 export function sightTiles(
   build: TacticalBuild,
@@ -1254,19 +1254,14 @@ export function sightTiles(
   }
   const tiles: SightTile[] = [];
   for (let tile = 0; tile < sim.ground.size; tile += 1) {
-    let seen = false;
-    let watchers = 0;
+    let count = 0;
     for (const unit of units) {
-      // Field of view: a Combatant watches a Tile it looks at that lies in its Field of view.
-      if (looksAt(sim, unit, tile)) {
-        seen = true;
-        if (inViewOf(sim, unit, tileAt(sim.ground, tile))) {
-          watchers += 1;
-        }
+      if (hasTileInSight(sim, unit, tile)) {
+        count += 1;
       }
     }
-    if (seen) {
-      tiles.push({ tile: tileAt(sim.ground, tile), watchers });
+    if (count > 0) {
+      tiles.push({ tile: tileAt(sim.ground, tile), count });
     }
   }
   return tiles;
@@ -1274,7 +1269,7 @@ export function sightTiles(
 
 /**
  * TCOMBAT, Tactical combat in the Session API: each Combatant of the other side that is Able to fight and that the
- * Combatant watches or that watches the Combatant, in the order of that side, with which of the two holds. A Combatant
+ * Combatant has in sight or that has the Combatant in sight, in the order of that side, with which of the two holds. A Combatant
  * that is not Able to fight has none.
  */
 export function sightLines(
@@ -1299,10 +1294,10 @@ export function sightLines(
     if (other.c.side === unit.c.side || !other.able) {
       continue;
     }
-    const watches = watchesUnit(sim, unit, other);
-    const watchedBy = watchesUnit(sim, other, unit);
-    if (watches || watchedBy) {
-      lines.push({ combatant: other.c.id, watches, watchedBy });
+    const hasInSight = hasUnitInSight(sim, unit, other);
+    const inSightOf = hasUnitInSight(sim, other, unit);
+    if (hasInSight || inSightOf) {
+      lines.push({ combatant: other.c.id, hasInSight, inSightOf });
     }
   }
   return lines;
@@ -1353,8 +1348,8 @@ function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive
       return `A ${explosive.name} is sent to a Tile that holds no Tile object.`;
     case 'outOfRange':
       return `A ${explosive.name} is sent to a Tile at a distance of at most ${explosive.range ?? 0} from ${name}.`;
-    case 'noLineOfSight':
-      return `${name} has no Line of sight to that Tile.`;
+    case 'hidden':
+      return `A Piece hides that Tile from ${name}.`;
     case 'ownTile':
       return `A ${explosive.name} is sent to another Tile than the one ${name} stands on.`;
     case 'anotherTile':

@@ -807,7 +807,7 @@ describe('TCOMBAT: Tactical orders', () => {
   const raise = { kind: 'raise', started: 0, ends: TEST_RIFLE.raise };
 
   it('a Tactical action under way goes on where the new Tactical order would start that same one', () => {
-    // A Raise under way for a Face, when the Combatant is given a Shoot at a target in its Field of view. The second
+    // A Raise under way for a Face, when the Combatant is given a Shoot at a target in front of it. The second
     // Agent stands between the first and the Enemy, so it is the one with a Line of fire.
     const raising = after(ordered(state, A2, face('east')), TICK);
     expect(combatant(raising, A2).action).toEqual(raise);
@@ -1061,7 +1061,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
       state.combatants.map((item) => item.id),
     );
     expect(ok(simulator.getTacticalStateAt(state, state.time))).toEqual(state);
-    expect(ok(simulator.getSightTiles(state, { combatant: A1 }))).toContainEqual({ tile, watchers: 1 });
+    expect(ok(simulator.getSightTiles(state, { combatant: A1 }))).toContainEqual({ tile, count: 1 });
     expect(ok(simulator.getSightLines(state, A1))).toBeInstanceOf(Array);
     // What the rules do not allow comes back as an error that names its reason.
     const refused = simulator.applyTacticalInput(state, { kind: 'begin' });

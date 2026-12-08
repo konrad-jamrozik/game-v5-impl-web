@@ -6256,7 +6256,7 @@ label:has(> input[type='checkbox']:disabled) {
   border-top-width: 4px;
 }
 
-.map-legend-line-watched {
+.map-legend-line-otherOnly {
   border-top-style: dashed;
 }
 

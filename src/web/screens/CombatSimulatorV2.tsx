@@ -61,7 +61,7 @@ import {
   roofsDisabledReason,
   sightLineLegendEntries,
   wallsButtonLabel,
-  watchedLegendEntries,
+  sightLegendEntries,
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
@@ -92,7 +92,7 @@ import {
   STEP_KEY,
   STEP_TICKS,
   TILE_SCORES_KEY,
-  WATCHED_CHOICES,
+  SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
   blastEffectsOf,
@@ -121,7 +121,7 @@ import {
   keptShade,
   keptTints,
   logLines,
-  nextWatchedChoice,
+  nextSightChoice,
   offeredEnemyArchetypes,
   offeredWeapons,
   openingTeams,
@@ -156,7 +156,7 @@ import {
   tileScoreLine,
   pointedTile,
   tileUnder,
-  watchedOf,
+  sightAskedOf,
   withKeyframe,
   OPENING_STEP_TYPE,
   type GroundCovered,
@@ -512,7 +512,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     optionsNow.current = next;
     void setSetting(VIEW_OPTIONS_SETTING, viewOptionsText(next));
   };
-  const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, watched, sightLinesOn, aimLinesOn } =
+  const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
   const { look, roofsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
@@ -844,14 +844,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   const plannedState = reading ? planned.current.state : null;
   // CSIM2, Sight: whose Line of sight is shaded.
   const hovered = reading ? combatantOn(shownState, hover) : null;
-  const watching = reading ? watchedOf(watched, actor, hovered) : null;
-  const watchingSide = watching?.side ?? null;
-  const watchingOne = watching !== null && 'combatant' in watching.who ? watching.who.combatant : null;
+  const sightWhose = reading ? sightAskedOf(sightOf, actor, hovered) : null;
+  const sightSide = sightWhose?.side ?? null;
+  const sightOne = sightWhose !== null && 'combatant' in sightWhose.who ? sightWhose.who.combatant : null;
   const fightNumber = fight?.number ?? null;
   // The Worker works `getSightTiles` out, apart from the drawing, so that the Line of sight of a side of a hundred
   // Combatants holds up no frame: one ask at a time, for the newest planned state, and the Tiles shaded are the last it
   // answered for this Tactical combat and for whom the select names.
-  const sightKey = watchingSide === null ? null : (watchingOne ?? watchingSide);
+  const sightKey = sightSide === null ? null : (sightOne ?? sightSide);
   const [sighted, setSighted] = useState<{
     readonly number: number;
     readonly key: string;
@@ -865,13 +865,13 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   } | null>(null);
   const sightAsked = useRef(false);
   useEffect(() => {
-    if (plannedState === null || watchingSide === null || sightKey === null || fightNumber === null) {
+    if (plannedState === null || sightSide === null || sightKey === null || fightNumber === null) {
       return;
     }
     sightWanted.current = {
       number: fightNumber,
       key: sightKey,
-      who: watchingOne === null ? { side: watchingSide } : { combatant: watchingOne },
+      who: sightOne === null ? { side: sightSide } : { combatant: sightOne },
       state: plannedState,
     };
     const askNext = (): void => {
@@ -892,7 +892,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       });
     };
     askNext();
-  }, [plannedState, watchingSide, watchingOne, sightKey, fightNumber]);
+  }, [plannedState, sightSide, sightOne, sightKey, fightNumber]);
   const sightTiles =
     reading && sighted !== null && sighted.number === fightNumber && sighted.key === sightKey
       ? sighted.tiles
@@ -1089,7 +1089,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   );
   // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
   const framed = useMemo(() => candidateFrames(scores), [scores]);
-  // Sight: each Tile in Line of sight is shaded, whatever else the Map view shows.
+  // Sight: each Tile in sight is shaded, whatever else the Map view shows.
   const shadeKept = useRef<readonly ShadedTile[]>([]);
   shadeKept.current = keptShade(shadeKept.current, sightShade(sightTiles));
   const readings: ViewReadings = !reading
@@ -2043,7 +2043,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     } else if (reading && key === LINE_OF_SIGHT_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setOptions({ watched: nextWatchedChoice(watched) });
+      setOptions({ sightOf: nextSightChoice(sightOf) });
     } else if (reading && key === SIGHT_LINES_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -2103,14 +2103,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     };
   }, [holdTurnKey]);
 
-  // CSIM2, Layout: while the Sight part shades the Watched Tiles of a side, the legend also shows the four steps of
+  // CSIM2, Layout: while the Sight part shades the Line of sight of a side, the legend also shows the four steps of
   // that shade, and while it draws Sight lines, their three looks. Once a Blast has burst in the Tactical combat
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
     ...mapLegend,
     ...(catalogue !== null && catalogue.outlines !== null ? OUTLINE_LEGEND : []),
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
-    ...(watching !== null && watchingOne === null ? watchedLegendEntries(MAP_PALETTE, watching.side) : []),
+    ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
   // CSIM2, Layout, View switches: what each button switches, what that is set to, and its key.
@@ -2133,12 +2133,12 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       },
     },
     {
-      id: 'watched',
+      id: 'sightOf',
       symbol: 'cone',
-      on: watched !== 'off',
-      title: `Line of sight: ${WATCHED_CHOICES.find((item) => item.choice === watched)?.label ?? ''} (${LINE_OF_SIGHT_KEY})`,
+      on: sightOf !== 'off',
+      title: `Line of sight: ${SIGHT_CHOICES.find((item) => item.choice === sightOf)?.label ?? ''} (${LINE_OF_SIGHT_KEY})`,
       press: () => {
-        setOptions({ watched: nextWatchedChoice(watched) });
+        setOptions({ sightOf: nextSightChoice(sightOf) });
       },
     },
     {
@@ -2784,7 +2784,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               },
               boundingReadout: scores === null ? null : boundingLine(scores),
               scoreReadout,
-              watched,
+              sightOf,
               sightLinesOn,
               aimLinesOn,
               onTileScores: (on) => {
@@ -2793,8 +2793,8 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               onScoreTerm: (term) => {
                 setOptions({ scoreTerm: term });
               },
-              onWatched: (choice) => {
-                setOptions({ watched: choice });
+              onSightOf: (choice) => {
+                setOptions({ sightOf: choice });
               },
               onSightLines: (on) => {
                 setOptions({ sightLinesOn: on });

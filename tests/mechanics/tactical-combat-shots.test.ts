@@ -1,6 +1,6 @@
 /**
- * Tests of TCOMBAT: Shots, Shot types, Spread, Unsteadiness, what a shot hits, the Effects of a shot, what a Combatant
- * watches, and the shots and the outlook a Combatant would have on a Tile.
+ * Tests of TCOMBAT: Shots, Shot types, Spread, Unsteadiness, what a shot hits, the Effects of a shot, the Line of
+ * sight of a Combatant, and the shots and the outlook a Combatant would have on a Tile.
  *
  * Every time and factor of a Tactical combat is a Retunable value, so the tests set them as Fixture values, those of
  * the worked examples of the specification, and derive each expected value from the rule. The scenes turn the Tactical
@@ -20,9 +20,9 @@ import {
 import { hitChanceOf, sightOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import {
   angleBetween,
-  inFieldOfView,
-  inScopedFieldOfView,
-  lineOfSight,
+  inFront,
+  inFrontScoped,
+  wouldHaveInSight,
 } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { bodyOn, groundOf, weaponOn } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import {
@@ -248,7 +248,7 @@ describe('TCOMBAT: Shots', () => {
     }
   });
 
-  it('Shoot: Rotations the shorter way round until the Tile of the target lies in its Field of view, then the Raise', () => {
+  it('Shoot: Rotations the shorter way round until the Tile of the target lies in front of it, then the Raise', () => {
     // The Agent faces west, away from its target, so it turns clockwise, and after 3 Rotations it faces north-east.
     const away = ordered(withValues(state, A1, { facing: 'west' }), A1, shootAt(E1));
     const turned = 3 * RULES.rotationTime;
@@ -314,7 +314,7 @@ describe('TCOMBAT: Shots', () => {
         [{ tile: at(7, 2) }],
       ),
     );
-    expect(lineOfSight(layout(beside.map), at(3, 2), at(7, 2))).toBe(false);
+    expect(wouldHaveInSight(layout(beside.map), at(3, 2), at(7, 2))).toBe(false);
     const fired = after(ordered(beside, A1, shootAt(E1)), FIRST_FIRE, MISSES);
     expect(firesOf(fired).map((fire) => [fire.shooter, fire.target, fire.time])).toEqual([
       [A1, E1, FIRST_FIRE],
@@ -323,7 +323,7 @@ describe('TCOMBAT: Shots', () => {
   });
 
   describe('at the end of a Wall', () => {
-    // The Agent stands with its weapon raised and has the end of the Wall in its Field of view; the Enemy stands
+    // The Agent stands with its weapon raised and has the end of the Wall in front of it; the Enemy stands
     // behind the Wall with its weapon lowered, and makes a Step past its end.
     const map = walledTo(2);
     const behind = begunByHand(
@@ -647,7 +647,7 @@ describe('TCOMBAT: Spread', () => {
   });
 
   it('Spread of a shot: times unseen_attacker_spread where the shooter is an Unseen attacker', () => {
-    // The Enemy looks away from the Agent, whose Tile so lies outside its Field of view.
+    // The Enemy looks away from the Agent, whose Tile so does not lie in front of it.
     const unseen = withValues(raised, E1, { facing: 'east' });
     expect(spreadsOf(after(ordered(unseen, A1, shootAt(E1)), 31, MISSES))[0]).toBeCloseTo(
       SNAP_SPREAD * 0.85,
@@ -1197,7 +1197,7 @@ describe('TCOMBAT: Effects of a shot', () => {
   });
 });
 
-describe('TCOMBAT: what a Combatant watches', () => {
+describe('TCOMBAT: the Line of sight of a Combatant', () => {
   // Two Agents stand west of the line of Walls and face east; the first has the Doorway straight ahead. One Enemy
   // stands in the Doorway and faces south, and the other stands behind the Wall beside it and faces west.
   const state = scene(
@@ -1209,55 +1209,44 @@ describe('TCOMBAT: what a Combatant watches', () => {
     ],
   );
   /**
-   * By the rule, for a Combatant without a Lean: it watches a Tile that lies in its Field of view and has Line of
-   * sight to the Tile it stands on.
+   * By the rule, for a Combatant without a Lean: it has in sight a Tile that lies in front of it and is not hidden
+   * from the Tile it stands on.
    */
-  const watches = (id: string, tile: TilePosition): boolean => {
-    const watcher = combatant(state, id);
-    return (
-      inFieldOfView(watcher.tile, watcher.facing, tile) && lineOfSight(layout(state.map), watcher.tile, tile)
-    );
+  const inSight = (id: string, tile: TilePosition): boolean => {
+    const seer = combatant(state, id);
+    return inFront(seer.tile, seer.facing, tile) && wouldHaveInSight(layout(state.map), seer.tile, tile);
   };
-  /** What `getSightTiles` returns: each Tile in Line of sight, with how many of those asked about watch it. */
-  const sightOf = (
-    who: unknown,
-    of: TacticalCombatState = state,
-  ): { tile: TilePosition; watchers: number }[] =>
-    sightTiles(CONTENT, of, who) as { tile: TilePosition; watchers: number }[];
-  /** The Watched Tiles of `who`: those that `getSightTiles` returns with a number above 0. */
-  const tilesOf = (
-    who: unknown,
-    of: TacticalCombatState = state,
-  ): { tile: TilePosition; watchers: number }[] => sightOf(who, of).filter((item) => item.watchers > 0);
+  /** What `getSightTiles` returns: each Tile in sight, with how many of those asked about have it in sight. */
+  const tilesOf = (who: unknown, of: TacticalCombatState = state): { tile: TilePosition; count: number }[] =>
+    sightTiles(CONTENT, of, who) as { tile: TilePosition; count: number }[];
   const has = (tiles: readonly { tile: TilePosition }[], x: number, y: number): boolean =>
     tiles.some((item) => item.tile.x === x && item.tile.y === y);
 
-  it('getSightTiles: each Tile in Line of sight of a Combatant or a side, with how many of them watch it', () => {
-    /** By the rule, for Combatants without a Lean: the Tiles in Line of sight of their Tiles, each with its watchers. */
-    const expected = (ids: readonly string[]): { tile: TilePosition; watchers: number }[] =>
+  it('getSightTiles: each Tile in sight of a Combatant or a side, with how many of them have it in sight', () => {
+    /** By the rule, for Combatants without a Lean: the Tiles in sight of them, each with how many have it in sight. */
+    const expected = (ids: readonly string[]): { tile: TilePosition; count: number }[] =>
       allTiles(state.map)
-        .filter((tile) => ids.some((id) => lineOfSight(layout(state.map), combatant(state, id).tile, tile)))
-        .map((tile) => ({ tile, watchers: ids.filter((id) => watches(id, tile)).length }));
-    const one = sightOf({ combatant: A1 });
+        .map((tile) => ({ tile, count: ids.filter((id) => inSight(id, tile)).length }))
+        .filter((item) => item.count > 0);
+    const one = tilesOf({ combatant: A1 });
     expect(one).toEqual(expected([A1]));
-    // A Tile in sight behind its back lies outside its Field of view, so none watches it; the Tile beyond the Doorway
-    // is a Watched Tile; and a Tile behind the Wall that lies in its Field of view is not in Line of sight at all.
-    expect(inFieldOfView(at(1, 1), 'east', at(0, 1))).toBe(false);
-    expect(one).toContainEqual({ tile: at(0, 1), watchers: 0 });
-    expect(one).toContainEqual({ tile: at(4, 1), watchers: 1 });
-    expect(inFieldOfView(at(1, 1), 'east', at(4, 0))).toBe(true);
+    // A Tile behind its back does not lie in front of it, so it is not in sight; the Tile beyond the Doorway is; and
+    // a Tile behind the Wall that lies in front of it is hidden from it.
+    expect(inFront(at(1, 1), 'east', at(0, 1))).toBe(false);
+    expect(has(one, 0, 1)).toBe(false);
+    expect(one).toContainEqual({ tile: at(4, 1), count: 1 });
+    expect(inFront(at(1, 1), 'east', at(4, 0))).toBe(true);
     expect(has(one, 4, 0)).toBe(false);
-    const side = sightOf({ side: 'agents' });
+    const side = tilesOf({ side: 'agents' });
     expect(side).toEqual(expected([A1, A2]));
-    // Both watch the Tile between them and the Wall, only the first a Tile of its own row beyond the Doorway, and
-    // neither the Tiles behind their backs.
-    expect(side).toContainEqual({ tile: at(3, 2), watchers: 2 });
-    expect(side).toContainEqual({ tile: at(8, 1), watchers: 1 });
-    expect(side).toContainEqual({ tile: at(0, 2), watchers: 0 });
-    // A Combatant that is not Able to fight looks at nothing.
+    // Both have the Tile between them and the Wall in sight, and only the first a Tile of its own row beyond the
+    // Doorway.
+    expect(side).toContainEqual({ tile: at(3, 2), count: 2 });
+    expect(side).toContainEqual({ tile: at(8, 1), count: 1 });
+    // A Combatant that is not Able to fight has nothing in sight.
     const fallen = withValues(state, A2, { healthHundredths: 0 });
-    expect(sightOf({ side: 'agents' }, fallen)).toEqual(sightOf({ combatant: A1 }));
-    expect(sightOf({ combatant: A2 }, fallen)).toEqual([]);
+    expect(tilesOf({ side: 'agents' }, fallen)).toEqual(tilesOf({ combatant: A1 }));
+    expect(tilesOf({ combatant: A2 }, fallen)).toEqual([]);
   });
 
   it('getSightTiles is asked for one Combatant or for one side', () => {
@@ -1267,16 +1256,17 @@ describe('TCOMBAT: what a Combatant watches', () => {
     }
   });
 
-  it('Sight lines: each opponent Able to fight that a Combatant watches or that watches it, with which holds', () => {
-    // The first Agent watches the Enemy in the Doorway, which looks south and so watches only the second Agent.
-    expect(sightLines(CONTENT, state, A1)).toEqual([{ combatant: E1, watches: true, watchedBy: false }]);
+  it('Sight lines: each opponent Able to fight that a Combatant has in sight or that has it in sight, with which holds', () => {
+    // The first Agent has the Enemy in the Doorway in sight, which looks south and so has only the second Agent in
+    // sight.
+    expect(sightLines(CONTENT, state, A1)).toEqual([{ combatant: E1, hasInSight: true, inSightOf: false }]);
     expect(sightLines(CONTENT, state, E1)).toEqual([
-      { combatant: A1, watches: false, watchedBy: true },
-      { combatant: A2, watches: watches(E1, at(1, 3)), watchedBy: watches(A2, at(4, 1)) },
+      { combatant: A1, hasInSight: false, inSightOf: true },
+      { combatant: A2, hasInSight: inSight(E1, at(1, 3)), inSightOf: inSight(A2, at(4, 1)) },
     ]);
-    // Once that Enemy faces west, each watches the other.
+    // Once that Enemy faces west, each has the other in sight.
     const facing = withValues(state, E1, { facing: 'west' });
-    expect(sightLines(CONTENT, facing, A1)).toEqual([{ combatant: E1, watches: true, watchedBy: true }]);
+    expect(sightLines(CONTENT, facing, A1)).toEqual([{ combatant: E1, hasInSight: true, inSightOf: true }]);
     // The Wall hides the other Enemy and the first Agent from each other.
     const ofOther = sightLines(CONTENT, state, E2) as readonly SightLine[];
     expect(ofOther.map((line) => line.combatant)).not.toContain(A1);
@@ -1297,30 +1287,34 @@ describe('TCOMBAT: what a Combatant watches', () => {
     );
     const leaning = withValues(behind, A1, { lean: 'north' });
 
-    it('a Combatant looks also from the Tile toward which it leans, and so watches the Tiles along the Wall', () => {
-      expect(lineOfSight(layout(map), at(3, 2), at(5, 3))).toBe(false);
-      expect(lineOfSight(layout(map), at(3, 1), at(5, 3))).toBe(true);
+    it('a Combatant looks also from the Tile toward which it leans, and so has the Tiles along the Wall in sight', () => {
+      expect(wouldHaveInSight(layout(map), at(3, 2), at(5, 3))).toBe(false);
+      expect(wouldHaveInSight(layout(map), at(3, 1), at(5, 3))).toBe(true);
       expect(has(tilesOf({ combatant: A1 }, behind), 5, 3)).toBe(false);
       expect(has(tilesOf({ combatant: A1 }, leaning), 5, 3)).toBe(true);
-      // Its Field of view is counted from the Tile it stands on: the Tile toward which it leans lies outside it.
+      // What lies in front of it is counted from the Tile it stands on: the Tile toward which it leans does not.
       expect(has(tilesOf({ combatant: A1 }, leaning), 3, 1)).toBe(false);
-      // Every Tile it watched before, it still watches.
+      // Every Tile it had in sight before, it still has in sight.
       for (const { tile } of tilesOf({ combatant: A1 }, behind)) {
         expect(has(tilesOf({ combatant: A1 }, leaning), tile.x, tile.y)).toBe(true);
       }
     });
 
-    it('and is watched from them: a Combatant watches another when it watches the Tile toward which that one leans', () => {
+    it('and is in sight from them: a Combatant has another in sight when it has the Tile toward which that one leans in sight', () => {
       expect(sightLines(CONTENT, behind, A1)).toEqual([]);
-      expect(sightLines(CONTENT, leaning, A1)).toEqual([{ combatant: E1, watches: true, watchedBy: true }]);
-      expect(sightLines(CONTENT, leaning, E1)).toEqual([{ combatant: A1, watches: true, watchedBy: true }]);
-      // Once the Enemy looks away, only the Agent still watches, and the Sight line between them stays.
+      expect(sightLines(CONTENT, leaning, A1)).toEqual([
+        { combatant: E1, hasInSight: true, inSightOf: true },
+      ]);
+      expect(sightLines(CONTENT, leaning, E1)).toEqual([
+        { combatant: A1, hasInSight: true, inSightOf: true },
+      ]);
+      // Once the Enemy looks away, only the Agent still has it in sight, and the Sight line between them stays.
       const away = withValues(leaning, E1, { facing: 'east' });
-      expect(sightLines(CONTENT, away, A1)).toEqual([{ combatant: E1, watches: true, watchedBy: false }]);
+      expect(sightLines(CONTENT, away, A1)).toEqual([{ combatant: E1, hasInSight: true, inSightOf: false }]);
     });
   });
 
-  it('during the Aim of a Scoped shot the Field of view holds only the Tiles near the direction to the target', () => {
+  it('during the Aim of a Scoped shot only the Tiles near the direction to the target lie in front of the shooter', () => {
     const scoped = begunByHand(
       scene(
         field(),
@@ -1334,8 +1328,8 @@ describe('TCOMBAT: what a Combatant watches', () => {
     const narrow = tilesOf({ combatant: A1 }, aiming);
     expect(narrow).toEqual(
       allTiles(scoped.map)
-        .filter((tile) => inScopedFieldOfView(at(0, 3), at(10, 3), tile, RULES.scopedFieldOfView / 100))
-        .map((tile) => ({ tile, watchers: 1 })),
+        .filter((tile) => inFrontScoped(at(0, 3), at(10, 3), tile, RULES.scopedSightAngle / 100))
+        .map((tile) => ({ tile, count: 1 })),
     );
     expect(narrow.length).toBeLessThan(wide.length);
     expect([has(narrow, 0, 3), has(narrow, 10, 3), has(narrow, 10, 5)]).toEqual([true, true, true]);
@@ -1410,16 +1404,16 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
     expect(shotsOf(armed)[1]!.aimTime).toBe(TEST_CARBINE.aimHalfTime);
   });
 
-  it('Unseen attacker: where the shooter would stand on a Tile outside the Field of view of the target', () => {
+  it('Unseen attacker: where the shooter would stand on a Tile that does not lie in front of the target', () => {
     const away = withValues(state, E1, { facing: 'east' });
     expect(shotsOf(away)[1]!.unseenAttacker).toBe(true);
     expect(shotsOf(away)[1]!.fires[0]!.spread).toBeCloseTo(SNAP_SPREAD * 0.85, 9);
     expect(shotsOf(state)[1]!.unseenAttacker).toBe(false);
-    // A Tile in the Field of view of one that faces south-west, and one outside it.
+    // A Tile in front of one that faces south-west, and one that is not.
     const turned = withValues(state, E1, { facing: 'southWest' });
-    expect(inFieldOfView(at(10, 0), 'southWest', at(6, 4))).toBe(true);
-    expect(inFieldOfView(at(10, 0), 'southWest', at(6, 0))).toBe(true);
-    expect(inFieldOfView(at(10, 0), 'southWest', at(11, 2))).toBe(false);
+    expect(inFront(at(10, 0), 'southWest', at(6, 4))).toBe(true);
+    expect(inFront(at(10, 0), 'southWest', at(6, 0))).toBe(true);
+    expect(inFront(at(10, 0), 'southWest', at(11, 2))).toBe(false);
     expect(shotsOf(turned, at(6, 4))[0]!.unseenAttacker).toBe(false);
     expect(shotsOf(turned, at(11, 2))[0]!.unseenAttacker).toBe(true);
   });
@@ -1498,7 +1492,7 @@ describe('TCOMBAT: the outlook a Combatant would have on a Tile', () => {
       ),
     );
     const open = outlookOf(state, at(0, 3)).sighted;
-    expect(open.map((item) => [item.combatant, item.inItsFieldOfView])).toEqual([
+    expect(open.map((item) => [item.combatant, item.inFrontOfIt])).toEqual([
       [E1, true],
       [E2, false],
     ]);

@@ -1108,10 +1108,10 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
 
   it('TacticalCombatParameters: each angle and each factor keeps within the limits its property states', () => {
     const limits: [string, unknown, boolean][] = [
-      ['scoped_field_of_view', 60, true],
-      ['scoped_field_of_view', decimal('0.01'), true],
-      ['scoped_field_of_view', 0, false],
-      ['scoped_field_of_view', decimal('60.01'), false],
+      ['scoped_sight_angle', 60, true],
+      ['scoped_sight_angle', decimal('0.01'), true],
+      ['scoped_sight_angle', 0, false],
+      ['scoped_sight_angle', decimal('60.01'), false],
       ['reference_skill', 1, true],
       ['reference_skill', 0, false],
       ['reference_skill', decimal('99.5'), false],

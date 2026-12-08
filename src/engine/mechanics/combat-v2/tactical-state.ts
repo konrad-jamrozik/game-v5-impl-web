@@ -643,7 +643,7 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
       fullAuto: shotTypeOf(parameters.shotTypes.fullAuto),
     },
     burstInterval: parameters.burstInterval,
-    scopedFieldOfView: parameters.scopedFieldOfView,
+    scopedSightAngle: parameters.scopedSightAngle,
     referenceSkill: parameters.referenceSkill,
     kneelingAimFactor: parameters.kneelingAimFactor,
     kneelingKickFactor: parameters.kneelingKickFactor,
@@ -846,7 +846,7 @@ function rulesOf(value: unknown): TacticalRules | null {
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
   const { burnInterval, burnDamage, doorBurnTime } = value;
-  const { burstInterval, scopedFieldOfView, referenceSkill, kneelingAimFactor } = value;
+  const { burstInterval, scopedSightAngle, referenceSkill, kneelingAimFactor } = value;
   const { kneelingKickFactor, unseenAttackerSpread, unsteadinessHalfTime } = value;
   const given = isRecord(value['shotTypes']) ? value['shotTypes'] : {};
   const hipShot = shotTypeValuesOf(given['hipShot']);
@@ -883,7 +883,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isWhole(burnDamage, 0, 1_000_000_000) ||
     !isTime(doorBurnTime, TICK, SPAN_MAX) ||
     !isTime(timeLimit, TICK) ||
-    !isWhole(scopedFieldOfView, 1, 6000) ||
+    !isWhole(scopedSightAngle, 1, 6000) ||
     !isWhole(referenceSkill, 1, 1_000_000_000) ||
     !isWhole(kneelingAimFactor, 100, FACTOR_MAX) ||
     !isWhole(kneelingKickFactor, 0, 100) ||
@@ -902,7 +902,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     leanTime,
     shotTypes: { hipShot, snapShot, aimedShot, scopedShot, burst, fullAuto },
     burstInterval,
-    scopedFieldOfView,
+    scopedSightAngle,
     referenceSkill,
     kneelingAimFactor,
     kneelingKickFactor,

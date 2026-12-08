@@ -14,7 +14,7 @@ import {
   type BrokenPiece,
 } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import { traceShot } from '../../src/engine/mechanics/combat-v2/fire.ts';
-import { lineOfSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { wouldHaveInSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { groundOf, pathField, tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import {
   edgeOf,
@@ -568,14 +568,14 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
   });
 
   it('Line of sight: the line is blocked where it passes over any Tile of a Tile object with Sight Blocked', () => {
-    expect(lineOfSight(stands, at(0, 3), at(8, 3))).toBe(false);
-    expect(lineOfSight(stands, at(0, 4), at(8, 4))).toBe(false);
-    expect(lineOfSight(stands, at(4, 0), at(4, 8))).toBe(false);
-    expect(lineOfSight(stands, at(0, 2), at(8, 2))).toBe(true);
-    expect(lineOfSight(stands, at(0, 5), at(8, 5))).toBe(true);
+    expect(wouldHaveInSight(stands, at(0, 3), at(8, 3))).toBe(false);
+    expect(wouldHaveInSight(stands, at(0, 4), at(8, 4))).toBe(false);
+    expect(wouldHaveInSight(stands, at(4, 0), at(4, 8))).toBe(false);
+    expect(wouldHaveInSight(stands, at(0, 2), at(8, 2))).toBe(true);
+    expect(wouldHaveInSight(stands, at(0, 5), at(8, 5))).toBe(true);
     // A pallet, whose Sight is Open, blocks none.
     const low = layoutOf(withObject(open(9, 9), at(3, 3), 'pallet', 0, pieces), pieces);
-    expect(lineOfSight(low, at(0, 3), at(8, 3))).toBe(true);
+    expect(wouldHaveInSight(low, at(0, 3), at(8, 3))).toBe(true);
   });
 
   it('is beside each Tile that shares an Edge with a Tile it fills, and beside none of its own', () => {
@@ -644,7 +644,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
       expect(tileObjectAt(left, each)).not.toBeNull();
     }
     expect(groundStep(left, at(2, 3), at(3, 3), RULES, 'standard')).toBeNull();
-    expect(lineOfSight(left, at(0, 4), at(8, 4))).toBe(false);
+    expect(wouldHaveInSight(left, at(0, 4), at(8, 4))).toBe(false);
     // With none it is gone from all of them: a Step goes there, and the Line of sight holds.
     const gone = standingLayout(stands, [], [{ tile, columns: all }], pieces);
     for (const each of filled) {
@@ -652,7 +652,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     }
     expect(gone.objects).toEqual([]);
     expect(groundStep(gone, at(2, 3), at(3, 3), RULES, 'standard')).not.toBeNull();
-    expect(lineOfSight(gone, at(0, 4), at(8, 4))).toBe(true);
+    expect(wouldHaveInSight(gone, at(0, 4), at(8, 4))).toBe(true);
   });
 
   it('Blast: breaks the Voxel columns within its breach_radius, wherever on its Tiles they stand, and it falls with more than half', () => {
@@ -734,8 +734,8 @@ describe('TCOMBAT: Step, Doors', () => {
     expect(opened).toMatchObject({ variant: 'plaster', open: true });
     // It has the Movement, the Sight, and the Voxels of that kind.
     expect([opened.kind.movement, opened.kind.sight]).toEqual(['open', 'open']);
-    expect(lineOfSight(layout(map), at(0, 0), at(3, 0))).toBe(false);
-    expect(lineOfSight(standingLayout(layout(map), [edge], [], PIECES), at(0, 0), at(3, 0))).toBe(true);
+    expect(wouldHaveInSight(layout(map), at(0, 0), at(3, 0))).toBe(false);
+    expect(wouldHaveInSight(standingLayout(layout(map), [edge], [], PIECES), at(0, 0), at(3, 0))).toBe(true);
     // A Piece that is no Door opens as nothing, and an Edge named as open that holds no Door changes nothing.
     expect(
       openedDoor(edgePieceOn(layout(withPiece(open(4, 1), at(1, 0), 'east', 'wall')), edge)!, PIECES),

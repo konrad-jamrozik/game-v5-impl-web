@@ -6,7 +6,7 @@
  * expected value from the rule. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { lineOfSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
+import { wouldHaveInSight, sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import type { TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
@@ -506,7 +506,7 @@ describe('TAI: Sheltered Tiles', () => {
     // A second opponent has Line of sight to the Tile from 3 Tiles straight south of it, where no Piece stands
     // between them.
     const two = fight(map, [at(18, 3), at(8, 6)]);
-    expect(lineOfSight(layout(map), at(8, 6), BEHIND)).toBe(true);
+    expect(wouldHaveInSight(layout(map), at(8, 6), BEHIND)).toBe(true);
     expect(shelteredOn(two, BEHIND, [at(18, 3), at(8, 6)])).toEqual([true, false]);
     // It is no Sheltered Tile any more. No Tile in reach is
     // sheltered against both, so the Combatant weighs them all.
@@ -532,8 +532,8 @@ describe('TAI: Sheltered Tiles', () => {
     const scores = scoresOf(state, A1);
     expect(scores.bound).toBe('moveToMake');
     expect([
-      lineOfSight(layout(map), at(18, 3), hidden),
-      lineOfSight(layout(map), at(18, 3), at(7, 4)),
+      wouldHaveInSight(layout(map), at(18, 3), hidden),
+      wouldHaveInSight(layout(map), at(18, 3), at(7, 4)),
     ]).toEqual([false, false]);
     // The Wall beside the Tile shelters it against the Enemy, and one Tile further west no Piece stands beside it.
     expect(shelteredOn(state, hidden, [at(18, 3)])).toEqual([true]);

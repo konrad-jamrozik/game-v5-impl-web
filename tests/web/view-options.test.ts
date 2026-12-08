@@ -33,7 +33,7 @@ describe('CSIM2: View options', () => {
       tileScoresOn: false,
       scoreTerm: 'score',
       scoresWhole: false,
-      watched: 'selected',
+      sightOf: 'selected',
       sightLinesOn: true,
       aimLinesOn: true,
       taskSymbolsOn: true,

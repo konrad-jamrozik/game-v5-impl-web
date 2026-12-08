@@ -10,11 +10,11 @@
 import { TILE_VOXELS, bodyHolds, bodyOf, type Body, type VoxelPoint } from './bodies.ts';
 import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
 import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
-import { FACINGS, facingNearest, inFieldOfView, type Facing } from './geometry.ts';
+import { FACINGS, facingNearest, inFront, type Facing } from './geometry.ts';
 import { tileAt, weaponOn, type Ground } from './ground.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { tileDistance } from './shots.ts';
-import { bodyOfUnit, looksAt, postureOf, type Sim, type Unit } from './tactical-sim.ts';
+import { bodyOfUnit, notHidden, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
 import {
   columnPlace,
@@ -63,8 +63,8 @@ export type ReleaseRefusal =
   | 'tileObject'
   /** `thrown` and `launched`: the Tile is farther than the `range`. */
   | 'outOfRange'
-  /** `thrown`: the Tile has no Line of sight to a Tile the Combatant looks from. */
-  | 'noLineOfSight'
+  /** `thrown`: the Tile is hidden from the Combatant. */
+  | 'hidden'
   /** `launched`: the Tile is the one the Combatant stands on. */
   | 'ownTile'
   /** `set`: the Tile is another than the one the Combatant stands on. */
@@ -98,18 +98,18 @@ export function releaseRefusal(
       if (far()) {
         return 'outOfRange';
       }
-      return looksAt(sim, unit, tile) ? null : 'noLineOfSight';
+      return notHidden(sim, unit, tile) ? null : 'hidden';
   }
 }
 
 /**
  * TCOMBAT, Tactical orders, Bomb: the Facing a Combatant on `from` with `facing` has once its Rotations, the shorter
- * way round toward the Facing nearest to the direction to `tile`, have brought `tile` into its Field of view.
+ * way round toward the Facing nearest to the direction to `tile`, have brought `tile` in front of it.
  */
 export function facingOnceTurned(from: TilePosition, facing: Facing, tile: TilePosition): Facing {
   const toward = FACINGS.indexOf(facingNearest(tile.x - from.x, tile.y - from.y));
   let place = FACINGS.indexOf(facing);
-  for (let turns = 0; turns < 4 && !inFieldOfView(from, FACINGS[place] as Facing, tile); turns += 1) {
+  for (let turns = 0; turns < 4 && !inFront(from, FACINGS[place] as Facing, tile); turns += 1) {
     place = (place + ((toward - place + 8) % 8 <= 4 ? 1 : 7)) % 8;
   }
   return FACINGS[place] as Facing;

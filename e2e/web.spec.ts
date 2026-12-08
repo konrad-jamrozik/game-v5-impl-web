@@ -2047,9 +2047,9 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
       'C4 charge',
     ]);
     // The field of an Explosive whose `delivery` is `thrown` opens at 1, and every other at 0.
-    for (const [place, explosive] of explosives.entries()) {
+    for (const explosive of explosives) {
       const field = id(page, `combat-explosive-${side}-${explosive}`);
-      await expect(field).toHaveValue(place < 2 ? '1' : '0');
+      await expect(field).toHaveValue(explosive === 'rocket' ? '0' : '1');
       await expect(field).toHaveAttribute('max', '9');
     }
     const rows = (await id(page, `sim-${side}`).boundingBox())!;
@@ -2097,11 +2097,12 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await page.keyboard.press('6');
   const log = id(page, 'combat-log');
   const release = log.locator('li', {
-    hasText: /^[\d,]+ · .+ (throws|launches) an? (Frag grenade|Incendiary grenade|Rocket) at \(\d+, \d+\)$/,
+    hasText:
+      /^[\d,]+ · .+ (throws|launches) an? (Frag grenade|Incendiary grenade|Rocket|C4 charge) at \(\d+, \d+\)$/,
   });
   const blast = log.locator('li', {
     hasText:
-      /^[\d,]+ · (Frag grenade|Incendiary grenade|Rocket) of .+ bursts at \(\d+, \d+\): (no harm|.*(Pieces? (falls?|breaks?)|health −[\d.]+|Tiles? burns?).*)$/,
+      /^[\d,]+ · (Frag grenade|Incendiary grenade|Rocket|C4 charge) of .+ bursts at \(\d+, \d+\): (no harm|.*(Pieces? (falls?|breaks?)|health −[\d.]+|Tiles? burns?).*)$/,
   });
   await expect(release.first()).toBeVisible({ timeout: 120_000 });
   await expect(blast.first()).toBeVisible({ timeout: 120_000 });
@@ -2129,12 +2130,10 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Setup, Explosives: each Agent carries 2 of the Rocket and 1 of the C4 charge beside the two it opens with. The
-  // fields are stored a moment after they are set, so Place waits for them.
+  // Setup, Explosives: each Agent carries 2 of the Rocket beside the three it opens with. The field is stored a
+  // moment after it is set, so Place waits for it.
   await id(page, 'combat-explosive-agents-rocket').fill('2');
-  await id(page, 'combat-explosive-agents-c4_charge').fill('1');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":2');
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"c4_charge\\":1');
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
@@ -2200,14 +2199,6 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
   await expectMarked(null);
   await expect(readout).toHaveCount(0);
-  // The button of an Explosive that is set marks it as any other, and gives no Tactical order: the readout says what
-  // its Blast would do at the Tile the Combatant stands on, where it is set.
-  await id(page, 'combat-row-agents-1').click();
-  await button('c4_charge').click();
-  await expectMarked('c4_charge');
-  await expect(readout).toHaveText(/^C4 charge at \(\d+, \d+\): /);
-  await expect(readout).not.toHaveClass(/tone-warning/);
-  await expect(id(page, 'combat-log')).not.toContainText('is ordered');
 });
 
 test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({

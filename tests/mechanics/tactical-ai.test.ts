@@ -53,7 +53,7 @@ import {
   type TacticalPath,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
-  inViewOf,
+  inFrontOf,
   lineOfFire,
   simOf,
   type Sim,
@@ -1046,7 +1046,7 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
       kneeling,
       settled: null,
       lastStep: null,
-      unseenAttacker: !inViewOf(sim, foe, tile),
+      unseenAttacker: !inFrontOf(sim, foe, tile),
     });
     const hits = spreads.reduce((sum, spread) => sum + hitChanceOf(seen, spread), 0);
     return [shotType, hits / shotTime(RULES, handling, shotType)];
@@ -1305,7 +1305,7 @@ describe('TAI: Tactical order of a decision', () => {
     expect(decisionOf(turned, A1)).toEqual({ order: null, keepsTile: true });
   });
 
-  it('the Tile it stands on, without a target: it watches round a corner with the Lean toward the first Step of the way to the nearest opponent', () => {
+  it('the Tile it stands on, without a target: it looks round a corner with the Lean toward the first Step of the way to the nearest opponent', () => {
     // The Agent stands south of the east end of a Wall, and the Enemy north of the Wall, out of view further west: the
     // way to it leads east, round the end of the Wall.
     const { state, content } = byHandWith(scene(cornered(), [{ tile: CORNER }], [{ tile: at(2, 1) }]), {
@@ -1666,7 +1666,7 @@ describe('TAI: Decisions', () => {
     expect(combatant(after(due(walledOff), TICK, MISSES), A1).order).toEqual(kept);
   });
 
-  it('a Reflex falls due for the target of a Fire that has no Go to, after its reaction delay, the longer one when the shooter is outside its Field of view', () => {
+  it('a Reflex falls due for the target of a Fire that has no Go to, after its reaction delay, the longer one when the shooter is not in front of it', () => {
     // The Agent stands in view of the Enemy. The Tactical AI decides for no one, so no Reflex that falls due is made.
     const state = begunByHand(scene(field(), [{ tile: at(1, 1) }], [{ tile: at(10, 1) }]));
     const quiet = {
@@ -1688,7 +1688,7 @@ describe('TAI: Decisions', () => {
     );
   });
 
-  it('a Combatant that watches a Doorway with its weapon raised fires before the one that steps into it', () => {
+  it('a Combatant that has a Doorway in sight with its weapon raised fires before the one that steps into it', () => {
     // The Tactical AI decides for the Agent, which kneels north of the row of the Doorway, where it sees nothing of
     // the Enemy behind the Wall, and holds its position within a hold_radius of 0. The Enemy steps into the Doorway
     // and is at once told to shoot.
@@ -1717,7 +1717,7 @@ describe('TAI: Decisions', () => {
     const fires = firesOf(after(shooting, 30 * stepTime, MISSES, content));
     const firstOf = (id: string): number => fires.find((fire) => fire.shooter === id)!.time;
     expect(firstOf(A1)).toBe(stepTime + AI.reactionDelay + aimTime(RULES, TEST_RIFLE, shotType) + TICK);
-    // The Enemy needs a Rotation until the Agent lies in its Field of view, the Raise, and the Aim.
+    // The Enemy needs a Rotation until the Agent lies in front of it, the Raise, and the Aim.
     expect(firstOf(E1)).toBe(
       stepTime + RULES.rotationTime + TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK,
     );
