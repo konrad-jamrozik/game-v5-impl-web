@@ -708,6 +708,31 @@ export interface CombatView {
   readonly blastPreview: BlastPreview | null;
   /** Sight, Spread cone: the Spread cone of the selected Combatant, or null while none is drawn. */
   readonly cone?: SpreadCone | null;
+  /** TSIM, Map view marks: what the Tactics simulator marks of the Tacticians and of a decision; none elsewhere. */
+  readonly tactics?: TacticsMarks | null;
+}
+
+/** TSIM, Map view marks: the colour of a mark: that of the Starting area of a side, Warning, Accent, or Text. */
+export type TacticsColour = Side | 'warning' | 'accent' | 'text';
+
+/**
+ * TSIM, Map view marks: the lines on the floor, i.e. the Fire team lines, the line from a flanked opponent to the
+ * Flank Tile, and the line of a decision; the Tiles outlined; and the Tiles marked as a Go to mark is.
+ */
+export interface TacticsMarks {
+  readonly lines: readonly {
+    readonly from: FloorPoint;
+    readonly to: FloorPoint;
+    readonly colour: TacticsColour;
+    readonly dashed: boolean;
+  }[];
+  readonly outlines: readonly { readonly tile: TilePosition; readonly colour: TacticsColour }[];
+  readonly goTos: readonly { readonly tile: TilePosition; readonly colour: TacticsColour }[];
+}
+
+/** TSIM, Map view marks: the stretches of a floor line, dashed as a dashed Sight line is. */
+export function tacticsLineStretches(from: FloorPoint, to: FloorPoint, dashed: boolean): Segment[] {
+  return lineStretches({ from, to, look: dashed ? 'otherOnly' : 'each' });
 }
 
 /** A view that draws nothing but its figures. */

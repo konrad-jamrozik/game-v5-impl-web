@@ -1,0 +1,497 @@
+/**
+ * TSIM, Drills: the situations the Tactics simulator sets up, each with the Combat map it builds, which is not content,
+ * or the CombatMap of the Game build it names, and the Combatants of both sides with their Tiles, Facings, and Stances.
+ * The Starting area of each side holds the Tiles of its Combatants and those around them. Nothing here reads a browser.
+ */
+import {
+  STARTING_AREA_LETTERS,
+  edgeOf,
+  emptyCombatMap,
+  withEdgePiece,
+  withTileObject,
+  type CombatMap,
+  type CombatSimulatorContent,
+  type Direction,
+  type Facing,
+  type PieceKinds,
+  type Side,
+  type Stance,
+  type TacticalAiRules,
+  type TacticalCombatSetup,
+  type TacticalCombatState,
+  type TacticalInput,
+  type TilePosition,
+} from '../../engine/index.ts';
+import { newAgentRow, numbersOf, withWeapon } from '../combat-simulator.ts';
+
+/** TSIM, Drills: one Combatant of a Drill. */
+export interface DrillCombatant {
+  readonly weapon: string;
+  /** Its current health as a share of its effective max health, in hundredths; full where the Drill says nothing. */
+  readonly health?: number;
+  /** Its Tile and Facing; where the Drill names none, the seed places it in the Starting area of its side. */
+  readonly tile?: TilePosition;
+  readonly facing?: Facing;
+  /** The Stance a Set Stance input of Begin gives it; none where the Drill sets none. */
+  readonly stance?: Stance;
+  readonly kneeling?: boolean;
+}
+
+/** TSIM, Drills: one Drill: its Combat map, by the kinds of Piece of the Game build, and its two sides. */
+export interface Drill {
+  readonly id: string;
+  readonly name: string;
+  /** TSIM, Tactics panel, Setup: the line of what the Drill shows. */
+  readonly shows: string;
+  /** The Combat map it builds, or the identifier of a CombatMap of the Game build. */
+  readonly map: ((kinds: PieceKinds) => CombatMap) | { readonly content: string };
+  readonly agents: readonly DrillCombatant[];
+  readonly enemies: readonly DrillCombatant[];
+  /** The sides the Tactical AI does not play; it plays both in every Drill so far. */
+  readonly byHand?: readonly Side[];
+}
+
+const RIFLE = 'rifle';
+const MACHINE_GUN = 'machine_gun';
+
+/** The kinds of Piece of the Game build that the Drills build their ground of. */
+const WALL = 'wall';
+const HALF_WALL = 'half_wall';
+const WALL_WITH_WINDOW = 'wall_with_window';
+const DOOR = 'door';
+const DOORWAY = 'doorway';
+const SANDBAGS = 'sandbags';
+const FENCE = 'fence';
+const HEDGE = 'hedge';
+const SEDAN = 'sedan';
+const HATCHBACK = 'hatchback';
+const VAN = 'van';
+const CRATE = 'crate';
+
+const at = (x: number, y: number): TilePosition => ({ x, y });
+
+/** A Combat map being built: each step returns the next one. */
+class Ground {
+  private map: CombatMap;
+  private readonly kinds: PieceKinds;
+
+  constructor(map: CombatMap, kinds: PieceKinds) {
+    this.map = map;
+    this.kinds = kinds;
+  }
+
+  /** A Piece on the Edge on the `direction` side of each Tile from `from` to `to`, a column or a row of them. */
+  edges(kind: string, from: TilePosition, to: TilePosition, direction: Direction): this {
+    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y += 1) {
+      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x += 1) {
+        this.map = withEdgePiece(this.map, edgeOf(at(x, y), direction), { kind, variant: null });
+      }
+    }
+    return this;
+  }
+
+  /** A Tile object on each Tile from `from` to `to`, or one that fills several Tiles from `from`. */
+  objects(kind: string, from: TilePosition, to: TilePosition = from, turns: 0 | 1 | 2 | 3 = 0): this {
+    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y += 1) {
+      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x += 1) {
+        this.map = withTileObject(this.map, this.kinds, at(x, y), { kind, turns });
+      }
+    }
+    return this;
+  }
+
+  /**
+   * A small house: Walls round the Tiles from `from` to `to`, with a Door on one side and a Wall with window on
+   * each other side, in the middle of each.
+   */
+  house(from: TilePosition, to: TilePosition, door: Direction): this {
+    const middleX = Math.floor((from.x + to.x) / 2);
+    const middleY = Math.floor((from.y + to.y) / 2);
+    const sides: readonly { direction: Direction; a: TilePosition; b: TilePosition; middle: TilePosition }[] =
+      [
+        { direction: 'north', a: at(from.x, from.y), b: at(to.x, from.y), middle: at(middleX, from.y) },
+        { direction: 'south', a: at(from.x, to.y), b: at(to.x, to.y), middle: at(middleX, to.y) },
+        { direction: 'west', a: at(from.x, from.y), b: at(from.x, to.y), middle: at(from.x, middleY) },
+        { direction: 'east', a: at(to.x, from.y), b: at(to.x, to.y), middle: at(to.x, middleY) },
+      ];
+    for (const side of sides) {
+      this.edges(WALL, side.a, side.b, side.direction);
+      this.edges(side.direction === door ? DOOR : WALL_WITH_WINDOW, side.middle, side.middle, side.direction);
+    }
+    return this;
+  }
+
+  /** The Combat map with the Starting area of each side round the Tiles of its Combatants. */
+  done(drill: Pick<Drill, 'agents' | 'enemies'>): CombatMap {
+    return withAreasAround(this.map, drill);
+  }
+}
+
+/** How many Tiles round the Tile of each Combatant of a Drill its Starting area holds. */
+const AREA_MARGIN = 1;
+
+/** The Combat map with the Starting area of each side: the Tiles of its Combatants and those around them. */
+function withAreasAround(map: CombatMap, drill: Pick<Drill, 'agents' | 'enemies'>): CombatMap {
+  const rows = map.startingAreas.map((row) => row.split(''));
+  const mark = (combatants: readonly DrillCombatant[], side: Side) => {
+    for (const combatant of combatants) {
+      if (combatant.tile === undefined) {
+        continue;
+      }
+      for (let dy = -AREA_MARGIN; dy <= AREA_MARGIN; dy += 1) {
+        for (let dx = -AREA_MARGIN; dx <= AREA_MARGIN; dx += 1) {
+          const x = combatant.tile.x + dx;
+          const y = combatant.tile.y + dy;
+          const row = rows[y];
+          if (row !== undefined && x >= 0 && x < row.length) {
+            row[x] = STARTING_AREA_LETTERS[side];
+          }
+        }
+      }
+    }
+  };
+  mark(drill.agents, 'agents');
+  mark(drill.enemies, 'enemies');
+  return { ...map, startingAreas: rows.map((row) => row.join('')) };
+}
+
+/** A Drill whose Combat map is bare floor of a size, on which `build` puts its Pieces. */
+const built =
+  (
+    id: string,
+    name: string,
+    size: { readonly width: number; readonly height: number },
+    sides: Pick<Drill, 'agents' | 'enemies'>,
+    build: (ground: Ground) => Ground = (ground) => ground,
+  ) =>
+  (kinds: PieceKinds): CombatMap =>
+    build(new Ground(emptyCombatMap(`drill_${id}`, name, size.width, size.height), kinds)).done(sides);
+
+/** Combatants with one Weapon and Facing on some Tiles, each with what `more` adds. */
+const squad = (
+  weapon: string,
+  facing: Facing,
+  tiles: readonly TilePosition[],
+  more: (index: number) => Partial<DrillCombatant> = () => ({}),
+): DrillCombatant[] => tiles.map((tile, index) => ({ weapon, facing, tile, ...more(index) }));
+
+/** Combatants that the seed places, each with one Weapon. */
+const placedBySeed = (weapon: string, count: number, stance?: Stance): DrillCombatant[] =>
+  Array.from({ length: count }, () => (stance === undefined ? { weapon } : { weapon, stance }));
+
+// Open ground and the Drills that have its sides: 4 Agents to the south and 2 Enemies that Hold position 36 Tiles
+// north of them.
+const OPEN_SIZE = { width: 24, height: 46 };
+const OPEN_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [at(10, 41), at(13, 41), at(10, 43), at(13, 43)]),
+  enemies: squad(RIFLE, 'south', [at(10, 5), at(13, 5)], () => ({ stance: 'holdPosition' })),
+};
+
+const FOUR_ROOMS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [at(13, 33), at(16, 33), at(13, 35), at(16, 35)]),
+  enemies: squad(RIFLE, 'south', [at(12, 10), at(18, 11)], () => ({ stance: 'holdPosition' })),
+};
+
+const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [
+    at(10, 38),
+    at(13, 38),
+    at(16, 38),
+    at(19, 38),
+    at(10, 40),
+    at(13, 40),
+    at(16, 40),
+    at(19, 40),
+  ]),
+  enemies: squad(RIFLE, 'south', [at(13, 8), at(17, 8)], () => ({
+    stance: 'holdPosition',
+    kneeling: true,
+  })),
+};
+
+const FALL_BACK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  // Two of the Agents are wounded below `fall_back_health_fraction`, 0.35 of their effective max health.
+  agents: squad(RIFLE, 'north', [at(9, 32), at(14, 32), at(9, 34), at(14, 34)], (index) =>
+    index < 2 ? { health: 25 } : {},
+  ),
+  enemies: squad(MACHINE_GUN, 'south', [at(6, 6), at(10, 6), at(14, 6), at(18, 6)]),
+};
+
+const VILLAGE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [
+    at(12, 35),
+    at(15, 35),
+    at(18, 35),
+    at(21, 35),
+    at(24, 35),
+    at(27, 35),
+    at(15, 37),
+    at(24, 37),
+  ]),
+  enemies: squad(RIFLE, 'south', [
+    at(12, 3),
+    at(15, 3),
+    at(18, 3),
+    at(21, 3),
+    at(24, 3),
+    at(27, 3),
+    at(15, 1),
+    at(24, 1),
+  ]),
+};
+
+/** TSIM, Drills: the Drills in the order of the select: those that isolate one behaviour first. */
+export const DRILLS: readonly [Drill, ...Drill[]] = [
+  {
+    id: 'open_ground',
+    name: 'Open ground',
+    shows: 'Advancing, the start of Bounding overwatch, Bounds with no cover, Fire teams, and Spacing.',
+    map: built('open_ground', 'Open ground', OPEN_SIZE, OPEN_SIDES),
+    ...OPEN_SIDES,
+  },
+  {
+    id: 'cover_field',
+    name: 'Cover field',
+    shows: 'Bounds from Sheltered Tile to Sheltered Tile, and the body a Combatant takes behind cover.',
+    map: built('cover_field', 'Cover field', OPEN_SIZE, OPEN_SIDES, (ground) =>
+      ground
+        .edges(HALF_WALL, at(8, 35), at(10, 35), 'north')
+        .objects(SANDBAGS, at(15, 34), at(16, 34))
+        .edges(WALL, at(4, 30), at(5, 30), 'north')
+        .edges(HALF_WALL, at(14, 28), at(16, 28), 'north')
+        .objects(SANDBAGS, at(6, 24), at(7, 24))
+        .edges(WALL, at(17, 22), at(18, 22), 'north')
+        .edges(HALF_WALL, at(9, 18), at(11, 18), 'north')
+        .objects(SANDBAGS, at(14, 14), at(15, 14))
+        .edges(HALF_WALL, at(5, 12), at(7, 12), 'north')
+        .edges(WALL, at(19, 10), at(19, 11), 'west')
+        .edges(HALF_WALL, at(9, 5), at(14, 5), 'south'),
+    ),
+    ...OPEN_SIDES,
+  },
+  {
+    id: 'four_rooms',
+    name: 'Four rooms',
+    shows:
+      'The way round Walls, a Lean past a corner, the Field of fire through a window, and going from room to room.',
+    map: built('four_rooms', 'Four rooms', { width: 30, height: 40 }, FOUR_ROOMS_SIDES, (ground) =>
+      ground
+        // The outer Walls of the building, which stands on the Tiles from (9, 8) to (20, 19).
+        .edges(WALL, at(9, 8), at(20, 8), 'north')
+        .edges(WALL, at(9, 19), at(20, 19), 'south')
+        .edges(WALL, at(9, 8), at(9, 19), 'west')
+        .edges(WALL, at(20, 8), at(20, 19), 'east')
+        // The inner Walls that split it into four rooms, each with a Doorway into the next room.
+        .edges(WALL, at(15, 8), at(15, 19), 'west')
+        .edges(WALL, at(9, 14), at(20, 14), 'north')
+        .edges(DOORWAY, at(15, 10), at(15, 10), 'west')
+        .edges(DOORWAY, at(15, 17), at(15, 17), 'west')
+        .edges(DOORWAY, at(11, 14), at(11, 14), 'north')
+        .edges(DOORWAY, at(18, 14), at(18, 14), 'north')
+        // A Door and Walls with window on each outer side.
+        .edges(DOOR, at(12, 19), at(12, 19), 'south')
+        .edges(WALL_WITH_WINDOW, at(10, 19), at(10, 19), 'south')
+        .edges(WALL_WITH_WINDOW, at(17, 19), at(18, 19), 'south')
+        .edges(DOOR, at(17, 8), at(17, 8), 'north')
+        .edges(WALL_WITH_WINDOW, at(11, 8), at(12, 8), 'north')
+        .edges(DOOR, at(9, 16), at(9, 16), 'west')
+        .edges(WALL_WITH_WINDOW, at(9, 10), at(9, 11), 'west')
+        .edges(DOOR, at(20, 11), at(20, 11), 'east')
+        .edges(WALL_WITH_WINDOW, at(20, 16), at(20, 17), 'east'),
+    ),
+    ...FOUR_ROOMS_SIDES,
+  },
+  {
+    id: 'flank',
+    name: 'Flank',
+    shows:
+      'A side that is Pinned, its Flanking Fire team going round to the Flank Tile, and the other half Overwatching meanwhile.',
+    map: built('flank', 'Flank', { width: 40, height: 46 }, FLANK_SIDES, (ground) =>
+      ground
+        // The line of Half-walls behind which the Enemies kneel.
+        .edges(HALF_WALL, at(7, 8), at(23, 8), 'south')
+        // The row of Sandbags across open ground where the Bounds of the Agents stall.
+        .objects(SANDBAGS, at(7, 23), at(10, 23))
+        .objects(SANDBAGS, at(12, 23), at(18, 23))
+        .objects(SANDBAGS, at(20, 23), at(23, 23))
+        // The lane to the east, screened from the Enemies by a Wall, that leads round the end of the Half-walls.
+        .edges(WALL, at(28, 11), at(28, 38), 'west')
+        .objects(CRATE, at(31, 20))
+        .objects(CRATE, at(33, 14)),
+    ),
+    ...FLANK_SIDES,
+  },
+  {
+    id: 'doorway',
+    name: 'Doorway',
+    shows: 'The way of the Pathfinder, Pull through one opening, and Spacing at it.',
+    map: built('doorway', 'Doorway', OPEN_SIZE, OPEN_SIDES, (ground) =>
+      ground.edges(WALL, at(0, 23), at(23, 23), 'north').edges(DOORWAY, at(12, 23), at(12, 23), 'north'),
+    ),
+    ...OPEN_SIDES,
+  },
+  {
+    id: 'fall_back',
+    name: 'Fall back',
+    shows:
+      'Falling back to the Starting area, the Caution of the wounded, and a set Stance that keeps a wounded Combatant in the fight.',
+    map: built('fall_back', 'Fall back', { width: 24, height: 40 }, FALL_BACK_SIDES, (ground) =>
+      ground
+        .edges(HALF_WALL, at(5, 20), at(6, 20), 'north')
+        .edges(HALF_WALL, at(16, 18), at(17, 18), 'north')
+        .edges(HALF_WALL, at(10, 27), at(12, 27), 'north'),
+    ),
+    ...FALL_BACK_SIDES,
+  },
+  {
+    id: 'village',
+    name: 'Village',
+    shows: 'Two sides in Bounding overwatch against each other on mixed ground.',
+    map: built('village', 'Village', { width: 40, height: 40 }, VILLAGE_SIDES, (ground) =>
+      ground
+        .house(at(5, 9), at(11, 13), 'south')
+        .house(at(28, 9), at(34, 13), 'west')
+        .house(at(5, 25), at(11, 29), 'east')
+        .house(at(28, 25), at(34, 29), 'north')
+        .edges(FENCE, at(1, 19), at(12, 19), 'north')
+        .edges(FENCE, at(27, 21), at(38, 21), 'north')
+        .objects(HEDGE, at(16, 16), at(16, 22))
+        .objects(HEDGE, at(23, 18), at(23, 24))
+        .objects(SEDAN, at(18, 11))
+        .objects(HATCHBACK, at(17, 27))
+        .objects(VAN, at(2, 33))
+        .objects(CRATE, at(31, 5))
+        .objects(CRATE, at(8, 33)),
+    ),
+    ...VILLAGE_SIDES,
+  },
+  {
+    id: 'compound',
+    name: 'Compound',
+    shows: 'An assault on buildings that are held.',
+    map: { content: 'compound' },
+    agents: placedBySeed(RIFLE, 8),
+    enemies: placedBySeed(RIFLE, 6, 'holdPosition'),
+  },
+  {
+    id: 'town_block',
+    name: 'Town block',
+    shows: 'A larger fight among buildings.',
+    map: { content: 'town_block' },
+    agents: placedBySeed(RIFLE, 8),
+    enemies: placedBySeed(RIFLE, 8),
+  },
+];
+
+/** TSIM, Tactics panel, Setup: the Drill select opens at the first Drill. */
+export const OPENING_DRILL = DRILLS[0].id;
+
+/** The Drill of an identifier, or the first one where no Drill has it. */
+export const drillOf = (id: string): Drill => DRILLS.find((drill) => drill.id === id) ?? DRILLS[0];
+
+/** The Combat map of a Drill: the one it builds, or the CombatMap of the Game build it names; null where none has it. */
+export function drillMap(drill: Drill, kinds: PieceKinds, builtIn: readonly CombatMap[]): CombatMap | null {
+  return typeof drill.map === 'function'
+    ? drill.map(kinds)
+    : (builtIn.find((item) => item.id === (drill.map as { readonly content: string }).content) ?? null);
+}
+
+/** TSIM, Drills: the name of a Combatant of a Drill, e.g. "Agent 3" or "Enemy 1". */
+export const drillName = (side: Side, index: number): string =>
+  `${side === 'agents' ? 'Agent' : 'Enemy'} ${index + 1}`;
+
+/**
+ * TSIM, Drills: the values of a Combatant: those with which a row of the setup of the Combat simulator V2 opens, with
+ * its Weapon, and its current health where the Drill sets it.
+ */
+function drillValues(content: CombatSimulatorContent, combatant: DrillCombatant) {
+  const values = numbersOf(withWeapon(content, newAgentRow(content), combatant.weapon).values);
+  return combatant.health === undefined
+    ? values
+    : {
+        ...values,
+        currentHealth: Math.max(1, Math.floor((values.effectiveMaxHealth * combatant.health) / 100)),
+      };
+}
+
+/** TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Rifle · 30/120 · Hold position". */
+export interface DrillLine {
+  readonly name: string;
+  readonly weapon: string;
+  readonly health: string;
+  readonly stance: Stance | null;
+}
+
+export function drillLines(content: CombatSimulatorContent, drill: Drill, side: Side): DrillLine[] {
+  return drill[side].map((combatant, index) => {
+    const values = drillValues(content, combatant);
+    return {
+      name: drillName(side, index),
+      weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
+      health: `${values.currentHealth}/${values.effectiveMaxHealth}`,
+      stance: combatant.stance ?? null,
+    };
+  });
+}
+
+/**
+ * TSIM, Tactics panel, Setup, Place: the setup of the Tactical combat of a Drill on its Combat map, with a Decision
+ * trace and with the AI values, which are TacticalAiParameters as a GDR holds them.
+ */
+export function drillSetup(
+  content: CombatSimulatorContent,
+  drill: Drill,
+  map: CombatMap,
+  seed: string,
+  aiParameters: TacticalAiRules,
+): TacticalCombatSetup {
+  const side = (which: Side) =>
+    drill[which].map((combatant, index) => ({
+      name: drillName(which, index),
+      ...drillValues(content, combatant),
+      weapon: combatant.weapon,
+    }));
+  return { map, agents: side('agents'), enemies: side('enemies'), seed, trace: true, aiParameters };
+}
+
+/** TSIM, Tactics panel, Setup, Place: the Place inputs that put each Combatant on its Tile with its Facing. */
+export function drillPlaceInputs(drill: Drill, state: TacticalCombatState): TacticalInput[] {
+  const inputs: TacticalInput[] = [];
+  for (const side of ['agents', 'enemies'] as const) {
+    const ids = state.combatants.filter((item) => item.side === side).map((item) => item.id);
+    drill[side].forEach((combatant, index) => {
+      const id = ids[index];
+      if (id !== undefined && combatant.tile !== undefined) {
+        inputs.push({
+          kind: 'place',
+          combatant: id,
+          tile: combatant.tile,
+          facing: combatant.facing ?? 'north',
+          ...(combatant.kneeling === true ? { kneeling: true } : {}),
+        });
+      }
+    });
+  }
+  return inputs;
+}
+
+/**
+ * TSIM, Tactics panel, Placement, Begin: the Set Stance input of each Combatant whose Stance the Drill sets, and the
+ * Set Tactical AI input of each side the Tactical AI does not play.
+ */
+export function drillBeginInputs(drill: Drill, state: TacticalCombatState): TacticalInput[] {
+  const inputs: TacticalInput[] = [];
+  for (const side of ['agents', 'enemies'] as const) {
+    const ids = state.combatants.filter((item) => item.side === side).map((item) => item.id);
+    drill[side].forEach((combatant, index) => {
+      const id = ids[index];
+      if (id !== undefined && combatant.stance !== undefined) {
+        inputs.push({ kind: 'setStance', combatant: id, stance: combatant.stance });
+      }
+    });
+  }
+  for (const side of drill.byHand ?? []) {
+    inputs.push({ kind: 'setTacticalAi', side, on: false });
+  }
+  return inputs;
+}

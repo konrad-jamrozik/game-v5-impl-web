@@ -52,32 +52,37 @@ export type TacticalRequest =
 
 /**
  * A state as it crosses back from the Worker: the order of its fields, those of its fields that are not those of the
- * state it was worked out from, and the Tactical log entries it added to that state's, where its Tactical log goes on
- * from that state's.
+ * state it was worked out from, and the entries it added to each of that state's lists that only grow, its Tactical log
+ * and its Decision trace, where its list goes on from that state's.
  */
 export interface StateChanges {
   readonly keys: readonly string[];
   readonly changed: Readonly<Record<string, unknown>>;
-  readonly logAdded: readonly unknown[] | null;
+  readonly added: Readonly<Record<string, readonly unknown[]>>;
 }
+
+/** The fields of a state that are lists which only grow as the fight goes on. */
+const GROWING: ReadonlySet<string> = new Set(['log', 'trace']);
 
 /** The changes of the state `to` from the state `from` it was worked out from; `withChanges` makes `to` of them again. */
 export function changesOf(from: TacticalCombatState, to: TacticalCombatState): StateChanges {
   const was = from as unknown as Readonly<Record<string, unknown>>;
   const now = to as unknown as Readonly<Record<string, unknown>>;
   const changed: Record<string, unknown> = {};
-  let logAdded: readonly unknown[] | null = null;
+  const added: Record<string, readonly unknown[]> = {};
   for (const key of Object.keys(now)) {
-    if (now[key] === was[key]) {
+    const value = now[key];
+    const before = was[key];
+    if (value === before) {
       continue;
     }
-    if (key === 'log' && goesOn(from.log, to.log)) {
-      logAdded = to.log.slice(from.log.length);
+    if (GROWING.has(key) && Array.isArray(value) && Array.isArray(before) && goesOn(before, value)) {
+      added[key] = value.slice(before.length);
       continue;
     }
-    changed[key] = now[key];
+    changed[key] = value;
   }
-  return { keys: Object.keys(now), changed, logAdded };
+  return { keys: Object.keys(now), changed, added };
 }
 
 /** Whether the list `now` starts with the items of the list `was`, each the same. */
@@ -90,11 +95,13 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
   const was = from as unknown as Readonly<Record<string, unknown>>;
   const state: Record<string, unknown> = {};
   for (const key of changes.keys) {
+    const before = was[key];
+    const added = changes.added[key];
     state[key] = Object.hasOwn(changes.changed, key)
       ? changes.changed[key]
-      : key === 'log' && changes.logAdded !== null
-        ? [...from.log, ...changes.logAdded]
-        : was[key];
+      : added !== undefined && Array.isArray(before)
+        ? [...(before as readonly unknown[]), ...added]
+        : before;
   }
   return state as unknown as TacticalCombatState;
 }

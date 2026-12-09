@@ -24,6 +24,8 @@ import {
   type TacticalRules,
   type TacticalTactician,
   type TacticalThinking,
+  type TacticalTraceEntry,
+  type DueReason,
 } from './tactical-state.ts';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -83,6 +85,10 @@ export interface Sim {
   readonly inputs: TacticalInputRecord[];
   outcome: TacticalCombatState['outcome'];
   readonly log: TacticalLogEntry[];
+  /** TAI, Tactical AI in the Session API: the Decision trace; null where the Tactical combat keeps none. */
+  readonly trace: TacticalTraceEntry[] | null;
+  /** TAI, Decision trace: what set the time at which a decision falls due for each Combatant. */
+  traceDue: Record<string, DueReason> | null;
   /**
    * What `lineOfFire` worked out since a body last changed, by the places of the shooter and of the Combatant looked
    * at. It follows from the state, so the state holds none of it.
@@ -127,6 +133,8 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     inputs: [...state.inputs],
     outcome: state.outcome,
     log: [...state.log],
+    trace: state.trace === null || state.trace === undefined ? null : [...state.trace],
+    traceDue: state.trace === null || state.trace === undefined ? null : { ...state.traceDue },
     lines: new Map(),
   };
 }
@@ -159,6 +167,8 @@ export function stateOf(sim: Sim): TacticalCombatState {
     inputs: sim.inputs,
     outcome: sim.outcome,
     log: sim.log,
+    trace: sim.trace,
+    traceDue: sim.traceDue,
   };
 }
 

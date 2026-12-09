@@ -675,6 +675,125 @@ export type TacticalLogEntry =
   | { readonly time: number; readonly kind: 'retreat' }
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
 
+/**
+ * TAI, Tactical AI in the Session API, Decision trace: what set the time at which a decision fell due: the fight
+ * began, the Tactical AI of its side was turned on, Bounding overwatch said so, an Order input took its Tactical
+ * order, its Use explosive ended or failed, its Go to failed, its Go to ended with no opponent in sight, an opponent
+ * came into sight, it was the target of a Fire, its Tile came to be a Burning Tile, or its Task changed; or else
+ * rethink_time passed.
+ */
+export type DueReason =
+  | 'begin'
+  | 'aiOn'
+  | 'bound'
+  | 'orderTaken'
+  | 'explosiveEnded'
+  | 'goToFailed'
+  | 'goToEnded'
+  | 'opponentSeen'
+  | 'firedAt'
+  | 'burning'
+  | 'taskChanged'
+  | 'rethink';
+
+export const DUE_REASONS: readonly DueReason[] = [
+  'begin',
+  'aiOn',
+  'bound',
+  'orderTaken',
+  'explosiveEnded',
+  'goToFailed',
+  'goToEnded',
+  'opponentSeen',
+  'firedAt',
+  'burning',
+  'taskChanged',
+  'rethink',
+];
+
+/** TAI, Decision trace: one Candidate Tile of a decision, with its Tile score and each term of it, in hundredths. */
+export interface TracedTile {
+  readonly tile: TilePosition;
+  /** The Tile score by which the decision weighed it. */
+  readonly score: number;
+  readonly offence: number;
+  readonly exposure: number;
+  readonly travel: number;
+  readonly pull: number;
+  readonly spacing: number;
+  readonly shelter: number;
+  readonly fieldOfFire: number;
+  readonly kneeling: boolean;
+  readonly lean: Direction | null;
+}
+
+/**
+ * TAI, Decision trace: why a decision settled where it did: it kept its present Tile, which the greatest Tile score
+ * exceeded by less than commitment_margin; it took a Tile that exceeded it by at least that; or it took the best since
+ * its present Tile was no Candidate Tile.
+ */
+export type SettledBy = 'kept' | 'took' | 'tookBest';
+
+/** TAI, Decision trace: one decision that ended. */
+export interface TracedDecision {
+  readonly kind: 'decision';
+  /** The time of the Tick in which it ended. */
+  readonly time: number;
+  readonly started: number;
+  readonly combatant: string;
+  readonly side: Side;
+  readonly task: Task;
+  /** Its Caution, in hundredths. */
+  readonly caution: number;
+  readonly due: DueReason;
+  /** How many Candidate Tiles it weighed. */
+  readonly candidates: number;
+  /** The Tile on which the Combatant stood when the decision ended. */
+  readonly standing: TilePosition;
+  /** Its present Tile: the Tile its Go to named, or the Tile it stood on. */
+  readonly present: TilePosition;
+  /** The Tile score of its present Tile; null where that was no Candidate Tile. */
+  readonly presentScore: number | null;
+  readonly settled: TilePosition;
+  readonly settledBy: SettledBy;
+  /** The five Candidate Tiles of the greatest Tile scores, the greatest first. */
+  readonly best: readonly TracedTile[];
+  /** The Tactical order it gave; null where it gave none. */
+  readonly order: TacticalOrderRequest | null;
+}
+
+/** TAI, Decision trace: why the Flanking Fire teams of a side ceased to be (TAI, Flanking, End). */
+export type FlankEnd = 'reached' | 'flankedDown' | 'timeUp' | 'noneFlanking';
+
+/** TAI, Decision trace: one thing the Tactician of a side settled, with its time. */
+export type TracedTactician = { readonly time: number; readonly side: Side } & (
+  | { readonly kind: 'pathfinder'; readonly combatant: string | null }
+  | { readonly kind: 'fireTeams'; readonly teams: number }
+  | { readonly kind: 'boundingOverwatch' }
+  | { readonly kind: 'bound'; readonly half: FireTeamHalf }
+  | {
+      readonly kind: 'boundEnd';
+      readonly half: FireTeamHalf;
+      /** The mean distance at the end of this Bound, in hundredths of a Tile. */
+      readonly mean: number;
+      /** The mean at the end of the Bound pinned_bounds Bounds before, in hundredths; null where there is none yet. */
+      readonly against: number | null;
+      readonly pinned: boolean;
+    }
+  | {
+      readonly kind: 'flank';
+      /** The half that are its Flanking Fire teams; null for a Flank Tile picked for a Combatant with the Stance Flank. */
+      readonly half: FireTeamHalf | null;
+      readonly flanked: string;
+      readonly tile: TilePosition;
+    }
+  | { readonly kind: 'noFlankTile'; readonly half: FireTeamHalf | null }
+  | { readonly kind: 'flankEnd'; readonly reason: FlankEnd }
+);
+
+/** TAI, Tactical AI in the Session API: one entry of a Decision trace. */
+export type TacticalTraceEntry = TracedDecision | TracedTactician;
+
 export interface TacticalCombatState {
   readonly format: typeof TACTICAL_COMBAT_FORMAT;
   /** The Combat map as it was at the start: a Door on it that is an Open Door is listed in `openDoors`. */
@@ -722,6 +841,16 @@ export interface TacticalCombatState {
   /** TCOMBAT, End of a Tactical combat: the Combat outcome it ended with; null until then. */
   readonly outcome: CombatOutcome | null;
   readonly log: readonly TacticalLogEntry[];
+  /**
+   * TAI, Tactical AI in the Session API: the Decision trace, in the order of what it records; null where whoever
+   * started the Tactical combat asked for none. No rule reads it.
+   */
+  readonly trace: readonly TacticalTraceEntry[] | null;
+  /**
+   * TAI, Decision trace: for each Combatant for which a decision falls due at a time kept for it, what set that time;
+   * null where the Tactical combat keeps no Decision trace.
+   */
+  readonly traceDue: Readonly<Record<string, DueReason>> | null;
 }
 
 /** TCOMBAT, Combatants: one Combatant as whoever starts a Tactical combat supplies it. */
@@ -765,6 +894,13 @@ export interface TacticalCombatSetup {
    * this Tactical combat in place of those of the Game build; a value its GDR permits.
    */
   readonly parameters?: TacticalRules;
+  /**
+   * TAI, Tactical AI in the Session API: TacticalAiParameters, with all its properties, that stand for this Tactical
+   * combat in place of those of the Game build; a value its GDR permits.
+   */
+  readonly aiParameters?: TacticalAiRules;
+  /** TAI, Tactical AI in the Session API: whether the Tactical combat keeps a Decision trace; it keeps none unless this says so. */
+  readonly trace?: boolean;
 }
 
 /** The values of TacticalCombatParameters as a state holds them. */
@@ -2042,6 +2178,14 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     inputs,
     outcome: ended ? (outcome as CombatOutcome) : null,
     log,
+    // The Decision trace steers no rule, so only its shape is checked.
+    trace: Array.isArray(value['trace']) ? (value['trace'] as TacticalTraceEntry[]) : null,
+    traceDue:
+      Array.isArray(value['trace']) && isRecord(value['traceDue'])
+        ? (value['traceDue'] as Record<string, DueReason>)
+        : Array.isArray(value['trace'])
+          ? {}
+          : null,
   };
 }
 

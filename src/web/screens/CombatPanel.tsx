@@ -5,7 +5,7 @@
  * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
  * `session.combatSimulator`.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
   EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
@@ -570,6 +570,19 @@ export interface SightControls {
   readonly onSightLines: (on: boolean) => void;
   readonly onAimLines: (on: boolean) => void;
   readonly onSpreadCone: (on: boolean) => void;
+  /** TSIM, Tactics panel, Fight: what the Sight part of the Tactics simulator also holds; none elsewhere. */
+  readonly moreSight?: ReactNode;
+}
+
+/**
+ * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the setup in place of that of the Combat
+ * simulator V2, the tabs that stand at its top in the fight and at the end, and what a tab other than Fight shows in
+ * place of the parts of the fight or the end, or null while the Fight tab shows.
+ */
+export interface TacticsParts {
+  readonly setup: ReactNode;
+  readonly tabs: ReactNode;
+  readonly tab: ReactNode | null;
 }
 
 /** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
@@ -741,6 +754,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Spread cone</span>
             <kbd>{SPREAD_CONE_KEY}</kbd>
           </label>
+          {sight.moreSight ?? null}
         </div>
       </section>
       <section className="combat-panel-part" aria-label="Symbols">
@@ -950,6 +964,8 @@ export function CombatPanel(props: {
   /** CSIM2, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
   onSeek: (time: number) => void;
   onNewCombat: () => void;
+  /** TSIM, Tactics panel: what the Tactics simulator puts in it; none in the Combat simulator V2. */
+  tactics?: TacticsParts | undefined;
 }) {
   const { state } = props;
   const shown = props.shown ?? state;
@@ -974,24 +990,36 @@ export function CombatPanel(props: {
       data-testid="combat-panel"
       aria-label="Combat panel"
     >
-      {state === null || shown === null ? (
-        <div data-testid="combat-setup">
-          <Setup
-            content={props.content}
-            weapons={props.weapons}
-            enemyArchetypes={props.enemyArchetypes}
-            teams={props.teams}
-            explosives={props.explosives}
-            carried={props.carried}
-            onCarried={props.onCarried}
-            seed={props.seed}
-            mapValid={props.mapValid}
-            message={props.message}
-            onTeams={props.onTeams}
-            onSeed={props.onSeed}
-            onPlace={props.onPlace}
-          />
-        </div>
+      {props.tactics !== undefined && state !== null && state.stage !== 'placement'
+        ? props.tactics.tabs
+        : null}
+      {props.tactics !== undefined &&
+      state !== null &&
+      state.stage !== 'placement' &&
+      props.tactics.tab !== null ? (
+        props.tactics.tab
+      ) : state === null || shown === null ? (
+        props.tactics !== undefined ? (
+          <div data-testid="combat-setup">{props.tactics.setup}</div>
+        ) : (
+          <div data-testid="combat-setup">
+            <Setup
+              content={props.content}
+              weapons={props.weapons}
+              enemyArchetypes={props.enemyArchetypes}
+              teams={props.teams}
+              explosives={props.explosives}
+              carried={props.carried}
+              onCarried={props.onCarried}
+              seed={props.seed}
+              mapValid={props.mapValid}
+              message={props.message}
+              onTeams={props.onTeams}
+              onSeed={props.onSeed}
+              onPlace={props.onPlace}
+            />
+          </div>
+        )
       ) : state.stage === 'placement' ? (
         <div data-testid="combat-placement">
           <section className="combat-panel-part" aria-label="Placement">

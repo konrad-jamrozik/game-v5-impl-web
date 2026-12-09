@@ -49,7 +49,7 @@ import {
   tilesOf,
   type Ground,
 } from './ground.ts';
-import { DIRECTIONS, type Direction, type TilePosition } from './map.ts';
+import { DIRECTIONS, SIDES, type Direction, type Side, type TilePosition } from './map.ts';
 import type { StepType } from './movement.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import {
@@ -59,6 +59,7 @@ import {
   aimTime,
   bestSpread,
   distanceOf,
+  tileDistance,
   fireSpreads,
   floorDiv,
   kicked,
@@ -85,11 +86,15 @@ import {
 } from './tactical-sim.ts';
 import {
   damageRateBound,
+  halfOf,
+  type FireTeamHalf,
   explosiveTokensHeld,
   type Stance,
   type TacticalAiRules,
   type TacticalOrderRequest,
+  type SettledBy,
   type TacticalThinking,
+  type TracedTile,
   type Task,
 } from './tactical-state.ts';
 import { voxelGroundAfter } from './voxels.ts';
@@ -120,6 +125,8 @@ export interface TileScore {
   /** TAI, Body on a Tile: the body the Tile is weighed with: whether it is Kneeling, and its Lean. */
   readonly kneeling: boolean;
   readonly lean: Direction | null;
+  /** TAI, Sheltered Tiles: whether it is a Sheltered Tile for the Combatant. */
+  readonly sheltered: boolean;
 }
 
 /** TAI, Tactical AI in the Session API: the Tile scores of a Combatant, and the Tile a decision would settle on. */
@@ -141,6 +148,8 @@ export interface TileScores {
   readonly others: readonly TileScore[];
   /** The Tile that a decision made on the state would have the Combatant keep or take. */
   readonly chosen: TilePosition;
+  /** TAI, Pull: the Tile to which its way left leads; null where it has none. */
+  readonly goal: TilePosition | null;
 }
 
 /**
@@ -800,6 +809,35 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
   return { opponents, exposureAt };
 }
 
+/**
+ * TAI, Pull: for a Combatant whose Weapon handling has the `range`, the Tiles from which it would see an opponent in
+ * range, i.e. that would have the Tile of an opponent in sight at a distance of at most that range, and of them the
+ * one at the least way from the Tile `from`, of several at that way the northernmost, and of those the westernmost,
+ * i.e. the one of the least index; -1 where none is reached.
+ */
+export function drawnToward(
+  ground: Ground,
+  range: number,
+  foes: readonly Unit[],
+  from: number,
+): { readonly seeing: Int32Array; readonly drawnTo: number } {
+  const foeTiles = foes.map((foe) => foe.at).sort((a, b) => a - b);
+  const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
+    tilesWithinReach(ground, foeTiles, range),
+  );
+  const ways = distanceField(ground, STEP_TYPE, [from]);
+  let drawnTo = -1;
+  let least = UNREACHED;
+  for (const tile of seeing) {
+    const way = ways[tile] as number;
+    if (way < least || (way === least && way !== UNREACHED && tile < drawnTo)) {
+      least = way;
+      drawnTo = tile;
+    }
+  }
+  return { seeing, drawnTo };
+}
+
 /** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
 interface Scoring {
   readonly caution: number;
@@ -833,6 +871,14 @@ interface Scoring {
   readonly opponents: readonly Opponent[];
   /** The Damage rate of the Combatant on a Tile with a body against an opponent. */
   readonly dealtTo: (opponent: Opponent, tile: number, posture: number) => number;
+  /** TAI, Sheltered Tiles: whether a Tile is a Sheltered Tile for the Combatant. */
+  readonly isSheltered: (tile: number) => boolean;
+  /**
+   * TAI, Pull: the Tile to which the way left leads: the Tile toward which an Advancing, Bounding, or Overwatching
+   * Combatant is drawn, or the Flank Tile; -1 where it has none, and -2 where its way left leads to the Starting area
+   * of its side.
+   */
+  readonly goal: number;
 }
 
 /**
@@ -894,6 +940,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const tactician = sim.tacticians[c.side];
   const forward = c.task === 'advancing' || c.task === 'bounding' || c.task === 'overwatching';
   let ways: Int32Array | null = null;
+  let goal = -1;
   /** Advancing, Bounding, and Overwatching: 1 for each Tile from which the Combatant would see an opponent in range. */
   let inRange: Uint8Array | null = null;
   if (forward && foes.length > 0) {
@@ -903,25 +950,15 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     // the Pathfinder of its side stands, and of several at that way the northernmost, and of those the westernmost,
     // i.e. the one of the least index. A Combatant whose side has no Pathfinder takes the Tile it stands on in place
     // of that of the Pathfinder.
-    const range = c.handling.range;
-    const foeTiles = foes.map((foe) => foe.at).sort((a, b) => a - b);
-    const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
-      tilesWithinReach(ground, foeTiles, range),
-    );
     const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
-    const from = distanceField(ground, STEP_TYPE, [
+    const { seeing, drawnTo } = drawnToward(
+      ground,
+      c.handling.range,
+      foes,
       pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
-    ]);
-    let drawnTo = -1;
-    let least = UNREACHED;
-    for (const tile of seeing) {
-      const way = from[tile] as number;
-      if (way < least || (way === least && way !== UNREACHED && tile < drawnTo)) {
-        least = way;
-        drawnTo = tile;
-      }
-    }
+    );
     if (drawnTo >= 0) {
+      goal = drawnTo;
       ways = distanceField(ground, STEP_TYPE, [drawnTo]);
       inRange = new Uint8Array(size);
       for (const tile of seeing) {
@@ -930,10 +967,12 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
+    goal = -2;
     ways = distanceField(ground, STEP_TYPE, areaTiles(ground, c.side));
   } else if (c.task === 'flanking' && tactician.flankTile !== null) {
     // Flanking: the way to the Flank Tile of its side.
-    ways = distanceField(ground, STEP_TYPE, [tileIndex(ground, tactician.flankTile)]);
+    goal = tileIndex(ground, tactician.flankTile);
+    ways = distanceField(ground, STEP_TYPE, [goal]);
   }
   const wayLeft = (tile: number): number => {
     if (inRange !== null && inRange[tile] === 1) {
@@ -1404,6 +1443,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     chosen,
     opponents,
     dealtTo,
+    isSheltered,
+    goal,
   };
 }
 
@@ -1426,8 +1467,21 @@ export function tileScoresOf(sim: Sim, unit: Unit, whole = false): TileScores {
       fieldOfFire: scoring.fieldsOfFire[tile] as number,
       kneeling: held.kneeling,
       lean: held.lean,
+      sheltered: scoring.isSheltered(tile),
     };
   };
+  let goal = scoring.goal;
+  if (goal === -2) {
+    // Falling back: the Tile of the Starting area of its side at the least way from the Tile it stands on.
+    const ways = distanceField(sim.ground, STEP_TYPE, [unit.at]);
+    let least = UNREACHED;
+    for (const tile of areaTiles(sim.ground, unit.c.side)) {
+      if ((ways[tile] as number) < least) {
+        least = ways[tile] as number;
+        goal = tile;
+      }
+    }
+  }
   return {
     combatant: unit.c.id,
     stance: unit.c.stance,
@@ -1437,7 +1491,100 @@ export function tileScoresOf(sim: Sim, unit: Unit, whole = false): TileScores {
     tiles: scoring.candidates.map(scoreOf),
     others: scoring.others.map(scoreOf),
     chosen: tileAt(sim.ground, scoring.chosen),
+    goal: goal < 0 ? null : tileAt(sim.ground, goal),
   };
+}
+
+/** TAI, Tactical AI in the Session API, `getTacticians`: one Fire team of a side. */
+export interface FireTeamOutlook {
+  /** Its number, counted from 1. */
+  readonly number: number;
+  readonly half: FireTeamHalf;
+  /** Its Team leader, by its id; null where none of it is Able to fight. */
+  readonly leader: string | null;
+  /** Its Combatants Able to fight, by their ids, in the order of the side. */
+  readonly combatants: readonly string[];
+}
+
+/** TAI, Tactical AI in the Session API, `getTacticians`: what a Bound waits for of one Bounding Combatant. */
+export interface BoundWait {
+  readonly combatant: string;
+  /** Whether it has not made its move of the Bound. */
+  readonly move: boolean;
+  /** Whether it has not its weapon raised. */
+  readonly raise: boolean;
+}
+
+/** TAI, Tactical AI in the Session API, `getTacticians`: what the Tactician of one side reads. */
+export interface TacticianOutlook {
+  readonly side: Side;
+  readonly fireTeams: readonly FireTeamOutlook[];
+  /** TAI, Pull: the Tile to which the way left of its Advancing, Bounding, and Overwatching Combatants leads. */
+  readonly goal: TilePosition | null;
+  /** The least distance from one of its Combatants Able to fight to an opponent, in hundredths of a Tile. */
+  readonly nearest: number | null;
+  /** TAI, Flanking, Pinned: the mean distance by which it would judge whether it is Pinned were its Bound to end now. */
+  readonly mean: number | null;
+  /** TAI, Bounding overwatch, End of a Bound: the Bounding Combatants the Bound waits for. */
+  readonly waits: readonly BoundWait[];
+}
+
+/** TAI, Tactical AI in the Session API: what the Tactician of each side reads, by the state as it stands. */
+export function tacticiansOf(sim: Sim): TacticianOutlook[] {
+  return SIDES.map((side): TacticianOutlook => {
+    const own = sim.units.filter((unit) => unit.able && unit.c.side === side);
+    const foes = sim.units.filter((unit) => unit.able && unit.c.side !== side);
+    const teams = new Map<number, Unit[]>();
+    for (const unit of own) {
+      teams.set(unit.c.fireTeam, [...(teams.get(unit.c.fireTeam) ?? []), unit]);
+    }
+    const fireTeams = [...teams.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([team, members]) => ({
+        number: team + 1,
+        half: halfOf(team),
+        leader: members[0]?.c.id ?? null,
+        combatants: members.map((unit) => unit.c.id),
+      }));
+    const tactician = sim.tacticians[side];
+    const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
+    const drawnTo =
+      pathfinder === undefined || !pathfinder.able || foes.length === 0
+        ? -1
+        : drawnToward(sim.ground, pathfinder.c.handling.range, foes, pathfinder.at).drawnTo;
+    let nearest: number | null = null;
+    for (const unit of own) {
+      for (const foe of foes) {
+        const distance = Math.floor(100 * tileDistance(unit.c.tile, foe.c.tile));
+        nearest = nearest === null ? distance : Math.min(nearest, distance);
+      }
+    }
+    const part = own.filter((unit) => unit.c.task === 'bounding' || unit.c.task === 'overwatching');
+    let mean: number | null = null;
+    if (part.length > 0 && foes.length > 0) {
+      let sum = 0;
+      for (const unit of part) {
+        sum += Math.min(...foes.map((foe) => tileDistance(unit.c.tile, foe.c.tile)));
+      }
+      mean = Math.floor((100 * sum) / part.length);
+    }
+    const waits = own
+      .filter(
+        (unit) =>
+          unit.c.task === 'bounding' &&
+          (unit.c.order === null || unit.c.order.by !== 'input') &&
+          (unit.c.boundFrom !== null || !unit.c.raised),
+      )
+      .map((unit) => ({ combatant: unit.c.id, move: unit.c.boundFrom !== null, raise: !unit.c.raised }));
+    return {
+      side,
+      fireTeams,
+      goal: drawnTo < 0 ? null : tileAt(sim.ground, drawnTo),
+      nearest,
+      mean,
+      waits,
+    };
+  });
 }
 
 /** TAI, Tactical AI in the Session API: the Exposure of one Combatant on the Tile it stands on, in hundredths. */
@@ -2058,12 +2205,91 @@ export function decide(sim: Sim, unit: Unit): Decision {
   return decisionOf(sim, unit, scoring, scoring.chosen);
 }
 
+/** TAI, Decision trace: how many Tiles a decision weighed, the most a decision records the terms of. */
+const TRACED_TILES = 5;
+
+/**
+ * TAI, Decision trace: what a decision that ended weighed: how many Candidate Tiles, its present Tile and the Tile
+ * score of it, or null where that was no Candidate Tile, why it settled where it did, and the Candidate Tiles of the
+ * greatest Tile scores, the greatest first, each with the Tile score by which it weighed it.
+ */
+export interface Weighed {
+  readonly candidates: number;
+  readonly present: number;
+  readonly presentScore: number | null;
+  /** The Tile it settled on. */
+  readonly settled: number;
+  readonly settledBy: SettledBy;
+  readonly best: readonly (readonly [tile: number, score: number])[];
+}
+
+/** TAI, Decision trace: what a decision weighed, from its Tiles in their order and the Tile score of each, or null. */
+function weighedOf(
+  tiles: readonly number[],
+  scores: readonly (number | null)[],
+  present: number,
+  chosen: number,
+): Weighed {
+  const scored: (readonly [number, number])[] = [];
+  let presentScore: number | null = null;
+  tiles.forEach((tile, place) => {
+    const score = scores[place];
+    if (score !== null && score !== undefined) {
+      scored.push([tile, score]);
+      if (tile === present) {
+        presentScore = score;
+      }
+    }
+  });
+  // The greatest first, and of the same Tile score the first in their order.
+  const best = scored
+    .map((pair, place) => [pair, place] as const)
+    .sort(([a, placeA], [b, placeB]) => b[1] - a[1] || placeA - placeB)
+    .slice(0, TRACED_TILES)
+    .map(([pair]) => pair);
+  return {
+    candidates: scored.length,
+    present,
+    presentScore,
+    settled: chosen,
+    settledBy: chosen === present ? 'kept' : presentScore === null ? 'tookBest' : 'took',
+    best,
+  };
+}
+
+/**
+ * TAI, Decision trace: the Candidate Tiles a decision weighed best, each with every term of its Tile score and its
+ * body as the Tick in which the decision ended finds them, and with the Tile score by which the decision weighed it.
+ */
+export function tracedTiles(sim: Sim, unit: Unit, weighed: Weighed): TracedTile[] {
+  const tiles = weighed.best.map(([tile]) => tile);
+  const scoring = scoreTiles(sim, unit, -1, { tiles });
+  return weighed.best.map(([tile, score]) => {
+    const held = POSTURES[scoring.body[tile] as number] as { kneeling: boolean; lean: Direction | null };
+    return {
+      tile: tileAt(sim.ground, tile),
+      score,
+      offence: scoring.offence[tile] as number,
+      exposure: scoring.exposure[tile] as number,
+      travel: scoring.travel[tile] as number,
+      pull: scoring.pull[tile] as number,
+      spacing: scoring.spacing[tile] as number,
+      shelter: scoring.shelter[tile] as number,
+      fieldOfFire: scoring.fieldsOfFire[tile] as number,
+      kneeling: held.kneeling,
+      lean: held.lean,
+    };
+  });
+}
+
 /** TAI, Decisions: what a decision of a Tick comes to: the decision under way after it, or the decision it ended in. */
 export interface Thought {
   /** The decision under way after the Tick; null where the decision ended in it. */
   readonly thinking: TacticalThinking | null;
   /** What the decision came to, where it ended in the Tick; null while it goes on. */
   readonly decision: Decision | null;
+  /** TAI, Decision trace: what the decision weighed, where it ended in the Tick and the Tactical combat keeps a trace. */
+  readonly weighed: Weighed | null;
 }
 
 /**
@@ -2080,7 +2306,16 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
   if (under === null) {
     const scoring = scoreTiles(sim, unit, -1, { first: ai.tilesPerTick });
     if (scoring.complete) {
-      return { thinking: null, decision: decisionOf(sim, unit, scoring, scoring.chosen) };
+      const weighed =
+        sim.trace === null
+          ? null
+          : weighedOf(
+              scoring.candidates,
+              scoring.candidates.map((tile) => scoring.score[tile] as number),
+              scoring.goingTo >= 0 ? scoring.goingTo : unit.at,
+              scoring.chosen,
+            );
+      return { thinking: null, decision: decisionOf(sim, unit, scoring, scoring.chosen), weighed };
     }
     const weighed = scoring.candidates.slice(0, ai.tilesPerTick);
     return {
@@ -2091,6 +2326,7 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
         scores: weighed.map((tile) => scoring.score[tile] as number),
       },
       decision: null,
+      weighed: null,
     };
   }
   const tiles = under.tiles.map((tile) => tileIndex(ground, tile));
@@ -2101,7 +2337,7 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
     ...batch.map((tile) => (scoring.isCandidate[tile] === 1 ? (scoring.score[tile] as number) : null)),
   ];
   if (scores.length < tiles.length) {
-    return { thinking: { ...under, scores }, decision: null };
+    return { thinking: { ...under, scores }, decision: null, weighed: null };
   }
   // It passes over a Tile that is no longer a Candidate Tile, and keeps its present Tile, i.e. the Tile that its Go
   // to names, or the Tile it stands on, unless that is none of the others or the greatest Tile score exceeds its Tile
@@ -2130,5 +2366,16 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
   return {
     thinking: null,
     decision: decisionOf(sim, unit, scoreTiles(sim, unit, -1, { tiles: [chosen] }), chosen),
+    weighed:
+      sim.trace === null
+        ? null
+        : weighedOf(
+            tiles,
+            scores.map((score, place) =>
+              score !== null && scoring.isCandidate[tiles[place] as number] === 1 ? score : null,
+            ),
+            present,
+            chosen,
+          ),
   };
 }

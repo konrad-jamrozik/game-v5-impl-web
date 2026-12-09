@@ -18,7 +18,15 @@ import { tileDistance } from './shots.ts';
 import { tilesWithinReach } from './tactical-ai.ts';
 import { decideBy } from './tactical-orders.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
-import { halfOf, type FireTeam, type FireTeamHalf, type Stance, type Task } from './tactical-state.ts';
+import {
+  halfOf,
+  type FireTeam,
+  type FireTeamHalf,
+  type FlankEnd,
+  type Stance,
+  type Task,
+  type TracedTactician,
+} from './tactical-state.ts';
 
 /**
  * TAI, Fire teams: how many Fire teams a Tactician divides Combatants into: as many as the Combatants divided by
@@ -112,7 +120,7 @@ export function updateTasks(sim: Sim, bySetStance = false): void {
     unit.c.taskTile = unit.c.tile;
     // With another Task it may go straight back to the Tile it last left.
     unit.c.left = null;
-    decideBy(unit, sim.time + sim.ai.reactionDelay);
+    decideBy(sim, unit, sim.time + sim.ai.reactionDelay, 'taskChanged');
     if (!bySetStance && (task === 'fallingBack' || before === 'fallingBack')) {
       sim.log.push({ time: sim.time, kind: 'task', combatant: unit.c.id, task });
     }
@@ -135,6 +143,10 @@ const takesPart = (unit: Unit): boolean => goesForward(unit.c.task);
  * that it stops where it is. A Combatant that is Holding or Falling back takes no part.
  */
 function startBound(sim: Sim, side: Side, own: readonly Unit[], half: FireTeamHalf, first: boolean): void {
+  if (first) {
+    traced(sim, { time: sim.time, side, kind: 'boundingOverwatch' });
+  }
+  traced(sim, { time: sim.time, side, kind: 'bound', half });
   const tactician = sim.tacticians[side];
   tactician.bounding = half;
   tactician.boundSince = sim.time;
@@ -142,11 +154,16 @@ function startBound(sim: Sim, side: Side, own: readonly Unit[], half: FireTeamHa
   for (const unit of own) {
     if (unit.c.task === 'bounding') {
       unit.c.boundFrom = unit.c.tile;
-      decideBy(unit, sim.time);
+      decideBy(sim, unit, sim.time, 'bound');
     } else if (first && unit.c.task === 'overwatching') {
-      decideBy(unit, sim.time);
+      decideBy(sim, unit, sim.time, 'bound');
     }
   }
+}
+
+/** TAI, Tactical AI in the Session API, Decision trace: records what a Tactician settled, where the trace is kept. */
+function traced(sim: Sim, entry: TracedTactician): void {
+  sim.trace?.push(entry);
 }
 
 /**
@@ -256,6 +273,14 @@ function pinnedOf(sim: Sim, side: Side, own: readonly Unit[]): { mean: number; p
   return { mean, pinned: back >= 0 && mean > (bounds[back] as number) - sim.ai.pinnedGain };
 }
 
+/** TAI, Decision trace: records the Flank Tile the Tactician of a side picked, with its flanked opponent. */
+function traceFlank(sim: Sim, side: Side, half: FireTeamHalf | null): void {
+  const { flankTile, flanked } = sim.tacticians[side];
+  if (flankTile !== null && flanked !== null) {
+    traced(sim, { time: sim.time, side, kind: 'flank', half, flanked, tile: flankTile });
+  }
+}
+
 /** What the Tactician of one side settles, by the state as it stands. */
 function commandSide(sim: Sim, side: Side): void {
   const own = sim.units.filter((unit) => unit.able && unit.c.side === side);
@@ -275,7 +300,8 @@ function commandSide(sim: Sim, side: Side): void {
    * Flanking, End: the Flanking Fire teams cease to be, and the side has no Flank Tile. Then the other half starts its
    * Bound, and the half that was Flanking is Overwatching from where it stands.
    */
-  const endFlank = (): void => {
+  const endFlank = (reason: FlankEnd): void => {
+    traced(sim, { time: sim.time, side, kind: 'flankEnd', reason });
     const fireTeams = tactician.flanking;
     tactician.flanking = null;
     tactician.flanked = null;
@@ -298,8 +324,14 @@ function commandSide(sim: Sim, side: Side): void {
     own.forEach((unit, place) => {
       unit.c.fireTeam = fireTeamAt(place, own.length, sim.ai.fireTeamSize);
     });
+    traced(sim, {
+      time: sim.time,
+      side,
+      kind: 'fireTeams',
+      teams: fireTeamCount(own.length, sim.ai.fireTeamSize),
+    });
     if (tactician.flanking !== null) {
-      endFlank();
+      endFlank('noneFlanking');
     } else {
       updateTasks(sim);
     }
@@ -315,6 +347,9 @@ function commandSide(sim: Sim, side: Side): void {
       eligible.length === 0
         ? null
         : (eligible[roll.uniform('tai.pathfinder', 0, eligible.length - 1)]?.c.id ?? null);
+    if (tactician.pathfinder !== null || eligible.length > 0) {
+      traced(sim, { time: sim.time, side, kind: 'pathfinder', combatant: tactician.pathfinder });
+    }
   }
 
   // Flanking, End: after the first Tick after which a Flanking Combatant stands on the Flank Tile, the flanked opponent
@@ -324,14 +359,19 @@ function commandSide(sim: Sim, side: Side): void {
   if (flankTile !== null) {
     const flanked = tactician.flanked === null ? undefined : sim.byId.get(tactician.flanked);
     const flankers = own.filter((unit) => unit.c.task === 'flanking');
-    if (
-      flankers.length === 0 ||
-      flankers.some((unit) => unit.c.tile.x === flankTile.x && unit.c.tile.y === flankTile.y) ||
-      flanked === undefined ||
-      !flanked.able ||
-      sim.time >= tactician.flankSince + sim.ai.flankTime
-    ) {
-      endFlank();
+    const reason: FlankEnd | null = flankers.some(
+      (unit) => unit.c.tile.x === flankTile.x && unit.c.tile.y === flankTile.y,
+    )
+      ? 'reached'
+      : flanked === undefined || !flanked.able
+        ? 'flankedDown'
+        : sim.time >= tactician.flankSince + sim.ai.flankTime
+          ? 'timeUp'
+          : flankers.length === 0
+            ? 'noneFlanking'
+            : null;
+    if (reason !== null) {
+      endFlank(reason);
     }
   }
 
@@ -343,6 +383,7 @@ function commandSide(sim: Sim, side: Side): void {
     if (first !== undefined) {
       const rest = own.filter((unit) => stanceOf(sim, unit) !== 'flank');
       if (pickFlankTile(sim, side, first, rest)) {
+        traceFlank(sim, side, null);
         updateTasks(sim);
       }
     }
@@ -382,6 +423,16 @@ function commandSide(sim: Sim, side: Side): void {
   const next = inHalf(other) ? other : bounding;
   const judged = pinnedOf(sim, side, own);
   if (judged !== null) {
+    const back = tactician.bounds.length - sim.ai.pinnedBounds;
+    traced(sim, {
+      time: sim.time,
+      side,
+      kind: 'boundEnd',
+      half: bounding,
+      mean: judged.mean,
+      against: back >= 0 ? (tactician.bounds[back] ?? null) : null,
+      pinned: judged.pinned,
+    });
     tactician.bounds = [...tactician.bounds, judged.mean].slice(-sim.ai.pinnedBounds);
     if (judged.pinned) {
       // Flanking Fire teams: when a side is Pinned and each half of its Fire teams has a Combatant Able to fight, the
@@ -397,9 +448,11 @@ function commandSide(sim: Sim, side: Side): void {
       );
       if (inHalf(0) && inHalf(1) && leader !== undefined && pickFlankTile(sim, side, leader, overwatching)) {
         tactician.flanking = next;
+        traceFlank(sim, side, next);
         updateTasks(sim);
         return;
       }
+      traced(sim, { time: sim.time, side, kind: 'noFlankTile', half: next });
       // Where no Flank Tile exists, the side is Pinned again only pinned_bounds Bounds later.
       tactician.bounds = [judged.mean];
     }

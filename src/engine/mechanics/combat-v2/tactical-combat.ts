@@ -5,6 +5,7 @@
  * time is a whole number of Ticks.
  */
 import {
+  tacticalAiParametersOfValue,
   tacticalCombatParametersOfValue,
   weaponHandlingsOfValues,
   type GdrCatalog,
@@ -58,7 +59,14 @@ import {
   type ShotType,
   type WeaponHandling,
 } from './shots.ts';
-import { exposuresOf, tileScoresOf, type CombatantExposure, type TileScores } from './tactical-ai.ts';
+import {
+  exposuresOf,
+  tacticiansOf,
+  tileScoresOf,
+  type CombatantExposure,
+  type TacticianOutlook,
+  type TileScores,
+} from './tactical-ai.ts';
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
@@ -516,6 +524,20 @@ export function startTacticalCombat(
     return values;
   }
   const { handlings, rules } = values;
+  // TAI, Tactical AI in the Session API: TacticalAiParameters that the setup gives stand for this Tactical combat in
+  // place of those of the Game build.
+  let ai = content.ai;
+  if (setup['aiParameters'] !== undefined) {
+    const read = tacticalAiParametersOfValue(setup['aiParameters']);
+    if ('problem' in read) {
+      return reject('value_not_permitted', `${read.problem}.`);
+    }
+    ai = tacticalAiRulesOf(read);
+  }
+  if (setup['trace'] !== undefined && typeof setup['trace'] !== 'boolean') {
+    return malformed('Whether the Tactical combat keeps a Decision trace is true or false.');
+  }
+  const traced = setup['trace'] === true;
   const { explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
   if (!Array.isArray(agents)) {
@@ -529,8 +551,8 @@ export function startTacticalCombat(
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
-  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, content.ai.fireTeamSize);
-  if (!weighedExactly(rules, content.ai, combatants)) {
+  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, ai.fireTeamSize);
+  if (!weighedExactly(rules, ai, combatants)) {
     return reject(
       'value_out_of_range',
       'The Combatants are too many or their Weapons too strong for a Tile score to be worked out exactly.',
@@ -540,7 +562,7 @@ export function startTacticalCombat(
     format: TACTICAL_COMBAT_FORMAT,
     map,
     rules,
-    ai: content.ai,
+    ai,
     seed,
     stage: 'placement',
     time: 0,
@@ -562,6 +584,8 @@ export function startTacticalCombat(
     inputs: [],
     outcome: null,
     log: [],
+    trace: traced ? [] : null,
+    traceDue: traced ? {} : null,
   };
 }
 
@@ -632,6 +656,9 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
     unit.c.stance = stanceOf(sim, unit);
     unit.c.task = taskOf(sim, unit);
     unit.c.ai = { decided: 0, decideAt: 0, reflexAt: null };
+    if (sim.traceDue !== null) {
+      sim.traceDue[unit.c.id] = 'begin';
+    }
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
   checkEnd(sim);
@@ -671,7 +698,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
           return reject('no_tactical_order', `${unit.c.name} has no Tactical order.`);
         }
         unit.c.order = null;
-        decideBy(unit, time);
+        decideBy(sim, unit, time, 'orderTaken');
         breakOff(unit);
         return { kind: 'order', combatant: unit.c.id, order: null };
       }
@@ -770,7 +797,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         }
         if (on) {
           // Decisions: a decision falls due at once when the Tactical AI of its side is turned on.
-          decideBy(unit, time);
+          decideBy(sim, unit, time, 'aiOn');
         } else if (unit.c.order !== null && unit.c.order.by === 'ai') {
           // Turning it off takes from each Combatant of the side the Tactical order that the Tactical AI gave it.
           unit.c.order = null;
@@ -948,6 +975,8 @@ export function tacticalStateAt(
       inputs: [],
       outcome: null,
       log: [],
+      trace: state.trace === null ? null : [],
+      traceDue: state.trace === null ? null : {},
     },
     build,
   );
@@ -998,6 +1027,25 @@ export function tileScores(
   const sim = simOf(state, build);
   const unit = actorOf(sim, id);
   return isRejected(unit) ? unit : tileScoresOf(sim, unit, whole === true);
+}
+
+/**
+ * TAI, Tactical AI in the Session API: what the Tactician of each side reads, by the state as it stands: its Fire
+ * teams, the Tile toward which its way left leads, the least and the mean distance to the opponents, and what its Bound
+ * waits for. Outside the fight no Tactician reads anything.
+ */
+export function tacticians(
+  build: TacticalBuild,
+  stateValue: unknown,
+): readonly TacticianOutlook[] | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  if (state.stage !== 'fight' && state.stage !== 'ended') {
+    return reject('not_in_the_fight', 'A Tactician reads the fight only.');
+  }
+  return tacticiansOf(simOf(state, build));
 }
 
 /**

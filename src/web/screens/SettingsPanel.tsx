@@ -37,6 +37,7 @@ const SET_ELSEWHERE = new Set([
   'combatSimulatorSetup',
   'combatSimulatorV2Shown',
   'combatSimulatorV2ViewOptions',
+  'tacticsSimulatorViewOptions',
   'shootingSimulatorOptions',
   'customCombatMaps',
   'sidePanelHidden',

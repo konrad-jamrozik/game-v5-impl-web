@@ -20,6 +20,7 @@ import {
   tacticalPath,
   bodyVoxelsOf,
   exposures,
+  tacticians,
   pieceBreaking,
   pieceVoxels,
   sightLines,
@@ -260,6 +261,12 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getTacticalCombatParameters') {
         return tactical.rules;
+      }
+      if (tool === 'getTacticalAiParameters') {
+        return tactical.ai;
+      }
+      if (tool === 'getTacticians') {
+        return tacticians(tactical, given['state']);
       }
       if (tool === 'getShotPicture') {
         return shotPicture(

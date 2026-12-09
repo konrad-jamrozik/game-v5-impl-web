@@ -61,6 +61,10 @@ const WORDING: Readonly<Record<string, { readonly name: string; readonly words: 
     name: 'Combat simulator V2 view options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
   },
+  tacticsSimulatorViewOptions: {
+    name: 'Tactics simulator view options',
+    words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),
+  },
   shootingSimulatorOptions: {
     name: 'Shooting simulator options',
     words: (value) => (value === '' ? 'as the screen opens' : 'as last left'),

@@ -15,7 +15,7 @@ import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
-import { opensAtShootingSimulator, type Simulator } from './simulators.ts';
+import { opensAtShootingSimulator, opensAtTacticsSimulator, type Simulator } from './simulators.ts';
 import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
 
 export function App() {
@@ -76,6 +76,12 @@ export function App() {
             musicShown={musicControlShownAt(window.location.search)}
             onClose={closeSimulator}
           />
+        ) : simulator === 'tacticsSimulator' ? (
+          <CombatSimulatorV2
+            musicShown={musicControlShownAt(window.location.search)}
+            onClose={closeSimulator}
+            variant="tactics"
+          />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
         ) : simulator === 'combatSimulator' ? (
@@ -101,7 +107,8 @@ export function App() {
  * The screen of the Simulators dialog that the address `search` opens the game at, or none. A test reaches each with
  * none of the settings its button waits for. CSIM, Opening the Combat simulator: an address whose query holds
  * `combat-simulator`; CSIM2, Opening the Combat simulator V2: one whose query holds `combat-simulator-v2`; SSIM,
- * Opening the Shooting simulator: one whose query holds `shooting-simulator`.
+ * Opening the Shooting simulator: one whose query holds `shooting-simulator`; TSIM, Opening the Tactics simulator: one
+ * whose query holds `tactics-simulator`.
  */
 function openingSimulator(search: string): Simulator | null {
   if (opensAtCombatSimulatorV2(search)) {
@@ -109,6 +116,9 @@ function openingSimulator(search: string): Simulator | null {
   }
   if (opensAtShootingSimulator(search)) {
     return 'shootingSimulator';
+  }
+  if (opensAtTacticsSimulator(search)) {
+    return 'tacticsSimulator';
   }
   return new URLSearchParams(search).has('combat-simulator') ? 'combatSimulator' : null;
 }

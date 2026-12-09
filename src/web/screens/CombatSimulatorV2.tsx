@@ -235,6 +235,21 @@ import {
 import { Button, CloseControl, typingIn } from '../ui.tsx';
 import { CombatMapEditorPanel, ExportMapDialog, ImportMapDialog } from './CombatMapEditor.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
+import { AiValuesTab, DecisionsTab, DrillTab, TacticianTab, TacticsTabs } from './TacticsPanel.tsx';
+import { aiValuesOf, keptAiEdits } from '../tactics/ai-values.ts';
+import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
+import { FIRE_TEAMS_KEY, TACTICIAN_MARKS_KEY, TACTICS_HELP_PARTS } from '../tactics/help.ts';
+import { thinkingLine } from '../tactics/lines.ts';
+import { decisionTints, tacticsMarksOf } from '../tactics/marks.ts';
+import {
+  OPENING_TACTICS_OPTIONS,
+  SETUP_TABS,
+  TACTICS_TABS,
+  TACTICS_VIEW_OPTIONS_SETTING,
+  tacticsViewOptionsOf,
+  tacticsViewOptionsText,
+  type TacticsOptions,
+} from '../tactics/options.ts';
 import { HelpNote } from './HelpNote.tsx';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
@@ -294,8 +309,20 @@ const NO_MARKS: readonly TilePosition[] = [];
 const shownOf = (fight: Fight): TacticalCombatState =>
   fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
 
-/** `musicShown`: whether the Music control on the Map view is shown. */
-export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean; onClose: () => void }) {
+/**
+ * `musicShown`: whether the Music control on the Map view is shown. `variant`: TSIM, the Tactics simulator, which is
+ * this screen with a Drill in place of the setup and of the Combat map select, and with the Tactics panel.
+ */
+export function CombatSimulatorV2({
+  musicShown,
+  onClose,
+  variant,
+}: {
+  musicShown: boolean;
+  onClose: () => void;
+  variant?: 'tactics';
+}) {
+  const tacticsOn = variant === 'tactics';
   const { session } = theEngine();
   const tools = session.combatSimulator;
   /** CSIM2, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out. */
@@ -337,14 +364,37 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   const customs = useMemo(() => customMapsOf(customsValue), [customsValue]);
   // CSIM2, View options: the screen opens as it was last left, by the Global configuration setting that holds what
   // each of these controls was last set to.
-  const optionsValue = settingValue(configuration, VIEW_OPTIONS_SETTING);
-  const options = useMemo(() => viewOptionsOf(optionsValue), [optionsValue]);
+  // TSIM, Layout: the Tactics simulator keeps view options of its own, with what only it has.
+  const optionsSetting = tacticsOn ? TACTICS_VIEW_OPTIONS_SETTING : VIEW_OPTIONS_SETTING;
+  const optionsValue = settingValue(configuration, optionsSetting);
+  const allOptions = useMemo(
+    () =>
+      tacticsOn
+        ? tacticsViewOptionsOf(optionsValue)
+        : { view: viewOptionsOf(optionsValue), tactics: OPENING_TACTICS_OPTIONS },
+    [optionsValue, tacticsOn],
+  );
+  const options = allOptions.view;
+  const tacticsOptions = allOptions.tactics;
   const optionsNow = useRef(options);
   optionsNow.current = options;
+  const tacticsNow = useRef(tacticsOptions);
+  tacticsNow.current = tacticsOptions;
+  const storeOptions = () => {
+    void setSetting(
+      optionsSetting,
+      tacticsOn
+        ? tacticsViewOptionsText(optionsNow.current, tacticsNow.current)
+        : viewOptionsText(optionsNow.current),
+    );
+  };
   const setOptions = (change: Partial<ViewOptions>) => {
-    const next = { ...optionsNow.current, ...change };
-    optionsNow.current = next;
-    void setSetting(VIEW_OPTIONS_SETTING, viewOptionsText(next));
+    optionsNow.current = { ...optionsNow.current, ...change };
+    storeOptions();
+  };
+  const setTacticsOptions = (change: Partial<TacticsOptions>) => {
+    tacticsNow.current = { ...tacticsNow.current, ...change };
+    storeOptions();
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
@@ -558,13 +608,35 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     number: number;
     useExplosive: WaitingUseExplosive;
   } | null>(null);
+  // TSIM, Decisions: the pressed decision, by its place in the Decision trace, of the Tactical combat with that number.
+  const [pressedDecision, setPressedDecision] = useState<{
+    number: number;
+    index: number;
+  } | null>(null);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
   const [pressedLine, setPressedLine] = useState<{
     number: number;
     index: number;
   } | null>(null);
 
-  const map = [...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null;
+  // TSIM, Drills: the Drill selected, with the Combat map it builds or names.
+  const drill = drillOf(tacticsOptions.drill);
+  const drillGround = useMemo(
+    () => (tacticsOn ? drillMap(drill, pieces, builtIn) : null),
+    [tacticsOn, drill, pieces, builtIn],
+  );
+  // TSIM, AI values: those of the Game build with the values set in place of theirs.
+  const aiBase = useMemo(() => {
+    const result = tools.getTacticalAiParameters();
+    return result.ok ? result.value : null;
+  }, [tools]);
+  const aiEdits = useMemo(
+    () => (aiBase === null ? {} : keptAiEdits(aiBase, tacticsOptions.aiValues)),
+    [aiBase, tacticsOptions.aiValues],
+  );
+  const map = tacticsOn
+    ? drillGround
+    : ([...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null);
   const custom = map !== null && customs.some((item) => item.id === map.id);
   const drawing = editing && custom;
   // CSIM2, Setup: a Tactical combat is fought only on a valid Combat map, which the checks of a Combat map tell.
@@ -642,6 +714,12 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     [teams, content, mapPlain],
   );
   const tactical = fight?.combat ?? null;
+  const decisionEntry =
+    tactical === null || fight === null || pressedDecision?.number !== fight.number
+      ? undefined
+      : tactical.trace?.[pressedDecision.index];
+  /** TSIM, Decision marks: the decision of the pressed line of the Decisions tab; null while none is pressed. */
+  const decision = decisionEntry?.kind === 'decision' ? decisionEntry : null;
   /** The state shown: the Tactical combat as it stands, or once it has ended as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
@@ -680,6 +758,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     }
   }
   const plannedState = reading ? planned.current.state : null;
+  // TSIM, Tactician and Map view marks: what `getTacticians` returns for the planned state.
+  const outlooks = useMemo(() => {
+    if (!tacticsOn || plannedState === null) {
+      return null;
+    }
+    const result = tools.getTacticians(plannedState);
+    return result.ok ? result.value : null;
+  }, [tools, tacticsOn, plannedState]);
   // CSIM2, Sight: whose Line of sight is shaded.
   const hovered = reading ? combatantOn(shownState, hover) : null;
   const sightWhose = reading ? sightAskedOf(sightOf, actor, hovered) : null;
@@ -923,7 +1009,9 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   const tintsKept = useRef<readonly TileTint[]>([]);
   tintsKept.current = keptTints(
     tintsKept.current,
-    floorTints(scores === null ? null : { scores, term: scoreTerm }),
+    decision !== null
+      ? decisionTints(decision)
+      : floorTints(scores === null ? null : { scores, term: scoreTerm }),
   );
   // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
   const framed = useMemo(() => candidateFrames(scores), [scores]);
@@ -1064,7 +1152,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       covered: groundCovered(kept, drawnState),
     };
   }
-  const drawnCombat =
+  const drawnPlain =
     !showing || drawnState === null || fight === null
       ? null
       : combatViewAt({
@@ -1082,6 +1170,21 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
           blasts: blastsOf(fight.number, drawnState),
           scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
         });
+  // TSIM, Map view marks: the Fire team lines, the Tactician marks, and the Decision marks, in the fight and at the end.
+  const drawnCombat =
+    drawnPlain === null || !tacticsOn || !reading || drawnState === null || fight === null
+      ? drawnPlain
+      : {
+          ...drawnPlain,
+          tactics: tacticsMarksOf({
+            state: drawnState,
+            time: drawnState.time + fight.extra,
+            outlooks,
+            fireTeams: tacticsOptions.fireTeamsOn,
+            tactician: tacticsOptions.tacticianMarksOn,
+            decision,
+          }),
+        };
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Piece of the kind
   // its Door opens as and a Piece stands only where its Voxel columns do. The ground is built again only when another
   // Door is open or another Voxel column is broken: the Doors of one Tactical combat open, and its Voxel columns break,
@@ -1134,6 +1237,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     setDragged(null);
     setRejection(null);
     setPressedExplosive(null);
+    setPressedDecision(null);
   };
   /**
    * Makes another Selection; the message of a rejection goes with another selected Combatant, and so does the mark
@@ -1241,8 +1345,81 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     stroke.current = null;
     scene.current?.setHighlight(null);
   };
+  /**
+   * TSIM, Tactics panel, Setup, Place: starts the Tactical combat of the Drill with a Decision trace and with the AI
+   * values, places each Combatant on its Tile with its Facing, and shows Placement.
+   */
+  const placeDrill = () => {
+    if (map === null || content === null || aiBase === null) {
+      return;
+    }
+    const used = fightNow.current === null ? seed : seedAfter(seed);
+    const result = tools.startTacticalCombat(
+      drillSetup(content, drill, map, used, aiValuesOf(aiBase, aiEdits)),
+    );
+    if (!result.ok) {
+      setSetupMessage(result.error.message);
+      return;
+    }
+    let state = result.value;
+    for (const input of drillPlaceInputs(drill, state)) {
+      const next = tools.applyTacticalInput(state, input);
+      if (next.ok) {
+        state = next.value;
+      }
+    }
+    setSetupMessage(null);
+    drop();
+    fights.current += 1;
+    showFight({ number: fights.current, combat: state, replay: null, extra: 0 });
+  };
+  /**
+   * TSIM, Tactics panel, Restart combat: the same Tactical combat started again with the AI values in force: the same
+   * Drill, seed, and Tiles, the same Tactical inputs of Begin, and none since. Null where the rules refuse it.
+   */
+  const drillRestarted = (first: TacticalCombatState): TacticalCombatState | null => {
+    if (content === null || aiBase === null) {
+      return null;
+    }
+    const started = tools.startTacticalCombat(
+      drillSetup(content, drill, first.map, first.seed, aiValuesOf(aiBase, aiEdits)),
+    );
+    if (!started.ok) {
+      setRejection(started.error.message);
+      return null;
+    }
+    let state = started.value;
+    const inputs: TacticalInput[] = [
+      ...first.combatants.map((item): TacticalInput => ({
+        kind: 'place',
+        combatant: item.id,
+        tile: item.tile,
+        facing: item.facing,
+        kneeling: item.kneeling,
+        lean: item.lean,
+      })),
+      { kind: 'begin' },
+    ];
+    for (const input of inputs) {
+      const next = tools.applyTacticalInput(state, input);
+      if (next.ok) {
+        state = next.value;
+      }
+    }
+    for (const input of drillBeginInputs(drill, state)) {
+      const next = tools.applyTacticalInput(state, input);
+      if (next.ok) {
+        state = next.value;
+      }
+    }
+    return state.stage === 'fight' ? state : null;
+  };
   /** CSIM2, Setup, Place: starts a Tactical combat of the rows on the Combat map shown, and shows Placement. */
   const place = () => {
+    if (tacticsOn) {
+      placeDrill();
+      return;
+    }
     if (map === null || content === null) {
       return;
     }
@@ -1296,6 +1473,11 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   /** Placement, Begin: makes the Begin input and shows the fight, which opens paused at the time 0. */
   const begin = () => {
     if (act({ kind: 'begin' }) && fightNow.current !== null) {
+      // TSIM, Tactics panel, Placement: Begin also makes each Set Stance input of the Drill, and the Set Tactical AI
+      // input for a side the Tactical AI does not play.
+      if (tacticsOn) {
+        actAll(drillBeginInputs(drill, fightNow.current.combat));
+      }
       keyframes.current = [fightNow.current.combat];
     }
   };
@@ -1378,12 +1560,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
    */
   const restart = () => {
     const now = fightNow.current;
-    const first = keyframes.current[0];
+    const begun = keyframes.current[0];
+    const first = tacticsOn && begun !== undefined ? (drillRestarted(begun) ?? begun) : begun;
     if (now === null || first === undefined) {
       return;
     }
     setRun(false);
     setRejection(null);
+    setPressedDecision(null);
     setHover(null);
     setPressedExplosive(null);
     keyframes.current = [first];
@@ -1883,14 +2067,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       event.preventDefault();
       playSound(SOUND.select);
       catalogue.turn();
-    } else if (key === EDIT_MAP_KEY) {
+    } else if (key === EDIT_MAP_KEY && !tacticsOn) {
       event.preventDefault();
       // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
       if (tactical === null) {
         playSound(SOUND.select);
         toggleEditor();
       }
-    } else if (key === CATALOGUE_KEY) {
+    } else if (key === CATALOGUE_KEY && !tacticsOn) {
       event.preventDefault();
       // PCAT, Opening the Piece catalogue: its button is disabled from Place until the Tactical combat is dropped.
       if (tactical === null) {
@@ -1983,6 +2167,15 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ namesOn: !namesOn });
+    } else if (reading && tacticsOn && key === FIRE_TEAMS_KEY) {
+      // TSIM, Tactics panel, Fight: the K key presses the Fire teams checkbox, and the J key the Tactician marks one.
+      event.preventDefault();
+      playSound(SOUND.select);
+      setTacticsOptions({ fireTeamsOn: !tacticsOptions.fireTeamsOn });
+    } else if (reading && tacticsOn && key === TACTICIAN_MARKS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setTacticsOptions({ tacticianMarksOn: !tacticsOptions.tacticianMarksOn });
     } else if (reading && key === GO_TO_MARKS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -2120,6 +2313,31 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
       },
     },
   ];
+  // TSIM, Layout, View switches: the Fire teams and the Tactician marks checkboxes, after those of the Combat
+  // simulator V2.
+  const switchesShown = tacticsOn
+    ? [
+        ...viewSwitches,
+        {
+          id: 'fire-teams',
+          symbol: 'shield' as const,
+          on: tacticsOptions.fireTeamsOn,
+          title: `Fire teams: ${onOrOff(tacticsOptions.fireTeamsOn)} (${FIRE_TEAMS_KEY})`,
+          press: () => {
+            setTacticsOptions({ fireTeamsOn: !tacticsOptions.fireTeamsOn });
+          },
+        },
+        {
+          id: 'tactician-marks',
+          symbol: 'arrowBend' as const,
+          on: tacticsOptions.tacticianMarksOn,
+          title: `Tactician marks: ${onOrOff(tacticsOptions.tacticianMarksOn)} (${TACTICIAN_MARKS_KEY})`,
+          press: () => {
+            setTacticsOptions({ tacticianMarksOn: !tacticsOptions.tacticianMarksOn });
+          },
+        },
+      ]
+    : viewSwitches;
   const scoreReadout = (() => {
     const score = shownTileScore(scores, hover);
     // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
@@ -2145,11 +2363,14 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
   })();
 
   return (
-    <main className="simulator simulator-v2" data-testid="combat-simulator-v2">
+    <main
+      className="simulator simulator-v2"
+      data-testid={tacticsOn ? 'tactics-simulator' : 'combat-simulator-v2'}
+    >
       {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
       <div className="sim2-bar">
         <div className="sim2-stack">
-          <h1>Combat simulator V2</h1>
+          <h1>{tacticsOn ? 'Tactics simulator' : 'Combat simulator V2'}</h1>
           {/* Run controls, Time line: under the title. */}
           {reading && tactical !== null && shownState !== null ? (
             <>
@@ -2239,57 +2460,63 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
             </div>
           </div>
         ) : null}
-        <div className="sim2-stack">
-          {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
-          <select
-            className="sim2-map-select"
-            data-testid="sim2-map"
-            aria-label="Combat map"
-            value={map?.id ?? ''}
-            // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
-            disabled={tactical !== null}
-            title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
-            onChange={(event) => {
-              show(event.target.value);
-            }}
-          >
-            {builtIn.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-            {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
-            {customs.length === 0 ? null : (
-              <optgroup label="Custom">
-                {customs.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-          <Button
-            testId="sim2-edit-map"
-            sound="select"
-            shortcut={EDIT_MAP_KEY}
-            disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-            onClick={toggleEditor}
-          >
-            {editMapButtonLabel(editing)}
-          </Button>
-        </div>
+        {/* TSIM, Layout: the Combat map select and the button of the Map editor are not shown, since a Drill brings its
+            Combat map. */}
+        {tacticsOn ? null : (
+          <div className="sim2-stack">
+            {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
+            <select
+              className="sim2-map-select"
+              data-testid="sim2-map"
+              aria-label="Combat map"
+              value={map?.id ?? ''}
+              // CSIM2, Combat panel: while a Tactical combat is under way, the Combat map select is disabled.
+              disabled={tactical !== null}
+              title={tactical === null ? 'Combat map' : 'A Tactical combat is under way on this Combat map'}
+              onChange={(event) => {
+                show(event.target.value);
+              }}
+            >
+              {builtIn.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+              {/* MAPED, Custom Combat maps: after the CombatMaps of the Game build, under the label "Custom". */}
+              {customs.length === 0 ? null : (
+                <optgroup label="Custom">
+                  {customs.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+            <Button
+              testId="sim2-edit-map"
+              sound="select"
+              shortcut={EDIT_MAP_KEY}
+              disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+              onClick={toggleEditor}
+            >
+              {editMapButtonLabel(editing)}
+            </Button>
+          </div>
+        )}
         <div className="sim2-stack">
           {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
-          <Button
-            testId="sim2-catalogue"
-            sound="select"
-            shortcut={CATALOGUE_KEY}
-            disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
-            onClick={toggleCatalogue}
-          >
-            {catalogueButtonLabel(cataloguing)}
-          </Button>
+          {tacticsOn ? null : (
+            <Button
+              testId="sim2-catalogue"
+              sound="select"
+              shortcut={CATALOGUE_KEY}
+              disabledReason={tactical === null ? null : 'A Tactical combat is under way'}
+              onClick={toggleCatalogue}
+            >
+              {catalogueButtonLabel(cataloguing)}
+            </Button>
+          )}
           <Button
             testId="sim2-walls"
             sound="select"
@@ -2368,7 +2595,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
             <div className="sim2-help">
               <HelpNote
                 title={HELP_TITLE}
-                parts={HELP_PARTS}
+                parts={tacticsOn ? TACTICS_HELP_PARTS : HELP_PARTS}
                 symbolsTitle={HELP_SYMBOLS_TITLE}
                 symbols={HELP_SYMBOLS}
                 testId="sim2-help"
@@ -2386,7 +2613,7 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
                 holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
             {reading ? (
               <div className="sim2-switches" data-testid="sim2-switches">
-                {viewSwitches.map((item) => (
+                {switchesShown.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -2794,7 +3021,142 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
               onGoToMarks: (choice) => {
                 setOptions({ goToMarks: choice });
               },
+              // TSIM, Tactics panel, Fight: the Sight part also holds the Fire teams and the Tactician marks checkboxes.
+              moreSight: tacticsOn ? (
+                <>
+                  <label
+                    className="inline"
+                    title={`Draw a line from each Combatant to the Team leader of its Fire team (${FIRE_TEAMS_KEY})`}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="tsim-fire-teams"
+                      checked={tacticsOptions.fireTeamsOn}
+                      onChange={(event) => {
+                        setTacticsOptions({ fireTeamsOn: event.target.checked });
+                        event.currentTarget.blur();
+                      }}
+                    />
+                    <span>Fire teams</span>
+                    <kbd>{FIRE_TEAMS_KEY}</kbd>
+                  </label>
+                  <label
+                    className="inline"
+                    title={`Mark the Tile each side is drawn toward and its Flank Tile (${TACTICIAN_MARKS_KEY})`}
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid="tsim-tactician-marks"
+                      checked={tacticsOptions.tacticianMarksOn}
+                      onChange={(event) => {
+                        setTacticsOptions({ tacticianMarksOn: event.target.checked });
+                        event.currentTarget.blur();
+                      }}
+                    />
+                    <span>Tactician marks</span>
+                    <kbd>{TACTICIAN_MARKS_KEY}</kbd>
+                  </label>
+                </>
+              ) : undefined,
             }}
+            tactics={
+              !tacticsOn || aiBase === null || content === null
+                ? undefined
+                : {
+                    setup: (
+                      <>
+                        <TacticsTabs
+                          tabs={SETUP_TABS}
+                          current={tacticsOptions.setupTab}
+                          onTab={(tab) => {
+                            setTacticsOptions({ setupTab: tab });
+                          }}
+                        />
+                        {tacticsOptions.setupTab === 'drill' ? (
+                          <DrillTab
+                            content={content}
+                            drill={drill}
+                            onDrill={(id) => {
+                              setTacticsOptions({ drill: id });
+                              setSetupMessage(null);
+                            }}
+                            seed={seed}
+                            onSeed={(next) => {
+                              setSeed(next);
+                              setSetupMessage(null);
+                            }}
+                            message={setupMessage}
+                            mapMissing={map === null}
+                            onPlace={place}
+                          />
+                        ) : (
+                          <AiValuesTab
+                            base={aiBase}
+                            edits={aiEdits}
+                            onEdits={(edits) => {
+                              setTacticsOptions({ aiValues: edits });
+                            }}
+                          />
+                        )}
+                      </>
+                    ),
+                    tabs: (
+                      <TacticsTabs
+                        tabs={TACTICS_TABS}
+                        current={tacticsOptions.tab}
+                        onTab={(tab) => {
+                          setTacticsOptions({ tab });
+                        }}
+                      />
+                    ),
+                    tab:
+                      tacticsOptions.tab === 'fight' ||
+                      tactical === null ||
+                      shownState === null ? null : tacticsOptions.tab === 'tactician' ? (
+                        <TacticianTab
+                          state={shownState}
+                          outlooks={outlooks}
+                          onSelectTeam={(ids) => {
+                            const first = ids[0];
+                            if (first !== undefined) {
+                              choose({ selected: first, combatants: ids });
+                            }
+                          }}
+                        />
+                      ) : tacticsOptions.tab === 'decisions' ? (
+                        <DecisionsTab
+                          state={tactical}
+                          thinking={thinkingLine(shownState, selected)}
+                          selected={selected}
+                          decisionsOf={tacticsOptions.decisionsOf}
+                          onDecisionsOf={(of) => {
+                            setTacticsOptions({ decisionsOf: of });
+                          }}
+                          pressed={decision === null ? null : (pressedDecision?.index ?? null)}
+                          onPress={(index, time, combatant) => {
+                            // Decisions, List: pressing a line again takes its marks and its detail away.
+                            if (fight === null || pressedDecision?.index === index) {
+                              setPressedDecision(null);
+                              return;
+                            }
+                            setPressedDecision({ number: fight.number, index });
+                            select(combatant);
+                            if (ended) {
+                              seekByHand(time);
+                            }
+                          }}
+                        />
+                      ) : (
+                        <AiValuesTab
+                          base={aiBase}
+                          edits={aiEdits}
+                          onEdits={(edits) => {
+                            setTacticsOptions({ aiValues: edits });
+                          }}
+                        />
+                      ),
+                  }
+            }
             onTeams={(next) => {
               setTeams(next);
               setSetupMessage(null);

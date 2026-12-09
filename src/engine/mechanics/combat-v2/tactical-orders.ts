@@ -9,7 +9,7 @@ import { leanOutAllowed, pathField, pathTo, tileAt, tileIndex } from './ground.t
 import { madeRaised, type StepType } from './movement.ts';
 import { TICK, aimTime } from './shots.ts';
 import { lineOfFire, neverBrokenOff, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
-import type { TacticalAction, TacticalOrderRequest, TacticalSource } from './tactical-state.ts';
+import type { DueReason, TacticalAction, TacticalOrderRequest, TacticalSource } from './tactical-state.ts';
 
 /** What a Combatant with a Tactical order does next. */
 export type Next =
@@ -371,14 +371,21 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
   const order = unit.c.order;
   unit.c.order = null;
   if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
-    decideBy(unit, at);
+    decideBy(sim, unit, at, order.decision === true ? 'explosiveEnded' : 'goToFailed');
   }
   reflexBy(unit, at + sim.ai.reactionDelay);
 }
 
-/** TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. */
-export function decideBy(unit: Unit, at: number): void {
-  unit.c.ai = { ...unit.c.ai, decideAt: Math.min(unit.c.ai.decideAt ?? at, at) };
+/**
+ * TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. Where the
+ * Tactical combat keeps a Decision trace, it records `reason` as what set the time at which the decision falls due.
+ */
+export function decideBy(sim: Sim, unit: Unit, at: number, reason: DueReason): void {
+  const was = unit.c.ai.decideAt;
+  unit.c.ai = { ...unit.c.ai, decideAt: Math.min(was ?? at, at) };
+  if (sim.traceDue !== null && (was === null || at < was)) {
+    sim.traceDue[unit.c.id] = reason;
+  }
 }
 
 /** TAI, Reflexes: a Reflex falls due for a Combatant at the time `at`, unless one falls due sooner. */

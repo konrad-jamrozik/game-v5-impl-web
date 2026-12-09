@@ -181,6 +181,15 @@ export const SETTINGS: readonly SettingDescriptor[] = [
     permitted: 'A JSON object of the view options, or empty text for the Game build default',
     isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
   },
+  // TSIM, View options: what the controls of the Tactics simulator were last set to, apart from those of the Combat
+  // simulator V2, as a JSON object, or empty text for the Game build default.
+  {
+    setting: 'tacticsSimulatorViewOptions',
+    name: 'Tactics simulator view options',
+    gameBuildDefault: '',
+    permitted: 'A JSON object of the view options, or empty text for the Game build default',
+    isPermitted: (value): value is SettingValue => value === '' || isJsonObject(value),
+  },
   // SSIM, Values: the edits of the Shooting values and what each control of the Shooting simulator was last set to, as
   // a JSON object, or empty text for the Game build default. What each may be is checked where they are read.
   {

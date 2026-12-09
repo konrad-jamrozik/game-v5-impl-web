@@ -33,6 +33,8 @@ import {
   destinationMark,
   figureShade,
   lineStretches,
+  tacticsLineStretches,
+  type TacticsColour,
   movedPose,
   ringStretches,
   spreadConeLines,
@@ -2648,6 +2650,44 @@ export async function mountMapScene(
       }
       for (const tile of view.destinationTiles) {
         putGoToMark(tile, combatColours.destination);
+      }
+      // TSIM, Map view marks: the lines on the floor, the Tiles outlined, and the Tiles marked as a Go to mark is.
+      const tactics = view.tactics ?? null;
+      if (tactics !== null) {
+        const tacticsColour = (colour: TacticsColour): Three.Color =>
+          colour === 'warning'
+            ? combatColours.warning
+            : colour === 'accent'
+              ? combatColours.destination
+              : colour === 'text'
+                ? combatColours.outline
+                : combatColours.areas[colour];
+        for (const line of tactics.lines) {
+          for (const stretch of tacticsLineStretches(line.from, line.to, line.dashed)) {
+            putSolid(
+              pools.over,
+              {
+                x: stretch.x,
+                y: PATH_LIFT,
+                z: stretch.z,
+                sizeX: GO_TO_PATH_WIDTH,
+                sizeY: PATH_HEIGHT,
+                sizeZ: stretch.length,
+                turn: stretch.turn,
+                pitch: 0,
+              },
+              tacticsColour(line.colour),
+            );
+          }
+        }
+        for (const mark of tactics.outlines) {
+          for (const bar of tileOutline(mark.tile)) {
+            putFloorBar(bar, FLOOR_MARK_LIFT, tacticsColour(mark.colour));
+          }
+        }
+        for (const mark of tactics.goTos) {
+          putGoToMark(mark.tile, tacticsColour(mark.colour));
+        }
       }
       for (const stretch of view.path) {
         putSolid(

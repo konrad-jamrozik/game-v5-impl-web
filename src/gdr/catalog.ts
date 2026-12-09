@@ -1935,6 +1935,113 @@ export function shootingValuesGdrFiles(
   ];
 }
 
+/**
+ * TAI, TacticalAiParameters: each property as a Tactical combat holds it and as its GDR authors it, and whether it is
+ * a whole number or a Decimal quantity held in hundredths.
+ */
+const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
+  [
+    ['reaction_delay', 'whole'],
+    ['unseen_reaction_delay', 'whole'],
+    ['rethink_time', 'whole'],
+    ['decision_interval', 'whole'],
+    ['tiles_per_tick', 'whole'],
+    ['reach_time', 'whole'],
+    ['fine_reach_time', 'whole'],
+    ['fire_team_size', 'whole'],
+    ['team_radius', 'whole'],
+    ['hold_radius', 'whole'],
+    ['bounding_overwatch_distance', 'whole'],
+    ['bound_reach', 'whole'],
+    ['bound_pause', 'whole'],
+    ['commitment_margin', 'hundredths'],
+    ['fall_back_health_fraction', 'hundredths'],
+    ['caution', 'hundredths'],
+    ['wounded_caution', 'hundredths'],
+    ['advance_caution', 'hundredths'],
+    ['hold_position_caution', 'hundredths'],
+    ['fall_back_caution', 'hundredths'],
+    ['travel_weight', 'hundredths'],
+    ['route_exposure_weight', 'hundredths'],
+    ['pull_weight', 'hundredths'],
+    ['spacing_penalty', 'hundredths'],
+    ['spacing_distance', 'whole'],
+    ['shelter_bonus', 'hundredths'],
+    ['shelter_reach', 'whole'],
+    ['shelter_field_of_fire', 'hundredths'],
+    ['approach_distance', 'whole'],
+    ['field_of_fire_weight', 'hundredths'],
+    ['foresight_distance', 'whole'],
+    ['foresight_weight', 'hundredths'],
+    ['bound_detour', 'whole'],
+    ['focus_bonus', 'whole'],
+    ['friendly_fire_weight', 'hundredths'],
+    ['cautious_reach', 'whole'],
+    ['body_offence_share', 'hundredths'],
+    ['expected_burns', 'whole'],
+    ['pinned_bounds', 'whole'],
+    ['pinned_gain', 'hundredths'],
+    ['flank_angle', 'whole'],
+    ['flank_time', 'whole'],
+    ['least_explosive_tokens', 'whole'],
+    ['combatants_per_explosive_token', 'whole'],
+    ['explosive_token_time', 'whole'],
+    ['cover_value', 'hundredths'],
+  ] as const
+).map(
+  ([key, kind]) =>
+    [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), key, kind] as const,
+);
+
+/**
+ * TAI, TacticalAiParameters: each property in the order of its table: its name as a Tactical combat holds it, its
+ * authored name, and whether it is authored as a whole number or as a number held in hundredths.
+ */
+export const TACTICAL_AI_PARAMETER_KEYS: readonly (readonly [string, string, 'whole' | 'hundredths'])[] =
+  TACTICAL_AI_PARAMETERS_PROPERTIES.map(
+    ([property, key, kind]) => [property, key, kind as 'whole' | 'hundredths'] as const,
+  );
+
+/**
+ * TAI, Tactical AI in the Session API: TacticalAiParameters given as a value with all its properties as a Tactical
+ * combat holds them, read by the schema the TacticalAiParameters GDR of a Game build is read by and checked by the same
+ * rules; otherwise the first problem.
+ */
+export function tacticalAiParametersOfValue(value: unknown): TacticalAiParametersGdr | { problem: string } {
+  const owner = 'TacticalAiParameters';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { problem: `${owner}: not a value with the properties of TacticalAiParameters` };
+  }
+  const parsed = schemas.TacticalAiParameters.safeParse({
+    id: 'tactical_ai_parameters',
+    type: 'TacticalAiParameters',
+    ...authoredOf(value as Record<string, unknown>, TACTICAL_AI_PARAMETERS_PROPERTIES),
+  });
+  if (!parsed.success) {
+    return { problem: schemaProblem(owner, parsed.error) };
+  }
+  const parameters = parsed.data as TacticalAiParametersGdr;
+  const problem = tacticalAiParametersProblems(parameters)[0];
+  return problem === undefined ? parameters : { problem };
+}
+
+/** TSIM, AI values, Copy as GDR text: the GDR file that holds the TacticalAiParameters, by its path under `content/`. */
+export const TACTICAL_AI_PARAMETERS_FILE = 'tactical-ai/tactical_ai_parameters.yaml';
+
+/**
+ * TSIM, AI values, Copy as GDR text: the text of the GDR file of the TacticalAiParameters of `files`, as authored, with
+ * the values `parameters` in place of its own, given as a Tactical combat holds them. The text holds no comment of the
+ * file.
+ */
+export function tacticalAiParametersGdrFile(
+  parameters: Readonly<Record<string, unknown>>,
+  files: readonly RawGdrFile[],
+): { readonly path: string; readonly text: string } {
+  const authored = authoredOf({ ...parameters }, TACTICAL_AI_PARAMETERS_PROPERTIES);
+  const gdrs = authoredGdrsOf(files, TACTICAL_AI_PARAMETERS_FILE).map((gdr) => ({ ...gdr, ...authored }));
+  return { path: TACTICAL_AI_PARAMETERS_FILE, text: gdrFileText(gdrs) };
+}
+
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
 const TILE_VOXELS = 15;
 
