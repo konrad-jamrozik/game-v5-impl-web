@@ -334,10 +334,10 @@ describe('MAPED: Map controls', () => {
     expect(startingAreaTiles(layout(larger), 'agents')).toEqual([tile(5, 3)]);
     expect(objectAt(larger, tile(8, 6))).toBeNull();
     expect(shapeProblems(larger)).toEqual([]);
-    // Each of the two is a whole number from 1 to 300.
-    expect(COMBAT_MAP_MAX_SIZE).toBe(300);
+    // Each of the two is a whole number from 1 to 120.
+    expect(COMBAT_MAP_MAX_SIZE).toBe(120);
     expect(resizedCombatMap(map, PIECES, 0, 4)).toBe(map);
-    expect(resizedCombatMap(map, PIECES, 6, 301)).toBe(map);
+    expect(resizedCombatMap(map, PIECES, 6, 121)).toBe(map);
     expect(resizedCombatMap(map, PIECES, 2.5, 4)).toBe(map);
   });
 
