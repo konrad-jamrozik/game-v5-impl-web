@@ -320,7 +320,7 @@ export function ChartsTab(props: {
           <figcaption>
             <h4>Hits expected in 400 Ticks</h4>
           </figcaption>
-          <table className="ssim-table">
+          <table className="ssim-table ssim-hits-table">
             <thead>
               <tr>
                 <th>Weapon</th>

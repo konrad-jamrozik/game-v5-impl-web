@@ -7480,8 +7480,9 @@ label:has(> input[type='checkbox']:disabled) {
 
 /* SSIM, Layout: under the row, the Map view takes the left half and the Shooting panel the right half, with the Sights
    view and the readout side by side above its tabs. Enlarge sights swaps the places of the Sights view and the Map
-   view. Over the whole screen, the readout stands in one line above the tabs and the two views, small, one above the
-   other in the bottom right corner. Each view keeps its element in every layout, so that it is never drawn anew. */
+   view. Over the whole screen, the two views, small, stand one above the other at the top of a narrow column on the
+   left, with the readout and the Hit counts under them, and the tabs take the rest. Each view keeps its element in
+   every layout, so that it is never drawn anew. */
 .ssim-body {
   display: grid;
   flex: 1;
@@ -7498,13 +7499,35 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .ssim-whole {
-  grid-template-columns: minmax(0, 1fr) 268px;
-  grid-template-rows: auto minmax(0, 1fr) 156px 156px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: 170px 170px auto minmax(0, 1fr);
   grid-template-areas:
-    'readout readout'
-    'panel .'
-    'panel upper'
-    'panel lower';
+    'upper panel'
+    'lower panel'
+    'readout panel'
+    'counts panel';
+}
+
+/* SSIM, Charts, Hits expected in 400 Ticks: over the whole screen its cells are narrow, so that the table fits its cell
+   beside the column on the left. */
+.ssim-whole .ssim-chart .ssim-hits-table th,
+.ssim-whole .ssim-chart .ssim-hits-table td {
+  padding: 1px 3px;
+}
+
+.ssim-side-counts {
+  grid-area: counts;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.ssim-side-counts .ssim-table th,
+.ssim-side-counts .ssim-table td {
+  padding-left: 3px;
+  padding-right: 3px;
 }
 
 .ssim-map {
@@ -7655,18 +7678,6 @@ label:has(> input[type='checkbox']:disabled) {
 .ssim-share > .figure {
   grid-area: figure;
   text-align: right;
-}
-
-/* SSIM, Layout, Panel: over the whole screen the readout takes one line, each share beside the next. */
-.ssim-whole .ssim-readout {
-  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
-  align-items: center;
-  gap: 6px 20px;
-}
-
-.ssim-whole .ssim-share {
-  grid-template-columns: max-content minmax(40px, 1fr) 52px;
-  grid-template-areas: 'name bar figure';
 }
 
 .ssim-share-bar {

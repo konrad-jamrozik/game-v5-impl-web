@@ -1182,6 +1182,12 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             setControls({ aimPoint: null });
           }}
         />
+        {/* SSIM, Layout, Panel: over the whole screen the Hit counts stand under the readout, in the column on the left. */}
+        {controls.panelWhole && hitCounts !== null ? (
+          <div className="ssim-side-counts">
+            <HitCountsTable counts={hitCounts} />
+          </div>
+        ) : null}
         <aside className="shooting-panel" aria-label="Shooting panel">
           <div className="ssim-tabs" role="tablist">
             {SHOOTING_TABS.map((tab) => (
@@ -1243,7 +1249,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                     setPlayed({ key: playKey, time, playing: false });
                   }}
                 />
-                {hitCounts === null ? null : <HitCountsTable counts={hitCounts} />}
+                {hitCounts === null || controls.panelWhole ? null : <HitCountsTable counts={hitCounts} />}
                 <FireResults
                   seed={seed}
                   onSeed={setSeed}
