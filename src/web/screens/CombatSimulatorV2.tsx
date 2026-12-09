@@ -985,11 +985,19 @@ export function CombatSimulatorV2({ musicShown, onClose }: { musicShown: boolean
     if (coneState === null || actorId === null || coneTarget === null || coneFire === null) {
       return null;
     }
-    const picture = tools.getShotPicture(coneState, actorId, coneTarget, []);
-    const aimPoint = picture.ok ? picture.value.aimPoint : null;
-    return aimPoint === null
+    // The Aim point of a shot with the Spread of that Fire.
+    const picture = tools.getShotPicture(coneState, actorId, coneTarget, [
+      Math.min(coneFire.spread, SHOT_PICTURE_SPREAD_MOST),
+    ]);
+    const ends = picture.ok ? picture.value.ends[0] : undefined;
+    return ends === undefined
       ? null
-      : { combatant: actorId, aimPoint, spread: coneFire.spread, hitChance: coneFire.hitChance };
+      : {
+          combatant: actorId,
+          aimPoint: ends.aimPoint,
+          spread: coneFire.spread,
+          hitChance: coneFire.hitChance,
+        };
   }, [tools, coneState, actorId, coneTarget, coneFire]);
   const cone = coneAimsAt === null ? notAimingCone : aimingCone;
   // Sight: each Tile in sight is shaded, whatever else the Map view shows.

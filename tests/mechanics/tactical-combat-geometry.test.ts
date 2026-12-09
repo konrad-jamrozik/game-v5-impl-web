@@ -22,10 +22,12 @@ import {
   weaponPoint,
   type Body,
   type Posture,
+  type VoxelPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import {
   aimPointOf,
+  aimedAt,
   chanceToReach,
   hitChanceOf,
   shotLine,
@@ -800,8 +802,6 @@ describe('TCOMBAT: Line of fire', () => {
     const behindHalfWall = seenOn(withPiece(row, at(10, 0), 'west', 'half_wall'), at(0, 0), at(10, 0));
     expect(behindHalfWall.visible).toBe(true);
     expect(behindHalfWall.share).toBeLessThan(standingBehind.share - 0.1);
-    // The Aim point is the middle of what shows: higher than that of the whole body.
-    expect(kneelingBehind.aimB).toBeGreaterThan(seenOn(row, at(0, 0), at(10, 0), { target: kneeling }).aimB);
   });
 
   it('Pieces: an Edge piece on the Edge that a body touches is met before the body', () => {
@@ -948,8 +948,7 @@ describe('TCOMBAT: Line of fire', () => {
       const past = seenOn(row, at(4, 0), at(10, 0), { shooter: leaning, others: [leanedOver] });
       expect(past.visible).toBe(true);
       expect(past.share).toBeCloseTo(alone.share, 9);
-      expect(past.aimA).toBeCloseTo(alone.aimA, 9);
-      expect(past.aimB).toBeCloseTo(alone.aimB, 9);
+      expect(aimPointOf(past, 6)).toEqual(aimPointOf(alone, 6));
       expect(hitChanceOf(past, 6)).toBe(hitChanceOf(alone, 6));
       // A body a Tile further on, in which the Weapon voxel does not lie, hides nearly all of the target as ever.
       expect(
@@ -1020,33 +1019,29 @@ describe('TCOMBAT: Line of fire', () => {
 });
 
 describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
-  it('Aim point: the middle of what the shooter sees of its target', () => {
-    const row = open(13, 1);
-    const ground = groundOf(row, [], RULES, [], PIECES);
-    const whole = seenOn(row, at(0, 0), at(10, 0));
-    const body = bodyOn(ground, at(10, 0), UPRIGHT, 'west');
-    // Of a whole body, seen from the height of a Weapon voxel: a point of the body, near the middle of its height
-    // and of its width, and so below the line of the eye.
-    const aim = aimPointOf(whole)!;
-    expect(whole.aimB).toBeLessThan(0);
-    expect(Math.abs(aim.z - BODY_HEIGHTS.standing / 2)).toBeLessThan(3);
-    expect(Math.abs(aim.y - TILE_VOXELS / 2)).toBeLessThan(2);
-    expect(aim.x).toBeGreaterThanOrEqual(body.x);
-    expect(aim.x).toBeLessThanOrEqual(body.x + body.shape.width);
-    // A shot along the line to it hits the body, on its near side.
-    const end = traceShot(ground.fire, whole.weapon, shotLine(whole, 5, 0, 0), [body]);
-    expect(end.stop).toEqual({ kind: 'body', body: 0 });
-    expect(end.at.x).toBeGreaterThanOrEqual(body.x);
-    expect(end.at.x).toBeLessThanOrEqual(aim.x);
-    expect(Math.abs(end.at.z - aim.z)).toBeLessThan(1);
-  });
-
-  it('Aim point: where that middle lies on no Voxel that the shooter sees, the middle of the Voxel that appears nearest to it', () => {
-    // A Fixture body of two walls of Voxels across the line of the shooter, 27 Voxels high: one over the 2 north
-    // rows of its Tile and one over its 5 south rows. The middle of the two lies in the gap between them, nearer to
-    // the wider one.
-    const places = Array.from({ length: TILE_VOXELS }, (_, rowAt) => (rowAt < 2 || rowAt >= 10 ? '0r' : ''));
-    const shape = bodyShapeOf(`7,0,1,${TILE_VOXELS}:${places.join(',')}`);
+  it('Aim point: of the middle of what the shooter sees and the middle of each Voxel it sees, the one with the greatest Hit chance, nearest the middle among equals', () => {
+    // A Fixture body seen with its arms and legs apart: one wall of Voxels across the line of the shooter, 27 Voxels
+    // high, with legs up to the height 10 over the rows 3, 4, 10, and 11 of its Tile, a body from the height 10 up to
+    // 21 over the rows 5 to 9, a head up to 27 over the rows 6 to 8, and arms from the height 17 up to 20 out to either
+    // rim. The shooter sees all of it, so the middle of each of its Voxels is one of the candidates.
+    const rows = [
+      'hk',
+      'hk',
+      'hk',
+      '0ahk',
+      '0ahk',
+      'al',
+      'ar',
+      'ar',
+      'ar',
+      'al',
+      '0ahk',
+      '0ahk',
+      'hk',
+      'hk',
+      'hk',
+    ];
+    const shape = bodyShapeOf(`7,0,1,${TILE_VOXELS}:${rows.join(',')}`);
     expect(shape.top).toBe(BODY_HEIGHTS.standing);
     const body: Body = {
       shape,
@@ -1058,18 +1053,42 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
     const ground = groundOf(open(13, 1), [], RULES, [], PIECES);
     const seen = sightOf(ground.fire, weaponOn(ground, at(0, 0), UPRIGHT, 'east'), body, []);
     expect(seen.share).toBeCloseTo(1, 6);
-    const aim = aimPointOf(seen)!;
-    // The nearest Voxel column of the wider wall is its north one, in the row 10 of the Tile.
-    expect(aim.x).toBe(10 * TILE_VOXELS + 7.5);
-    expect(aim.y).toBe(10.5);
-    // The middle of a Voxel, near the middle of the height of the body.
-    expect(aim.z % 1).toBe(0.5);
-    expect(Math.abs(aim.z - BODY_HEIGHTS.standing / 2)).toBeLessThanOrEqual(1);
-    // A shot along the line to it hits the body.
-    expect(traceShot(ground.fire, seen.weapon, shotLine(seen, 0, 0, 0), [body]).stop).toEqual({
-      kind: 'body',
-      body: 0,
+    const middles: VoxelPoint[] = [];
+    rows.forEach((_, row) => {
+      for (let z = 0; z < shape.top; z += 1) {
+        if ((((shape.masks[row] as number) >>> z) & 1) === 1) {
+          middles.push({ x: body.x + 0.5, y: body.y + row + 0.5, z: z + 0.5 });
+        }
+      }
     });
+    const middleChance = (spread: number): number =>
+      Math.floor(1000 * chanceToReach(seen, seen.middle.a, seen.middle.b, spread));
+    const chanceAt = (point: VoxelPoint, spread: number): number =>
+      hitChanceOf(aimedAt(seen, point)!, spread);
+    for (const spread of [0.5, 2, 4, 12]) {
+      // The Hit chance is the greatest of all the candidates, and a shot aimed at the Aim point has it.
+      const aim = aimPointOf(seen, spread)!;
+      const greatest = Math.max(middleChance(spread), ...middles.map((point) => chanceAt(point, spread)));
+      expect(hitChanceOf(seen, spread)).toBe(greatest);
+      expect(chanceAt(aim, spread)).toBe(greatest);
+      // A shot along the line to it hits the body.
+      expect(traceShot(ground.fire, seen.weapon, shotLine(seen, spread, 0, 0), [body]).stop).toEqual({
+        kind: 'body',
+        body: 0,
+      });
+    }
+    // The middle lies on the body, low on the trunk. A narrow Spread hits the body from it as surely as from any other
+    // candidate, and the middle is the nearest to itself.
+    const middle = aimPointOf(seen, 0.5)!;
+    expect(middleChance(0.5)).toBe(1000);
+    expect(middle.z % 1).not.toBe(0.5);
+    // A wider Spread is aimed higher, at the middle of a Voxel where the arms and the head lie within it as well, with a
+    // greater Hit chance than at the middle; and the Aim point moves as the Spread narrows.
+    const wide = aimPointOf(seen, 2)!;
+    expect(wide.z % 1).toBe(0.5);
+    expect(wide.z).toBeGreaterThan(middle.z);
+    expect(hitChanceOf(seen, 2)).toBeGreaterThan(middleChance(2));
+    expect(aimPointOf(seen, 4)).not.toEqual(wide);
   });
 
   it('Hit chance: a shot that cannot stray hits what it is aimed at, and one that strays far seldom does', () => {
@@ -1105,15 +1124,15 @@ describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
     const disc = Math.PI * radius * radius;
     // Aimed at the body, the body lies within the inner disc, of half the radius, which half of all shots go into.
     // The area is measured at fewer places than the body has slices, so it is the same to within a twentieth.
-    const within = chanceToReach(seen, seen.aimA, seen.aimB, 60);
+    const within = chanceToReach(seen, seen.middle.a, seen.middle.b, 60);
     expect(within / ((0.5 * area) / (disc / 4))).toBeCloseTo(1, 1);
     // Aimed three quarters of the radius beside it, the body lies in the ring around the inner disc, which the other
     // half go into: for its size, the ring holds a third of what the inner disc holds.
-    const beside = chanceToReach(seen, seen.aimA + 0.75 * radius, seen.aimB, 60);
+    const beside = chanceToReach(seen, seen.middle.a + 0.75 * radius, seen.middle.b, 60);
     expect(beside / ((0.5 * area) / ((3 * disc) / 4))).toBeCloseTo(1, 1);
     expect(within / beside).toBeCloseTo(3, 6);
     // Aimed farther away than the Spread allows, no shot reaches it.
-    expect(chanceToReach(seen, seen.aimA + 1.25 * radius, seen.aimB, 60)).toBe(0);
+    expect(chanceToReach(seen, seen.middle.a + 1.25 * radius, seen.middle.b, 60)).toBe(0);
   });
 });
 

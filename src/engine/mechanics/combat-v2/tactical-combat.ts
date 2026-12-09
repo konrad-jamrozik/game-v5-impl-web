@@ -1218,8 +1218,8 @@ export interface TacticalBody {
   /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
   readonly unsteadiness: number;
   /**
-   * TCOMBAT, What a shot hits, Aim point: the Aim point of the Aim it is making, in Voxels; null while it makes none,
-   * and where it sees nothing of its target.
+   * TCOMBAT, What a shot hits, Aim point: the Aim point, in Voxels, of a shot with the Spread of `spread` at the target
+   * of the Aim it is making; null while it makes none, and where it sees nothing of its target.
    */
   readonly aimPoint: VoxelPoint | null;
   /**
@@ -1231,8 +1231,8 @@ export interface TacticalBody {
 
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
- * while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it is making with
- * the Spread that a Fire would give a shot in this Tick. It draws no random outcome.
+ * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, of the Aim it is making, the Spread that a
+ * Fire would give a shot in this Tick and the Aim point of such a shot. It draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1247,18 +1247,18 @@ export function tacticalBodies(
     const { c } = unit;
     const target = c.action !== null && c.action.kind === 'aim' ? sim.byId.get(c.action.target) : undefined;
     const kneelsUp = kneelsUpAt(sim.ground, c.tile);
-    const aimPoint =
-      target === undefined || !unit.able || !target.able ? null : aimPointOf(lineOfFire(sim, unit, target));
+    const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(sim, unit, target);
+    const spread =
+      seen === null || !seen.visible || target === undefined
+        ? null
+        : fireSpreadOf(sim, unit, target, { facing: target.c.facing, action: target.c.action });
     return {
       combatant: c.id,
       kneelsUp,
       height: BODY_HEIGHTS[stanceOfBody(c.kneeling, kneelsUp)],
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
-      aimPoint,
-      spread:
-        aimPoint === null || target === undefined
-          ? null
-          : fireSpreadOf(sim, unit, target, { facing: target.c.facing, action: target.c.action }),
+      aimPoint: seen === null || spread === null ? null : aimPointOf(seen, spread),
+      spread,
     };
   });
 }

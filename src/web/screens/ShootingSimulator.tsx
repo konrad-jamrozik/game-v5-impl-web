@@ -777,11 +777,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   );
 
   // SSIM, Spread and Hit chance, On the Map view: the Aim lines of the Sight part, from the shooter's weapon to the Aim
-  // point and at the Spread to either side, with a faint fill between them.
-  const aimScene = useMemo(
-    () => (picture === null || picture.aimPoint === null ? null : scenePointOfVoxels(picture.aimPoint)),
-    [picture],
-  );
+  // point and at the Spread to either side, with a faint fill between them. The Aim point is that of a shot with the
+  // Spread shown, which moves as an Aim narrows the Spread.
+  const aimShown = pictureShown?.ends[0]?.aimPoint ?? null;
+  const aimScene = useMemo(() => (aimShown === null ? null : scenePointOfVoxels(aimShown)), [aimShown]);
   const placedView = useMemo<CombatView | null>(() => {
     if (combat === null || !combat.ok) {
       return null;

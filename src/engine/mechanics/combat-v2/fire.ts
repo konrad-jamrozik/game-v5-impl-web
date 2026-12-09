@@ -19,7 +19,7 @@
 import { holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { TILE_VOXELS } from './pieces.ts';
-import { probeCount, probing } from './probes.ts';
+import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import { gridOf, pieceHolding, type TileGrid, type VoxelGround } from './voxels.ts';
 
 /** In how many upright slices what a shooter sees of a body is worked out. */
@@ -253,6 +253,16 @@ export function lineIsFree(ground: VoxelGround, from: VoxelPoint, to: VoxelPoint
 // What a shooter sees
 
 /**
+ * A point of the plane of what a shooter sees, with how far forward of the Weapon voxel, in Voxels, the point of the
+ * Combat map lies that it stands for.
+ */
+export interface PlanePoint {
+  readonly a: number;
+  readonly b: number;
+  readonly ahead: number;
+}
+
+/**
  * TCOMBAT, Line of fire: what a shooter sees of a body: the part of the body that straight lines from the middle of
  * its Weapon voxel reach before anything stops them.
  */
@@ -266,11 +276,14 @@ export interface Seen {
   /** The level direction of the plane, toward the middle of the body: one Voxel long. */
   readonly forwardX: number;
   readonly forwardY: number;
-  /** TCOMBAT, What a shot hits, Aim point: the Aim point, as a point of the plane. */
-  readonly aimA: number;
-  readonly aimB: number;
-  /** How far forward of the Weapon voxel the Aim point lies on the body, in Voxels. */
-  readonly aimAhead: number;
+  /**
+   * The middle of what is seen, as that part appears from the Weapon voxel, as far forward as the middle of the body.
+   */
+  readonly middle: PlanePoint;
+  /** The point at which the shots are aimed instead of the Aim point of the rules, e.g. one a user picks; or null. */
+  readonly given: PlanePoint | null;
+  /** The body looked at, of which some part is seen; null where none is. */
+  readonly body: Body | null;
   /** The `a` at which the first slice starts, and how wide each slice is. */
   readonly from: number;
   readonly step: number;
@@ -283,6 +296,8 @@ export interface Seen {
 
 const NO_SLICES = new Int32Array(0);
 
+const NOWHERE: PlanePoint = { a: 0, b: 0, ahead: 0 };
+
 /** What a shooter sees of a body that nothing of it reaches. */
 function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
   return {
@@ -291,9 +306,9 @@ function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
     weapon,
     forwardX,
     forwardY,
-    aimA: 0,
-    aimB: 0,
-    aimAhead: 0,
+    middle: NOWHERE,
+    given: null,
+    body: null,
     from: 0,
     step: 0,
     low: 0,
@@ -362,8 +377,9 @@ function slopesThrough(bottom: number, top: number, near: number, far: number): 
 /** The Voxel columns of a body that a line is over, in the order it meets them: what `columnsOf` found. */
 interface Columns {
   count: number;
-  /** Where the line enters each, along the line. */
+  /** Where the line enters each, and where it leaves it, along the line. */
   readonly near: Float64Array;
+  readonly far: Float64Array;
   /** The slopes of the view that pass through a Voxel of each. */
   readonly slopes: Int32Array;
   /** A number that names each on the Combat map. */
@@ -377,6 +393,7 @@ interface Columns {
 const columnsHeld = (): Columns => ({
   count: 0,
   near: new Float64Array(256),
+  far: new Float64Array(256),
   slopes: new Int32Array(256),
   key: new Int32Array(256),
   stopped: new Int32Array(256),
@@ -448,6 +465,7 @@ function columnsOf(
     }
     if (slopes !== 0 && out.count < out.near.length) {
       out.near[out.count] = near;
+      out.far[out.count] = until;
       out.slopes[out.count] = slopes;
       out.key[out.count] = y * keyWidth + x;
       out.stopped[out.count] = 0;
@@ -565,14 +583,9 @@ function spanOf(weapon: VoxelPoint, forwardX: number, forwardY: number, body: Bo
   return true;
 }
 
-/** What `bodyMet` found of the last line that met a body: the Voxel it met, each coordinate a whole number of Voxels. */
-let metX = 0;
-let metY = 0;
-let metZ = 0;
-
 /**
  * Where a line that leaves (`wx`, `wy`, `wz`) toward (`dx`, `dy`, `dz`) first meets a Voxel of a body, along the line;
- * Infinity where it meets none. `metX`, `metY`, and `metZ` then hold that Voxel.
+ * Infinity where it meets none.
  */
 function bodyMet(body: Body, wx: number, wy: number, wz: number, dx: number, dy: number, dz: number): number {
   const { shape } = body;
@@ -617,9 +630,6 @@ function bodyMet(body: Body, wx: number, wy: number, wz: number, dx: number, dy:
     if (end > (runAt[place] as number)) {
       const met = runMet(runs, runAt[place] as number, end, wz, dz, near, until);
       if (met < Infinity) {
-        metX = x;
-        metY = y;
-        metZ = runMetZ;
         return met;
       }
     }
@@ -824,53 +834,20 @@ export function sightOf(
     return hidden(weapon, forwardX, forwardY);
   }
   // TCOMBAT, What a shot hits, Aim point: the middle of what the shooter sees of its target, as that part appears
-  // from its Weapon voxel.
-  let aimA = sumA / shown;
-  let aimB = least + (sumB / shown + 0.5) * rise;
-  let aimAhead = Math.max(NEAREST_AHEAD, (body.midX - wx) * forwardX + (body.midY - wy) * forwardY);
-  const middleSlice = Math.min(slices - 1, Math.max(0, Math.floor((aimA - from) / step)));
-  const middleSlope = Math.min(SLOPES - 1, Math.max(0, Math.floor((aimB - least) / rise)));
-  if ((((masks[middleSlice] as number) >>> middleSlope) & 1) === 0) {
-    // Where that middle lies on no Voxel of the target that the shooter sees, the Aim point is the middle of the
-    // Voxel it sees that appears nearest to it.
-    let nearest = Infinity;
-    let nearA = aimA;
-    let nearB = aimB;
-    for (let slice = 0; slice < slices; slice += 1) {
-      const a = from + (slice + 0.5) * step;
-      for (let left = masks[slice] as number; left !== 0; left &= left - 1) {
-        const b = least + (31 - Math.clz32(left & -left) + 0.5) * rise;
-        const apart = (a - aimA) * (a - aimA) + (b - aimB) * (b - aimB);
-        if (apart < nearest) {
-          nearest = apart;
-          nearA = a;
-          nearB = b;
-        }
-      }
-    }
-    aimA = nearA;
-    aimB = nearB;
-    const met = bodyMet(body, wx, wy, wz, forwardX - nearA * forwardY, forwardY + nearA * forwardX, nearB);
-    if (met < Infinity) {
-      const x = metX + 0.5 - wx;
-      const y = metY + 0.5 - wy;
-      const ahead = x * forwardX + y * forwardY;
-      if (ahead >= NEAREST_AHEAD) {
-        aimA = (y * forwardX - x * forwardY) / ahead;
-        aimB = (metZ + 0.5 - wz) / ahead;
-        aimAhead = ahead;
-      }
-    }
-  }
+  // from its Weapon voxel, of which `aimOf` chooses the Aim point.
   return {
     visible: true,
     share: Math.min(1, shown / whole),
     weapon,
     forwardX,
     forwardY,
-    aimA,
-    aimB,
-    aimAhead,
+    middle: {
+      a: sumA / shown,
+      b: least + (sumB / shown + 0.5) * rise,
+      ahead: Math.max(NEAREST_AHEAD, (body.midX - wx) * forwardX + (body.midY - wy) * forwardY),
+    },
+    given: null,
+    body,
     from,
     step,
     low: least,
@@ -884,46 +861,193 @@ export function spreadRadius(spread: number): number {
   return Math.tan((Math.min(Math.max(spread, 0), WIDEST_SPREAD) * Math.PI) / 180);
 }
 
-/** How much of the slopes from `from` to `to`, each a place among the slopes that need not be whole, is seen. */
-function seenBetween(mask: number, from: number, to: number): number {
-  const low = Math.max(from, 0);
-  const high = Math.min(to, SLOPES);
-  if (!(high > low)) {
-    return 0;
+/** How many places a row of `seenBelow` has for each slice: one for each slope, and one past the last. */
+const BELOW_ROW = SLOPES + 1;
+
+/** The tables of `seenBelowOf`, by the masks they are formed from. */
+const seenBelows = new WeakMap<Int32Array, Int32Array>();
+
+/**
+ * For each slice and each slope from 0 to `SLOPES`, at `slice × BELOW_ROW + slope`: how many slopes below that one
+ * the body is seen at; formed the first time it is asked for.
+ */
+function seenBelowOf(masks: Int32Array): Int32Array {
+  let below = seenBelows.get(masks);
+  if (below === undefined) {
+    below = new Int32Array(masks.length * BELOW_ROW);
+    for (let slice = 0; slice < masks.length; slice += 1) {
+      const mask = masks[slice] as number;
+      const row = slice * BELOW_ROW;
+      for (let slope = 0; slope < SLOPES; slope += 1) {
+        below[row + slope + 1] = (below[row + slope] as number) + ((mask >>> slope) & 1);
+      }
+    }
+    seenBelows.set(masks, below);
   }
-  const first = Math.floor(low);
-  const last = Math.min(SLOPES - 1, Math.floor(high));
-  if (first === last) {
-    return ((mask >>> first) & 1) * (high - low);
-  }
-  let seen = ((mask >>> first) & 1) * (first + 1 - low) + ((mask >>> last) & 1) * (high - last);
-  if (last - first > 1) {
-    seen += bitsOf(mask & slopesBetween(first + 1, last - 1));
-  }
-  return seen;
+  return below;
 }
 
-/** The area that what is seen of a body fills of the disc of a radius around a point of the plane. */
-function filled(seen: Seen, a: number, b: number, radius: number, samples: number): number {
-  const slices = seen.masks.length;
-  const left = Math.max(seen.from, a - radius);
-  const right = Math.min(seen.from + seen.step * slices, a + radius);
-  if (right <= left) {
+/**
+ * How much of the slopes of a slice below `to`, a place among the slopes that need not be whole, is seen; `row` is the
+ * place of the slice in its `seenBelow` table.
+ */
+function seenUpTo(below: Int32Array, row: number, mask: number, to: number): number {
+  if (!(to > 0)) {
     return 0;
   }
-  const width = (right - left) / samples;
-  let sum = 0;
-  for (let sample = 0; sample < samples; sample += 1) {
+  if (to >= SLOPES) {
+    return below[row + SLOPES] as number;
+  }
+  const slope = Math.floor(to);
+  return (below[row + slope] as number) + ((mask >>> slope) & 1) * (to - slope);
+}
+
+/**
+ * The places at which `filledOver` measures a disc of a radius around a point of the plane, with the `a` of the point:
+ * `SAMPLES` places evenly across the part of the disc that lies over the slices, of which those over a slice at which
+ * the body is seen somewhere are kept, each with its slice and how high the disc reaches over and under its middle
+ * there. The kept places over one slice follow one another, and each such run is also kept as a group, with how many
+ * places it has and the greatest of their heights.
+ */
+interface DiscPlaces {
+  count: number;
+  /** How far apart the places are. */
+  width: number;
+  /** For each place: the row of its slice in the `seenBelow` table, the slopes seen in its slice, and its height. */
+  readonly rows: Int32Array;
+  readonly masks: Int32Array;
+  readonly halves: Float64Array;
+  groups: number;
+  readonly groupRows: Int32Array;
+  readonly groupMasks: Int32Array;
+  readonly groupCounts: Int32Array;
+  readonly groupHalves: Float64Array;
+}
+
+const discPlacesHeld = (): DiscPlaces => ({
+  count: 0,
+  width: 0,
+  rows: new Int32Array(SAMPLES),
+  masks: new Int32Array(SAMPLES),
+  halves: new Float64Array(SAMPLES),
+  groups: 0,
+  groupRows: new Int32Array(SAMPLES),
+  groupMasks: new Int32Array(SAMPLES),
+  groupCounts: new Int32Array(SAMPLES),
+  groupHalves: new Float64Array(SAMPLES),
+});
+
+/** The places of the disc of the Spread, and of the inner disc of half its radius. */
+const wholeDisc = discPlacesHeld();
+const innerDisc = discPlacesHeld();
+
+/** Forms the places of `filledOver` across the disc of a radius around a point of the plane with `a`; see `DiscPlaces`. */
+function placeDisc(seen: Seen, a: number, radius: number, out: DiscPlaces): void {
+  const { masks, from, step } = seen;
+  const slices = masks.length;
+  out.count = 0;
+  out.groups = 0;
+  // The part of the disc over the slices. Where it reaches past them on both sides, its places are the same whatever
+  // its middle.
+  const left = Math.max(from, a - radius);
+  const right = Math.min(from + step * slices, a + radius);
+  if (!(right > left)) {
+    return;
+  }
+  const width = (right - left) / SAMPLES;
+  out.width = width;
+  let count = 0;
+  let groups = 0;
+  let lastRow = -1;
+  for (let sample = 0; sample < SAMPLES; sample += 1) {
     const at = left + (sample + 0.5) * width;
-    const slice = Math.min(slices - 1, Math.floor((at - seen.from) / seen.step));
-    const mask = seen.masks[slice] as number;
+    const slice = Math.min(slices - 1, Math.floor((at - from) / step));
+    const mask = masks[slice] as number;
     if (mask === 0) {
       continue;
     }
     const half = Math.sqrt(radius * radius - (at - a) * (at - a));
-    sum += seenBetween(mask, (b - half - seen.low) / seen.rise, (b + half - seen.low) / seen.rise);
+    const row = slice * BELOW_ROW;
+    out.rows[count] = row;
+    out.masks[count] = mask;
+    out.halves[count] = half;
+    count += 1;
+    if (row === lastRow) {
+      const group = groups - 1;
+      out.groupCounts[group] = (out.groupCounts[group] as number) + 1;
+      out.groupHalves[group] = Math.max(out.groupHalves[group] as number, half);
+    } else {
+      out.groupRows[groups] = row;
+      out.groupMasks[groups] = mask;
+      out.groupCounts[groups] = 1;
+      out.groupHalves[groups] = half;
+      groups += 1;
+      lastRow = row;
+    }
   }
-  return sum * seen.rise * width;
+  out.count = count;
+  out.groups = groups;
+}
+
+/**
+ * The area that what is seen of a body fills of a disc whose places `placeDisc` formed, around the point with `b`: at
+ * each place, the height of what is seen between the top and the bottom of the disc.
+ */
+function filledOver(seen: Seen, below: Int32Array, places: DiscPlaces, b: number): number {
+  const { rows, masks, halves, count } = places;
+  const perRise = 1 / seen.rise;
+  const middle = b - seen.low;
+  let sum = 0;
+  for (let place = 0; place < count; place += 1) {
+    const row = rows[place] as number;
+    const mask = masks[place] as number;
+    const half = halves[place] as number;
+    sum +=
+      seenUpTo(below, row, mask, (middle + half) * perRise) -
+      seenUpTo(below, row, mask, (middle - half) * perRise);
+  }
+  return sum * seen.rise * places.width;
+}
+
+/**
+ * At least what `filledOver` gives: at each place, no more is seen than at the greatest height of the places over its
+ * slice.
+ */
+function filledOverBound(seen: Seen, below: Int32Array, places: DiscPlaces, b: number): number {
+  const { groupRows, groupMasks, groupCounts, groupHalves, groups } = places;
+  const perRise = 1 / seen.rise;
+  const middle = b - seen.low;
+  let sum = 0;
+  for (let group = 0; group < groups; group += 1) {
+    const row = groupRows[group] as number;
+    const mask = groupMasks[group] as number;
+    const half = groupHalves[group] as number;
+    sum +=
+      (groupCounts[group] as number) *
+      (seenUpTo(below, row, mask, (middle + half) * perRise) -
+        seenUpTo(below, row, mask, (middle - half) * perRise));
+  }
+  return sum * seen.rise * places.width;
+}
+
+/**
+ * Whether the disc of a radius around a point of the plane reaches past the slices on both sides and, at each place
+ * of `filledOver`, past every slope over and under its middle. What `filledOver` gives is then the same for every
+ * such point: its places are the same, and at each it counts every slope seen of the slice.
+ */
+function coversAll(seen: Seen, a: number, b: number, radius: number): boolean {
+  const { from, step, low, rise, masks } = seen;
+  const end = from + step * masks.length;
+  if (!(a - radius <= from && a + radius >= end)) {
+    return false;
+  }
+  // As `placeDisc` places them; the disc is lowest at the places farthest from its middle, the first and the last.
+  const width = (end - from) / SAMPLES;
+  const farthest = Math.max(Math.abs(from + 0.5 * width - a), Math.abs(from + (SAMPLES - 0.5) * width - a));
+  const least = Math.sqrt(radius * radius - farthest * farthest);
+  const perRise = 1 / rise;
+  const middle = b - low;
+  return !((middle - least) * perRise > 0) && (middle + least) * perRise >= SLOPES;
 }
 
 /** Whether a body is seen at a point of the plane. */
@@ -947,19 +1071,413 @@ function seenAt(seen: Seen, a: number, b: number): boolean {
  * size as the ring around it: the Probability is (the part of the disc that is filled + 2 × the part of the inner disc
  * that is filled) / (1.5 × the disc).
  */
-export function chanceToReach(seen: Seen, a: number, b: number, spread: number, samples = SAMPLES): number {
+export function chanceToReach(seen: Seen, a: number, b: number, spread: number): number {
   if (!seen.visible) {
     return 0;
   }
   const radius = spreadRadius(spread);
-  if (radius < 1e-12) {
+  if (radius < LEAST_RADIUS) {
     // A shot that strays nowhere goes to the point itself.
     return seenAt(seen, a, b) ? 1 : 0;
   }
+  placeDisc(seen, a, radius, wholeDisc);
+  placeDisc(seen, a, radius / 2, innerDisc);
+  return chanceOfDiscs(seen, seenBelowOf(seen.masks), b, radius);
+}
+
+/**
+ * `chanceToReach` of a body that is seen, at the point with `b` of the discs whose places `placeDisc` formed, by the
+ * radius of the disc of the Spread.
+ */
+function chanceOfDiscs(seen: Seen, below: Int32Array, b: number, radius: number): number {
   const chance =
-    (filled(seen, a, b, radius, samples) + 2 * filled(seen, a, b, radius / 2, samples)) /
+    (filledOver(seen, below, wholeDisc, b) + 2 * filledOver(seen, below, innerDisc, b)) /
     (1.5 * Math.PI * radius * radius);
   return Math.min(1, Math.max(0, chance));
+}
+
+/** The radius of the disc of a Spread under which a shot strays nowhere. */
+const LEAST_RADIUS = 1e-12;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Aim point
+
+/**
+ * TCOMBAT, What a shot hits, Aim point: what the Aim point of what a shooter sees of a body is chosen among, formed
+ * the first time it is asked for, with the Aim point chosen so far for each Spread.
+ *
+ * The candidates are the middle of what is seen and the middle of each Voxel of the body that is seen, each as a point
+ * of the plane, in the order in which one is preferred to another with the same Hit chance: the middle first, then
+ * each Voxel by how near its middle appears to the middle, and of those equally near, by the place of the Voxel in the
+ * body.
+ *
+ * The middles of the Voxels of one Voxel column have one `a`, so the places at which a disc around each is measured
+ * are the same, and the candidates are also held by the column they lie in.
+ */
+interface AimChoice {
+  readonly count: number;
+  readonly a: Float64Array;
+  readonly b: Float64Array;
+  readonly ahead: Float64Array;
+  /**
+   * The candidates by their columns, the middle a column of its own: those of the column `c` are the places of
+   * `members` from `columnStarts[c]` up to `columnStarts[c + 1]`, each the place of a candidate in the order above.
+   */
+  readonly columnStarts: Int32Array;
+  readonly members: Int32Array;
+  /**
+   * At `slice × (SLOPES + 1) + slope`, for each `slice` from 0 to the number of slices and each `slope` from 0 to
+   * `SLOPES`: how many seen slopes there are in the slices before `slice`, each below `slope`. A rectangle of slices
+   * and slopes holds the difference of four of them.
+   */
+  readonly counts: Int32Array;
+  /** By the Spread of a shot: the Aim point chosen, and the Hit chance of a shot aimed at it. */
+  readonly chosen: Map<number, ChosenAim>;
+}
+
+interface ChosenAim {
+  readonly aim: PlanePoint;
+  readonly hitChance: number;
+}
+
+const aimChoices = new WeakMap<Seen, AimChoice>();
+
+/** A width of the Combat map in Voxels that every Combat map is narrower than, by which a Voxel column is named. */
+const KEY_WIDTH = 1 << 15;
+
+/** How many heights a body has room for: a body is no higher than the bits of its masks. */
+const BODY_HEIGHTS_HELD = 32;
+
+/** For each Voxel of a body, by its place `z × width × depth + row × width + column`: whether it is found seen yet. */
+let voxelsFound = new Uint8Array(0);
+
+/**
+ * TCOMBAT, What a shot hits, Aim point: each Voxel of a body that a shooter sees, as its place in the body, in that
+ * order. A slope of a slice at which the body is seen is seen at the Voxel that the line in its middle meets first,
+ * which lies in the first Voxel column of the body over which the slice has that slope.
+ */
+function seenVoxelsOf(seen: Seen, body: Body): number[] {
+  const { shape } = body;
+  const { width, depth, runAt, runs } = shape;
+  const places = width * depth;
+  if (voxelsFound.length < places * BODY_HEIGHTS_HELD) {
+    voxelsFound = new Uint8Array(places * BODY_HEIGHTS_HELD);
+  }
+  const { weapon, forwardX, forwardY, from, step, low, rise, masks } = seen;
+  const { x: wx, y: wy, z: wz } = weapon;
+  // The view of the slopes, as `sightOf` worked it out.
+  viewZ = wz;
+  viewLow = low;
+  viewPerSlope = 1 / rise;
+  const found: number[] = [];
+  for (let slice = 0; slice < masks.length; slice += 1) {
+    const mask = masks[slice] as number;
+    if (mask === 0) {
+      continue;
+    }
+    const a = from + (slice + 0.5) * step;
+    columnsOf(body, wx, wy, forwardX - a * forwardY, forwardY + a * forwardX, KEY_WIDTH, looked);
+    let covered = 0;
+    for (let column = 0; column < looked.count && (mask & ~covered) !== 0; column += 1) {
+      const slopes = looked.slopes[column] as number;
+      // Something nearer stops none of the slopes seen at a Voxel column over which the slice has them first.
+      const first = slopes & ~covered & mask;
+      covered |= slopes;
+      if (first === 0) {
+        continue;
+      }
+      const key = looked.key[column] as number;
+      const x = key % KEY_WIDTH;
+      const place = ((key - x) / KEY_WIDTH - body.y) * width + (x - body.x);
+      const near = looked.near[column] as number;
+      const far = looked.far[column] as number;
+      const runFrom = runAt[place] as number;
+      const runTo = runAt[place + 1] as number;
+      for (let left = first; left !== 0; left &= left - 1) {
+        const slope = 31 - Math.clz32(left & -left);
+        const dz = low + (slope + 0.5) * rise;
+        let z = -1;
+        if (runMet(runs, runFrom, runTo, wz, dz, near, far) < Infinity) {
+          z = runMetZ;
+        } else {
+          // The line in the middle of the slope only grazes the run that has it: the Voxel of the run it is nearest.
+          for (let run = runFrom; run < runTo && z < 0; run += 1) {
+            const bottom = runs[2 * run] as number;
+            const top = runs[2 * run + 1] as number;
+            if (((slopesThrough(bottom, top, near, far) >>> slope) & 1) === 1) {
+              z = Math.min(top - 1, Math.max(bottom, Math.floor(wz + dz * near)));
+            }
+          }
+        }
+        if (z >= 0) {
+          const voxel = z * places + place;
+          if (voxelsFound[voxel] === 0) {
+            voxelsFound[voxel] = 1;
+            found.push(voxel);
+          }
+        }
+      }
+    }
+  }
+  for (const voxel of found) {
+    voxelsFound[voxel] = 0;
+  }
+  return found.sort((one, other) => one - other);
+}
+
+/** The candidates of the Aim point of what a shooter sees of a body; see `AimChoice`. */
+function aimChoiceOf(seen: Seen, body: Body): AimChoice {
+  const { weapon, forwardX, forwardY, middle, masks } = seen;
+  const { width, depth } = body.shape;
+  const places = width * depth;
+  const voxels = seenVoxelsOf(seen, body);
+  const pointsA: number[] = [];
+  const pointsB: number[] = [];
+  const pointsAhead: number[] = [];
+  const pointsColumn: number[] = [];
+  const apart: number[] = [];
+  for (const voxel of voxels) {
+    const place = voxel % places;
+    const column = place % width;
+    const x = body.x + column + 0.5 - weapon.x;
+    const y = body.y + (place - column) / width + 0.5 - weapon.y;
+    const ahead = x * forwardX + y * forwardY;
+    if (ahead < NEAREST_AHEAD) {
+      continue;
+    }
+    const a = (y * forwardX - x * forwardY) / ahead;
+    const b = ((voxel - place) / places + 0.5 - weapon.z) / ahead;
+    pointsA.push(a);
+    pointsB.push(b);
+    pointsAhead.push(ahead);
+    pointsColumn.push(place);
+    apart.push((a - middle.a) * (a - middle.a) + (b - middle.b) * (b - middle.b));
+  }
+  // The Voxels are in the order of their places, and a stable sort keeps it among those equally near the middle.
+  const order = apart
+    .map((_, at) => at)
+    .sort((one, other) => (apart[one] as number) - (apart[other] as number));
+  const count = order.length + 1;
+  const a = new Float64Array(count);
+  const b = new Float64Array(count);
+  const ahead = new Float64Array(count);
+  a[0] = middle.a;
+  b[0] = middle.b;
+  ahead[0] = middle.ahead;
+  // The column of each candidate: the middle the first, and the Voxel columns in the order their first candidate has.
+  const columnOf = new Int32Array(count);
+  const columnByPlace = new Map<number, number>();
+  order.forEach((at, place) => {
+    a[place + 1] = pointsA[at] as number;
+    b[place + 1] = pointsB[at] as number;
+    ahead[place + 1] = pointsAhead[at] as number;
+    const voxelColumn = pointsColumn[at] as number;
+    let column = columnByPlace.get(voxelColumn);
+    if (column === undefined) {
+      column = columnByPlace.size + 1;
+      columnByPlace.set(voxelColumn, column);
+    }
+    columnOf[place + 1] = column;
+  });
+  const columns = columnByPlace.size + 1;
+  const columnStarts = new Int32Array(columns + 1);
+  for (let at = 0; at < count; at += 1) {
+    columnStarts[(columnOf[at] as number) + 1] = (columnStarts[(columnOf[at] as number) + 1] as number) + 1;
+  }
+  for (let column = 0; column < columns; column += 1) {
+    columnStarts[column + 1] = (columnStarts[column + 1] as number) + (columnStarts[column] as number);
+  }
+  const members = new Int32Array(count);
+  const filledSoFar = columnStarts.slice(0, columns);
+  for (let at = 0; at < count; at += 1) {
+    const column = columnOf[at] as number;
+    members[filledSoFar[column] as number] = at;
+    filledSoFar[column] = (filledSoFar[column] as number) + 1;
+  }
+  const slices = masks.length;
+  const counts = new Int32Array((slices + 1) * (SLOPES + 1));
+  for (let slice = 0; slice < slices; slice += 1) {
+    const mask = masks[slice] as number;
+    let below = 0;
+    for (let slope = 0; slope < SLOPES; slope += 1) {
+      below += (mask >>> slope) & 1;
+      counts[(slice + 1) * (SLOPES + 1) + slope + 1] =
+        (counts[slice * (SLOPES + 1) + slope + 1] as number) + below;
+    }
+  }
+  return { count, a, b, ahead, columnStarts, members, counts, chosen: new Map() };
+}
+
+/**
+ * At least the area that `filledOver` gives for the disc of a radius around a point of the plane: each of its places
+ * adds no more than one slope for each seen slope of its slice that the square around the disc reaches, and a slice
+ * holds no more of its places than its width admits.
+ */
+function filledBound(seen: Seen, counts: Int32Array, a: number, b: number, radius: number): number {
+  const { from, step, low, rise } = seen;
+  const slices = seen.masks.length;
+  const left = Math.max(from, a - radius);
+  const right = Math.min(from + step * slices, a + radius);
+  if (right <= left) {
+    return 0;
+  }
+  const width = (right - left) / SAMPLES;
+  const perSlice = Math.min(SAMPLES, Math.floor(step / width) + 1);
+  const firstSlice = Math.max(0, Math.floor((left - from) / step - BOUND_MARGIN));
+  const lastSlice = Math.min(slices - 1, Math.floor((right - from) / step + BOUND_MARGIN));
+  const firstSlope = Math.max(0, Math.floor((b - radius - low) / rise - BOUND_MARGIN));
+  const lastSlope = Math.min(SLOPES - 1, Math.floor((b + radius - low) / rise + BOUND_MARGIN));
+  if (lastSlice < firstSlice || lastSlope < firstSlope) {
+    return 0;
+  }
+  const row = SLOPES + 1;
+  const seenSlopes =
+    (counts[(lastSlice + 1) * row + lastSlope + 1] as number) -
+    (counts[firstSlice * row + lastSlope + 1] as number) -
+    (counts[(lastSlice + 1) * row + firstSlope] as number) +
+    (counts[firstSlice * row + firstSlope] as number);
+  return seenSlopes * perSlice * width * rise;
+}
+
+/** How far a bound reaches past what it bounds, so that no rounding of the one it bounds passes it. */
+const BOUND_MARGIN = 1e-9;
+
+/** A bound of a Probability, from the areas it is formed from, as a bound of the Hit chance in thousandths. */
+function thousandthsBound(whole: number, inner: number, radius: number): number {
+  const chance = (whole + 2 * inner) / (1.5 * Math.PI * radius * radius);
+  return chance >= 1 ? 1000 : Math.floor(1000 * chance * (1 + BOUND_MARGIN) + BOUND_MARGIN);
+}
+
+/**
+ * TCOMBAT, What a shot hits, Aim point: the Aim point of a shot with a Spread at what a shooter sees of a body, which
+ * it sees some part of: of the candidates, the one at which the shot has the greatest Hit chance, and of those with
+ * the same Hit chance, the first in the order of `AimChoice`; with that Hit chance.
+ *
+ * The Hit chance of a candidate is worked out only where two bounds of it still let it be chosen: one that takes a few
+ * steps, by the square around each disc, and one by the greatest height of each disc over each slice. The candidate
+ * with the greatest first bound is worked out first, so that the best so far is soon a high one, and then the others
+ * column by column, so that the places of the discs are formed once for each column.
+ */
+function chosenAim(seen: Seen, spread: number): ChosenAim {
+  let choice = aimChoices.get(seen);
+  if (choice === undefined) {
+    choice = aimChoiceOf(seen, seen.body as Body);
+    aimChoices.set(seen, choice);
+  }
+  const kept = choice.chosen.get(spread);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const started = probing.on ? probeStart() : 0;
+  const radius = spreadRadius(spread);
+  const { count, a, b, counts, columnStarts, members } = choice;
+  let best = 0;
+  let bestAt = 0;
+  let worked = 0;
+  if (radius < LEAST_RADIUS) {
+    // A shot that strays nowhere goes to the point itself: the first candidate at which the body is seen.
+    for (let at = 0; at < count; at += 1) {
+      worked += 1;
+      if (seenAt(seen, a[at] as number, b[at] as number)) {
+        best = 1000;
+        bestAt = at;
+        break;
+      }
+    }
+  } else {
+    const bounds = new Int32Array(count);
+    // Of the candidates whose discs both cover all that is seen, each has the Hit chance of every other, so only the
+    // first can be chosen.
+    const half = radius / 2;
+    let coveringFirst = -1;
+    let first = 0;
+    for (let at = 0; at < count; at += 1) {
+      const atA = a[at] as number;
+      const atB = b[at] as number;
+      if (coversAll(seen, atA, atB, radius) && coversAll(seen, atA, atB, half)) {
+        if (coveringFirst >= 0) {
+          bounds[at] = -1;
+          continue;
+        }
+        coveringFirst = at;
+      }
+      const bound = thousandthsBound(
+        filledBound(seen, counts, atA, atB, radius),
+        filledBound(seen, counts, atA, atB, radius / 2),
+        radius,
+      );
+      bounds[at] = bound;
+      if (bound > (bounds[first] as number)) {
+        first = at;
+      }
+    }
+    const below = seenBelowOf(seen.masks);
+    placeDisc(seen, a[first] as number, radius, wholeDisc);
+    placeDisc(seen, a[first] as number, radius / 2, innerDisc);
+    best = Math.floor(1000 * chanceOfDiscs(seen, below, b[first] as number, radius));
+    bestAt = first;
+    worked = 1;
+    // A candidate after the best in the order is chosen only with a greater Hit chance, and one before it with one
+    // at least as great.
+    const mayWin = (bound: number, at: number): boolean => bound > best || (bound === best && at < bestAt);
+    for (let column = 0; column + 1 < columnStarts.length; column += 1) {
+      let placed = false;
+      for (
+        let member = columnStarts[column] as number;
+        member < (columnStarts[column + 1] as number);
+        member += 1
+      ) {
+        const at = members[member] as number;
+        if (at === first || !mayWin(bounds[at] as number, at)) {
+          continue;
+        }
+        if (!placed) {
+          placeDisc(seen, a[at] as number, radius, wholeDisc);
+          placeDisc(seen, a[at] as number, radius / 2, innerDisc);
+          placed = true;
+        }
+        const atB = b[at] as number;
+        const bound = thousandthsBound(
+          filledOverBound(seen, below, wholeDisc, atB),
+          filledOverBound(seen, below, innerDisc, atB),
+          radius,
+        );
+        if (!mayWin(bound, at)) {
+          continue;
+        }
+        worked += 1;
+        const hitChance = Math.floor(1000 * chanceOfDiscs(seen, below, atB, radius));
+        if (mayWin(hitChance, at)) {
+          best = hitChance;
+          bestAt = at;
+        }
+      }
+    }
+  }
+  const chosen: ChosenAim = {
+    aim: { a: a[bestAt] as number, b: b[bestAt] as number, ahead: choice.ahead[bestAt] as number },
+    hitChance: best,
+  };
+  choice.chosen.set(spread, chosen);
+  if (probing.on) {
+    probeEnd('aim.chosen', started);
+    probeCount('aim.candidates', count);
+    probeCount('aim.worked', worked);
+  }
+  return chosen;
+}
+
+/**
+ * TCOMBAT, What a shot hits, Aim point: the point of the plane at which a shot with a Spread in degrees at what a
+ * shooter sees of a body is aimed: the point given, where one is; otherwise, of the middle of what is seen and the
+ * middle of each Voxel of the body that is seen, each as it appears from the Weapon voxel, the one at which the shot
+ * has the greatest Hit chance, and of those with the same Hit chance, the one that appears nearest to that middle.
+ */
+export function aimOf(seen: Seen, spread: number): PlanePoint {
+  if (seen.given !== null) {
+    return seen.given;
+  }
+  return seen.visible ? chosenAim(seen, spread).aim : seen.middle;
 }
 
 /**
@@ -967,8 +1485,14 @@ export function chanceToReach(seen: Seen, a: number, b: number, spread: number, 
  * the Probability that the shot hits its target, as Round down to thousandths gives it, from 0 to 1000. The shot is
  * aimed at the Aim point.
  */
-export function hitChanceOf(seen: Seen, spread: number, samples = SAMPLES): number {
-  return Math.floor(1000 * chanceToReach(seen, seen.aimA, seen.aimB, spread, samples));
+export function hitChanceOf(seen: Seen, spread: number): number {
+  if (!seen.visible) {
+    return 0;
+  }
+  if (seen.given !== null) {
+    return Math.floor(1000 * chanceToReach(seen, seen.given.a, seen.given.b, spread));
+  }
+  return chosenAim(seen, spread).hitChance;
 }
 
 /** A direction of the plane of what a shooter sees, as the line it stands for goes: for each Voxel forward. */
@@ -990,32 +1514,34 @@ export const strayOf = (inner: boolean, part: number): number =>
   inner ? 0.5 * Math.sqrt(part) : Math.sqrt(0.25 + 0.75 * part);
 
 /**
- * TCOMBAT, What a shot hits, Direction: the line of a shot aimed at the Aim point of what its shooter sees of its
- * target, turned aside by `distance`, as a share of the Spread from 0 to 1, toward `bearing`, an angle in radians
- * round the line to the Aim point.
+ * TCOMBAT, What a shot hits, Direction: the line of a shot with a Spread in degrees aimed at the Aim point of what its
+ * shooter sees of its target, turned aside by `distance`, as a share of the Spread from 0 to 1, toward `bearing`, an
+ * angle in radians round the line to the Aim point.
  */
 export function shotLine(seen: Seen, spread: number, distance: number, bearing: number): ShotLine {
+  const aim = aimOf(seen, spread);
   const radius = spreadRadius(spread) * distance;
-  const a = seen.aimA + radius * Math.cos(bearing);
-  const b = seen.aimB + radius * Math.sin(bearing);
+  const a = aim.a + radius * Math.cos(bearing);
+  const b = aim.b + radius * Math.sin(bearing);
   return { dx: seen.forwardX - a * seen.forwardY, dy: seen.forwardY + a * seen.forwardX, dz: b };
 }
 
 /**
- * TCOMBAT, What a shot hits, Aim point: the Aim point of what a shooter sees of a body, as a point in Voxels: the
- * point of the line from the middle of its Weapon voxel to the Aim point that lies as far forward as the middle of the
- * body, or, where the Aim point is the middle of a Voxel, that middle. Null where the shooter sees nothing of the body.
+ * TCOMBAT, What a shot hits, Aim point: the Aim point of a shot with a Spread in degrees at what a shooter sees of a
+ * body, as a point in Voxels: the middle of the Voxel where it is the middle of a Voxel, and otherwise the point of
+ * the line from the middle of the Weapon voxel that lies as far forward as the middle of the body. Null where the
+ * shooter sees nothing of the body.
  */
-export function aimPointOf(seen: Seen): VoxelPoint | null {
+export function aimPointOf(seen: Seen, spread: number): VoxelPoint | null {
   if (!seen.visible) {
     return null;
   }
   const { weapon } = seen;
-  const line = shotLine(seen, 0, 0, 0);
+  const aim = aimOf(seen, spread);
   return {
-    x: weapon.x + line.dx * seen.aimAhead,
-    y: weapon.y + line.dy * seen.aimAhead,
-    z: weapon.z + line.dz * seen.aimAhead,
+    x: weapon.x + (seen.forwardX - aim.a * seen.forwardY) * aim.ahead,
+    y: weapon.y + (seen.forwardY + aim.a * seen.forwardX) * aim.ahead,
+    z: weapon.z + aim.b * aim.ahead,
   };
 }
 
@@ -1033,9 +1559,11 @@ export function aimedAt(seen: Seen, point: VoxelPoint): Seen | null {
   }
   return {
     ...seen,
-    aimA: (y * seen.forwardX - x * seen.forwardY) / ahead,
-    aimB: (point.z - seen.weapon.z) / ahead,
-    aimAhead: ahead,
+    given: {
+      a: (y * seen.forwardX - x * seen.forwardY) / ahead,
+      b: (point.z - seen.weapon.z) / ahead,
+      ahead,
+    },
   };
 }
 

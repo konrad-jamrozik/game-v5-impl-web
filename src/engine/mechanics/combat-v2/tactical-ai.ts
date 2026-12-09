@@ -23,7 +23,15 @@ import {
 import type { Body, VoxelPoint } from './bodies.ts';
 import { estimateOf, openChance, spreadPlace } from './estimate.ts';
 import { standingLayout, type Explosive } from './explosives.ts';
-import { chanceToReach, hitChanceOf, sightOf, spreadRadius, type Seen } from './fire.ts';
+import {
+  aimOf,
+  chanceToReach,
+  hitChanceOf,
+  sightOf,
+  spreadRadius,
+  type PlanePoint,
+  type Seen,
+} from './fire.ts';
 import { FACINGS, facingNearest, facingStep, shelterOnLine } from './geometry.ts';
 import {
   POSTURES,
@@ -1469,6 +1477,9 @@ function ownSideChances(
 ): number[] {
   const chances = spreads.map(() => 0);
   const widest = spreadRadius(Math.max(...spreads));
+  // Each shot is aimed at the Aim point of a shot with its own Spread.
+  const aims = spreads.map((spread) => aimOf(seen, spread));
+  const farthestAside = Math.max(...aims.map((aim) => Math.abs(aim.a)));
   const { x: wx, y: wy } = seen.weapon;
   for (const other of sim.units) {
     if (!other.able || other === unit || other.c.side !== unit.c.side) {
@@ -1483,7 +1494,7 @@ function ownSideChances(
     );
     const ahead = (held.midX - wx) * seen.forwardX + (held.midY - wy) * seen.forwardY;
     const aside = Math.abs((held.midX - wx) * seen.forwardY - (held.midY - wy) * seen.forwardX);
-    if (ahead <= -reach || aside > (Math.abs(seen.aimA) + widest) * Math.max(ahead, 0) + 2 * reach) {
+    if (ahead <= -reach || aside > (farthestAside + widest) * Math.max(ahead, 0) + 2 * reach) {
       continue;
     }
     // What the shot sees of the Combatant does not depend on the Spreads, so it is worked out once for every Shot type.
@@ -1505,8 +1516,8 @@ function ownSideChances(
       continue;
     }
     spreads.forEach((spread, fire) => {
-      chances[fire] =
-        (chances[fire] as number) + 1000 * chanceToReach(inTheWay, seen.aimA, seen.aimB, spread);
+      const aim = aims[fire] as PlanePoint;
+      chances[fire] = (chances[fire] as number) + 1000 * chanceToReach(inTheWay, aim.a, aim.b, spread);
     });
   }
   return chances.map((chance) => Math.min(1000, Math.floor(chance)));

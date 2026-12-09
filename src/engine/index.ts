@@ -455,11 +455,11 @@ export interface Engine {
       getTacticalCombatParameters(): Result<TacticalRules>;
       /**
        * TCOMBAT, Tactical combat in the Session API: where shots of the Combatant `shooter` at the Combatant `target`
-       * would end, with both as they are and the shooter turned toward the target: the Aim point, `aimPoint` where one
-       * is given, a point of the Combat map in Voxels, and otherwise that of the rules; and for each Spread of
-       * `spreads`, in degrees, the Probability in thousandths, Round down, that a shot ends at the target, i.e. its Hit
-       * chance, at another Combatant, at a Piece, and at the ground or the rim. Where no `aimPoint` is given and the
-       * shooter sees nothing of the target, `aimPoint` is null and `ends` is empty.
+       * would end, with both as they are and the shooter turned toward the target: for each Spread of `spreads`, in
+       * degrees, the Aim point, `aimPoint` where one is given, a point of the Combat map in Voxels, and otherwise that
+       * of the rules for a shot of that Spread, and the Probability in thousandths, Round down, that a shot ends at the
+       * target, i.e. its Hit chance, at another Combatant, at a Piece, and at the ground or the rim. Where no
+       * `aimPoint` is given and the shooter sees nothing of the target, `ends` is empty.
        */
       getShotPicture(
         state: TacticalCombatState,

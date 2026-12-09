@@ -156,7 +156,6 @@ describe('TCOMBAT: getShotPicture', () => {
     const fire = firesOf(after(shooting, TICK, fixedShots(false)))[0]!;
     const picture = success<ShotPicture>(shotPicture(CONTENT, shooting, A1, E1, [fire.spread, 0, 90], null));
     expect(picture.seesTarget).toBe(true);
-    expect(picture.aimPoint).not.toBeNull();
     expect(picture.ends[0]!.hitChance).toBe(fire.hitChance);
     expect(picture.ends[1]!.hitChance).toBe(1000);
     for (const end of picture.ends) {

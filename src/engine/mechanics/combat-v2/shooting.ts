@@ -8,6 +8,7 @@ import { tacticalCombatParametersOfValue, weaponHandlingsOfValues } from '../../
 import { reject, type Rejection } from '../../result.ts';
 import type { VoxelPoint } from './bodies.ts';
 import {
+  aimOf,
   aimPointOf,
   aimedAt,
   chanceToReach,
@@ -61,6 +62,8 @@ const isRejected = (value: object): value is Rejection => 'rejected' in value;
 export interface ShotEnds {
   /** The Spread of the shot, in degrees. */
   readonly spread: number;
+  /** The Aim point of a shot of the Spread, in Voxels: the one given, or else that of the rules. */
+  readonly aimPoint: VoxelPoint;
   /** At the target: the Hit chance of the shot. */
   readonly hitChance: number;
   /** At another Combatant. */
@@ -75,14 +78,12 @@ export interface ShotEnds {
 export interface ShotPicture {
   /** Whether the shooter sees some part of the target, i.e. whether it has a Line of fire to it. */
   readonly seesTarget: boolean;
-  /**
-   * The Aim point, in Voxels: the one given, or else that of the rules; null where none is given and the shooter sees
-   * nothing of the target, which then has no `ends`.
-   */
-  readonly aimPoint: VoxelPoint | null;
   /** The distance from the shooter to the target, in Tiles. */
   readonly distance: number;
-  /** For each Spread asked about, in that order. */
+  /**
+   * For each Spread asked about, in that order; none where no Aim point is given and the shooter sees nothing of the
+   * target.
+   */
   readonly ends: readonly ShotEnds[];
 }
 
@@ -145,10 +146,11 @@ function missedShares(
 /**
  * TCOMBAT, Tactical combat in the Session API, `getShotPicture`: where shots of the Combatant `shooter` at the
  * Combatant `target` would end, with both as they are and the shooter turned toward the target as an Aim turns it,
- * i.e. by the Line of fire that a Fire reads. It returns the Aim point, which is `aimPoint` where one is given and
- * otherwise the Aim point of the rules, and for each Spread the Probability, Round down to thousandths, that a shot ends
- * at the target, which is its Hit chance as a Fire has it, at another Combatant, at a Piece, and at the ground or at
- * the rim. The share that does not hit is told apart by shots traced as a Fire traces them; see `missedShares`.
+ * i.e. by the Line of fire that a Fire reads. It returns for each Spread the Aim point, which is `aimPoint` where one
+ * is given and otherwise the Aim point of the rules for a shot of that Spread, and the Probability, Round down to
+ * thousandths, that a shot ends at the target, which is its Hit chance as a Fire has it, at another Combatant, at a
+ * Piece, and at the ground or at the rim. The share that does not hit is told apart by shots traced as a Fire traces
+ * them; see `missedShares`.
  */
 export function shotPicture(
   content: TacticalContent,
@@ -194,14 +196,11 @@ export function shotPicture(
   const seen = lineOfFire(sim, shooter, target);
   const distance = tileDistance(shooter.c.tile, target.c.tile);
   let aimed: Seen;
-  let aimPoint: VoxelPoint;
   if (aimPointValue === undefined || aimPointValue === null) {
-    const point = aimPointOf(seen);
-    if (point === null) {
-      return { seesTarget: false, aimPoint: null, distance, ends: [] };
+    if (!seen.visible) {
+      return { seesTarget: false, distance, ends: [] };
     }
     aimed = seen;
-    aimPoint = point;
   } else {
     const point = pointOfValue(aimPointValue, state.map);
     if (point === null) {
@@ -215,27 +214,29 @@ export function shotPicture(
       );
     }
     aimed = at;
-    aimPoint = point;
   }
   // What a Fire's shots are stopped by: the bodies of every Combatant Able to fight but the shooter.
   const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
   const bodies = owners.map((unit) => bodyOfUnit(sim, unit));
   const ends = spreads.map((spread): ShotEnds => {
+    const aimPoint = aimPointOf(aimed, spread) as VoxelPoint;
     const hitChance = hitChanceOf(aimed, spread);
     if (hitChance >= 1000) {
-      return { spread, hitChance, combatant: 0, piece: 0, groundOrRim: 0 };
+      return { spread, aimPoint, hitChance, combatant: 0, piece: 0, groundOrRim: 0 };
     }
-    const missed = 1 - chanceToReach(aimed, aimed.aimA, aimed.aimB, spread);
+    const aim = aimOf(aimed, spread);
+    const missed = 1 - chanceToReach(aimed, aim.a, aim.b, spread);
     const shares = missedShares(aimed, spread, sim.ground.fire, bodies, (body) => owners[body] === target);
     return {
       spread,
+      aimPoint,
       hitChance,
       combatant: Math.floor(1000 * missed * shares.combatant),
       piece: Math.floor(1000 * missed * shares.piece),
       groundOrRim: Math.floor(1000 * missed * shares.groundOrRim),
     };
   });
-  return { seesTarget: seen.visible, aimPoint, distance, ends };
+  return { seesTarget: seen.visible, distance, ends };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
