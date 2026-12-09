@@ -893,13 +893,15 @@ export const ADVANCE_MAX_TICKS = 1_000_000;
 /**
  * TCOMBAT, Tactical combat in the Session API: the state after a number of Ticks, or at the end of the Tactical combat
  * when it ends first. `randomOf` gives the source of the random outcomes of a shot, which in play derive from the
- * seed of the state.
+ * seed of the state. `each`, where given, is handed the state after each Tick, as it stands only for the call: the
+ * Ticks still to come change its Combatants and its lists, so whoever keeps one keeps a copy of what it reads.
  */
 export function advanceTacticalCombat(
   build: TacticalBuild,
   stateValue: unknown,
   ticks: unknown,
   randomOf: ShotRandom = seededShotRandom,
+  each?: (state: TacticalCombatState) => void,
 ): TacticalCombatState | Rejection {
   const checked = probing.on ? probeStart() : 0;
   const state = tacticalCombatStateOf(stateValue, build);
@@ -923,7 +925,14 @@ export function advanceTacticalCombat(
   if (probing.on) {
     probeEnd('state.read', read);
   }
-  advance(sim, ticks, randomOf);
+  if (each === undefined) {
+    advance(sim, ticks, randomOf);
+  } else {
+    for (let count = 0; count < ticks && sim.stage === 'fight'; count += 1) {
+      advance(sim, 1, randomOf);
+      each(stateOf(sim));
+    }
+  }
   const written = probing.on ? probeStart() : 0;
   const next = stateOf(sim);
   if (probing.on) {

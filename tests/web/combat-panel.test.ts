@@ -8,6 +8,7 @@ import {
   STEP_TYPES,
   TICK,
   TIME_UNIT,
+  createTacticalTools,
   layoutOf,
   startingAreaTiles,
   type TacticalCombatState,
@@ -51,6 +52,7 @@ import {
   type SightChoice,
 } from '../../src/web/combat-v2/combat-model.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
+import { TacticalRecording } from '../../src/web/combat-v2/tactical-runner.ts';
 import { numbersOf } from '../../src/web/combat-simulator.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
@@ -565,5 +567,47 @@ describe('CSIM2: End and replay', () => {
     expect(replayedState(tools, state, [null], firstInput)).toEqual(
       ok(tools.getTacticalStateAt(state, firstInput)),
     );
+  }, 120_000);
+
+  it('answers each time from the state of that Tick that the Worker kept, which getTacticalStateAt returns', async () => {
+    const { engine } = await startEngine();
+    const session = engine.session.combatSimulator;
+    const content = ok(session.getContent());
+    const map = ok(session.getCombatMaps())[0]!;
+    const tools = createTacticalTools();
+    const recording = new TacticalRecording();
+    const recorded = recording.tools(tools, 1);
+    const played = (result: ReturnType<typeof recorded.advanceTacticalCombat>): TacticalCombatState => {
+      if (!result.ok) {
+        throw new Error('The Tactical combat could not be played on.');
+      }
+      return result.value;
+    };
+    const placing = ok(
+      tools.startTacticalCombat(
+        tacticalSetupOf(
+          content,
+          map,
+          openingTeams(content, layoutOf(map, pieceCatalogOfTools(session))),
+          OPENING_SEED,
+        ),
+      ),
+    );
+    let state = played(recorded.applyTacticalInput(placing, { kind: 'begin' }));
+    state = played(recorded.advanceTacticalCombat(state, 40));
+    const input = state.time;
+    const stance = { kind: 'setStance', combatant: state.combatants[0]!.id, stance: 'holdPosition' } as const;
+    state = played(recorded.applyTacticalInput(state, stance));
+    state = played(recorded.advanceTacticalCombat(state, 30));
+    for (const time of [0, TICK, input - TICK, input, input + TICK, input + 17 * TICK, state.time]) {
+      const kept = recording.latest(1, state.inputs, -1, time);
+      expect(kept?.time).toBe(time);
+      expect(kept).toEqual(ok(tools.getTacticalStateAt(state, time)));
+    }
+    // A Tactical combat whose Tactical inputs part from those of the course at a time gets no state kept from then on.
+    const parted = [{ time: input, input: { ...stance, stance: 'fallBack' as const } }];
+    expect(recording.latest(1, parted, -1, state.time)?.time).toBe(input - TICK);
+    // Nor does another course.
+    expect(recording.latest(2, state.inputs, -1, state.time)).toBeNull();
   }, 120_000);
 });

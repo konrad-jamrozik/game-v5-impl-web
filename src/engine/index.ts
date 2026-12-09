@@ -834,11 +834,25 @@ export function shootingValuesGdrText(
 }
 
 /**
+ * CSIM2, End and replay: the operations of `createTacticalTools`, whose `advanceTacticalCombat` also hands the state
+ * after each Tick to `each`, where it is given, as it stands only for the call: the Ticks still to come change its
+ * Combatants and its lists. So the Worker keeps the state of each Tick and still takes a Tactical combat on by all the
+ * Ticks of a frame in one call.
+ */
+export interface WorkerTacticalTools extends TacticalTools {
+  advanceTacticalCombat(
+    state: TacticalCombatState,
+    ticks: number,
+    each?: (state: TacticalCombatState) => void,
+  ): Result<TacticalCombatState>;
+}
+
+/**
  * CSIM2, Fight: the operations of `session.combatSimulator` by which a Tactical combat goes on, for a Web Worker, which
  * has no Session. They are the same rules over the GDRs of the Game build, so a state goes on to the same state as the
  * Session takes it to.
  */
-export function createTacticalTools(): TacticalTools {
+export function createTacticalTools(): WorkerTacticalTools {
   const rules = createGameRules(bootstrapGdrCatalog());
   const run = <T = TacticalCombatState>(tool: string, args: Record<string, unknown>): Result<T> => {
     try {
@@ -854,7 +868,7 @@ export function createTacticalTools(): TacticalTools {
   };
   return {
     startTacticalCombat: (setup) => run('startTacticalCombat', setup as unknown as Record<string, unknown>),
-    advanceTacticalCombat: (state, ticks) => run('advanceTacticalCombat', { state, ticks }),
+    advanceTacticalCombat: (state, ticks, each) => run('advanceTacticalCombat', { state, ticks, each }),
     applyTacticalInput: (state, input) => run('applyTacticalInput', { state, input }),
     getTacticalStateAt: (state, time) => run('getTacticalStateAt', { state, time }),
     getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),

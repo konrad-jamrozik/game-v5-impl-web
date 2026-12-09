@@ -2,7 +2,8 @@
 /**
  * CSIM2, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out; see
  * `tactical-runner.ts`. It answers each request in the order they come, with the state it took the fight to, as its
- * changes from the state the request named.
+ * changes from the state the request named. CSIM2, End and replay: it keeps the state of each Tick it worked out, and
+ * answers the replay with the state it kept of the time asked for, taking on only where it keeps none.
  */
 import {
   createTacticalTools,
@@ -12,6 +13,7 @@ import {
 } from '../../engine/index.ts';
 import {
   STATES_KEPT,
+  TacticalRecording,
   changesOf,
   playedOn,
   type StateRef,
@@ -22,6 +24,9 @@ import { fireVolleys } from '../shooting/fire.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 const tools = createTacticalTools();
+/** What an operation of `tools` answers where it refuses. */
+type Refused = Extract<ReturnType<typeof tools.advanceTacticalCombat>, { readonly ok: false }>;
+const recording = new TacticalRecording();
 /** The states this Worker handed out last, by the number it gave each. */
 const kept = new Map<number, TacticalCombatState>();
 let handedOut = 0;
@@ -114,16 +119,19 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
     );
     return;
   }
+  const recorded = recording.tools<Refused>(tools, request.course);
   if (request.kind === 'advance') {
-    const result = tools.advanceTacticalCombat(from, request.ticks);
+    const result = recorded.advanceTacticalCombat(from, request.ticks);
     answer(request.id, started, from, result.ok ? result.value : null, result.ok ? '' : result.error.message);
     return;
   }
+  // End and replay: from the latest state kept of a time up to the one asked for, which is mostly that time itself.
+  const kept = recording.latest(request.course, request.inputs, from.time, request.target);
   answer(
     request.id,
     started,
     from,
-    playedOn(tools, request.inputs, from, request.target),
+    playedOn(recorded, request.inputs, kept ?? from, request.target),
     'The replay cannot be played on.',
   );
 });

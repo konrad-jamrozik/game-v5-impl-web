@@ -546,6 +546,16 @@ export function CombatSimulatorV2({
   };
   /** CSIM2, End and replay: states the Tactical combat went through, from which the replay shows any of its times. */
   const keyframes = useRef<readonly TacticalCombatState[]>([]);
+  /**
+   * CSIM2, End and replay: the number of the course of the Tactical combat whose states `keyframes` and the Worker
+   * keep. Another begins whenever `keyframes` starts anew: at Begin, at Restart combat, and when the Tactical combat is
+   * dropped.
+   */
+  const course = useRef(0);
+  const newCourse = (first: readonly TacticalCombatState[]) => {
+    keyframes.current = first;
+    course.current += 1;
+  };
   const fights = useRef(0);
   /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
   const [running, setRunning] = useState(false);
@@ -1232,7 +1242,7 @@ export function CombatSimulatorV2({
       setSeed(seedAfter);
     }
     showFight(null);
-    keyframes.current = [];
+    newCourse([]);
     setRun(false);
     setSelection(NO_SELECTION);
     setHover(null);
@@ -1480,7 +1490,7 @@ export function CombatSimulatorV2({
       if (tacticsOn) {
         actAll(drillBeginInputs(drill, fightNow.current.combat));
       }
-      keyframes.current = [fightNow.current.combat];
+      newCourse([fightNow.current.combat]);
     }
   };
   /** CSIM2, End and replay, Replay: shows the Tactical combat as it stood at a time, in hundredths of a Time Unit. */
@@ -1511,7 +1521,7 @@ export function CombatSimulatorV2({
     }
     const ask: Ask = { kind: 'seek', fight: now.number, from: now.combat, leftover: 0, before: 0, time };
     asked.current = ask;
-    void runner.current.playOn(state, now.combat.inputs, target).then((result) => {
+    void runner.current.playOn(state, now.combat.inputs, target, course.current).then((result) => {
       if (asked.current !== ask) {
         return;
       }
@@ -1572,7 +1582,7 @@ export function CombatSimulatorV2({
     setPressedDecision(null);
     setHover(null);
     setPressedExplosive(null);
-    keyframes.current = [first];
+    newCourse([first]);
     // Blasts on the Map view: the rubble, the scorch, and the Blasts of the course that is lost go with it.
     forgetBlasts();
     showFight({ number: now.number, combat: first, replay: null, extra: 0 });
@@ -1588,7 +1598,7 @@ export function CombatSimulatorV2({
     }
     const ask: Ask = { kind: 'step', fight: now.number, from: now.combat, leftover: 0, before: 0, time: 0 };
     asked.current = ask;
-    void runner.current.advance(now.combat, STEP_TICKS).then((result) => {
+    void runner.current.advance(now.combat, STEP_TICKS, course.current).then((result) => {
       const later = accepted(ask, result);
       if (later !== null && result.ok) {
         keyframes.current = withKeyframe(keyframes.current, result.value.state);
@@ -1664,19 +1674,21 @@ export function CombatSimulatorV2({
       }
       const ask: Ask = { kind: 'run', fight: now.number, from, leftover: over.leftover, before, time: 0 };
       asked.current = ask;
-      void worker.advance(now.combat, Math.min(over.ticks, ADVANCE_MAX_TICKS)).then((result) => {
-        const later = accepted(ask, result);
-        if (later === null || !result.ok) {
-          return;
-        }
-        const combat = result.value.state;
-        keyframes.current = withKeyframe(keyframes.current, combat);
-        // End and replay: the end does not cut the fight off; the Map view plays on from it.
-        moveOn(
-          { ...later, combat, replay: null, extra: combat.stage === 'ended' ? 0 : ask.leftover },
-          ask.before,
-        );
-      });
+      void worker
+        .advance(now.combat, Math.min(over.ticks, ADVANCE_MAX_TICKS), course.current)
+        .then((result) => {
+          const later = accepted(ask, result);
+          if (later === null || !result.ok) {
+            return;
+          }
+          const combat = result.value.state;
+          keyframes.current = withKeyframe(keyframes.current, combat);
+          // End and replay: the end does not cut the fight off; the Map view plays on from it.
+          moveOn(
+            { ...later, combat, replay: null, extra: combat.stage === 'ended' ? 0 : ask.leftover },
+            ask.before,
+          );
+        });
       return;
     }
     if (now.replay === null) {
@@ -1718,7 +1730,7 @@ export function CombatSimulatorV2({
       time: target,
     };
     asked.current = ask;
-    void worker.playOn(start.state, now.combat.inputs, target).then((result) => {
+    void worker.playOn(start.state, now.combat.inputs, target, course.current).then((result) => {
       const later = accepted(ask, result);
       if (later !== null && result.ok) {
         replayed(result.value.state, later);

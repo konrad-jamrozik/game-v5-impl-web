@@ -326,7 +326,16 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return handedOut(applyTacticalInput(tactical, given['state'], given['input']));
       }
       if (tool === 'advanceTacticalCombat') {
-        return handedOut(advanceTacticalCombat(tactical, given['state'], given['ticks']));
+        const each = given['each'];
+        return handedOut(
+          advanceTacticalCombat(
+            tactical,
+            given['state'],
+            given['ticks'],
+            undefined,
+            typeof each === 'function' ? (each as (state: TacticalCombatState) => void) : undefined,
+          ),
+        );
       }
       if (tool === 'getTileScores') {
         return tileScores(tactical, given['state'], given['combatant'], given['whole']);

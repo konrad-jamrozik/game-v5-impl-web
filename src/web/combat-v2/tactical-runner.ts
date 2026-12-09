@@ -10,6 +10,9 @@
  * from, which the screen holds, so that what a fight keeps, e.g. its Combat map and its Tactical log so far, does not
  * cross at every frame. A state that comes back from the Worker is handed to the Session once, by advancing it by no
  * Tick, so that every other operation of the screen then takes it with no copy and no check.
+ *
+ * CSIM2, End and replay: the Worker keeps the state of each Tick it worked out, in a `TacticalRecording`, so that the
+ * replay shows a time the fight went through with no Tick worked out again.
  */
 import {
   TICK,
@@ -21,7 +24,9 @@ import {
   type SightTilesOf,
   type TacticalCombatState,
   type TacticalInputRecord,
+  type TacticalLogEntry,
   type TacticalTools,
+  type TacticalTraceEntry,
 } from '../../engine/index.ts';
 import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
 import { inEngine } from './frame-profile.ts';
@@ -34,15 +39,25 @@ export type StateRef =
   | { readonly kind: 'kept'; readonly number: number }
   | { readonly kind: 'given'; readonly state: TacticalCombatState };
 
-/** What the screen asks of the Worker. */
+/**
+ * What the screen asks of the Worker. `course` names the course of the Tactical combat a state belongs to, as the
+ * screen numbers them: a new one begins at Begin, at Restart combat, and once the Tactical combat is dropped.
+ */
 export type TacticalRequest =
-  | { readonly id: number; readonly kind: 'advance'; readonly from: StateRef; readonly ticks: number }
+  | {
+      readonly id: number;
+      readonly kind: 'advance';
+      readonly from: StateRef;
+      readonly ticks: number;
+      readonly course: number;
+    }
   | {
       readonly id: number;
       readonly kind: 'playOn';
       readonly from: StateRef;
       readonly inputs: readonly TacticalInputRecord[];
       readonly target: number;
+      readonly course: number;
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
   | { readonly id: number; readonly kind: 'sightTiles'; readonly from: StateRef; readonly who: SightTilesOf }
@@ -53,12 +68,14 @@ export type TacticalRequest =
 /**
  * A state as it crosses back from the Worker: the order of its fields, those of its fields that are not those of the
  * state it was worked out from, and the entries it added to each of that state's lists that only grow, its Tactical log
- * and its Decision trace, where its list goes on from that state's.
+ * and its Decision trace, where its list goes on from that state's, or how many of that state's entries it keeps, where
+ * its list is the start of that state's, e.g. in a replay taken back.
  */
 export interface StateChanges {
   readonly keys: readonly string[];
   readonly changed: Readonly<Record<string, unknown>>;
   readonly added: Readonly<Record<string, readonly unknown[]>>;
+  readonly cut: Readonly<Record<string, number>>;
 }
 
 /** The fields of a state that are lists which only grow as the fight goes on. */
@@ -70,24 +87,31 @@ export function changesOf(from: TacticalCombatState, to: TacticalCombatState): S
   const now = to as unknown as Readonly<Record<string, unknown>>;
   const changed: Record<string, unknown> = {};
   const added: Record<string, readonly unknown[]> = {};
+  const cut: Record<string, number> = {};
   for (const key of Object.keys(now)) {
     const value = now[key];
     const before = was[key];
     if (value === before) {
       continue;
     }
-    if (GROWING.has(key) && Array.isArray(value) && Array.isArray(before) && goesOn(before, value)) {
-      added[key] = value.slice(before.length);
-      continue;
+    if (GROWING.has(key) && Array.isArray(value) && Array.isArray(before)) {
+      if (goesOn(before, value)) {
+        added[key] = value.slice(before.length);
+        continue;
+      }
+      if (goesOn(value, before)) {
+        cut[key] = value.length;
+        continue;
+      }
     }
     changed[key] = value;
   }
-  return { keys: Object.keys(now), changed, added };
+  return { keys: Object.keys(now), changed, added, cut };
 }
 
 /** Whether the list `now` starts with the items of the list `was`, each the same. */
 function goesOn(was: readonly unknown[], now: readonly unknown[]): boolean {
-  return now.length >= was.length && was.every((item, place) => now[place] === item);
+  return was === now || (now.length >= was.length && was.every((item, place) => now[place] === item));
 }
 
 /** The state that `changes` make of the state `from`. */
@@ -97,11 +121,14 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
   for (const key of changes.keys) {
     const before = was[key];
     const added = changes.added[key];
+    const cut = changes.cut[key];
     state[key] = Object.hasOwn(changes.changed, key)
       ? changes.changed[key]
       : added !== undefined && Array.isArray(before)
         ? [...(before as readonly unknown[]), ...added]
-        : before;
+        : cut !== undefined && Array.isArray(before)
+          ? before.slice(0, cut)
+          : before;
   }
   return state as unknown as TacticalCombatState;
 }
@@ -165,16 +192,20 @@ export interface Worked {
   readonly probes: Readonly<Record<string, ProbeTotal>> | null;
 }
 
-/** The operations of `session.combatSimulator` by which a state is played on. */
-export interface PlayTools {
+/**
+ * The operations of `session.combatSimulator` by which a state is played on, and what they answer where they refuse.
+ * `advanceTacticalCombat` may also hand the state after each Tick to `each`, as the operations of the Worker do.
+ */
+export interface PlayTools<Refused extends { readonly ok: false } = { readonly ok: false }> {
   advanceTacticalCombat(
     state: TacticalCombatState,
     ticks: number,
-  ): { readonly ok: true; readonly value: TacticalCombatState } | { readonly ok: false };
+    each?: (state: TacticalCombatState) => void,
+  ): { readonly ok: true; readonly value: TacticalCombatState } | Refused;
   applyTacticalInput(
     state: TacticalCombatState,
     input: TacticalInputRecord['input'],
-  ): { readonly ok: true; readonly value: TacticalCombatState } | { readonly ok: false };
+  ): { readonly ok: true; readonly value: TacticalCombatState } | Refused;
 }
 
 /**
@@ -213,6 +244,371 @@ export function playedOn(
 }
 
 /**
+ * CSIM2, End and replay: at most this many states of a course the recording keeps, which for a fight of 129 Combatants
+ * is about 45 MB. Past it, it keeps only every other one of them, and so on, so that a replay works out at most the
+ * Ticks between two that it keeps.
+ */
+export const RECORDED_MOST = 8_000;
+
+/**
+ * A stretch of a course that was worked out by Ticks alone from one state on: the Tactical inputs of its states, each
+ * also as text, and the longest Tactical log and Decision trace of its states, of which the list of each of its states
+ * is the start.
+ */
+interface Stretch {
+  readonly inputs: readonly TacticalInputRecord[];
+  readonly texts: readonly string[];
+  log: readonly TacticalLogEntry[];
+  trace: readonly TacticalTraceEntry[] | null;
+}
+
+/**
+ * A state as the recording keeps it: its fields, of which each object and list that holds the same as that of the
+ * state kept before it is that one, and its Tactical log and its Decision trace by their lengths, in its stretch.
+ */
+interface Recorded {
+  readonly time: number;
+  readonly fields: Readonly<Record<string, unknown>>;
+  readonly log: number;
+  readonly trace: number | null;
+  readonly stretch: Stretch;
+}
+
+/** The fields of a state that the recording keeps by their stretch. */
+const BY_STRETCH: ReadonlySet<string> = new Set(['log', 'trace', 'inputs']);
+
+/** Whether a value is an object or a list. */
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null;
+
+/** How many fields of its own an object or a list has. */
+function fieldCount(value: Readonly<Record<string, unknown>>): number {
+  let count = 0;
+  for (const key in value) {
+    if (Object.hasOwn(value, key)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** Whether two objects, or two lists, hold the same fields, each the same. */
+function sameFields(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
+  if (Array.isArray(a) !== Array.isArray(b)) {
+    return false;
+  }
+  let count = 0;
+  for (const key in b) {
+    if (a[key] !== b[key]) {
+      return false;
+    }
+    count += 1;
+  }
+  return count === fieldCount(a);
+}
+
+/**
+ * A value as one that stays: the value itself where it is no object or is frozen, and else a frozen copy, e.g. of a
+ * Combatant of a state that `advanceTacticalCombat` handed out for a Tick and changes in the Ticks still to come.
+ */
+const stays = (value: unknown): unknown =>
+  !isObject(value) || Object.isFrozen(value)
+    ? value
+    : Object.freeze(Array.isArray(value) ? [...value] : { ...value });
+
+/** `now` as one that stays, or `before` where it holds the same fields, each the same. */
+const sharedFields = (before: unknown, now: unknown): unknown =>
+  now !== before && isObject(now) && isObject(before) && sameFields(before, now) ? before : stays(now);
+
+/**
+ * An object, e.g. the Tacticians, as a state kept shares it with `before`, the same field of the state kept before it:
+ * `before` where it holds the same, and else each of its fields that holds the same as in `before` is that one. What
+ * it keeps of `now` stays: `now` and each of its fields that is not frozen is kept as a frozen copy, as deep as
+ * `advanceTacticalCombat` changes those of a state it handed out for a Tick.
+ */
+function shared(before: unknown, now: unknown): unknown {
+  if (now === before || !isObject(now)) {
+    return now;
+  }
+  const was: Readonly<Record<string, unknown>> = isObject(before) && !Array.isArray(before) ? before : {};
+  let all = was === before;
+  let same = true;
+  const kept: Record<string, unknown> = {};
+  let count = 0;
+  for (const key in now) {
+    const item = sharedFields(was[key], now[key]);
+    kept[key] = item;
+    all &&= item === was[key];
+    same &&= item === now[key];
+    count += 1;
+  }
+  return all && count === fieldCount(was) ? before : same && Object.isFrozen(now) ? now : Object.freeze(kept);
+}
+
+/** The fields of its own of an item of a list, in their order, against which another is compared fast. */
+interface Listed {
+  readonly list: boolean;
+  readonly keys: readonly string[];
+  readonly values: readonly unknown[];
+}
+
+const listedOf = (value: unknown): Listed | null =>
+  isObject(value)
+    ? { list: Array.isArray(value), keys: Object.keys(value), values: Object.values(value) }
+    : null;
+
+/** Whether an object or a list holds the fields listed, in their order, each the same. */
+function holds(listed: Listed, value: Readonly<Record<string, unknown>>): boolean {
+  const values = Object.values(value);
+  if (values.length !== listed.values.length || Array.isArray(value) !== listed.list) {
+    return false;
+  }
+  for (let place = 0; place < values.length; place += 1) {
+    if (values[place] !== listed.values[place]) {
+      return false;
+    }
+  }
+  const keys = Object.keys(value);
+  for (let place = 0; place < keys.length; place += 1) {
+    if (keys[place] !== listed.keys[place]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * A list, e.g. the Combatants, as a state kept shares it with `before`, the same field of the state kept before it,
+ * whose items are listed in `listed`: `before` where it holds the same, and else each of its items that holds the same
+ * as in `before` is that one. What it keeps of `now` stays, as `shared` keeps it. It also gives its items listed.
+ */
+function sharedList(
+  before: readonly unknown[] | null,
+  listed: readonly (Listed | null)[] | null,
+  now: readonly unknown[],
+): { readonly list: readonly unknown[]; readonly listed: readonly (Listed | null)[] } {
+  if (now === before && listed !== null) {
+    return { list: now, listed };
+  }
+  let all = before !== null && listed !== null && now.length === before.length;
+  let same = true;
+  const list: unknown[] = [];
+  const lists: (Listed | null)[] = [];
+  for (let place = 0; place < now.length; place += 1) {
+    const item = now[place];
+    const was = before?.[place];
+    const wasListed = listed?.[place] ?? null;
+    const kept =
+      item === was || (wasListed !== null && isObject(item) && holds(wasListed, item)) ? was : stays(item);
+    list.push(kept);
+    lists.push(kept === was ? wasListed : listedOf(kept));
+    all &&= kept === was;
+    same &&= kept === item;
+  }
+  if (all && before !== null) {
+    return { list: before, listed: lists };
+  }
+  return { list: same && Object.isFrozen(now) ? now : Object.freeze(list), listed: lists };
+}
+
+/** Whether two lists hold the same entries, each the same. */
+const sameEntries = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.length === b.length && a.every((item, place) => b[place] === item);
+
+/** The state a recorded state was kept of. */
+function builtBack(recorded: Recorded): TacticalCombatState {
+  const { stretch } = recorded;
+  const { log, trace } = stretch;
+  return deepFreeze({
+    ...recorded.fields,
+    log: log.length === recorded.log ? log : log.slice(0, recorded.log),
+    trace:
+      recorded.trace === null || trace === null
+        ? null
+        : trace.length === recorded.trace
+          ? trace
+          : trace.slice(0, recorded.trace),
+    inputs: stretch.inputs,
+  }) as unknown as TacticalCombatState;
+}
+
+/**
+ * CSIM2, End and replay: the states of one course of a Tactical combat, one for each Tick, as the Worker worked them
+ * out, so that the replay shows a time the fight went through with no Tick worked out again. A state is kept by its
+ * time: a later one of the same time takes its place, e.g. the state after a Tactical input made at that time, or one
+ * of a course taken again after an answer that was dropped. So the recording answers for a time only with a state
+ * whose Tactical inputs are those of the Tactical combat the replay shows, up to that time; and where it keeps none,
+ * the replay takes a state on as before.
+ */
+export class TacticalRecording {
+  /** The course whose states are kept, as the screen numbers them; null while none is. */
+  private course: number | null = null;
+  /** The states kept, by their time in Ticks, each at a time that is a whole number of `spacing`. */
+  private kept: (Recorded | undefined)[] = [];
+  private count = 0;
+  private spacing = 1;
+  /**
+   * What was kept of the state recorded last, from which the next goes on where it can, with the items of each of its
+   * lists listed.
+   */
+  private last: {
+    readonly fields: Readonly<Record<string, unknown>>;
+    readonly stretch: Stretch;
+    readonly lists: Readonly<Record<string, readonly (Listed | null)[]>>;
+  } | null = null;
+
+  /** How many states it keeps. */
+  get size(): number {
+    return this.count;
+  }
+
+  /** Keeps a state of the fight of the course `course`. A state of another course first lets every state kept go. */
+  record(course: number, state: TacticalCombatState): void {
+    if (state.begun === null) {
+      return;
+    }
+    if (course !== this.course) {
+      this.course = course;
+      this.kept = [];
+      this.count = 0;
+      this.spacing = 1;
+      this.last = null;
+    }
+    const last = this.last;
+    const trace = state.trace ?? null;
+    let stretch: Stretch;
+    if (
+      last !== null &&
+      sameEntries(last.stretch.inputs, state.inputs) &&
+      goesOn(last.stretch.log, state.log) &&
+      (trace === null
+        ? last.stretch.trace === null
+        : last.stretch.trace !== null && goesOn(last.stretch.trace, trace))
+    ) {
+      stretch = last.stretch;
+      stretch.log = state.log;
+      stretch.trace = trace;
+    } else {
+      stretch = {
+        inputs: state.inputs,
+        texts: state.inputs.map((record) => JSON.stringify(record)),
+        log: state.log,
+        trace,
+      };
+    }
+    const now = state as unknown as Readonly<Record<string, unknown>>;
+    const fields: Record<string, unknown> = {};
+    const lists: Record<string, readonly (Listed | null)[]> = {};
+    for (const key of Object.keys(now)) {
+      const value = now[key];
+      const before = last?.fields[key];
+      if (BY_STRETCH.has(key)) {
+        fields[key] = null;
+      } else if (Array.isArray(value)) {
+        const made = sharedList(Array.isArray(before) ? before : null, last?.lists[key] ?? null, value);
+        fields[key] = made.list;
+        lists[key] = made.listed;
+      } else {
+        fields[key] = shared(before, value);
+      }
+    }
+    Object.freeze(fields);
+    this.last = { fields, stretch, lists };
+    const tick = state.time / TICK;
+    if (tick % this.spacing !== 0) {
+      return;
+    }
+    if (this.kept[tick] === undefined) {
+      this.count += 1;
+    }
+    this.kept[tick] = {
+      time: state.time,
+      fields,
+      log: state.log.length,
+      trace: trace === null ? null : trace.length,
+      stretch,
+    };
+    if (this.count > RECORDED_MOST) {
+      this.spacing *= 2;
+      this.kept.forEach((recorded, at) => {
+        if (recorded !== undefined && at % this.spacing !== 0) {
+          this.kept[at] = undefined;
+          this.count -= 1;
+        }
+      });
+    }
+  }
+
+  /**
+   * The latest state kept of the course `course` at a time later than `after` and no later than `target`, which the
+   * Tactical combat whose Tactical inputs are `inputs` went through: its Tactical inputs are the first of them, and the
+   * next of them, if any, comes no earlier than its time. Null where it keeps none.
+   */
+  latest(
+    course: number,
+    inputs: readonly TacticalInputRecord[],
+    after: number,
+    target: number,
+  ): TacticalCombatState | null {
+    if (course !== this.course) {
+      return null;
+    }
+    let texts: readonly string[] | null = null;
+    const fits = new Map<Stretch, boolean>();
+    for (
+      let tick = Math.floor(target / TICK / this.spacing) * this.spacing;
+      tick * TICK > after;
+      tick -= this.spacing
+    ) {
+      const recorded = this.kept[tick];
+      if (recorded === undefined) {
+        continue;
+      }
+      const { stretch } = recorded;
+      const next = inputs[stretch.inputs.length];
+      if (stretch.inputs.length > inputs.length || (next !== undefined && next.time < recorded.time)) {
+        continue;
+      }
+      let fit = fits.get(stretch);
+      if (fit === undefined) {
+        const given = (texts ??= inputs.map((record) => JSON.stringify(record)));
+        fit = stretch.texts.every((text, place) => text === given[place]);
+        fits.set(stretch, fit);
+      }
+      if (fit) {
+        return builtBack(recorded);
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The operations `tools`, by which every state they work out is kept for the course `course`: the state after each
+   * Tick, which `advanceTacticalCombat` of `tools` hands out, and the state after each Tactical input.
+   */
+  tools<Refused extends { readonly ok: false }>(
+    tools: PlayTools<Refused>,
+    course: number,
+  ): PlayTools<Refused> {
+    return {
+      advanceTacticalCombat: (state, ticks) => {
+        this.record(course, state);
+        return tools.advanceTacticalCombat(state, ticks, (after) => {
+          this.record(course, after);
+        });
+      },
+      applyTacticalInput: (state, input) => {
+        const applied = tools.applyTacticalInput(state, input);
+        if (applied.ok) {
+          this.record(course, applied.value);
+        }
+        return applied;
+      },
+    };
+  }
+}
+
+/**
  * The Worker the screen works a Tactical combat out in, or, where the browser offers none, the operations of the
  * Session in its place, answered in the same way.
  */
@@ -244,19 +640,23 @@ export class TacticalRunner {
     this.worker?.postMessage({ id: this.next++, kind: 'profile', on } satisfies TacticalRequest);
   }
 
-  /** The Tactical combat `from` taken on by `ticks` Ticks. */
-  advance(from: TacticalCombatState, ticks: number): Promise<Result<Worked>> {
+  /** The Tactical combat `from`, of the course `course`, taken on by `ticks` Ticks. */
+  advance(from: TacticalCombatState, ticks: number, course: number): Promise<Result<Worked>> {
     if (this.worker === null) {
       return Promise.resolve(this.local(() => this.session.advanceTacticalCombat(from, ticks)));
     }
-    return this.ask(from, { id: this.next++, kind: 'advance', from: this.refOf(from), ticks });
+    return this.ask(from, { id: this.next++, kind: 'advance', from: this.refOf(from), ticks, course });
   }
 
-  /** The Tactical combat `from` taken on to the time `target` with the Tactical inputs `inputs`; see `playedOn`. */
+  /**
+   * The Tactical combat `from`, of the course `course`, taken on to the time `target` with the Tactical inputs
+   * `inputs`; see `playedOn`. The Worker answers with the state it kept of that time where it keeps one.
+   */
   playOn(
     from: TacticalCombatState,
     inputs: readonly TacticalInputRecord[],
     target: number,
+    course: number,
   ): Promise<Result<Worked>> {
     if (this.worker === null) {
       return Promise.resolve(
@@ -271,7 +671,14 @@ export class TacticalRunner {
         }),
       );
     }
-    return this.ask(from, { id: this.next++, kind: 'playOn', from: this.refOf(from), inputs, target });
+    return this.ask(from, {
+      id: this.next++,
+      kind: 'playOn',
+      from: this.refOf(from),
+      inputs,
+      target,
+      course,
+    });
   }
 
   /** The Exposures of the Combatants of `state`, as `session.combatSimulator.getExposures` gives them. */
