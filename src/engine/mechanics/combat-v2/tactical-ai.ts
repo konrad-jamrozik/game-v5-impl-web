@@ -42,9 +42,11 @@ import {
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
+  nearestByWay,
   pathField,
   postureIndex,
   seenByField,
+  seenFrom,
   sheltered,
   tileAt,
   tileIndex,
@@ -342,7 +344,7 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
  * most `range`, i.e. those from which a Combatant with that range would see an opponent in range.
  */
 export function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
-  const { width, height, open } = ground;
+  const { width, open } = ground;
   const marked = new Uint8Array(ground.size);
   const tiles: number[] = [];
   // The distance between two Tiles is rounded down, so it is at most the range below the square of range + 1.
@@ -350,18 +352,13 @@ export function tilesWithinReach(ground: Ground, foes: readonly number[], range:
   for (const foe of foes) {
     const fx = foe % width;
     const fy = (foe - fx) / width;
-    for (let y = Math.max(0, fy - range); y <= Math.min(height - 1, fy + range); y += 1) {
-      for (let x = Math.max(0, fx - range); x <= Math.min(width - 1, fx + range); x += 1) {
-        const tile = y * width + x;
-        if (
-          marked[tile] === 0 &&
-          open[tile] === 1 &&
-          (x - fx) * (x - fx) + (y - fy) * (y - fy) < beyond &&
-          hasSight(ground, foe, tile)
-        ) {
-          marked[tile] = 1;
-          tiles.push(tile);
-        }
+    // Every Tile that a Tile would have in sight lies within the sight range, so the list of those is read.
+    for (const tile of seenFrom(ground, foe)) {
+      const x = tile % width;
+      const y = (tile - x) / width;
+      if (marked[tile] === 0 && open[tile] === 1 && (x - fx) * (x - fx) + (y - fy) * (y - fy) < beyond) {
+        marked[tile] = 1;
+        tiles.push(tile);
       }
     }
   }
@@ -828,16 +825,18 @@ export function drawnToward(
   const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
     tilesWithinReach(ground, foeTiles, range),
   );
-  const ways = concealedWays(ground, foeTiles, seenStepWeight, [from], false);
-  let drawnTo = -1;
-  let least = UNREACHED;
+  const targets = new Uint8Array(ground.size);
   for (const tile of seeing) {
-    const way = ways[tile] as number;
-    if (way < least || (way === least && way !== UNREACHED && tile < drawnTo)) {
-      least = way;
-      drawnTo = tile;
-    }
+    targets[tile] = 1;
   }
+  const concealed = seenStepWeight !== 0 && foeTiles.length > 0;
+  const { tile: drawnTo } = nearestByWay(
+    ground,
+    from,
+    concealed ? seenByField(ground, foeTiles) : null,
+    seenStepWeight,
+    targets,
+  );
   return { seeing, drawnTo };
 }
 
