@@ -32,6 +32,8 @@ export interface MapViewShown {
   readonly look: MapLook;
   /** CSIM2, Layout, Roofs: whether roofs are shown. */
   readonly roofs: boolean;
+  /** CSIM2, Layout, Crowns: whether Crowns are shown; they are where left out. */
+  readonly crowns?: boolean;
   /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
   readonly grid: boolean;
   /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
@@ -97,6 +99,7 @@ export function MapView({
       cutWalls: latest.current.cutWalls,
       look: latest.current.look,
       roofs: latest.current.roofs,
+      crowns: latest.current.crowns ?? true,
       grid: latest.current.grid,
       startingAreas: latest.current.startingAreas ?? true,
       palette: MAP_PALETTE,
@@ -114,6 +117,7 @@ export function MapView({
       handle.setCutWalls(now.cutWalls);
       handle.setLook(now.look);
       handle.setRoofs(now.roofs);
+      handle.setCrowns(now.crowns ?? true);
       handle.setGrid(now.grid);
       handle.setEditing(now.editing);
       handle.setMarks(now.marks);
@@ -162,6 +166,10 @@ export function MapView({
   useEffect(() => {
     scene.current?.setRoofs(roofs);
   }, [roofs, scene]);
+  const crowns = shown.crowns ?? true;
+  useEffect(() => {
+    scene.current?.setCrowns(crowns);
+  }, [crowns, scene]);
   useEffect(() => {
     scene.current?.setGrid(grid);
   }, [grid, scene]);

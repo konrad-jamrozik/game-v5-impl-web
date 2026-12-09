@@ -85,6 +85,7 @@ uniform sampler2D uSoot;
 uniform vec2 uMapSize;
 uniform float uMono;
 uniform vec3 uMonoPiece;
+uniform float uCrowns;
 varying vec3 vLookUv;
 varying vec3 vLookAt;
 varying vec3 vLookNormal;
@@ -92,10 +93,12 @@ flat varying vec3 vLookIs;
 `;
 
 /**
- * What is drawn no more: a Piece cut down above its stub, a Piece over its broken Voxel columns, glass that a Blast
- * shattered, and a roof that a Blast broke. A point of a side is taken for the Voxel column half a Voxel behind it.
+ * What is drawn no more: a Crown while the Crowns are hidden, a Piece cut down above its stub, a Piece over its broken
+ * Voxel columns, glass that a Blast shattered, and a roof that a Blast broke. A point of a side is taken for the Voxel
+ * column half a Voxel behind it.
  */
 const LOOK_GONE = `
+if (uCrowns < 0.5 && mod(floor(vLookIs.y / 16.0), 2.0) > 0.5) discard;
 if (vLookIs.z > 1.5 && vLookAt.y > ${glsl(STUB_HEIGHT + 0.0002)}) discard;
 bool lookRoof = mod(floor(vLookIs.y / 4.0), 2.0) > 0.5;
 vec2 lookOn = vLookAt.xz;
@@ -197,9 +200,9 @@ export interface LookScene {
   setSoot(map: { readonly width: number; readonly height: number }, bursts: readonly Burst[]): void;
   /**
    * The look drawn: the faces of the Pieces are drawn in the textured look and in the look of mono colours, and the
-   * roofs only in the textured look and while `roofs` is true.
+   * roofs only in the textured look and while `roofs` is true; the Crowns only while `crowns` is true.
    */
-  setShown(look: MapLook, roofs: boolean): void;
+  setShown(look: MapLook, roofs: boolean, crowns: boolean): void;
   /** Lets a material of the flat look show the soot of the Blasts. */
   sooted<Material extends Three.Material>(material: Material): Material;
   /**
@@ -269,6 +272,8 @@ export function mountLook(
     /** 1 in the look of mono colours, and 0 in the textured look. */
     uMono: { value: 0 },
     uMonoPiece: { value: new THREE.Color(options.mono.piece) },
+    /** 1 while the Crowns are shown, and 0 while they are hidden. */
+    uCrowns: { value: 1 },
   };
 
   type Patch = 'look' | 'depth' | 'soot' | 'chunk';
@@ -775,9 +780,10 @@ export function mountLook(
         true,
       );
     },
-    setShown(nextLook, nextRoofs) {
+    setShown(nextLook, nextRoofs, nextCrowns) {
       look = nextLook;
       roofsShown = nextRoofs;
+      uniforms.uCrowns.value = nextCrowns ? 1 : 0;
       showMeshes();
     },
     sooted: (material) => patched(material, 'soot'),

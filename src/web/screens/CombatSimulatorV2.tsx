@@ -43,6 +43,7 @@ import { endFrame, inWorker, profiles, restartFrame, startFrameProfile } from '.
 import { TacticalRunner, type Worked } from '../combat-v2/tactical-runner.ts';
 import {
   CATALOGUE_KEY,
+  CROWNS_KEY,
   EDIT_MAP_KEY,
   LEGEND_KEY,
   LOOK_KEY,
@@ -51,6 +52,7 @@ import {
   WALLS_KEY,
   blastLegendEntries,
   catalogueButtonLabel,
+  crownsButtonLabel,
   editMapButtonLabel,
   legendHeading,
   legendEntries,
@@ -399,7 +401,7 @@ export function CombatSimulatorV2({
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
   const { spreadConeOn } = options;
-  const { look, roofsShown, gridShown } = options;
+  const { look, roofsShown, crownsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, namesOn, goToMarks, ordersByPointerOn } = options;
@@ -2057,6 +2059,10 @@ export function CombatSimulatorV2({
         playSound(SOUND.select);
         setOptions({ roofsShown: !roofsShown });
       }
+    } else if (key === CROWNS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ crownsShown: !crownsShown });
     } else if (key === QUARTER_TURN_KEY && drawing && brushTurns(brushOf(brushes, brushId))) {
       // MAPED, Brushes, Quarter turn: the Z key presses the button, which is shown for the Brush of a Tile object.
       event.preventDefault();
@@ -2552,6 +2558,19 @@ export function CombatSimulatorV2({
             {roofsButtonLabel(roofsShown)}
           </Button>
         </div>
+        {/* Layout, Crowns: hides and shows the Crowns, apart from the roofs. */}
+        <div className="sim2-stack">
+          <Button
+            testId="sim2-crowns"
+            sound="select"
+            shortcut={CROWNS_KEY}
+            onClick={() => {
+              setOptions({ crownsShown: !crownsShown });
+            }}
+          >
+            {crownsButtonLabel(crownsShown)}
+          </Button>
+        </div>
         <div className="sim2-stack sim2-stack-right">
           <div className="sim2-stack-row sim2-corner">
             {/* CSIM2, Layout, Reset view: in the first line of the last stack, where the row has room for it. */}
@@ -2692,6 +2711,7 @@ export function CombatSimulatorV2({
                   cutWalls,
                   look,
                   roofs: roofsShown,
+                  crowns: crownsShown,
                   grid: gridShown,
                   editing: false,
                   marks: NO_MARKS,
@@ -2714,6 +2734,7 @@ export function CombatSimulatorV2({
                   cutWalls,
                   look,
                   roofs: roofsShown,
+                  crowns: crownsShown,
                   grid: gridShown,
                   editing: drawing,
                   marks,

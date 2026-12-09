@@ -53,6 +53,8 @@ export interface ViewOptions {
   readonly look: MapLook;
   /** Layout, Roofs: whether roofs are shown. */
   readonly roofsShown: boolean;
+  /** Layout, Crowns: whether Crowns are shown. */
+  readonly crownsShown: boolean;
   /** Layout, Grid: whether the grid of Tiles is shown. */
   readonly gridShown: boolean;
   /** Layout: whether the legend is expanded. */
@@ -106,6 +108,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   cutWalls: true,
   look: 'textured',
   roofsShown: true,
+  crownsShown: true,
   gridShown: true,
   legendExpanded: true,
   panel: OPENING_PANEL_CHOICE,
@@ -210,6 +213,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     look: lookOf(held),
     roofsShown: onOff(held['roofsShown'], opening.roofsShown),
+    crownsShown: onOff(held['crownsShown'], opening.crownsShown),
     gridShown: onOff(held['gridShown'], opening.gridShown),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,

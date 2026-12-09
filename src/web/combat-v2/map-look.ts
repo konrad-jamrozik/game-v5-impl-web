@@ -34,10 +34,12 @@ import {
   VOXEL,
   boxesOf,
   columnsOf,
+  crownMaterialsOf,
   cutAt,
   cutDownOf,
   edgeVoxel,
   edgesOf,
+  isCrown,
   leafColumns,
   objectVoxel,
   standingOf,
@@ -135,9 +137,10 @@ export interface LookMesh {
 /**
  * What a face is, as a sum of these: `glass`, of a PieceMaterial whose `breaks_as` is `glass`, which is drawn no more
  * within the `blast_radius` of a Blast; `roof`, of a roof, which is drawn no more within the `breach_radius` of one;
- * and `soot`, a face along which a broken Piece is cut, which is dark.
+ * `soot`, a face along which a broken Piece is cut, which is dark; and `crown`, of a Crown, which is drawn only while
+ * the Crowns are shown.
  */
-export const LOOK_FLAGS = { glass: 2, roof: 4, soot: 8 } as const;
+export const LOOK_FLAGS = { glass: 2, roof: 4, soot: 8, crown: 16 } as const;
 
 /**
  * The state of a Piece, as a sum of these: `gone`, nothing of it is drawn, e.g. a Piece that fell, and the closed form
@@ -878,7 +881,13 @@ export function lookGeometry(shown: MapShown): LookGeometry {
         part,
         frame,
         material,
-        { cls, piece: id, flags: material.glass ? LOOK_FLAGS.glass : 0 },
+        {
+          cls,
+          piece: id,
+          flags:
+            (material.glass ? LOOK_FLAGS.glass : 0) |
+            (isCrown(pieces, kind, variant, part) ? LOOK_FLAGS.crown : 0),
+        },
         cls * SWELL.cls + index * SWELL.part,
       );
     });
@@ -1155,6 +1164,8 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
     cut: boolean,
   ): void => {
     const form = pieces.form(kind.id);
+    const crowns = crownMaterialsOf(pieces, kind, variant);
+    const crownSooted: FaceLook = { ...sooted, flags: sooted.flags | LOOK_FLAGS.crown };
     const numberAt = (l: number, w: number): number | null =>
       l < form.fromL || w < form.fromW || l >= form.fromL + form.lengthL || w >= form.fromW + form.lengthW
         ? null
@@ -1193,7 +1204,7 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
               [along(b[0], b[2]), -bottom / repeatUp],
               [along(a[0], a[2]), -bottom / repeatUp],
             ],
-            sooted,
+            crowns.has(id) ? crownSooted : sooted,
             material.fitted ? WHITE_LAYER : material.standing,
           );
         }

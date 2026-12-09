@@ -1322,7 +1322,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   },
   {
     heading: 'View',
-    text: 'W: Walls. F: Look. R: Roofs. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
+    text: 'W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
   },
 ];
 

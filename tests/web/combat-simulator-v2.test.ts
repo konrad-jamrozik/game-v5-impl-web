@@ -1,9 +1,17 @@
 /**
- * Tests of CSIM2: Opening the Combat simulator V2 and the Camera of the Map view, on the modules that decide them
- * without a browser.
+ * Tests of CSIM2: Opening the Combat simulator V2, the Camera of the Map view, and the Crowns, on the modules that
+ * decide them without a browser.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { type GlobalConfigurationReport } from '../../src/engine/index.ts';
+import {
+  type GlobalConfigurationReport,
+  type PieceKind,
+  type PieceMaterial,
+  type PiecePart,
+} from '../../src/engine/index.ts';
+import { isCrown, mapBoxes, mapShown, type DrawOptions } from '../../src/web/combat-v2/map-model.ts';
+import { oneKindGround } from '../../src/web/combat-v2/piece-catalogue.ts';
+import { boxPart, piecesWith } from '../helpers/tactical-combat.ts';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   COMBAT_SIMULATOR_V2_QUERY,
@@ -202,5 +210,73 @@ describe('CSIM2: Camera', () => {
       expect(far.targetZ).toBeGreaterThanOrEqual(0);
       expect(far.targetZ).toBeLessThanOrEqual(size.height);
     }
+  });
+});
+
+describe('CSIM2: Drawing of the Pieces, Crown', () => {
+  const foliage: PieceMaterial = {
+    id: 'test_foliage',
+    name: 'Test foliage',
+    covers: 'piece',
+    stopsShots: false,
+    color: '#4f8a3a',
+    pattern: 'leaves',
+    breaksAs: 'foliage',
+  };
+  const bark: PieceMaterial = {
+    ...foliage,
+    id: 'test_bark',
+    name: 'Test bark',
+    stopsShots: true,
+    pattern: 'bark',
+  };
+  const objectKind = (id: string, parts: readonly PiecePart[]): PieceKind => ({
+    id,
+    name: id,
+    standsOn: 'tiles',
+    size: [1, 1],
+    movement: null,
+    sight: 'blocked',
+    shelters: false,
+    opensAs: null,
+    parts,
+    // A variant that puts bark in place of the foliage, so that the part stops a shot.
+    variants: [{ id: 'bare', name: 'Bare', materials: [['test_foliage', 'test_bark']] }],
+  });
+  const crown = boxPart([-6, 30, -6], [21, 50, 21], 'test_foliage');
+  const trunk = boxPart([6, 0, 6], [9, 40, 9], 'test_bark');
+  const leaves = boxPart([1, 0, 1], [14, 12, 14], 'test_foliage');
+  const tree = objectKind('test_tree', [crown, trunk]);
+  const bush = objectKind('test_bush', [leaves]);
+  const pieces = piecesWith([tree, bush], [foliage, bark]);
+
+  it('is a part of a Tile object that stops no shot and reaches out over the Tiles around those it fills', () => {
+    expect(isCrown(pieces, tree, null, crown)).toBe(true);
+    // The trunk stops a shot, and the leaves of the bush stay over its Tile.
+    expect(isCrown(pieces, tree, null, trunk)).toBe(false);
+    expect(isCrown(pieces, bush, null, leaves)).toBe(false);
+    // As the variant puts its PieceMaterial in place.
+    expect(isCrown(pieces, tree, 'bare', crown)).toBe(false);
+    // An Edge piece has none, e.g. the pane of a Wall with window, which stops no shot.
+    const window = pieces.kind('wall_with_window')!;
+    expect(window.parts.some((part) => isCrown(pieces, window, null, part))).toBe(false);
+  });
+
+  it('is drawn while the Crowns are shown, and while they are hidden the rest of its Piece stands as it is', () => {
+    const shown = mapShown(oneKindGround(pieces, tree, null, 0).map, pieces);
+    const drawn = { cutWalls: false, view: { x: 1, z: 1 } };
+    const materials = (options: DrawOptions): string[] =>
+      [...new Set(mapBoxes(shown, options).map((box) => box.material))].sort();
+    // The Crowns are drawn where the options leave them out.
+    expect(materials(drawn)).toEqual(['test_bark', 'test_foliage']);
+    expect(materials({ ...drawn, crowns: true })).toEqual(['test_bark', 'test_foliage']);
+    expect(materials({ ...drawn, crowns: false })).toEqual(['test_bark']);
+    const height = (crowns: boolean): number =>
+      Math.max(
+        ...mapBoxes(shown, { ...drawn, crowns })
+          .filter((box) => box.material === 'test_bark')
+          .map((box) => box.y + box.sizeY / 2),
+      );
+    expect(height(false)).toBe(height(true));
   });
 });

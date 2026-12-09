@@ -1181,11 +1181,19 @@ test('CSIM2, Layout: the Look button and the Roofs button switch, and the screen
   await expect(id(page, 'sim2-look')).toContainText('Flat colours');
   await page.keyboard.press('f');
   await expect(id(page, 'sim2-look')).toContainText('Mono colours');
-  // View options: the screen opens with the look and the roofs as they were left, once both are stored.
+  // Crowns: apart from the roofs, and in every look; the Y key presses its button.
+  await expect(id(page, 'sim2-crowns')).toContainText('Hide crowns');
+  await expect(id(page, 'sim2-crowns')).toBeEnabled();
+  await page.keyboard.press('y');
+  await expect(id(page, 'sim2-crowns')).toContainText('Show crowns');
+  await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');
+  // View options: the screen opens with the look, the roofs, and the Crowns as they were left, once all are stored.
   await expect.poll(() => storedConfiguration(page)).toContain('\\"look\\":\\"flat\\"');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"roofsShown\\":false');
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"crownsShown\\":false');
   await page.reload();
   await expect(id(page, 'sim2-look')).toContainText('Mono colours');
+  await expect(id(page, 'sim2-crowns')).toContainText('Show crowns');
   await id(page, 'sim2-look').click();
   await expect(id(page, 'sim2-look')).toContainText('Textures');
   await expect(id(page, 'sim2-roofs')).toContainText('Show roofs');

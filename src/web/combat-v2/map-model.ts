@@ -284,6 +284,8 @@ export interface DrawOptions {
    * whose PieceMaterial has the `breaks_as` of `glass` is drawn no more.
    */
   readonly bursts?: readonly Burst[];
+  /** CSIM2, Drawing of the Pieces, Crown: whether the Crowns are drawn; they are where this is left out. */
+  readonly crowns?: boolean;
 }
 
 /** CSIM2, Walls cut down: tells of each Edge whether its Edge piece is drawn cut down. */
@@ -363,6 +365,45 @@ export function columnsOf(
     });
   }
   return columns;
+}
+
+/**
+ * CSIM2, Glossary, Crown: whether a part of a kind of Piece is a Crown: the kind is a kind of Tile object, the
+ * PieceMaterial of the part, as `variant` puts it in place, stops no shot, and the part reaches out over the Tiles
+ * around those the kind fills, e.g. the leaves of a tree.
+ */
+export function isCrown(
+  pieces: Pick<PieceCatalog, 'material'>,
+  kind: PieceKind,
+  variant: string | null,
+  part: PieceKind['parts'][number],
+): boolean {
+  if (kind.standsOn !== 'tiles') {
+    return false;
+  }
+  const [width, depth] = kind.size ?? [1, 1];
+  const reachesOut =
+    part.from[0] < 0 ||
+    part.from[2] < 0 ||
+    part.to[0] > width * TILE_VOXELS ||
+    part.to[2] > depth * TILE_VOXELS;
+  return reachesOut && pieces.material(shownMaterial(kind, variant, part.material))?.stopsShots === false;
+}
+
+/**
+ * CSIM2, Drawing of the Pieces, Crown: the PieceMaterials of the Crowns of a kind of Piece, as `variant` puts them in
+ * place, whose Voxels are the Voxels of its Crowns; none for a kind without a Crown.
+ */
+export function crownMaterialsOf(
+  pieces: Pick<PieceCatalog, 'material'>,
+  kind: PieceKind,
+  variant: string | null,
+): ReadonlySet<string> {
+  return new Set(
+    kind.parts
+      .filter((part) => isCrown(pieces, kind, variant, part))
+      .map((part) => shownMaterial(kind, variant, part.material)),
+  );
 }
 
 /** Some Voxels without those at the heights `taken`, each from one height up to another. */
@@ -649,15 +690,19 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
       }),
     );
   }
+  const crownsShown = options.crowns !== false;
   for (const object of standing.objects) {
     const broken = brokenColumnsOf(shown.broken, { tile: object });
     const [width, depth] = turnedSize(object.kind, object.turns);
+    // Drawing of the Pieces, Crown: while the Crowns are hidden, their Voxels are drawn no more.
+    const crowns = crownsShown ? new Set<string>() : crownMaterialsOf(pieces, object.kind, object.variant);
     const from = [
       `object:${object.x},${object.y}`,
       object.kind.id,
       object.variant ?? '',
       object.turns,
       broken.join(','),
+      crowns.size > 0 ? 'crownless' : '',
       burstsNear(
         object.x * TILE_SIZE_METRES,
         object.y * TILE_SIZE_METRES,
@@ -667,16 +712,22 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
     boxes.push(
       ...kept(from, () => {
         const gone = new Set(broken);
+        const columns = columnsOf(
+          pieces,
+          object.kind,
+          object.variant,
+          (column) => !gone.has(column),
+          (l, w) => objectVoxel(object, l, w),
+        );
         return boxesOf(
           pieces,
           unshattered(
-            columnsOf(
-              pieces,
-              object.kind,
-              object.variant,
-              (column) => !gone.has(column),
-              (l, w) => objectVoxel(object, l, w),
-            ),
+            crowns.size === 0
+              ? columns
+              : columns.map((column) => ({
+                  ...column,
+                  runs: column.runs.filter((run) => !crowns.has(run[2])),
+                })),
           ),
         );
       }),

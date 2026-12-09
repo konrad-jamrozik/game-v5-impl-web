@@ -89,6 +89,14 @@ export function roofsDisabledReason(look: MapLook, cutWalls: boolean): string | 
   return cutWalls ? 'No roof is drawn while walls are cut down' : null;
 }
 
+/** CSIM2, Layout, Crowns: what the button reads, which is what pressing it does. */
+export function crownsButtonLabel(crownsShown: boolean): string {
+  return crownsShown ? 'Hide crowns' : 'Show crowns';
+}
+
+/** CSIM2, Layout, Crowns: the key that presses the button. */
+export const CROWNS_KEY = 'Y';
+
 /** CSIM2, Layout: the heading of the legend, with the arrow that says whether it is expanded. */
 export function legendHeading(expanded: boolean): string {
   return `${expanded ? '▾' : '▸'} Legend`;

@@ -162,6 +162,8 @@ export interface MapSceneHandle {
   setLook(look: MapLook): void;
   /** CSIM2, Drawing of the Pieces, Roof: shows the roofs, or hides them. */
   setRoofs(on: boolean): void;
+  /** CSIM2, Drawing of the Pieces, Crown: shows the Crowns, or hides them. */
+  setCrowns(on: boolean): void;
   /** CSIM2, Layout, Grid: shows the lines of the grid of Tiles, or hides them. */
   setGrid(on: boolean): void;
   /** CSIM2, Layout, Reset view: brings the camera back to the opening view. */
@@ -537,6 +539,8 @@ export async function mountMapScene(
     /** CSIM2, Drawing of the Pieces: the look of the Map view, and whether roofs are shown. */
     look: MapLook;
     roofs: boolean;
+    /** CSIM2, Drawing of the Pieces, Crown: whether the Crowns are shown; they are where left out. */
+    crowns?: boolean;
     /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
     grid: boolean;
     /**
@@ -563,6 +567,7 @@ export async function mountMapScene(
   let cutWalls = options.cutWalls;
   let look: MapLook = options.look;
   let roofsShown = options.roofs;
+  let crownsShown = options.crowns !== false;
   let gridShown = options.grid;
   /** The lines of the grid of Tiles of the ground built last. */
   let gridLines: { visible: boolean } | null = null;
@@ -1437,20 +1442,26 @@ export async function mountMapScene(
   };
 
   /** What the boxes of the flat look were built from, by which a change is told from none. */
-  let boxesOf: { shown: MapShown; cut: string; bursts: readonly Burst[] } | null = null;
+  let boxesOf: { shown: MapShown; cut: string; bursts: readonly Burst[]; crowns: boolean } | null = null;
   /**
    * CSIM2, Drawing of the Pieces, Flat colours: the boxes of one `color` are one instanced mesh, and those that are
    * seen through another, so a whole Combat map is a few draws.
    */
   const buildPieces = (): void => {
     const cut = cutWalls ? viewQuarter(viewDirection(view)) : 'whole';
-    if (boxesOf !== null && boxesOf.shown === shown && boxesOf.cut === cut && boxesOf.bursts === bursts) {
+    if (
+      boxesOf !== null &&
+      boxesOf.shown === shown &&
+      boxesOf.cut === cut &&
+      boxesOf.bursts === bursts &&
+      boxesOf.crowns === crownsShown
+    ) {
       return;
     }
-    boxesOf = { shown, cut, bursts };
+    boxesOf = { shown, cut, bursts, crowns: crownsShown };
     emptyGroup(pieces, false);
     const byLook = new Map<string, Box[]>();
-    for (const box of mapBoxes(shown, { cutWalls, view: viewDirection(view), bursts })) {
+    for (const box of mapBoxes(shown, { cutWalls, view: viewDirection(view), bursts, crowns: crownsShown })) {
       const key = `${box.colour}${box.seeThrough ? ':through' : ''}`;
       const boxes = byLook.get(key);
       if (boxes === undefined) {
@@ -1561,7 +1572,7 @@ export async function mountMapScene(
     }
     pieces.visible = look === 'flat';
     // Walls cut down: while walls are cut down, no roof is drawn.
-    looks.setShown(look, roofsShown && !cutWalls);
+    looks.setShown(look, roofsShown && !cutWalls, crownsShown);
     buildOutlines();
   };
   /** Has the Pieces looked at before the next frame, which several changes share. */
@@ -3299,6 +3310,10 @@ export async function mountMapScene(
     },
     setRoofs(on) {
       roofsShown = on;
+      markPieces();
+    },
+    setCrowns(on) {
+      crownsShown = on;
       markPieces();
     },
     setGrid(on) {
