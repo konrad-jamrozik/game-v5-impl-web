@@ -7785,7 +7785,7 @@ label:has(> input[type='checkbox']:disabled) {
 /* SSIM, Shooter and target: the Shot tab opens with one row of the Weapon, the Shot type, and the Fire mode buttons,
    and under it stand two columns. */
 .ssim-shot-row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -7795,9 +7795,9 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
+/* The selects of the first row take the width of their longest option, so that no name is cut short. */
 .ssim-shot-row select {
-  min-width: 0;
-  width: 102px;
+  width: auto;
 }
 
 .ssim-shot-row .btn {
@@ -7880,7 +7880,7 @@ label:has(> input[type='checkbox']:disabled) {
 }
 
 .ssim-hand-spread-field input {
-  width: 58px;
+  width: 76px;
 }
 
 .ssim-values-heading {
@@ -8083,6 +8083,63 @@ input.ssim-value {
   text-align: right;
 }
 
+/* SSIM, Values: the Weapon handlings table takes the whole width of the tab, its fields growing with it, and where
+   there is room, each header and each Weapon stands on one line. */
+.ssim-values {
+  container-type: inline-size;
+}
+
+.ssim-values > .ssim-values-table {
+  width: calc(100% - 16px);
+}
+
+.ssim-values-table input.ssim-value {
+  width: 100%;
+  min-width: 32px;
+}
+
+@container (min-width: 900px) {
+  .ssim-values th.ssim-key span {
+    display: inline;
+  }
+
+  .ssim-values .ssim-values-table th,
+  .ssim-values .ssim-values-table td {
+    padding: 3px 5px;
+  }
+}
+
+@container (min-width: 800px) {
+  .ssim-values td.ssim-values-weapon {
+    min-width: 200px;
+  }
+
+  .ssim-values .ssim-values-table input.ssim-value {
+    min-width: 44px;
+  }
+
+  .ssim-values .ssim-values-weapon span,
+  .ssim-values .ssim-values-weapon small {
+    max-width: 200px;
+  }
+}
+
+@container (min-width: 1250px) {
+  .ssim-values .ssim-values-weapon {
+    max-width: none;
+  }
+
+  .ssim-values .ssim-values-weapon span,
+  .ssim-values .ssim-values-weapon small {
+    display: inline;
+    max-width: none;
+  }
+
+  .ssim-values .ssim-values-weapon span {
+    margin-right: 6px;
+  }
+}
+
 /* SSIM, Values, Edits: a field outlined in Accent while its value differs from the Game build's, and in Danger while
    the value entered in it is not applied. */
 input.ssim-value-edited {
@@ -8279,13 +8336,7 @@ input.ssim-seed {
 }
 
 .ssim-half input.ssim-value {
-  width: 36px;
   padding: 0 3px;
-}
-
-.ssim-half .ssim-values-weapon span,
-.ssim-half .ssim-values-weapon small {
-  max-width: 96px;
 }
 
 /* SSIM, Layout, Panel: over the whole screen, the Values table is seen whole, each Weapon in one line of its name and
