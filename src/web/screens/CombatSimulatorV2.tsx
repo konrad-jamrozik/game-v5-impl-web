@@ -1253,11 +1253,12 @@ export function CombatSimulatorV2({
       groundKept.current.doors !== shownState.openDoors.length ||
       groundKept.current.columns !== columns
     ) {
+      const kept = groundKept.current?.number === fight.number ? groundKept.current.map : null;
       groundKept.current = {
         number: fight.number,
         doors: shownState.openDoors.length,
         columns,
-        map: shownMapOf(shownState, pieces),
+        map: shownMapOf(shownState, pieces, kept),
       };
     }
   }

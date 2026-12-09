@@ -17,6 +17,9 @@
 import {
   TICK,
   deepFreeze,
+  deepFreezeWhole,
+  sameCombatMap,
+  type CombatMap,
   type CombatantExposure,
   type ProbeTotal,
   type Result,
@@ -114,7 +117,12 @@ function goesOn(was: readonly unknown[], now: readonly unknown[]): boolean {
   return was === now || (now.length >= was.length && was.every((item, place) => now[place] === item));
 }
 
-/** The state that `changes` make of the state `from`. */
+/**
+ * The state that `changes` make of the state `from`. A Combat map that crossed is the one of `from` where it is the
+ * same Combat map, e.g. where the Worker took `from` as a copy and answered with its own copy of the Combat map, so
+ * that what the screen keeps for the Combat map of `from`, e.g. its layout, its ground, and the shapes of its Pieces,
+ * holds for the state too, and is not made again at the next Blast.
+ */
 export function withChanges(from: TacticalCombatState, changes: StateChanges): TacticalCombatState {
   const was = from as unknown as Readonly<Record<string, unknown>>;
   const state: Record<string, unknown> = {};
@@ -123,7 +131,9 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
     const added = changes.added[key];
     const cut = changes.cut[key];
     state[key] = Object.hasOwn(changes.changed, key)
-      ? changes.changed[key]
+      ? key === 'map' && sameMap(from.map, changes.changed[key] as CombatMap)
+        ? from.map
+        : changes.changed[key]
       : added !== undefined && Array.isArray(before)
         ? [...(before as readonly unknown[]), ...added]
         : cut !== undefined && Array.isArray(before)
@@ -132,6 +142,9 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
   }
   return state as unknown as TacticalCombatState;
 }
+
+/** Whether two Combat maps are one, with the same identifier. */
+const sameMap = (a: CombatMap, b: CombatMap): boolean => a.id === b.id && sameCombatMap(a, b);
 
 /**
  * What the Worker answers: a state with the number it gave it, as its changes from the state the request named, or
@@ -818,9 +831,10 @@ export class TacticalRunner {
         }
         // The state is handed to the Session once, so that every other operation takes it with no copy and no check.
         // No one but the screen holds what crossed, and what it shares with `from` is frozen already, so it is frozen
-        // first, and the Session checks it without copying it again.
+        // first, and the Session checks it without copying it again. The screen hands on only the whole state, so only
+        // the whole state is kept as frozen, and not each of the thousand or so values within it at every Tick.
         const adopted = inEngine(() =>
-          this.session.advanceTacticalCombat(deepFreeze(withChanges(from, answer.changes)), 0),
+          this.session.advanceTacticalCombat(deepFreezeWhole(withChanges(from, answer.changes)), 0),
         );
         if (!adopted.ok) {
           resolve(adopted);

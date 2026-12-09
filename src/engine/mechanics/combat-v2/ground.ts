@@ -267,6 +267,20 @@ const sameEdgePiece = (a: EdgePiece | null, b: EdgePiece | null): boolean =>
   a === b ||
   (a !== null && b !== null && a.kind.id === b.kind.id && a.variant === b.variant && a.open === b.open);
 
+/**
+ * Whether two Tile objects are the same one of a Combat map, e.g. in the layouts of two copies of one Combat map, of
+ * which each layout has Tile objects of its own.
+ */
+const sameTileObject = (a: TileObject | undefined, b: TileObject | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.kind.id === b.kind.id &&
+    a.variant === b.variant &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.turns === b.turns);
+
 const sameColumns = (a: readonly number[], b: readonly number[]): boolean =>
   a.length === b.length && a.every((column, at) => b[at] === column);
 
@@ -343,7 +357,7 @@ function derived(
   for (let tile = 0; tile < size; tile += 1) {
     const a = was.objects[was.objectOn[tile] as number];
     const b = layout.objects[layout.objectOn[tile] as number];
-    if (a === b) {
+    if (sameTileObject(a, b)) {
       continue;
     }
     if (b !== undefined) {

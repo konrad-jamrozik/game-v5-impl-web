@@ -28,6 +28,7 @@ import {
   UPRIGHT,
   facingNearest,
   rotatedFacing,
+  sameCombatMap,
   stanceOf,
   startingAreaTiles,
   timeUnitsOf,
@@ -424,9 +425,23 @@ export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical co
  * CSIM2, Combat panel: what the Map view shows of the Combat map of a Tactical combat: its Pieces, which of its Doors
  * are Open Doors, so that what the Combatants walk through is seen open, and which Voxel columns are broken. `pieces`
  * are the kinds of Piece and the PieceMaterials of the Game build.
+ *
+ * `kept` is what was shown before of the same Tactical combat, or null. Its Combat map is shown on where the state
+ * holds the same Combat map as another copy, e.g. the state after Begin holds a copy of that of the placement, so that
+ * what is kept for the Combat map shown, e.g. the shapes of its Pieces, is not made again at its first Blast.
  */
-export function shownMapOf(state: TacticalCombatState, pieces: PieceCatalog): MapShown {
-  return mapShown(state.map, pieces, state.openDoors, state.broken);
+export function shownMapOf(
+  state: TacticalCombatState,
+  pieces: PieceCatalog,
+  kept: MapShown | null = null,
+): MapShown {
+  const map =
+    kept !== null &&
+    kept.pieces === pieces &&
+    (kept.map === state.map || (kept.map.id === state.map.id && sameCombatMap(kept.map, state.map)))
+      ? kept.map
+      : state.map;
+  return mapShown(map, pieces, state.openDoors, state.broken);
 }
 
 /**

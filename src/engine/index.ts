@@ -374,7 +374,7 @@ export type * from './state/types.ts';
 export { BUILD_INFO, GAME_BUILD };
 export { gameBuildId } from './game-build.ts';
 /** GUI, Digit grouping: shared with every user interface, so that each groups digits as the Compendium texts do. */
-export { deepFreeze, groupDigitString } from '../kernel/index.ts';
+export { deepFreeze, deepFreezeWhole, groupDigitString } from '../kernel/index.ts';
 /** TUTOR, Tutorial anchors: the anchors the GUI offers, which the TutorialBubble GDRs are checked against. */
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from '../gdr/index.ts';
 /** COMPV, Article sections: the sections of the Mechanics articles, which their GDRs are checked against. */

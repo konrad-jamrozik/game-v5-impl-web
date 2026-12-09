@@ -73,6 +73,37 @@ export function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * Freezes plain data in depth as `deepFreeze` does, and returns it, but keeps only of the value itself that it froze
+ * it, not of each value within it, so that `detach` hands it back as it is but copies a value within it. It is for a
+ * large value of which callers hand on only the whole, e.g. a Tactical combat state the screen took from its Worker:
+ * the set of the values `deepFreeze` froze takes ever longer to grow as it grows, e.g. 30 ms at once on the page after
+ * some hundred thousand values of the states the Worker sent.
+ */
+export function deepFreezeWhole<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    frozenWithin(value);
+    DEEP_FROZEN.add(value);
+  }
+  return value;
+}
+
+/** Freezes plain data in depth, keeping of none of it that it froze it. */
+function frozenWithin(value: unknown): void {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    if (Array.isArray(value)) {
+      for (let place = 0; place < value.length; place += 1) {
+        frozenWithin(value[place]);
+      }
+    } else {
+      for (const key in value) {
+        frozenWithin((value as Record<string, unknown>)[key]);
+      }
+    }
+  }
+}
+
 /** Whether a value is a whole number an implementation can store exactly. */
 export function isStoredWhole(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value);
