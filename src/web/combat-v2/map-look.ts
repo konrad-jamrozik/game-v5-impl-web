@@ -16,10 +16,10 @@
  */
 import {
   TILE_VOXELS,
-  brokenColumnsOf,
   edgePieceOn,
   openedDoor,
   shownMaterial,
+  type BrokenPiece,
   type CombatMapRoof,
   type EdgePiece,
   type EdgePosition,
@@ -43,6 +43,7 @@ import {
   leafColumns,
   objectVoxel,
   standingOf,
+  brokenColumnsAt,
   type Box,
   type Burst,
   type Column,
@@ -200,6 +201,26 @@ class MeshMaker {
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
     } else {
       this.indices.push(first, first + 2, first + 1, first, first + 3, first + 2);
+    }
+  }
+
+  /** The faces `part` holds, after those made so far. */
+  append(part: MeshMaker): void {
+    const first = this.corners;
+    for (const value of part.positions) {
+      this.positions.push(value);
+    }
+    for (const value of part.normals) {
+      this.normals.push(value);
+    }
+    for (const value of part.uvs) {
+      this.uvs.push(value);
+    }
+    for (const value of part.looks) {
+      this.looks.push(value);
+    }
+    for (const index of part.indices) {
+      this.indices.push(first + index);
     }
   }
 
@@ -849,6 +870,21 @@ function addRoof(mesh: MeshMaker, roof: LookRoof, material: MaterialLook): void 
 
 const geometries = new WeakMap<object, LookGeometry>();
 
+const roofsKept = new WeakMap<object, readonly LookRoof[]>();
+
+/**
+ * How the roofs of the Combat map shown lie on it, as `lookGeometry` draws them; made once for a Combat map, so that
+ * what a Blast breaks of them is told without the shapes of its Pieces.
+ */
+function lookRoofs(shown: MapShown): readonly LookRoof[] {
+  let roofs = roofsKept.get(shown.layout);
+  if (roofs === undefined) {
+    roofs = shown.map.roofs.map((roof) => lookRoof(shown, roof));
+    roofsKept.set(shown.layout, roofs);
+  }
+  return roofs;
+}
+
 /**
  * CSIM2, Drawing of the Pieces, Textured: the shapes of the Pieces and of the roofs of the Combat map shown, as the
  * Combat map has them: each Piece in the shapes of the parts of its kind, of the PieceMaterials that its variant puts
@@ -921,7 +957,7 @@ export function lookGeometry(shown: MapShown): LookGeometry {
     objects.push({ object, id, cls });
   }
   const roofMesh = new MeshMaker();
-  const roofs = shown.map.roofs.map((roof) => lookRoof(shown, roof));
+  const roofs = lookRoofs(shown);
   for (const roof of roofs) {
     addRoof(roofMesh, roof, lookOf(roof.roof.material));
   }
@@ -987,15 +1023,28 @@ export const COLUMN_BITS = { glassShattered: 1, roofBroken: 2 } as const;
  * column, along the floor.
  */
 export function columnTexels(shown: MapShown, bursts: readonly Burst[]): Uint8Array<ArrayBuffer> {
-  const { width, height } = columnTexelsSize(shown.layout);
-  const texels = new Uint8Array(width * height * 2);
+  const { layout } = shown;
+  const { width, height } = columnTexelsSize(layout);
+  // What each broken Piece and each Blast marks follows from it and the Combat map alone, and the marks of all of them
+  // are joined, so where the texels made last for the Combat map hold only marks that these hold too, they are taken
+  // on, and only what is new is marked: a Piece with Voxel columns broken that were not, and a Blast after them.
+  const kept = texelsKept.get(layout);
+  const goesOn =
+    kept !== undefined &&
+    kept.texels.length === width * height * 2 &&
+    burstsGoOn(kept.bursts, bursts) &&
+    kept.broken.every((was) => holdsAll(brokenColumnsAt(shown.broken, was), was.columns));
+  const texels = goesOn ? kept.texels.slice() : new Uint8Array(width * height * 2);
+  const newBroken = goesOn
+    ? shown.broken.filter((now) => brokenColumnsAt(kept.broken, now).length !== now.columns.length)
+    : shown.broken;
   const mark = (x: number, z: number, cls: number): void => {
     if (x >= -1 && z >= -1 && x < width - 1 && z < height - 1) {
       const at = ((z + 1) * width + x + 1) * 2;
       texels[at] = (texels[at] as number) | (1 << cls);
     }
   };
-  for (const broken of shown.broken) {
+  for (const broken of newBroken) {
     if ('edge' in broken) {
       const { edge } = broken;
       const piece = edgePieceOn(shown.layout, edge);
@@ -1013,8 +1062,9 @@ export function columnTexels(shown: MapShown, bursts: readonly Burst[]): Uint8Ar
       }
     } else {
       const { tile } = broken;
-      const object = shown.layout.objects.find((each) => each.x === tile.x && each.y === tile.y);
-      if (object === undefined) {
+      const at = layout.objectOn[tile.y * layout.width + tile.x] ?? -1;
+      const object = at < 0 ? undefined : layout.objects[at];
+      if (object === undefined || object.x !== tile.x || object.y !== tile.y) {
         continue;
       }
       const form = shown.pieces.form(object.kind.id);
@@ -1028,7 +1078,7 @@ export function columnTexels(shown: MapShown, bursts: readonly Burst[]): Uint8Ar
       }
     }
   }
-  for (const burst of bursts) {
+  for (const burst of goesOn ? bursts.slice(kept.bursts.length) : bursts) {
     const reach = Math.max(burst.blastRadius, burst.breachRadius);
     const fromX = Math.max(-1, Math.floor((burst.x - reach) / VOXEL));
     const toX = Math.min(width - 2, Math.ceil((burst.x + reach) / VOXEL));
@@ -1047,7 +1097,41 @@ export function columnTexels(shown: MapShown, bursts: readonly Burst[]): Uint8Ar
       }
     }
   }
+  texelsKept.set(layout, { broken: shown.broken, bursts, texels });
   return texels;
+}
+
+/** What `columnTexels` made last for a Combat map, by its layout, with the broken Pieces and the Blasts it marks. */
+const texelsKept = new WeakMap<
+  object,
+  {
+    readonly broken: readonly BrokenPiece[];
+    readonly bursts: readonly Burst[];
+    readonly texels: Uint8Array<ArrayBuffer>;
+  }
+>();
+
+/** Whether the Blasts `now` start with the Blasts `was`, each where it was and as far as it reaches. */
+const burstsGoOn = (was: readonly Burst[], now: readonly Burst[]): boolean =>
+  now.length >= was.length &&
+  was.every((burst, place) => {
+    const other = now[place];
+    return (
+      other !== undefined &&
+      other.x === burst.x &&
+      other.z === burst.z &&
+      other.breachRadius === burst.breachRadius &&
+      other.blastRadius === burst.blastRadius
+    );
+  });
+
+/** Whether the Voxel columns `all` hold each of `some`. */
+function holdsAll(all: readonly number[], some: readonly number[]): boolean {
+  if (some.length > all.length) {
+    return false;
+  }
+  const held = new Set(all);
+  return some.every((column) => held.has(column));
 }
 
 /** CSIM2, Blasts on the Map view, Breaking: the soot is held for so many points along each side of a Tile. */
@@ -1107,6 +1191,11 @@ const BESIDE: readonly (readonly [number, number])[] = [
  */
 export function changedGeometry(shown: MapShown, geometry: LookGeometry, options: DrawOptions): LookMesh {
   const { pieces } = shown;
+  // The cut faces of a Piece follow from its kind, its variant, where it stands, its broken Voxel columns, and whether
+  // it is cut down alone, so those made the last time are taken again where these are the same.
+  const cutKept = cutFacesKept.get(pieces) ?? new Map<string, MeshMaker>();
+  const cutMade = new Map<string, MeshMaker>();
+  cutFacesKept.set(pieces, cutMade);
   const layers = lookLayers(pieces);
   const looks = new Map<string, MaterialLook>();
   const lookOf = (id: string): MaterialLook => {
@@ -1155,8 +1244,29 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
       );
     }
   };
-  /** The flat faces along which a Piece with broken Voxel columns is cut. */
+  /**
+   * The flat faces along which a Piece with broken Voxel columns is cut. `where` tells where the Piece stands, as
+   * `place` places its Voxel columns.
+   */
   const addCutFaces = (
+    kind: PieceKind,
+    variant: string | null,
+    broken: readonly number[],
+    where: string,
+    place: (l: number, w: number) => readonly [number, number],
+    cut: boolean,
+  ): void => {
+    const key = `${where}|${kind.id}|${variant ?? ''}|${cut ? 1 : 0}|${broken.join('.')}`;
+    let part = cutMade.get(key) ?? cutKept.get(key);
+    if (part === undefined) {
+      part = new MeshMaker();
+      makeCutFaces(part, kind, variant, new Set(broken), place, cut);
+    }
+    cutMade.set(key, part);
+    mesh.append(part);
+  };
+  const makeCutFaces = (
+    mesh: MeshMaker,
     kind: PieceKind,
     variant: string | null,
     gone: ReadonlySet<number>,
@@ -1217,14 +1327,14 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
       continue;
     }
     const cut = cutDown(edge);
-    const broken = brokenColumnsOf(shown.broken, { edge });
+    const broken = brokenColumnsAt(shown.broken, { edge });
     const gone = new Set(broken);
     const place = (l: number, w: number): readonly [number, number] => edgeVoxel(edge, l, w);
     if (cut) {
       addStubTops(columnsOf(pieces, piece.kind, piece.variant, (number) => !gone.has(number), place));
     }
     if (broken.length > 0) {
-      addCutFaces(piece.kind, piece.variant, gone, place, cut);
+      addCutFaces(piece.kind, piece.variant, broken, `e${edge.line}${edge.x},${edge.y}`, place, cut);
     }
     if (piece.open) {
       const leaf = leafColumns(shown, edge);
@@ -1246,9 +1356,16 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
     }
   }
   for (const object of standing.objects) {
-    const broken = brokenColumnsOf(shown.broken, { tile: object });
+    const broken = brokenColumnsAt(shown.broken, { tile: object });
     if (broken.length > 0) {
-      addCutFaces(object.kind, object.variant, new Set(broken), (l, w) => objectVoxel(object, l, w), false);
+      addCutFaces(
+        object.kind,
+        object.variant,
+        broken,
+        `o${object.x},${object.y},${object.turns}`,
+        (l, w) => objectVoxel(object, l, w),
+        false,
+      );
     }
   }
   return mesh.done();
@@ -1256,6 +1373,12 @@ export function changedGeometry(shown: MapShown, geometry: LookGeometry, options
 
 // ---------------------------------------------------------------------------------------------------------------
 // What a Blast throws
+
+/**
+ * The cut faces of each broken Piece that `changedGeometry` made the last time, by the kinds of Piece and then by what
+ * they follow from.
+ */
+const cutFacesKept = new WeakMap<PieceCatalog, Map<string, MeshMaker>>();
 
 /** CSIM2, Blasts on the Map view, Breaking: a roof breaks into pieces this many Voxels on a side. */
 const ROOF_PIECE = 5;
@@ -1269,7 +1392,7 @@ export function roofBoxes(shown: MapShown, blast: Burst, before: readonly Burst[
   const boxes: Box[] = [];
   const within = (x: number, z: number, burst: Burst): boolean =>
     Math.hypot(x * VOXEL - burst.x, z * VOXEL - burst.z) <= burst.breachRadius;
-  for (const roof of lookGeometry(shown).roofs) {
+  for (const roof of lookRoofs(shown)) {
     const material = shown.pieces.material(roof.roof.material);
     const fromX = Math.max(
       roof.x0,

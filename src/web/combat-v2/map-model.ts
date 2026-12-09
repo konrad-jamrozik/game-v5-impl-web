@@ -13,7 +13,6 @@ import {
   TILE_SIZE_METRES,
   TILE_VOXELS,
   allTiles,
-  brokenColumnsOf,
   edgeOf,
   edgePieceOn,
   hasEdge,
@@ -66,6 +65,42 @@ export interface MapShown {
   readonly pieces: PieceCatalog;
   readonly openDoors: readonly EdgePosition[];
   readonly broken: readonly BrokenPiece[];
+}
+
+/** Where a broken Piece stands, as one text: its Edge, or the north-west Tile of the Tile object. */
+const brokenPlace = (where: { readonly edge: EdgePosition } | { readonly tile: TilePosition }): string =>
+  'edge' in where ? `${where.edge.line}${where.edge.x},${where.edge.y}` : `t${where.tile.x},${where.tile.y}`;
+
+const NO_COLUMNS: readonly number[] = [];
+
+/** The broken Voxel columns of each Piece of a state, by where it stands, made once for each list of them. */
+const brokenByPlace = new WeakMap<readonly BrokenPiece[], ReadonlyMap<string, readonly number[]>>();
+
+/**
+ * The broken Voxel columns of the Piece on an Edge or of the Tile object whose north-west Tile is given, as
+ * `brokenColumnsOf` gives them, but found at once by where the Piece stands, so that a Combat map with many broken
+ * Pieces is drawn as fast as one with few.
+ */
+export function brokenColumnsAt(
+  broken: readonly BrokenPiece[],
+  where: { readonly edge: EdgePosition } | { readonly tile: TilePosition },
+): readonly number[] {
+  if (broken.length === 0) {
+    return NO_COLUMNS;
+  }
+  let byPlace = brokenByPlace.get(broken);
+  if (byPlace === undefined) {
+    const made = new Map<string, readonly number[]>();
+    for (const entry of broken) {
+      const place = brokenPlace(entry);
+      if (!made.has(place)) {
+        made.set(place, entry.columns);
+      }
+    }
+    brokenByPlace.set(broken, made);
+    byPlace = made;
+  }
+  return byPlace.get(brokenPlace(where)) ?? NO_COLUMNS;
 }
 
 /** What the Map view shows of a Combat map on which every Door is closed and no Voxel column is broken. */
@@ -198,7 +233,7 @@ function topOf(pieces: PieceCatalog, kind: PieceKind, broken: readonly number[])
 const hidesFloor = (shown: MapShown, edge: EdgePosition): boolean => {
   const piece = edgePieceOn(standingOf(shown), edge);
   return (
-    piece !== null && topOf(shown.pieces, piece.kind, brokenColumnsOf(shown.broken, { edge })) > BODY_HEIGHT
+    piece !== null && topOf(shown.pieces, piece.kind, brokenColumnsAt(shown.broken, { edge })) > BODY_HEIGHT
   );
 };
 
@@ -542,7 +577,7 @@ export function leafColumns(shown: MapShown, edge: EdgePosition): Column[] {
   const openedRuns = new Map(
     pieces.form(opened.kind.id).voxels.columns.map((column) => [column.column, column.runs]),
   );
-  const gone = new Set(brokenColumnsOf(shown.broken, { edge }));
+  const gone = new Set(brokenColumnsAt(shown.broken, { edge }));
   const leaf = columnsOf(
     pieces,
     door.kind,
@@ -635,7 +670,7 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
     if (piece === null) {
       continue;
     }
-    const broken = brokenColumnsOf(shown.broken, { edge });
+    const broken = brokenColumnsAt(shown.broken, { edge });
     const gone = new Set(broken);
     const cut = cutDown(edge);
     // A Piece that is cut down has only the Voxels of its stub, so that one that stands beside it keeps the Voxels
@@ -692,7 +727,7 @@ export function mapBoxes(shown: MapShown, options: DrawOptions): Box[] {
   }
   const crownsShown = options.crowns !== false;
   for (const object of standing.objects) {
-    const broken = brokenColumnsOf(shown.broken, { tile: object });
+    const broken = brokenColumnsAt(shown.broken, { tile: object });
     const [width, depth] = turnedSize(object.kind, object.turns);
     // Drawing of the Pieces, Crown: while the Crowns are hidden, their Voxels are drawn no more.
     const crowns = crownsShown ? new Set<string>() : crownMaterialsOf(pieces, object.kind, object.variant);

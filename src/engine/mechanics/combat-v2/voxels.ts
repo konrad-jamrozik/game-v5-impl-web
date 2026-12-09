@@ -490,6 +490,174 @@ export function kneelsUpOn(ground: VoxelGround, x: number, y: number): boolean {
   return known === 1;
 }
 
+/**
+ * A Piece of an earlier ground that stands otherwise on a later ground of the same Combat map: it is gone, it is of
+ * another kind, e.g. a Door that opened, or other Voxel columns of it are broken.
+ */
+export interface PieceAfter {
+  /** Its Edge, for an Edge piece; null for a Tile object. */
+  readonly edge: EdgePosition | null;
+  /** The north-west Tile of a Tile object; null for an Edge piece. */
+  readonly tile: TilePosition | null;
+  /** The Piece as the later ground holds it; null where it is gone. */
+  readonly piece: EdgePiece | TileObject | null;
+  /** Its broken Voxel columns on the later ground. */
+  readonly columns: readonly number[];
+}
+
+/** The Tiles over which the frame of a Piece lies, as the least and the greatest column and row, within the ground. */
+function frameTiles(ground: VoxelGround, piece: PlacedPiece): readonly [number, number, number, number] {
+  return [
+    Math.max(0, Math.floor(piece.minX / TILE_VOXELS)),
+    Math.max(0, Math.floor(piece.minY / TILE_VOXELS)),
+    Math.min(ground.width - 1, Math.floor((piece.maxX - 1) / TILE_VOXELS)),
+    Math.min(ground.height - 1, Math.floor((piece.maxY - 1) / TILE_VOXELS)),
+  ];
+}
+
+/**
+ * TCOMBAT, Pieces, and Line of fire, Pieces: the Pieces of a later ground of the same Combat map as a line reads them,
+ * worked out from those of an earlier ground by the Pieces that stand otherwise on it. It holds what `voxelGroundOf`
+ * builds for the later ground: the Pieces keep their order, and each one that is gone stays in it as null. Null where
+ * a Piece stands on the later ground where none stood on the earlier one, which only building anew can place.
+ */
+export function voxelGroundChanged(
+  ground: VoxelGround,
+  changes: readonly PieceAfter[],
+  catalogue: PieceCatalog,
+): VoxelGround | null {
+  const { width, height } = ground;
+  const pieces = ground.pieces.slice();
+  const northPiece = ground.northPiece.slice();
+  const westPiece = ground.westPiece.slice();
+  const objectPiece = ground.objectPiece.slice();
+  const over = ground.over.slice();
+  // The Tiles whose standing Voxels are gathered anew, and those on which Kneeling up is asked anew.
+  const touched = new Set<number>();
+  const beside = new Set<number>();
+  const touch = (piece: PlacedPiece): void => {
+    const [fromX, fromY, toX, toY] = frameTiles(ground, piece);
+    for (let y = fromY; y <= toY; y += 1) {
+      for (let x = fromX; x <= toX; x += 1) {
+        touched.add(y * width + x);
+      }
+    }
+  };
+  const mark = (fromX: number, fromY: number, toX: number, toY: number): void => {
+    for (let y = Math.max(0, fromY); y <= Math.min(height - 1, toY); y += 1) {
+      for (let x = Math.max(0, fromX); x <= Math.min(width - 1, toX); x += 1) {
+        beside.add(y * width + x);
+      }
+    }
+  };
+  for (const change of changes) {
+    const { edge } = change;
+    let place: number;
+    if (edge !== null) {
+      place =
+        edge.line === 'north'
+          ? (northPiece[edge.y * width + edge.x] as number)
+          : (westPiece[edge.y * (width + 1) + edge.x] as number);
+    } else {
+      const tile = change.tile as TilePosition;
+      place = objectPiece[tile.y * width + tile.x] as number;
+      const object = place < 0 ? null : (pieces[place]?.object ?? null);
+      if (object === null || object.x !== tile.x || object.y !== tile.y) {
+        place = -1;
+      }
+    }
+    const before = place < 0 ? null : (pieces[place] ?? null);
+    if (before === null) {
+      if (change.piece === null) {
+        continue;
+      }
+      return null;
+    }
+    touch(before);
+    if (edge !== null) {
+      // An Edge piece is beside the two Tiles of its Edge.
+      mark(
+        edge.line === 'west' ? edge.x - 1 : edge.x,
+        edge.line === 'north' ? edge.y - 1 : edge.y,
+        edge.x,
+        edge.y,
+      );
+    } else {
+      // A Tile object is beside each Tile that shares an Edge with a Tile it fills.
+      const object = before.object as TileObject;
+      mark(object.x - 1, object.y - 1, object.x + object.width, object.y + object.depth);
+    }
+    if (change.piece === null) {
+      pieces[place] = null;
+      if (edge !== null) {
+        if (edge.line === 'north') {
+          northPiece[edge.y * width + edge.x] = -1;
+        } else {
+          westPiece[edge.y * (width + 1) + edge.x] = -1;
+        }
+      } else {
+        const object = before.object as TileObject;
+        for (let y = object.y; y < object.y + object.depth; y += 1) {
+          for (let x = object.x; x < object.x + object.width; x += 1) {
+            objectPiece[y * width + x] = -1;
+          }
+        }
+      }
+      continue;
+    }
+    const piece = change.piece;
+    const after = placed(
+      edge,
+      edge === null ? (piece as TileObject) : null,
+      piece,
+      catalogue.form(piece.kind.id),
+      change.columns,
+    );
+    pieces[place] = after;
+    touch(after);
+    // The places over each Tile stay in their order, so that the first Piece a line meets there stays the first.
+    const { form } = after;
+    for (const column of form.columns) {
+      if (form.tops[column] === 0 || (after.broken !== null && after.broken[column] === 1)) {
+        continue;
+      }
+      const [x, y] = columnPlace(after, column);
+      const tileX = Math.floor(x / TILE_VOXELS);
+      const tileY = Math.floor(y / TILE_VOXELS);
+      if (tileX < 0 || tileY < 0 || tileX >= width || tileY >= height) {
+        continue;
+      }
+      const tile = tileY * width + tileX;
+      const list = over[tile] ?? [];
+      if (!list.includes(place)) {
+        over[tile] = [...list, place].sort((a, b) => a - b);
+      }
+    }
+  }
+  const after: VoxelGround = {
+    width,
+    height,
+    pieces,
+    northPiece,
+    westPiece,
+    objectPiece,
+    over,
+    stops: ground.stops.slice(),
+    grids: ground.grids.slice(),
+    kneels: ground.kneels.slice(),
+  };
+  for (const tile of touched) {
+    after.grids[tile] = undefined;
+  }
+  for (const tile of touched) {
+    after.stops[tile] = gridOf(after, tile).maxX >= 0 ? 1 : 0;
+  }
+  for (const tile of beside) {
+    after.kneels[tile] = 0;
+  }
+  return after;
+}
+
 /** One Piece of which a Blast that is looked ahead to breaks Voxel columns. */
 export interface PieceChange {
   /** The place of the Piece among the Pieces of the ground. */

@@ -1563,10 +1563,32 @@ export interface LogLine {
   readonly combatants: readonly string[];
 }
 
-/** CSIM2, Log lines: the lines of the Tactical log, from the Begin input on, in its order; the part shows the latest first. */
-export function logLines(state: TacticalCombatState, pieces: PieceCatalog): LogLine[] {
-  return state.log.map((entry, index) => ({
-    index,
+/**
+ * CSIM2, Log lines: the lines of the Tactical log, from the Begin input on, in its order; the part shows the latest
+ * first. A line follows from its entry and from what holds through a Tactical combat, e.g. the names of its
+ * Combatants, alone. So where `kept` holds the lines of a Tactical log of the same Tactical combat that starts as the
+ * state's does, each entry the same, those lines are taken as they are, and only the entries past them are read.
+ */
+export function logLines(
+  state: TacticalCombatState,
+  pieces: PieceCatalog,
+  kept: { readonly log: readonly TacticalLogEntry[]; readonly lines: readonly LogLine[] } | null = null,
+): readonly LogLine[] {
+  const { log } = state;
+  const shared = kept === null ? 0 : Math.min(kept.lines.length, kept.log.length, log.length);
+  if (kept !== null && shared > 0 && kept.log[shared - 1] === log[shared - 1]) {
+    if (log.length <= kept.lines.length) {
+      return log.length === kept.lines.length ? kept.lines : kept.lines.slice(0, log.length);
+    }
+    return [...kept.lines.slice(0, shared), ...linesFrom(state, pieces, shared)];
+  }
+  return linesFrom(state, pieces, 0);
+}
+
+/** The lines of the entries of the Tactical log of a state from the place `from` on. */
+function linesFrom(state: TacticalCombatState, pieces: PieceCatalog, from: number): LogLine[] {
+  return state.log.slice(from).map((entry, at) => ({
+    index: from + at,
     time: entry.time,
     text: logLine(state, pieces, entry),
     tone: logTone(state, entry),

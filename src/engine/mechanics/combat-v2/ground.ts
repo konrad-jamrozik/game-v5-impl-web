@@ -4,14 +4,16 @@
  * rules ask of it again and again: the Steps from each Tile, which Tile would have which in sight, the standing Voxels
  * of its Pieces that stop a shot, and the least time between Tiles.
  * Everything kept here follows from the ground and the times of the Steps alone, so keeping it changes no answer; it
- * only saves working the same answer out twice. A ground is built anew when a Door opens and when a Voxel column
- * breaks, so nothing kept here outlasts the ground it was worked out on, but for which Tile would have which in sight,
- * which every ground with the same Sight shares.
+ * only saves working the same answer out twice. A ground is worked out anew when a Door opens and when a Voxel column
+ * breaks, from the ground before it: only the Tiles near the Pieces that stand otherwise are filled anew, and each
+ * answer kept on the ground before that those Pieces cannot change is kept. Every answer kept on a ground other than
+ * its Voxels, e.g. a field of `distanceFieldOf` or a list of `tilesOf`, must therefore follow from its Pieces and the
+ * rules alone, never from which of their Voxel columns stand.
  *
  * A Tile is named by its index, row × width + column, and a time is a whole number of Ticks.
  */
 import { bodyOf, weaponPoint, type Body, type Posture, type VoxelPoint } from './bodies.ts';
-import { brokenKey, standingLayout, type BrokenPiece } from './explosives.ts';
+import { brokenColumnsOf, brokenKey, standingLayout, type BrokenPiece } from './explosives.ts';
 import {
   FACINGS,
   facingStep,
@@ -27,14 +29,17 @@ import {
   COMBAT_MAP_MAX_SIZE,
   DIRECTIONS,
   SIDES,
+  edgePieceOn,
   isOpenTile,
   layoutOf,
   startingAreaAt,
   type CombatMap,
   type Direction,
+  type EdgePiece,
   type EdgePosition,
   type Layout,
   type Side,
+  type TileObject,
   type TilePosition,
 } from './map.ts';
 import {
@@ -48,7 +53,13 @@ import {
 import type { PieceCatalog } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import { withinRange } from './shots.ts';
-import { kneelsUpOn, voxelGroundOf, type VoxelGround } from './voxels.ts';
+import {
+  kneelsUpOn,
+  voxelGroundChanged,
+  voxelGroundOf,
+  type PieceAfter,
+  type VoxelGround,
+} from './voxels.ts';
 
 /** The time to a Tile that no Path reaches. */
 export const UNREACHED = 0x7fffffff;
@@ -92,6 +103,8 @@ export interface Ground {
   readonly leanOut: Uint8Array;
   /** TAI, Sheltered Tiles: for each opponent's Tile asked about, and each Tile: 0 while unknown, 1 sheltered, 2 not. */
   readonly shelter: (Uint8Array | undefined)[];
+  /** The opponent's Tiles of `shelter`, in the order they were first asked about. */
+  readonly shelterFrom: number[];
   /** TAI, Body on a Tile: at `4 × tile + direction`: 0 while unknown, 1 for a Lean past a corner, 2 for none. */
   readonly cornerLean: Uint8Array;
   /** The least times kept by `distanceField`, by their Step type and their sources. */
@@ -104,6 +117,12 @@ export interface Ground {
 
 const grounds = new Map<string, Ground>();
 const GROUNDS_KEPT = 8;
+/**
+ * The ground last asked for of each Combat map with the same rules and kinds of Piece, by that part of its key, from
+ * which the next one is worked out.
+ */
+const latest = new Map<string, Ground>();
+const LATEST_KEPT = 4;
 const FIELDS_KEPT = 64;
 
 /** Keeps the newest entries of a map that is filled in the order of use. */
@@ -119,6 +138,70 @@ function remember<T>(kept: Map<string, T>, key: string, value: T, limit: number)
   return value;
 }
 
+/**
+ * Where Sight is Blocked on a ground: on the west Edge and on the north Edge of each Tile, and over the Tile, 1 where
+ * it is. The line between two Tiles of the Combat map crosses no Edge on its rim, so the Edges kept are those of its
+ * Tiles.
+ */
+interface Blocked {
+  readonly west: Uint8Array;
+  readonly north: Uint8Array;
+  readonly tile: Uint8Array;
+}
+
+/** What each Tile of a ground holds that follows from the Pieces on and around it, filled by `fillTile`. */
+interface TileParts {
+  readonly stepTime: Readonly<Record<StepType, Int32Array>>;
+  readonly stepTo: Int32Array;
+  readonly stepOpens: Uint8Array;
+  readonly open: Uint8Array;
+  readonly blocked: Blocked;
+  readonly leanOut: Uint8Array;
+}
+
+/**
+ * Fills what a Tile holds of `parts`. It reads only the Pieces on the Edges of the Tile and of the Tiles around it,
+ * and the Tile objects on those Tiles.
+ */
+function fillTile(
+  layout: Layout,
+  rules: GroundRules,
+  fromLayout: SightGround,
+  parts: TileParts,
+  x: number,
+  y: number,
+): void {
+  const { stepTime, stepTo, stepOpens, open, blocked, leanOut } = parts;
+  const tile = { x, y };
+  const index = y * layout.width + x;
+  open[index] = isOpenTile(layout, tile) ? 1 : 0;
+  blocked.west[index] = fromLayout.westBlocked(x, y) ? 1 : 0;
+  blocked.north[index] = fromLayout.northBlocked(x, y) ? 1 : 0;
+  blocked.tile[index] = fromLayout.tileBlocked(x, y) ? 1 : 0;
+  FACINGS.forEach((facing, place) => {
+    const toward = facingStep(facing);
+    const to = { x: x + toward.x, y: y + toward.y };
+    const step = allowedStep(layout, tile, to);
+    for (const stepType of STEP_TYPES) {
+      stepTime[stepType][index * 8 + place] = step === null ? 0 : stepTimeOf(rules, stepType, step);
+    }
+    stepTo[index * 8 + place] = step === null ? -1 : to.y * layout.width + to.x;
+    stepOpens[index * 8 + place] = step === null || step.opens === null ? 0 : 1;
+  });
+  DIRECTIONS.forEach((direction, place) => {
+    leanOut[index * 4 + place] = leanAllowed(layout, tile, direction) ? 1 : 0;
+  });
+}
+
+const sightGroundFrom = (width: number, blocked: Blocked): SightGround => ({
+  westBlocked: (x, y) => blocked.west[y * width + x] === 1,
+  northBlocked: (x, y) => blocked.north[y * width + x] === 1,
+  tileBlocked: (x, y) => blocked.tile[y * width + x] === 1,
+});
+
+/** What each ground was worked out from beyond its layout: the broken Voxel columns, and where Sight is Blocked. */
+const origins = new WeakMap<Ground, { readonly broken: readonly BrokenPiece[]; readonly blocked: Blocked }>();
+
 function build(
   layout: Layout,
   rules: GroundRules,
@@ -127,75 +210,316 @@ function build(
 ): Ground {
   const { width, height } = layout;
   const size = width * height;
-  const stepTime: Record<StepType, Int32Array> = {
-    cautious: new Int32Array(size * 8),
-    standard: new Int32Array(size * 8),
-    sprint: new Int32Array(size * 8),
+  const parts: TileParts = {
+    stepTime: {
+      cautious: new Int32Array(size * 8),
+      standard: new Int32Array(size * 8),
+      sprint: new Int32Array(size * 8),
+    },
+    stepTo: new Int32Array(size * 8),
+    stepOpens: new Uint8Array(size * 8),
+    open: new Uint8Array(size),
+    blocked: { west: new Uint8Array(size), north: new Uint8Array(size), tile: new Uint8Array(size) },
+    leanOut: new Uint8Array(size * 4),
   };
-  const stepTo = new Int32Array(size * 8).fill(-1);
-  const stepOpens = new Uint8Array(size * 8);
   const area = new Uint8Array(size);
-  const open = new Uint8Array(size);
-  // Where Sight is Blocked: on the west Edge and on the north Edge of each Tile, and over the Tile. The line between
-  // two Tiles of the Combat map crosses no Edge on its rim, so the Edges kept are those of its Tiles.
   const fromLayout = sightGroundOf(layout);
-  const westBlocked = new Uint8Array(size);
-  const northBlocked = new Uint8Array(size);
-  const tileBlocked = new Uint8Array(size);
-  const fire = voxelGroundOf(layout, broken, pieces);
-  const leanOut = new Uint8Array(size * 4);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const tile = { x, y };
-      const index = y * width + x;
-      open[index] = isOpenTile(layout, tile) ? 1 : 0;
-      westBlocked[index] = fromLayout.westBlocked(x, y) ? 1 : 0;
-      northBlocked[index] = fromLayout.northBlocked(x, y) ? 1 : 0;
-      tileBlocked[index] = fromLayout.tileBlocked(x, y) ? 1 : 0;
-      FACINGS.forEach((facing, place) => {
-        const toward = facingStep(facing);
-        const to = { x: x + toward.x, y: y + toward.y };
-        const step = allowedStep(layout, tile, to);
-        if (step !== null) {
-          for (const stepType of STEP_TYPES) {
-            stepTime[stepType][index * 8 + place] = stepTimeOf(rules, stepType, step);
-          }
-          stepTo[index * 8 + place] = to.y * width + to.x;
-          stepOpens[index * 8 + place] = step.opens === null ? 0 : 1;
-        }
-      });
-      const side = startingAreaAt(layout, tile);
-      area[index] = side === null ? 0 : 1 + SIDES.indexOf(side);
-      DIRECTIONS.forEach((direction, place) => {
-        leanOut[index * 4 + place] = leanAllowed(layout, tile, direction) ? 1 : 0;
-      });
+      fillTile(layout, rules, fromLayout, parts, x, y);
+      const side = startingAreaAt(layout, { x, y });
+      area[y * width + x] = side === null ? 0 : 1 + SIDES.indexOf(side);
     }
   }
-  return {
+  const { blocked } = parts;
+  const ground: Ground = {
     layout,
     width,
     height,
     size,
-    stepTime,
-    stepTo,
-    stepOpens,
+    stepTime: parts.stepTime,
+    stepTo: parts.stepTo,
+    stepOpens: parts.stepOpens,
     area,
-    open,
-    sightGround: {
-      westBlocked: (x, y) => westBlocked[y * width + x] === 1,
-      northBlocked: (x, y) => northBlocked[y * width + x] === 1,
-      tileBlocked: (x, y) => tileBlocked[y * width + x] === 1,
-    },
+    open: parts.open,
+    sightGround: sightGroundFrom(width, blocked),
     sightRange: rules.sightRange,
-    sight: sightRowsOf(width, westBlocked, northBlocked, tileBlocked, rules.sightRange),
-    fire,
-    leanOut,
+    sight: sightRowsOf(width, blocked.west, blocked.north, blocked.tile, rules.sightRange),
+    fire: voxelGroundOf(layout, broken, pieces),
+    leanOut: parts.leanOut,
     shelter: [],
+    shelterFrom: [],
     cornerLean: new Uint8Array(size * 4),
     fields: new Map(),
     seen: new Map(),
     seenBy: [],
   };
+  origins.set(ground, { broken, blocked });
+  return ground;
+}
+
+/** How far, in Tiles, around a Piece that stands otherwise the Tiles of a ground are worked out anew. */
+const CHANGE_REACH = 2;
+/** The most rows of `shelter` a ground keeps from the ground it is worked out from. */
+const SHELTERS_KEPT = 128;
+
+const sameEdgePiece = (a: EdgePiece | null, b: EdgePiece | null): boolean =>
+  a === b ||
+  (a !== null && b !== null && a.kind.id === b.kind.id && a.variant === b.variant && a.open === b.open);
+
+const sameColumns = (a: readonly number[], b: readonly number[]): boolean =>
+  a.length === b.length && a.every((column, at) => b[at] === column);
+
+/** The broken Voxel columns of each Piece, by its Edge or its north-west Tile, the first entry of each as it counts. */
+function brokenByPlace(broken: readonly BrokenPiece[]): Map<string, BrokenPiece> {
+  const byPlace = new Map<string, BrokenPiece>();
+  for (const entry of broken) {
+    const place =
+      'edge' in entry
+        ? `${entry.edge.line}${entry.edge.x},${entry.edge.y}`
+        : `t${entry.tile.x},${entry.tile.y}`;
+    if (!byPlace.has(place)) {
+      byPlace.set(place, entry);
+    }
+  }
+  return byPlace;
+}
+
+/**
+ * The ground for `layout` and `broken`, worked out from an earlier ground of the same Combat map, rules, and kinds of
+ * Piece by the Pieces that stand otherwise: each Tile near such a Piece is filled anew, and the rest is kept, as is
+ * every answer kept on the earlier ground that those Pieces cannot change. It holds what `build` builds. Null where a
+ * Piece stands on the ground that stood on no Tile or Edge of the earlier one, or the Combat map is another one.
+ */
+function derived(
+  base: Ground,
+  layout: Layout,
+  rules: GroundRules,
+  broken: readonly BrokenPiece[],
+  pieces: PieceCatalog,
+): Ground | null {
+  const origin = origins.get(base);
+  const was = base.layout;
+  if (origin === undefined || was.width !== layout.width || was.height !== layout.height) {
+    return null;
+  }
+  const { width, height, size } = base;
+  const changes: PieceAfter[] = [];
+  const changedEdges = new Set<string>();
+  // The Tiles beside the Pieces that are gone or of another kind, about which the layout says otherwise.
+  const moved: number[] = [];
+  const move = (x: number, y: number): void => {
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      moved.push(y * width + x);
+    }
+  };
+  const edgesFrom = (line: 'north' | 'west'): boolean => {
+    const before = line === 'north' ? was.northEdges : was.westEdges;
+    const after = line === 'north' ? layout.northEdges : layout.westEdges;
+    const row = line === 'north' ? width : width + 1;
+    for (let at = 0; at < after.length; at += 1) {
+      const a = before[at] ?? null;
+      const b = after[at] ?? null;
+      if (sameEdgePiece(a, b)) {
+        continue;
+      }
+      if (a === null) {
+        return false;
+      }
+      const x = at % row;
+      const y = (at - x) / row;
+      const edge: EdgePosition = { line, x, y };
+      changedEdges.add(`${line}${x},${y}`);
+      changes.push({ edge, tile: null, piece: b, columns: brokenColumnsOf(broken, { edge }) });
+      // An Edge piece is beside the two Tiles of its Edge, one of them off the Combat map for an Edge on its rim.
+      move(line === 'north' ? x : x - 1, line === 'north' ? y - 1 : y);
+      move(x, y);
+    }
+    return true;
+  };
+  if (!edgesFrom('north') || !edgesFrom('west')) {
+    return null;
+  }
+  for (let tile = 0; tile < size; tile += 1) {
+    const a = was.objects[was.objectOn[tile] as number];
+    const b = layout.objects[layout.objectOn[tile] as number];
+    if (a === b) {
+      continue;
+    }
+    if (b !== undefined) {
+      return null;
+    }
+    moved.push(tile);
+    const object = a as TileObject;
+    if (tile === object.y * width + object.x) {
+      changes.push({ edge: null, tile: { x: object.x, y: object.y }, piece: null, columns: [] });
+    }
+  }
+  // The Pieces that still stand, of which other Voxel columns are broken.
+  const brokenBefore = brokenByPlace(origin.broken);
+  const brokenAfter = brokenByPlace(broken);
+  for (const place of new Set([...brokenBefore.keys(), ...brokenAfter.keys()])) {
+    const before = brokenBefore.get(place);
+    const after = brokenAfter.get(place);
+    if (sameColumns(before?.columns ?? [], after?.columns ?? [])) {
+      continue;
+    }
+    const entry = (after ?? before) as BrokenPiece;
+    const columns = after?.columns ?? [];
+    if ('edge' in entry) {
+      const piece = edgePieceOn(layout, entry.edge);
+      if (piece !== null && !changedEdges.has(place)) {
+        changes.push({ edge: entry.edge, tile: null, piece, columns });
+      }
+    } else {
+      const { x, y } = entry.tile;
+      const object =
+        x < width && y < height ? layout.objects[layout.objectOn[y * width + x] as number] : undefined;
+      if (object !== undefined && object.x === x && object.y === y) {
+        changes.push({ edge: null, tile: entry.tile, piece: object, columns });
+      }
+    }
+  }
+  if (changes.length === 0) {
+    return base;
+  }
+  const fire = voxelGroundChanged(base.fire, changes, pieces);
+  if (fire === null) {
+    return null;
+  }
+  if (moved.length === 0) {
+    // Every Piece stands as it stood, so all that the ground keeps but its Voxels stays as it is.
+    const ground: Ground = { ...base, fire };
+    origins.set(ground, { broken, blocked: origin.blocked });
+    return ground;
+  }
+  const dirty = new Uint8Array(size);
+  const near: number[] = [];
+  for (const tile of moved) {
+    const tx = tile % width;
+    const ty = (tile - tx) / width;
+    for (let y = Math.max(0, ty - CHANGE_REACH); y <= Math.min(height - 1, ty + CHANGE_REACH); y += 1) {
+      for (let x = Math.max(0, tx - CHANGE_REACH); x <= Math.min(width - 1, tx + CHANGE_REACH); x += 1) {
+        if (dirty[y * width + x] === 0) {
+          dirty[y * width + x] = 1;
+          near.push(y * width + x);
+        }
+      }
+    }
+  }
+  const parts: TileParts = {
+    stepTime: {
+      cautious: base.stepTime.cautious.slice(),
+      standard: base.stepTime.standard.slice(),
+      sprint: base.stepTime.sprint.slice(),
+    },
+    stepTo: base.stepTo.slice(),
+    stepOpens: base.stepOpens.slice(),
+    open: base.open.slice(),
+    blocked: {
+      west: origin.blocked.west.slice(),
+      north: origin.blocked.north.slice(),
+      tile: origin.blocked.tile.slice(),
+    },
+    leanOut: base.leanOut.slice(),
+  };
+  const fromLayout = sightGroundOf(layout);
+  const cornerLean = base.cornerLean.slice();
+  for (const tile of near) {
+    const x = tile % width;
+    fillTile(layout, rules, fromLayout, parts, x, (tile - x) / width);
+    cornerLean.fill(0, tile * 4, tile * 4 + 4);
+  }
+  // What changed, so that each answer kept on the earlier ground that none of it can change is kept.
+  let stepsChanged = false;
+  let sightFromX = width;
+  let sightFromY = height;
+  let sightToX = -1;
+  let sightToY = -1;
+  for (const tile of near) {
+    if (
+      parts.blocked.west[tile] !== origin.blocked.west[tile] ||
+      parts.blocked.north[tile] !== origin.blocked.north[tile] ||
+      parts.blocked.tile[tile] !== origin.blocked.tile[tile]
+    ) {
+      const x = tile % width;
+      const y = (tile - x) / width;
+      sightFromX = Math.min(sightFromX, x);
+      sightFromY = Math.min(sightFromY, y);
+      sightToX = Math.max(sightToX, x);
+      sightToY = Math.max(sightToY, y);
+    }
+    if (parts.open[tile] !== base.open[tile]) {
+      stepsChanged = true;
+    }
+    for (let place = tile * 8; place < tile * 8 + 8 && !stepsChanged; place += 1) {
+      stepsChanged =
+        parts.stepTo[place] !== base.stepTo[place] ||
+        parts.stepOpens[place] !== base.stepOpens[place] ||
+        STEP_TYPES.some((stepType) => parts.stepTime[stepType][place] !== base.stepTime[stepType][place]);
+    }
+  }
+  const sightChanged = sightToX >= 0;
+  // A line within the sight range of a Tile passes over no Tile further from it than that range, so what each Tile
+  // further from every Tile where Sight is Blocked otherwise would have in sight stays as it is.
+  const reach = base.sightRange + 1;
+  const far = (tile: number): boolean => {
+    const x = tile % width;
+    const y = (tile - x) / width;
+    return x < sightFromX - reach || x > sightToX + reach || y < sightFromY - reach || y > sightToY + reach;
+  };
+  let sight = base.sight;
+  let seen = base.seen;
+  if (sightChanged) {
+    sight = [];
+    base.sight.forEach((row, tile) => {
+      if (far(tile)) {
+        sight[tile] = row;
+      }
+    });
+    seen = new Map();
+    for (const [seer, tiles] of base.seen) {
+      if (far(seer)) {
+        seen.set(seer, tiles);
+      }
+    }
+  }
+  // Whether a Tile shelters against another follows from the Pieces beside the two of them alone. Only the rows of the
+  // opponents' Tiles asked about last are kept, those of the Tiles where they stand now among them.
+  const shelter: (Uint8Array | undefined)[] = [];
+  const shelterFrom: number[] = [];
+  for (const from of base.shelterFrom.slice(-SHELTERS_KEPT)) {
+    const row = base.shelter[from];
+    if (row !== undefined && dirty[from] === 0) {
+      const kept = row.slice();
+      for (const tile of near) {
+        kept[tile] = 0;
+      }
+      shelter[from] = kept;
+      shelterFrom.push(from);
+    }
+  }
+  const blocked = sightChanged ? parts.blocked : origin.blocked;
+  const ground: Ground = {
+    ...base,
+    layout,
+    stepTime: parts.stepTime,
+    stepTo: parts.stepTo,
+    stepOpens: parts.stepOpens,
+    open: parts.open,
+    sightGround: sightChanged ? sightGroundFrom(width, blocked) : base.sightGround,
+    sight,
+    fire,
+    leanOut: parts.leanOut,
+    shelter,
+    shelterFrom,
+    cornerLean,
+    fields: stepsChanged || sightChanged ? new Map<string, Int32Array>() : base.fields,
+    seen,
+    seenBy: sightChanged ? [] : base.seenBy,
+  };
+  origins.set(ground, { broken, blocked });
+  return ground;
 }
 
 /** What a ground is built by: the times of the Steps, and how far Line of sight reaches. */
@@ -241,6 +565,52 @@ function mapKey(map: CombatMap): string {
   return key;
 }
 
+/** The short names of the Combat maps with the rules and the kinds of Piece of `fixedKey`, by their whole text. */
+const fixedNames = new Map<string, string>();
+const FIXED_NAMES_KEPT = 64;
+let fixedNamesGiven = 0;
+/** The last names of `fixedKey`, by the Combat map. */
+const fixedKept = new WeakMap<
+  CombatMap,
+  { readonly rules: GroundRules; readonly pieces: PieceCatalog; readonly name: string }[]
+>();
+const FIXED_KEPT = 4;
+
+/**
+ * The part of the key of a ground that the state does not change: the Combat map, the rules, and the kinds of Piece,
+ * as a short name that each such text keeps, so that a key is never as long as the Combat map.
+ */
+function fixedKey(map: CombatMap, rules: GroundRules, pieces: PieceCatalog): string {
+  let kept = fixedKept.get(map);
+  const found = kept?.find((each) => each.rules === rules && each.pieces === pieces);
+  if (found !== undefined) {
+    return found.name;
+  }
+  const text = [
+    pieces.serial,
+    rules.sightRange,
+    ...STEP_TYPES.flatMap((stepType) => {
+      const times = stepTypeTimes(rules, stepType);
+      return [times.stepTime, times.diagonalStepTime];
+    }),
+    rules.doorOpeningTime,
+    mapKey(map),
+  ].join('|');
+  let name = fixedNames.get(text);
+  if (name === undefined) {
+    // A name is never given twice, so that forgetting the names given changes no answer.
+    if (fixedNames.size >= FIXED_NAMES_KEPT) {
+      fixedNames.clear();
+    }
+    fixedNamesGiven += 1;
+    name = `g${fixedNamesGiven}`;
+    fixedNames.set(text, name);
+  }
+  kept = [...(kept ?? []).slice(-(FIXED_KEPT - 1)), { rules, pieces, name }];
+  fixedKept.set(map, kept);
+  return name;
+}
+
 /**
  * TCOMBAT, Step, Doors, and Pieces, Voxel columns: the ground as it stands for a Combat map, its Open Doors, and the
  * broken Voxel columns of its Pieces. An Open Door is a Piece of the kind its Door opens as in every rule, a Piece of
@@ -254,32 +624,23 @@ export function groundOf(
   broken: readonly BrokenPiece[],
   pieces: PieceCatalog,
 ): Ground {
-  const key = [
-    pieces.serial,
-    rules.sightRange,
-    ...STEP_TYPES.flatMap((stepType) => {
-      const times = stepTypeTimes(rules, stepType);
-      return [times.stepTime, times.diagonalStepTime];
-    }),
-    rules.doorOpeningTime,
-    mapKey(map),
-    openDoors.map((edge) => `${edge.line}${edge.x},${edge.y}`).join(';'),
-    brokenKey(broken),
-  ].join('|');
+  const fixed = fixedKey(map, rules, pieces);
+  const key = `${fixed}|${openDoors.map((edge) => `${edge.line}${edge.x},${edge.y}`).join(';')}|${brokenKey(broken)}`;
   const kept = grounds.get(key);
   if (kept !== undefined) {
+    remember(latest, fixed, kept, LATEST_KEPT);
     return remember(grounds, key, kept, GROUNDS_KEPT);
   }
   const started = probing.on ? probeStart() : 0;
-  const built = build(
-    standingLayout(layoutOf(map, pieces), openDoors, broken, pieces),
-    rules,
-    broken,
-    pieces,
-  );
+  const layout = standingLayout(layoutOf(map, pieces), openDoors, broken, pieces);
+  const base = latest.get(fixed);
+  const built =
+    (base === undefined ? null : derived(base, layout, rules, broken, pieces)) ??
+    build(layout, rules, broken, pieces);
   if (probing.on) {
     probeEnd('ground.build', started);
   }
+  remember(latest, fixed, built, LATEST_KEPT);
   return remember(grounds, key, built, GROUNDS_KEPT);
 }
 
@@ -325,6 +686,7 @@ export function sheltered(ground: Ground, tile: number, from: number): boolean {
   if (row === undefined) {
     row = new Uint8Array(ground.size);
     ground.shelter[from] = row;
+    ground.shelterFrom.push(from);
   }
   let known = row[tile] as number;
   if (known === 0) {

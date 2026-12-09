@@ -229,13 +229,21 @@ export function brokenColumnsOf(
   return [];
 }
 
+/** The texts of `brokenKey`, by the list: a list of broken Voxel columns is never changed once it is made. */
+const brokenKeys = new WeakMap<readonly BrokenPiece[], string>();
+
 /** The broken Voxel columns of a state as one text, by which two grounds are told apart. */
 export function brokenKey(broken: readonly BrokenPiece[]): string {
-  return broken
-    .map((piece) =>
-      'edge' in piece
-        ? `${piece.edge.line}${piece.edge.x},${piece.edge.y}:${piece.columns.join('.')}`
-        : `t${piece.tile.x},${piece.tile.y}:${piece.columns.join('.')}`,
-    )
-    .join(';');
+  let key = brokenKeys.get(broken);
+  if (key === undefined) {
+    key = broken
+      .map((piece) =>
+        'edge' in piece
+          ? `${piece.edge.line}${piece.edge.x},${piece.edge.y}:${piece.columns.join('.')}`
+          : `t${piece.tile.x},${piece.tile.y}:${piece.columns.join('.')}`,
+      )
+      .join(';');
+    brokenKeys.set(broken, key);
+  }
+  return key;
 }

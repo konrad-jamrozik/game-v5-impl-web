@@ -474,34 +474,54 @@ const TacticalLog = memo(function TacticalLog(props: {
         </Button>
       </div>
       <ol className="combat-log" ref={list} data-testid="combat-log">
-        {latestFirst.map((line) => {
-          const shown = marked === line.index;
-          return (
-            <li
-              key={line.index}
-              data-index={line.index}
-              className={`log-${line.tone}${shown ? ' marked' : ''}${
-                shownTime !== null && line.time > shownTime ? ' future' : ''
-              }${pressed === line.index ? ' pressed' : ''}`}
-            >
-              <button
-                type="button"
-                className="combat-log-line"
-                data-testid={`combat-log-line-${line.index}`}
-                data-sound="select"
-                aria-current={shown}
-                aria-pressed={pressed === line.index}
-                onClick={() => {
-                  onPress(line);
-                }}
-              >
-                {line.text}
-              </button>
-            </li>
-          );
-        })}
+        {latestFirst.map((line) => (
+          <TacticalLogLine
+            key={line.index}
+            line={line}
+            shown={marked === line.index}
+            future={shownTime !== null && line.time > shownTime}
+            pressed={pressed === line.index}
+            onPress={onPress}
+          />
+        ))}
       </ol>
     </section>
+  );
+});
+
+/**
+ * One line of the Tactical log part. It is drawn anew only where what it shows changes, so that a line added to a
+ * long Tactical log draws that line alone.
+ */
+const TacticalLogLine = memo(function TacticalLogLine(props: {
+  line: LogLine;
+  /** Whether it is the marked line, at the end. */
+  shown: boolean;
+  /** Whether it comes after the time of the slider, at the end. */
+  future: boolean;
+  pressed: boolean;
+  onPress: (line: LogLine) => void;
+}) {
+  const { line, shown, future, pressed, onPress } = props;
+  return (
+    <li
+      data-index={line.index}
+      className={`log-${line.tone}${shown ? ' marked' : ''}${future ? ' future' : ''}${pressed ? ' pressed' : ''}`}
+    >
+      <button
+        type="button"
+        className="combat-log-line"
+        data-testid={`combat-log-line-${line.index}`}
+        data-sound="select"
+        aria-current={shown}
+        aria-pressed={pressed}
+        onClick={() => {
+          onPress(line);
+        }}
+      >
+        {line.text}
+      </button>
+    </li>
   );
 });
 

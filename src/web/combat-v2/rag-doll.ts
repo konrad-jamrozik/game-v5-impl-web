@@ -16,14 +16,7 @@
  * The scene is in metres, east +x, up +y, and south +z, as in `combat-view.ts`, and the time in seconds of a fight at
  * the Speed 1×, 10 Time Units each.
  */
-import {
-  TILE_VOXELS,
-  brokenColumnsOf,
-  edgePieceOn,
-  hasEdge,
-  turnedSize,
-  type EdgePosition,
-} from '../../engine/index.ts';
+import { TILE_VOXELS, edgePieceOn, hasEdge, turnedSize, type EdgePosition } from '../../engine/index.ts';
 import { hash } from '../combat-replay-shots.ts';
 import type { FigureLimp, ScenePoint } from './combat-view.ts';
 import type { Mat3 } from './figure-kit.ts';
@@ -39,6 +32,7 @@ import {
 } from './figure-rig.ts';
 import {
   VOXEL,
+  brokenColumnsAt,
   columnWithin,
   columnsOf,
   edgeVoxel,
@@ -124,7 +118,7 @@ export function solidsOf(shown: MapShown, shattered: readonly Burst[]): Solids {
       if (piece === null) {
         return;
       }
-      const gone = new Set(brokenColumnsOf(shown.broken, { edge }));
+      const gone = new Set(brokenColumnsAt(shown.broken, { edge }));
       for (const column of columnsOf(
         pieces,
         piece.kind,
@@ -160,7 +154,7 @@ export function solidsOf(shown: MapShown, shattered: readonly Burst[]): Solids {
             continue;
           }
           seen.add(object);
-          const gone = new Set(brokenColumnsOf(shown.broken, { tile: object }));
+          const gone = new Set(brokenColumnsAt(shown.broken, { tile: object }));
           for (const column of columnsOf(
             pieces,
             object.kind,

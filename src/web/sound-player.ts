@@ -52,6 +52,29 @@ export function playSound(name: SoundName, at?: { readonly volume: number }): vo
   });
 }
 
+/** The audio elements by which the files of Sounds are fetched ahead, by the Sound, so that each is fetched once. */
+const loadedAhead = new Map<string, HTMLAudioElement>();
+
+/**
+ * Has the browser fetch the files of Sounds before they first play, so that the first of them starts on time rather
+ * than once its file has come, e.g. the Sounds of the Explosives before the first Blast of a Tactical combat. Nothing
+ * is fetched while Sounds are off.
+ */
+export function loadSoundsAhead(names: Iterable<string>): void {
+  if (!soundsOn || typeof Audio === 'undefined') {
+    return;
+  }
+  for (const name of names) {
+    const url = URLS.get(name);
+    if (url !== undefined && !loadedAhead.has(name)) {
+      const audio = new Audio();
+      audio.preload = 'auto';
+      audio.src = url;
+      loadedAhead.set(name, audio);
+    }
+  }
+}
+
 /** The Combat replay Sounds that are playing. */
 const replaySounds = new Set<HTMLAudioElement>();
 

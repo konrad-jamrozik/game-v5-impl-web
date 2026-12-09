@@ -34,6 +34,7 @@ import {
   type StepType,
   type TacticalBody,
   type TacticalCombatState,
+  type TacticalLogEntry,
   type Result,
   type TacticalInput,
   type TilePosition,
@@ -218,13 +219,14 @@ import {
   type Pick as FloorPick,
   type Stroke,
 } from '../combat-v2/map-editor.ts';
+import { glassBoxes } from '../combat-v2/map-look.ts';
 import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
-import { playSound } from '../sound-player.ts';
-import { SOUND } from '../sounds.ts';
+import { loadSoundsAhead, playSound } from '../sound-player.ts';
+import { EXPLOSIVE_SOUNDS, SOUND } from '../sounds.ts';
 import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
 import { SCREEN_LIMIT_KEY } from '../screen-limit-key.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
@@ -310,6 +312,20 @@ const NO_MARKS: readonly TilePosition[] = [];
 
 const shownOf = (fight: Fight): TacticalCombatState =>
   fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
+
+/** Runs `work` once the browser has nothing else to do, or soon where it cannot tell; what it returns cancels it. */
+function whenIdle(work: () => void): () => void {
+  if (typeof requestIdleCallback === 'function') {
+    const handle = requestIdleCallback(work);
+    return () => {
+      cancelIdleCallback(handle);
+    };
+  }
+  const handle = setTimeout(work, 200);
+  return () => {
+    clearTimeout(handle);
+  };
+}
 
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `variant`: TSIM, the Tactics simulator, which is
@@ -530,6 +546,20 @@ export function CombatSimulatorV2({
     blastsKept.current = null;
     scorchedKept.current = null;
   };
+  // CSIM2, Blasts on the Map view, Glass: the glass of the Combat map of the Tactical combat shown is cut into boxes
+  // while the browser has nothing else to do, so that the frame of its first Blast does not wait for it. SOUNDS,
+  // Tactical combat Sounds: the files of the Sounds of the Explosives are fetched then too, so that the Sounds of the
+  // first Blast start as it bursts.
+  const fightMap = fight?.combat.map ?? null;
+  useEffect(() => {
+    if (fightMap === null) {
+      return undefined;
+    }
+    return whenIdle(() => {
+      glassBoxes(mapShown(fightMap, pieces));
+      loadSoundsAhead(EXPLOSIVE_SOUNDS);
+    });
+  }, [fightMap, pieces]);
   const showFight = (next: Fight | null) => {
     fightNow.current = next;
     if (next === null) {
@@ -1125,8 +1155,13 @@ export function CombatSimulatorV2({
         blast: blast?.preview ?? null,
         cone,
       };
-  // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so its lines are read anew as it does.
-  const logKept = useRef<{ number: number; lines: readonly LogLine[] } | null>(null);
+  // CSIM2, Log lines: the Tactical log of one Tactical combat only grows, so as it does only its new entries are read,
+  // and the lines of the entries it had are kept.
+  const logKept = useRef<{
+    number: number;
+    log: readonly TacticalLogEntry[];
+    lines: readonly LogLine[];
+  } | null>(null);
   if (fight === null || tactical === null) {
     logKept.current = null;
   } else if (
@@ -1135,7 +1170,8 @@ export function CombatSimulatorV2({
   ) {
     logKept.current = {
       number: fight.number,
-      lines: logLines(tactical, pieces),
+      log: tactical.log,
+      lines: logLines(tactical, pieces, logKept.current?.number === fight.number ? logKept.current : null),
     };
   }
   // CSIM2, Log lines: the pressed line, and the Combatants it names, which the Map view marks.
