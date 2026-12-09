@@ -72,6 +72,7 @@ import {
   bodyOfUnit,
   inFrontOf,
   leanTileOf,
+  inSightRange,
   lineOfFire,
   notHidden,
   simOf,
@@ -1154,7 +1155,12 @@ export function tacticalShots(
   const posture = postureOn(sim, shooter, from);
   const shots: TacticalShotOption[] = [];
   for (const target of sim.units) {
-    if (target.c.side === c.side || !target.able || target.at === from) {
+    if (
+      target.c.side === c.side ||
+      !target.able ||
+      target.at === from ||
+      !inSightRange(sim, tile, target.c.tile)
+    ) {
       continue;
     }
     const facing = facingNearest(target.c.tile.x - tile.x, target.c.tile.y - tile.y);
@@ -1238,7 +1244,12 @@ export function tacticalOutlook(
   const body = bodyOn(sim.ground, tile, postureOn(sim, unit, at), unit.c.facing);
   const sighted: TacticalSighting[] = [];
   for (const other of sim.units) {
-    if (other.c.side === unit.c.side || !other.able || other.at === at) {
+    if (
+      other.c.side === unit.c.side ||
+      !other.able ||
+      other.at === at ||
+      !inSightRange(sim, other.c.tile, tile)
+    ) {
       continue;
     }
     const seen = sightOf(sim.ground.fire, weaponOfUnit(sim, other, tile), body, bodiesBut(sim, unit, other));

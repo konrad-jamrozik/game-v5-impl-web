@@ -82,7 +82,9 @@ export const STEP_TYPE_ROWS: readonly {
 /** SSIM, Values: the other properties of the TacticalCombatParameters that shooting reads, one row each. */
 export const PARAMETER_FIELDS: readonly ParameterField[] = [
   { path: 'burstInterval', key: 'burst_interval', unit: 'whole' },
+  { path: 'sightRange', key: 'sight_range', unit: 'whole' },
   { path: 'referenceSkill', key: 'reference_skill', unit: 'whole' },
+  { path: 'skillExponent', key: 'skill_exponent', unit: 'hundredths' },
   { path: 'kneelingAimFactor', key: 'kneeling_aim_factor', unit: 'hundredths' },
   { path: 'kneelingKickFactor', key: 'kneeling_kick_factor', unit: 'hundredths' },
   { path: 'unseenAttackerSpread', key: 'unseen_attacker_spread', unit: 'hundredths' },

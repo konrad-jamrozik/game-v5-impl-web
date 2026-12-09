@@ -80,7 +80,9 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   },
   burstInterval: 3,
   scopedSightAngle: 1500,
+  sightRange: 30,
   referenceSkill: 100,
+  skillExponent: 50,
   kneelingAimFactor: 150,
   kneelingKickFactor: 70,
   unseenAttackerSpread: 85,
@@ -517,11 +519,11 @@ export const withArea = (map: CombatMap, tile: TilePosition, side: 'agents' | 'e
   withStartingArea(map, PIECES, tile, side);
 
 /**
- * A Combat map `width` Tiles wide and 8 high that holds nothing but its two Starting areas: the first two columns of
+ * A Combat map `width` Tiles wide and `height` high, 8 unless a test says, that holds nothing but its two Starting areas: the first two columns of
  * its first four rows for the Agents' side, and the last two columns of those rows for the Enemies' side.
  */
-export function field(width = 12): CombatMap {
-  let map = open(width, 8);
+export function field(width = 12, height = 8): CombatMap {
+  let map = open(width, height);
   for (let y = 0; y < 4; y += 1) {
     for (const x of [0, 1]) {
       map = withArea(map, at(x, y), 'agents');

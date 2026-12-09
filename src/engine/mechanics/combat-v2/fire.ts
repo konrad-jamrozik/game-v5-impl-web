@@ -299,6 +299,9 @@ const NO_SLICES = new Int32Array(0);
 const NOWHERE: PlanePoint = { a: 0, b: 0, ahead: 0 };
 
 /** What a shooter sees of a body that nothing of it reaches. */
+/** TCOMBAT, Line of fire: what a shooter sees of a body that no line reaches: nothing. */
+export const seenNothing = (weapon: VoxelPoint): Seen => hidden(weapon, 1, 0);
+
 function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
   return {
     visible: false,

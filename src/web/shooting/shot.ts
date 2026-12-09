@@ -292,7 +292,7 @@ export const CONDITION_TOOLTIPS = {
   shotType:
     'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling.',
   skill:
-    'The effective skill of the shooter. A shooter of twice the reference_skill strays half as far and settles twice as fast: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling times reference_skill / effective skill.',
+    'The effective skill of the shooter, which counts by its skill factor, (effective skill / reference_skill) ^ skill_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the skill factor, and the Aim narrows the Spread at a pace that the skill factor multiplies. With a skill_exponent of 0.5 a shooter of four times the reference_skill strays half as far.',
   lastStep:
     "The Step type of the shooter's last Step, which took effect as its Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
   targetCrossing:

@@ -305,6 +305,20 @@ describe('TCOMBAT: Shots', () => {
     expect(firesOf(after(failed, 10 * SNAP_AIM, MISSES))).toEqual([]);
   });
 
+  it('Shoot fails, too, at a Combatant whose Tile lies farther than sight_range, 30 here', () => {
+    // Over open ground: 30 columns east lies in reach; 31 columns east does not, nor 22 columns east and 22 rows
+    // south, at a distance of 31.
+    const fires = (target: TilePosition): number => {
+      const facing = begunByHand(
+        scene(field(32, 23), [{ tile: at(0, 0), values: { facing: 'east' } }], [{ tile: target }]),
+      );
+      return firesOf(after(ordered(facing, A1, shootAt(E1)), FIRST_FIRE, MISSES)).length;
+    };
+    expect(fires(at(30, 0))).toBe(1);
+    expect(fires(at(31, 0))).toBe(0);
+    expect(fires(at(22, 22))).toBe(0);
+  });
+
   it('a Line of fire is a question about bodies: a shot reaches a Combatant whose Tile has no Line of sight', () => {
     // The Agent stands behind the north end of a Wall, which hides the Enemy from its Tile, and leans past that end.
     const beside = begunByHand(
@@ -543,12 +557,12 @@ describe('TCOMBAT: Spread', () => {
     }
   });
 
-  it('Skill: a Combatant of twice the reference skill strays half as far and settles twice as fast', () => {
-    expect(startSpread(RULES, TEST_RIFLE, 200)).toBe(7);
-    expect(bestSpread(RULES, TEST_RIFLE, 200)).toBe(0.75);
-    expect(aimPace(RULES, TEST_RIFLE, 200, false, 0)).toBe(2);
-    const skilled = begunByHand(startedWith(field(), combatants(1, { baseSkill: 200 }), combatants(1)));
-    expect(combatant(skilled, A1).effectiveSkill).toBe(200);
+  it('Skill: with a skill_exponent of 0.5, a Combatant of four times the reference skill strays half as far and settles twice as fast', () => {
+    expect(startSpread(RULES, TEST_RIFLE, 400)).toBe(7);
+    expect(bestSpread(RULES, TEST_RIFLE, 400)).toBe(0.75);
+    expect(aimPace(RULES, TEST_RIFLE, 400, false, 0)).toBe(2);
+    const skilled = begunByHand(startedWith(field(), combatants(1, { baseSkill: 400 }), combatants(1)));
+    expect(combatant(skilled, A1).effectiveSkill).toBe(400);
     const fired = after(ordered(withValues(skilled, A1, { raised: true }), A1, shootAt(E1)), 31, MISSES);
     expect(spreadsOf(fired)[0]).toBeCloseTo(0.75 + 6.25 * 0.25, 9);
   });

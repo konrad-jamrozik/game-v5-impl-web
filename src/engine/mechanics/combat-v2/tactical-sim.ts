@@ -5,11 +5,11 @@
  */
 import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
-import { sightOf, type Seen } from './fire.ts';
+import { seenNothing, sightOf, type Seen } from './fire.ts';
 import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
 import { bodyOn, groundOf, hasSight, tileIndex, weaponOn, type Ground } from './ground.ts';
 import { hasTile, type EdgePosition, type Side, type TilePosition } from './map.ts';
-import { unsteadinessOf } from './shots.ts';
+import { unsteadinessOf, withinRange } from './shots.ts';
 import {
   combatValuesOf,
   derivedValues,
@@ -266,6 +266,10 @@ export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition): VoxelP
 export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   const key = shooter.place * sim.units.length + target.place;
   let seen = sim.lines.get(key);
+  if (seen === undefined && !inSightRange(sim, shooter.c.tile, target.c.tile)) {
+    seen = seenNothing(weaponOfUnit(sim, shooter, target.c.tile));
+    sim.lines.set(key, seen);
+  }
   if (seen === undefined) {
     const others: Body[] = [];
     for (const other of sim.units) {
@@ -283,6 +287,10 @@ export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   }
   return seen;
 }
+
+/** TCOMBAT, Line of fire: whether the Tile `to` lies at a distance of at most `sight_range` from the Tile `from`. */
+export const inSightRange = (sim: Sim, from: TilePosition, to: TilePosition): boolean =>
+  withinRange(to.x - from.x, to.y - from.y, sim.rules.sightRange);
 
 /**
  * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant: its own Tile and every Tile in a

@@ -212,7 +212,11 @@ export function lineUnblockedOn(
   return true;
 }
 
-/** TCOMBAT, Line of sight: whether one Tile of a Combat map would have another in sight; see `lineUnblockedOn`. */
+/**
+ * TCOMBAT, Line of sight: whether the straight line between two Tiles of a Combat map crosses nothing that blocks it;
+ * see `lineUnblockedOn`. One Tile would have the other in sight when, besides, they lie at a distance of at most
+ * `sight_range`, which the ground of a Tactical combat asks too; see `hasSight`.
+ */
 export function wouldHaveInSight(map: Layout, a: TilePosition, b: TilePosition): boolean {
   return hasTile(map, a) && hasTile(map, b) && lineUnblockedOn(sightGroundOf(map), a.x, a.y, b.x, b.y);
 }

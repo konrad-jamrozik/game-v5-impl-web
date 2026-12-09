@@ -888,8 +888,12 @@ export interface TacticalCombatParametersGdr {
   readonly burstInterval: number;
   /** The degrees to either side of its target that a shooter sees during the Aim of a Scoped shot, in hundredths. */
   readonly scopedSightAngle: number;
+  /** The greatest distance, in Tiles, at which a Combatant has a Tile in sight or a Line of fire. */
+  readonly sightRange: number;
   /** The effective skill at which a shooter has the Spreads and the pace of its Weapon handling as authored. */
   readonly referenceSkill: number;
+  /** The power to which the effective skill over the reference skill is raised to give the skill factor, in hundredths. */
+  readonly skillExponent: number;
   /** What the pace of the Aim of a Kneeling shooter is multiplied by, in hundredths. */
   readonly kneelingAimFactor: number;
   /** What the `kick` of the Fire of a Kneeling shooter is multiplied by, in hundredths. */

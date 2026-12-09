@@ -186,6 +186,18 @@ describe('TCOMBAT: Line of sight', () => {
     expect(sees(map, at(3, 3), at(3, 3))).toBe(true);
   });
 
+  it('reaches no farther than sight_range, 30 here', () => {
+    const ground = groundOf(open(32, 23), [], RULES, [], PIECES);
+    const from = tileIndex(ground, at(0, 0));
+    const reaches = (tile: TilePosition): boolean => hasSight(ground, from, tileIndex(ground, tile));
+    expect(reaches(at(30, 0))).toBe(true);
+    // At a distance of 29.
+    expect(reaches(at(21, 21))).toBe(true);
+    expect(reaches(at(31, 0))).toBe(false);
+    // At a distance of 31.
+    expect(reaches(at(22, 22))).toBe(false);
+  });
+
   it('Edges: the line is blocked where it crosses an Edge whose Edge piece has Sight Blocked', () => {
     const between = (piece: string): boolean =>
       sees(withPiece(open(6, 3), at(2, 1), 'east', piece), at(0, 1), at(5, 1));

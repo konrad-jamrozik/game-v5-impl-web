@@ -1122,7 +1122,9 @@ const schemas = {
       full_auto: shotTypeValues,
       burst_interval: whole(1),
       scoped_sight_angle: hundredths(1),
+      sight_range: whole(1),
       reference_skill: whole(1),
+      skill_exponent: hundredths(1),
       kneeling_aim_factor: hundredths(100),
       kneeling_kick_factor: hundredths(0),
       unseen_attacker_spread: hundredths(1),
@@ -1153,7 +1155,9 @@ const schemas = {
       },
       burstInterval: g.burst_interval,
       scopedSightAngle: g.scoped_sight_angle,
+      sightRange: g.sight_range,
       referenceSkill: g.reference_skill,
+      skillExponent: g.skill_exponent,
       kneelingAimFactor: g.kneeling_aim_factor,
       kneelingKickFactor: g.kneeling_kick_factor,
       unseenAttackerSpread: g.unseen_attacker_spread,
@@ -1471,6 +1475,9 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   if (parameters.kneelingKickFactor > 100) {
     problems.push(`${owner}: kneeling_kick_factor must be from 0 to 1`);
   }
+  if (parameters.skillExponent > 100) {
+    problems.push(`${owner}: skill_exponent must be more than 0 and at most 1`);
+  }
   if (parameters.unseenAttackerSpread > 100) {
     problems.push(`${owner}: unseen_attacker_spread must be more than 0 and at most 1`);
   }
@@ -1766,7 +1773,9 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['leanTime', 'lean_time', 'whole'],
   ['burstInterval', 'burst_interval', 'whole'],
   ['scopedSightAngle', 'scoped_sight_angle', 'hundredths'],
+  ['sightRange', 'sight_range', 'whole'],
   ['referenceSkill', 'reference_skill', 'whole'],
+  ['skillExponent', 'skill_exponent', 'hundredths'],
   ['kneelingAimFactor', 'kneeling_aim_factor', 'hundredths'],
   ['kneelingKickFactor', 'kneeling_kick_factor', 'hundredths'],
   ['unseenAttackerSpread', 'unseen_attacker_spread', 'hundredths'],

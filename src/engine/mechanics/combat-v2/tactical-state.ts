@@ -930,7 +930,9 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     },
     burstInterval: parameters.burstInterval,
     scopedSightAngle: parameters.scopedSightAngle,
+    sightRange: parameters.sightRange,
     referenceSkill: parameters.referenceSkill,
+    skillExponent: parameters.skillExponent,
     kneelingAimFactor: parameters.kneelingAimFactor,
     kneelingKickFactor: parameters.kneelingKickFactor,
     unseenAttackerSpread: parameters.unseenAttackerSpread,
@@ -1137,6 +1139,9 @@ function shotTypeValuesOf(value: unknown): ShotTypeValues | null {
   return isWhole(aim, 0, 20) && isWhole(fires, 1, 50) ? { aim, fires } : null;
 }
 
+/** The sight range of a state made before Tactical combat had one: past the farthest two Tiles of any Combat map. */
+const SIGHT_RANGE_OF_OLD = 1000;
+
 function rulesOf(value: unknown): TacticalRules | null {
   if (!isRecord(value)) {
     return null;
@@ -1148,6 +1153,10 @@ function rulesOf(value: unknown): TacticalRules | null {
   const { burnInterval, burnDamage, doorBurnTime } = value;
   const { burstInterval, scopedSightAngle, referenceSkill, kneelingAimFactor } = value;
   const { kneelingKickFactor, unseenAttackerSpread, unsteadinessHalfTime } = value;
+  // A state made before Tactical combat had a sight_range and a skill_exponent is played by the rules it was made by:
+  // sight that reaches across any Combat map, and skill that counts in full.
+  const sightRange = value['sightRange'] ?? SIGHT_RANGE_OF_OLD;
+  const skillExponent = value['skillExponent'] ?? 100;
   const given = isRecord(value['shotTypes']) ? value['shotTypes'] : {};
   const hipShot = shotTypeValuesOf(given['hipShot']);
   const snapShot = shotTypeValuesOf(given['snapShot']);
@@ -1185,6 +1194,8 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(timeLimit, TICK) ||
     !isWhole(scopedSightAngle, 1, 6000) ||
     !isWhole(referenceSkill, 1, 1_000_000_000) ||
+    !isWhole(sightRange, 1, 1_000_000_000) ||
+    !isWhole(skillExponent, 1, 100) ||
     !isWhole(kneelingAimFactor, 100, FACTOR_MAX) ||
     !isWhole(kneelingKickFactor, 0, 100) ||
     !isWhole(unseenAttackerSpread, 1, 100)
@@ -1203,7 +1214,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     shotTypes: { hipShot, snapShot, aimedShot, scopedShot, burst, fullAuto },
     burstInterval,
     scopedSightAngle,
+    sightRange,
     referenceSkill,
+    skillExponent,
     kneelingAimFactor,
     kneelingKickFactor,
     unseenAttackerSpread,

@@ -98716,7 +98716,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "burst_interval": 3,
         "scoped_sight_angle": 15,
+        "sight_range": 30,
         "reference_skill": 100,
+        "skill_exponent": {
+          "$decimal": "0.5"
+        },
         "kneeling_aim_factor": {
           "$decimal": "1.5"
         },
@@ -98745,10 +98749,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "lower": 15,
         "recover": 15,
         "start_spread": {
-          "$decimal": "3.8"
+          "$decimal": "4.5"
         },
         "best_spread": {
-          "$decimal": "1.2"
+          "$decimal": "3.2"
         },
         "aim_half_time": 15,
         "kick": 1,
@@ -98768,9 +98772,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "lower": 15,
         "recover": 20,
         "start_spread": {
-          "$decimal": "3.8"
+          "$decimal": "4.4"
         },
-        "best_spread": 1,
+        "best_spread": {
+          "$decimal": "2.8"
+        },
         "aim_half_time": 15,
         "kick": {
           "$decimal": "1.3"
@@ -98794,7 +98800,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "5.4"
         },
         "best_spread": {
-          "$decimal": "0.57"
+          "$decimal": "0.7"
         },
         "aim_half_time": 30,
         "kick": 1,
@@ -98816,7 +98822,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "recover": 20,
         "start_spread": 5,
         "best_spread": {
-          "$decimal": "0.46"
+          "$decimal": "0.56"
         },
         "aim_half_time": 26,
         "kick": 1,
@@ -98838,10 +98844,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "lower": 30,
         "recover": 10,
         "start_spread": {
-          "$decimal": "6.1"
+          "$decimal": "6.5"
         },
         "best_spread": {
-          "$decimal": "0.96"
+          "$decimal": "1.2"
         },
         "aim_half_time": 35,
         "kick": {
@@ -98863,9 +98869,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 20,
         "lower": 15,
         "recover": 10,
-        "start_spread": 3,
+        "start_spread": {
+          "$decimal": "4.2"
+        },
         "best_spread": {
-          "$decimal": "1.3"
+          "$decimal": "2.7"
         },
         "aim_half_time": 12,
         "kick": {
@@ -98917,7 +98925,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "aim_half_time": 35,
         "kick": 3,
         "tracking": 1,
-        "range": 40,
+        "range": 30,
         "shot_types": [
           "hip_shot",
           "snap_shot",
@@ -98932,8 +98940,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "raise": 20,
         "lower": 15,
         "recover": 10,
-        "start_spread": 3,
-        "best_spread": 1,
+        "start_spread": 4,
+        "best_spread": {
+          "$decimal": "2.6"
+        },
         "aim_half_time": 14,
         "kick": {
           "$decimal": "0.4"
@@ -98955,7 +98965,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "recover": 15,
         "start_spread": 5,
         "best_spread": {
-          "$decimal": "0.46"
+          "$decimal": "0.56"
         },
         "aim_half_time": 28,
         "kick": {
@@ -98980,7 +98990,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "4.6"
         },
         "best_spread": {
-          "$decimal": "0.4"
+          "$decimal": "0.48"
         },
         "aim_half_time": 24,
         "kick": {

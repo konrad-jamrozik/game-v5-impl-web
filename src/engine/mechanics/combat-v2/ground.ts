@@ -47,6 +47,7 @@ import {
 } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
+import { withinRange } from './shots.ts';
 import { kneelsUpOn, voxelGroundOf, type VoxelGround } from './voxels.ts';
 
 /** The time to a Tile that no Path reaches. */
@@ -74,10 +75,12 @@ export interface Ground {
   readonly open: Uint8Array;
   /** TCOMBAT, Line of sight: where Sight is Blocked, read once from the Pieces. */
   readonly sightGround: SightGround;
+  /** TCOMBAT, Line of sight: the greatest distance, in Tiles, at which one Tile would have another in sight. */
+  readonly sightRange: number;
   /**
    * For each Tile asked about, and each other Tile: 0 while unknown, 1 where it would have it in sight, 2 where not.
-   * It follows from where Sight is Blocked alone, so every ground in which Sight is Blocked in the same places shares
-   * it, e.g. after a Voxel column breaks and the Piece still stands.
+   * It follows from where Sight is Blocked and from the sight range alone, so every ground in which Sight is Blocked
+   * in the same places shares it, e.g. after a Voxel column breaks and the Piece still stands.
    */
   readonly sight: (Uint8Array | undefined)[];
   /** TCOMBAT, Line of fire, Pieces: the standing Voxels of the Pieces, as a line from a Weapon voxel reads them. */
@@ -114,7 +117,7 @@ function remember<T>(kept: Map<string, T>, key: string, value: T, limit: number)
 
 function build(
   layout: Layout,
-  rules: StepRules,
+  rules: GroundRules,
   broken: readonly BrokenPiece[],
   pieces: PieceCatalog,
 ): Ground {
@@ -179,13 +182,19 @@ function build(
       northBlocked: (x, y) => northBlocked[y * width + x] === 1,
       tileBlocked: (x, y) => tileBlocked[y * width + x] === 1,
     },
-    sight: sightRowsOf(width, westBlocked, northBlocked, tileBlocked),
+    sightRange: rules.sightRange,
+    sight: sightRowsOf(width, westBlocked, northBlocked, tileBlocked, rules.sightRange),
     fire,
     leanOut,
     shelter: [],
     cornerLean: new Uint8Array(size * 4),
     fields: new Map(),
   };
+}
+
+/** What a ground is built by: the times of the Steps, and how far Line of sight reaches. */
+export interface GroundRules extends StepRules {
+  readonly sightRange: number;
 }
 
 /** The rows of sight of the grounds built, by where Sight is Blocked in them; see `sight` of `Ground`. */
@@ -198,8 +207,9 @@ function sightRowsOf(
   westBlocked: Uint8Array,
   northBlocked: Uint8Array,
   tileBlocked: Uint8Array,
+  sightRange: number,
 ): (Uint8Array | undefined)[] {
-  const key = `${width}|${westBlocked.join('')}|${northBlocked.join('')}|${tileBlocked.join('')}`;
+  const key = `${width}|${sightRange}|${westBlocked.join('')}|${northBlocked.join('')}|${tileBlocked.join('')}`;
   return remember(sightRows, key, sightRows.get(key) ?? [], SIGHTS_KEPT);
 }
 
@@ -234,12 +244,13 @@ function mapKey(map: CombatMap): string {
 export function groundOf(
   map: CombatMap,
   openDoors: readonly EdgePosition[],
-  rules: StepRules,
+  rules: GroundRules,
   broken: readonly BrokenPiece[],
   pieces: PieceCatalog,
 ): Ground {
   const key = [
     pieces.serial,
+    rules.sightRange,
     ...STEP_TYPES.flatMap((stepType) => {
       const times = stepTypeTimes(rules, stepType);
       return [times.stepTime, times.diagonalStepTime];
@@ -288,7 +299,11 @@ export function hasSight(ground: Ground, from: number, to: number): boolean {
     const width = ground.width;
     const fromX = from % width;
     const toX = to % width;
-    const seen = lineUnblockedOn(ground.sightGround, fromX, (from - fromX) / width, toX, (to - toX) / width);
+    const fromY = (from - fromX) / width;
+    const toY = (to - toX) / width;
+    const seen =
+      withinRange(toX - fromX, toY - fromY, ground.sightRange) &&
+      lineUnblockedOn(ground.sightGround, fromX, fromY, toX, toY);
     known = seen ? 1 : 2;
     row[to] = known;
   }

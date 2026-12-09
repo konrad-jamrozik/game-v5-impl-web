@@ -89,7 +89,11 @@ export interface ShotRules extends StepRules {
   readonly shotTypes: Readonly<Record<ShotType, ShotTypeValues>>;
   readonly burstInterval: number;
   readonly scopedSightAngle: number;
+  /** TCOMBAT, Line of sight and Line of fire: the greatest distance, in Tiles, at which either reaches. */
+  readonly sightRange: number;
   readonly referenceSkill: number;
+  /** TCOMBAT, Spread: the power the effective skill over the reference skill is raised to, in hundredths. */
+  readonly skillExponent: number;
   readonly kneelingAimFactor: number;
   readonly kneelingKickFactor: number;
   readonly unseenAttackerSpread: number;
@@ -103,6 +107,13 @@ export interface ShotRules extends StepRules {
 export function tileDistance(a: TilePosition, b: TilePosition): number {
   return distanceOf(a.x - b.x, a.y - b.y);
 }
+
+/**
+ * TCOMBAT, Line of sight and Line of fire: whether two Tiles that lie `dx` columns and `dy` rows apart lie at a
+ * distance of at most `range`: the distance is at most `range` exactly when Δx² + Δy² is less than (range + 1)².
+ */
+export const withinRange = (dx: number, dy: number, range: number): boolean =>
+  dx * dx + dy * dy < (range + 1) * (range + 1);
 
 /** The distance of `tileDistance` between two Tiles that lie `dx` columns and `dy` rows apart. */
 export function distanceOf(dx: number, dy: number): number {
@@ -155,19 +166,25 @@ export function shotTime(rules: ShotRules, handling: WeaponHandling, shotType: S
  */
 const skillOfSpread = (skill: number): number => Math.max(1, skill);
 
-/** TCOMBAT, Spread: `start = start_spread × reference_skill / effective skill`, in degrees. */
-export function startSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
-  return ((handling.startSpread / 100) * rules.referenceSkill) / skillOfSpread(skill);
+/** TCOMBAT, Spread: `skill factor = (effective skill / reference_skill) ^ skill_exponent`. */
+export function skillFactor(rules: ShotRules, skill: number): number {
+  const ratio = skillOfSpread(skill) / rules.referenceSkill;
+  return rules.skillExponent === 100 ? ratio : Math.pow(ratio, rules.skillExponent / 100);
 }
 
-/** TCOMBAT, Spread: `best = best_spread × reference_skill / effective skill`, in degrees. */
+/** TCOMBAT, Spread: `start = start_spread / skill factor`, in degrees. */
+export function startSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
+  return handling.startSpread / 100 / skillFactor(rules, skill);
+}
+
+/** TCOMBAT, Spread: `best = best_spread / skill factor`, in degrees. */
 export function bestSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
-  return ((handling.bestSpread / 100) * rules.referenceSkill) / skillOfSpread(skill);
+  return handling.bestSpread / 100 / skillFactor(rules, skill);
 }
 
 /**
- * TCOMBAT, Spread: `pace = effective skill / reference_skill × kneeling factor / (1 + crossing / tracking)`, where
- * `crossing` is how fast the target crosses the view of the shooter, in degrees for each Time Unit.
+ * TCOMBAT, Spread: `pace = skill factor × kneeling factor / (1 + crossing / tracking)`, where `crossing` is how fast
+ * the target crosses the view of the shooter, in degrees for each Time Unit.
  */
 export function aimPace(
   rules: ShotRules,
@@ -177,10 +194,7 @@ export function aimPace(
   crossing: number,
 ): number {
   const kneelingFactor = kneeling ? rules.kneelingAimFactor / 100 : 1;
-  return (
-    ((skillOfSpread(skill) / rules.referenceSkill) * kneelingFactor) /
-    (1 + crossing / (handling.tracking / 100))
-  );
+  return (skillFactor(rules, skill) * kneelingFactor) / (1 + crossing / (handling.tracking / 100));
 }
 
 /**
