@@ -56,4 +56,28 @@ describe('TSIM: Drills', () => {
       }
     }
   });
+
+  it('places its Combatants whatever Tiles Start drew for them, e.g. when one stands on the Tile of another', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const content = ok(tools.getContent());
+    const pieces = pieceCatalogOfTools(tools);
+    const builtIn = ok(tools.getCombatMaps());
+    const ai = ok(tools.getTacticalAiParameters());
+    for (const drill of DRILLS) {
+      const map = drillMap(drill, pieces, builtIn)!;
+      for (const seed of ['2', '3', '4', '5', '6', '7', '8']) {
+        let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map, seed, ai)));
+        for (const input of drillPlaceInputs(drill, state)) {
+          state = ok(tools.applyTacticalInput(state, input));
+        }
+        const placed = state.combatants.filter((item) => item.side === 'agents');
+        drill.agents.forEach((combatant, index) => {
+          if (combatant.tile !== undefined) {
+            expect(placed[index]!.tile, `${drill.id} seed ${seed} ${index}`).toEqual(combatant.tile);
+          }
+        });
+      }
+    }
+  });
 });

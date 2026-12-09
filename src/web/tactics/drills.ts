@@ -454,23 +454,76 @@ export function drillSetup(
   return { map, agents: side('agents'), enemies: side('enemies'), seed, trace: true, aiParameters };
 }
 
-/** TSIM, Tactics panel, Setup, Place: the Place inputs that put each Combatant on its Tile with its Facing. */
+/**
+ * TSIM, Tactics panel, Setup, Place: the Place inputs that put each Combatant on its Tile with its Facing. Start drew
+ * the Tiles the Combatants stand on, so a Combatant may stand on the Tile of another: each is put down only once its
+ * Tile is free, and where each of those left waits for another, one steps aside first to a Tile of the Starting area of
+ * its side that no Combatant stands on and none is put down on.
+ */
 export function drillPlaceInputs(drill: Drill, state: TacticalCombatState): TacticalInput[] {
-  const inputs: TacticalInput[] = [];
+  type Place = Extract<TacticalInput, { kind: 'place' }>;
+  const pending: { readonly side: Side; readonly input: Place }[] = [];
   for (const side of ['agents', 'enemies'] as const) {
     const ids = state.combatants.filter((item) => item.side === side).map((item) => item.id);
     drill[side].forEach((combatant, index) => {
       const id = ids[index];
       if (id !== undefined && combatant.tile !== undefined) {
-        inputs.push({
-          kind: 'place',
-          combatant: id,
-          tile: combatant.tile,
-          facing: combatant.facing ?? 'north',
-          ...(combatant.kneeling === true ? { kneeling: true } : {}),
+        pending.push({
+          side,
+          input: {
+            kind: 'place',
+            combatant: id,
+            tile: combatant.tile,
+            facing: combatant.facing ?? 'north',
+            ...(combatant.kneeling === true ? { kneeling: true } : {}),
+          },
         });
       }
     });
+  }
+  const keyOf = (tile: TilePosition): string => `${tile.x},${tile.y}`;
+  const standing = new Map(state.combatants.map((item) => [keyOf(item.tile), item.id]));
+  const tileOf = new Map(state.combatants.map((item) => [item.id, keyOf(item.tile)]));
+  const inputs: TacticalInput[] = [];
+  const put = (input: Place): void => {
+    standing.delete(tileOf.get(input.combatant) ?? '');
+    standing.set(keyOf(input.tile), input.combatant);
+    tileOf.set(input.combatant, keyOf(input.tile));
+    inputs.push(input);
+  };
+  while (pending.length > 0) {
+    const free = pending.findIndex(({ input }) => {
+      const there = standing.get(keyOf(input.tile));
+      return there === undefined || there === input.combatant;
+    });
+    const [placed] = free >= 0 ? pending.splice(free, 1) : [];
+    if (placed !== undefined) {
+      put(placed.input);
+      continue;
+    }
+    // Each waits for another: one that stands on the Tile of another steps aside.
+    const targets = new Set(pending.map(({ input }) => keyOf(input.tile)));
+    const aside = pending.find(({ input }) => targets.has(tileOf.get(input.combatant) ?? ''));
+    const { width, height, startingAreas } = state.map;
+    let spare: TilePosition | undefined;
+    for (let y = 0; y < height && spare === undefined && aside !== undefined; y += 1) {
+      for (let x = 0; x < width && spare === undefined; x += 1) {
+        const tile = { x, y };
+        if (
+          startingAreas[y]?.[x] === STARTING_AREA_LETTERS[aside.side] &&
+          !standing.has(keyOf(tile)) &&
+          !targets.has(keyOf(tile))
+        ) {
+          spare = tile;
+        }
+      }
+    }
+    if (aside === undefined || spare === undefined) {
+      // No Tile to step aside to: the inputs left are made as they are, and the first of them is rejected.
+      inputs.push(...pending.map(({ input }) => input));
+      break;
+    }
+    put({ kind: 'place', combatant: aside.input.combatant, tile: spare, facing: aside.input.facing });
   }
   return inputs;
 }
