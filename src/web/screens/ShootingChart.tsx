@@ -5,7 +5,7 @@
  * legend whose entries hide and show a series. While the pointer rests on the chart, the line below it reads each
  * series' value there; the line keeps its height meanwhile.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChartDot } from './SeriesChart.tsx';
 
 /** One series: its values at each place of the horizontal axis, from its first on; null where it has none. */
@@ -16,8 +16,9 @@ export interface ChartSeries {
   readonly values: readonly (number | null)[];
 }
 
-const WIDTH = 380;
-const HEIGHT = 170;
+/** The size the chart is drawn at until its plot is measured, and its height where nothing else sets one. */
+const DRAWN_WIDTH = 380;
+const DRAWN_HEIGHT = 170;
 const PAD = { left: 56, right: 10, top: 10, bottom: 22 };
 
 /** The smallest round number at or above `value`, so that the top label reads cleanly. */
@@ -53,6 +54,29 @@ export function ShootingChart(props: {
   children?: ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
+  // The plot is drawn at the size it has on the screen, one unit to a pixel, so that it fills its cell, its text keeps
+  // its size, and the line under the pointer stands where the pointer is.
+  const plot = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: DRAWN_WIDTH, height: DRAWN_HEIGHT });
+  useEffect(() => {
+    const element = plot.current;
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      const width = Math.round(element.clientWidth);
+      const height = Math.round(element.clientHeight);
+      setSize((was) =>
+        width > 0 && height > 0 && (width !== was.width || height !== was.height) ? { width, height } : was,
+      );
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const WIDTH = size.width;
+  const HEIGHT = size.height;
   const hidden = props.hidden ?? new Set<string>();
   const shown = props.series.filter((series) => !hidden.has(series.key));
   const single = props.series.length === 1;
@@ -121,9 +145,10 @@ export function ShootingChart(props: {
           })}
         </ul>
       )}
-      <div className="chart-plot">
+      <div className="chart-plot ssim-chart-plot" ref={plot}>
         <svg
           viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+          height={HEIGHT}
           role="img"
           aria-label={`${props.title}, ${props.from} to ${props.to} ${props.unit}`}
           onMouseLeave={() => {

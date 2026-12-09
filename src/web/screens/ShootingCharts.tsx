@@ -249,7 +249,7 @@ export function ChartsTab(props: {
           to={CHART_DISTANCE_MOST}
           unit="Tiles"
           series={distanceChart}
-          markers={[props.distance]}
+          markers={[distance]}
           top={100}
           valueText={percentOfValue}
           hidden={hidden}
