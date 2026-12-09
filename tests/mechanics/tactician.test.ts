@@ -909,6 +909,31 @@ describe('TAI: Flanking', () => {
     expect(back.tacticians.agents.flankTile).toBeNull();
   });
 
+  it('End: once a Flanking Combatant would see an opponent nearer to it than the flanked one, the Flank Tile is no more', () => {
+    const E2 = 'enemies-2';
+    const state = applied(
+      begun(
+        scene(
+          ground(at(12, 10)),
+          [{ tile: at(6, 10) }, { tile: at(6, 12) }],
+          [{ tile: at(12, 10), values: { kneeling: true } }, { tile: at(26, 18) }],
+        ),
+      ),
+      ENEMIES_BY_HAND,
+    );
+    const flank = withStance(state, A1, 'flank');
+    expect(flank.tacticians.agents).toMatchObject({ flanked: E1, flankSince: flank.time });
+    // An opponent farther from it than the flanked one ends nothing.
+    expect(after(flank, TICK, MISSES).tacticians.agents).toMatchObject({
+      flanked: E1,
+      flankSince: flank.time,
+    });
+    // Once one stands nearer, in sight, the Flank Tile is no more, and with the Stance Flank the Tactician at once
+    // picks another, against that nearer opponent.
+    const met = after(standing(flank, E2, at(8, 13)), TICK, MISSES);
+    expect(met.tacticians.agents).toMatchObject({ flanked: E2, flankSince: met.time });
+  });
+
   it('Candidate Tiles of a Flanking Combatant: only those nearer to the Flank Tile, and it goes on at a Sprint step while it has another', () => {
     const flank = withStance(
       applied(

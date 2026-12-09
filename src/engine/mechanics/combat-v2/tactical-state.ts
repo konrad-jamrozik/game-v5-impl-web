@@ -770,7 +770,7 @@ export interface TracedDecision {
 }
 
 /** TAI, Decision trace: why the Flanking Fire teams of a side ceased to be (TAI, Flanking, End). */
-export type FlankEnd = 'reached' | 'flankedDown' | 'timeUp' | 'noneFlanking';
+export type FlankEnd = 'reached' | 'flankedDown' | 'timeUp' | 'noneFlanking' | 'otherOpponent';
 
 /** TAI, Decision trace: one thing the Tactician of a side settled, with its time. */
 export type TracedTactician = { readonly time: number; readonly side: Side } & (

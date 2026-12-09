@@ -12,7 +12,7 @@
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { shelterOnLine } from './geometry.ts';
-import { tileAt, UNREACHED } from './ground.ts';
+import { hasSight, tileAt, UNREACHED } from './ground.ts';
 import { SIDES, type Side } from './map.ts';
 import { tileDistance } from './shots.ts';
 import { concealedWays, tilesOfUnits, tilesWithinReach } from './tactical-ai.ts';
@@ -253,6 +253,20 @@ function pickFlankTile(sim: Sim, side: Side, leader: Unit, rest: readonly Unit[]
 }
 
 /**
+ * TAI, Flanking, End: whether the Tile of a Flanking Combatant would have in sight the Tile of an opponent Able to
+ * fight, other than the flanked opponent, that lies at a smaller distance from it than the Tile of the flanked opponent.
+ */
+function metOther(sim: Sim, side: Side, flankers: readonly Unit[], flanked: Unit): boolean {
+  const foes = sim.units.filter((unit) => unit.able && unit.c.side !== side && unit !== flanked);
+  return flankers.some((unit) => {
+    const toFlanked = tileDistance(unit.c.tile, flanked.c.tile);
+    return foes.some(
+      (foe) => tileDistance(unit.c.tile, foe.c.tile) < toFlanked && hasSight(sim.ground, unit.at, foe.at),
+    );
+  });
+}
+
+/**
  * TAI, Flanking, Pinned: at the end of a Bound, the mean distance from each Bounding and each Overwatching Combatant of
  * the side to its nearest opponent, in hundredths of a Tile and rounded down, and whether the side is Pinned: whether
  * that mean is greater than the one at the end of the Bound pinned_bounds Bounds before less pinned_gain, counting only
@@ -367,8 +381,8 @@ function commandSide(sim: Sim, side: Side): void {
   }
 
   // Flanking, End: after the first Tick after which a Flanking Combatant stands on the Flank Tile, the flanked opponent
-  // is no longer Able to fight, flank_time has passed since the Tactician picked the Flank Tile, or no Combatant is
-  // Flanking.
+  // is no longer Able to fight, flank_time has passed since the Tactician picked the Flank Tile, no Combatant is
+  // Flanking, or a Flanking Combatant would see an opponent nearer to it than the flanked one.
   const flankTile = tactician.flankTile;
   if (flankTile !== null) {
     const flanked = tactician.flanked === null ? undefined : sim.byId.get(tactician.flanked);
@@ -383,7 +397,9 @@ function commandSide(sim: Sim, side: Side): void {
           ? 'timeUp'
           : flankers.length === 0
             ? 'noneFlanking'
-            : null;
+            : metOther(sim, side, flankers, flanked)
+              ? 'otherOpponent'
+              : null;
     if (reason !== null) {
       endFlank(reason);
     }

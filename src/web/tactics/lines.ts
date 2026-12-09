@@ -40,6 +40,7 @@ const FLANK_END_NAMES: Readonly<Record<FlankEnd, string>> = {
   flankedDown: 'the flanked opponent is no longer Able to fight',
   timeUp: 'flank_time passed',
   noneFlanking: 'no Flanking Combatant is Able to fight',
+  otherOpponent: 'a Flanking Combatant would see an opponent nearer than the flanked one',
 };
 
 /** The half of the Fire teams, e.g. "Odd Fire teams": the first Fire team is odd, as its number is 1. */
