@@ -99,7 +99,10 @@ import {
   withValues,
   layout,
   withObject,
+  boxPart,
+  piecesWith,
 } from '../helpers/tactical-combat.ts';
+import { TILE_VOXELS, type PieceKind } from '../../src/engine/mechanics/combat-v2/pieces.ts';
 
 const A1 = 'agents-1';
 const A2 = 'agents-2';
@@ -389,6 +392,61 @@ describe('TAI: Body on a Tile', () => {
     expect(plain).toBeGreaterThan(0);
     expect(leant).toBeLessThanOrEqual(plain);
     expect(own(inView)).toMatchObject({ kneeling: true, lean: null, offence: plain });
+  });
+
+  it('not Kneeling, with no Lean: the worked example of a Piece beside its Tile that stops a shot up to its 18th Voxel', () => {
+    // The Piece stands on the east side of the Agent's Tile, and the Enemy beyond it. Kneeling, the Weapon voxel is the
+    // 12th, one of the cover heights toward the Piece, so the Estimated Hit chance at the Enemy is 0; standing, it is
+    // the 22nd, over the Piece.
+    const top = 18;
+    const kind: PieceKind = {
+      id: 'low_wall',
+      name: 'Low wall',
+      standsOn: 'edge',
+      size: null,
+      movement: 'blocked',
+      sight: 'open',
+      shelters: true,
+      opensAs: null,
+      parts: [boxPart([-1, 0, -1], [TILE_VOXELS + 1, top, 1], 'test_stone')],
+      variants: [],
+    };
+    const content: TacticalContent = { ...CONTENT, pieces: piecesWith([kind]) };
+    const map = withPiece(field(), at(2, 3), 'east', kind.id);
+    const inputs: TacticalInput[] = [
+      { kind: 'begin' },
+      { kind: 'setTacticalAi', side: 'agents', on: false },
+      { kind: 'setTacticalAi', side: 'enemies', on: false },
+      { kind: 'setStance', combatant: A1, stance: 'holdPosition' },
+    ];
+    const state = inputs.reduce(
+      (now, input) => applied(now, input, content),
+      scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }], SEED, content),
+    );
+    const sim = simOf(state, content);
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    const [kneeling, upright] = [KNEELING, UPRIGHT].map((body) =>
+      damageRate(sim, agent, agent.at, body, enemy.at, bodyOf(enemy)),
+    ) as [number, number];
+    expect(kneeling).toBe(0);
+    expect(upright).toBeGreaterThan(0);
+    expect(scoresOf(state, A1, content).tiles[0]).toMatchObject({
+      tile: at(2, 3),
+      kneeling: false,
+      lean: null,
+      offence: upright,
+    });
+  });
+
+  it('Clear weapon, the worked example: beside a Wall with window, one that kneels up and one that stands shoot through its opening', () => {
+    // The Wall with window stands on the east side of the Agent's Tile, and the Enemy beyond it. Its sill stops a shot
+    // up to its 13th Voxel and its lintel from its 31st, so the Weapon voxels at the 15th and the 22nd are clear.
+    const map = withPiece(field(), at(2, 3), 'east', 'wall_with_window');
+    const sim = simOf(begunByHand(scene(map, [{ tile: at(2, 3) }], [{ tile: at(10, 3) }])), CONTENT);
+    const [agent, enemy] = [unitOf(sim, A1), unitOf(sim, E1)];
+    for (const body of [KNEELING, UPRIGHT]) {
+      expect(damageRate(sim, agent, agent.at, body, enemy.at, bodyOf(enemy))).toBeGreaterThan(0);
+    }
   });
 
   /**

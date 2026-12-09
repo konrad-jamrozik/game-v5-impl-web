@@ -2,7 +2,7 @@
  * TAI, Estimated Hit chance: what the Tactical AI takes the Hit chance of a shot to be when it weighs a Tile, formed
  * from tables rather than from lines through the Voxels:
  *
- *     Estimated Hit chance = Round down(Open Hit chance × shown share)
+ *     Estimated Hit chance = Round down(Open Hit chance × shown share × clear weapon)
  *
  * - The Open Hit chances, one table for each body of the Game build and each direction of the set, are the Hit chances
  *   of a shot at that body, turned toward the shooter, from a Weapon voxel in that direction level with its middle,
@@ -14,13 +14,26 @@
  *   Tile, the share of the Voxels of that body, turned toward that direction, that a level line from that direction
  *   reaches without first meeting a Voxel that stops a shot of a Piece beside the Tile, in hundredths. It follows from
  *   those Pieces alone, so each entry is formed the first time it is read, and one that is formed is kept for every
- *   ground in which the Pieces beside the Tile stand as they did, e.g. after a Voxel column breaks elsewhere.
+ *   ground in which the Pieces beside the Tile stand as they did, e.g. after a Voxel column breaks elsewhere. It also
+ *   gives, for each direction, the cover heights: the heights at which a level line from over the middle of the Tile
+ *   toward that direction meets a Voxel that stops a shot of a Piece beside the Tile. Only the heights at which a
+ *   Weapon voxel stands are kept, as the stances of `BODY_STANCES` whose Weapon voxel stands at one.
+ * - The clear weapon is 1 where the Weapon voxel of the shooter stands at none of the cover heights of the Tile from
+ *   which it looks, toward the direction from that Tile to the Tile of the target, and 0 otherwise.
  *
  * A direction is measured from the centre of the Tile of the target toward the centre of the Tile from which the
  * shooter looks, and reads the nearest of the set. A body is one of the places of `POSTURES`, Kneeling or not and with
  * a Lean or none, on its Tile, where a Kneeling one kneels up as the Tile says.
  */
-import { BODY_STANCES, TILE_VOXELS, bodyOf, bodyShapes, directionStep, type Body } from './bodies.ts';
+import {
+  BODY_STANCES,
+  TILE_VOXELS,
+  WEAPON_VOXELS,
+  bodyOf,
+  bodyShapes,
+  directionStep,
+  type Body,
+} from './bodies.ts';
 import { hitChanceOf, sightOf, spreadRadius } from './fire.ts';
 import { FACINGS, facingNearest, type Facing } from './geometry.ts';
 import { POSTURES, hasSight, kneelsUpAt, tileAt, type Ground } from './ground.ts';
@@ -48,6 +61,13 @@ export const COVER_DIRECTIONS = 32;
 const UNKNOWN = 255;
 /** How many bodies, i.e. places of `POSTURES`, a Cover table holds for each direction. */
 const BODIES = POSTURES.length;
+/**
+ * Where the cover heights of a Cover table row start, after its shown shares: for each direction, the bit `s` for the
+ * stance at the place `s` of `BODY_STANCES` whose Weapon voxel stands at one of them.
+ */
+const HEIGHTS = COVER_DIRECTIONS * BODIES;
+/** How many entries a Cover table row holds. */
+const ROW = HEIGHTS + COVER_DIRECTIONS;
 
 /** For each direction of the set: its Facing, as a place in `FACINGS`, and the level step of a line toward it. */
 const DIRECTION_FACING = new Uint8Array(COVER_DIRECTIONS);
@@ -186,7 +206,10 @@ export function openChance(table: Uint16Array, place: number): number {
   return Math.floor(low + ((table[at + 1] as number) - low) * (place - at));
 }
 
-/** What the Cover tables of a ground hold: for each Tile, the shown share of each direction and body, or `UNKNOWN`. */
+/**
+ * What the Cover tables of a ground hold: for each Tile, the shown share of each direction and body, and the cover
+ * heights of each direction, or `UNKNOWN`.
+ */
 interface CoverTables {
   readonly rows: (Uint8Array | undefined)[];
   /** For each Tile: the standing Voxels that stop a shot of the Pieces beside it; null for none, undefined while unknown. */
@@ -212,8 +235,11 @@ const coverTables = new WeakMap<Ground, CoverTables>();
 const rowsKept = new Map<string, Uint8Array>();
 const ROWS_KEPT = 200_000;
 
-/** The row of every Tile beside which no Piece stops a shot as high as a body reaches: every body shows whole. */
-const WHOLE = new Uint8Array(COVER_DIRECTIONS * BODIES).fill(100);
+/**
+ * The row of every Tile beside which no Piece stops a shot as high as a body reaches: every body shows whole, and no
+ * Weapon voxel stands at a cover height.
+ */
+const WHOLE = new Uint8Array(ROW).fill(100, 0, HEIGHTS).fill(0, HEIGHTS);
 
 /** A number for each kind of Piece as the Game build forms it, so that a key tells two kinds of one name apart. */
 const formNumbers = new WeakMap<object, number>();
@@ -334,7 +360,11 @@ function coverTablesOf(ground: Ground): CoverTables {
   return tables;
 }
 
-/** The Cover table row of a Tile: for each direction of the set and each body, at `BODIES × direction + body`. */
+/**
+ * The Cover table row of a Tile: for each direction of the set and each body, at `BODIES × direction + body`, the
+ * shown share, and for each direction, at `HEIGHTS + direction`, the stances whose Weapon voxel stands at a cover
+ * height.
+ */
 function coverRow(ground: Ground, tables: CoverTables, tile: number): Uint8Array {
   const kept = tables.rows[tile];
   if (kept !== undefined) {
@@ -352,7 +382,7 @@ function coverRow(ground: Ground, tables: CoverTables, tile: number): Uint8Array
       if (rowsKept.size >= ROWS_KEPT) {
         rowsKept.clear();
       }
-      row = new Uint8Array(COVER_DIRECTIONS * BODIES).fill(UNKNOWN);
+      row = new Uint8Array(ROW).fill(UNKNOWN);
       rowsKept.set(beside.key, row);
     } else {
       row = shared;
@@ -458,17 +488,66 @@ export function shownShare(ground: Ground, tile: number, direction: number, post
   return share;
 }
 
+/** The middle of a Tile, in Voxels from its north and west rims: the middle of its 8th Voxel column of 15. */
+const MIDDLE = (TILE_VOXELS - 1) / 2;
+
+/**
+ * TAI, Estimated Hit chance, Cover table: the stances whose Weapon voxel stands at one of the cover heights that the
+ * Cover table of a Tile gives for a direction of the set, i.e. at which a level line from over the middle of the Tile
+ * toward that direction meets a Voxel that stops a shot of a Piece beside the Tile: the bit `s` for the stance at the
+ * place `s` of `BODY_STANCES`.
+ */
+export function coveredStances(ground: Ground, tile: number, direction: number): number {
+  const tables = coverTablesOf(ground);
+  const row = coverRow(ground, tables, tile);
+  const place = HEIGHTS + direction;
+  let covered = row[place] as number;
+  if (covered === UNKNOWN) {
+    const started = probing.on ? probeStart() : 0;
+    const { width } = ground;
+    const x = tile % width;
+    const y = (tile - x) / width;
+    const met = stoppedOn(
+      tables.beside[tile] as Beside,
+      x * TILE_VOXELS + MIDDLE,
+      y * TILE_VOXELS + MIDDLE,
+      direction,
+    );
+    covered = 0;
+    BODY_STANCES.forEach((name, at) => {
+      // The Weapon voxel that is the nth from the ground stands at the height n − 1.
+      covered |= ((met >>> (WEAPON_VOXELS[name] - 1)) & 1) << at;
+    });
+    row[place] = covered;
+    if (probing.on) {
+      probeEnd('tai.coverTable', started);
+    }
+  }
+  return covered;
+}
+
+/** The bit of each stance in what `coveredStances` gives. */
+const STANDING_BIT = 1 << BODY_STANCES.indexOf('standing');
+const KNEELING_BIT = 1 << BODY_STANCES.indexOf('kneeling');
+const KNEELING_UP_BIT = 1 << BODY_STANCES.indexOf('kneelingUp');
+
 /** How far one Tile toward a Lean lies, in columns and rows, by the place of the body in `POSTURES`; 0 for no Lean. */
 const LEAN_X = POSTURES.map((posture) => (posture.lean === null ? 0 : directionStep(posture.lean).x));
 const LEAN_Y = POSTURES.map((posture) => (posture.lean === null ? 0 : directionStep(posture.lean).y));
 
-/** What an Estimated Hit chance of a shooter at a target reads: the Open Hit chance table, and the shown share. */
+/**
+ * What an Estimated Hit chance of a shooter at a target reads: the Open Hit chance table, and the shown share times
+ * the clear weapon.
+ */
 export interface Estimate {
   /** The Open Hit chance table of the body of the target, turned toward the shooter. */
   readonly table: Uint16Array;
   /** The part of the place in that table that the length of the line gives; see `lengthPlace`. */
   readonly length: number;
-  /** The shown share, in hundredths; 0 where no Tile from which the shooter looks sees the target. */
+  /**
+   * The shown share times the clear weapon, in hundredths: 0 where no Tile from which the shooter looks sees the
+   * target, and where the Weapon voxel of the shooter stands at a cover height of the Tile from which it looks.
+   */
   readonly shown: number;
 }
 
@@ -485,7 +564,9 @@ const estimate: { table: Uint16Array; length: number; shown: number } = {
  * shown share is 0 where no Tile from which the shooter looks, i.e. the Tile it stands on and the Tile toward which
  * its Lean goes, would have in sight the Tile of the target or the Tile toward which the Lean of the target goes. The
  * direction is that from the Tile of the target to the Tile from which the shooter looks, i.e. the Tile toward which
- * its Lean goes, or its own Tile where it has no Lean.
+ * its Lean goes, or its own Tile where it has no Lean. The clear weapon is 0, and so is what is handed back as the
+ * shown share, where the Weapon voxel of the shooter stands at a cover height of the Tile from which it looks, toward
+ * the opposite direction, i.e. that from that Tile to the Tile of the target.
  *
  * Whether one Tile would have another in sight is asked from `fixed`'s side first, i.e. from the Tile of the shooter
  * where `fixed` is `shooter` and from that of the target otherwise, so that the rows of sight a ground keeps are
@@ -512,23 +593,41 @@ export function estimateOf(
   const leans = toLeanX !== 0 || toLeanY !== 0;
   const lookFrom = from + fromLeanY * width + fromLeanX;
   const leanTo = to + toLeanY * width + toLeanX;
+  estimate.length = lengthPlace(toX - fromX, toY - fromY);
+  let dx = fromX + fromLeanX - toX;
+  let dy = fromY + fromLeanY - toY;
+  let looksFrom = lookFrom;
+  if (dx === 0 && dy === 0) {
+    // A shooter that leans over the Tile of its target looks at it from where it stands.
+    dx = fromX - toX;
+    dy = fromY - toY;
+    looksFrom = from;
+  }
+  // Clear weapon: the Weapon voxel of the shooter, with a Lean or none, against the cover heights of the Tile from
+  // which it looks, toward the target. Whether a Kneeling shooter kneels up on its Tile is asked only where that
+  // decides it.
+  const covered = coveredStances(ground, looksFrom, directionOf(-dx, -dy));
+  if (covered !== 0) {
+    const bit = !isKneeling(fromPosture)
+      ? STANDING_BIT
+      : ((covered & KNEELING_BIT) === 0) === ((covered & KNEELING_UP_BIT) === 0) ||
+          !kneelsUpAt(ground, { x: fromX, y: fromY })
+        ? KNEELING_BIT
+        : KNEELING_UP_BIT;
+    if ((covered & bit) !== 0) {
+      estimate.shown = 0;
+      return estimate;
+    }
+  }
   const sees = (a: number, b: number): boolean =>
     fixed === 'shooter' ? hasSight(ground, a, b) : hasSight(ground, b, a);
   const seen =
     sees(from, to) ||
     (leans && sees(from, leanTo)) ||
     (looks && (sees(lookFrom, to) || (leans && sees(lookFrom, leanTo))));
-  estimate.length = lengthPlace(toX - fromX, toY - fromY);
   if (!seen) {
     estimate.shown = 0;
     return estimate;
-  }
-  let dx = fromX + fromLeanX - toX;
-  let dy = fromY + fromLeanY - toY;
-  if (dx === 0 && dy === 0) {
-    // A shooter that leans over the Tile of its target looks at it from where it stands.
-    dx = fromX - toX;
-    dy = fromY - toY;
   }
   const direction = directionOf(dx, dy);
   estimate.shown = shownShare(ground, to, direction, toPosture);

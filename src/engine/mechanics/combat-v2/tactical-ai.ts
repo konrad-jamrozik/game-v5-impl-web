@@ -226,8 +226,8 @@ function plansOf(sim: Sim, unit: Unit): ShooterPlans {
  *
  * The time is in Ticks, of which a Time Unit has 10, so the Damage rate in hundredths is Round down(Σ hit chance ×
  * effective weapon damage / time). The hit chance of each Fire is its Estimated Hit chance, Round down(Open Hit
- * chance × shown share): the Open Hit chance is what `table` gives at the place of the Fire, to which the length of
- * the line adds `length`, and the shown share is `shown`, in hundredths.
+ * chance × shown share × clear weapon): the Open Hit chance is what `table` gives at the place of the Fire, to which
+ * the length of the line adds `length`, and the shown share times the clear weapon is `shown`, in hundredths.
  */
 export function damageRateOf(
   plans: readonly ShotPlan[],
