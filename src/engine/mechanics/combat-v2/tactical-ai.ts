@@ -37,12 +37,14 @@ import {
   POSTURES,
   UNREACHED,
   areaTiles,
+  concealedField,
   distanceField,
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
   pathField,
   postureIndex,
+  seenByField,
   sheltered,
   tileAt,
   tileIndex,
@@ -820,12 +822,13 @@ export function drawnToward(
   range: number,
   foes: readonly Unit[],
   from: number,
+  seenStepWeight: number,
 ): { readonly seeing: Int32Array; readonly drawnTo: number } {
-  const foeTiles = foes.map((foe) => foe.at).sort((a, b) => a - b);
+  const foeTiles = tilesOfUnits(foes);
   const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
     tilesWithinReach(ground, foeTiles, range),
   );
-  const ways = distanceField(ground, STEP_TYPE, [from]);
+  const ways = concealedWays(ground, foeTiles, seenStepWeight, [from], false);
   let drawnTo = -1;
   let least = UNREACHED;
   for (const tile of seeing) {
@@ -836,6 +839,35 @@ export function drawnToward(
     }
   }
   return { seeing, drawnTo };
+}
+
+/** The Tiles on which `units` stand, in the order of their indices. */
+export const tilesOfUnits = (units: readonly Unit[]): number[] =>
+  units.map((unit) => unit.at).sort((a, b) => a - b);
+
+/**
+ * TAI, Concealed way: the least Concealed way between each Tile and the nearest of `sources`, with the opponents on
+ * `foeTiles`, in the order of their indices: from the sources to each Tile, or, where `toward` is true, from each
+ * Tile to the sources. With a seen_step_weight of 0 it is the way, and is read from the same field.
+ */
+export function concealedWays(
+  ground: Ground,
+  foeTiles: readonly number[],
+  seenStepWeight: number,
+  sources: readonly number[],
+  toward: boolean,
+): Int32Array {
+  if (seenStepWeight === 0 || foeTiles.length === 0) {
+    return distanceField(ground, STEP_TYPE, sources);
+  }
+  return concealedField(
+    ground,
+    `${sources.join(',')} seen by ${foeTiles.join(',')} at ${seenStepWeight}`,
+    sources,
+    seenByField(ground, foeTiles),
+    seenStepWeight,
+    toward,
+  );
 }
 
 /** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
@@ -935,9 +967,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     probeEnd('tai.opponents', started);
     started = probeStart();
   }
-  // Pull: the way left from each Tile, which follows from the Task. A way ignores every Combatant, so it is read
-  // from the least times over the ground alone.
+  // Pull: the way left from each Tile, which follows from the Task. It is a Concealed way, which ignores every
+  // Combatant as something in the way, so it is read from the times over the ground and from what the opponents see.
   const tactician = sim.tacticians[c.side];
+  const foeTiles = tilesOfUnits(foes);
   const forward = c.task === 'advancing' || c.task === 'bounding' || c.task === 'overwatching';
   let ways: Int32Array | null = null;
   let goal = -1;
@@ -956,10 +989,11 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       c.handling.range,
       foes,
       pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
+      ai.seenStepWeight,
     );
     if (drawnTo >= 0) {
       goal = drawnTo;
-      ways = distanceField(ground, STEP_TYPE, [drawnTo]);
+      ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [drawnTo], true);
       inRange = new Uint8Array(size);
       for (const tile of seeing) {
         inRange[tile] = 1;
@@ -968,11 +1002,11 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
     goal = -2;
-    ways = distanceField(ground, STEP_TYPE, areaTiles(ground, c.side));
+    ways = concealedWays(ground, foeTiles, ai.seenStepWeight, areaTiles(ground, c.side), true);
   } else if (c.task === 'flanking' && tactician.flankTile !== null) {
     // Flanking: the way to the Flank Tile of its side.
     goal = tileIndex(ground, tactician.flankTile);
-    ways = distanceField(ground, STEP_TYPE, [goal]);
+    ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [goal], true);
   }
   const wayLeft = (tile: number): number => {
     if (inRange !== null && inRange[tile] === 1) {
@@ -1472,8 +1506,14 @@ export function tileScoresOf(sim: Sim, unit: Unit, whole = false): TileScores {
   };
   let goal = scoring.goal;
   if (goal === -2) {
-    // Falling back: the Tile of the Starting area of its side at the least way from the Tile it stands on.
-    const ways = distanceField(sim.ground, STEP_TYPE, [unit.at]);
+    // Falling back: the Tile of the Starting area of its side at the least way left from the Tile it stands on.
+    const ways = concealedWays(
+      sim.ground,
+      tilesOfUnits(sidesOf(sim, unit).foes),
+      sim.ai.seenStepWeight,
+      [unit.at],
+      false,
+    );
     let least = UNREACHED;
     for (const tile of areaTiles(sim.ground, unit.c.side)) {
       if ((ways[tile] as number) < least) {
@@ -1551,7 +1591,8 @@ export function tacticiansOf(sim: Sim): TacticianOutlook[] {
     const drawnTo =
       pathfinder === undefined || !pathfinder.able || foes.length === 0
         ? -1
-        : drawnToward(sim.ground, pathfinder.c.handling.range, foes, pathfinder.at).drawnTo;
+        : drawnToward(sim.ground, pathfinder.c.handling.range, foes, pathfinder.at, sim.ai.seenStepWeight)
+            .drawnTo;
     let nearest: number | null = null;
     for (const unit of own) {
       for (const foe of foes) {

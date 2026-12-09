@@ -40,6 +40,8 @@ export const AI_VALUE_NOTES: Readonly<Record<string, string | null>> = {
   travel_weight: 'what each Time Unit of getting to a Candidate Tile takes from its Tile score',
   route_exposure_weight: 'and what each Time Unit under 1 of Exposure on the way takes, times Caution',
   pull_weight: 'what each Time Unit nearer to what the Task draws toward adds: 0.08 for a straight Step',
+  seen_step_weight:
+    'how much more each Step of the way forward counts for each opponent that would see the Tile it goes to, so that a side goes round where it is seen',
   spacing_penalty: 'for another Combatant of its side beside a Candidate Tile: 5 straight Steps of Pull',
   spacing_distance: 'beyond this distance, in Tiles, another Combatant of its side takes nothing',
   shelter_bonus:

@@ -556,6 +556,91 @@ export function distanceFieldOf(
 }
 
 /**
+ * TAI, Concealed way: for each Tile, how many of the Tiles `seers` would have it in sight. The list is kept as a field
+ * of `distanceFieldOf` is, by the Tiles of `seers`, which must be in the order of their indices.
+ */
+export function seenByField(ground: Ground, seers: readonly number[]): Int32Array {
+  const key = `seen by ${seers.join(',')}`;
+  const kept = ground.fields.get(key);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const { width, height, sightRange } = ground;
+  const counts = new Int32Array(ground.size);
+  const beyond = (sightRange + 1) * (sightRange + 1);
+  for (const seer of seers) {
+    const sx = seer % width;
+    const sy = (seer - sx) / width;
+    for (let y = Math.max(0, sy - sightRange); y <= Math.min(height - 1, sy + sightRange); y += 1) {
+      for (let x = Math.max(0, sx - sightRange); x <= Math.min(width - 1, sx + sightRange); x += 1) {
+        const tile = y * width + x;
+        if ((x - sx) * (x - sx) + (y - sy) * (y - sy) < beyond && hasSight(ground, seer, tile)) {
+          counts[tile] = (counts[tile] as number) + 1;
+        }
+      }
+    }
+  }
+  return remember(ground.fields, key, counts, FIELDS_KEPT);
+}
+
+/**
+ * TAI, Concealed way: the least Concealed way, by Standard steps, between each Tile and the nearest of `sources`: from
+ * the sources to each Tile where `toward` is false, and from each Tile to the sources where it is true. Each Step
+ * counts its time × (100 + `weight` × the number `seenBy` gives for the Tile it goes to) / 100, rounded down, with
+ * `weight` in hundredths. It reads Steps as going either way in the same time, as every way of TAI does. Kept as a
+ * field of `distanceFieldOf` is, by `key`, which must name the sources, the seers, and the weight.
+ */
+export function concealedField(
+  ground: Ground,
+  key: string,
+  sources: readonly number[],
+  seenBy: Int32Array,
+  weight: number,
+  toward: boolean,
+): Int32Array {
+  const name = `concealed ${toward ? 'to' : 'from'} ${key}`;
+  const kept = ground.fields.get(name);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const times = new Int32Array(ground.size).fill(UNREACHED);
+  const heap: number[] = [];
+  for (const start of sources) {
+    if ((times[start] as number) !== 0) {
+      times[start] = 0;
+      push(heap, start);
+    }
+  }
+  const stepTime = ground.stepTime['standard'];
+  const { stepTo } = ground;
+  while (heap.length > 0) {
+    const key = pop(heap);
+    const tile = key % KEY;
+    const time = (key - tile) / KEY;
+    if (time > (times[tile] as number)) {
+      continue;
+    }
+    // A way to the sources goes the other way: its Step from `next` goes to `tile`.
+    const here = toward ? 100 + weight * (seenBy[tile] as number) : 0;
+    for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
+      const step = stepTime[place] as number;
+      if (step === 0) {
+        continue;
+      }
+      const next = stepTo[place] as number;
+      const factor = toward ? here : 100 + weight * (seenBy[next] as number);
+      const arrival = time + Math.floor((step * factor) / 100);
+      if (arrival >= (times[next] as number)) {
+        continue;
+      }
+      times[next] = arrival;
+      push(heap, arrival * KEY + next);
+    }
+  }
+  return remember(ground.fields, name, times, FIELDS_KEPT);
+}
+
+/**
  * A list of Tiles that is costly to make, kept as a field of `distanceFieldOf` is: `key` names it, and `tiles` lists
  * them only when the list for that key is not kept. No list shares a key with another list or with a field.
  */

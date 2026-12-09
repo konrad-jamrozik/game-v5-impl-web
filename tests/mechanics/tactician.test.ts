@@ -140,6 +140,17 @@ describe('TAI: Fire teams', () => {
     const alone = after(fallen(state, [A1, A3, A4]), TICK, MISSES);
     expect(combatant(alone, A2).fireTeam).toBe(1);
   });
+
+  it('are divided anew, those that go forward first, once no Combatant of one half goes forward and at least two of the other do', () => {
+    const state = applied(begun(started(field(), 4, 1)), ENEMIES_BY_HAND);
+    expect([A1, A2, A3, A4].map((id) => combatant(state, id).fireTeam)).toEqual([0, 1, 0, 1]);
+    // The first Fire team, of the first and the third, falls back, so A2 and A4 go forward and are split.
+    const back = withStance(withStance(state, A1, 'fallBack'), A3, 'fallBack');
+    expect([A2, A4, A1, A3].map((id) => combatant(back, id).fireTeam)).toEqual([0, 1, 0, 1]);
+    // A half that still has one that goes forward stays as it is.
+    const one = withStance(state, A1, 'fallBack');
+    expect([A1, A2, A3, A4].map((id) => combatant(one, id).fireTeam)).toEqual([0, 1, 0, 1]);
+  });
 });
 
 describe('TAI: Pathfinder', () => {

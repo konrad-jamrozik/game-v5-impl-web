@@ -134,6 +134,8 @@ export interface TacticalAiRules {
   readonly travelWeight: number;
   readonly routeExposureWeight: number;
   readonly pullWeight: number;
+  /** TAI, Concealed way: how much more a Step counts for each opponent that would see the Tile it goes to. */
+  readonly seenStepWeight: number;
   readonly spacingPenalty: number;
   readonly spacingDistance: number;
   readonly shelterBonus: number;
@@ -970,6 +972,7 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     travelWeight: parameters.travelWeight,
     routeExposureWeight: parameters.routeExposureWeight,
     pullWeight: parameters.pullWeight,
+    seenStepWeight: parameters.seenStepWeight,
     spacingPenalty: parameters.spacingPenalty,
     spacingDistance: parameters.spacingDistance,
     shelterBonus: parameters.shelterBonus,
@@ -1473,7 +1476,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
   const { pinnedBounds, pinnedGain, flankAngle, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
+  // A state made before the Concealed way weighs every way by its time alone.
+  const seenStepWeight = value['seenStepWeight'] ?? 0;
   if (
+    !isWhole(seenStepWeight, 0, 10_000) ||
     !isWhole(pinnedBounds, 1, 1000) ||
     !isWhole(pinnedGain, 0, 100_000) ||
     !isWhole(flankAngle, 0, 180) ||
@@ -1549,6 +1555,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     combatantsPerExplosiveToken,
     explosiveTokenTime,
     coverValue,
+    seenStepWeight,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
       (typeof AI_WEIGHTS)[number],
       number

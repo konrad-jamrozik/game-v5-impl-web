@@ -31778,6 +31778,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "pull_weight": {
           "$decimal": "0.02"
         },
+        "seen_step_weight": 2,
         "spacing_penalty": {
           "$decimal": "0.4"
         },

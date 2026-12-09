@@ -12,10 +12,10 @@
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { shelterOnLine } from './geometry.ts';
-import { distanceField, tileAt, UNREACHED } from './ground.ts';
+import { tileAt, UNREACHED } from './ground.ts';
 import { SIDES, type Side } from './map.ts';
 import { tileDistance } from './shots.ts';
-import { tilesWithinReach } from './tactical-ai.ts';
+import { concealedWays, tilesOfUnits, tilesWithinReach } from './tactical-ai.ts';
 import { decideBy } from './tactical-orders.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 import {
@@ -212,8 +212,8 @@ function pickFlankTile(sim: Sim, side: Side, leader: Unit, rest: readonly Unit[]
   const by = Math.floor(reference.at / width) - fy;
   const bb = bx * bx + by * by;
   const cosine = COSINES[sim.ai.flankAngle] as number;
-  // Every way of these rules is measured in Standard steps.
-  const ways = distanceField(ground, 'standard', [leader.at]);
+  // The Flank Tile at the least Concealed way, which is measured in Standard steps as every way of these rules is.
+  const ways = concealedWays(ground, tilesOfUnits(foes), sim.ai.seenStepWeight, [leader.at], false);
   let picked = -1;
   let least = UNREACHED;
   for (const tile of tilesWithinReach(ground, [foe.at], leader.c.handling.range)) {
@@ -289,6 +289,9 @@ function commandSide(sim: Sim, side: Side): void {
   }
   const tactician = sim.tacticians[side];
   const inHalf = (half: FireTeamHalf): boolean => own.some((unit) => halfOf(unit.c.fireTeam) === half);
+  // The Combatants that go forward: those with the Task Advancing, Bounding, Overwatching, or Flanking.
+  const forward = own.filter((unit) => goesForward(unit.c.task) || unit.c.task === 'flanking');
+  const forwardIn = (half: FireTeamHalf): boolean => forward.some((unit) => halfOf(unit.c.fireTeam) === half);
   const otherHalf = (half: FireTeamHalf): FireTeamHalf => (half === 0 ? 1 : 0);
 
   // Explosive tokens: one that has come back is held again, so the state keeps only those still to come back.
@@ -316,12 +319,17 @@ function commandSide(sim: Sim, side: Side): void {
     }
   };
 
-  // Fire teams: when no Combatant of one half is Able to fight and at least two of the other half are, the Tactician
-  // divides those the same way anew: into as many Fire teams as they divided by fire_team_size and rounded up, and at
-  // least 2, to which they belong in turn, in the order of the side. The halves are then others, so Flanking Fire
-  // teams cease to be.
-  if (own.length >= 2 && (!inHalf(0) || !inHalf(1))) {
-    own.forEach((unit, place) => {
+  // Fire teams: when no Combatant of one half is Able to fight and at least two of the other half are, or no
+  // Combatant of one half goes forward and at least two of the other half do, the Tactician divides those Able to
+  // fight the same way anew: into as many Fire teams as they divided by fire_team_size and rounded up, and at least 2,
+  // to which they belong in turn, those that go forward first, each in the order of the side. The halves are then
+  // others, so Flanking Fire teams cease to be.
+  if (
+    (own.length >= 2 && (!inHalf(0) || !inHalf(1))) ||
+    (forward.length >= 2 && (!forwardIn(0) || !forwardIn(1)))
+  ) {
+    const rest = own.filter((unit) => !forward.includes(unit));
+    [...forward, ...rest].forEach((unit, place) => {
       unit.c.fireTeam = fireTeamAt(place, own.length, sim.ai.fireTeamSize);
     });
     traced(sim, {
@@ -435,18 +443,24 @@ function commandSide(sim: Sim, side: Side): void {
     });
     tactician.bounds = [...tactician.bounds, judged.mean].slice(-sim.ai.pinnedBounds);
     if (judged.pinned) {
-      // Flanking Fire teams: when a side is Pinned and each half of its Fire teams has a Combatant Able to fight, the
-      // Fire teams of the half that would make the next Bound become its Flanking Fire teams, where the Tactician finds
-      // a Flank Tile for them. The Team leader of the first of them is the first, in the order of the side, of the
-      // Fire team of that half with the least place. Every other Combatant of the side with the Stance Advance that
-      // takes part is then Overwatching, and the angle is weighed against the one nearest to the flanked opponent.
-      const flanking = own.filter((unit) => halfOf(unit.c.fireTeam) === next);
+      // Flanking Fire teams: when a side is Pinned and each half of its Fire teams has a Combatant that goes forward,
+      // the Fire teams of the half that would make the next Bound become its Flanking Fire teams, where the Tactician
+      // finds a Flank Tile for them. The Team leader of the first of them is the first, in the order of the side, of
+      // the Fire team of that half with the least place among those with a Combatant that goes forward. Every other
+      // Combatant of the side with the Stance Advance that takes part is then Overwatching, and the angle is weighed
+      // against the one nearest to the flanked opponent.
+      const flanking = forward.filter((unit) => halfOf(unit.c.fireTeam) === next);
       const firstTeam = Math.min(...flanking.map((unit) => unit.c.fireTeam));
       const leader = flanking.find((unit) => unit.c.fireTeam === firstTeam);
       const overwatching = own.filter(
         (unit) => halfOf(unit.c.fireTeam) !== next && takesPart(unit) && stanceOf(sim, unit) === 'advance',
       );
-      if (inHalf(0) && inHalf(1) && leader !== undefined && pickFlankTile(sim, side, leader, overwatching)) {
+      if (
+        forwardIn(0) &&
+        forwardIn(1) &&
+        leader !== undefined &&
+        pickFlankTile(sim, side, leader, overwatching)
+      ) {
         tactician.flanking = next;
         traceFlank(sim, side, next);
         updateTasks(sim);

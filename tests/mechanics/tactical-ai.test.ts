@@ -982,6 +982,23 @@ describe('TAI: Tile score', () => {
     expect(tiles).toHaveLength(8);
   });
 
+  it('Pull: the way left is a Concealed way, in which each Step counts (1 + seen_step_weight × the opponents that would see the Tile it goes to) times', () => {
+    // Two Enemies see every Tile of the open field, so with a seen_step_weight of 2 each Step counts 5 times its time.
+    const out = withStance(
+      begun(scene(field(), [{ tile: at(5, 0) }], [{ tile: at(10, 0) }, { tile: at(10, 2) }])),
+      'fallBack',
+    );
+    const pullOf = (state: TacticalCombatState, x: number): number =>
+      scoreAt(scoresOf(state, A1), at(x, 0)).pull;
+    const seen = { ...out, ai: { ...out.ai, seenStepWeight: 200 } };
+    const step = Math.floor((AI.pullWeight * RULES.standardStep.stepTime) / TIME_UNIT);
+    expect(pullOf(out, 4)).toBe(step);
+    expect(pullOf(seen, 4)).toBe(Math.floor((AI.pullWeight * 5 * RULES.standardStep.stepTime) / TIME_UNIT));
+    expect(pullOf(seen, 2)).toBe(
+      Math.floor((AI.pullWeight * 3 * 5 * RULES.standardStep.stepTime) / TIME_UNIT),
+    );
+  });
+
   it('Hold position: weighs only Tiles within hold_radius of the Tile on which it came to have the Stance', () => {
     const map = field();
     const state = withStance(begun(scene(map, [{ tile: at(5, 4) }], [{ tile: at(10, 0) }])), 'holdPosition');

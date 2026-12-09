@@ -127,6 +127,8 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   travelWeight: 1,
   routeExposureWeight: 2,
   pullWeight: 2,
+  // With no seen_step_weight every way is weighed by its time alone, unless a test sets one.
+  seenStepWeight: 0,
   spacingPenalty: 15,
   // With a spacing_distance of 1 only the Tiles around one of the others lose Spacing, and with no shelter_bonus
   // and the least shelter_reach neither Shelter nor cover within reach plays a part, unless a test sets them.

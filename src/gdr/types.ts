@@ -958,6 +958,8 @@ export interface TacticalAiParametersGdr {
   readonly travelWeight: number;
   readonly routeExposureWeight: number;
   readonly pullWeight: number;
+  /** TAI, Concealed way: how much more a Step counts for each opponent that would see the Tile it goes to. */
+  readonly seenStepWeight: number;
   readonly spacingPenalty: number;
   /** The distance beyond which one of the others of its side takes nothing: a whole number of Tiles. */
   readonly spacingDistance: number;
