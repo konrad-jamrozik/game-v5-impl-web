@@ -441,14 +441,12 @@ describe('TCOMBAT: Release', () => {
       expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(11, 7))).toBeNull();
     });
 
-    it('thrown: with Line of sight, so over a Half-wall and through a window, and not over a Wall', () => {
+    it('thrown: in an arc over every Piece, so over a Wall to a Tile not in sight', () => {
       expect(wouldHaveInSight(layout(map), at(1, 2), at(6, 2))).toBe(false);
-      expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBe('hidden');
-      expect(refusal(on(at(1, 3)), A1, TEST_FRAG, at(6, 3))).toBeNull();
-      expect(refusal(on(at(1, 4)), A1, TEST_FRAG, at(6, 4))).toBeNull();
+      expect(refusal(on(at(1, 2)), A1, TEST_FRAG, at(6, 2))).toBeNull();
     });
 
-    it('thrown: with Line of sight to a Tile the Combatant looks from, so round a corner with a Lean past it', () => {
+    it('thrown: it leaves the middle of the Weapon voxel of the body the Combatant has, e.g. with a Lean', () => {
       // A line of Walls on the north side of row 3 ends at the east side of the Tile of the Combatant, which stands
       // south of it. The Tile it throws at lies north of the line, a column farther east.
       let cornered = field();
@@ -459,10 +457,6 @@ describe('TCOMBAT: Release', () => {
       const state = begunByHand(
         scene(cornered, [{ ...carrier(corner, TEST_FRAG), values: { facing: 'north' } }], [AWAY]),
       );
-      expect(wouldHaveInSight(layout(cornered), corner, target)).toBe(false);
-      expect(wouldHaveInSight(layout(cornered), at(5, 3), target)).toBe(true);
-      expect(refusal(state, A1, TEST_FRAG, target)).toBe('hidden');
-      // With a Lean east it looks from the Tile east of its own too.
       const body = { kneeling: true, lean: 'east' } as const;
       const leaning = withValues(state, A1, body);
       expect(refusal(leaning, A1, TEST_FRAG, target)).toBeNull();
@@ -517,7 +511,8 @@ describe('TCOMBAT: Release', () => {
     });
 
     it('a Use explosive fails when the Release cannot start, and the Combatant keeps its Explosive', () => {
-      const failed = after(ordered(on(at(1, 2)), A1, useExplosive(TEST_FRAG, at(6, 2))), TICK);
+      // The Tile lies farther than the range of the Explosive.
+      const failed = after(ordered(on(at(1, 6)), A1, useExplosive(TEST_FRAG, at(12, 6))), TICK);
       expect(combatant(failed, A1)).toMatchObject({ order: null, action: null, facing: 'east' });
       expect(combatant(failed, A1).explosives[TEST_FRAG.id]).toBe(1);
       const later = after(failed, 4 * TEST_FRAG.releaseTime);

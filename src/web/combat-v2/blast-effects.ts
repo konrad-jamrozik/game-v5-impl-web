@@ -802,6 +802,12 @@ export const BODY = {
 
 /** A thrown Explosive with a fuse lands this far short of its Blast point at most, and hops this high and this long. */
 const HOP = { short: 0.45, high: 0.22, time: 2.5 } as const;
+/**
+ * A thrown Explosive rises over the straight line from where it leaves to where it lands by this many metres at the
+ * middle of its flight, and this many more for each metre it flies, so that it passes a Wall, 2.53 metres high, half
+ * a Tile from the Combatant that throws it.
+ */
+const LOB = { high: 2.5, perMetre: 0.1 } as const;
 
 /** Where an Explosive under way is at a time, and which way it then flies. */
 function underWayAt(
@@ -831,18 +837,19 @@ function underWayAt(
       toward: whole > 0 ? { x: dx / whole, y: (point.y - from.y) / whole, z: dz / whole } : level,
     };
   }
-  // A thrown one flies in an arc. With a fuse it lands short of its Blast point, hops once, and lies there.
+  // A thrown one flies in an arc high over every Piece (TCOMBAT, Release): a lob that rises steeply, so that it clears
+  // a Wall beside the Combatant that throws it. With a fuse it lands short of its Blast point, hops once, and lies there.
   const flight = effect.landsAt - effect.releasedAt;
   const fuse = effect.burstsAt - effect.landsAt;
   const short = fuse > 0 ? Math.min(HOP.short, flat * 0.3) : 0;
   const landing = { x: point.x - along.x * short, z: point.z - along.z * short };
   if (time < effect.landsAt && flight > 0) {
     const share = clamp01((time - effect.releasedAt) / flight);
-    const arc = 0.5 + 0.12 * flat;
+    const arc = LOB.high + LOB.perMetre * flat;
     return {
       at: {
         x: lerp(from.x, landing.x, share),
-        y: lerp(from.y, point.y, share) + arc * 4 * share * (1 - share),
+        y: lerp(from.y, point.y, share) + arc * Math.sqrt(4 * share * (1 - share)),
         z: lerp(from.z, landing.z, share),
       },
       toward: level,

@@ -86190,7 +86190,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "type": "Explosive",
         "name": "Rocket",
         "delivery": "launched",
-        "range": 30,
+        "range": 40,
         "release_time": 80,
         "flight_time": 2,
         "fuse": 0,

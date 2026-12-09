@@ -1482,8 +1482,6 @@ function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive
       return `A ${explosive.name} is sent to a Tile that holds no Tile object.`;
     case 'outOfRange':
       return `A ${explosive.name} is sent to a Tile at a distance of at most ${explosive.range ?? 0} from ${name}.`;
-    case 'hidden':
-      return `A Piece hides that Tile from ${name}.`;
     case 'ownTile':
       return `A ${explosive.name} is sent to another Tile than the one ${name} stands on.`;
     case 'anotherTile':

@@ -14,7 +14,7 @@ import { FACINGS, facingNearest, inFront, type Facing } from './geometry.ts';
 import { tileAt, weaponOn, type Ground } from './ground.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { tileDistance } from './shots.ts';
-import { bodyOfUnit, notHidden, postureOf, type Sim, type Unit } from './tactical-sim.ts';
+import { bodyOfUnit, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
 import {
   columnPlace,
@@ -63,8 +63,6 @@ export type ReleaseRefusal =
   | 'tileObject'
   /** `thrown` and `launched`: the Tile is farther than the `range`. */
   | 'outOfRange'
-  /** `thrown`: the Tile is hidden from the Combatant. */
-  | 'hidden'
   /** `launched`: the Tile is the one the Combatant stands on. */
   | 'ownTile'
   /** `set`: the Tile is another than the one the Combatant stands on. */
@@ -92,13 +90,11 @@ export function releaseRefusal(
     case 'launched':
       return tile === unit.at ? 'ownTile' : far() ? 'outOfRange' : null;
     case 'thrown':
+      // It flies in an arc high over every Piece, so the Tile need not be in sight of the Combatant.
       if (sim.ground.open[tile] !== 1) {
         return 'tileObject';
       }
-      if (far()) {
-        return 'outOfRange';
-      }
-      return notHidden(sim, unit, tile) ? null : 'hidden';
+      return far() ? 'outOfRange' : null;
   }
 }
 
