@@ -485,6 +485,7 @@ function combatantsAtStart(
         taskTile: tile,
         fireTeam: fireTeamAt(index, supplied[side].length, fireTeamSize),
         boundFrom: null,
+        boundStarts: [],
         ai: { decided: 0, decideAt: null, reflexAt: null },
       });
     });

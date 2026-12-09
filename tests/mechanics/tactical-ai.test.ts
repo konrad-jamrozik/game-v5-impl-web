@@ -244,12 +244,14 @@ describe('TAI: Stance', () => {
       ),
     );
     expect(stances(fight, [A1, A2, E1])).toEqual(['advance', 'advance', 'advance']);
-    // The two sides begin near each other, so each is in Bounding overwatch, and the second Agent, of the second Fire team,
-    // is Overwatching, while the Enemy, of the first Fire team of its side, is Bounding.
-    expect(tasks(fight, [A1, A2, E1])).toEqual(['fallingBack', 'overwatching', 'bounding']);
-    // A Stance that was set keeps a wounded Combatant in the fight.
+    // The two sides begin near each other, so each is in Bounding overwatch. Nobody of the first Fire team of the Agents
+    // goes forward, so the second Agent, of the second Fire team, makes the first Bound, as the Enemy, of the first Fire
+    // team of its side, does.
+    expect(tasks(fight, [A1, A2, E1])).toEqual(['fallingBack', 'bounding', 'bounding']);
+    // A Stance that was set keeps a wounded Combatant in the fight: the first Agent is Overwatching while the second makes
+    // its Bound.
     expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'advance' }), [A1])).toEqual([
-      'bounding',
+      'overwatching',
     ]);
     expect(tasks(applied(fight, { kind: 'setStance', combatant: A1, stance: 'holdPosition' }), [A1])).toEqual(
       ['holding'],
@@ -297,18 +299,27 @@ describe('TAI: Stance', () => {
     expect(tasks(fightingOn, [A1, A2])).toEqual(['holding', 'holding']);
   });
 
+  it('the last Combatants of a side fight on: none is Falling back by its health while no other of its side is above the fraction', () => {
+    const max = 20;
+    const most = (AI.fallBackHealthFraction * max) / 100;
+    const fight = begun(
+      startedWith(field(), combatants(2, { currentHealth: most, effectiveMaxHealth: max }), combatants(1)),
+    );
+    expect(tasks(fight, [A1, A2])).toEqual(['bounding', 'overwatching']);
+  });
+
   it('a Combatant that a hit leaves at or below the fraction keeps its Stance and is Falling back', () => {
-    // With a fraction of 0.99, any hit on a Combatant at its effective max health does.
+    // With a fraction of 0.99, any hit on a Combatant at its effective max health does, while the other Agent is not hit.
     const content = { ...CONTENT, ai: { ...AI, fallBackHealthFraction: 99 } };
-    const fight = begunByHand(startedWith(field(), combatants(1), combatants(1), SEED, content));
-    expect(combatant(fight, A1)).toMatchObject({ stance: 'advance', task: 'bounding' });
-    const hit = after(ordered(fight, E1, shootAt(A1)), FIRST_FIRE, HITS);
-    expect(combatant(hit, A1)).toMatchObject({
+    const fight = begunByHand(startedWith(field(), combatants(2), combatants(1), SEED, content));
+    expect(combatant(fight, A2)).toMatchObject({ stance: 'advance', task: 'overwatching' });
+    const hit = after(ordered(fight, E1, shootAt(A2)), FIRST_FIRE, HITS);
+    expect(combatant(hit, A2)).toMatchObject({
       stance: 'advance',
       task: 'fallingBack',
       condition: 'ableToFight',
     });
-    expect(hit.log.at(-1)).toEqual({ time: FIRST_FIRE, kind: 'task', combatant: A1, task: 'fallingBack' });
+    expect(hit.log.at(-1)).toEqual({ time: FIRST_FIRE, kind: 'task', combatant: A2, task: 'fallingBack' });
   });
 });
 

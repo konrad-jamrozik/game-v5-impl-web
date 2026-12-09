@@ -520,6 +520,11 @@ export interface TacticalCombatant {
    */
   readonly boundFrom: TilePosition | null;
   /**
+   * TAI, Bounding overwatch: the Tiles on which it stood when the last two Bounds in which it was Bounding started, the
+   * earlier first; fewer while it was Bounding in fewer.
+   */
+  readonly boundStarts: readonly TilePosition[];
+  /**
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
    */
@@ -1763,6 +1768,12 @@ function combatantOfValue(
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
   const { currentArmor, fireTeam, invincible } = entry;
   const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
+  // A state kept before the Tiles on which the last Bounds started were held has none of them.
+  const boundStartsValue = entry['boundStarts'] ?? [];
+  const boundStarts =
+    Array.isArray(boundStartsValue) && boundStartsValue.length <= 2
+      ? boundStartsValue.map((each: unknown) => tileOf(each, map))
+      : null;
   const settledValue = entry['settled'];
   const settled =
     isRecord(settledValue) &&
@@ -1784,6 +1795,8 @@ function combatantOfValue(
     taskTile === null ||
     !isWhole(fireTeam, 0, 1_000_000) ||
     (entry['boundFrom'] !== null && boundFrom === null) ||
+    boundStarts === null ||
+    boundStarts.some((each) => each === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -1843,6 +1856,7 @@ function combatantOfValue(
     taskTile,
     fireTeam,
     boundFrom,
+    boundStarts: boundStarts.filter((each): each is TilePosition => each !== null),
     ai: { decided: ai['decided'], decideAt: ai['decideAt'], reflexAt: ai['reflexAt'] },
   };
 }

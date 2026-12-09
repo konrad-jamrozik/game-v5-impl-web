@@ -1040,9 +1040,13 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
           : 'keepsTile';
   // Candidate Tiles, move of the Bound: the way to the Tile from the Tile on which it stood when the Bound started
   // is at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the
-  // Tile is less than that, or, for a Sheltered Tile, at most bound_detour more than that.
+  // Tile is less than that, or, for a Sheltered Tile, at most bound_detour more than that, and in either case less
+  // than the way left from the Tile on which it stood when the Bound before, in which it was Bounding, started.
   const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
+  const startedBefore = c.boundStarts.length === 2 ? (c.boundStarts[0] as TilePosition) : null;
+  const wayLeftBefore =
+    comingNearer && startedBefore !== null ? wayLeft(tileIndex(ground, startedBefore)) : -1;
   if (probing.on) {
     probeEnd('tai.ways', started);
     started = probeStart();
@@ -1209,7 +1213,11 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
     if (comingNearer) {
       const left = wayLeft(tile);
-      if (left < 0 || (left >= wayLeftHere && (left > wayLeftHere + ai.boundDetour || !isSheltered(tile)))) {
+      if (
+        left < 0 ||
+        (left >= wayLeftHere && (left > wayLeftHere + ai.boundDetour || !isSheltered(tile))) ||
+        (wayLeftBefore >= 0 && left >= wayLeftBefore)
+      ) {
         return false;
       }
     }

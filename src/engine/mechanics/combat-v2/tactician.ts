@@ -57,8 +57,9 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
 
 /**
  * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
- * Fall back, or when no Set Stance input gave it its Stance and its current health is at most
- * fall_back_health_fraction × its effective max health; Holding when its Stance is Hold position; Flanking when its
+ * Fall back, or when no Set Stance input gave it its Stance, its current health is at most
+ * fall_back_health_fraction × its effective max health, and another Combatant of its side Able to fight is above that
+ * share of its own, so that the last of a side fight on; Holding when its Stance is Hold position; Flanking when its
  * side has a Flank Tile, and its Stance is Flank, or its Stance is Advance and its Fire team is a Flanking Fire team;
  * Overwatching when its side is in Bounding overwatch and its Fire team is not among those that make the Bound, which
  * none is while the side has Flanking Fire teams; Bounding when its side is in Bounding overwatch; Advancing otherwise.
@@ -67,8 +68,12 @@ export function taskOf(sim: Sim, unit: Unit): Task {
   const c = unit.c;
   const stance = stanceOf(sim, unit);
   // The fraction is in hundredths, and so is the current health: health ≤ fraction × max, in whole numbers.
+  const woundedSo = (other: Unit): boolean =>
+    other.c.healthHundredths <= sim.ai.fallBackHealthFraction * other.c.maxHealth;
   const wounded =
-    c.stanceChoice === null && c.healthHundredths <= sim.ai.fallBackHealthFraction * c.maxHealth;
+    c.stanceChoice === null &&
+    woundedSo(unit) &&
+    sim.units.some((other) => other !== unit && other.able && other.c.side === c.side && !woundedSo(other));
   if (stance === 'fallBack' || wounded) {
     return 'fallingBack';
   }
@@ -154,6 +159,7 @@ function startBound(sim: Sim, side: Side, own: readonly Unit[], half: FireTeamHa
   for (const unit of own) {
     if (unit.c.task === 'bounding') {
       unit.c.boundFrom = unit.c.tile;
+      unit.c.boundStarts = [...unit.c.boundStarts.slice(-1), unit.c.tile];
       decideBy(sim, unit, sim.time, 'bound');
     } else if (first && unit.c.task === 'overwatching') {
       decideBy(sim, unit, sim.time, 'bound');
@@ -400,13 +406,13 @@ function commandSide(sim: Sim, side: Side): void {
   if (tactician.bounding === null) {
     // Bounding overwatch: a side starts Bounding overwatch once one of its Combatants Able to fight stands at a
     // distance of at most bounding_overwatch_distance from an opponent, whether or not it sees it. The odd Fire teams
-    // make the first Bound, or the even ones while no Combatant of the odd ones is Able to fight.
+    // make the first Bound, or the even ones while no Combatant of the odd ones goes forward.
     const foes = sim.units.filter((unit) => unit.able && unit.c.side !== side);
     const near = own.some((unit) =>
       foes.some((foe) => tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.boundingOverwatchDistance),
     );
     if (near) {
-      startBound(sim, side, own, inHalf(0) ? 0 : 1, true);
+      startBound(sim, side, own, forwardIn(0) ? 0 : 1, true);
     }
     return;
   }
@@ -417,8 +423,8 @@ function commandSide(sim: Sim, side: Side): void {
 
   // Bounding overwatch, End of a Bound: the Bound ends, and the other half starts its Bound, once bound_pause has
   // passed since the Bound started and, of the Bounding Combatants for which the Tactical AI decides, each has made its
-  // move of the Bound and has its weapon raised. While no Combatant of the other half is Able to fight, the same half
-  // starts its next Bound instead.
+  // move of the Bound and has its weapon raised. While no Combatant of the other half goes forward, the same half
+  // starts its next Bound instead, so that a half of which nobody would move takes no turn.
   const bounding = tactician.bounding;
   const made = own.every(
     (unit) =>
@@ -428,7 +434,7 @@ function commandSide(sim: Sim, side: Side): void {
     return;
   }
   const other = otherHalf(bounding);
-  const next = inHalf(other) ? other : bounding;
+  const next = forwardIn(other) ? other : bounding;
   const judged = pinnedOf(sim, side, own);
   if (judged !== null) {
     const back = tactician.bounds.length - sim.ai.pinnedBounds;

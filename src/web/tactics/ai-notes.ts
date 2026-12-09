@@ -30,7 +30,7 @@ export const AI_VALUE_NOTES: Readonly<Record<string, string | null>> = {
     'how much further from what the Task draws toward a move of the Bound may end, on a Sheltered Tile: 1.5 straight Steps',
   commitment_margin: 'by how much another Candidate Tile must beat the one a Combatant is on or going to',
   fall_back_health_fraction:
-    'at or below this share of its effective max health a Combatant whose Stance was not set is Falling back',
+    'at or below this share of its effective max health a Combatant whose Stance was not set is Falling back, while another of its side is above it',
   caution: 'how much Exposure weighs against Offence for a Combatant at full health',
   wounded_caution:
     'a Combatant at half of its effective max health is 1 + 1.5 × 0.5 = 1.75 times as cautious',
