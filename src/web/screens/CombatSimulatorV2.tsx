@@ -101,7 +101,7 @@ import {
   SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
-  blastEffectsOf,
+  blastsRead,
   blastPreviewOf,
   blastReadout,
   boundingLine,
@@ -169,6 +169,7 @@ import {
   type LogLine,
   type RotateSide,
   type Selection,
+  type BlastsRead,
   type ShotOf,
   type WaitingUseExplosive,
   type TeamsSetup,
@@ -507,11 +508,12 @@ export function CombatSimulatorV2({
    * CSIM2, Blasts on the Map view: the Explosives of the Tactical log of one Tactical combat as the Map view draws
    * them: those of the state shown last, by the length of its Tactical log, and those of the longest Tactical log
    * shown, from which a Blast is taken again, so that its chunks are cut once however the slider of the replay moves.
+   * The Tactical log of a later state is read on from where that of the state shown last was read to, so that a frame
+   * of a fight that goes on reads only the entries new to it.
    */
   const blastsKept = useRef<{
     readonly number: number;
-    readonly entries: number;
-    readonly effects: readonly BlastEffect[];
+    readonly read: BlastsRead;
     readonly most: {
       readonly entries: number;
       readonly effects: readonly BlastEffect[];
@@ -519,15 +521,14 @@ export function CombatSimulatorV2({
   } | null>(null);
   const blastsOf = (number: number, state: TacticalCombatState): readonly BlastEffect[] => {
     const kept = blastsKept.current?.number === number ? blastsKept.current : null;
-    if (kept !== null && kept.entries === state.log.length) {
-      return kept.effects;
+    if (kept !== null && kept.read.entries === state.log.length) {
+      return kept.read.effects;
     }
-    const effects = blastEffectsOf(state, pieces, kept?.most.effects ?? null);
-    const entries = state.log.length;
+    const read = blastsRead(state, pieces, kept?.most.effects ?? null, kept?.read ?? null);
+    const { entries, effects } = read;
     blastsKept.current = {
       number,
-      entries,
-      effects,
+      read,
       most: kept !== null && kept.most.entries >= entries ? kept.most : { entries, effects },
     };
     return effects;

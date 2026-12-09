@@ -108,7 +108,7 @@ import {
   type ScorchedTile,
 } from './blast-effects.ts';
 import { columnBoxes, heightOfVoxels, mapShown, type Box, type Burst, type MapShown } from './map-model.ts';
-import { glassBoxes, roofBoxes } from './map-look.ts';
+import { glassNear, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
 import { playedOn } from './tactical-runner.ts';
 import {
@@ -2816,7 +2816,7 @@ export function blastWreckage(
   const breaksAs = (material: string): PieceRubble | null =>
     shown.pieces.material(material)?.breaksAs ?? null;
   const broken = pieces.flatMap((piece) => columnBoxes(shown, piece));
-  const shattered = glassBoxes(shown).filter(
+  const shattered = glassNear(shown, burst.x, burst.z, burst.blastRadius).filter(
     (box) => within(box, burst) && !before.some((earlier) => within(box, earlier)),
   );
   const seed = { seed: blast.seed, point: { x: burst.x, z: burst.z } };
@@ -2856,24 +2856,55 @@ export function blastEffectsOf(
   pieces: PieceCatalog,
   kept: readonly BlastEffect[] | null = null,
 ): BlastEffect[] {
+  return [...blastsRead(state, pieces, kept, null).effects];
+}
+
+/**
+ * Where `blastsRead` came to in a Tactical log: how many of its entries it read, the Explosives of those entries, the
+ * Blasts among them, and the Releases whose Blast they do not hold yet, each with its place among the Explosives.
+ */
+export interface BlastsRead {
+  readonly entries: number;
+  readonly effects: readonly BlastEffect[];
+  readonly before: readonly Burst[];
+  readonly open: readonly {
+    readonly place: number;
+    readonly entry: TacticalLogEntry & { readonly kind: 'release' };
+  }[];
+}
+
+/**
+ * CSIM2, Blasts on the Map view: the Explosives of the Tactical log of a state as `blastEffectsOf` gives them, read on
+ * from `from`, where an earlier reading of the same course of the Tactical combat came to, so that each frame reads
+ * only the entries new to it. `from` is read on only where the log holds at least the entries it read, as the log of
+ * a later state of the same course does; otherwise the whole log is read.
+ */
+export function blastsRead(
+  state: TacticalCombatState,
+  pieces: PieceCatalog,
+  kept: readonly BlastEffect[] | null,
+  from: BlastsRead | null,
+): BlastsRead {
   // The Pieces as the Combat map has them, from which a broken Piece has its variant and a Tile object its turns.
   let placed: MapShown | null = null;
   const shown = (): MapShown => (placed ??= mapShown(state.map, pieces));
   const explosives = new Map(state.explosives.map((explosive) => [explosive.id, explosive]));
   const known = new Map((kept ?? []).map((effect) => [effect.index, effect]));
-  const effects: BlastEffect[] = [];
+  const goesOn = from !== null && from.entries <= state.log.length;
+  const effects: BlastEffect[] = goesOn ? [...from.effects] : [];
   /** The Blasts of the entries read so far, by which a roof and glass are told that an earlier Blast took. */
-  const before: Burst[] = [];
+  const before: Burst[] = goesOn ? [...from.before] : [];
   /** The Releases whose Blast the entries read so far do not hold, each with its place among `effects`. */
   const open: { readonly place: number; readonly entry: TacticalLogEntry & { readonly kind: 'release' } }[] =
-    [];
-  state.log.forEach((entry, index) => {
+    goesOn ? [...from.open] : [];
+  for (let index = goesOn ? from.entries : 0; index < state.log.length; index += 1) {
+    const entry = state.log[index] as TacticalLogEntry;
     if (entry.kind !== 'release' && entry.kind !== 'blast') {
-      return;
+      continue;
     }
     const explosive = explosives.get(entry.explosive);
     if (explosive === undefined) {
-      return;
+      continue;
     }
     const sizes = {
       look: explosive.blast,
@@ -2905,7 +2936,7 @@ export function blastEffectsOf(
               burns: null,
             },
       );
-      return;
+      continue;
     }
     // The Release of this Blast: the first still open of the same Explosive, Combatant, and Blast point that bursts now.
     const at = open.findIndex(
@@ -2956,8 +2987,8 @@ export function blastEffectsOf(
     } else {
       effects[release.place] = effect;
     }
-  });
-  return effects;
+  }
+  return { entries: state.log.length, effects, before, open };
 }
 
 /** CSIM2, Blasts on the Map view, Flames: the Burning Tiles of a state, over each of which flames stand. */

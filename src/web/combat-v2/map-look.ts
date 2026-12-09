@@ -1428,13 +1428,49 @@ export function roofBoxes(shown: MapShown, blast: Burst, before: readonly Burst[
   return boxes;
 }
 
-const glassKept = new WeakMap<object, readonly Box[]>();
+/**
+ * The glass of a Combat map shown, as `glassBoxes` gives it, and the same boxes filed by the square of `GLASS_SQUARE`
+ * that their middle lies in, each by its place among them.
+ */
+interface GlassCut {
+  readonly boxes: readonly Box[];
+  readonly filed: ReadonlyMap<string, readonly number[]>;
+}
+
+const glassKept = new WeakMap<object, GlassCut>();
+
+/** The side of the squares by which the glass of a Combat map is filed, in the units of the scene. */
+const GLASS_SQUARE = 4;
+
+const glassSquare = (x: number, z: number): string =>
+  `${Math.floor(x / GLASS_SQUARE)},${Math.floor(z / GLASS_SQUARE)}`;
 
 /**
  * CSIM2, Blasts on the Map view, Glass: every Voxel of the Pieces of the Combat map shown whose PieceMaterial has the
  * `breaks_as` of `glass`, as the Combat map has them, Voxel column by Voxel column, as boxes.
  */
 export function glassBoxes(shown: MapShown): readonly Box[] {
+  return glassCut(shown).boxes;
+}
+
+/**
+ * CSIM2, Blasts on the Map view, Glass: the boxes of `glassBoxes` whose middles lie in the squares of `GLASS_SQUARE`
+ * that a circle round the point x, z touches, in the order `glassBoxes` gives them, so that a Blast looks only at the
+ * glass near it. They hold every box whose middle lies within the circle.
+ */
+export function glassNear(shown: MapShown, x: number, z: number, radius: number): Box[] {
+  const { boxes, filed } = glassCut(shown);
+  const places: number[] = [];
+  const square = (at: number): number => Math.floor(at / GLASS_SQUARE);
+  for (let sx = square(x - radius); sx <= square(x + radius); sx += 1) {
+    for (let sz = square(z - radius); sz <= square(z + radius); sz += 1) {
+      places.push(...(filed.get(`${sx},${sz}`) ?? []));
+    }
+  }
+  return places.sort((a, b) => a - b).map((place) => boxes[place] as Box);
+}
+
+function glassCut(shown: MapShown): GlassCut {
   const kept = glassKept.get(shown.layout);
   if (kept !== undefined) {
     return kept;
@@ -1478,6 +1514,17 @@ export function glassBoxes(shown: MapShown): readonly Box[] {
   for (const object of layout.objects) {
     add(object.kind, object.variant, (l, w) => objectVoxel(object, l, w));
   }
-  glassKept.set(shown.layout, boxes);
-  return boxes;
+  const filed = new Map<string, number[]>();
+  boxes.forEach((box, place) => {
+    const key = glassSquare(box.x, box.z);
+    const square = filed.get(key);
+    if (square === undefined) {
+      filed.set(key, [place]);
+    } else {
+      square.push(place);
+    }
+  });
+  const cut = { boxes, filed };
+  glassKept.set(shown.layout, cut);
+  return cut;
 }
