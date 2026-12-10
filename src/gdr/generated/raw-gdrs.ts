@@ -31743,6 +31743,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "rethink_time": 200,
         "decision_interval": 2,
         "tiles_per_tick": 4,
+        "combatants_per_tiles_per_tick": 25,
         "reach_time": 600,
         "fine_reach_time": 240,
         "fire_team_size": 4,

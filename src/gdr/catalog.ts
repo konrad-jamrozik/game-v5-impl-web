@@ -1178,6 +1178,7 @@ const schemas = {
       rethink_time: whole(1),
       decision_interval: whole(1),
       tiles_per_tick: whole(1),
+      combatants_per_tiles_per_tick: whole(1),
       reach_time: whole(1),
       fine_reach_time: whole(0),
       fire_team_size: whole(1),
@@ -1229,6 +1230,7 @@ const schemas = {
       rethinkTime: g.rethink_time,
       decisionInterval: g.decision_interval,
       tilesPerTick: g.tiles_per_tick,
+      combatantsPerTilesPerTick: g.combatants_per_tiles_per_tick,
       reachTime: g.reach_time,
       fineReachTime: g.fine_reach_time,
       fireTeamSize: g.fire_team_size,
@@ -1547,6 +1549,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.tilesPerTick > 100_000) {
     problems.push(`${owner}: tiles_per_tick must be at most 100000`);
+  }
+  if (parameters.combatantsPerTilesPerTick > 1000) {
+    problems.push(`${owner}: combatants_per_tiles_per_tick must be at most 1000`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {
@@ -1958,6 +1963,7 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['rethink_time', 'whole'],
     ['decision_interval', 'whole'],
     ['tiles_per_tick', 'whole'],
+    ['combatants_per_tiles_per_tick', 'whole'],
     ['reach_time', 'whole'],
     ['fine_reach_time', 'whole'],
     ['fire_team_size', 'whole'],

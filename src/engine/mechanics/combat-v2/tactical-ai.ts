@@ -2343,6 +2343,21 @@ export function tracedTiles(sim: Sim, unit: Unit, weighed: Weighed): TracedTile[
   });
 }
 
+/**
+ * TAI, Decisions: the most Candidate Tiles that a decision for `unit` weighs in this Tick: tiles_per_tick for each
+ * combatants_per_tiles_per_tick of the Combatants of its side that are Able to fight, or part of them, so that a side
+ * of many Combatants, which has as many more decisions to make, gets through them about as soon.
+ */
+function tilesThisTick(sim: Sim, unit: Unit): number {
+  let able = 0;
+  for (const other of sim.units) {
+    if (other.able && other.c.side === unit.c.side) {
+      able += 1;
+    }
+  }
+  return sim.ai.tilesPerTick * Math.max(1, Math.ceil(able / sim.ai.combatantsPerTilesPerTick));
+}
+
 /** TAI, Decisions: what a decision of a Tick comes to: the decision under way after it, or the decision it ended in. */
 export interface Thought {
   /** The decision under way after the Tick; null where the decision ended in it. */
@@ -2356,16 +2371,17 @@ export interface Thought {
 /**
  * TAI, Decisions: one Tick of a decision for a Combatant that is Able to fight, by the state the Tick found: one that
  * starts in it, where `under` is null, or the decision under way. A decision finds its Candidate Tiles in the Tick it
- * starts, and weighs at most tiles_per_tick of them in each Tick, the nearest first: each Tile by the state of the Tick
- * it is weighed in, and none that is no Candidate Tile then. It ends in the Tick in which it weighs the last of them:
- * among those it weighed that are Candidate Tiles still, it settles on a Tile as a decision that weighs every Tile at
- * once does, with the Tile score each had when it was weighed, and gives the Tactical order by the state of that Tick.
- * A decision that weighs no more than tiles_per_tick Tiles so ends in the Tick it starts.
+ * starts, and weighs at most those of `tilesThisTick` in each Tick, the nearest first: each Tile by the state of the
+ * Tick it is weighed in, and none that is no Candidate Tile then. It ends in the Tick in which it weighs the last of
+ * them: among those it weighed that are Candidate Tiles still, it settles on a Tile as a decision that weighs every
+ * Tile at once does, with the Tile score each had when it was weighed, and gives the Tactical order by the state of
+ * that Tick. A decision that weighs no more Tiles than `tilesThisTick` in the Tick it starts so ends in that Tick.
  */
 export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Thought {
   const { ground, ai } = sim;
+  const most = tilesThisTick(sim, unit);
   if (under === null) {
-    const scoring = scoreTiles(sim, unit, -1, { first: ai.tilesPerTick });
+    const scoring = scoreTiles(sim, unit, -1, { first: most });
     if (scoring.complete) {
       const weighed =
         sim.trace === null
@@ -2378,7 +2394,7 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
             );
       return { thinking: null, decision: decisionOf(sim, unit, scoring, scoring.chosen), weighed };
     }
-    const weighed = scoring.candidates.slice(0, ai.tilesPerTick);
+    const weighed = scoring.candidates.slice(0, most);
     return {
       thinking: {
         combatant: unit.c.id,
@@ -2391,7 +2407,7 @@ export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Tho
     };
   }
   const tiles = under.tiles.map((tile) => tileIndex(ground, tile));
-  const batch = tiles.slice(under.scores.length, under.scores.length + ai.tilesPerTick);
+  const batch = tiles.slice(under.scores.length, under.scores.length + most);
   const scoring = scoreTiles(sim, unit, -1, { tiles: batch });
   const scores = [
     ...under.scores,

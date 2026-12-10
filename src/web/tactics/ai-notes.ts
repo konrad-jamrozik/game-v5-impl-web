@@ -13,6 +13,8 @@ export const AI_VALUE_NOTES: Readonly<Record<string, string | null>> = {
     'the least time from one decision of a side to its next, so that a side thinks for one Combatant at a time',
   tiles_per_tick:
     'how many Candidate Tiles a decision weighs in each Tick, nearest first, so that it thinks over several Ticks',
+  combatants_per_tiles_per_tick:
+    'a decision weighs tiles_per_tick Candidate Tiles in each Tick for each 25 Combatants of its side Able to fight, or part of them: 16 for a side of 99',
   reach_time: 'how long a Path to a Candidate Tile may take',
   fine_reach_time:
     'beyond this time of the Path, only one Tile in four is weighed, besides Sheltered Tiles and the Tile of its Go to: 6 straight Steps',

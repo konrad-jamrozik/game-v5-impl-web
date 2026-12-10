@@ -111,8 +111,10 @@ export interface TacticalAiRules {
   readonly rethinkTime: number;
   /** TAI, Decisions: the least time from the start of one decision of a side to the start of its next. */
   readonly decisionInterval: number;
-  /** TAI, Decisions: the most Candidate Tiles that a decision weighs in one Tick. */
+  /** TAI, Decisions: the most Candidate Tiles that a decision weighs in one Tick, for each combatantsPerTilesPerTick. */
   readonly tilesPerTick: number;
+  /** TAI, Decisions: how many Combatants of a side Able to fight, or part of them, give its decisions tilesPerTick. */
+  readonly combatantsPerTilesPerTick: number;
   readonly reachTime: number;
   /** TAI, Candidate Tiles: the longest time of a Path to a Tile that is weighed wherever it lies. */
   readonly fineReachTime: number;
@@ -959,6 +961,7 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     rethinkTime: parameters.rethinkTime,
     decisionInterval: parameters.decisionInterval,
     tilesPerTick: parameters.tilesPerTick,
+    combatantsPerTilesPerTick: parameters.combatantsPerTilesPerTick,
     reachTime: parameters.reachTime,
     fineReachTime: parameters.fineReachTime,
     fireTeamSize: parameters.fireTeamSize,
@@ -1483,8 +1486,11 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
   // A state made before the Concealed way weighs every way by its time alone.
   const seenStepWeight = value['seenStepWeight'] ?? 0;
+  // A state made before it weighs tilesPerTick in a Tick for a side of any size.
+  const combatantsPerTilesPerTick = value['combatantsPerTilesPerTick'] ?? 1000;
   if (
     !isWhole(seenStepWeight, 0, 10_000) ||
+    !isWhole(combatantsPerTilesPerTick, 1, 1000) ||
     !isWhole(pinnedBounds, 1, 1000) ||
     !isWhole(pinnedGain, 0, 100_000) ||
     !isWhole(flankAngle, 0, 180) ||
@@ -1532,6 +1538,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     rethinkTime,
     decisionInterval,
     tilesPerTick,
+    combatantsPerTilesPerTick,
     reachTime,
     fineReachTime,
     fireTeamSize,

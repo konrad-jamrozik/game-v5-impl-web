@@ -107,6 +107,7 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   // lies, unless a test sets them.
   decisionInterval: 1,
   tilesPerTick: 100_000,
+  combatantsPerTilesPerTick: 1000,
   reachTime: 600,
   fineReachTime: 600,
   // With a fire_team_size of 4 and so wide a team_radius, the others of a Fire team weigh every Tile their Team leader

@@ -1576,6 +1576,25 @@ describe('TAI: Decisions', () => {
     });
   });
 
+  it('a decision weighs tiles_per_tick Candidate Tiles in a Tick for each combatants_per_tiles_per_tick of its side Able to fight, or part of them', () => {
+    // The first of 2 Agents decides first, from the time 0, with a quarter of its Candidate Tiles, rounded up, as
+    // tiles_per_tick. Counted as 1 part of 2 Combatants, its side weighs them in 4 Ticks; counted as 2 of 1, in 2.
+    const scores = scoresOf(applied(begun(started(field(), 2, 1)), ENEMIES_BY_HAND), A1);
+    const tilesPerTick = Math.ceil(scores.tiles.length / 4);
+    expect(Math.ceil(scores.tiles.length / (2 * tilesPerTick))).toBe(2);
+    const givenAt = (combatantsPerTilesPerTick: number): number | undefined => {
+      const content: TacticalContent = { ...CONTENT, ai: { ...AI, tilesPerTick, combatantsPerTilesPerTick } };
+      const state = applied(
+        begun(startedWith(field(), combatants(2), combatants(1), SEED, content), content),
+        ENEMIES_BY_HAND,
+        content,
+      );
+      return combatant(after(state, 4 * TICK, MISSES, content), A1).order?.given;
+    };
+    expect(givenAt(2)).toBe(3 * TICK);
+    expect(givenAt(1)).toBe(TICK);
+  });
+
   it('a Tactical order that an Order input gave is carried out to its end before the Tactical AI decides', () => {
     // The Tactical AI of the Agents' side is on, and gives the Agent a Tactical order in the first Tick, but an Order
     // input sends it across the field before that.
