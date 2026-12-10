@@ -16,6 +16,7 @@
  */
 import {
   TICK,
+  deepEqual,
   deepFreeze,
   deepFreezeWhole,
   sameCombatMap,
@@ -84,10 +85,21 @@ export interface StateChanges {
 /** The fields of a state that are lists which only grow as the fight goes on. */
 const GROWING: ReadonlySet<string> = new Set(['log', 'trace']);
 
-/** The changes of the state `to` from the state `from` it was worked out from; `withChanges` makes `to` of them again. */
-export function changesOf(from: TacticalCombatState, to: TacticalCombatState): StateChanges {
+/**
+ * The changes of the state `to` from the state `from` it was worked out from; `withChanges` makes `to` of them again.
+ * A field, or an entry of a list that only grows, counts as changed where it is not the one of `from`, or, `byContent`,
+ * where it does not hold the same as that one. CSIM2, End and replay: the Worker takes the replay on from a state it
+ * kept, which the engine checks and so copies whole, e.g. its Combat map and its state at Begin, though nothing in them
+ * changed; by content, what holds the same does not cross again at every frame of the replay.
+ */
+export function changesOf(
+  from: TacticalCombatState,
+  to: TacticalCombatState,
+  byContent = false,
+): StateChanges {
   const was = from as unknown as Readonly<Record<string, unknown>>;
   const now = to as unknown as Readonly<Record<string, unknown>>;
+  const same = byContent ? deepEqual : (a: unknown, b: unknown): boolean => a === b;
   const changed: Record<string, unknown> = {};
   const added: Record<string, readonly unknown[]> = {};
   const cut: Record<string, number> = {};
@@ -98,23 +110,31 @@ export function changesOf(from: TacticalCombatState, to: TacticalCombatState): S
       continue;
     }
     if (GROWING.has(key) && Array.isArray(value) && Array.isArray(before)) {
-      if (goesOn(before, value)) {
-        added[key] = value.slice(before.length);
+      if (goesOn(before, value, same)) {
+        if (value.length > before.length) {
+          added[key] = value.slice(before.length);
+        }
         continue;
       }
-      if (goesOn(value, before)) {
+      if (goesOn(value, before, same)) {
         cut[key] = value.length;
         continue;
       }
     }
-    changed[key] = value;
+    if (!byContent || !deepEqual(before, value)) {
+      changed[key] = value;
+    }
   }
   return { keys: Object.keys(now), changed, added, cut };
 }
 
-/** Whether the list `now` starts with the items of the list `was`, each the same. */
-function goesOn(was: readonly unknown[], now: readonly unknown[]): boolean {
-  return was === now || (now.length >= was.length && was.every((item, place) => now[place] === item));
+/** Whether the list `now` starts with the items of the list `was`, each the same by `same`, by default each one. */
+function goesOn(
+  was: readonly unknown[],
+  now: readonly unknown[],
+  same = (a: unknown, b: unknown) => a === b,
+): boolean {
+  return was === now || (now.length >= was.length && was.every((item, place) => same(now[place], item)));
 }
 
 /**

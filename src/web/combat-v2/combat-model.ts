@@ -18,6 +18,7 @@ import {
   SIDE_NAMES,
   STANCE_NAMES,
   STEP_TYPES,
+  deepFreezeWhole,
   explosiveTokensAtBegin,
   explosiveTokensHeld,
   STEP_TYPE_NAMES,
@@ -1081,19 +1082,20 @@ export function dropsWaitingUseExplosive(waiting: WaitingUseExplosive, input: Ta
 
 /**
  * CSIM2, Orders by pointer, Blast: the state in which the Blast of a set Explosive is asked for a Tile the Combatant
- * does not stand on: the state as though it stood there, with no Tactical action under way.
+ * does not stand on: the state as though it stood there, with no Tactical action under way. It is frozen whole, so that
+ * the Session takes it with no copy of what it shares with `state`, e.g. its Combat map, at each Tile pointed at.
  */
 export function standingOn(
   state: TacticalCombatState,
   combatant: string,
   tile: TilePosition,
 ): TacticalCombatState {
-  return {
+  return deepFreezeWhole({
     ...state,
     combatants: state.combatants.map((item) =>
       item.id === combatant ? { ...item, tile, action: null } : item,
     ),
-  };
+  });
 }
 
 /** CSIM2, Fight, Selected Combatant: the Use explosive a set by pointer waits to give follows its Tactical order. */

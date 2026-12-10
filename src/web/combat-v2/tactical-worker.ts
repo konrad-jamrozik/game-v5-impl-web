@@ -35,12 +35,14 @@ let profiling = false;
 const stateOf = (ref: StateRef): TacticalCombatState | null =>
   ref.kind === 'given' ? ref.state : (kept.get(ref.number) ?? null);
 
+/** Answers with `state` as its changes from `from`, by content where `byContent`; see `changesOf`. */
 function answer(
   id: number,
   started: number,
   from: TacticalCombatState,
   state: TacticalCombatState | null,
   message: string,
+  byContent = false,
 ): void {
   if (state === null) {
     scope.postMessage({ id, ok: false, message } satisfies TacticalAnswer);
@@ -54,7 +56,7 @@ function answer(
     ok: true,
     kind: 'state',
     number: handedOut,
-    changes: changesOf(from, state),
+    changes: changesOf(from, state, byContent),
     milliseconds: performance.now() - started,
     probes: profiling ? takeTacticalProbes() : null,
   } satisfies TacticalAnswer);
@@ -126,6 +128,8 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
     return;
   }
   // End and replay: from the latest state kept of a time up to the one asked for, which is mostly that time itself.
+  // Such a state is no copy the engine handed out, so the state the replay is taken to holds copies of what did not
+  // change, and only what holds otherwise is answered.
   const kept = recording.latest(request.course, request.inputs, from.time, request.target);
   answer(
     request.id,
@@ -133,5 +137,6 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
     from,
     playedOn(recorded, request.inputs, kept ?? from, request.target),
     'The replay cannot be played on.',
+    true,
   );
 });

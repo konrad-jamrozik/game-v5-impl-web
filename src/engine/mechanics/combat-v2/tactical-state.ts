@@ -15,7 +15,7 @@ import type {
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
 } from '../../../gdr/index.ts';
-import { deepEqual, deepFreeze, isPermittedSeed } from '../../../kernel/index.ts';
+import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
@@ -2054,9 +2054,15 @@ function timedOf(value: unknown, property: string | null): unknown[] | null {
  */
 const issued = new WeakMap<object, TacticalBuild>();
 
-/** Hands a state out of the engine: freezes it in depth and keeps that it was made for this Game build. */
+/**
+ * Hands a state out of the engine: freezes it in depth and keeps that it was made for this Game build. Only the state
+ * itself is kept as frozen, as `deepFreezeWhole` keeps it, and not each value within it: a state is handed back whole,
+ * and the screen takes one from its Worker at every frame, whose check makes about 200 values anew, e.g. its
+ * Combatants. Keeping each of them made the set of what is kept as frozen grow so fast that adding to it held up a
+ * frame for 20 to 60 ms every few seconds. A value within a state that is handed back on its own is copied.
+ */
 export function issue(state: TacticalCombatState, build: TacticalBuild): TacticalCombatState {
-  deepFreeze(state);
+  deepFreezeWhole(state);
   issued.set(state, build);
   return state;
 }

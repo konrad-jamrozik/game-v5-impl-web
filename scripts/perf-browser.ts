@@ -3,11 +3,14 @@
  * simulator V2, in Chromium on the graphics card, as it opens with Place and Begin, and prints the spread of its frame
  * times, its long tasks, and the frames slower than 50 ms that the page writes with the address parameter `profile`.
  *
- * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--profile] [--trace] [--no-build]
- * [--plain] [--headed] [--out <dir>]
+ * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--replay [--from <n>]] [--profile]
+ * [--trace] [--no-build] [--plain] [--headed] [--out <dir>]
  *
  * - `--map` is the CombatMap, by default `depot`; `--speed` the Speed, by default 1; `--seconds` how long the fight is
- *   played at most, by default 120, and it stops sooner where the Tactical combat ends.
+ *   played at most, by default 120, and it stops sooner where the Tactical combat ends. It also prints how many Time
+ *   Units passed in a second, against the 10 × Speed that the Speed asks for.
+ * - `--replay` plays the fight to its end at the Speed 4× first, unmeasured, and then measures its replay from the
+ *   start, or from `--from` Time Units on, e.g. `--from 3000`, played at `--speed` for `--seconds`, by default 30.
  * - `--profile` takes a profile of the JavaScript of the page while the fight runs, writes it to `--out` as a
  *   `.cpuprofile`, and prints each stretch of 30 ms or more in which it ran without a pause, with the functions it ran.
  * - `--trace` takes a Chrome trace while the fight runs, writes it to `--out`, and prints the tasks of the graphics card
@@ -20,7 +23,7 @@
  * are those of drawing on the CPU.
  */
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
@@ -39,8 +42,14 @@ const option = (name: string, fallback: string): string => {
 const flag = (name: string): boolean => args.includes(name);
 const mapId = option('--map', 'depot');
 const speed = option('--speed', '1');
-const seconds = Number(option('--seconds', '120'));
+const replaying = flag('--replay');
+const seconds = Number(option('--seconds', replaying ? '30' : '120'));
+/** The Speed at which `--replay` plays the fight to its end. */
+const FASTEST = '4';
+/** How long `--replay` waits at most for the fight to end, in seconds. */
+const LONGEST_FIGHT_SECONDS = 1200;
 const outDir = resolve(option('--out', tmpdir()));
+mkdirSync(outDir, { recursive: true });
 
 /** What the page keeps of its frames from the start, read by the script. */
 interface FramesKept {
@@ -129,9 +138,14 @@ async function begin(page: Page): Promise<void> {
   await select.selectOption(mapId);
   await page.getByTestId('combat-place').click();
   await page.getByTestId('combat-begin').click();
-  await page.getByTestId('combat-speed').selectOption(speed);
+  await page.getByTestId('combat-speed').selectOption(replaying ? FASTEST : speed);
   // The scene is drawn and made ready on the graphics card before the frames are measured.
   await page.waitForTimeout(1500);
+  await forgetFrames(page);
+}
+
+/** Drops the frames and the long tasks the page kept so far. */
+async function forgetFrames(page: Page): Promise<void> {
   await page.evaluate(() => {
     const kept = window as unknown as FramesKept;
     kept.__frames.length = 0;
@@ -139,17 +153,111 @@ async function begin(page: Page): Promise<void> {
   });
 }
 
-/** Plays the Tactical combat until it ends or `seconds` pass; returns how long it played and whether it ended. */
-async function play(page: Page): Promise<{ readonly played: number; readonly ended: boolean }> {
+/** The Time Units that the time of the Run controls reads, e.g. 412 of "412 TU" or of "412/1,856 TU". */
+async function timeUnitsShown(page: Page): Promise<number | null> {
+  for (const id of ['combat-replay-time', 'combat-time']) {
+    const label = page.getByTestId(id);
+    if ((await label.count()) > 0) {
+      const text = (await label.first().textContent()) ?? '';
+      const digits = (text.split(/[/T]/)[0] ?? '').replace(/\D/g, '');
+      return digits === '' ? null : Number(digits);
+    }
+  }
+  return null;
+}
+
+/** Whether the Tactical combat has ended, i.e. whether the Run controls offer the steps of the replay. */
+const hasEnded = async (page: Page): Promise<boolean> =>
+  (await page.getByTestId('combat-replay-steps').count()) > 0;
+
+/** How long a fight or its replay played, whether it came to the end, and the Time Units it went from and to. */
+interface Played {
+  readonly played: number;
+  readonly ended: boolean;
+  readonly from: number | null;
+  readonly to: number | null;
+}
+
+/**
+ * Fails where the fight stopped before its end, e.g. because the Worker refused a request, which stops the run with
+ * nothing written to the console.
+ */
+async function checkRunning(page: Page): Promise<void> {
+  if ((await page.getByTestId('combat-play').textContent()) !== 'Pause' && !(await hasEnded(page))) {
+    throw new Error(`The fight stopped at ${await timeUnitsShown(page)} TU before its end`);
+  }
+}
+
+/** Plays the Tactical combat until it ends or `seconds` pass. */
+async function play(page: Page): Promise<Played> {
+  const from = await timeUnitsShown(page);
   const started = Date.now();
   await page.getByTestId('combat-play').click();
   while (Date.now() < started + seconds * 1000) {
     await page.waitForTimeout(1000);
-    if ((await page.getByTestId('combat-replay-steps').count()) > 0) {
-      return { played: (Date.now() - started) / 1000, ended: true };
+    if (await hasEnded(page)) {
+      return { played: (Date.now() - started) / 1000, ended: true, from, to: await timeUnitsShown(page) };
+    }
+    await checkRunning(page);
+  }
+  return { played: (Date.now() - started) / 1000, ended: false, from, to: await timeUnitsShown(page) };
+}
+
+/** Plays the Tactical combat to its end at the Speed `FASTEST`, then sets the Speed measured and forgets the frames. */
+async function playToTheEnd(page: Page): Promise<void> {
+  const started = Date.now();
+  await page.getByTestId('combat-play').click();
+  while (!(await hasEnded(page))) {
+    if (Date.now() > started + LONGEST_FIGHT_SECONDS * 1000) {
+      throw new Error(`The fight did not end in ${LONGEST_FIGHT_SECONDS} s`);
+    }
+    await page.waitForTimeout(1000);
+    await checkRunning(page);
+  }
+  console.log(
+    `The fight ended after ${((Date.now() - started) / 1000).toFixed(0)} s at the Speed ${FASTEST}×`,
+  );
+  // The Map view plays on for a while at the end, and stops.
+  await page.waitForTimeout(2000);
+  await page.getByTestId('combat-speed').selectOption(speed);
+  await page.waitForTimeout(500);
+  await forgetFrames(page);
+}
+
+/**
+ * Plays the replay from its start, or from `--from` Time Units taken back from the end by 100 at a time, until it comes
+ * to the end or `seconds` pass.
+ */
+async function playReplay(page: Page): Promise<Played> {
+  const end = Number(
+    ((await page.getByTestId('combat-replay-time').textContent()) ?? '').split('/')[1]?.replace(/\D/g, ''),
+  );
+  const fromOption = option('--from', '');
+  if (fromOption !== '') {
+    for (let back = 0; back < Math.round((end - Number(fromOption)) / 100); back += 1) {
+      await page.getByTestId('combat-replay-step-back-100').click();
+    }
+    await page.waitForTimeout(1500);
+    await forgetFrames(page);
+  }
+  const from = await timeUnitsShown(page);
+  const started = Date.now();
+  // At the end, Play starts the replay over from the time 0, and elsewhere plays it on from where it is.
+  await page.getByTestId('combat-play').click();
+  let to = await timeUnitsShown(page);
+  while (Date.now() < started + seconds * 1000) {
+    await page.waitForTimeout(1000);
+    to = await timeUnitsShown(page);
+    if (to !== null && to >= end) {
+      break;
     }
   }
-  return { played: (Date.now() - started) / 1000, ended: false };
+  return {
+    played: (Date.now() - started) / 1000,
+    ended: to !== null && to >= end,
+    from: fromOption === '' ? 0 : from,
+    to,
+  };
 }
 
 interface ProfileNode {
@@ -278,6 +386,10 @@ async function measure(browser: Browser): Promise<void> {
     }
   });
   await begin(page);
+  if (replaying) {
+    await playToTheEnd(page);
+    slow.length = 0;
+  }
   if (flag('--trace')) {
     await browser.startTracing(page, {
       categories: [
@@ -297,9 +409,9 @@ async function measure(browser: Browser): Promise<void> {
     await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
     await cdp.send('Profiler.start');
   }
-  const { played, ended } = await play(page);
+  const { played, ended, from, to } = replaying ? await playReplay(page) : await play(page);
   const time = await page
-    .getByTestId(ended ? 'combat-replay-time' : 'combat-time')
+    .getByTestId(ended || replaying ? 'combat-replay-time' : 'combat-time')
     .textContent({ timeout: 2000 })
     .catch(() => null);
   const { frames, long } = await page.evaluate(() => {
@@ -311,8 +423,13 @@ async function measure(browser: Browser): Promise<void> {
   const at = (share: number): string =>
     (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0).toFixed(1);
   const over = (ms: number): number => frames.filter((frame) => frame > ms).length;
+  const pace =
+    from === null || to === null
+      ? 'pace not read'
+      : `${((to - from) / played).toFixed(1)} TU a second of ${10 * Number(speed)} asked`;
   console.log(
-    `${mapId} at Speed ${speed}: played ${played.toFixed(0)} s${ended ? ' to the end' : ''}, ${time ?? 'time not read'}; ` +
+    `${mapId} ${replaying ? 'replay ' : ''}at Speed ${speed}: played ${played.toFixed(0)} s${ended ? ' to the end' : ''}, ` +
+      `${time ?? 'time not read'}, ${pace}; ` +
       `${frames.length} frames, median ${at(0.5)} ms, 95th percentile ${at(0.95)} ms, 99th ${at(0.99)} ms, ` +
       `slowest ${at(1)} ms; over 20 ms ${over(20)}, over 33 ms ${over(33)}, over 50 ms ${over(50)}`,
   );
@@ -350,7 +467,12 @@ const server = await startServer();
 try {
   const browser = await chromium.launch({
     headless: !flag('--headed'),
-    args: ['--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization'],
+    args: [
+      '--enable-gpu',
+      '--ignore-gpu-blocklist',
+      '--enable-gpu-rasterization',
+      '--force_high_performance_gpu',
+    ],
   });
   try {
     await measure(browser);
