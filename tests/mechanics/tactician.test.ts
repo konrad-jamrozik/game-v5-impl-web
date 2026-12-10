@@ -231,6 +231,21 @@ describe('TAI: Bounding overwatch', () => {
   /** 4 Agents and 2 Enemies that stand still, 29 Tiles apart on an open field, as each Tick of 200 Time Units left it. */
   const states = ticked(applied(begun(started(field(32), 4, 2)), ENEMIES_BY_HAND), 2000);
   const first = states.findIndex((state) => state.tacticians.agents.bounding !== null);
+  /**
+   * Whether an Agent on that field has something to overwatch: with a shelter_field_of_fire of 0, whether an Enemy lies
+   * within bounding_overwatch_distance of it.
+   */
+  const near = (state: TacticalCombatState, item: (typeof state.combatants)[number]): boolean =>
+    state.combatants.some(
+      (enemy) =>
+        enemy.side === 'enemies' && tileDistance(item.tile, enemy.tile) <= AI.boundingOverwatchDistance,
+    );
+  /** The Task of an Agent of a side in Bounding overwatch on that field, by the Fire team that makes the Bound. */
+  const taskIn = (
+    state: TacticalCombatState,
+    item: (typeof state.combatants)[number],
+    team: number,
+  ): string => (item.fireTeam === team || !near(state, item) ? 'bounding' : 'overwatching');
 
   it('a side goes forward by the decisions of each Combatant until one of them is near an opponent', () => {
     expect(first).toBeGreaterThan(0);
@@ -244,12 +259,14 @@ describe('TAI: Bounding overwatch', () => {
       expect(agentsOf(state).every((item) => item.boundFrom === null)).toBe(true);
     }
     expect(scoresOf(before, A1).bound).toBeNull();
-    // The first Fire team makes the first Bound: its Combatants are Bounding and those of the second are Overwatching,
-    // and a decision falls due at once for every Combatant.
+    // The first Fire team makes the first Bound: its Combatants are Bounding, and so is each of the second that has
+    // nothing to overwatch, while the others of the second are Overwatching, and a decision falls due at once for every
+    // Combatant.
     expect(going.tacticians.agents).toMatchObject({ bounding: 0, boundSince: going.time });
     for (const item of agentsOf(going)) {
-      expect(item.task).toBe(item.fireTeam === 0 ? 'bounding' : 'overwatching');
-      expect(item.boundFrom).toEqual(item.fireTeam === 0 ? item.tile : null);
+      const task = taskIn(going, item, 0);
+      expect(item.task).toBe(task);
+      expect(item.boundFrom).toEqual(task === 'bounding' ? item.tile : null);
       expect(item.ai.decideAt).not.toBeNull();
       expect(item.ai.decideAt).toBeLessThanOrEqual(going.time);
     }
@@ -270,12 +287,13 @@ describe('TAI: Bounding overwatch', () => {
       const team = place % 2;
       expect(state.tacticians.agents).toMatchObject({ bounding: team, boundSince: state.time });
       for (const item of agentsOf(state)) {
-        // Each Combatant of the Fire team that starts its Bound is Bounding, and has not made its move of the Bound,
-        // which starts from the Tile it stands on; each of the other is Overwatching.
-        expect(item.task).toBe(item.fireTeam === team ? 'bounding' : 'overwatching');
-        expect(item.boundFrom).toEqual(item.fireTeam === team ? item.tile : null);
+        // Each Combatant of the Fire team that starts its Bound, and each with nothing to overwatch, is Bounding, and has
+        // not made its move of the Bound, which starts from the Tile it stands on; each of the other is Overwatching.
+        const task = taskIn(state, item, team);
+        expect(item.task).toBe(task);
+        expect(item.boundFrom).toEqual(task === 'bounding' ? item.tile : null);
         // End of a Bound: each Combatant of the Fire team that made the last Bound has its weapon raised.
-        if (place > 0 && item.fireTeam !== team) {
+        if (place > 0 && task === 'overwatching') {
           expect(item.raised).toBe(true);
         }
       }
@@ -283,12 +301,20 @@ describe('TAI: Bounding overwatch', () => {
         expect(state.time - starts[place - 1]!.time).toBeGreaterThanOrEqual(AI.boundPause);
       }
     });
-    // Every Step that starts once the side is in Bounding overwatch is that of a Bounding Combatant that has not made
-    // its move of the Bound.
+    // Of the Combatants that have something to overwatch from the start of Bounding overwatch on, every Step that starts
+    // since is that of a Bounding one that has not made its move of the Bound.
+    const throughout = agentsOf(going[0]!)
+      .map((item) => item.id)
+      .filter((id) => going.every((state) => near(state, combatant(state, id))));
+    expect(throughout.length).toBeGreaterThan(0);
     let steps = 0;
     for (const state of going) {
       for (const item of agentsOf(state)) {
-        if (item.action?.kind === 'step' && item.action.started > going[0]!.time) {
+        if (
+          item.action?.kind === 'step' &&
+          item.action.started > going[0]!.time &&
+          throughout.includes(item.id)
+        ) {
           steps += 1;
           expect(item.fireTeam).toBe(state.tacticians.agents.bounding);
           expect(item.boundFrom).not.toBeNull();
@@ -296,6 +322,55 @@ describe('TAI: Bounding overwatch', () => {
       }
     }
     expect(steps).toBeGreaterThan(0);
+  });
+
+  it('a Combatant overwatches only while an opponent is within bounding_overwatch_distance of it and the Field of fire of its Tile is at least shelter_field_of_fire; otherwise it is Bounding', () => {
+    // A long Wall on the east side of column 12, with a Doorway at its north end. The Agents of the odd Fire team stand
+    // east of it, 15 Tiles from the Enemy. Of the even Fire team, the first stands at its foot on the west side, 17
+    // Tiles from the Enemy, where it sees none of the ground east of the Wall, and the second 27 Tiles from the Enemy.
+    let walled = field(32);
+    for (let y = 0; y < walled.height; y += 1) {
+      walled = withPiece(walled, at(12, y), 'east', y === 0 ? 'doorway' : 'wall');
+    }
+    const FOOT = at(12, 3);
+    const FAR = at(2, 6);
+    const placed = (content: TacticalContent): TacticalCombatState =>
+      applied(
+        begun(
+          scene(
+            walled,
+            [{ tile: at(14, 3) }, { tile: FOOT }, { tile: at(14, 5) }, { tile: FAR }],
+            [{ tile: at(29, 3) }],
+            SEED,
+            content,
+          ),
+          content,
+        ),
+        ENEMIES_BY_HAND,
+      );
+    const tasksOf = (state: TacticalCombatState): string[] =>
+      [A1, A2, A3, A4].map((id) => combatant(state, id).task);
+    const ready: TacticalContent = { ...CONTENT, ai: { ...AI, shelterFieldOfFire: 10 } };
+    const state = placed(ready);
+    expect(state.tacticians.agents.bounding).toBe(0);
+    expect(agentsOf(state).map((item) => item.fireTeam)).toEqual([0, 1, 0, 1]);
+    const foot = tileScores(ready, state, A2) as TileScores;
+    expect([...foot.tiles, ...foot.others].find((item) => sameTile(item.tile, FOOT))!.fieldOfFire).toBe(0);
+    // Both of the even Fire team have nothing to overwatch, so they are Bounding with a move of the Bound to make,
+    // from where they stand.
+    expect(tasksOf(state)).toEqual(['bounding', 'bounding', 'bounding', 'bounding']);
+    for (const [id, tile] of [
+      [A2, FOOT],
+      [A4, FAR],
+    ] as const) {
+      expect(combatant(state, id).boundFrom).toEqual(tile);
+      expect((tileScores(ready, state, id) as TileScores).bound).toBe('moveToMake');
+    }
+    // With a shelter_field_of_fire of 0, the one at the foot of the Wall is Overwatching; the other is still too far,
+    // until bounding_overwatch_distance reaches it.
+    expect(tasksOf(placed(CONTENT))).toEqual(['bounding', 'overwatching', 'bounding', 'bounding']);
+    const farther: TacticalContent = { ...CONTENT, ai: { ...AI, boundingOverwatchDistance: 30 } };
+    expect(tasksOf(placed(farther))).toEqual(['bounding', 'overwatching', 'bounding', 'overwatching']);
   });
 
   /**

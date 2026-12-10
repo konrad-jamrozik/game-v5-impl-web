@@ -12,10 +12,10 @@
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { shelterOnLine } from './geometry.ts';
-import { hasSight, tileAt, UNREACHED } from './ground.ts';
+import { hasSight, tileAt, UNREACHED, type Ground } from './ground.ts';
 import { SIDES, type Side } from './map.ts';
 import { tileDistance } from './shots.ts';
-import { concealedWays, tilesOfUnits, tilesWithinReach } from './tactical-ai.ts';
+import { concealedWays, fieldOfFireOf, tilesOfUnits, tilesWithinReach } from './tactical-ai.ts';
 import { decideBy } from './tactical-orders.ts';
 import type { Sim, Unit } from './tactical-sim.ts';
 import {
@@ -61,8 +61,9 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
  * fall_back_health_fraction × its effective max health, and another Combatant of its side Able to fight is above that
  * share of its own, so that the last of a side fight on; Holding when its Stance is Hold position; Flanking when its
  * side has a Flank Tile, and its Stance is Flank, or its Stance is Advance and its Fire team is a Flanking Fire team;
- * Overwatching when its side is in Bounding overwatch and its Fire team is not among those that make the Bound, which
- * none is while the side has Flanking Fire teams; Bounding when its side is in Bounding overwatch; Advancing otherwise.
+ * Bounding when its side is in Bounding overwatch and has no Flanking Fire teams, and its Fire team is among those that
+ * make the Bound or it has nothing to overwatch; Overwatching when its side is in Bounding overwatch; Advancing
+ * otherwise.
  */
 export function taskOf(sim: Sim, unit: Unit): Task {
   const c = unit.c;
@@ -90,7 +91,57 @@ export function taskOf(sim: Sim, unit: Unit): Task {
   if (bounding === null) {
     return 'advancing';
   }
-  return flanking === null && halfOf(c.fireTeam) === bounding ? 'bounding' : 'overwatching';
+  return flanking === null && (halfOf(c.fireTeam) === bounding || !overwatches(sim, unit))
+    ? 'bounding'
+    : 'overwatching';
+}
+
+/**
+ * The Field of fire last worked out for each Combatant, with the ground and the Tiles it was worked out for, since a
+ * Combatant is asked about after every Tick and its Tile and its nearest opponent seldom change between two.
+ */
+const fieldsOfFireKnown = new WeakMap<
+  Unit,
+  { readonly ground: Ground; readonly at: number; readonly nearest: number; readonly value: number }
+>();
+
+/**
+ * TAI, Stance and Task: whether a Combatant has something to overwatch, i.e. whether an opponent Able to fight stands
+ * at a distance of at most bounding_overwatch_distance from it, whether or not it sees it, and the Field of fire of the
+ * Tile it stands on is at least shelter_field_of_fire. The Field of fire is that against the opponent at the least
+ * distance from it, and of several at that distance the first in the order of their side.
+ */
+function overwatches(sim: Sim, unit: Unit): boolean {
+  let nearest: Unit | null = null;
+  let least = Infinity;
+  for (const other of sim.units) {
+    if (other.able && other.c.side !== unit.c.side) {
+      const distance = tileDistance(unit.c.tile, other.c.tile);
+      if (distance < least) {
+        least = distance;
+        nearest = other;
+      }
+    }
+  }
+  if (nearest === null || least > sim.ai.boundingOverwatchDistance) {
+    return false;
+  }
+  if (sim.ai.shelterFieldOfFire === 0) {
+    return true;
+  }
+  const { ground } = sim;
+  let known = fieldsOfFireKnown.get(unit);
+  if (
+    known === undefined ||
+    known.ground !== ground ||
+    known.at !== unit.at ||
+    known.nearest !== nearest.at
+  ) {
+    const value = fieldOfFireOf(ground, unit.at, nearest.at, sim.ai.approachDistance);
+    known = { ground, at: unit.at, nearest: nearest.at, value };
+    fieldsOfFireKnown.set(unit, known);
+  }
+  return known.value >= sim.ai.shelterFieldOfFire;
 }
 
 /** Whether a Task is Advancing, Bounding, or Overwatching. */
@@ -142,8 +193,9 @@ const decidedByAi = (unit: Unit): boolean => unit.c.order === null || unit.c.ord
 const takesPart = (unit: Unit): boolean => goesForward(unit.c.task);
 
 /**
- * TAI, Bounding overwatch, Start of a Bound: when a half starts its Bound, each Bounding Combatant of it has not made
- * its move of the Bound, which starts from the Tile on which it then stands, and a decision falls due for it at once.
+ * TAI, Bounding overwatch, Start of a Bound: when a half starts its Bound, each Bounding Combatant of the side, i.e. of
+ * that half and each of the other half with nothing to overwatch, has not made its move of the Bound, which starts from
+ * the Tile on which it then stands, and a decision falls due for it at once.
  * When a side starts Bounding overwatch, a decision falls due at once for each Overwatching Combatant of it too, so
  * that it stops where it is. A Combatant that is Holding or Falling back takes no part.
  */

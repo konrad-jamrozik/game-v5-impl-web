@@ -413,6 +413,13 @@ export function fieldOfFire(ground: Ground, tile: number, nearest: number, reach
   if (value >= 0) {
     return value;
   }
+  const found = fieldOfFireOf(ground, tile, nearest, reach);
+  known[tile] = found;
+  return found;
+}
+
+/** TAI, Field of fire: as `fieldOfFire`, worked out anew rather than kept by the ground. */
+export function fieldOfFireOf(ground: Ground, tile: number, nearest: number, reach: number): number {
   const { width, height, open } = ground;
   const x = tile % width;
   const y = (tile - x) / width;
@@ -447,9 +454,7 @@ export function fieldOfFire(ground: Ground, tile: number, nearest: number, reach
       }
     }
   }
-  const found = count === 0 ? 0 : floorDiv(100 * seen, count);
-  known[tile] = found;
-  return found;
+  return count === 0 ? 0 : floorDiv(100 * seen, count);
 }
 
 /** The place in `FACINGS` of the Step that goes `1 + dx` columns and `1 + dy` rows, at `3 × (1 + dy) + 1 + dx`. */
