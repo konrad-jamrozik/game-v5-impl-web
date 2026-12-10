@@ -1059,8 +1059,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
 
   /**
    * TAI, Sheltered Tiles and Shelter: of the opponents that count for a Tile, i.e. each whose Tile would have it in
-   * sight and each at the least distance from it, how many there are, and against how many of them the Tile shelters
-   * the Combatant. A Sheltered Tile shelters it against each of them.
+   * sight and each at the least distance from it where that distance is at most bounding_overwatch_distance, how many
+   * there are, and against how many of them the Tile shelters the Combatant. A Sheltered Tile shelters it against each
+   * of them, and at least one counts.
    */
   // Each Tile is counted once a decision, since several Candidate Tile rules and the Tile score ask about it.
   const sheltersKnown = new Int32Array(size).fill(-1);
@@ -1077,8 +1078,13 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
     let counted = 0;
     let against = 0;
+    // An opponent further off comes at the Combatant no time soon.
+    const nearestCounts = least <= ai.boundingOverwatchDistance;
     for (const opponent of opponents) {
-      if (distanceOf(x - opponent.x, y - opponent.y) === least || hasSight(ground, opponent.at, tile)) {
+      if (
+        (nearestCounts && distanceOf(x - opponent.x, y - opponent.y) === least) ||
+        hasSight(ground, opponent.at, tile)
+      ) {
         counted += 1;
         if (sheltered(ground, tile, opponent.at)) {
           against += 1;
@@ -1106,18 +1112,20 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     }
     return nearest === null ? 0 : fieldOfFire(ground, tile, nearest.at, ai.approachDistance);
   };
-  // Sheltered Tiles: a Tile that shelters the Combatant against each opponent that counts, and whose Field of fire is
-  // at least shelter_field_of_fire.
+  // Cover that hides everything serves nobody: whether the Field of fire of a Tile is at least shelter_field_of_fire.
+  const seesEnough = (tile: number): boolean =>
+    ai.shelterFieldOfFire === 0 || fieldOfFireAt(tile) >= ai.shelterFieldOfFire;
+  // Sheltered Tiles: a Tile that shelters the Combatant against each opponent that counts, of which at least one does,
+  // and whose Field of fire is at least shelter_field_of_fire.
   const isSheltered = (tile: number): boolean => {
     const { counted, against } = shelterCount(tile);
-    return (
-      against === counted && (ai.shelterFieldOfFire === 0 || fieldOfFireAt(tile) >= ai.shelterFieldOfFire)
-    );
+    return counted > 0 && against === counted && seesEnough(tile);
   };
-  // Shelter: Round down to hundredths(shelter_bonus × opponents it is sheltered against / opponents that count).
+  // Shelter: Round down to hundredths(shelter_bonus × opponents it is sheltered against / opponents that count), or 0
+  // where no opponent counts or the Field of fire is below shelter_field_of_fire.
   const shelterAt = (tile: number): number => {
     const { counted, against } = shelterCount(tile);
-    return counted === 0 ? 0 : floorDiv(ai.shelterBonus * against, counted);
+    return against === 0 || !seesEnough(tile) ? 0 : floorDiv(ai.shelterBonus * against, counted);
   };
 
   // Spacing: Round down to hundredths(Σ over each of the others of its side of (spacing_penalty × max(0, 1 −

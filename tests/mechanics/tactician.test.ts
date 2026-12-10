@@ -652,7 +652,11 @@ describe('TAI: Sheltered Tiles', () => {
     expect(isCandidate(scores, at(7, 3))).toBe(true);
   });
 
-  it('counts the nearest opponent whether or not that opponent sees the Tile', () => {
+  /** The Tile score of a Tile, whether or not it is a Candidate Tile. */
+  const entryAt = (scores: TileScores, tile: TilePosition) =>
+    [...scores.tiles, ...scores.others].find((item) => sameTile(item.tile, tile))!;
+
+  it('counts the nearest opponent whether or not that opponent sees the Tile, only at a distance of at most bounding_overwatch_distance', () => {
     // A Wall on the east side of a Tile one row south of the Agent hides that Tile, and the Tile west of it, from the
     // Enemy, which the Agent sees from where it stands.
     const hidden = at(8, 4);
@@ -669,9 +673,24 @@ describe('TAI: Sheltered Tiles', () => {
     expect(shelteredOn(state, at(7, 4), [at(18, 3)])).toEqual([false]);
     expect(isCandidate(scores, hidden)).toBe(true);
     expect(isCandidate(scores, at(7, 4))).toBe(false);
+    expect(entryAt(scores, hidden).sheltered).toBe(true);
+    // The Enemy stands 10 Tiles from the Tile. With a bounding_overwatch_distance of 9 it counts no more, and no
+    // opponent that counts is left, so the Tile is no Sheltered Tile and has no Shelter.
+    const far = scoresOf(
+      { ...state, ai: { ...state.ai, boundingOverwatchDistance: 9, shelterBonus: 50 } },
+      A1,
+    );
+    expect(tileDistance(hidden, at(18, 3))).toBe(10);
+    expect(entryAt(far, hidden).sheltered).toBe(false);
+    expect(entryAt(far, hidden).shelter).toBe(0);
+    const near = scoresOf(
+      { ...state, ai: { ...state.ai, boundingOverwatchDistance: 10, shelterBonus: 50 } },
+      A1,
+    );
+    expect([entryAt(near, hidden).sheltered, entryAt(near, hidden).shelter]).toEqual([true, 50]);
   });
 
-  it('Field of fire: the share of the Approach Tiles that the Tile or a Lean past a corner of it sees; a Sheltered Tile has at least shelter_field_of_fire', () => {
+  it('Field of fire: the share of the Approach Tiles that the Tile or a Lean past a corner of it sees; a Sheltered Tile, and a Tile with a Shelter above 0, has at least shelter_field_of_fire', () => {
     const ENEMY = at(18, 3);
     /**
      * The Field of fire by its formula, in hundredths: the Approach Tiles are the Tiles a Combatant can stand on, at a
@@ -737,6 +756,12 @@ describe('TAI: Sheltered Tiles', () => {
     expect(some.tiles.map((item) => item.tile)).toEqual([doorway]);
     expect(some.tiles[0]!.fieldOfFire).toBe(byRule(walled, doorway));
     expect(some.tiles[0]!.fieldOfFire).toBeGreaterThanOrEqual(25);
+    // The Tile west of the Wall has a Shelter of shelter_bonus only while it sees enough.
+    const shelterOn = (shelterFieldOfFire: number): number => {
+      const asked = asking(walled, shelterFieldOfFire);
+      return entryAt(scoresOf({ ...asked, ai: { ...asked.ai, shelterBonus: 50 } }, A1), BEHIND).shelter;
+    };
+    expect([shelterOn(0), shelterOn(25)]).toEqual([50, 0]);
   });
 });
 

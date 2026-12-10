@@ -3254,7 +3254,7 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   spacing:
     'What the Tile loses for each of the others of its side near it: the spacing penalty for one on a Tile beside it, less the further away that one is, and nothing from the spacing distance on. Where one of them goes counts as where it stands when that is nearer.',
   shelter:
-    'What the Tile gains for its cover: the shelter bonus × the share of the opponents that count, i.e. those that would see the Tile and the nearest one, against whom a Piece beside the Tile gives the Combatant cover.',
+    'What the Tile gains for its cover: the shelter bonus × the share of the opponents that count, i.e. those that would see the Tile and the nearest one where it is at most the bounding overwatch distance away, against whom a Piece beside the Tile gives the Combatant cover. It is 0 where the Field of fire of the Tile is below the shelter field of fire, since cover that hides everything serves nobody.',
   fieldOfFire:
     'What the Tile gains for the ground it sees: the field of fire weight × its Field of fire. The Field of fire is the share of the Approach Tiles of the Tile that the Combatant would have in sight from it, or from the Tile toward which a Lean past a corner of it goes, rounded down to hundredths. The Approach Tiles are the Tiles at most the approach distance away that lie nearer than the Tile to the opponent nearest to it and whose column and row are both even: the ground over which the other side would come. It is 0 where the Tile has no Approach Tile.',
 };
@@ -3346,9 +3346,11 @@ function scoreHere(
         ? 'Here: 0.00, so none of the others of its side is near this Tile.'
         : `Here: ${text(score.spacing)}, which is taken from the Tile score.`;
     case 'shelter':
-      return score.shelter === 0 || ai.shelterBonus <= 0
-        ? 'Here: 0.00, so this Tile shelters it against no opponent that counts.'
-        : `Here: shelter bonus ${text(ai.shelterBonus)} × about ${Math.round((score.shelter * 100) / ai.shelterBonus)}% of the opponents that count = ${text(score.shelter)}.`;
+      return score.shelter === 0 && score.fieldOfFire < ai.shelterFieldOfFire
+        ? `Here: 0.00, since the Field of fire ${text(score.fieldOfFire)} of this Tile is below the shelter field of fire ${text(ai.shelterFieldOfFire)}.`
+        : score.shelter === 0 || ai.shelterBonus <= 0
+          ? 'Here: 0.00, so this Tile shelters it against no opponent that counts.'
+          : `Here: shelter bonus ${text(ai.shelterBonus)} × about ${Math.round((score.shelter * 100) / ai.shelterBonus)}% of the opponents that count = ${text(score.shelter)}.`;
     case 'fieldOfFire':
       return `Here: field of fire weight ${pointsText(ai.fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)} = ${text(fieldOfFireTerm(ai, score))}${score.fieldOfFire === 0 ? ', so from this Tile it sees none of its Approach Tiles, or the Tile has none.' : '.'}`;
   }
