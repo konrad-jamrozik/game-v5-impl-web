@@ -373,6 +373,43 @@ describe('TAI: Bounding overwatch', () => {
     expect(tasksOf(placed(farther))).toEqual(['bounding', 'overwatching', 'bounding', 'overwatching']);
   });
 
+  it('a Bounding Combatant with nothing to overwatch makes one move of the Bound after another, and no Bound waits for it', () => {
+    // On a long open field three Agents stand 14 to 16 Tiles from an Enemy that stands still, and the fourth, of the
+    // even Fire team, 71 Tiles from it, so that it has nothing to overwatch.
+    const placed = scene(
+      field(80),
+      [{ tile: at(60, 3) }, { tile: at(60, 5) }, { tile: at(62, 3) }, { tile: at(5, 4) }],
+      [{ tile: at(76, 3) }],
+    );
+    const states = ticked(applied(begun(placed), ENEMIES_BY_HAND), 1500);
+    expect(agentsOf(states[0]!).map((item) => item.task)).toEqual([
+      'bounding',
+      'overwatching',
+      'bounding',
+      'bounding',
+    ]);
+    const boundStarted = (place: number): boolean =>
+      states[place]!.tacticians.agents.boundSince !== states[place - 1]!.tacticians.agents.boundSince;
+    // When the Go to of a move ends, it starts its next move from that Tile at once, with no Bound started between.
+    const restarts = states.filter((state, place) => {
+      if (place === 0 || boundStarted(place)) {
+        return false;
+      }
+      const was = combatant(states[place - 1]!, A4).boundFrom;
+      const now = combatant(state, A4).boundFrom;
+      return was !== null && now !== null && !sameTile(was, now);
+    });
+    expect(restarts.length).toBeGreaterThan(1);
+    for (const state of restarts) {
+      const item = combatant(state, A4);
+      expect(item.boundFrom).toEqual(item.tile);
+      expect(item.ai.decideAt).toBeLessThanOrEqual(state.time);
+    }
+    // A Bound ends while it has not made its move.
+    const ends = states.flatMap((_, place) => (place > 0 && boundStarted(place) ? [place] : []));
+    expect(ends.some((place) => combatant(states[place - 1]!, A4).boundFrom !== null)).toBe(true);
+  });
+
   /**
    * Two Agents, of which the first has not made its move of the Bound, 24 Tiles from an Enemy that stands still: within
    * bounding_overwatch_distance, and beyond the range of 20 of the Test rifle.

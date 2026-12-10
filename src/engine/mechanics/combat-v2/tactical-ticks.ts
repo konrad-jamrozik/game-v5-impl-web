@@ -53,7 +53,7 @@ import {
 } from './shots.ts';
 import { probeCount, probeEnd, probeStart, probing } from './probes.ts';
 import { cautionOf, reflexOf, think, tracedTiles, type Decision, type Thought } from './tactical-ai.ts';
-import { command, updateTasks } from './tactician.ts';
+import { command, overwatches, updateTasks } from './tactician.ts';
 import { breakOff, decideBy, giveOrder, loseOrder, nextOf, reflexBy, type Next } from './tactical-orders.ts';
 import {
   bodiesChanged,
@@ -1374,6 +1374,14 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends while no opponent
   // stands on a Tile that its Tile would have in sight, by the state the Tick left.
   for (const unit of done.arrived) {
+    if (unit.able && unit.c.task === 'bounding' && !overwatches(sim, unit)) {
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant whose Go to ends while it has nothing to
+      // overwatch starts its next move from that Tile at once, as at the start of a Bound, and decides at once.
+      unit.c.boundFrom = unit.c.tile;
+      unit.c.boundStarts = [...unit.c.boundStarts.slice(-1), unit.c.tile];
+      decideBy(sim, unit, sim.time, 'goToEnded');
+      continue;
+    }
     if (unit.able && !seesOpponent(sim, unit)) {
       decideBy(sim, unit, sim.time, 'goToEnded');
     }

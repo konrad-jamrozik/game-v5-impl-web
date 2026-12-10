@@ -22,9 +22,8 @@ export const AI_VALUE_NOTES: Readonly<Record<string, string | null>> = {
     'how far, in Tiles, from the Tile of its Team leader the others of a Fire team weigh Tiles: at most 45 Tiles',
   hold_radius: 'how far, in Tiles, a Holding Combatant goes from where it came to have that Task',
   bounding_overwatch_distance:
-    'a side starts Bounding overwatch once one of its Combatants is this near an opponent, in Tiles',
-  bound_reach:
-    'how far one move of a Bound may go, as the way from where the Combatant stood when the Bound started: 8 straight Steps',
+    'a side starts Bounding overwatch once one of its Combatants is this near an opponent, in Tiles, and cover counts against the nearest opponent only this near',
+  bound_reach: 'how far one move of a Bound may go, as the way from where the move started: 8 straight Steps',
   bound_pause: 'the least time of a Bound',
   bound_detour:
     'how much further from what the Task draws toward a move of the Bound may end, on a Sheltered Tile: 1.5 straight Steps',
@@ -48,7 +47,7 @@ export const AI_VALUE_NOTES: Readonly<Record<string, string | null>> = {
     'what a Sheltered Tile gains: far more than the commitment_margin and the Travel of a few Steps',
   shelter_reach: 'how long a Path to cover a Combatant that keeps its Tile may take: 5 straight Steps',
   shelter_field_of_fire:
-    'a Tile is a Sheltered Tile only where a Combatant on it sees at least this share of its Approach Tiles',
+    'a Tile is a Sheltered Tile, and has a Shelter, only where a Combatant on it sees at least this share of its Approach Tiles',
   approach_distance: 'how far, in Tiles, the Approach Tiles of a Tile lie from it at most',
   field_of_fire_weight: 'what seeing every Approach Tile of a Candidate Tile adds to its Tile score',
   foresight_distance:

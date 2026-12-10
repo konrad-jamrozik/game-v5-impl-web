@@ -515,13 +515,13 @@ export interface TacticalCombatant {
   /** TAI, Fire teams: the Fire team it belongs to. */
   readonly fireTeam: FireTeam;
   /**
-   * TAI, Bounding overwatch: the Tile on which it stood when the Bound started, while it has not made its move of the Bound;
-   * null otherwise.
+   * TAI, Bounding overwatch: the Tile from which its move of the Bound started, while it has not made that move; null
+   * otherwise.
    */
   readonly boundFrom: TilePosition | null;
   /**
-   * TAI, Bounding overwatch: the Tiles on which it stood when the last two Bounds in which it was Bounding started, the
-   * earlier first; fewer while it was Bounding in fewer.
+   * TAI, Bounding overwatch: the Tiles from which its last two moves of the Bound started, the earlier first; fewer
+   * while it made fewer.
    */
   readonly boundStarts: readonly TilePosition[];
   /**

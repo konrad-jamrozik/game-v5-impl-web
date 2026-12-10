@@ -111,7 +111,7 @@ const fieldsOfFireKnown = new WeakMap<
  * Tile it stands on is at least shelter_field_of_fire. The Field of fire is that against the opponent at the least
  * distance from it, and of several at that distance the first in the order of their side.
  */
-function overwatches(sim: Sim, unit: Unit): boolean {
+export function overwatches(sim: Sim, unit: Unit): boolean {
   let nearest: Unit | null = null;
   let least = Infinity;
   for (const other of sim.units) {
@@ -490,13 +490,17 @@ function commandSide(sim: Sim, side: Side): void {
   }
 
   // Bounding overwatch, End of a Bound: the Bound ends, and the other half starts its Bound, once bound_pause has
-  // passed since the Bound started and, of the Bounding Combatants for which the Tactical AI decides, each has made its
-  // move of the Bound and has its weapon raised. While no Combatant of the other half goes forward, the same half
-  // starts its next Bound instead, so that a half of which nobody would move takes no turn.
+  // passed since the Bound started and, of the Bounding Combatants for which the Tactical AI decides, each that has
+  // something to overwatch has made its move of the Bound and has its weapon raised. While no Combatant of the other
+  // half goes forward, the same half starts its next Bound instead, so that a half of which nobody would move takes no
+  // turn.
   const bounding = tactician.bounding;
   const made = own.every(
     (unit) =>
-      unit.c.task !== 'bounding' || !decidedByAi(unit) || (unit.c.boundFrom === null && unit.c.raised),
+      unit.c.task !== 'bounding' ||
+      !decidedByAi(unit) ||
+      (unit.c.boundFrom === null && unit.c.raised) ||
+      !overwatches(sim, unit),
   );
   if (!made || sim.time < tactician.boundSince + sim.ai.boundPause) {
     return;

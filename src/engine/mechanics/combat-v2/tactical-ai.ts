@@ -1029,7 +1029,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const goingRound = c.task === 'flanking' && wayLeftHere >= 0;
 
   // Bounding overwatch: in a side that is in Bounding overwatch, a Bounding Combatant has not made its move of the
-  // Bound, from the Tile on which it stood when the Bound started, or it keeps its Tile, as an Overwatching one does.
+  // Bound, from the Tile from which that move started, or it keeps its Tile, as an Overwatching one does.
   // One that is Holding or Falling back takes no part.
   const boundFrom = c.boundFrom === null ? -1 : tileIndex(ground, c.boundFrom);
   // No Combatant keeps a Burning Tile: one that stands on it has the Candidate Tiles of a Combatant that keeps no
@@ -1043,10 +1043,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         : inFlames
           ? null
           : 'keepsTile';
-  // Candidate Tiles, move of the Bound: the way to the Tile from the Tile on which it stood when the Bound started
-  // is at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the
-  // Tile is less than that, or, for a Sheltered Tile, at most bound_detour more than that, and in either case less
-  // than the way left from the Tile on which it stood when the Bound before, in which it was Bounding, started.
+  // Candidate Tiles, move of the Bound: the way to the Tile from the Tile from which its move of the Bound started is
+  // at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the Tile
+  // is less than that, or, for a Sheltered Tile, at most bound_detour more than that, and in either case less than the
+  // way left from the Tile from which its move of the Bound before this one started.
   const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
   const startedBefore = c.boundStarts.length === 2 ? (c.boundStarts[0] as TilePosition) : null;
