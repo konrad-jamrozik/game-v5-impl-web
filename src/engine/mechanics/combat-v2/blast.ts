@@ -10,7 +10,7 @@
 import { TILE_VOXELS, bodyHolds, bodyOf, type Body, type VoxelPoint } from './bodies.ts';
 import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
 import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
-import { FACINGS, facingNearest, inFront, type Facing } from './geometry.ts';
+import { FACINGS, NORTH_SIGHT, WEST_SIGHT, facingNearest, inFront, type Facing } from './geometry.ts';
 import { tileAt, weaponOn, type Ground } from './ground.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { tileDistance } from './shots.ts';
@@ -478,7 +478,7 @@ export function burnedTiles(
   point: VoxelPoint,
   radius: number,
 ): number[] {
-  const { width, height, sightGround, layout } = ground;
+  const { width, height, sightBits, layout } = ground;
   const gone = fell.filter((piece) => piece.fell);
   const edgeGone = (line: EdgePosition['line'], x: number, y: number): boolean =>
     gone.some((piece) => piece.edge !== null && sameEdge(piece.edge, { line, x, y }));
@@ -499,9 +499,9 @@ export function burnedTiles(
     atMost(x * TILE_VOXELS + TILE_VOXELS / 2 - point.x, y * TILE_VOXELS + TILE_VOXELS / 2 - point.y, radius);
   // Whether the flames cross the west Edge, or the north Edge, of the Tile in column `x` of row `y`.
   const crossesWest = (x: number, y: number): boolean =>
-    !sightGround.westBlocked(x, y) || edgeGone('west', x, y);
+    ((sightBits[y * width + x] as number) & WEST_SIGHT) === 0 || edgeGone('west', x, y);
   const crossesNorth = (x: number, y: number): boolean =>
-    !sightGround.northBlocked(x, y) || edgeGone('north', x, y);
+    ((sightBits[y * width + x] as number) & NORTH_SIGHT) === 0 || edgeGone('north', x, y);
   if (!burns(over.x, over.y)) {
     return [];
   }

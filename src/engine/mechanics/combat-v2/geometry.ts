@@ -141,14 +141,88 @@ function floorDiv(numerator: number, denominator: number): number {
   return quotient * denominator !== numerator && numerator < 0 !== denominator < 0 ? quotient - 1 : quotient;
 }
 
+/** What a check of `lineChecksOf` reads at a Tile: its west Edge piece, its north Edge piece, or its Tile object. */
+export const WEST_SIGHT = 1;
+export const NORTH_SIGHT = 2;
+export const TILE_SIGHT = 4;
+
 /**
- * TCOMBAT, Line of sight: whether one Tile of the ground would have another in sight, i.e. the straight line between
- * their centres is blocked nowhere. It is the same for both, because the same line serves both. It is the one implementation
- * of the rule; `wouldHaveInSight` asks it for a Combat map, and the ground of a Tactical combat for what it keeps.
+ * TCOMBAT, Line of sight: what the straight line between the centres of two Tiles reads, the second `dx` columns east
+ * and `dy` rows south of the first, each check as a triple of a column and a row from the first Tile and the
+ * `WEST_SIGHT`, `NORTH_SIGHT`, or `TILE_SIGHT` read there. The line is blocked where Sight is Blocked at any check of
+ * `singles`, or, for any corner in `corners`, on both of its ways, each of three checks. A line reads the same checks
+ * from wherever it starts, so the ground of a Tactical combat keeps them for each `dx` and `dy` within the sight
+ * range. It is the one implementation of the rule; `lineUnblockedOn` reads it for a Combat map, and the ground of a
+ * Tactical combat for what it keeps.
  *
  * The line is walked in half Tiles, so that the centres and the grid lines are whole numbers: the centre of the Tile
  * in column x is at 2x + 1, and the grid line west of it at 2x. The line crosses each grid line between the two
  * centres once: in the middle of an Edge, or exactly at a corner of four Tiles, where the corner rule decides.
+ */
+export function lineChecksOf(
+  dx: number,
+  dy: number,
+): {
+  readonly singles: readonly number[];
+  readonly corners: readonly number[];
+} {
+  const singles: number[] = [];
+  const corners: number[] = [];
+  const ax = 1;
+  const ay = 1;
+  const twiceDx = 2 * dx;
+  const twiceDy = 2 * dy;
+  // Tiles: the line is blocked where it passes over a Tile, other than the two it joins, whose Tile object has Sight
+  // Blocked.
+  const over = (x: number, y: number): void => {
+    if (!(x === 0 && y === 0) && !(x === dx && y === dy)) {
+      singles.push(x, y, TILE_SIGHT);
+    }
+  };
+
+  // The grid lines that run from north to south, each between two columns.
+  for (let column = Math.min(0, dx) + 1; column <= Math.max(0, dx); column += 1) {
+    // Where the line meets the grid line at 2 × column: its row position times twiceDx.
+    const yTimesDx = ay * twiceDx + (2 * column - ax) * twiceDy;
+    if (yTimesDx % (2 * twiceDx) === 0) {
+      // Corners: the line passes exactly through a corner of four Tiles, from the Tile before it to the Tile after.
+      const row = yTimesDx / (2 * twiceDx);
+      const beforeX = twiceDx > 0 ? column - 1 : column;
+      const beforeY = twiceDy > 0 ? row - 1 : row;
+      const afterX = twiceDx > 0 ? column : column - 1;
+      const afterY = twiceDy > 0 ? row : row - 1;
+      // The two ways around the corner, one over each of the other two Tiles: over the Tile, and across the Edge it
+      // shares with the Tile before and the one it shares with the Tile after.
+      corners.push(beforeX, afterY, TILE_SIGHT, beforeX, row, NORTH_SIGHT, column, afterY, WEST_SIGHT);
+      corners.push(afterX, beforeY, TILE_SIGHT, column, beforeY, WEST_SIGHT, afterX, row, NORTH_SIGHT);
+      over(beforeX, beforeY);
+      over(afterX, afterY);
+    } else {
+      const row = floorDiv(yTimesDx, 2 * twiceDx);
+      // Edges: the line crosses the Edge between the two Tiles of this row on either side of the grid line.
+      singles.push(column, row, WEST_SIGHT);
+      over(column - 1, row);
+      over(column, row);
+    }
+  }
+  // The grid lines that run from west to east, each between two rows. A corner was met above.
+  for (let row = Math.min(0, dy) + 1; row <= Math.max(0, dy); row += 1) {
+    const xTimesDy = ax * twiceDy + (2 * row - ay) * twiceDx;
+    if (xTimesDy % (2 * twiceDy) === 0) {
+      continue;
+    }
+    const column = floorDiv(xTimesDy, 2 * twiceDy);
+    singles.push(column, row, NORTH_SIGHT);
+    over(column, row - 1);
+    over(column, row);
+  }
+  return { singles, corners };
+}
+
+/**
+ * TCOMBAT, Line of sight: whether one Tile of the ground would have another in sight, i.e. the straight line between
+ * their centres is blocked nowhere, by the checks of `lineChecksOf`. It is the same for both, because the same line
+ * serves both.
  */
 export function lineUnblockedOn(
   ground: SightGround,
@@ -157,55 +231,28 @@ export function lineUnblockedOn(
   toX: number,
   toY: number,
 ): boolean {
-  const ax = 2 * fromX + 1;
-  const ay = 2 * fromY + 1;
-  const dx = 2 * (toX - fromX);
-  const dy = 2 * (toY - fromY);
-  // Tiles: the line is blocked where it passes over a Tile, other than the two it joins, whose Tile object has Sight
-  // Blocked.
-  const blockedOver = (x: number, y: number): boolean =>
-    !(x === fromX && y === fromY) && !(x === toX && y === toY) && ground.tileBlocked(x, y);
-
-  // The grid lines that run from north to south, each between two columns.
-  for (let column = Math.min(fromX, toX) + 1; column <= Math.max(fromX, toX); column += 1) {
-    // Where the line meets the grid line at 2 × column: its row position times dx.
-    const yTimesDx = ay * dx + (2 * column - ax) * dy;
-    if (yTimesDx % (2 * dx) === 0) {
-      // Corners: the line passes exactly through a corner of four Tiles, from the Tile before it to the Tile after.
-      const row = yTimesDx / (2 * dx);
-      const beforeX = dx > 0 ? column - 1 : column;
-      const beforeY = dy > 0 ? row - 1 : row;
-      const afterX = dx > 0 ? column : column - 1;
-      const afterY = dy > 0 ? row : row - 1;
-      // The two ways around the corner, one over each of the other two Tiles: over the Tile, and across the Edge it
-      // shares with the Tile before and the one it shares with the Tile after.
-      const oneWay =
-        ground.tileBlocked(beforeX, afterY) ||
-        ground.northBlocked(beforeX, row) ||
-        ground.westBlocked(column, afterY);
-      const otherWay =
-        ground.tileBlocked(afterX, beforeY) ||
-        ground.westBlocked(column, beforeY) ||
-        ground.northBlocked(afterX, row);
-      if ((oneWay && otherWay) || blockedOver(beforeX, beforeY) || blockedOver(afterX, afterY)) {
-        return false;
-      }
-    } else {
-      const row = floorDiv(yTimesDx, 2 * dx);
-      // Edges: the line crosses the Edge between the two Tiles of this row on either side of the grid line.
-      if (ground.westBlocked(column, row) || blockedOver(column - 1, row) || blockedOver(column, row)) {
-        return false;
-      }
+  const { singles, corners } = lineChecksOf(toX - fromX, toY - fromY);
+  const blockedAt = (checks: readonly number[], at: number): boolean => {
+    const x = fromX + (checks[at] as number);
+    const y = fromY + (checks[at + 1] as number);
+    const read = checks[at + 2] as number;
+    return read === WEST_SIGHT
+      ? ground.westBlocked(x, y)
+      : read === NORTH_SIGHT
+        ? ground.northBlocked(x, y)
+        : ground.tileBlocked(x, y);
+  };
+  for (let at = 0; at < singles.length; at += 3) {
+    if (blockedAt(singles, at)) {
+      return false;
     }
   }
-  // The grid lines that run from west to east, each between two rows. A corner was met above.
-  for (let row = Math.min(fromY, toY) + 1; row <= Math.max(fromY, toY); row += 1) {
-    const xTimesDy = ax * dy + (2 * row - ay) * dx;
-    if (xTimesDy % (2 * dy) === 0) {
-      continue;
-    }
-    const column = floorDiv(xTimesDy, 2 * dy);
-    if (ground.northBlocked(column, row) || blockedOver(column, row - 1) || blockedOver(column, row)) {
+  for (let at = 0; at < corners.length; at += 18) {
+    const oneWay = blockedAt(corners, at) || blockedAt(corners, at + 3) || blockedAt(corners, at + 6);
+    if (
+      oneWay &&
+      (blockedAt(corners, at + 9) || blockedAt(corners, at + 12) || blockedAt(corners, at + 15))
+    ) {
       return false;
     }
   }
@@ -266,7 +313,7 @@ export function leansPastCorner(map: Layout, tile: TilePosition, direction: Dire
  * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
  * beside `from`, and which the straight line between the centres of the two Tiles meets: the line crosses its Edge or
  * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways
- * around the corner must hold such a Piece. The line is walked as `lineUnblockedOn` walks it.
+ * around the corner must hold such a Piece. The line is walked as `lineChecksOf` walks it.
  */
 export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: number, toY: number): boolean {
   const { width, height, northEdges, westEdges, objects, objectOn } = map;

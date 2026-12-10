@@ -530,9 +530,37 @@ interface Foresight {
   readonly distance: number;
   readonly plans: readonly ShotPlan[];
   /** For each Tile: the Tile the opponent would shoot at it from; -1 while unknown. */
-  readonly from: Int32Array;
+  readonly from: Paged;
   /** At `10 × tile + body`: the Damage rate from there, in hundredths; -1 while unknown. */
-  readonly rates: Int32Array;
+  readonly rates: Paged;
+}
+
+/**
+ * A whole number of 0 or more for each place, -1 until it is set, held in pages of `PAGE` places, each made the first
+ * time one of its places is set: a decision reads a few hundred places near the Combatant of the many a ground has,
+ * so that one made anew for each opponent that moves, and for all after a Blast, costs little.
+ */
+interface Paged {
+  readonly pages: (Int32Array | undefined)[];
+}
+
+const PAGE_BITS = 8;
+const PAGE = 1 << PAGE_BITS;
+
+const paged = (): Paged => ({ pages: [] });
+
+function pagedAt(store: Paged, place: number): number {
+  const page = store.pages[place >> PAGE_BITS];
+  return page === undefined ? -1 : (page[place & (PAGE - 1)] as number);
+}
+
+function setPaged(store: Paged, place: number, value: number): void {
+  let page = store.pages[place >> PAGE_BITS];
+  if (page === undefined) {
+    page = new Int32Array(PAGE).fill(-1);
+    store.pages[place >> PAGE_BITS] = page;
+  }
+  page[place & (PAGE - 1)] = value;
 }
 
 /** The Damage rates a few Tiles on, by the ground they read, each by the id of the opponent. */
@@ -566,8 +594,8 @@ function foresightOf(sim: Sim, foe: Unit, plans: ShooterPlans): Foresight {
     damage: plans.damage,
     distance,
     plans: plans.standing,
-    from: new Int32Array(ground.size).fill(-1),
-    rates: new Int32Array(ground.size * 10).fill(-1),
+    from: paged(),
+    rates: paged(),
   };
   kept.set(c.id, foresight);
   return foresight;
@@ -576,14 +604,14 @@ function foresightOf(sim: Sim, foe: Unit, plans: ShooterPlans): Foresight {
 /** The Damage rate a few Tiles on of an opponent against a Combatant on a Tile with a body, a place in `POSTURES`. */
 function foreseenRate(ground: Ground, foresight: Foresight, tile: number, posture: number): number {
   const place = tile * 10 + posture;
-  let rate = foresight.rates[place] as number;
+  let rate = pagedAt(foresight.rates, place);
   if (rate >= 0) {
     return rate;
   }
-  let from = foresight.from[tile] as number;
+  let from = pagedAt(foresight.from, tile);
   if (from < 0) {
     from = foresightTile(ground, foresight.at, tile, foresight.distance);
-    foresight.from[tile] = from;
+    setPaged(foresight.from, tile, from);
   }
   // The Tile it would shoot from differs from Tile to Tile, so neither stays put.
   rate = estimatedRate(
@@ -596,7 +624,7 @@ function foreseenRate(ground: Ground, foresight: Foresight, tile: number, postur
     posture,
     'target',
   );
-  foresight.rates[place] = rate;
+  setPaged(foresight.rates, place, rate);
   return rate;
 }
 
@@ -614,7 +642,7 @@ interface Threat {
   readonly skill: number;
   readonly damage: number;
   /** At `10 × tile + body`: the Damage rate of the opponent at that body on that Tile, in hundredths; -1 while unknown. */
-  readonly rates: Int32Array;
+  readonly rates: Paged;
 }
 
 /** The threat maps by the ground they read, each by the id of the opponent. */
@@ -646,7 +674,7 @@ function threatOf(sim: Sim, foe: Unit, posture: number, plans: ShooterPlans): Th
     handling: c.handling,
     skill: plans.skill,
     damage: plans.damage,
-    rates: new Int32Array(ground.size * 10).fill(-1),
+    rates: paged(),
   };
   kept.set(c.id, threat);
   return threat;
@@ -664,7 +692,7 @@ interface Opponent {
   readonly plans: readonly ShotPlan[];
   readonly damage: number;
   /** The threat map of the side of the Combatant for it: its Damage rates, as `Threat` keeps them. */
-  readonly rates: Int32Array;
+  readonly rates: Paged;
   /** Its Damage rates a few Tiles on; null where foresight_weight is 0, so that they count for nothing. */
   readonly foresight: Foresight | null;
   /** The greatest Damage rate it could have, as `damageRateBound` gives it, in hundredths. */
@@ -759,7 +787,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
   /** The Damage rate of an opponent against the Combatant on a Tile with a body. */
   const takenFrom = (opponent: Opponent, tile: number, posture: number): number => {
     const place = tile * 10 + posture;
-    let rate = opponent.rates[place] as number;
+    let rate = pagedAt(opponent.rates, place);
     if (rate < 0) {
       rate = estimatedRate(
         ground,
@@ -771,7 +799,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
         posture,
         'shooter',
       );
-      opponent.rates[place] = rate;
+      setPaged(opponent.rates, place, rate);
     }
     return rate;
   };

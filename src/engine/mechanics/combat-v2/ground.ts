@@ -19,9 +19,12 @@ import {
   facingStep,
   leanAllowed,
   leansPastCorner,
-  lineUnblockedOn,
+  lineChecksOf,
+  NORTH_SIGHT,
   shelterOnLine,
   sightGroundOf,
+  TILE_SIGHT,
+  WEST_SIGHT,
   type Facing,
   type SightGround,
 } from './geometry.ts';
@@ -84,8 +87,17 @@ export interface Ground {
   readonly area: Uint8Array;
   /** For each Tile: 1 where it holds no Tile object, so that a Combatant can stand on it. */
   readonly open: Uint8Array;
-  /** TCOMBAT, Line of sight: where Sight is Blocked, read once from the Pieces. */
-  readonly sightGround: SightGround;
+  /**
+   * TCOMBAT, Line of sight: where Sight is Blocked, read once from the Pieces: for each Tile, the `WEST_SIGHT`,
+   * `NORTH_SIGHT`, and `TILE_SIGHT` where it is.
+   */
+  readonly sightBits: Uint8Array;
+  /**
+   * TCOMBAT, Line of sight: the checks of `lineChecksOf` of each line within the sight range, each as the offset of
+   * its Tile and the bit it reads there, by `(dy + sightRange) × (2 × sightRange + 1) + dx + sightRange`; shared by
+   * every ground of the same width and sight range.
+   */
+  readonly lines: readonly (KeptLine | undefined)[];
   /** TCOMBAT, Line of sight: the greatest distance, in Tiles, at which one Tile would have another in sight. */
   readonly sightRange: number;
   /**
@@ -111,6 +123,12 @@ export interface Ground {
   readonly fields: Map<string, Int32Array>;
   /** TAI, Concealed way: for each Tile asked about, the Tiles of `seenFrom`. */
   readonly seen: Map<number, Int32Array>;
+  /**
+   * TAI, Concealed way: for a Tile whose list of `seenFrom` an earlier ground kept but that lies within the sight range
+   * of where Sight is Blocked otherwise, that list, with the rectangles that hold those places, each as its first and
+   * last column and row: the line to a Tile that crosses none of them reads the same as on that ground.
+   */
+  readonly seenBefore: ReadonlyMap<number, { readonly tiles: Int32Array; readonly boxes: readonly number[] }>;
   /** TAI, Concealed way: the last counts `seenByField` worked out, each with its seers, the newest last. */
   readonly seenBy: { readonly seers: readonly number[]; readonly counts: Int32Array }[];
 }
@@ -193,11 +211,62 @@ function fillTile(
   });
 }
 
-const sightGroundFrom = (width: number, blocked: Blocked): SightGround => ({
-  westBlocked: (x, y) => blocked.west[y * width + x] === 1,
-  northBlocked: (x, y) => blocked.north[y * width + x] === 1,
-  tileBlocked: (x, y) => blocked.tile[y * width + x] === 1,
-});
+/** The bits of `Ground.sightBits` for where Sight is Blocked. */
+function sightBitsOf(blocked: Blocked): Uint8Array {
+  const bits = new Uint8Array(blocked.tile.length);
+  for (let tile = 0; tile < bits.length; tile += 1) {
+    bits[tile] =
+      (blocked.west[tile] === 1 ? WEST_SIGHT : 0) |
+      (blocked.north[tile] === 1 ? NORTH_SIGHT : 0) |
+      (blocked.tile[tile] === 1 ? TILE_SIGHT : 0);
+  }
+  return bits;
+}
+
+/** The checks of one line of `Ground.lines`: in pairs of the offset of a Tile and the bit read there. */
+interface KeptLine {
+  readonly singles: Int32Array;
+  readonly corners: Int32Array;
+}
+
+/** The lines of `Ground.lines`, by the width of the ground and the sight range. */
+const linesKept = new Map<string, readonly (KeptLine | undefined)[]>();
+
+/**
+ * The lines of `Ground.lines` for a width and a sight range, all worked out the first time a ground of them is built,
+ * which Begin does, so that no Tick waits for them.
+ */
+function linesFor(width: number, sightRange: number): readonly (KeptLine | undefined)[] {
+  const key = `${width}|${sightRange}`;
+  let lines = linesKept.get(key);
+  if (lines === undefined) {
+    const made: (KeptLine | undefined)[] = [];
+    for (let dy = -sightRange; dy <= sightRange; dy += 1) {
+      for (let dx = -sightRange; dx <= sightRange; dx += 1) {
+        if (withinRange(dx, dy, sightRange)) {
+          made[(dy + sightRange) * (2 * sightRange + 1) + dx + sightRange] = keptLineOf(width, dx, dy);
+        }
+      }
+    }
+    lines = made;
+    linesKept.set(key, lines);
+  }
+  return lines;
+}
+
+/** The checks of `lineChecksOf` for the line to the Tile `dx` columns east and `dy` rows south, as `KeptLine` holds them. */
+function keptLineOf(width: number, dx: number, dy: number): KeptLine {
+  const { singles, corners } = lineChecksOf(dx, dy);
+  const offsets = (checks: readonly number[]): Int32Array => {
+    const kept = new Int32Array((checks.length / 3) * 2);
+    for (let check = 0; check < checks.length / 3; check += 1) {
+      kept[2 * check] = (checks[3 * check + 1] as number) * width + (checks[3 * check] as number);
+      kept[2 * check + 1] = checks[3 * check + 2] as number;
+    }
+    return kept;
+  };
+  return { singles: offsets(singles), corners: offsets(corners) };
+}
 
 /** What each ground was worked out from beyond its layout: the broken Voxel columns, and where Sight is Blocked. */
 const origins = new WeakMap<Ground, { readonly broken: readonly BrokenPiece[]; readonly blocked: Blocked }>();
@@ -242,7 +311,8 @@ function build(
     stepOpens: parts.stepOpens,
     area,
     open: parts.open,
-    sightGround: sightGroundFrom(width, blocked),
+    sightBits: sightBitsOf(blocked),
+    lines: linesFor(width, rules.sightRange),
     sightRange: rules.sightRange,
     sight: sightRowsOf(width, blocked.west, blocked.north, blocked.tile, rules.sightRange),
     fire: voxelGroundOf(layout, broken, pieces),
@@ -252,6 +322,7 @@ function build(
     cornerLean: new Uint8Array(size * 4),
     fields: new Map(),
     seen: new Map(),
+    seenBefore: new Map(),
     seenBy: [],
   };
   origins.set(ground, { broken, blocked });
@@ -484,6 +555,7 @@ function derived(
   };
   let sight = base.sight;
   let seen = base.seen;
+  let seenBefore = base.seenBefore;
   if (sightChanged) {
     sight = [];
     base.sight.forEach((row, tile) => {
@@ -491,12 +563,32 @@ function derived(
         sight[tile] = row;
       }
     });
+    // A list of a Tile within reach is worked out again from what it was, by the lines that cross where Sight is
+    // Blocked otherwise; one that crossed a few such places already is worked out anew.
+    const box = [sightFromX, sightFromY, sightToX, sightToY];
+    const before = new Map<number, { readonly tiles: Int32Array; readonly boxes: readonly number[] }>();
     seen = new Map();
     for (const [seer, tiles] of base.seen) {
       if (far(seer)) {
         seen.set(seer, tiles);
+      } else {
+        before.set(seer, { tiles, boxes: box });
       }
     }
+    for (const [seer, stale] of base.seenBefore) {
+      if (before.size >= SEEN_KEPT) {
+        break;
+      }
+      if (seen.has(seer) || before.has(seer)) {
+        continue;
+      }
+      if (far(seer)) {
+        before.set(seer, stale);
+      } else if (stale.boxes.length < 4 * BOXES_KEPT) {
+        before.set(seer, { tiles: stale.tiles, boxes: [...stale.boxes, ...box] });
+      }
+    }
+    seenBefore = before;
   }
   // Whether a Tile shelters against another follows from the Pieces beside the two of them alone. Only the rows of the
   // opponents' Tiles asked about last are kept, those of the Tiles where they stand now among them.
@@ -521,7 +613,7 @@ function derived(
     stepTo: parts.stepTo,
     stepOpens: parts.stepOpens,
     open: parts.open,
-    sightGround: sightChanged ? sightGroundFrom(width, blocked) : base.sightGround,
+    sightBits: sightChanged ? sightBitsOf(blocked) : base.sightBits,
     sight,
     fire,
     leanOut: parts.leanOut,
@@ -530,6 +622,7 @@ function derived(
     cornerLean,
     fields: stepsChanged || sightChanged ? new Map<string, Int32Array>() : base.fields,
     seen,
+    seenBefore,
     seenBy: sightChanged ? [] : base.seenBy,
   };
   origins.set(ground, { broken, blocked });
@@ -670,25 +763,55 @@ export const tileAt = (ground: Ground, index: number): TilePosition => ({
  * Combatant stands on first.
  */
 export function hasSight(ground: Ground, from: number, to: number): boolean {
-  let row = ground.sight[from];
-  if (row === undefined) {
-    row = new Uint8Array(ground.size);
-    ground.sight[from] = row;
-  }
+  const row = sightRowOf(ground, from);
   let known = row[to] as number;
   if (known === 0) {
     const width = ground.width;
     const fromX = from % width;
     const toX = to % width;
-    const fromY = (from - fromX) / width;
-    const toY = (to - toX) / width;
-    const seen =
-      withinRange(toX - fromX, toY - fromY, ground.sightRange) &&
-      lineUnblockedOn(ground.sightGround, fromX, fromY, toX, toY);
-    known = seen ? 1 : 2;
+    const dx = toX - fromX;
+    const dy = (to - toX) / width - (from - fromX) / width;
+    known = withinRange(dx, dy, ground.sightRange) && lineOpen(ground, from, dx, dy) ? 1 : 2;
     row[to] = known;
   }
   return known === 1;
+}
+
+/** TCOMBAT, Line of sight: what `hasSight` keeps of the Tile `from`: for each Tile, 0 while unknown, 1 seen, 2 not. */
+function sightRowOf(ground: Ground, from: number): Uint8Array {
+  let row = ground.sight[from];
+  if (row === undefined) {
+    row = new Uint8Array(ground.size);
+    ground.sight[from] = row;
+  }
+  return row;
+}
+
+/**
+ * TCOMBAT, Line of sight: whether the line from the Tile `from` to the Tile `dx` columns east and `dy` rows south of
+ * it, within the sight range, is blocked nowhere, by the checks of `lineChecksOf` kept for that `dx` and `dy`.
+ */
+function lineOpen(ground: Ground, from: number, dx: number, dy: number): boolean {
+  const range = ground.sightRange;
+  const line = ground.lines[(dy + range) * (2 * range + 1) + dx + range] ?? keptLineOf(ground.width, dx, dy);
+  const bits = ground.sightBits;
+  const read = (checks: Int32Array, check: number): number =>
+    (bits[from + (checks[check] as number)] as number) & (checks[check + 1] as number);
+  const { singles, corners } = line;
+  for (let check = 0; check < singles.length; check += 2) {
+    if (read(singles, check) !== 0) {
+      return false;
+    }
+  }
+  for (let check = 0; check < corners.length; check += 12) {
+    if (
+      (read(corners, check) | read(corners, check + 2) | read(corners, check + 4)) !== 0 &&
+      (read(corners, check + 6) | read(corners, check + 8) | read(corners, check + 10)) !== 0
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -940,6 +1063,40 @@ export function distanceFieldOf(
 /** The most lists `seenFrom` keeps for one ground, and the most counts `seenByField` keeps to work from. */
 const SEEN_KEPT = 4096;
 const SEEN_BY_KEPT = 4;
+/** The most rectangles of `Ground.seenBefore` for one list, beyond which the list is worked out anew. */
+const BOXES_KEPT = 4;
+
+/**
+ * Whether the straight line between the centres of the Tiles in column `sx` of row `sy` and in column `tx` of row
+ * `ty` passes over a Tile of any of `boxes`, edges and corners included, each as its first and last column and row.
+ * Every Tile that a check of `lineChecksOf` reads is one the line passes over, so a line that crosses none reads none
+ * of them. Worked out in half Tiles, as `lineChecksOf` walks: the line misses a rectangle where their bounds part, or
+ * where all four corners of the rectangle lie strictly on one side of it.
+ */
+function crossesBoxes(boxes: readonly number[], sx: number, sy: number, tx: number, ty: number): boolean {
+  const px = 2 * sx + 1;
+  const py = 2 * sy + 1;
+  const dx = 2 * (tx - sx);
+  const dy = 2 * (ty - sy);
+  const side = (x: number, y: number): number => Math.sign(dx * (y - py) - dy * (x - px));
+  for (let at = 0; at < boxes.length; at += 4) {
+    const west = 2 * (boxes[at] as number);
+    const north = 2 * (boxes[at + 1] as number);
+    const east = 2 * (boxes[at + 2] as number) + 2;
+    const south = 2 * (boxes[at + 3] as number) + 2;
+    if (Math.max(px, px + dx) < west || Math.min(px, px + dx) > east) {
+      continue;
+    }
+    if (Math.max(py, py + dy) < north || Math.min(py, py + dy) > south) {
+      continue;
+    }
+    const sides = side(west, north) + side(east, north) + side(west, south) + side(east, south);
+    if (sides !== 4 && sides !== -4) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * TCOMBAT, Line of sight: the Tiles that the Tile `seer` would have in sight, i.e. those at a distance of at most
@@ -955,10 +1112,31 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
   const beyond = (sightRange + 1) * (sightRange + 1);
   const sx = seer % width;
   const sy = (seer - sx) / width;
+  // As `hasSight` asks it of each Tile within the sight range, with what it keeps, and from the list of an earlier
+  // ground for each line that crosses no place where Sight is Blocked otherwise.
+  const row = sightRowOf(ground, seer);
+  const before = ground.seenBefore.get(seer);
+  /** The place in the earlier list of the first Tile not before the one asked about, which only grows. */
+  let next = 0;
   for (let y = Math.max(0, sy - sightRange); y <= Math.min(height - 1, sy + sightRange); y += 1) {
     for (let x = Math.max(0, sx - sightRange); x <= Math.min(width - 1, sx + sightRange); x += 1) {
       const tile = y * width + x;
-      if ((x - sx) * (x - sx) + (y - sy) * (y - sy) < beyond && hasSight(ground, seer, tile)) {
+      if ((x - sx) * (x - sx) + (y - sy) * (y - sy) >= beyond) {
+        continue;
+      }
+      let known = row[tile] as number;
+      if (known === 0) {
+        if (before !== undefined && !crossesBoxes(before.boxes, sx, sy, x, y)) {
+          while (next < before.tiles.length && (before.tiles[next] as number) < tile) {
+            next += 1;
+          }
+          known = before.tiles[next] === tile ? 1 : 2;
+        } else {
+          known = lineOpen(ground, seer, x - sx, y - sy) ? 1 : 2;
+        }
+        row[tile] = known;
+      }
+      if (known === 1) {
         tiles.push(tile);
       }
     }
