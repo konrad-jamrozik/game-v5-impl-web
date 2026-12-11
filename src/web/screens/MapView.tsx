@@ -8,6 +8,7 @@ import type { TilePosition } from '../../engine/index.ts';
 import { NO_WEBGL2_MESSAGE } from '../combat-simulator-v2.ts';
 import type { CombatView, ShotMark } from '../combat-v2/combat-view.ts';
 import type { MapLook, MapShown } from '../combat-v2/map-model.ts';
+import type { Region } from '../combat-v2/map-regions.ts';
 import {
   mountMapScene,
   webgl2Offered,
@@ -36,8 +37,13 @@ export interface MapViewShown {
   readonly crowns?: boolean;
   /** CSIM2, Layout, Grid: whether the grid of Tiles is shown. */
   readonly grid: boolean;
-  /** MAPED, Opening the Map editor: whether the primary mouse button makes Strokes. */
+  /**
+   * MAPED, Opening the Map editor: whether it is open, so that the pointer is read on the floor: the primary mouse
+   * button makes Strokes on a Custom Combat map, and with the Shift key held marks a Region on any Combat map.
+   */
   readonly editing: boolean;
+  /** MAPED, Regions: the Region marked, which the Map view outlines; none where null or left out. */
+  readonly region?: Region | null;
   /** MAPED, Checks: the Tiles a failed check is about, which the Map view marks; none while the Map editor is closed. */
   readonly marks: readonly TilePosition[];
   /** CSIM2, Combatants on the Map view: whether the pointer is read on the floor, so that a click acts. */
@@ -120,6 +126,7 @@ export function MapView({
       handle.setCrowns(now.crowns ?? true);
       handle.setGrid(now.grid);
       handle.setEditing(now.editing);
+      handle.setRegion(now.region ?? null);
       handle.setMarks(now.marks);
       handle.setActing(now.acting);
       handle.setBoxing(now.boxing);
@@ -140,6 +147,10 @@ export function MapView({
     shown;
   const sights = shown.sights ?? null;
   const shotMarks = shown.shotMarks ?? NO_SHOT_MARKS;
+  const region = shown.region ?? null;
+  useEffect(() => {
+    scene.current?.setRegion(region);
+  }, [region, scene]);
   useEffect(() => {
     scene.current?.setShotMarks(shotMarks);
   }, [shotMarks, scene]);

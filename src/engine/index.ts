@@ -64,8 +64,19 @@ import type { VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
 import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
+import {
+  generateCombatMap,
+  type Biome,
+  type GeneratedCombatMap,
+  type GenerationRequest,
+} from './mechanics/combat-v2/map-generator/index.ts';
 import type { StepType } from './mechanics/combat-v2/movement.ts';
-import type { PieceKind, PieceMaterial, PieceVoxels } from './mechanics/combat-v2/pieces.ts';
+import {
+  pieceCatalogOfGdrs,
+  type PieceKind,
+  type PieceMaterial,
+  type PieceVoxels,
+} from './mechanics/combat-v2/pieces.ts';
 import type { ShotType, WeaponHandling } from './mechanics/combat-v2/shots.ts';
 import type {
   AimShooter,
@@ -292,6 +303,28 @@ export type {
   TileScore,
   TileScores,
 } from './mechanics/combat-v2/tactical-ai.ts';
+export {
+  DRAFTS_MAX,
+  GENERATED_SIZE_MAX,
+  GENERATED_SIZE_MIN,
+  GENERATION_METHODS,
+  LANES_MAX,
+  MAP_SEED_MAX,
+  MAP_SEED_MIN,
+  PARCEL_KINDS,
+  generateCombatMap,
+  mapScoreOf,
+  regenerateRectangle,
+  type Biome,
+  type GeneratedCombatMap,
+  type GenerationMethod,
+  type GenerationRequest,
+  type MapScore,
+  type ParcelKind,
+  type Rect,
+  type RegeneratedCombatMap,
+  type RegenerationRequest,
+} from './mechanics/combat-v2/map-generator/index.ts';
 export {
   TILE_SIZE_METRES,
   hasVariant,
@@ -522,6 +555,8 @@ export interface Engine {
       getPieceKinds(): Result<readonly PieceKind[]>;
       /** TCOMBAT, PieceMaterial: every PieceMaterial of the Game build with all its properties, in their authored order. */
       getPieceMaterials(): Result<readonly PieceMaterial[]>;
+      /** MAPGEN, Biomes: every Biome of the Game build with all its properties, in the order of their identifiers. */
+      getBiomes(): Result<readonly Biome[]>;
       /**
        * TCOMBAT, PieceKind: the Voxels of one kind of Piece, by its identifier, each with its place in the frame of the
        * kind and its PieceMaterial, so that whoever draws a Piece forms no Voxel again.
@@ -876,6 +911,36 @@ export function createTacticalTools(): WorkerTacticalTools {
   };
 }
 
+/** MAPGEN: what `createMapGeneratorTools` offers. */
+export interface MapGeneratorTools {
+  /**
+   * MAPGEN, Map score: makes the Drafts asked for over the PieceKinds of the Game build and keeps the best, as
+   * `generateCombatMap` does; `onDraft` hears of each Draft once it is made.
+   */
+  generateCombatMap(
+    request: GenerationRequest,
+    onDraft?: (made: number, of: number) => void,
+  ): Result<GeneratedCombatMap>;
+}
+
+/**
+ * MAPED, Generate dialog: the Map generator for a Web Worker, which has no Session, so that the screen answers
+ * throughout a generation. It reads the PieceKinds of the same Game build as the Session does.
+ */
+export function createMapGeneratorTools(): MapGeneratorTools {
+  const pieces = pieceCatalogOfGdrs(bootstrapGdrCatalog());
+  return {
+    generateCombatMap: (request, onDraft) => {
+      try {
+        return ok(generateCombatMap(request, pieces, onDraft));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return fail('engine_defect', `Engine defect: ${message}`);
+      }
+    },
+  };
+}
+
 export interface EngineOptions {
   /** The Autopilot AIs this Game build offers. */
   readonly autopilotAis?: readonly AutopilotAi[];
@@ -1072,6 +1137,7 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           core.combatSimulatorTool(CONTROLLER, 'getPieceKinds', null) as Result<readonly PieceKind[]>,
         getPieceMaterials: () =>
           core.combatSimulatorTool(CONTROLLER, 'getPieceMaterials', null) as Result<readonly PieceMaterial[]>,
+        getBiomes: () => core.combatSimulatorTool(CONTROLLER, 'getBiomes', null) as Result<readonly Biome[]>,
         getPieceVoxels: (kind) =>
           core.combatSimulatorTool(CONTROLLER, 'getPieceVoxels', { kind }) as Result<PieceVoxels>,
         getTacticalBlast: (state, combatant, explosive, tile) =>

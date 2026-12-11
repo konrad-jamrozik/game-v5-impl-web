@@ -26,6 +26,8 @@ export interface MapPalette {
   readonly highlight: string;
   /** MAPED, Strokes: the highlight of the Tiles of a Tile object that would not be put: Danger. */
   readonly refused: string;
+  /** MAPED, Regions: the outline of the Region marked: Accent. */
+  readonly region: string;
   /** MAPED, Checks: the cross on each Tile a failed check is about: Warning. */
   readonly mark: string;
   /**
@@ -116,6 +118,7 @@ export const MAP_PALETTE: MapPalette = {
   },
   highlight: '#e8e4d8',
   refused: '#ff7f78',
+  region: '#ff7a1a',
   mark: '#e3c14b',
   outlines: { stops: '#ff7a1a', passes: '#7fd8f0' },
   shotMarks: { positive: '#b7c77a', secondary: '#b8b3a6', danger: '#ff7f78' },

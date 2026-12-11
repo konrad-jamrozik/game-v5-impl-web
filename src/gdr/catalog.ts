@@ -8,8 +8,10 @@ import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
 import {
+  BIOME_SITES,
   BLAST_LOOKS,
   DELIVERIES,
+  GROUND_SITES,
   PIECE_AXES,
   PIECE_COVERS,
   PIECE_PATTERNS,
@@ -18,6 +20,7 @@ import {
   ROOF_SHAPES,
   SHOT_TYPES,
   SHOT_TYPE_KEYS,
+  TILE_OBJECT_SITES,
   WEAPON_SHOTS,
 } from './types.ts';
 import type {
@@ -25,6 +28,7 @@ import type {
   AgentParametersGdr,
   AnyGdr,
   BackgroundArtworkGdr,
+  BiomeGdr,
   CombatMapGdr,
   ExplosiveGdr,
   PieceKindGdr,
@@ -1008,6 +1012,58 @@ const schemas = {
       color: g.color,
       pattern: g.pattern,
       breaksAs: g.breaks_as,
+    })),
+  // MAPGEN, Biomes: the exhaustive properties of a Biome. What relates them to the PieceKinds and PieceMaterials, e.g.
+  // that a Site of Tile objects names a kind of Tile object, is checked by `biomeProblems`.
+  Biome: z
+    .strictObject({
+      id,
+      type: z.literal('Biome'),
+      name,
+      parcels: z
+        .array(mapping({ kind: z.enum(['building', 'yard', 'open_ground', 'plaza']), weight: whole(1) }))
+        .min(1),
+      road_width: z.int().min(2).max(8),
+      roadside_width: z.int().min(0).max(3),
+      ground: z.array(mapping({ site: z.enum(GROUND_SITES), material: id, weight: whole(1) })).min(1),
+      walls: z.array(mapping({ variant: id, weight: whole(1) })).min(1),
+      inner_walls: z.array(mapping({ variant: id, weight: whole(1) })).min(1),
+      roofs: z.array(mapping({ shape: z.enum(ROOF_SHAPES), material: id, weight: whole(1) })).min(1),
+      pieces: z.array(
+        mapping({
+          site: z.enum(BIOME_SITES).exclude(['floor']),
+          kind: id,
+          variant: id.optional(),
+          weight: whole(1),
+        }),
+      ),
+      fill: z.array(mapping({ site: z.enum(TILE_OBJECT_SITES), percent: z.int().min(0).max(60) })),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      parcels: g.parcels,
+      roadWidth: g.road_width,
+      roadsideWidth: g.roadside_width,
+      ground: g.ground,
+      walls: g.walls.map((wall) => ({
+        variant: wall.variant === 'standard' ? null : wall.variant,
+        weight: wall.weight,
+      })),
+      innerWalls: g.inner_walls.map((wall) => ({
+        variant: wall.variant === 'standard' ? null : wall.variant,
+        weight: wall.weight,
+      })),
+      roofs: g.roofs,
+      pieces: g.pieces.map((piece) => ({
+        site: piece.site,
+        kind: piece.kind,
+        variant: piece.variant === undefined || piece.variant === 'standard' ? null : piece.variant,
+        anyLook: piece.variant === undefined,
+        weight: piece.weight,
+      })),
+      fill: g.fill,
     })),
   // TCOMBAT, WeaponHandling: each time is a whole number of Ticks of at least 1, and each other number that is no
   // whole number is read into its whole number of hundredths. A Spread and the `tracking` are more than 0, so at
@@ -2070,6 +2126,12 @@ const PIECE_HEIGHT_MAX = 120;
 /** TCOMBAT, PieceKind: a part of a kind of Tile object lies at most this many Voxels outside its Tiles. */
 const PIECE_OVERHANG_MAX = 30;
 
+/** MAPGEN, Parcel kinds: the identifier of the Wall, of which the Map generator builds every Building. */
+export const MAP_GENERATOR_WALL = 'wall';
+
+/** MAPGEN, Parcel kinds and Finishing: the identifier of the Doorway, which the Map generator puts in a Wall. */
+export const MAP_GENERATOR_DOORWAY = 'doorway';
+
 /**
  * TCOMBAT, PieceKind and PieceMaterial: the rules that relate the values of a PieceKind, and its references. A kind of
  * Edge piece has a `movement` and no `size`, and a kind of Tile object neither a `movement` nor an `opens_as`.
@@ -2178,6 +2240,95 @@ function pieceProblems(kinds: readonly PieceKindGdr[], materials: readonly Piece
           problems.push(`${where}: ${to} must have the stops_shots of ${from}, whose place it takes`);
         }
       }
+    }
+  }
+  return problems;
+}
+
+/**
+ * MAPGEN, Biomes: the references of a Biome. A `ground` entry names a PieceMaterial that covers `ground`, and each Site
+ * that has ground has one; a `roofs` entry names one that covers `roof`. A `walls` or `inner_walls` entry names a
+ * variant of the Wall or `standard`. A `pieces` entry names a PieceKind and, where it gives one, a variant of it: a
+ * kind of Tile object for a Site of Tile objects, a Door for the Entrance, a kind of Edge piece whose `movement` is
+ * `open` for the Gate, and a kind of Edge piece for any other Site of Edge pieces. `fill` names each Site at most once.
+ * The Map generator builds with the Wall and the Doorway, so a Game build with a Biome has both.
+ */
+function biomeProblems(
+  biomes: readonly BiomeGdr[],
+  kinds: readonly PieceKindGdr[],
+  materials: readonly PieceMaterialGdr[],
+): string[] {
+  const problems: string[] = [];
+  const materialOf = new Map(materials.map((material) => [material.id, material]));
+  const kindOf = new Map(kinds.map((kind) => [kind.id, kind]));
+  const wall = kindOf.get(MAP_GENERATOR_WALL);
+  const first = biomes[0];
+  if (first !== undefined) {
+    for (const needed of [MAP_GENERATOR_WALL, MAP_GENERATOR_DOORWAY]) {
+      if (kindOf.get(needed)?.standsOn !== 'edge') {
+        problems.push(`Biome ${first.id}: the Map generator needs the kind of Edge piece ${needed}`);
+      }
+    }
+  }
+  for (const biome of biomes) {
+    const owner = `Biome ${biome.id}`;
+    for (const site of GROUND_SITES) {
+      if (!biome.ground.some((entry) => entry.site === site)) {
+        problems.push(`${owner}: ground must have an entry for the Site ${site}`);
+      }
+    }
+    for (const entry of biome.ground) {
+      const covers = materialOf.get(entry.material)?.covers;
+      if (covers !== 'ground') {
+        problems.push(`${owner}: ground ${entry.material} is not a PieceMaterial that covers ground`);
+      }
+    }
+    for (const entry of biome.roofs) {
+      const covers = materialOf.get(entry.material)?.covers;
+      if (covers !== 'roof') {
+        problems.push(`${owner}: roofs ${entry.material} is not a PieceMaterial that covers roof`);
+      }
+    }
+    for (const [property, list] of [
+      ['walls', biome.walls],
+      ['inner_walls', biome.innerWalls],
+    ] as const) {
+      for (const entry of list) {
+        if (
+          entry.variant !== null &&
+          !(wall?.variants ?? []).some((variant) => variant.id === entry.variant)
+        ) {
+          problems.push(`${owner}: ${property} ${entry.variant} is not a variant of the Wall`);
+        }
+      }
+    }
+    for (const entry of biome.pieces) {
+      const where = `${owner}: pieces ${entry.site} ${entry.kind}`;
+      const kind = kindOf.get(entry.kind);
+      if (kind === undefined) {
+        problems.push(`${where} is not a PieceKind`);
+        continue;
+      }
+      if (entry.variant !== null && !kind.variants.some((variant) => variant.id === entry.variant)) {
+        problems.push(`${where}: ${entry.variant} is not a variant of the kind`);
+      }
+      const ofTileObjects = (TILE_OBJECT_SITES as readonly string[]).includes(entry.site);
+      if (ofTileObjects && kind.standsOn !== 'tiles') {
+        problems.push(`${where} must be a kind of Tile object`);
+      } else if (!ofTileObjects && kind.standsOn !== 'edge') {
+        problems.push(`${where} must be a kind of Edge piece`);
+      } else if (entry.site === 'entrance' && kind.opensAs === null) {
+        problems.push(`${where} must be a Door, a kind that has opens_as`);
+      } else if (entry.site === 'gate' && kind.movement !== 'open') {
+        problems.push(`${where} must be a kind of Edge piece whose movement is open`);
+      }
+    }
+    const filled = new Set<string>();
+    for (const entry of biome.fill) {
+      if (filled.has(entry.site)) {
+        problems.push(`${owner}: fill names the Site ${entry.site} more than once`);
+      }
+      filled.add(entry.site);
     }
   }
   return problems;
@@ -2497,6 +2648,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
   );
   const pieceMaterials = all<PieceMaterialGdr>('PieceMaterial');
+  // MAPGEN, Biomes: in the order of their identifiers.
+  const biomes = [...all<BiomeGdr>('Biome')].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const explosives = all<ExplosiveGdr>('Explosive');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
@@ -2580,6 +2733,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
   problems.push(...explosiveProblems(explosives));
   problems.push(...pieceProblems(pieceKinds, pieceMaterials));
+  problems.push(...biomeProblems(biomes, pieceKinds, pieceMaterials));
   // COMBAT, Weapon, Armor, and Ammo; EQUIP, EquipmentParameters: every reference resolves, and the fallbacks are no Items.
   const leadIds = new Set(all<LeadGdr>('Lead').map((lead) => lead.id));
   for (const item of [...weapons.values(), ...armors.values()]) {
@@ -2866,6 +3020,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     combatMaps,
     pieceKinds,
     pieceMaterials,
+    biomes,
     weaponHandlings,
     explosives,
     tacticalCombatParameters,

@@ -1295,7 +1295,7 @@ test('MAPED: the Map editor makes, names, sizes, and deletes Custom Combat maps,
   await expect(id(page, 'maped-check-roomToStand-agents')).toHaveClass(/tone-bad/);
   await id(page, 'maped-undo').click();
   await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText("Room to stand, Agents' side ✓");
-  await id(page, 'maped-width').fill('101');
+  await id(page, 'maped-width').fill('121');
   await expect(id(page, 'maped-resize')).toBeDisabled();
 
   // New: named "Custom map", 40 Tiles wide and 32 high, holding nothing, so neither side has room to stand.
@@ -1362,7 +1362,9 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
   await id(page, 'maped-group-objects').click();
   await expect(id(page, 'maped-group-edges')).toHaveAttribute('aria-expanded', 'false');
   await expect(id(page, 'maped-brush-wall')).toHaveCount(0);
-  await expect(id(page, 'maped-brush-barrels')).toHaveAttribute('aria-checked', 'true');
+  await expect(
+    page.getByRole('radiogroup', { name: 'Tile objects' }).getByRole('radio').first(),
+  ).toHaveAttribute('aria-checked', 'true');
   await expect(id(page, 'maped-brush-eraseTile')).toBeVisible();
   // Quarter turn: the arrow points north while the kind is put unturned, and the button and the Z key turn it.
   const arrow = id(page, 'maped-turn').locator('.quarter-turn-arrow');
@@ -1395,6 +1397,11 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
     'Gravel roof',
     'Roof tiles',
     'Corrugated roof',
+    'Adobe roof',
+    'Thatch',
+    'Rusted sheet roof',
+    'Slate roof',
+    'Green steel roof',
   ]);
   await id(page, 'maped-material').selectOption({ label: 'Roof tiles' });
   await id(page, 'maped-brush-gableRoof').click();
@@ -1416,6 +1423,122 @@ test('MAPED, Brushes: only the group of the selected Brush shows its Brushes, an
   await expect(id(page, 'maped-not-edited')).toBeVisible();
   await expect(id(page, 'maped-brush-eraseRoof')).toBeDisabled();
   await expect(id(page, 'maped-puts')).toHaveCount(0);
+});
+
+test('MAPED, Regions and Stamps: Ctrl+A marks the whole Combat map, each operation on it is one step, Ctrl+X cuts in place of the Screen limit, and a Stamp outlasts the Combat map it came from', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-new').click();
+  // The Region part shows while a Region is marked, with its size and Acts on, which takes every part at first.
+  await expect(id(page, 'maped-region')).toHaveCount(0);
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('Control+a');
+  await expect(id(page, 'maped-region-size')).toHaveText('40 × 32 Tiles');
+  for (const part of ['edges', 'objects', 'ground', 'roofs', 'areas']) {
+    await expect(id(page, `maped-acts-on-${part}`)).toBeChecked();
+  }
+  // Turn: a Region that turned would leave the Combat map is not turned.
+  await expect(id(page, 'maped-region-turn')).toBeDisabled();
+
+  // Fill: puts what the selected Brush puts over the Region, and the Brush joins Recent. Acts on leaving out what the
+  // Brush puts disables it.
+  await id(page, 'maped-group-areas').click();
+  await id(page, 'maped-acts-on-areas').uncheck();
+  await expect(id(page, 'maped-fill')).toBeDisabled();
+  await id(page, 'maped-acts-on-areas').check();
+  await id(page, 'maped-fill').click();
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText("Room to stand, Agents' side ✓");
+  await expect(id(page, 'maped-recent').getByRole('button')).toHaveCount(1);
+  await expect(id(page, 'maped-recent-1')).toHaveAttribute('aria-label', /Agents/);
+  // Cut: Ctrl+X copies and deletes as one step, the Region stays marked, and the Screen limit stays off.
+  await page.keyboard.press('Control+x');
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText(
+    "Room to stand, Agents' side: 0 of 8 Tiles",
+  );
+  await expect(page.locator('.screen-limited')).toHaveCount(0);
+  await expect(id(page, 'maped-region-size')).toHaveText('40 × 32 Tiles');
+  await page.keyboard.press('Control+z');
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText("Room to stand, Agents' side ✓");
+  // Delete: the Delete key presses it.
+  await page.keyboard.press('Delete');
+  await expect(id(page, 'maped-check-roomToStand-agents')).toHaveText(
+    "Room to stand, Agents' side: 0 of 8 Tiles",
+  );
+  await page.keyboard.press('Control+z');
+
+  // Paste: Ctrl+V presses it, and the Escape key ends the Paste, then unmarks the Region.
+  await page.keyboard.press('Control+v');
+  await expect(id(page, 'maped-paste')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-paste')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-region')).toHaveCount(0);
+
+  // On a CombatMap of the Game build, every operation on a Region but Copy is disabled.
+  await id(page, 'sim2-map').selectOption({ index: 0 });
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('Control+a');
+  await expect(id(page, 'maped-copy')).toBeEnabled();
+  for (const control of [
+    'maped-cut',
+    'maped-region-delete',
+    'maped-fill',
+    'maped-region-turn',
+    'maped-mirror-westEast',
+    'maped-mirror-northSouth',
+    'maped-paste',
+  ]) {
+    await expect(id(page, control)).toBeDisabled();
+  }
+  await page.keyboard.press('Control+c');
+  // The Stamp outlasts a change of the Combat map shown, and Ctrl+V pastes it also while no Region is marked; during
+  // the Paste, the Mirror buttons act on it.
+  await id(page, 'sim2-map').selectOption({ label: 'Custom map' });
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await expect(id(page, 'maped-region')).toHaveCount(0);
+  await page.keyboard.press('Control+v');
+  await expect(id(page, 'maped-region-size')).toHaveCount(0);
+  await expect(id(page, 'maped-paste')).toBeDisabled();
+  await expect(id(page, 'maped-mirror-westEast')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-region')).toHaveCount(0);
+});
+
+test('MAPED, Finding a Brush: the Slash key puts the focus in Find, which shows the Brushes whose names hold its text, and the keys 1 to 8 select the Brushes of Recent', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-new').click();
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  // Find: while it holds text, whatever its case, the Brushes found stand in the place of the groups.
+  await page.keyboard.press('/');
+  await expect(id(page, 'maped-find')).toBeFocused();
+  await page.keyboard.type('GABLE');
+  await expect(page.locator('.map-editor-group-heading')).toHaveCount(0);
+  await expect(id(page, 'maped-found').getByTestId('maped-brush-gableRoof')).toBeVisible();
+  await expect(id(page, 'maped-brush-wall')).toHaveCount(0);
+  // The Escape key empties the field, and in an empty field gives the keys back to the screen.
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-find')).toHaveValue('');
+  await expect(page.locator('.map-editor-group-heading')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-find')).not.toBeFocused();
+
+  // Recent: a Brush joins it once a change is made with it, here by Fill, and the key of its place selects it.
+  await expect(id(page, 'maped-recent')).toHaveCount(0);
+  await page.keyboard.press('Control+a');
+  await id(page, 'maped-group-areas').click();
+  await id(page, 'maped-fill').click();
+  await id(page, 'maped-brush-enemies').click();
+  await expect(id(page, 'maped-brush-agents')).toHaveAttribute('aria-checked', 'false');
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('1');
+  await expect(id(page, 'maped-brush-agents')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('PCAT, Opening the Piece catalogue: its button and the C key open its panel in the place of the Combat panel, never beside the Map editor, and not from Place until the Tactical combat is dropped', async ({
@@ -1474,7 +1597,10 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   // Kinds: every PieceKind by its name, the Edge pieces first and then the Tile objects, each in the order of their
   // names. The list opens with the first selected.
   const kinds = await id(page, 'pcat-kinds').locator('[role="radio"]').allTextContents();
-  const firstObject = kinds.indexOf('Barrels');
+  // The Tile objects start where the order of the names starts again.
+  const firstObject = kinds.findIndex(
+    (name, index) => index > 0 && name.localeCompare(kinds[index - 1]!) < 0,
+  );
   expect(firstObject).toBeGreaterThan(0);
   const inOrder = (names: readonly string[]): string[] =>
     [...names].sort((one, other) => one.localeCompare(other));
@@ -1554,6 +1680,56 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   await expect(id(page, 'pcat-kind-sedan')).toHaveAttribute('aria-checked', 'true');
 });
 
+test('MAPED, Generate dialog and Regenerate: the Map generator makes a Custom Combat map, which the editor shows, and remakes a Region as one step', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'sim2-edit-map').click();
+  await id(page, 'maped-generate').click();
+  // At the first, the dialog opens at the first Biome by name, Mosaic, 48 by 40 Tiles, the Map seed 1, and 8 Drafts.
+  const biomeNames = await id(page, 'maped-generate-biome').locator('option').allTextContents();
+  await expect(id(page, 'maped-generate-biome').locator('option:checked')).toHaveText(
+    [...biomeNames].sort((a, b) => a.localeCompare(b, 'en'))[0]!,
+  );
+  await expect(id(page, 'maped-generate-method')).toHaveValue('mosaic');
+  await expect(id(page, 'maped-generate-width')).toHaveValue('48');
+  await expect(id(page, 'maped-generate-height')).toHaveValue('40');
+  await expect(id(page, 'maped-generate-seed')).toHaveValue('1');
+  await expect(id(page, 'maped-generate-drafts')).toHaveValue('8');
+  await id(page, 'maped-generate-width').fill('15');
+  await expect(id(page, 'maped-generate-ok')).toBeDisabled();
+  await id(page, 'maped-generate-width').fill('24');
+  await id(page, 'maped-generate-height').fill('20');
+  await id(page, 'maped-generate-drafts').selectOption('1');
+  await id(page, 'maped-generate-ok').click();
+  // The Draft kept becomes a Custom Combat map named after the Biome, the Generation method, and the Map seed, which
+  // the Map editor shows and the setting keeps, and the dialog closes. Generate is no step.
+  await expect(id(page, 'maped-generate-dialog')).toHaveCount(0);
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(`${biomeNames[0]}, Mosaic 1`);
+  await expect(id(page, 'maped-name')).toHaveValue(`${biomeNames[0]}, Mosaic 1`);
+  await expect(id(page, 'maped-undo')).toBeDisabled();
+  await expect(id(page, 'maped-measures')).toHaveText(/^Map score \d+/);
+  // The next generation opens with the values of the last, with the Map seed after it.
+  await id(page, 'maped-generate').click();
+  await expect(id(page, 'maped-generate-seed')).toHaveValue('2');
+  await expect(id(page, 'maped-generate-width')).toHaveValue('24');
+  await expect(id(page, 'maped-generate-drafts')).toHaveValue('1');
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'maped-generate-dialog')).toHaveCount(0);
+
+  // Regenerate: the Make select opens at Fitting; the Region is remade as one step, which Undo takes back.
+  await id(page, 'map-editor').click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press('Control+a');
+  await expect(id(page, 'maped-make')).toHaveValue('fitting');
+  await id(page, 'maped-make').selectOption('plaza');
+  await id(page, 'maped-regenerate').click();
+  await expect(id(page, 'maped-undo')).toBeEnabled();
+  await page.keyboard.press('Control+z');
+  await expect(id(page, 'maped-undo')).toBeDisabled();
+  await expect(id(page, 'maped-redo')).toBeEnabled();
+});
+
 test('MAPED, Export and import: a Combat map leaves and enters as the text of a CombatMap GDR file', async ({
   page,
 }) => {
@@ -1594,8 +1770,9 @@ test('MAPED, Export and import: a Combat map leaves and enters as the text of a 
   const again = await id(page, 'maped-export-text').inputValue();
   expect(again.split('\n').slice(3)).toEqual(exported.split('\n').slice(3));
   await id(page, 'maped-export-close').click();
-  // GUI, Changed settings: the Custom Combat maps are a Global configuration setting.
-  await page.keyboard.press('Escape');
+  // GUI, Changed settings: the Custom Combat maps are a Global configuration setting. The Escape key never closes the
+  // screen, so its close control shows the Main menu again.
+  await id(page, 'simulator-v2-close').click();
   await id(page, 'open-settings').click();
   await id(page, 'changed-settings-toggle').click();
   await expect(id(page, 'changed-settings')).toContainText('Custom Combat maps: 1 Combat map (default none)');

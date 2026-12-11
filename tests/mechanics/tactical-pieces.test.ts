@@ -47,7 +47,7 @@ import {
   placedOnEdge,
   placedOnTile,
 } from '../../src/engine/mechanics/combat-v2/voxels.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
+import { MAP_GENERATOR_WALL, RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
@@ -824,10 +824,24 @@ describe('TCOMBAT: PieceKind and PieceMaterial as GDRs', () => {
     );
     return buildGdrCatalog(files);
   };
-  /** A kind of Edge piece and a kind of Tile object of the Game build, and two of its PieceMaterials. */
-  const EDGE = gdrs.pieceKinds.find((kind) => kind.standsOn === 'edge' && kind.opensAs === null)!.id;
+  /**
+   * A kind of Edge piece and a kind of Tile object of 1 by 1 Tiles of the Game build, and two of its PieceMaterials.
+   * The kind of Edge piece is one whose variants no Biome names, so that a test may change its variants and leave every
+   * Biome whole.
+   */
+  const variantsNamed = new Set([
+    MAP_GENERATOR_WALL,
+    ...gdrs.biomes.flatMap((biome) =>
+      biome.pieces.filter((entry) => entry.variant !== null).map((entry) => entry.kind),
+    ),
+  ]);
+  const EDGE = gdrs.pieceKinds.find(
+    (kind) => kind.standsOn === 'edge' && kind.opensAs === null && !variantsNamed.has(kind.id),
+  )!.id;
   const DOOR = gdrs.pieceKinds.find((kind) => kind.opensAs !== null)!.id;
-  const OBJECT = gdrs.pieceKinds.find((kind) => kind.standsOn === 'tiles')!.id;
+  const OBJECT = gdrs.pieceKinds.find(
+    (kind) => kind.standsOn === 'tiles' && kind.size?.[0] === 1 && kind.size[1] === 1,
+  )!.id;
   const STONE = gdrs.pieceMaterials.find((material) => material.stopsShots)!.id;
   const kindWith = (id: string, values: Record<string, unknown>) =>
     buildWith(

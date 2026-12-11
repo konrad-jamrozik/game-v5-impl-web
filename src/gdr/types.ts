@@ -535,6 +535,21 @@ export const PIECE_PATTERNS = [
   'floorboards',
   'floor_tiles',
   'roof_tiles',
+  'sand',
+  'cobbles',
+  'carpet',
+  'adobe',
+  'stone',
+  'ashlar',
+  'rock',
+  'straw',
+  'awning',
+  'rust',
+  'camouflage',
+  'fronds',
+  'cactus',
+  'water',
+  'books',
 ] as const;
 
 export type PiecePattern = (typeof PIECE_PATTERNS)[number];
@@ -698,6 +713,89 @@ export interface CombatMapGdr {
   readonly roofs: readonly CombatMapRoof[];
 }
 
+/** MAPGEN, Parcel kinds: what a Parcel becomes. A Biome draws every one but the Road from its `parcels`. */
+export const PARCEL_KINDS = ['road', 'building', 'yard', 'open_ground', 'plaza'] as const;
+
+export type ParcelKind = (typeof PARCEL_KINDS)[number];
+
+/** MAPGEN, Biomes, Sites: where in a Parcel a Piece or a ground PieceMaterial goes. */
+export const BIOME_SITES = [
+  'road',
+  'roadside',
+  'facade',
+  'entrance',
+  'floor',
+  'interior',
+  'enclosure',
+  'gate',
+  'yard',
+  'open_ground',
+  'barricade',
+  'plaza',
+] as const;
+
+export type BiomeSite = (typeof BIOME_SITES)[number];
+
+/** MAPGEN, Biomes, Sites: the Sites that have ground. */
+export const GROUND_SITES = ['road', 'roadside', 'floor', 'yard', 'open_ground', 'plaza'] as const;
+
+export type GroundSite = (typeof GROUND_SITES)[number];
+
+/** MAPGEN, Biomes, Sites: the Sites of Tile objects. */
+export const TILE_OBJECT_SITES = ['road', 'roadside', 'interior', 'yard', 'open_ground', 'plaza'] as const;
+
+export type TileObjectSite = (typeof TILE_OBJECT_SITES)[number];
+
+/** MAPGEN, Biomes, Sites: the Sites of Edge pieces. */
+export const EDGE_PIECE_SITES = ['facade', 'entrance', 'enclosure', 'gate', 'barricade'] as const;
+
+export type EdgePieceSite = (typeof EDGE_PIECE_SITES)[number];
+
+/**
+ * MAPGEN, Biomes: a kind of place that a generated Combat map shows, e.g. a desert village: the ground, the Pieces,
+ * the Walls, and the roofs that the Map generator uses there, each for its Sites. Display content, read by no rule of
+ * a Campaign.
+ */
+export interface BiomeGdr {
+  readonly type: 'Biome';
+  readonly id: string;
+  readonly name: string;
+  /** How often each Parcel kind other than the Road is drawn, in the authored order. */
+  readonly parcels: readonly { readonly kind: Exclude<ParcelKind, 'road'>; readonly weight: number }[];
+  /** How many Tiles wide a road is, not counting its Roadsides. */
+  readonly roadWidth: number;
+  /** How many Tiles of Roadside run along each side of a road. */
+  readonly roadsideWidth: number;
+  /** The ground of each Site that has ground, in the authored order. */
+  readonly ground: readonly {
+    readonly site: GroundSite;
+    readonly material: string;
+    readonly weight: number;
+  }[];
+  /** The looks of the outer Walls of a Building: a variant of the Wall, null for `standard`. */
+  readonly walls: readonly { readonly variant: string | null; readonly weight: number }[];
+  /** The looks of the Walls between the rooms of a Building. */
+  readonly innerWalls: readonly { readonly variant: string | null; readonly weight: number }[];
+  /** The roofs of a Building. */
+  readonly roofs: readonly {
+    readonly shape: RoofShape;
+    readonly material: string;
+    readonly weight: number;
+  }[];
+  /** The Pieces of each Site that has Pieces, in the authored order. */
+  readonly pieces: readonly {
+    readonly site: Exclude<BiomeSite, 'floor'>;
+    readonly kind: string;
+    /** The variant its Pieces show, null for the kind without one, `standard` in the GDR. */
+    readonly variant: string | null;
+    /** Whether the entry names no variant, so that each of its Pieces shows any look of the kind, each as often. */
+    readonly anyLook: boolean;
+    readonly weight: number;
+  }[];
+  /** How much of each Site of Tile objects they fill, in percent; a Site without an entry has none. */
+  readonly fill: readonly { readonly site: TileObjectSite; readonly percent: number }[];
+}
+
 /** COMBAT, DetachedCombatTeam: a ready-made team of Agents for a Detached Combat; Display content, read by no rule. */
 export interface DetachedCombatTeamGdr {
   readonly type: 'DetachedCombatTeam';
@@ -753,6 +851,7 @@ export type AnyGdr =
   | CombatMapGdr
   | PieceKindGdr
   | PieceMaterialGdr
+  | BiomeGdr
   | WeaponHandlingGdr
   | ExplosiveGdr
   | TacticalCombatParametersGdr
@@ -1087,6 +1186,8 @@ export interface GdrCatalog {
   readonly pieceKinds: readonly PieceKindGdr[];
   /** TCOMBAT, PieceMaterial: every PieceMaterial, in their authored order. */
   readonly pieceMaterials: readonly PieceMaterialGdr[];
+  /** MAPGEN, Biomes: every Biome, in the order of their identifiers. */
+  readonly biomes: readonly BiomeGdr[];
   /** TCOMBAT, WeaponHandling: in their authored order. */
   readonly weaponHandlings: readonly WeaponHandlingGdr[];
   /** TCOMBAT, Explosive: in their authored order. */

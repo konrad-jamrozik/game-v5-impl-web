@@ -1,7 +1,8 @@
 /**
  * MAPED: what the Map editor decides without drawing: its Brushes, what the pointer is on, what a Stroke covers and
  * changes, what a click erases, the steps of undo and redo, the names and the list of the Custom Combat maps, and the checks it shows.
- * Nothing here reads a browser. A Combat map is changed as a value, by the engine's own operations.
+ * Nothing here reads a browser. A Combat map is changed as a value, by the engine's own operations. Regions, Stamps,
+ * and the ways of finding a Brush are in `map-regions.ts`.
  */
 import {
   COMBAT_MAP_FORMAT,
@@ -114,6 +115,10 @@ export interface Brush {
 /** MAPED, Brushes: Room puts a Wall, i.e. a Piece of this kind, where no Brush of a kind of Edge piece was selected. */
 export const ROOM_KIND = 'wall';
 
+/** MAPED, Brushes, Ground: the Brush that gives the ground a PieceMaterial, or Bare ground for null. */
+export const groundBrushOf = (material: string | null): BrushId =>
+  material === null ? 'bareGround' : `ground:${material}`;
+
 const byName = (a: { readonly name: string }, b: { readonly name: string }): number =>
   a.name.localeCompare(b.name, 'en');
 
@@ -158,7 +163,7 @@ export function brushesOf(pieces: PieceCatalog): Brush[] {
     }),
     { id: 'eraseTile', name: 'Erase Tile', group: 'objects', on: 'tile', puts: null, size: null },
     ...materialsCovering(pieces, 'ground').map((material): Brush => ({
-      id: `ground:${material.id}`,
+      id: groundBrushOf(material.id),
       name: material.name,
       group: 'ground',
       on: 'tile',
@@ -166,7 +171,7 @@ export function brushesOf(pieces: PieceCatalog): Brush[] {
       size: null,
     })),
     {
-      id: 'bareGround',
+      id: groundBrushOf(null),
       name: 'Bare ground',
       group: 'ground',
       on: 'tile',
@@ -323,8 +328,12 @@ export function roofMaterialOf(settings: BrushSettings, pieces: PieceCatalog): P
   return offered.find((material) => material.id === settings.roofMaterial) ?? offered[0] ?? null;
 }
 
-/** The Edge piece that a Brush for Edges puts with these settings; null where it puts none. */
-function edgePiecePut(brush: Brush, settings: BrushSettings, pieces: PieceCatalog): EdgePieceName | null {
+/** The Edge piece that a Brush for Edges, or Room, puts with these settings; null where it puts none. */
+export function edgePiecePut(
+  brush: Brush,
+  settings: BrushSettings,
+  pieces: PieceCatalog,
+): EdgePieceName | null {
   const kind = variantKindOf(brush, settings, pieces);
   if (kind === null || kind.standsOn !== 'edge') {
     return null;
@@ -445,6 +454,11 @@ export interface Stroke {
   readonly start: Pick;
   readonly current: Pick;
   readonly passed: readonly TilePosition[];
+  /**
+   * MAPED, Strokes, Flood fill: the Tiles a Stroke of a Brush of the ground covers once it was pressed with the Ctrl key
+   * held, wherever the pointer goes on; null for every other Stroke.
+   */
+  readonly filled: readonly TilePosition[] | null;
 }
 
 const sameTile = (a: TilePosition, b: TilePosition): boolean => a.x === b.x && a.y === b.y;
@@ -463,8 +477,14 @@ export function tilesBetween(from: TilePosition, to: TilePosition): TilePosition
   return tiles;
 }
 
-export function strokeStarted(brush: Brush, pick: Pick, settings: BrushSettings = OPENING_SETTINGS): Stroke {
-  return { brush, settings, start: pick, current: pick, passed: [pick.tile] };
+/** A Stroke pressed on `pick`; `filled` are the Tiles of a Flood fill, as `floodTiles` finds them, or null for none. */
+export function strokeStarted(
+  brush: Brush,
+  pick: Pick,
+  settings: BrushSettings = OPENING_SETTINGS,
+  filled: readonly TilePosition[] | null = null,
+): Stroke {
+  return { brush, settings, start: pick, current: pick, passed: [pick.tile], filled };
 }
 
 /** The Stroke after the pointer went on to `pick`. */
@@ -509,10 +529,14 @@ const rectangleOf = (a: TilePosition, b: TilePosition): TilePosition[] =>
  * and every Edge of the same straight line from it to the pointer. With Room, Flat roof, or Gable roof, the rectangle
  * of Tiles between the Tile at the press and the Tile under the pointer, and for Room the Edges of its outline. With
  * the Brush of a Tile object of several Tiles, the Tiles that the Tile object fills, as the Brush is turned, with the
- * Tile under the pointer at its north-west corner. With every other Brush, every Tile the pointer passed over.
+ * Tile under the pointer at its north-west corner. A Flood fill, the Tiles it fills. With every other Brush, every Tile
+ * the pointer passed over.
  */
 export function strokeCover(stroke: Stroke, map: MapSize): Cover {
   const { start, current, brush } = stroke;
+  if (stroke.filled !== null) {
+    return { edges: [], tiles: stroke.filled, refused: false };
+  }
   switch (brush.on) {
     case 'edge': {
       const { line, x, y } = start.edge;
@@ -557,14 +581,18 @@ export function strokeCover(stroke: Stroke, map: MapSize): Cover {
   }
 }
 
-/** MAPED, Strokes: what the selected Brush would start on, which the Map view highlights while no Stroke is under way. */
+/**
+ * MAPED, Strokes: what the selected Brush would start on, which the Map view highlights while no Stroke is under way:
+ * with `filled`, the Tiles of the Flood fill it would make.
+ */
 export function hoverCover(
   brush: Brush,
   pick: Pick,
   map: MapSize,
   settings: BrushSettings = OPENING_SETTINGS,
+  filled: readonly TilePosition[] | null = null,
 ): Cover {
-  return strokeCover(strokeStarted(brush, pick, settings), map);
+  return strokeCover(strokeStarted(brush, pick, settings, filled), map);
 }
 
 /**
@@ -654,28 +682,47 @@ export function strokeApplied(
  */
 export const ERASE_EDGE_REACH = 0.25;
 
+/** MAPED, Erasing by click: what a click erases: the Edge piece of an Edge, or what a Tile holds. */
+export type ClickErases =
+  | { readonly kind: 'edge'; readonly edge: EdgePosition }
+  | { readonly kind: 'tile'; readonly tile: TilePosition };
+
 /**
- * MAPED, Erasing by click: the Combat map after a click of the secondary mouse button at the point of the floor `x`
- * metres east and `z` metres south of the north-west corner of the Combat map. It erases by the first of these that
- * finds something to erase, and gives the Combat map itself when none does: the Edge piece of the Edge under the
- * pointer while the pointer is at most `ERASE_EDGE_REACH` from that Edge; what the Tile under the pointer holds, as the
- * Erase Tile Brush removes it; the Edge piece of the Edge under the pointer. A click off the Combat map is on nothing.
- * `pieces` are the kinds of Piece of the Game build.
+ * MAPED, Erasing by click: what a click of the secondary mouse button at the point of the floor `x` metres east and `z`
+ * metres south of the north-west corner of the Combat map erases: the first of these that finds something to erase,
+ * and null when none does: the Edge piece of the Edge under the pointer while the pointer is at most
+ * `ERASE_EDGE_REACH` from that Edge; what the Tile under the pointer holds, i.e. a Tile object or a Starting area; the
+ * Edge piece of the Edge under the pointer. A click off the Combat map is on nothing. `pieces` are the kinds of Piece of
+ * the Game build. MAPED, Finding a Brush, Pick reads it too.
  */
-export function clickErased(map: CombatMap, pieces: PieceCatalog, x: number, z: number): CombatMap {
+export function clickErases(map: CombatMap, pieces: PieceCatalog, x: number, z: number): ClickErases | null {
   if (x < 0 || z < 0 || x > map.width || z > map.height) {
-    return map;
+    return null;
   }
   const layout = layoutOf(map, pieces);
   const { tile, edge, edgeDistance } = nearestEdgeAt(map, x, z);
   const holdsEdgePiece = hasEdge(map, edge) && edgePieceOn(layout, edge) !== null;
   if (holdsEdgePiece && edgeDistance <= ERASE_EDGE_REACH) {
-    return withEdgePiece(map, edge, null);
+    return { kind: 'edge', edge };
   }
   if (tileObjectAt(layout, tile) !== null || startingAreaAt(layout, tile) !== null) {
-    return withEmptyTile(map, pieces, tile);
+    return { kind: 'tile', tile };
   }
-  return holdsEdgePiece ? withEdgePiece(map, edge, null) : map;
+  return holdsEdgePiece ? { kind: 'edge', edge } : null;
+}
+
+/**
+ * MAPED, Erasing by click: the Combat map after a click of the secondary mouse button at a point of the floor: without
+ * what `clickErases` finds there, the Edge piece of an Edge, or what a Tile holds as the Erase Tile Brush removes it.
+ */
+export function clickErased(map: CombatMap, pieces: PieceCatalog, x: number, z: number): CombatMap {
+  const erases = clickErases(map, pieces, x, z);
+  if (erases === null) {
+    return map;
+  }
+  return erases.kind === 'edge'
+    ? withEdgePiece(map, erases.edge, null)
+    : withEmptyTile(map, pieces, erases.tile);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -870,6 +917,30 @@ export function mapChecks(map: CombatMap, pieces: PieceCatalog): MapCheck[] {
 export function checkLine(check: MapCheck): string {
   return check.holds ? `${check.name} ✓` : `${check.name}: ${check.count}`;
 }
+
+/**
+ * MAPED, Opening the Map editor: while it is open, the Help note of the screen lists the keys and the clicks of the
+ * Map editor.
+ */
+export const MAP_EDITOR_HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
+  {
+    heading: 'Strokes',
+    text: 'On a Custom Combat map, a drag with the primary mouse button is a Stroke of the selected Brush, which changes the Combat map when the button is released; Escape drops it. With a Brush of the ground, a Stroke pressed with Ctrl held is a Flood fill. A click of the secondary mouse button erases the Edge piece or what the Tile under the pointer holds. The middle mouse button pans the camera.',
+  },
+  {
+    heading: 'Brushes',
+    text: 'Slash: Find. 1 to 8: the Brushes of Recent. Alt+click: Pick the Brush of what is under the pointer. Z: Quarter turn, while no Region is marked.',
+  },
+  {
+    heading: 'Regions',
+    text: 'Shift+drag: mark a Region, on any Combat map. Ctrl+A: mark the whole Combat map. Escape: unmark it. Ctrl+C: Copy. Ctrl+X: Cut. Delete: Delete. Z: Turn. Arrow keys: Move by 1 Tile, and by 5 with Shift held.',
+  },
+  {
+    heading: 'Stamps',
+    text: 'Ctrl+V: Paste. Each click of the primary mouse button puts the Stamp down with its north-west corner on the Tile under the pointer. Z: turn the Stamp. Escape: end the Paste.',
+  },
+  { heading: 'Undo and redo', text: 'Ctrl+Z: Undo. Ctrl+Y: Redo.' },
+];
 
 /**
  * MAPED, Checks: the Tiles the Map view marks: each Tile a failed check is about, once: every Tile of a Starting area

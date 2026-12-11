@@ -1,11 +1,14 @@
 /**
- * MAPED: the panel of the Map editor, at the right side of the Map view, and its two dialogs. From top to bottom it
- * holds the map controls, the Brushes in their groups with the controls that say which of several a Brush puts, Undo
- * and Redo, the checks, and Export and Import. It draws what the Combat simulator V2 hands it and reports what the
- * Game designer asks for; the rules are in `combat-v2/map-editor.ts`.
+ * MAPED: the panel of the Map editor, at the right side of the Map view, and its Export and Import dialogs. From top
+ * to bottom it holds the map controls; the Brushes in their groups, with the Find field and the Recent row above them
+ * and the controls that say which of several a Brush puts under them; the Region part while a Region is marked; Undo
+ * and Redo; the checks; the Measures; Export and Import; and Try it. It draws what the Combat simulator V2 hands it and
+ * reports what the Game designer asks for; the rules are in `combat-v2/map-editor.ts`, `combat-v2/map-regions.ts`, and
+ * `combat-v2/map-generation.ts`.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { COMBAT_MAP_MAX_SIZE, type CombatMap, type PieceCatalog } from '../../engine/index.ts';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { COMBAT_MAP_MAX_SIZE, type Biome, type CombatMap, type PieceCatalog } from '../../engine/index.ts';
+import { MAKE_CHOICES, type Make } from '../combat-v2/map-generation.ts';
 import {
   BRUSH_GROUPS,
   brushHasMaterial,
@@ -23,9 +26,18 @@ import {
   type BrushSettings,
   type MapCheck,
 } from '../combat-v2/map-editor.ts';
-import { playSound } from '../sound-player.ts';
-import { SOUND } from '../sounds.ts';
-import { Button } from '../ui.tsx';
+import {
+  MIRRORS,
+  brushesFound,
+  regionSizeLine,
+  type ActsOn,
+  type MirrorAxis,
+  type RecentBrush,
+  type Region,
+} from '../combat-v2/map-regions.ts';
+import { FIND_KEY, REGION_KEYS } from '../combat-simulator-v2.ts';
+import { Button, withShortcut } from '../ui.tsx';
+import { EditorDialog } from './EditorDialog.tsx';
 import { PiecePicture, QuarterTurnButton, VariantSelect } from './PieceControls.tsx';
 
 /** MAPED, Opening the Map editor: the line that stands at the top of the panel for a CombatMap of the Game build. */
@@ -165,6 +177,200 @@ function BrushPictureView(props: { picture: BrushPicture; pieces: PieceCatalog }
   );
 }
 
+/**
+ * MAPED, Regions: the Region part of the panel: the size of the Region marked, "Acts on", and the operations, with
+ * Paste while there is a Stamp. It shows also while a Paste is under way with no Region marked, so that Turn and the
+ * Mirror buttons are at hand for the Stamp. `children` is one more row of controls at its end.
+ */
+export function RegionPart(props: {
+  /** The Region marked, or null while only a Paste is under way. */
+  region: Region | null;
+  /** Whether the Combat map shown is a Custom Combat map; on a CombatMap of the Game build only Copy is enabled. */
+  custom: boolean;
+  actsOn: ActsOn;
+  onActsOn: (part: BrushGroup, on: boolean) => void;
+  /** Why Fill is disabled for the selected Brush, e.g. Acts on leaves out what it puts; null while it is not. */
+  fillBlocked: string | null;
+  /** Why Turn is disabled for the Region, i.e. it would leave the Combat map; null while it is not. */
+  turnBlocked: string | null;
+  /** MAPED, Stamps: whether there is a Stamp, which shows Paste, and whether a Paste is under way. */
+  stamp: boolean;
+  pasting: boolean;
+  onCopy: () => void;
+  onCut: () => void;
+  onDelete: () => void;
+  onFill: () => void;
+  onTurn: () => void;
+  onMirror: (axis: MirrorAxis) => void;
+  onPaste: () => void;
+  children?: ReactNode;
+}) {
+  const locked = props.custom ? null : NOT_CUSTOM;
+  const unmarked = props.region === null ? 'No Region is marked' : null;
+  // While a Paste is under way, Turn and the Mirror buttons act on the Stamp.
+  const onStamp = props.pasting ? null : unmarked;
+  return (
+    <section className="map-editor-part" aria-label="Region" data-testid="maped-region">
+      <h2 className="label">Region</h2>
+      {props.region === null ? null : (
+        <p className="map-editor-region-size" data-testid="maped-region-size">
+          {regionSizeLine(props.region)}
+        </p>
+      )}
+      <fieldset className="map-editor-acts-on">
+        <legend>Acts on</legend>
+        {BRUSH_GROUPS.map((group) => (
+          <label key={group.id} className="inline">
+            <input
+              type="checkbox"
+              data-testid={`maped-acts-on-${group.id}`}
+              checked={props.actsOn[group.id]}
+              onChange={(event) => {
+                props.onActsOn(group.id, event.target.checked);
+                event.currentTarget.blur();
+              }}
+            />
+            <span>{group.name}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="map-editor-buttons">
+        <Button
+          testId="maped-copy"
+          sound="select"
+          keyHint={REGION_KEYS.copy}
+          disabledReason={unmarked}
+          onClick={props.onCopy}
+        >
+          Copy
+        </Button>
+        <Button
+          testId="maped-cut"
+          keyHint={REGION_KEYS.cut}
+          disabledReason={locked ?? unmarked}
+          onClick={props.onCut}
+        >
+          Cut
+        </Button>
+        <Button
+          testId="maped-region-delete"
+          keyHint={REGION_KEYS.delete}
+          disabledReason={locked ?? unmarked}
+          onClick={props.onDelete}
+        >
+          Delete
+        </Button>
+        <Button
+          testId="maped-fill"
+          disabledReason={locked ?? unmarked ?? props.fillBlocked}
+          onClick={props.onFill}
+        >
+          Fill
+        </Button>
+        <Button
+          testId="maped-region-turn"
+          keyHint={REGION_KEYS.turn}
+          disabledReason={locked ?? (props.pasting ? null : (unmarked ?? props.turnBlocked))}
+          onClick={props.onTurn}
+        >
+          Turn
+        </Button>
+        {MIRRORS.map((mirror) => (
+          <Button
+            key={mirror.axis}
+            testId={`maped-mirror-${mirror.axis}`}
+            disabledReason={locked ?? onStamp}
+            onClick={() => {
+              props.onMirror(mirror.axis);
+            }}
+          >
+            {mirror.name}
+          </Button>
+        ))}
+        {props.stamp ? (
+          <Button
+            testId="maped-paste"
+            sound="select"
+            keyHint={REGION_KEYS.paste}
+            disabledReason={locked ?? (props.pasting ? 'A Paste is under way' : null)}
+            onClick={props.onPaste}
+          >
+            Paste
+          </Button>
+        ) : null}
+      </div>
+      {props.children}
+    </section>
+  );
+}
+
+/**
+ * MAPED, Regions, Regenerate: the Make select, of Fitting and the five Parcel kinds; the Biome select, of every Biome by
+ * its name; and the Regenerate button, with which the Map generator remakes the Region as one Parcel.
+ */
+export function RegenerateControls(props: {
+  /** Every Biome, by its `name`. */
+  biomes: readonly Biome[];
+  /** Whether the Combat map shown is a Custom Combat map, and whether a Region is marked. */
+  custom: boolean;
+  marked: boolean;
+  make: Make;
+  /** The identifier of the Biome selected. */
+  biome: string;
+  onMake: (make: Make) => void;
+  onBiome: (biome: string) => void;
+  onRegenerate: () => void;
+}) {
+  const reason = !props.custom
+    ? NOT_CUSTOM
+    : !props.marked
+      ? 'No Region is marked'
+      : props.biomes.length === 0
+        ? 'The Game build has no Biome'
+        : null;
+  return (
+    <div className="map-editor-regenerate" data-testid="maped-regenerate-part">
+      <label className="field">
+        <span>Make</span>
+        <select
+          data-testid="maped-make"
+          value={props.make}
+          onChange={(event) => {
+            props.onMake(event.target.value as Make);
+            event.currentTarget.blur();
+          }}
+        >
+          {MAKE_CHOICES.map((choice) => (
+            <option key={choice.make} value={choice.make}>
+              {choice.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Biome</span>
+        <select
+          data-testid="maped-regenerate-biome"
+          value={props.biome}
+          onChange={(event) => {
+            props.onBiome(event.target.value);
+            event.currentTarget.blur();
+          }}
+        >
+          {props.biomes.map((biome) => (
+            <option key={biome.id} value={biome.id}>
+              {biome.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Button testId="maped-regenerate" disabledReason={reason} onClick={props.onRegenerate}>
+        Regenerate
+      </Button>
+    </div>
+  );
+}
+
 export function CombatMapEditorPanel(props: {
   map: CombatMap;
   /** Whether the Combat map shown is a Custom Combat map; a CombatMap of the Game build is not edited. */
@@ -175,7 +381,17 @@ export function CombatMapEditorPanel(props: {
   brushes: readonly Brush[];
   brush: BrushId;
   settings: BrushSettings;
+  /** MAPED, Finding a Brush, Find: the field, in which the Slash key puts the focus. */
+  findField: RefObject<HTMLInputElement | null>;
+  /** MAPED, Finding a Brush, Recent: the Brushes with which a change was made last, the newest first. */
+  recent: readonly RecentBrush[];
+  /** A Brush of the Recent row is pressed, by its place in the row from 0. */
+  onRecent: (index: number) => void;
+  /** MAPED, Regions: the Region part, while a Region is marked or a Paste is under way; null while it is not shown. */
+  regionPart: ReactNode;
   checks: readonly MapCheck[];
+  /** MAPED, Measures: the Map score of the Combat map shown with the measures it is made of. */
+  measures: string;
   canUndo: boolean;
   canRedo: boolean;
   onBrush: (brush: BrushId) => void;
@@ -185,6 +401,8 @@ export function CombatMapEditorPanel(props: {
   onRoofMaterial: (material: string) => void;
   onTurn: () => void;
   onNew: () => void;
+  /** MAPED, Map controls, Generate: opens the Generate dialog. */
+  onGenerate: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   /** Takes the new name, or refuses it by returning false. */
@@ -201,6 +419,30 @@ export function CombatMapEditorPanel(props: {
   const locked = props.custom ? null : NOT_CUSTOM;
   const selected = brushOf(props.brushes, props.brush);
   const roofMaterial = roofMaterialOf(props.settings, props.pieces);
+  /** MAPED, Finding a Brush, Find: what the field holds. */
+  const [find, setFind] = useState('');
+  const brushButton = (brush: Brush) => (
+    <button
+      key={brush.id}
+      type="button"
+      role="radio"
+      aria-checked={selected.id === brush.id}
+      className={`map-editor-brush${selected.id === brush.id ? ' selected' : ''}`}
+      data-testid={`maped-brush-${brush.id}`}
+      data-sound="select"
+      disabled={!props.custom}
+      title={props.custom ? undefined : NOT_CUSTOM}
+      onClick={() => {
+        props.onBrush(brush.id);
+      }}
+    >
+      <BrushPictureView
+        picture={brushPicture(brush, selected.id === brush.id, props.settings, props.pieces)}
+        pieces={props.pieces}
+      />
+      {brush.name}
+    </button>
+  );
   return (
     <aside className="map-editor" data-testid="map-editor" aria-label="Map editor">
       {props.custom ? null : (
@@ -213,6 +455,9 @@ export function CombatMapEditorPanel(props: {
         <div className="map-editor-buttons">
           <Button testId="maped-new" onClick={props.onNew}>
             New
+          </Button>
+          <Button testId="maped-generate" sound="select" onClick={props.onGenerate}>
+            Generate
           </Button>
           <Button testId="maped-duplicate" onClick={props.onDuplicate}>
             Duplicate
@@ -239,64 +484,102 @@ export function CombatMapEditorPanel(props: {
           Brushes, each by its name beside a small picture of what it puts. */}
       <section className="map-editor-part" aria-label="Brushes">
         <h2 className="label">Brushes</h2>
-        {BRUSH_GROUPS.map((group) => {
-          const open = selected.group === group.id;
-          return (
-            <div key={group.id} className="map-editor-group">
-              <button
-                type="button"
-                className="map-editor-group-heading"
-                data-testid={`maped-group-${group.id}`}
-                data-sound="select"
-                aria-expanded={open}
-                disabled={!props.custom}
-                title={props.custom ? undefined : NOT_CUSTOM}
-                onClick={() => {
-                  props.onGroup(group.id);
-                }}
-              >
-                {`${open ? '▾' : '▸'} ${group.name}`}
-              </button>
-              {open ? (
-                <div
-                  className={`map-editor-brushes${group.id === 'objects' || group.id === 'ground' ? ' map-editor-brushes-two' : ''}`}
-                  role="radiogroup"
-                  aria-label={group.name}
+        {/* MAPED, Finding a Brush, Find: the Escape key in the field empties it, and in an empty field gives the keys
+            back to the screen. */}
+        <label className="field" title={withShortcut(props.custom ? null : NOT_CUSTOM, FIND_KEY)}>
+          <span>Find</span>
+          <input
+            ref={props.findField}
+            type="text"
+            data-testid="maped-find"
+            disabled={!props.custom}
+            value={find}
+            onChange={(event) => {
+              setFind(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                if (find === '') {
+                  event.currentTarget.blur();
+                } else {
+                  setFind('');
+                }
+              }
+            }}
+          />
+        </label>
+        {/* MAPED, Finding a Brush, Recent: each Brush by its small picture, as it was used, with its name and its key
+            in a tooltip. */}
+        {props.recent.length === 0 ? null : (
+          <div className="map-editor-recent" role="group" aria-label="Recent" data-testid="maped-recent">
+            {props.recent.map((entry, index) => {
+              const brush = props.brushes.find((each) => each.id === entry.brush);
+              return brush === undefined ? null : (
+                <button
+                  key={entry.brush}
+                  type="button"
+                  className="map-editor-recent-brush"
+                  data-testid={`maped-recent-${index + 1}`}
+                  data-sound="select"
+                  aria-label={brush.name}
+                  disabled={!props.custom}
+                  title={props.custom ? withShortcut(brush.name, String(index + 1)) : NOT_CUSTOM}
+                  onClick={() => {
+                    props.onRecent(index);
+                  }}
                 >
-                  {props.brushes
-                    .filter((brush) => brush.group === group.id)
-                    .map((brush) => (
-                      <button
-                        key={brush.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected.id === brush.id}
-                        className={`map-editor-brush${selected.id === brush.id ? ' selected' : ''}`}
-                        data-testid={`maped-brush-${brush.id}`}
-                        data-sound="select"
-                        disabled={!props.custom}
-                        title={props.custom ? undefined : NOT_CUSTOM}
-                        onClick={() => {
-                          props.onBrush(brush.id);
-                        }}
-                      >
-                        <BrushPictureView
-                          picture={brushPicture(
-                            brush,
-                            selected.id === brush.id,
-                            props.settings,
-                            props.pieces,
-                          )}
-                          pieces={props.pieces}
-                        />
-                        {brush.name}
-                      </button>
-                    ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+                  <BrushPictureView
+                    picture={brushPicture(brush, true, entry.settings, props.pieces)}
+                    pieces={props.pieces}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {find.trim() === '' ? (
+          BRUSH_GROUPS.map((group) => {
+            const open = selected.group === group.id;
+            return (
+              <div key={group.id} className="map-editor-group">
+                <button
+                  type="button"
+                  className="map-editor-group-heading"
+                  data-testid={`maped-group-${group.id}`}
+                  data-sound="select"
+                  aria-expanded={open}
+                  disabled={!props.custom}
+                  title={props.custom ? undefined : NOT_CUSTOM}
+                  onClick={() => {
+                    props.onGroup(group.id);
+                  }}
+                >
+                  {`${open ? '▾' : '▸'} ${group.name}`}
+                </button>
+                {open ? (
+                  <div
+                    className={`map-editor-brushes${group.id === 'objects' || group.id === 'ground' ? ' map-editor-brushes-two' : ''}`}
+                    role="radiogroup"
+                    aria-label={group.name}
+                  >
+                    {props.brushes.filter((brush) => brush.group === group.id).map(brushButton)}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })
+        ) : (
+          // While Find holds text, the groups give way to every Brush whose name holds it.
+          <div
+            className="map-editor-brushes"
+            role="radiogroup"
+            aria-label="Brushes found"
+            data-testid="maped-found"
+          >
+            {brushesFound(props.brushes, find).map(brushButton)}
+          </div>
+        )}
         {/* Under the groups: which of several the selected Brush puts, each shown only while it has a use for it. */}
         {props.custom ? (
           <div className="map-editor-puts" data-testid="maped-puts">
@@ -331,6 +614,8 @@ export function CombatMapEditorPanel(props: {
           </div>
         ) : null}
       </section>
+
+      {props.regionPart}
 
       <section className="map-editor-part" aria-label="Undo and redo">
         <div className="map-editor-buttons">
@@ -370,6 +655,14 @@ export function CombatMapEditorPanel(props: {
         </ul>
       </section>
 
+      {/* MAPED, Measures: the Map score of the Combat map shown, of either kind, which follows every change at once. */}
+      <section className="map-editor-part" aria-label="Measures">
+        <h2 className="label">Measures</h2>
+        <p className="map-editor-measures" data-testid="maped-measures">
+          {props.measures}
+        </p>
+      </section>
+
       <section className="map-editor-part" aria-label="Export and import">
         <div className="map-editor-buttons">
           <Button testId="maped-export" sound="select" onClick={props.onExport}>
@@ -390,59 +683,6 @@ export function CombatMapEditorPanel(props: {
         </div>
       </section>
     </aside>
-  );
-}
-
-/**
- * A dialog of the Map editor (VIS, Dialogs). While it is open the screen beneath takes no keyboard shortcut; the
- * Escape key and a click on the Scrim close it, as a Go back.
- */
-function EditorDialog(props: {
-  title: string;
-  testId: string;
-  onClose: () => void;
-  children: ReactNode;
-  actions: ReactNode;
-}) {
-  const { onClose } = props;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      event.stopImmediatePropagation();
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        playSound(SOUND.back);
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [onClose]);
-  return (
-    <div
-      className="scrim"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          playSound(SOUND.back);
-          onClose();
-        }
-      }}
-    >
-      <div
-        className="dialog map-editor-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={props.title}
-        data-testid={props.testId}
-      >
-        <header className="dialog-head">
-          <h2>{props.title}</h2>
-        </header>
-        <div className="dialog-body">{props.children}</div>
-        <div className="dialog-actions">{props.actions}</div>
-      </div>
-    </div>
   );
 }
 

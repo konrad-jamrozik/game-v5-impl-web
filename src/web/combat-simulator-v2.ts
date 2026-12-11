@@ -116,6 +116,21 @@ export const EDIT_MAP_KEY = 'M';
 /** MAPED, Brushes, Quarter turn: the key that presses the button, in the Map editor and in the Piece catalogue. */
 export const QUARTER_TURN_KEY = 'Z';
 
+/** MAPED, Finding a Brush, Find: the key that puts the focus in the field. */
+export const FIND_KEY = '/';
+
+/**
+ * MAPED, Regions: the keys that press the operations on a Region, as their tooltips name them. Turn shares the key of
+ * Quarter turn, which it presses only while no Region is marked.
+ */
+export const REGION_KEYS = {
+  copy: 'Ctrl+C',
+  cut: 'Ctrl+X',
+  delete: 'Delete',
+  turn: QUARTER_TURN_KEY,
+  paste: 'Ctrl+V',
+} as const;
+
 /** PCAT, Opening the Piece catalogue: what its button reads, which is what pressing it does. */
 export function catalogueButtonLabel(open: boolean): string {
   return open ? 'Close catalogue' : 'Catalogue';

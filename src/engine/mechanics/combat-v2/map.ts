@@ -398,29 +398,66 @@ export function objectBeside(object: TileObject, x: number, y: number): boolean 
 }
 
 /**
+ * TCOMBAT, Valid Combat maps: the Tile, by its index, that one step from the Tile at `index` toward a direction
+ * reaches: the open Tile that shares the Edge toward that direction with it, across an Edge whose Edge piece, if any,
+ * has Movement Open; −1 where the step reaches none. MAPGEN, Map score, walks a way by the same steps.
+ */
+export function stepFrom(layout: Layout, index: number, direction: Direction): number {
+  const { width, height } = layout;
+  const x = index % width;
+  const y = (index - x) / width;
+  let neighbour = -1;
+  let piece: EdgePiece | null | undefined = null;
+  // The north Edge of a Tile is `northEdges[index]` and its west Edge `westEdges[index + y]`.
+  if (direction === 'north') {
+    if (y > 0) {
+      neighbour = index - width;
+      piece = layout.northEdges[index];
+    }
+  } else if (direction === 'south') {
+    if (y < height - 1) {
+      neighbour = index + width;
+      piece = layout.northEdges[index + width];
+    }
+  } else if (direction === 'west') {
+    if (x > 0) {
+      neighbour = index - 1;
+      piece = layout.westEdges[index + y];
+    }
+  } else if (x < width - 1) {
+    neighbour = index + 1;
+    piece = layout.westEdges[index + y + 1];
+  }
+  if (neighbour < 0 || (piece != null && piece.kind.movement !== 'open')) {
+    return -1;
+  }
+  return (layout.objectOn[neighbour] as number) < 0 ? neighbour : -1;
+}
+
+/**
  * TCOMBAT, Valid Combat maps: the open Tiles reached from an open Tile by steps, each from an open Tile to an open
  * Tile that shares an Edge with it, across an Edge whose Edge piece, if any, has Movement Open. The Tile
  * itself is among them.
  */
 export function tilesReachedFrom(layout: Layout, from: TilePosition): TilePosition[] {
-  const seen = new Set<number>([from.y * layout.width + from.x]);
-  const reached: TilePosition[] = [from];
+  const start = from.y * layout.width + from.x;
+  const seen = new Uint8Array(layout.width * layout.height);
+  seen[start] = 1;
+  const reached: number[] = [start];
   // The list grows while it is walked, so that each Tile reached is stepped from in its turn.
-  for (const tile of reached) {
+  for (const index of reached) {
     for (const direction of DIRECTIONS) {
-      const neighbour = neighbourTile(layout, tile, direction);
-      if (neighbour === null || seen.has(neighbour.y * layout.width + neighbour.x)) {
-        continue;
+      const next = stepFrom(layout, index, direction);
+      if (next >= 0 && seen[next] === 0) {
+        seen[next] = 1;
+        reached.push(next);
       }
-      const piece = edgePieceAt(layout, tile, direction);
-      if ((piece !== null && piece.kind.movement !== 'open') || !isOpenTile(layout, neighbour)) {
-        continue;
-      }
-      seen.add(neighbour.y * layout.width + neighbour.x);
-      reached.push(neighbour);
     }
   }
-  return reached;
+  return reached.map((index) => ({
+    x: index % layout.width,
+    y: (index - (index % layout.width)) / layout.width,
+  }));
 }
 
 const isSize = (value: number): boolean =>
@@ -430,7 +467,7 @@ const isSize = (value: number): boolean =>
 const EDGE_LETTER = /^[A-Za-z0-9]$/;
 
 /** The characters that may stand for a kind of Edge piece, in the order in which a free one is taken. */
-const EDGE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+export const EDGE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
 function textProblems(
   property: string,

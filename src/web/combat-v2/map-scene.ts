@@ -57,6 +57,7 @@ import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts
 import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
 import { mountLook } from './look-scene.ts';
 import type { Cover } from './map-editor.ts';
+import type { Region } from './map-regions.ts';
 import { WHITE_LAYER } from './map-look.ts';
 import {
   VOXEL,
@@ -95,10 +96,13 @@ import {
  *   drag of a Combatant does; a press it leaves moves the camera or becomes a click.
  * - `release`, `cancel`: the end of a press that was taken; `cancel` when the browser took it away.
  * - `click`: the primary or the secondary mouse button was pressed and released as a click (CSIM2, Camera), with the
- *   button and whether the Shift key was held.
+ *   button.
  * - `leave`: the pointer left, or the camera started to move; it has no point.
  * - `box`: a drag of the primary mouse button that drew a Selection box was released (CSIM2, Orders by pointer,
- *   Selection box), with the point of the floor where it was pressed, whether the Shift key was held, and `inBox`.
+ *   Selection box), with the point of the floor where it was pressed, and `inBox`.
+ *
+ * Each tells which of the Shift, the Ctrl, and the Alt key were held, e.g. for MAPED, Regions, a press with the Shift
+ * key held, which marks a Region.
  */
 export interface MapPointerEvent {
   readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave' | 'click' | 'box';
@@ -107,8 +111,12 @@ export interface MapPointerEvent {
   readonly lean: { readonly x: number; readonly z: number };
   /** Of a click: the mouse button. Null for every other kind. */
   readonly button: 'primary' | 'secondary' | null;
-  /** Of a click and a box: whether the Shift key was held. */
+  /** Whether the Shift key was held; of a box, at its release. */
   readonly shift: boolean;
+  /** Whether the Ctrl key, or the Command key that stands for it on a Mac, was held. */
+  readonly ctrl: boolean;
+  /** Whether the Alt key was held. */
+  readonly alt: boolean;
   /**
    * Of a box: whether a point of the scene, in metres east, up, and south of the north-west corner of the floor, is
    * seen in the box. Null for every other kind.
@@ -129,7 +137,8 @@ export interface MapSceneHandle {
   updateMap(shown: MapShown): void;
   /**
    * MAPED, Opening the Map editor: while on, the pointer events are reported and the cursor is that of drawing. The
-   * listener takes each press of the primary mouse button as a Stroke, so the middle one alone pans the camera.
+   * listener takes a press of the primary mouse button as a Stroke, a Region, a Pick, or a Stamp put down, so that on
+   * a Custom Combat map the middle one alone pans the camera.
    */
   setEditing(on: boolean): void;
   /**
@@ -149,6 +158,8 @@ export interface MapSceneHandle {
   setCombatView(view: CombatView | null): void;
   /** MAPED, Strokes: highlights the Edges and Tiles a Stroke covers, or nothing for null. */
   setHighlight(cover: Cover | null): void;
+  /** MAPED, Regions: outlines the Region marked in Accent, over everything, or nothing for null. */
+  setRegion(region: Region | null): void;
   /** MAPED, Checks: marks Tiles with a cross. */
   setMarks(tiles: readonly TilePosition[]): void;
   /**
@@ -616,13 +627,15 @@ export async function mountMapScene(
   /** MAPED, Strokes: the highlight of what a Stroke covers, drawn over everything, so that no wall hides it. */
   const highlight = new THREE.Group();
   highlight.renderOrder = 10;
+  /** MAPED, Regions: the outline of the Region marked, drawn over everything as the highlight is. */
+  const regionOutline = new THREE.Group();
   /** CSIM2: the Tactical combat drawn over the Combat map. */
   const combat = new THREE.Group();
   /** PCAT, Panel, Voxel outlines: the outlines of the Voxels of the Pieces shown and of the bodies given. */
   const outlines = new THREE.Group();
   /** SSIM, Fire mode, Marks: the dots where the shots fired ended. */
   const shotMarks = new THREE.Group();
-  scene.add(ground, pieces, marks, combat, highlight, outlines, shotMarks);
+  scene.add(ground, pieces, marks, combat, highlight, regionOutline, outlines, shotMarks);
   /** CSIM2, Drawing of the Pieces: the textured look and the look of mono colours, and what every look shares. */
   const looks = mountLook(THREE, {
     floor: palette.floor,
@@ -734,6 +747,14 @@ export async function mountMapScene(
       color: palette.refused,
       transparent: true,
       opacity: 0.5,
+      depthTest: false,
+      depthWrite: false,
+    }),
+    // MAPED, Regions: the Map view outlines the Region in Accent.
+    region: new THREE.MeshBasicMaterial({
+      color: palette.region,
+      transparent: true,
+      opacity: 0.95,
       depthTest: false,
       depthWrite: false,
     }),
@@ -1689,6 +1710,32 @@ export async function mountMapScene(
       mesh.renderOrder = 11;
       highlight.add(mesh);
     }
+  };
+
+  // MAPED, Regions: four thin bars along the outline of the Region, over the highlight of what a Paste would cover.
+  const buildRegion = (region: Region | null): void => {
+    emptyGroup(regionOutline, false);
+    if (region === null) {
+      return;
+    }
+    const { x, y, width, height } = region;
+    const thick = HIGHLIGHT_WIDTH / 2;
+    const bars: readonly (readonly [number, number, number, number])[] = [
+      // The centre and the size on the floor of each bar: north, south, west, and east.
+      [x + width / 2, y, width + thick, thick],
+      [x + width / 2, y + height, width + thick, thick],
+      [x, y + height / 2, thick, height + thick],
+      [x + width, y + height / 2, thick, height + thick],
+    ];
+    const mesh = new THREE.InstancedMesh(unitBox, highlightMaterials.region, bars.length);
+    const matrix = new THREE.Matrix4();
+    bars.forEach(([centreX, centreZ, across, along], index) => {
+      matrix.makeScale(across, HIGHLIGHT_HEIGHT, along).setPosition(centreX, HIGHLIGHT_HEIGHT / 2, centreZ);
+      mesh.setMatrixAt(index, matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.renderOrder = 12;
+    regionOutline.add(mesh);
   };
 
   const buildMarks = (tiles: readonly TilePosition[]): void => {
@@ -2988,21 +3035,27 @@ export async function mountMapScene(
   let acting = false;
   /** Whether what the pointer does is reported. */
   const reporting = (): boolean => editing || acting;
-  /** Reports what the pointer does, and gives the listener's answer. */
+  /**
+   * Reports what the pointer does, and gives the listener's answer. `keys` tells which keys were held, where it is not
+   * the event itself, e.g. for a box, which is reported at the point where it was pressed.
+   */
   const report = (
     kind: MapPointerEvent['kind'],
     event: { clientX: number; clientY: number } | null,
-    click: { button: 'primary' | 'secondary' | null; shift: boolean } | null = null,
+    button: MapPointerEvent['button'] = null,
     inBox: MapPointerEvent['inBox'] = null,
+    keys: Pick<MouseEvent, 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'> | null = null,
   ): boolean => {
-    const button = click?.button ?? null;
-    const shift = click?.shift ?? false;
+    const held = keys ?? (event instanceof MouseEvent ? event : null);
+    const shift = held?.shiftKey ?? false;
+    const ctrl = (held?.ctrlKey ?? false) || (held?.metaKey ?? false);
+    const alt = held?.altKey ?? false;
     // The camera looks down at the middle of its view from a point over the floor, so what stands over the floor is
     // seen further along the way it looks.
     const eye = cameraPosition(view, 1);
     const lean = { x: (view.targetX - eye.x) / eye.y, z: (view.targetZ - eye.z) / eye.y };
     if (event === null) {
-      return options.onPointer?.({ kind, point: null, lean, button, shift, inBox }) ?? false;
+      return options.onPointer?.({ kind, point: null, lean, button, shift, ctrl, alt, inBox }) ?? false;
     }
     const box = canvas.getBoundingClientRect();
     const point = floorPointAt(
@@ -3011,7 +3064,7 @@ export async function mountMapScene(
       event.clientY - box.top - box.height / 2,
       Math.max(1, box.height),
     );
-    return options.onPointer?.({ kind, point, lean, button, shift, inBox }) ?? false;
+    return options.onPointer?.({ kind, point, lean, button, shift, ctrl, alt, inBox }) ?? false;
   };
 
   // CSIM2, Orders by pointer, Selection box: a thin outline in Accent over a faint Accent fill, from where the drag
@@ -3165,14 +3218,15 @@ export async function mountMapScene(
       report(
         'box',
         { clientX: ended.startX, clientY: ended.startY },
-        { button: null, shift: event.shiftKey },
+        null,
         seenIn({ ...ended, x: event.clientX, y: event.clientY }),
+        event,
       );
       report('move', event);
     } else if (ended.dragging || cancelled || ended.button === 'middle') {
       report('move', event);
     } else {
-      report('click', event, { button: ended.button, shift: event.shiftKey });
+      report('click', event, ended.button);
     }
   };
   const onPointerLeave = (): void => {
@@ -3289,6 +3343,10 @@ export async function mountMapScene(
       buildHighlight(cover);
       requestDraw();
     },
+    setRegion(region) {
+      buildRegion(region);
+      requestDraw();
+    },
     setMarks(tiles) {
       buildMarks(tiles);
       requestDraw();
@@ -3388,6 +3446,7 @@ export async function mountMapScene(
       emptyGroup(pieces, false);
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
+      emptyGroup(regionOutline, false);
       emptyGroup(outlines, false);
       outlineMaterials.hull.dispose();
       outlineMaterials.lines.dispose();

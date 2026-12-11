@@ -522,6 +522,265 @@ const roofTiles: Draw = (x, y, texel) => {
 const plain: Draw = (x, y, texel) =>
   toned(texel, 1 + (clouds(x, y, 1, 3, 4) - 0.5) * 0.06 + (hash(x, y, 2) - 0.5) * 0.03);
 
+/** The nearest point, and how far the next nearest is, of points scattered one to each square of a repeating grid. */
+interface Cells {
+  near: number;
+  next: number;
+  cell: number;
+}
+
+const cellsOut: Cells = { near: 0, next: 0, cell: 0 };
+
+/** Points scattered one to each square of a grid of `count` squares to a side, which repeats over the pattern. */
+function cellsAt(x: number, y: number, count: number, seed: number, jitter: number, squash = 1): Cells {
+  const size = S / count;
+  const gx = Math.floor(x / size);
+  const gy = Math.floor(y / size);
+  let near = Number.POSITIVE_INFINITY;
+  let next = Number.POSITIVE_INFINITY;
+  let cell = 0;
+  for (let dy = -1; dy <= 1; dy += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const cx = gx + dx;
+      const cy = gy + dy;
+      const wx = ((cx % count) + count) % count;
+      const wy = ((cy % count) + count) % count;
+      const px = (cx + 0.5 + (hash(wx, wy, seed) - 0.5) * jitter) * size;
+      const py = (cy + 0.5 + (hash(wx, wy, seed + 1) - 0.5) * jitter) * size;
+      const d = Math.hypot(x - px, (y - py) * squash);
+      if (d < near) {
+        next = near;
+        near = d;
+        cell = wy * count + wx;
+      } else if (d < next) {
+        next = d;
+      }
+    }
+  }
+  cellsOut.near = near;
+  cellsOut.next = next;
+  cellsOut.cell = cell;
+  return cellsOut;
+}
+
+/** Sand: a fine grain, soft drifts of light and shade, and low ripples that the wind leaves across it. */
+const sand: Draw = (x, y, texel) => {
+  const bend = noise(x / 16, y / 16, 8, 8, 201) * 10;
+  const ripple = Math.sin(((y + bend) / 9) * Math.PI * 2) * 0.045;
+  toned(texel, 0.93 + (clouds(x, y, 202, 4, 3) - 0.5) * 0.22 + ripple + (hash(x, y, 203) - 0.5) * 0.12);
+  if (hash(x, y, 204) < 0.006) {
+    texel.tone *= 0.72;
+  }
+};
+
+/** Cobbles: rows of rounded stones, each row half a stone along from the last, with dark joints of earth. */
+const cobbles: Draw = (x, y, texel) => {
+  const high = 16;
+  const row = Math.floor(y / high);
+  const across = 6;
+  const along = (x + (row & 1) * (S / across / 2)) % S;
+  const place = (along * across) / S;
+  const stone = Math.floor(place);
+  const lx = (place - stone) * 2 - 1;
+  const ly = ((y % high) / high) * 2 - 1;
+  const rim = lx ** 4 + ly ** 4;
+  if (rim > 0.78) {
+    own(texel, 74 + hash(x, y, 211) * 16, 68 + hash(x, y, 212) * 14, 58);
+    return;
+  }
+  toned(
+    texel,
+    (0.86 + hash(stone, row, 213) * 0.26) * (1.06 - rim * 0.32) - ly * 0.05 + (hash(x, y, 214) - 0.5) * 0.07,
+  );
+};
+
+/** Carpet: a fine pile with a faint lattice woven into it. */
+const carpet: Draw = (x, y, texel) => {
+  let tone = 1 + (hash(x, y, 221) - 0.5) * 0.14 + (clouds(x, y, 222, 3, 6) - 0.5) * 0.08;
+  if (((x + y) & 31) < 2 || ((x - y) & 31) < 2) {
+    tone *= 0.9;
+  }
+  toned(texel, tone);
+};
+
+/** Adobe: a smooth render of mud, with soft blotches, flecks of straw, and a fine crack here and there. */
+const adobe: Draw = (x, y, texel) => {
+  let tone = 0.97 + (clouds(x, y, 231, 4, 3) - 0.5) * 0.24 + (hash(x, y, 232) - 0.5) * 0.05;
+  if (Math.abs(noise(x / 12, y / 12, S / 12, S / 12, 233) - 0.5) < 0.012) {
+    tone *= 0.8;
+  }
+  toned(texel, tone);
+  if (hash(x >> 1, y, 234) < 0.006) {
+    own(texel, 214, 190, 128);
+  }
+};
+
+/** Stone: rubble masonry of rounded stones of many tones, set in light mortar. */
+const stone: Draw = (x, y, texel) => {
+  const { near, next, cell } = cellsAt(x, y, 6, 241, 0.85, 1.35);
+  const gap = next - near;
+  if (gap < 2.4) {
+    const mortar = 178 + (hash(x, y, 242) - 0.5) * 18;
+    own(texel, mortar, mortar - 5, mortar - 16);
+    return;
+  }
+  const round = clamp(gap / 10, 0, 1);
+  toned(
+    texel,
+    (0.78 + hash(cell, 0, 243) * 0.38) * (0.8 + 0.2 * round) + (clouds(x, y, 244, 3, 8) - 0.5) * 0.12,
+  );
+};
+
+/** Ashlar: dressed blocks of stone half a metre long and a quarter high, each course half a block along. */
+const ashlar: Draw = (x, y, texel) => {
+  const high = 32;
+  const long = 64;
+  const row = Math.floor(y / high);
+  const along = (x + (row & 1) * (long / 2)) % S;
+  const block = Math.floor(along / long);
+  const lx = along % long;
+  const ly = y % high;
+  if (lx < 1 || ly < 1) {
+    own(texel, 214, 204, 182);
+    return;
+  }
+  let tone = 0.88 + hash(block, row, 251) * 0.22 + (clouds(x, y, 252, 4, 6) - 0.5) * 0.12;
+  if (lx > long - 3 || ly > high - 3) {
+    tone *= 0.88;
+  }
+  toned(texel, tone * grain(x, y, 253, 0.06));
+};
+
+/** Rock: layers that run across it, bent and broken, with dark cracks. */
+const rock: Draw = (x, y, texel) => {
+  const bend = noise(x / 16, y / 16, 8, 8, 261) * 7;
+  let tone =
+    0.9 +
+    Math.sin(((y + bend) / 14) * Math.PI * 2) * 0.08 +
+    (clouds(x, y, 262, 4, 4) - 0.5) * 0.3 +
+    (hash(x, y, 263) - 0.5) * 0.08;
+  if (Math.abs(noise(x / 10, y / 14, S / 10, S / 14, 264) - 0.5) < 0.014) {
+    tone *= 0.62;
+  }
+  toned(texel, tone);
+};
+
+/** Straw: fine stalks that run up, each of its own tone. */
+const straw: Draw = (x, y, texel) => {
+  const stalk = hash(x >> 1, 0, 271);
+  const along = noise(x, y / 24, S, S / 24, 272);
+  let tone = 0.78 + stalk * 0.3 + (along - 0.5) * 0.24;
+  if ((x & 1) === 0 && hash(x, y >> 3, 273) < 0.2) {
+    tone *= 0.8;
+  }
+  toned(texel, tone);
+};
+
+/** An awning: broad stripes of the `color` and of cream in turn, woven. */
+const awning: Draw = (x, y, texel) => {
+  const weave = ((x >> 1) + (y >> 1)) & 1 ? 0.03 : -0.03;
+  if ((x >> 4) & 1) {
+    own(texel, 236 + weave * 100, 228 + weave * 100, 206 + weave * 100);
+  } else {
+    toned(texel, 1 + weave + (hash(x, y, 281) - 0.5) * 0.05);
+  }
+};
+
+/** Rust: steel of the `color` eaten by patches of rust that run down it. */
+const rust: Draw = (x, y, texel) => {
+  const patch = clouds(x, y * 0.7, 291, 4, 5) + (noise(x / 3, y / 24, S / 3, S / 24, 292) - 0.5) * 0.2;
+  if (patch > 0.56) {
+    const deep = clamp((patch - 0.56) * 4, 0, 1);
+    own(
+      texel,
+      146 - deep * 50 + (hash(x, y, 293) - 0.5) * 20,
+      74 - deep * 26 + (hash(x, y, 294) - 0.5) * 12,
+      36 - deep * 10,
+    );
+    return;
+  }
+  toned(texel, 0.94 + (clouds(x, y, 295, 3, 8) - 0.5) * 0.12 + (hash(x, y, 296) - 0.5) * 0.05);
+};
+
+/** Camouflage: blots of a dark green and of brown over the `color`. */
+const camouflage: Draw = (x, y, texel) => {
+  if (clouds(x, y, 301, 3, 5) > 0.57) {
+    own(texel, 50 + hash(x, y, 302) * 8, 58, 40);
+  } else if (clouds(x, y, 303, 3, 5) > 0.6) {
+    own(texel, 112 + hash(x, y, 304) * 8, 94, 62);
+  } else {
+    toned(texel, 1 + (hash(x, y, 305) - 0.5) * 0.08);
+  }
+};
+
+/** Palm fronds: long leaflets that slant from a light rib down the middle, with dark gaps between them. */
+const fronds: Draw = (x, y, texel) => {
+  const u = Math.abs(((x + 32) % 64) - 32);
+  if (u < 2) {
+    toned(texel, 1.22);
+    return;
+  }
+  const place = (y + u * 0.75 + hash(x >> 6, 0, 311) * 64) / 9;
+  const leaflet = place - Math.floor(place);
+  toned(texel, leaflet < 0.62 ? 0.88 + hash(Math.floor(place), x >> 6, 312) * 0.3 : 0.55);
+};
+
+/** A cactus: ribs that run up, with a row of light spines along each. */
+const cactus: Draw = (x, y, texel) => {
+  const rib = Math.cos(((x % 16) / 16) * Math.PI * 2);
+  toned(texel, 0.78 + rib * 0.2 + (hash(x, y, 321) - 0.5) * 0.06);
+  if (rib > 0.92 && y % 12 < 2) {
+    own(texel, 232, 226, 192);
+  }
+};
+
+/** Water: dark and light ripples, with a glint of the sky here and there. */
+const water: Draw = (x, y, texel) => {
+  const bend = noise(x / 16, y / 16, 8, 8, 331) * 9;
+  const ripple = Math.sin(((y + bend) / 11) * Math.PI * 2) * Math.cos(((x - bend) / 23) * Math.PI * 2);
+  toned(texel, 0.94 + ripple * 0.1 + (clouds(x, y, 332, 3, 4) - 0.5) * 0.14);
+  if (ripple > 0.82 && hash(x, y, 333) < 0.35) {
+    own(texel, 214, 230, 238);
+  }
+};
+
+/** Books: shelves of the `color`, each holding books of colours of their own, of many heights and widths. */
+const books: Draw = (x, y, texel) => {
+  const colours: readonly (readonly [number, number, number])[] = [
+    [128, 38, 34],
+    [34, 66, 112],
+    [44, 92, 58],
+    [176, 140, 64],
+    [96, 62, 42],
+    [210, 202, 184],
+    [62, 48, 78],
+  ];
+  const shelf = y >> 5;
+  const ly = y & 31;
+  if (ly >= 28) {
+    toned(texel, ly === 28 ? 1.2 : 1);
+    return;
+  }
+  // Books stand from the shelf up, in widths of 3 to 6 texels.
+  let start = 0;
+  let book = 0;
+  let width = 4;
+  while (start + width <= x) {
+    start += width;
+    book += 1;
+    width = 3 + Math.floor(hash(book, shelf, 341) * 4);
+  }
+  const high = 18 + hash(book, shelf, 342) * 9;
+  if (28 - ly > high || x - start === width - 1) {
+    own(texel, 38, 30, 24);
+    return;
+  }
+  const colour = colours[Math.floor(hash(book, shelf, 343) * colours.length)] ?? [128, 38, 34];
+  const shade = x - start === 0 ? 1.15 : 1;
+  const band = 28 - ly > high - 3 || (ly > 8 && ly < 11) ? 0.7 : 1;
+  own(texel, colour[0] * shade * band, colour[1] * shade * band, colour[2] * shade * band);
+};
+
 /** Ground that lies where it is, e.g. paving: it meets other ground in a line with a few specks over it. */
 const HARD: GroundEdge = { grows: 0.03, patches: 5 };
 
@@ -561,6 +820,24 @@ export const PATTERNS: Readonly<Record<PiecePattern, PatternDrawing>> = {
   floorboards: { repeat: [16 / 15, 16 / 15], draw: floorboards, ground: { grows: 0, patches: 0 } },
   floor_tiles: { repeat: [1, 1], draw: floorTiles, ground: { grows: 0, patches: 0 } },
   roof_tiles: { repeat: [1, 1], draw: roofTiles },
+  sand: { repeat: [3, 3], draw: sand, ground: { grows: 0.22, patches: 16 } },
+  // 8 rows of 6 cobbles to a metre.
+  cobbles: { repeat: [1, 1], draw: cobbles },
+  carpet: { repeat: [1, 1], draw: carpet, ground: { grows: 0, patches: 0 } },
+  adobe: { repeat: [2, 2], draw: adobe },
+  stone: { repeat: [1.6, 1.6], draw: stone },
+  // Blocks half a metre long and a quarter high.
+  ashlar: { repeat: [1, 1], draw: ashlar },
+  rock: { repeat: [2, 2], draw: rock },
+  straw: { repeat: [0.5, 0.5], draw: straw, ground: { grows: 0.15, patches: 10 } },
+  awning: { repeat: [1, 1], draw: awning },
+  rust: { repeat: [1, 1], draw: rust },
+  camouflage: { repeat: [2, 2], draw: camouflage },
+  fronds: { repeat: [1, 1], draw: fronds },
+  cactus: { repeat: [0.5, 0.5], draw: cactus },
+  water: { repeat: [2, 2], draw: water, ground: { grows: 0, patches: 0 } },
+  // 4 shelves to a metre.
+  books: { repeat: [1, 1], draw: books },
 };
 
 /** How ground of a pattern meets other ground. */

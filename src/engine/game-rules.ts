@@ -301,6 +301,9 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getPieceMaterials') {
         return tactical.pieces.materials;
       }
+      if (tool === 'getBiomes') {
+        return gdrs.biomes;
+      }
       if (tool === 'getPieceVoxels') {
         return pieceVoxels(tactical, given['kind']);
       }

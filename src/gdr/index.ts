@@ -5,6 +5,8 @@ import type { GdrCatalog } from './types.ts';
 export {
   buildGdrCatalog,
   COMBAT_GDR_VALUE_NAMES,
+  MAP_GENERATOR_DOORWAY,
+  MAP_GENERATOR_WALL,
   SHOOTING_VALUES_FILES,
   shootingValuesGdrFiles,
   tacticalCombatParametersOfValue,
@@ -20,8 +22,13 @@ export { RAW_GDR_FILES };
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from './tutorial-bubbles.ts';
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from './compendium-articles.ts';
 export {
+  BIOME_SITES,
   BLAST_LOOKS,
   DELIVERIES,
+  EDGE_PIECE_SITES,
+  GROUND_SITES,
+  PARCEL_KINDS,
+  TILE_OBJECT_SITES,
   PIECE_AXES,
   PIECE_COVERS,
   PIECE_PATTERNS,

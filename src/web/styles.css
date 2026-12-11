@@ -6386,6 +6386,55 @@ label:has(> input[type='checkbox']:disabled) {
   width: 100%;
 }
 
+/* MAPED, Finding a Brush, Recent: one row of the small pictures of the Brushes used last, the newest first. */
+.map-editor-recent {
+  display: flex;
+  gap: 2px;
+}
+
+.map-editor-recent-brush {
+  display: grid;
+  place-items: center;
+  padding: 1px;
+  border: 1px solid var(--border);
+  background: none;
+  cursor: pointer;
+}
+
+.map-editor-recent-brush .piece-picture {
+  width: 28px;
+  height: 22px;
+}
+
+.map-editor-recent-brush:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.map-editor-recent-brush:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* MAPED, Regions: the size of the Region marked, and the five checkboxes of Acts on. */
+.map-editor-region-size {
+  margin: 0;
+}
+
+.map-editor-acts-on {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.map-editor-acts-on legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--text-secondary);
+}
+
 /* PCAT, Panel, Kinds: the list of the kinds takes no more than a part of the height, and scrolls within it. */
 .pcat-kinds {
   max-height: 232px;
@@ -6543,6 +6592,29 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* MAPED, Regions, Regenerate: the Make select and the Biome select side by side, and the Regenerate button under them. */
+.map-editor-regenerate {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: end;
+}
+
+.map-editor-regenerate select {
+  width: 100%;
+}
+
+.map-editor-regenerate > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+/* MAPED, Measures: the line of the Map score of the Combat map shown. */
+.map-editor-measures {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .map-editor-text {
   display: block;
   width: 100%;
@@ -6563,6 +6635,47 @@ label:has(> input[type='checkbox']:disabled) {
 
 .map-editor-problem {
   margin: 8px 0 0;
+}
+
+/* MAPED, Generate dialog: its fields in two columns. */
+.map-generate-fields {
+  display: grid;
+  grid-template-columns: repeat(2, 200px);
+  gap: 12px 16px;
+}
+
+.map-generate-fields select,
+.map-generate-fields input[type='number'] {
+  width: 100%;
+}
+
+/* MAPED, Generate dialog: while a generation runs, a bar of how far it has come, its line, and Cancel. The bar is
+   10 px tall, as a bar in a dialog is, on a Divider track, filled from the left in Accent. */
+.map-generate-progress {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+}
+
+.map-generate-bar {
+  position: relative;
+  flex: 1;
+  height: 10px;
+  background: var(--divider);
+}
+
+.map-generate-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+.map-generate-line {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* CSIM2, Combat panel: the panel at the right side of the Map view: its parts from top to bottom, each under a

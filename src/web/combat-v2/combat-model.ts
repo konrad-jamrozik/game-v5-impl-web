@@ -1327,6 +1327,12 @@ export const SIGHT_HELP_LINE =
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
+/** CSIM2, Layout, Help: the keys of the view, which the note lists also while the Map editor is open. */
+export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
+  heading: 'View',
+  text: 'W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
+};
+
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
@@ -1337,10 +1343,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
   },
-  {
-    heading: 'View',
-    text: 'W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
-  },
+  VIEW_HELP_PART,
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
