@@ -506,6 +506,8 @@ const AIM_GAP = 0.25;
  */
 const CONE_WIDTH = 0.035;
 const CONE_LABEL_HEIGHT = 0.8;
+/** The picture of what stands there is this wide, in its heights: enough for its widest text, e.g. "45.0° · 100.0%". */
+const CONE_LABEL_WIDTH = 5;
 /** SSIM, Sights view: the camera of the sights sees nothing nearer to it than this, in metres. */
 const SIGHTS_NEAR = 0.05;
 
@@ -2365,11 +2367,14 @@ export async function mountMapScene(
   };
   /**
    * CSIM2, Sight, Spread cone: the Spread and the Hit chance beside the figure of the selected Combatant, in Accent on a
-   * dark ground, turned to the camera and seen through walls. Its picture is drawn again only when its text changes,
-   * since the text changes as the fight runs.
+   * dark ground, turned to the camera and seen through walls. Its picture is drawn again whenever its text changes,
+   * during an Aim as often as every frame, so it is as wide as the widest text: its texture keeps its size, and the
+   * graphics card only writes it anew.
    */
   const coneLabel = (() => {
     const picture = document.createElement('canvas');
+    picture.width = NAME_PIXELS * CONE_LABEL_WIDTH;
+    picture.height = NAME_PIXELS;
     const texture = new THREE.CanvasTexture(picture);
     texture.colorSpace = THREE.SRGBColorSpace;
     const sprite = new THREE.Sprite(
@@ -2379,40 +2384,29 @@ export async function mountMapScene(
     sprite.visible = false;
     combat.add(sprite);
     let shown = '';
-    let aspect = 1;
     const size = (): void => {
       const high = nameHeight();
+      const aspect = picture.width / picture.height;
       sprite.scale.set(high * aspect, high, 1);
       // It stands beside the figure: its left edge its height right of the middle of the figure.
       sprite.center.set(-1 / aspect, 0.5);
     };
     return {
       put(at: FloorPoint, text: string): void {
-        if (text !== shown) {
+        const pen = text === shown ? null : penOf(picture);
+        if (pen !== null) {
           shown = text;
-          const pen = penOf(picture);
-          const font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
-          let width = NAME_PIXELS * 3;
-          if (pen !== null) {
-            pen.font = font;
-            width = Math.ceil(pen.measureText(text).width + NAME_PIXELS * 0.6);
-          }
-          picture.width = width;
-          picture.height = NAME_PIXELS;
-          if (pen !== null) {
-            pen.fillStyle = 'rgba(13, 13, 11, 0.85)';
-            pen.beginPath();
-            pen.roundRect(0, 0, width, NAME_PIXELS, NAME_PIXELS * 0.25);
-            pen.fill();
-            pen.font = font;
-            pen.fillStyle = palette.combat.ring;
-            pen.textAlign = 'center';
-            pen.textBaseline = 'middle';
-            pen.fillText(text, width / 2, NAME_PIXELS / 2 + 2);
-          }
-          aspect = width / NAME_PIXELS;
-          // A canvas of another size needs a texture made anew.
-          texture.dispose();
+          pen.font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
+          const width = Math.ceil(pen.measureText(text).width + NAME_PIXELS * 0.6);
+          pen.clearRect(0, 0, picture.width, picture.height);
+          pen.fillStyle = 'rgba(13, 13, 11, 0.85)';
+          pen.beginPath();
+          pen.roundRect(0, 0, width, NAME_PIXELS, NAME_PIXELS * 0.25);
+          pen.fill();
+          pen.fillStyle = palette.combat.ring;
+          pen.textAlign = 'center';
+          pen.textBaseline = 'middle';
+          pen.fillText(text, width / 2, NAME_PIXELS / 2 + 2);
           texture.needsUpdate = true;
         }
         size();
