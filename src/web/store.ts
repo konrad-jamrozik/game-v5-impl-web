@@ -104,19 +104,21 @@ let revealChoice: boolean | null = null;
 const listeners = new Set<() => void>();
 /**
  * The value of each Global configuration setting that the GUI is storing now, so that the control that set it follows
- * at once: `snapshot().configuration` reports it until the store ends.
+ * at once: `snapshot().configuration` reports it until the store ends. Each value stands in an object of its own, so
+ * that the end of one store never drops the same value set again since, while one set between the two is still stored.
  */
-const pendingSettings = new Map<string, SettingValue>();
+const pendingSettings = new Map<string, { readonly value: SettingValue }>();
 
 /**
  * Stores a Global configuration setting that a control of the GUI sets where the Player uses it, e.g. whether the Side
  * panel is hidden (GUI, Settings panel, Other settings).
  */
 export async function setSetting(setting: string, value: SettingValue): Promise<void> {
-  pendingSettings.set(setting, value);
+  const storing = { value };
+  pendingSettings.set(setting, storing);
   changed();
   await run(() => theEngine().session.globalConfiguration.set(setting, value));
-  if (pendingSettings.get(setting) === value) {
+  if (pendingSettings.get(setting) === storing) {
     pendingSettings.delete(setting);
   }
   changed();
@@ -126,12 +128,13 @@ export async function setSetting(setting: string, value: SettingValue): Promise<
 export async function resetSetting(setting: string): Promise<void> {
   const report = valueOf(theEngine().session.globalConfiguration.get());
   const fallback = report?.settings.find((item) => item.setting === setting)?.gameBuildDefault;
-  if (fallback !== undefined) {
-    pendingSettings.set(setting, fallback);
+  const storing = fallback === undefined ? null : { value: fallback };
+  if (storing !== null) {
+    pendingSettings.set(setting, storing);
     changed();
   }
   await run(() => theEngine().session.globalConfiguration.reset(setting));
-  if (pendingSettings.get(setting) === fallback) {
+  if (pendingSettings.get(setting) === storing) {
     pendingSettings.delete(setting);
   }
   changed();
@@ -159,7 +162,7 @@ function withPending(report: GlobalConfigurationReport): GlobalConfigurationRepo
     ...report,
     settings: report.settings.map((item) => {
       const pending = pendingSettings.get(item.setting);
-      return pending === undefined ? item : { ...item, effectiveValue: pending };
+      return pending === undefined ? item : { ...item, effectiveValue: pending.value };
     }),
   };
 }

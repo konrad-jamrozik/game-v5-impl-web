@@ -59,6 +59,15 @@ describe('interface choices kept across Sessions', () => {
     expect(tuningsFrom(settingValue(snapshot().configuration, 'artworkTuning')).size).toBe(0);
   });
 
+  it('show the value set last while it is stored, though it was set before and another since', async () => {
+    await boot(new MemoryStorage());
+    const stores = [30, 60, 30].map((volume) => setSetting('musicVolume', volume));
+    await stores[1];
+    expect(settingValue(snapshot().configuration, 'musicVolume')).toBe(30);
+    await Promise.all(stores);
+    expect(settingValue(snapshot().configuration, 'musicVolume')).toBe(30);
+  });
+
   it('all return to their Game build defaults on Reset all to defaults, including those the GUI records', async () => {
     const storage = new MemoryStorage();
     await boot(storage);

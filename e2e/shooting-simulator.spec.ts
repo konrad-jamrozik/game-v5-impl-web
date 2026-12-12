@@ -67,6 +67,8 @@ test('SSIM, Layout, Panel: the Panel button and the P key step the Shooting pane
   await expect(body).toHaveAttribute('data-panel', 'whole');
   await page.keyboard.press('p');
   await expect(body).toHaveAttribute('data-panel', 'half');
+  // The half is stored before the whole is set again, so that what is stored last is known from its value.
+  await expect.poll(() => storedConfiguration(page)).toMatch(/panelWhole\W+false/);
   await page.keyboard.press('p');
   await expect(body).toHaveAttribute('data-panel', 'whole');
   await expect.poll(() => storedConfiguration(page)).toMatch(/panelWhole\W+true/);
