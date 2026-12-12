@@ -722,6 +722,11 @@ export interface CombatView {
   readonly cone?: SpreadCone | null;
   /** TSIM, Map view marks: what the Tactics simulator marks of the Tacticians and of a decision; none elsewhere. */
   readonly tactics?: TacticsMarks | null;
+  /**
+   * PoV view: the point among the Combatants from which the view is seen, so that no shot is drawn right before it;
+   * left out where the Combat map is seen from above.
+   */
+  readonly eye?: ScenePoint;
 }
 
 /** TSIM, Map view marks: the colour of a mark: that of the Starting area of a side, Warning, Accent, or Text. */

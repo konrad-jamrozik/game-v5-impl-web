@@ -36,9 +36,6 @@ const POV_HALF_WAY = 45;
 const POV_THERE = 0.0005;
 const POV_THERE_DEGREES = 0.02;
 
-/** A shot that leaves its weapon this near to the camera, in metres, is one of the Combatant itself. */
-const OWN_MUZZLE = 1;
-
 const RADIANS = Math.PI / 180;
 const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
 
@@ -101,8 +98,9 @@ export interface PovShown {
 
 /**
  * CSIM2, PoV view: what it shows of the Tactical combat `known`, i.e. of what `combatViewAt` draws of it by what the
- * side of the Combatant knows: neither the figure of the Combatant, nor the flash and the smoke of its own shots, which
- * would hide what it aims at. Null where the figure of the Combatant is not among those of `known`.
+ * side of the Combatant knows, without the figure of the Combatant. Its own shots are seen to leave its Weapon voxel,
+ * as the rules have them leave it, and not the muzzle of a figure that is not drawn. Null where the figure of the
+ * Combatant is not among those of `known`.
  */
 export function povOf(known: CombatView, combatant: string, body: TacticalBody | null): PovShown | null {
   const pose = known.figures.find((figure) => figure.id === combatant);
@@ -110,14 +108,13 @@ export function povOf(known: CombatView, combatant: string, body: TacticalBody |
     return null;
   }
   const eye = povEye(pose);
-  const own = (muzzle: ScenePoint): boolean =>
-    Math.hypot(muzzle.x - eye.x, muzzle.y - eye.y, muzzle.z - eye.z) < OWN_MUZZLE;
   return {
     combatant,
     combat: {
       ...known,
       figures: known.figures.filter((figure) => figure !== pose),
-      shots: known.shots.map((shot) => (shot.first && own(shot.muzzle) ? { ...shot, first: false } : shot)),
+      shots: known.shots.map((shot) => (shot.shooterId === combatant ? { ...shot, muzzle: eye } : shot)),
+      eye,
     },
     eye,
     look: povLook(pose, body),

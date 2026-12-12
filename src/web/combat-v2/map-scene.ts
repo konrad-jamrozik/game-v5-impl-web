@@ -2567,7 +2567,7 @@ export async function mountMapScene(
     framesPut = 0;
     drawTileTints(view?.tints ?? []);
     drawTileShade(view?.shade ?? [], view?.framed ?? []);
-    const effects = shotEffects(view?.shots ?? [], view?.time ?? 0);
+    const effects = shotEffects(view?.shots ?? [], view?.time ?? 0, view?.eye ?? null);
     // Blasts on the Map view: each Explosive, its Blast, the rubble and the scorch, and the flames, as they stand at
     // the time of the view. The camera stays still while the system asks for reduced motion.
     const blasts =

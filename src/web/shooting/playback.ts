@@ -247,6 +247,7 @@ export function playedShots(
         first: true,
         damage,
         index,
+        shooterId: null,
         targetId: null,
         harm: null,
       };

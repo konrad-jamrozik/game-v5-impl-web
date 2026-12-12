@@ -37,6 +37,8 @@ export interface ShotEffect {
   readonly damage: number;
   /** A number of its own for each shot of the Tactical log, from which what differs from shot to shot follows. */
   readonly index: number;
+  /** The Combatant that made the shot; null where no Combatant of a Tactical combat did. */
+  readonly shooterId: string | null;
   /** The Combatant the shot hit, whose figure it shakes, or null. */
   readonly targetId: string | null;
   /** What a hit took of the Combatant it hit, by which its figure flashes; null where it took nothing. */
@@ -485,13 +487,76 @@ function addShot(parts: EffectParts, shot: ShotEffect, time: number): void {
 
 const noParts = (): EffectParts => ({ streaks: [], balls: [], lights: [], smoke: [] });
 
-/** CSIM2, Combatants on the Map view, Fire: everything drawn of some shots at a time of the Tactical combat. */
-export function shotEffects(shots: readonly ShotEffect[], time: number): EffectParts {
+/**
+ * CSIM2, PoV view: this near to the point from which the view is seen, in metres, nothing of a shot is drawn but the
+ * light it throws. There a spark or the smoke of a muzzle would cover what the Combatant aims at.
+ */
+const CLEAR_OF_EYE = 2;
+/**
+ * These parts are drawn far thicker than they are, so that they are seen from high above the Combat map. From among the
+ * Combatants they look no thicker than they do this far away, in metres, however near they come.
+ */
+const THICKENED: ReadonlySet<EffectPart> = new Set(['round', 'trail', 'beam', 'spark', 'ember']);
+const THICK_FROM = 15;
+
+/** How thick a part is drawn whose nearest point is this far from the eye, as a share of how thick it is from above. */
+const thickness = (part: EffectPart, near: number): number =>
+  THICKENED.has(part) ? Math.min(1, near / THICK_FROM) : 1;
+
+/** What is drawn of a streak seen from `eye`: what of it lies before it comes near the eye, and what lies after. */
+function streakFrom(eye: ScenePoint, streak: EffectStreak): EffectStreak[] {
+  const way = plus(streak.to, streak.from, -1);
+  const length = Math.hypot(way.x, way.y, way.z);
+  const along = unit(way, UP);
+  const off = plus(eye, streak.from, -1);
+  // How far along its line the streak is nearest to the eye, and how far from the eye its line is there.
+  const abeam = off.x * along.x + off.y * along.y + off.z * along.z;
+  const aside = Math.sqrt(Math.max(0, off.x ** 2 + off.y ** 2 + off.z ** 2 - abeam ** 2));
+  const part = (start: number, end: number): EffectStreak[] => {
+    if (start >= end) {
+      return [];
+    }
+    const near = Math.hypot(aside, Math.min(end, Math.max(start, abeam)) - abeam);
+    return [
+      {
+        ...streak,
+        from: plus(streak.from, along, start),
+        to: plus(streak.from, along, end),
+        width: streak.width * thickness(streak.part, near),
+      },
+    ];
+  };
+  const half = Math.sqrt(Math.max(0, CLEAR_OF_EYE ** 2 - aside ** 2));
+  return half === 0
+    ? part(0, length)
+    : [...part(0, Math.min(length, abeam - half)), ...part(Math.max(0, abeam + half), length)];
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Fire: everything drawn of some shots at a time of the Tactical combat. PoV view:
+ * `eye` is the point among the Combatants from which the view is seen, or null for a view from above.
+ */
+export function shotEffects(
+  shots: readonly ShotEffect[],
+  time: number,
+  eye: ScenePoint | null = null,
+): EffectParts {
   const parts = noParts();
   for (const shot of shots) {
     addShot(parts, shot, time);
   }
-  return parts;
+  if (eye === null) {
+    return parts;
+  }
+  const away = (at: ScenePoint): number => Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+  return {
+    lights: parts.lights,
+    streaks: parts.streaks.flatMap((streak) => streakFrom(eye, streak)),
+    balls: parts.balls
+      .filter((ball) => away(ball.at) > CLEAR_OF_EYE)
+      .map((ball) => ({ ...ball, radius: ball.radius * thickness(ball.part, away(ball.at)) })),
+    smoke: parts.smoke.filter((puff) => away(puff.at) > CLEAR_OF_EYE),
+  };
 }
 
 /** Fire: the flash of a hit that took next to nothing is this strong, so that it is still seen. */

@@ -3291,6 +3291,7 @@ export function shotEffectsAt(
         first: place === 0,
         damage: shooter.weaponDamage,
         index: index + place / SHOTS_OF_A_FIRE,
+        shooterId: shooter.id,
         targetId: made.combatant,
         harm,
       });
