@@ -1,12 +1,15 @@
 /**
  * TSIM, Drills: the situations the Tactics simulator sets up, each with the Combat map it builds, which is not content,
  * or the CombatMap of the Game build it names, and the Combatants of both sides with their Tiles, Facings, and Stances.
- * The Starting area of each side holds the Tiles of its Combatants and those around them. Nothing here reads a browser.
+ * The Starting area of each side holds the Tiles of its Combatants and those around them that hold no Tile object.
+ * Nothing here reads a browser.
  */
 import {
   STARTING_AREA_LETTERS,
   edgeOf,
   emptyCombatMap,
+  layoutOf,
+  tileObjectAt,
   withEdgePiece,
   withTileObject,
   type AttributeProfileGdr,
@@ -130,15 +133,23 @@ class Ground {
 
   /** The Combat map with the Starting area of each side round the Tiles of its Combatants. */
   done(drill: Pick<Drill, 'agents' | 'enemies'>): CombatMap {
-    return withAreasAround(this.map, drill);
+    return withAreasAround(this.map, this.kinds, drill);
   }
 }
 
 /** How many Tiles round the Tile of each Combatant of a Drill its Starting area holds. */
 const AREA_MARGIN = 1;
 
-/** The Combat map with the Starting area of each side: the Tiles of its Combatants and those around them. */
-function withAreasAround(map: CombatMap, drill: Pick<Drill, 'agents' | 'enemies'>): CombatMap {
+/**
+ * The Combat map with the Starting area of each side: the Tiles of its Combatants and those around them that hold no
+ * Tile object, so that a Combatant may start right behind one.
+ */
+function withAreasAround(
+  map: CombatMap,
+  kinds: PieceKinds,
+  drill: Pick<Drill, 'agents' | 'enemies'>,
+): CombatMap {
+  const layout = layoutOf(map, kinds);
   const rows = map.startingAreas.map((row) => row.split(''));
   const mark = (combatants: readonly DrillCombatant[], side: Side) => {
     for (const combatant of combatants) {
@@ -150,7 +161,7 @@ function withAreasAround(map: CombatMap, drill: Pick<Drill, 'agents' | 'enemies'
           const x = combatant.tile.x + dx;
           const y = combatant.tile.y + dy;
           const row = rows[y];
-          if (row !== undefined && x >= 0 && x < row.length) {
+          if (row !== undefined && x >= 0 && x < row.length && tileObjectAt(layout, at(x, y)) === null) {
             row[x] = STARTING_AREA_LETTERS[side];
           }
         }
@@ -200,17 +211,15 @@ const FOUR_ROOMS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 };
 
 const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
-  agents: squad(RIFLE, 'north', [
-    at(10, 38),
-    at(13, 38),
-    at(16, 38),
-    at(19, 38),
-    at(10, 40),
-    at(13, 40),
-    at(16, 40),
-    at(19, 40),
-  ]),
-  enemies: squad(RIFLE, 'south', [at(13, 8), at(17, 8)], () => ({
+  // The Combatants of a side belong to its two Fire teams in turn, so every second Agent kneels behind the Sandbags, and
+  // the others stand behind the Wall at the mouth of the lane.
+  agents: squad(
+    RIFLE,
+    'north',
+    [at(6, 27), at(19, 27), at(9, 27), at(21, 27), at(12, 27), at(19, 29), at(15, 27), at(21, 29)],
+    (place) => ({ kneeling: place % 2 === 0 }),
+  ),
+  enemies: squad(RIFLE, 'south', [at(7, 7), at(12, 7), at(17, 7)], () => ({
     stance: 'holdPosition',
     kneeling: true,
   })),
@@ -375,20 +384,20 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'flank',
     name: 'Flank',
     shows:
-      'A side that is Pinned, its Flanking Fire team going round to the Flank Tile, and the other half Overwatching meanwhile.',
+      'One half of a side that has the opponents Under fire from cover and is Overwatching, while the Flanking Fire team goes round to the Flank Tile.',
     plainView: true,
-    map: built('flank', 'Flank', { width: 40, height: 46 }, FLANK_SIDES, (ground) =>
+    map: built('flank', 'Flank', { width: 34, height: 34 }, FLANK_SIDES, (ground) =>
       ground
         // The line of Half-walls behind which the Enemies kneel.
-        .edges(HALF_WALL, at(7, 8), at(23, 8), 'south')
-        // The row of Sandbags across open ground where the Bounds of the Agents stall.
-        .objects(SANDBAGS, at(7, 23), at(10, 23))
-        .objects(SANDBAGS, at(12, 23), at(18, 23))
-        .objects(SANDBAGS, at(20, 23), at(23, 23))
-        // The lane to the east, screened from the Enemies by a Wall, that leads round the end of the Half-walls.
-        .edges(WALL, at(28, 11), at(28, 38), 'west')
-        .objects(CRATE, at(31, 20))
-        .objects(CRATE, at(33, 14)),
+        .edges(HALF_WALL, at(4, 7), at(20, 7), 'south')
+        // The row of Sandbags behind which one Fire team of the Agents kneels, across open ground from the Enemies.
+        .objects(SANDBAGS, at(5, 26), at(16, 26))
+        // The Wall that hides the other Fire team, and the lane to the east, screened from the Enemies by a Wall, that
+        // leads round the end of the Half-walls to a few more of them.
+        .edges(WALL, at(18, 27), at(24, 27), 'north')
+        .edges(WALL, at(25, 10), at(25, 26), 'west')
+        .edges(HALF_WALL, at(25, 5), at(25, 9), 'west')
+        .objects(CRATE, at(28, 19)),
     ),
     ...FLANK_SIDES,
   },

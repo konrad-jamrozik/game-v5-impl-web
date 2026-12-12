@@ -1549,6 +1549,10 @@ test('PCAT, Opening the Piece catalogue: its button and the C key open its panel
   // The button stands after the button of the Map editor, and reads what pressing it does.
   await expect(id(page, 'sim2-catalogue')).toContainText('Catalogue');
   await expect(id(page, 'sim2-catalogue')).not.toContainText('Close');
+  // The fonts change how wide a button is, so the two are measured once they have loaded.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const editBox = (await id(page, 'sim2-edit-map').boundingBox())!;
   const catalogueBox = (await id(page, 'sim2-catalogue').boundingBox())!;
   expect(catalogueBox.x).toBeGreaterThanOrEqual(editBox.x + editBox.width);

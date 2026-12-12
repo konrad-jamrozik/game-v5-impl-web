@@ -74,13 +74,14 @@ const AI_NOTES: Readonly<Record<string, string>> = {
     'how many burns a decision counts for an opponent that the flames of an Explosive would catch',
   cover_value:
     'what a decision counts, as health, for an opponent whose cover the Blast of an Explosive would bring down',
-  pinned_bounds: 'a side is Pinned when its last 4 Bounds brought it no nearer to the opponents',
-  pinned_gain:
-    'by how many Tiles those Bounds must have brought it nearer, on the mean, for it not to be Pinned',
   flank_angle:
     'how far round from the rest of its side, in degrees, a Flank Tile lies, as seen from the flanked opponent',
+  flank_reach:
+    'the longest way round to a Flank Tile that Flanking Fire teams take: 75 straight Steps that no opponent sees, or 25 that one does',
   flank_time:
     'the longest a Flank Tile stands before the Flanking Fire teams give up and the other half bounds: 200 Time Units',
+  flank_halt_distance:
+    'the Flanking Fire teams give up once one of them sees an opponent other than the flanked one this near, in Tiles, and nearer than the flanked one',
   least_explosive_tokens: 'the fewest Explosive tokens a side holds at Begin',
   combatants_per_explosive_token:
     'beyond least_explosive_tokens, a side holds one Explosive token for each 8 of its Combatants: 4 for a side of 30',

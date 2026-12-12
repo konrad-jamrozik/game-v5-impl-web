@@ -774,9 +774,8 @@ function startActions(sim: Sim): Started {
       if (next.kind === 'done' && order.kind === 'goTo') {
         // TAI, Bounding overwatch, Move of the Bound: its Go to ends on the Tile it names.
         unit.c.boundFrom = null;
-        // TAI, Decisions: a decision falls due at once when a Go to that a decision gave it ends while no opponent
-        // stands on a Tile that its Tile would have in sight.
-        if (order.by === 'ai' && !seesOpponent(sim, unit)) {
+        // TAI, Decisions: a decision falls due at once when a Go to that a decision gave it ends.
+        if (order.by === 'ai') {
           decideBy(sim, unit, sim.time, 'goToEnded');
         }
       }
@@ -826,17 +825,6 @@ interface Progress {
   readonly arrived: Unit[];
   /** TDETECT, Hearing: what took effect that is heard. */
   readonly noises: Noise[];
-}
-
-/**
- * TAI, Decisions: whether an opponent of a Combatant stands on a Tile that the Tile of the Combatant would have in
- * sight, as its side knows them. The one on the Search Tile is none.
- */
-function seesOpponent(sim: Sim, unit: Unit): boolean {
-  return pictureOf(sim, unit.c.side).units.some(
-    (other) =>
-      other.able && !other.standIn && other.c.side !== unit.c.side && hasSight(sim.ground, unit.at, other.at),
-  );
 }
 
 /** Ends the Tactical order of a Combatant when the Tactical action that just ended completed it. */
@@ -1772,20 +1760,19 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     probeEnd('tick.strain', started);
     started = probeStart();
   }
-  // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends while no opponent
-  // stands on a Tile that its Tile would have in sight, by the state the Tick left.
+  // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends, so that it takes
+  // the body that its Tile asks for before it shoots.
   for (const unit of done.arrived) {
-    if (unit.able && unit.c.task === 'bounding' && !overwatches(sim, unit)) {
-      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant whose Go to ends while it has nothing to
-      // overwatch starts its next move from that Tile at once, as at the start of a Bound, and decides at once.
-      unit.c.boundFrom = unit.c.tile;
-      unit.c.boundStarts = [...unit.c.boundStarts.slice(-1), unit.c.tile];
-      decideBy(sim, unit, sim.time, 'goToEnded');
+    if (!unit.able) {
       continue;
     }
-    if (unit.able && !seesOpponent(sim, unit)) {
-      decideBy(sim, unit, sim.time, 'goToEnded');
+    if (unit.c.task === 'bounding' && !overwatches(sim, unit)) {
+      // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant whose Go to ends while it has nothing to
+      // overwatch starts its next move from that Tile at once, as at the start of a Bound.
+      unit.c.boundFrom = unit.c.tile;
+      unit.c.boundStarts = [...unit.c.boundStarts.slice(-1), unit.c.tile];
     }
+    decideBy(sim, unit, sim.time, 'goToEnded');
   }
   // TAI, Retreat of the Agents' side: while its Tactical AI is on, it starts the retreat after the first Tick after
   // which the Retreated check of a Combat holds for the Combat rating of the Agents' side as it then stands and that of

@@ -237,6 +237,7 @@ export {
   type TacticalTraceEntry,
   type TracedDecision,
   type TracedTactician,
+  type UnderFire,
   type TracedTile,
   type FireTeam,
   type Stance,

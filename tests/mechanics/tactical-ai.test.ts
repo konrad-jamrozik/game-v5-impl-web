@@ -1179,16 +1179,15 @@ describe('TAI: Tactical order of a decision', () => {
       given: 0,
       fired: false,
     });
-    // There the Enemy is in view, so no decision falls due at once: a Reaction has it shoot from where it stands.
+    // Once its Go to ends there, a decision falls due at once and keeps the Tile: it kneels behind the Half-wall.
     const arrived = 2 * RULES.sprintStep.stepTime;
-    const there = after(state, arrived + AI.reactionDelay + 2 * TICK, MISSES);
+    const there = after(state, arrived + 2 * TICK, MISSES);
     expect(combatant(there, A1)).toMatchObject({
       tile: HALF_WALL,
-      kneeling: false,
-      order: { kind: 'shoot', target: E1, by: 'ai' },
-      ai: { decided: 0 },
+      order: { kind: 'face', kneeling: true, by: 'ai' },
+      ai: { decided: arrived },
     });
-    // Its next decision keeps the Tile: it kneels behind the Half-wall, and it stays there.
+    // Its next decision keeps the Tile too, so it stays there.
     expect(scoresOf(there, A1).chosen).toEqual(HALF_WALL);
     const later = after(there, 20 * RULES.standardStep.stepTime, MISSES);
     expect(combatant(later, A1)).toMatchObject({ tile: HALF_WALL, kneeling: true });
@@ -1463,7 +1462,7 @@ describe('TAI: Step type of a Go to', () => {
     expect(going(calm)).toMatchObject({ stepType: 'standard', task: 'advancing' });
   });
 
-  it('Cautious step: the Path has at most cautious_reach Steps, and the Task is not Falling back', () => {
+  it('Cautious step: the Path has at most cautious_reach Steps, the Task is not Falling back, and no opponent is in sight', () => {
     const { steps } = going(apart({ boundingOverwatchDistance: 0 }));
     expect(steps).toBeGreaterThan(1);
     expect(going(apart({ boundingOverwatchDistance: 0, cautiousReach: steps }))).toMatchObject({
@@ -1484,6 +1483,12 @@ describe('TAI: Step type of a Go to', () => {
     // A Falling back Combatant makes no Cautious step.
     const back = going(apart({ boundingOverwatchDistance: 0, cautiousReach: 20 }), 'fallBack');
     expect(back).toMatchObject({ stepType: 'sprint', task: 'fallingBack' });
+    // Neither does one whose Tile would have the Tile of an opponent in sight: it does not creep while it may be shot at.
+    const inSight = byHandWith(scene(field(32), [{ tile: at(1, 3) }], [{ tile: at(29, 3) }]), {
+      boundingOverwatchDistance: 0,
+      cautiousReach: 20,
+    });
+    expect(going(inSight).stepType).not.toBe('cautious');
   });
 
   it('Sprint step: its Task is Bounding or Falling back, or some Step of the Path goes to a Tile with an Exposure above 0', () => {

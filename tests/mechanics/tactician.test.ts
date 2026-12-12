@@ -16,7 +16,11 @@ import { tileIndex } from '../../src/engine/mechanics/combat-v2/ground.ts';
 import { DIRECTIONS, type CombatMap, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, tileDistance } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import type { TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
-import { tileScores, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import {
+  tacticians,
+  tileScores,
+  type TacticalContent,
+} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import type { Stance, TacticalCombatState } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import {
@@ -835,22 +839,19 @@ describe('TAI: Decisions of a side', () => {
 });
 
 describe('TAI: Flanking', () => {
-  /**
-   * Fixture values with which a side is Pinned at the end of each Bound once 2 Bounds since its Flanking Fire teams
-   * last ceased to be lie behind it, i.e. whatever ground they gained, since a pinned_gain of 1000 Tiles is more than
-   * any, and with which a Flank Tile stands until it is reached.
-   */
-  const PINNED: TacticalContent = {
-    ...CONTENT,
-    ai: { ...AI, pinnedBounds: 2, pinnedGain: 100_000, flankTime: 100_000 },
-  };
-  const ENEMY = at(20, 10);
+  /** Fixture values with which Flanking Fire teams take any way round, and a Flank Tile stands until it is reached. */
+  const FLANKS: TacticalContent = { ...CONTENT, ai: { ...AI, flankReach: 100_000, flankTime: 100_000 } };
+  const E2 = 'enemies-2';
+  const ENEMY = at(24, 10);
+  /** Where an Agent would see an Enemy on the Tile `ENEMY` in range of the Test rifle, and where it would not. */
+  const NEAR = [at(8, 9), at(8, 11)] as const;
+  const FAR = [at(2, 8), at(2, 12)] as const;
 
   /**
    * An open ground 30 Tiles wide and 21 high, with the Starting area of the Agents' side at its west and that of the
-   * Enemies' side at its east, and a Half-wall on the west side of the Tile `enemy`.
+   * Enemies' side at its east, and a Half-wall on the west side of each Tile of `sheltered`.
    */
-  function ground(enemy: TilePosition): CombatMap {
+  function ground(...sheltered: readonly TilePosition[]): CombatMap {
     let map = open(30, 21);
     for (let y = 8; y < 12; y += 1) {
       for (const x of [0, 1]) {
@@ -858,17 +859,36 @@ describe('TAI: Flanking', () => {
         map = withArea(map, at(28 + x, y), 'enemies');
       }
     }
-    return withPiece(map, enemy, 'west', 'half_wall');
+    return sheltered.reduce((next, tile) => withPiece(next, tile, 'west', 'half_wall'), map);
   }
 
-  /** 4 Agents in 2 Fire teams of 2 against an Enemy that kneels behind its Half-wall and does nothing. */
-  const fight = (content: TacticalContent, enemy = ENEMY): TacticalCombatState =>
-    applied(
+  /**
+   * The fight, with the first time the Tacticians settle anything behind it, of 4 Agents in 2 Fire teams of 2, the odd
+   * one on the Tiles `odd` and the even one on `even`, against Enemies that kneel and do nothing, by default one that
+   * the Half-wall on the west side of its Tile shelters.
+   */
+  function fight(
+    odd: readonly [TilePosition, TilePosition],
+    even: readonly [TilePosition, TilePosition],
+    {
+      content = FLANKS,
+      map = ground(ENEMY),
+      enemies = [ENEMY],
+      values = {},
+    }: {
+      readonly content?: TacticalContent;
+      readonly map?: CombatMap;
+      readonly enemies?: readonly TilePosition[];
+      /** What the even Fire team has besides. */
+      readonly values?: Parameters<typeof withValues>[2];
+    } = {},
+  ): TacticalCombatState {
+    return applied(
       begun(
         scene(
-          ground(enemy),
-          [{ tile: at(2, 8) }, { tile: at(2, 10) }, { tile: at(2, 12) }, { tile: at(4, 10) }],
-          [{ tile: enemy, values: { kneeling: true } }],
+          map,
+          [{ tile: odd[0] }, { tile: even[0], values }, { tile: odd[1] }, { tile: even[1], values }],
+          enemies.map((tile) => ({ tile, values: { kneeling: true } })),
           SEED,
           content,
         ),
@@ -877,30 +897,7 @@ describe('TAI: Flanking', () => {
       ENEMIES_BY_HAND,
       content,
     );
-
-  /** The states after each Tick in which no shot hits, until `until` holds or `ticks` have passed, the first the state itself. */
-  function played(
-    state: TacticalCombatState,
-    content: TacticalContent,
-    until: (state: TacticalCombatState) => boolean,
-    ticks: number,
-  ): TacticalCombatState[] {
-    const states = [state];
-    while (states.length <= ticks && !until(states.at(-1)!)) {
-      states.push(after(states.at(-1)!, TICK, MISSES, content));
-    }
-    return states;
   }
-
-  /** The states at which a Bound starts, in order. */
-  const boundStarts = (states: readonly TacticalCombatState[]): TacticalCombatState[] =>
-    states.filter(
-      (state, place) =>
-        state.tacticians.agents.bounding !== null &&
-        (place === 0 ||
-          states[place - 1]!.tacticians.agents.bounding === null ||
-          state.tacticians.agents.boundSince !== states[place - 1]!.tacticians.agents.boundSince),
-    );
 
   /** The angle at `at` between the directions to `a` and to `b`, in degrees. */
   const angleAt = (from: TilePosition, a: TilePosition, b: TilePosition): number => {
@@ -921,98 +918,104 @@ describe('TAI: Flanking', () => {
     !sheltersAgainst(layout(map), foe, tile) &&
     angleAt(foe, tile, rest) >= AI.flankAngle - 1e-9;
 
-  /** The Combatant of a side nearest to a Tile, and of several at that distance the first in the order of its side. */
-  const nearestTo = (state: TacticalCombatState, ids: readonly string[], tile: TilePosition): TilePosition =>
-    ids
-      .map((id) => combatant(state, id).tile)
-      .reduce((best, each) => (tileDistance(each, tile) < tileDistance(best, tile) ? each : best));
+  /** The Task of each Agent, in the order of the side: those of the odd Fire team are the first and the third. */
+  const tasksOf = (state: TacticalCombatState) => agentsOf(state).map((item) => item.task);
 
-  const flankStates = played(
-    fight(PINNED),
-    PINNED,
-    (state) => state.tacticians.agents.flanking !== null,
-    4000,
-  );
-  const flanking = flankStates.at(-1)!;
-
-  it('Pinned after pinned_bounds Bounds: the half that would make the next Bound flanks toward a Flank Tile, and the others are Overwatching', () => {
+  it('Flanking Fire teams: as one half has the opponents Under fire, the other goes round toward a Flank Tile, and the first is Overwatching', () => {
+    const flanking = fight(NEAR, FAR);
     const tactician = flanking.tacticians.agents;
-    expect(tactician.flanking).not.toBeNull();
-    // The side is Pinned at the end of the Bound pinned_bounds Bounds after its first: its first Bound starts at Begin,
-    // and each of the next two at the end of the one before.
-    const starts = boundStarts(flankStates);
-    expect(starts.map((state) => state.tacticians.agents.bounds.length)).toEqual([0, 1, 2]);
-    expect(flankStates.slice(0, -1).every((state) => state.tacticians.agents.flanking === null)).toBe(true);
-    // The odd Fire teams made the last Bound, so the even ones would make the next and are the Flanking Fire teams.
-    expect(tactician).toMatchObject({ bounding: 0, flanking: 1, flanked: E1, flankSince: flanking.time });
-    expect(tactician.bounds).toHaveLength(2);
-    for (const item of agentsOf(flanking)) {
-      expect(item.task).toBe(item.fireTeam % 2 === 1 ? 'flanking' : 'overwatching');
-      expect(item.boundFrom).toBeNull();
-    }
-    // The Flank Tile meets every condition against the Overwatching Combatant nearest to the flanked opponent.
-    const overwatching = agentsOf(flanking)
-      .filter((item) => item.task === 'overwatching')
-      .map((item) => item.id);
-    const flankTile = tactician.flankTile!;
-    expect(isFlankTile(flanking.map, flankTile, ENEMY, nearestTo(flanking, overwatching, ENEMY))).toBe(true);
-    // Every way of the side and the Pull of a Flanking Combatant lead to it: no Candidate Tile has a greater Pull than one nearer to it.
-    const pulls = scoresOf(flanking, A2).tiles;
-    const onIt = pulls.find((item) => sameTile(item.tile, flankTile));
-    if (onIt !== undefined) {
-      expect(Math.max(...pulls.map((item) => item.pull))).toBe(onIt.pull);
-    }
+    expect(tactician).toMatchObject({ bounding: 0, flanking: 1, flanked: E1, flankSince: 0 });
+    expect(tacticians(FLANKS, flanking)).toMatchObject([
+      {
+        side: 'agents',
+        underFire: [
+          { forward: 2, seeing: 2 },
+          { forward: 2, seeing: 0 },
+        ],
+      },
+      {},
+    ]);
+    expect(tasksOf(flanking)).toEqual(['overwatching', 'flanking', 'overwatching', 'flanking']);
+    expect(isFlankTile(flanking.map, tactician.flankTile!, ENEMY, NEAR[0])).toBe(true);
+    // Until it ends, no Fire team makes a Bound.
+    const waiting = after(flanking, 2 * AI.boundPause, MISSES, FLANKS);
+    expect(waiting.tacticians.agents).toMatchObject({
+      flanking: 1,
+      flankTile: tactician.flankTile,
+      boundSince: 0,
+    });
     // Only a change of Task to or from Falling back is entered in the Tactical log.
     expect(flanking.log.some((entry) => entry.kind === 'task')).toBe(false);
   });
 
-  it('End: once a Flanking Combatant stands on the Flank Tile, the other half starts its Bound and the half that flanked is Overwatching', () => {
-    const tactician = flanking.tacticians.agents;
-    const reached = standing(flanking, A2, tactician.flankTile!, { action: null, order: null });
-    const next = after(reached, TICK, MISSES, PINNED);
-    expect(next.tacticians.agents).toMatchObject({
-      bounding: 0,
-      boundSince: next.time,
-      bounds: [],
-      flanking: null,
-      flanked: null,
-      flankTile: null,
-      flankSince: 0,
-    });
-    for (const item of agentsOf(next)) {
-      expect(item.task).toBe(item.fireTeam % 2 === 0 ? 'bounding' : 'overwatching');
-      expect(item.boundFrom).toEqual(item.fireTeam % 2 === 0 ? item.tile : null);
+  it('Flanking Fire teams: it is weighed again at the end of each Bound', () => {
+    // No Agent would see the Enemy in range as Bounding overwatch starts, and the odd Fire team goes first.
+    let state = fight(FAR, [at(1, 7), at(1, 13)]);
+    expect(state.tacticians.agents).toMatchObject({ bounding: 0, flanking: null });
+    while (state.tacticians.agents.boundSince === 0 && state.tacticians.agents.flanking === null) {
+      state = after(state, TICK, MISSES, FLANKS);
     }
-    // Until then the Flank Tile stands, and no Fire team makes a Bound.
-    const waiting = after(flanking, TICK, MISSES, PINNED);
-    expect(waiting.tacticians.agents).toMatchObject({ flanking: 1, flankTile: tactician.flankTile });
-    expect(waiting.tacticians.agents.boundSince).toBe(tactician.boundSince);
+    // Its Bound brought it where it would, so at the end of it the even Fire team goes round rather than bound.
+    expect(agentsOf(state)[0]!.tile.x).toBeGreaterThan(FAR[0].x);
+    expect(state.time).toBeGreaterThanOrEqual(AI.boundPause);
+    expect(state.tacticians.agents).toMatchObject({ flanking: 1, boundSince: 0, flankSince: state.time });
   });
 
-  it('Pinned where no Flank Tile exists: no Flanking Fire team, and Pinned again only pinned_bounds Bounds later', () => {
-    // The Enemy stands at the east edge of the ground, and with a flank_angle of 180 a Flank Tile would lie straight
-    // on beyond it from the Overwatching Agent nearest to it, i.e. off the Combat map.
-    const content: TacticalContent = { ...PINNED, ai: { ...PINNED.ai, flankAngle: 180 } };
-    const edge = at(29, 10);
-    const states = played(fight(content, edge), content, () => false, 3000);
-    expect(states.every((state) => state.tacticians.agents.flanking === null)).toBe(true);
-    expect(states.every((state) => state.tacticians.agents.flankTile === null)).toBe(true);
-    expect(states.every((state) => agentsOf(state).every((item) => item.task !== 'flanking'))).toBe(true);
-    const starts = boundStarts(states);
-    expect(starts.length).toBeGreaterThanOrEqual(6);
-    // Pinned at the end of the third Bound and of the fifth: each time the means before it are forgotten.
-    expect(starts.slice(0, 6).map((state) => state.tacticians.agents.bounds.length)).toEqual([
-      0, 1, 2, 1, 2, 1,
-    ]);
-    // Each mean is that of the distance from each Bounding and each Overwatching Agent to the Enemy, in hundredths of
-    // a Tile and rounded down.
-    for (const state of starts.slice(1, 6)) {
-      const agents = agentsOf(state);
-      const mean = Math.floor(
-        (100 * agents.reduce((sum, item) => sum + tileDistance(item.tile, edge), 0)) / agents.length,
-      );
-      expect(state.tacticians.agents.bounds.at(-1)).toBe(mean);
+  it('Flanking Fire teams: no half goes round an opponent whose cover does not shelter it, by a way longer than flank_reach, or while nobody in it can set off', () => {
+    const ducking = { ducking: true, suppressionHundredths: 10_000 };
+    const unnerved = { unnerved: { kind: 'fleeing', until: 100_000 } } as const;
+    const scenes: readonly TacticalCombatState[] = [
+      fight(NEAR, FAR, { map: ground() }),
+      fight(NEAR, FAR, { content: { ...FLANKS, ai: { ...FLANKS.ai, flankReach: 40 } } }),
+      fight(NEAR, FAR, { values: ducking }),
+      fight(NEAR, FAR, { values: unnerved }),
+    ];
+    for (const state of scenes) {
+      expect(state.tacticians.agents).toMatchObject({ bounding: 0, flanking: null, flankTile: null });
     }
+  });
+
+  it('Flanking Fire teams: of two halves that could both go round, the one with more Combatants that can set off does, or else the one that would make the next Bound', () => {
+    const near = [at(8, 7), at(8, 13)] as const;
+    expect(fight(NEAR, near).tacticians.agents.flanking).toBe(1);
+    const one = fight(NEAR, near, { values: { ducking: true, suppressionHundredths: 10_000 } });
+    expect(one.tacticians.agents.flanking).toBe(0);
+  });
+
+  it('End: once a Flanking Combatant stands on the Flank Tile, its half starts a Bound, and on any other end the other half does', () => {
+    const none = { flanking: null, flanked: null, flankTile: null, flankSince: 0 };
+    const flanking = fight(NEAR, FAR);
+    const onIt = standing(flanking, A2, flanking.tacticians.agents.flankTile!, { action: null, order: null });
+    const reached = after(onIt, TICK, MISSES, FLANKS);
+    expect(reached.tacticians.agents).toMatchObject({ ...none, bounding: 1, boundSince: reached.time });
+    expect(tasksOf(reached)).toEqual(['overwatching', 'bounding', 'overwatching', 'bounding']);
+
+    const content: TacticalContent = { ...FLANKS, ai: { ...FLANKS.ai, flankTime: TICK } };
+    const timeUp = after(fight(NEAR, FAR, { content }), TICK, MISSES, content);
+    expect(timeUp.tacticians.agents).toMatchObject({ ...none, bounding: 0, boundSince: timeUp.time });
+    expect(tasksOf(timeUp)).toEqual(['bounding', 'overwatching', 'bounding', 'overwatching']);
+  });
+
+  it('End: once its side has no Contact of the flanked opponent, its Fire teams go on against the next one, and a decision falls due for each of them', () => {
+    const second = at(24, 14);
+    const flanking = fight(NEAR, FAR, { map: ground(ENEMY, second), enemies: [ENEMY, second] });
+    const { flanked } = flanking.tacticians.agents;
+    const [other, tile] = flanked === E1 ? [E2, second] : [E1, ENEMY];
+    const next = after(fallen(flanking, [flanked!]), TICK, MISSES, FLANKS);
+    const tactician = next.tacticians.agents;
+    expect(tactician).toMatchObject({ flanking: 1, flanked: other, flankSince: next.time });
+    expect(wouldHaveInSight(layout(next.map), tactician.flankTile!, tile)).toBe(true);
+    expect(sheltersAgainst(layout(next.map), tile, tactician.flankTile!)).toBe(false);
+    for (const id of [A2, A4]) {
+      expect(combatant(next, id).ai.decideAt).toBeLessThanOrEqual(next.time + AI.reactionDelay);
+    }
+  });
+
+  it('Fire teams are not divided anew while a side has Flanking Fire teams', () => {
+    const flanking = fight(NEAR, FAR);
+    const alone = after(fallen(flanking, [A1, A3]), TICK, MISSES, FLANKS);
+    expect(alone.tacticians.agents.flanking).toBe(1);
+    expect([A2, A4].map((id) => combatant(alone, id).fireTeam)).toEqual([1, 1]);
   });
 
   it('Stance Flank: a Combatant given it by a Set Stance input is Flanking toward a Flank Tile that the Tactician picks', () => {
@@ -1046,8 +1049,7 @@ describe('TAI: Flanking', () => {
     expect(back.tacticians.agents.flankTile).toBeNull();
   });
 
-  it('End: once a Flanking Combatant would see an opponent nearer to it than the flanked one, the Flank Tile is no more', () => {
-    const E2 = 'enemies-2';
+  it('End: once a Flanking Combatant would see another opponent, at most flank_halt_distance away and nearer to it than the flanked one, the Flank Tile is no more', () => {
     const state = applied(
       begun(
         scene(
@@ -1067,8 +1069,13 @@ describe('TAI: Flanking', () => {
     });
     // Once one stands nearer, in sight, the Flank Tile is no more, and with the Stance Flank the Tactician at once
     // picks another, against that nearer opponent.
-    const met = after(standing(flank, E2, at(8, 13)), TICK, MISSES);
+    const nearer = standing(flank, E2, at(8, 13));
+    const met = after(nearer, TICK, MISSES);
     expect(met.tacticians.agents).toMatchObject({ flanked: E2, flankSince: met.time });
+    // One farther off than flank_halt_distance ends nothing, however near the flanked one is.
+    const halted = { ...CONTENT, ai: { ...AI, flankHaltDistance: 2 } };
+    const passed = after({ ...nearer, ai: halted.ai }, TICK, MISSES, halted);
+    expect(passed.tacticians.agents).toMatchObject({ flanked: E1, flankSince: flank.time });
   });
 
   it('Candidate Tiles of a Flanking Combatant: only those nearer to the Flank Tile, and it goes on at a Sprint step while it has another', () => {

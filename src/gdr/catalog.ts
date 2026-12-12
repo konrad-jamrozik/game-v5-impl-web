@@ -1300,10 +1300,10 @@ const schemas = {
       cautious_reach: whole(0),
       body_offence_share: hundredths(0),
       expected_burns: whole(0),
-      pinned_bounds: whole(1),
-      pinned_gain: hundredths(0),
       flank_angle: whole(0),
+      flank_reach: whole(1),
       flank_time: whole(1),
+      flank_halt_distance: whole(0),
       least_explosive_tokens: whole(0),
       combatants_per_explosive_token: whole(1),
       explosive_token_time: whole(0),
@@ -1357,10 +1357,10 @@ const schemas = {
       cautiousReach: g.cautious_reach,
       bodyOffenceShare: g.body_offence_share,
       expectedBurns: g.expected_burns,
-      pinnedBounds: g.pinned_bounds,
-      pinnedGain: g.pinned_gain,
       flankAngle: g.flank_angle,
+      flankReach: g.flank_reach,
       flankTime: g.flank_time,
+      flankHaltDistance: g.flank_halt_distance,
       leastExplosiveTokens: g.least_explosive_tokens,
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
@@ -1777,6 +1777,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['bound_pause', parameters.boundPause],
     ['shelter_reach', parameters.shelterReach],
     ['bound_detour', parameters.boundDetour],
+    ['flank_reach', parameters.flankReach],
     ['flank_time', parameters.flankTime],
     ['explosive_token_time', parameters.explosiveTokenTime],
   ];
@@ -1815,14 +1816,13 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     problems.push(`${owner}: flank_angle must be from 0 to 180`);
   }
   if (
-    parameters.pinnedBounds > 1000 ||
+    parameters.flankHaltDistance > 1000 ||
     parameters.leastExplosiveTokens > 1000 ||
     parameters.combatantsPerExplosiveToken > 1000 ||
-    parameters.pinnedGain > 100_000 ||
     parameters.coverValue > 100_000
   ) {
     problems.push(
-      `${owner}: pinned_bounds, least_explosive_tokens, combatants_per_explosive_token, pinned_gain, and cover_value must be at most 1000`,
+      `${owner}: flank_halt_distance, least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
     );
   }
   if (parameters.tilesPerTick > 100_000) {
@@ -2479,10 +2479,10 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['cautious_reach', 'whole'],
     ['body_offence_share', 'hundredths'],
     ['expected_burns', 'whole'],
-    ['pinned_bounds', 'whole'],
-    ['pinned_gain', 'hundredths'],
     ['flank_angle', 'whole'],
+    ['flank_reach', 'whole'],
     ['flank_time', 'whole'],
+    ['flank_halt_distance', 'whole'],
     ['least_explosive_tokens', 'whole'],
     ['combatants_per_explosive_token', 'whole'],
     ['explosive_token_time', 'whole'],

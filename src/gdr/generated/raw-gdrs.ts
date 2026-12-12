@@ -44294,10 +44294,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "expected_burns": 3,
         "cover_value": 10,
-        "pinned_bounds": 4,
-        "pinned_gain": 1,
         "flank_angle": 60,
+        "flank_reach": 3000,
         "flank_time": 2000,
+        "flank_halt_distance": 12,
         "least_explosive_tokens": 2,
         "combatants_per_explosive_token": 8,
         "explosive_token_time": 3000

@@ -188,8 +188,8 @@ export function TacticianTab(props: {
               <dd data-testid={`tsim-search-${outlook.side}`}>{block.search}</dd>
               <dt>Bounding overwatch</dt>
               <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
-              <dt>Pinned</dt>
-              <dd data-testid={`tsim-pinned-${outlook.side}`}>{block.pinned}</dd>
+              <dt>Under fire</dt>
+              <dd data-testid={`tsim-under-fire-${outlook.side}`}>{block.underFire}</dd>
               <dt>Flanking</dt>
               <dd data-testid={`tsim-flanking-${outlook.side}`}>{block.flanking}</dd>
               <dt>Pathfinder</dt>

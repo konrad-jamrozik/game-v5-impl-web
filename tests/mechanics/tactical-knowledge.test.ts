@@ -287,7 +287,7 @@ describe('TAI: Search', () => {
     // The middle of columns 10 and 11 of rows 0 to 3: of the four Tiles around it the northernmost and westernmost.
     expect(searchOf(state)).toMatchObject({ from: at(10, 1), tile: at(10, 1) });
     expect(tacticians(content, state)).toMatchObject([
-      { side: 'agents', search: at(10, 1), nearest: null, mean: null },
+      { side: 'agents', search: at(10, 1), nearest: null },
       {},
     ]);
     // Once the Combatant looks at that Tile, the next one is another that it has not had in sight.

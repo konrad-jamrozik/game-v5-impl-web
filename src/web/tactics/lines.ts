@@ -16,6 +16,7 @@ import {
   type TracedDecision,
   type TracedTactician,
   type TracedTile,
+  type UnderFire,
 } from '../../engine/index.ts';
 import { hundredthsText, nameOf, orderText, tileName, wholeTimeUnits } from '../combat-v2/combat-model.ts';
 
@@ -32,16 +33,17 @@ export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
   firedAt: 'Fired at',
   burning: 'Burning',
   taskChanged: 'Task changed',
+  flankTile: 'Another Flank Tile',
   recovered: 'No longer held back',
   rethink: 'rethink_time passed',
 };
 
 const FLANK_END_NAMES: Readonly<Record<FlankEnd, string>> = {
   reached: 'a Flanking Combatant reached the Flank Tile',
-  flankedDown: 'the flanked opponent is no longer Able to fight',
+  flankedDown: 'the side has no Contact of the flanked opponent',
   timeUp: 'flank_time passed',
-  noneFlanking: 'no Flanking Combatant is Able to fight',
-  otherOpponent: 'a Flanking Combatant would see an opponent nearer than the flanked one',
+  noneFlanking: 'no Combatant is Flanking that is not Unnerved',
+  otherOpponent: 'a Flanking Combatant would see another opponent within flank_halt_distance and nearer',
 };
 
 /** The half of the Fire teams, e.g. "Odd Fire teams": the first Fire team is odd, as its number is 1. */
@@ -64,7 +66,7 @@ export interface TacticianBlock {
   readonly side: Side;
   readonly search: string;
   readonly bounding: string;
-  readonly pinned: string;
+  readonly underFire: string;
   readonly flanking: string;
   readonly pathfinder: string;
   readonly fireTeams: readonly FireTeamRow[];
@@ -94,24 +96,28 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
       ? outlook.nearest === null
         ? 'Not yet: no Contact'
         : `Not yet: nearest Contact ${tilesText(outlook.nearest)}, starts at ${ai.boundingOverwatchDistance}`
-      : [
-          `${halfName(tactician.bounding)} bound since ${wholeTimeUnits(tactician.boundSince)} TU`,
-          `${timeUnitsText(Math.min(ai.boundPause, state.time - tactician.boundSince))} of ${timeUnitsText(ai.boundPause)} TU`,
-          outlook.waits.length === 0
-            ? 'waits for none'
-            : `waits for ${outlook.waits
-                .map(
-                  (wait) =>
-                    `${nameOf(state, wait.combatant)} to ${[
-                      wait.move ? 'move' : null,
-                      wait.raise ? 'raise' : null,
-                    ]
-                      .filter((item) => item !== null)
-                      .join(' and ')}`,
-                )
-                .join(', ')}`,
-        ].join(' · ');
-  const pinned = pinnedLine(state, outlook);
+      : tactician.flanking !== null
+        ? // TAI, Flanking: while a side has Flanking Fire teams, no Fire team of it makes a Bound.
+          `No Bound while ${halfName(tactician.flanking)} are Flanking`
+        : [
+            `${halfName(tactician.bounding)} bound since ${wholeTimeUnits(tactician.boundSince)} TU`,
+            `${timeUnitsText(Math.min(ai.boundPause, state.time - tactician.boundSince))} of ${timeUnitsText(ai.boundPause)} TU`,
+            outlook.waits.length === 0
+              ? 'waits for none'
+              : `waits for ${outlook.waits
+                  .map(
+                    (wait) =>
+                      `${nameOf(state, wait.combatant)} to ${[
+                        wait.move ? 'move' : null,
+                        wait.raise ? 'raise' : null,
+                      ]
+                        .filter((item) => item !== null)
+                        .join(' and ')}`,
+                  )
+                  .join(', ')}`,
+          ].join(' · ');
+  const underFire =
+    tactician.bounding === null ? 'Not in Bounding overwatch' : underFireText(outlook.underFire);
   const flanking =
     tactician.flankTile === null
       ? tactician.flanking === null
@@ -140,35 +146,19 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
       };
     }),
   }));
-  return { side, search, bounding, pinned, flanking, pathfinder, fireTeams };
+  return { side, search, bounding, underFire, flanking, pathfinder, fireTeams };
 }
 
 /**
- * TSIM, Tactician, Pinned: the mean distance now, the mean at the end of each of its last Bounds, and what the next end
- * of a Bound would judge: the side is Pinned where the mean then exceeds that of `pinned_bounds` Bounds before less
- * `pinned_gain`.
+ * TSIM, Tactician, Under fire: of each half of the Fire teams, how many of the Combatants that go forward would see an
+ * opponent in range, e.g. "Odd Fire teams 3 of 4 · Even Fire teams 0 of 4".
  */
-function pinnedLine(state: TacticalCombatState, outlook: TacticianOutlook): string {
-  const tactician = state.tacticians[outlook.side];
-  const { ai } = state;
-  if (tactician.bounding === null) {
-    return 'Not in Bounding overwatch';
-  }
-  const parts = [outlook.mean === null ? 'No Contact now' : `Mean ${hundredthsText(outlook.mean)} now`];
-  if (tactician.bounds.length > 0) {
-    parts.push(tactician.bounds.map((mean) => hundredthsText(mean)).join(', '));
-  }
-  // The Bound pinned_bounds Bounds before the next one to end is the oldest kept, once as many are kept.
-  const against = tactician.bounds.length >= ai.pinnedBounds ? tactician.bounds[0] : undefined;
-  parts.push(
-    against === undefined
-      ? `${ai.pinnedBounds - tactician.bounds.length} more Bounds before it judges`
-      : `Pinned above ${hundredthsText(against - ai.pinnedGain)}`,
-  );
-  return parts.join(' · ');
-}
+const underFireText = (halves: readonly [UnderFire, UnderFire]): string =>
+  halves
+    .map(({ forward, seeing }, half) => `${halfName(half === 0 ? 0 : 1)} ${seeing} of ${forward}`)
+    .join(' · ');
 
-/** TSIM, Tactician, Tactician log: one entry, e.g. "530 · Pinned: mean 13.40 above 13.10". */
+/** TSIM, Tactician, Tactician log: one entry, e.g. "530 · Bound: Even Fire teams". */
 export function tacticianEntryLine(state: TacticalCombatState, entry: TracedTactician): string {
   const what = (() => {
     switch (entry.kind) {
@@ -180,17 +170,16 @@ export function tacticianEntryLine(state: TacticalCombatState, entry: TracedTact
         return 'Bounding overwatch starts';
       case 'bound':
         return `Bound: ${halfName(entry.half)}`;
-      case 'boundEnd': {
-        const judged =
-          entry.against === null
-            ? 'too few Bounds to judge'
-            : `${entry.pinned ? 'Pinned' : 'not Pinned'}: mean ${hundredthsText(entry.mean)} ${entry.pinned ? 'above' : 'at most'} ${hundredthsText(entry.against - state.ai.pinnedGain)}`;
-        return `End of Bound of ${halfName(entry.half)} · mean ${hundredthsText(entry.mean)} · ${judged}`;
-      }
+      case 'boundEnd':
+        return `End of Bound: ${halfName(entry.half)} · Under fire: ${underFireText(entry.underFire)}`;
       case 'flank':
         return `${entry.half === null ? 'Stance Flank' : `Flanking ${halfName(entry.half)}`}: flank ${nameOf(state, entry.flanked)} toward ${tileName(entry.tile)}`;
       case 'noFlankTile':
-        return `${entry.half === null ? 'Stance Flank' : `Pinned, ${halfName(entry.half)}`}: no Flank Tile`;
+        return `No flank by ${halfName(entry.half)}: ${
+          entry.flanked === null
+            ? 'no opponent to flank'
+            : `no Flank Tile against ${nameOf(state, entry.flanked)}`
+        }`;
       case 'flankEnd':
         return `Flanking ends: ${FLANK_END_NAMES[entry.reason]}`;
     }

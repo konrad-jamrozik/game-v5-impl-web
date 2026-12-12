@@ -114,6 +114,7 @@ import {
   type TacticalThinking,
   type TracedTile,
   type Task,
+  type UnderFire,
 } from './tactical-state.ts';
 import { voxelGroundAfter } from './voxels.ts';
 
@@ -398,6 +399,37 @@ export function tilesWithinReach(ground: Ground, foes: readonly number[], range:
   }
   return tiles;
 }
+
+/**
+ * TAI, Pull: whether a Combatant would see an opponent in range from the Tile it stands on: that Tile would have the
+ * Tile of the opponent in sight and lies at a distance of at most the range of its Weapon handling from it.
+ */
+export const seesInRange = (sim: Sim, unit: Unit, foe: Unit): boolean =>
+  tileDistance(unit.c.tile, foe.c.tile) <= unit.c.handling.range && hasSight(sim.ground, unit.at, foe.at);
+
+/** TAI, Fire teams: whether a Combatant goes forward: its Task is Advancing, Bounding, Overwatching, or Flanking. */
+export const isForward = (unit: Unit): boolean => unit.c.task !== 'holding' && unit.c.task !== 'fallingBack';
+
+/**
+ * TAI, Flanking, Under fire: how many of the Combatants `own` of one side, those Able to fight, go forward in one half
+ * of its Fire teams, and how many of those would see one of the opponents `foes` in range.
+ */
+export function underFireOf(
+  sim: Sim,
+  own: readonly Unit[],
+  foes: readonly Unit[],
+  half: FireTeamHalf,
+): UnderFire {
+  const forward = own.filter((unit) => halfOf(unit.c.fireTeam) === half && isForward(unit));
+  const seeing = forward.filter((unit) => foes.some((foe) => seesInRange(sim, unit, foe)));
+  return { forward: forward.length, seeing: seeing.length };
+}
+
+/**
+ * TAI, Flanking, Under fire: whether one half of the Fire teams of a side has the opponents Under fire: more than half
+ * of its Combatants that go forward would see one of them in range.
+ */
+export const hasUnderFire = ({ forward, seeing }: UnderFire): boolean => 2 * seeing > forward;
 
 function gcd(a: number, b: number): number {
   let x = a;
@@ -1692,8 +1724,11 @@ export interface TacticianOutlook {
    * has no Contact.
    */
   readonly nearest: number | null;
-  /** TAI, Flanking, Pinned: the mean distance by which it would judge whether it is Pinned were its Bound to end now. */
-  readonly mean: number | null;
+  /**
+   * TAI, Flanking, Under fire: what says whether each half of its Fire teams has the opponents Under fire, the odd ones
+   * first.
+   */
+  readonly underFire: readonly [UnderFire, UnderFire];
   /** TAI, Bounding overwatch, End of a Bound: the Bounding Combatants the Bound waits for. */
   readonly waits: readonly BoundWait[];
 }
@@ -1731,15 +1766,6 @@ export function tacticiansOf(real: Sim): TacticianOutlook[] {
         nearest = nearest === null ? distance : Math.min(nearest, distance);
       }
     }
-    const part = own.filter((unit) => unit.c.task === 'bounding' || unit.c.task === 'overwatching');
-    let mean: number | null = null;
-    if (part.length > 0 && known.length > 0) {
-      let sum = 0;
-      for (const unit of part) {
-        sum += Math.min(...known.map((foe) => tileDistance(unit.c.tile, foe.c.tile)));
-      }
-      mean = Math.floor((100 * sum) / part.length);
-    }
     const waits = own
       .filter(
         (unit) =>
@@ -1754,7 +1780,7 @@ export function tacticiansOf(real: Sim): TacticianOutlook[] {
       goal: drawnTo < 0 ? null : tileAt(sim.ground, drawnTo),
       search: tactician.search?.tile ?? null,
       nearest,
-      mean,
+      underFire: [underFireOf(sim, own, known, 0), underFireOf(sim, own, known, 1)],
       waits,
     };
   });
@@ -2386,23 +2412,28 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
 
 /**
  * TAI, Step type of a Go to: the first of these whose condition holds: the Cautious step where the Path to the Tile has
- * at most cautious_reach Steps and the Task of the Combatant is not Falling back; the Sprint step where its side has a
- * Contact and its Task is Bounding, Flanking, or Falling back, or the Exposure of the Tile to which some Step of the
- * Path goes is above 0; and the Standard step.
+ * at most cautious_reach Steps, the Task of the Combatant is not Falling back, and no opponent stands on a Tile that its
+ * Tile would have in sight; the Sprint step where its side has a Contact and its Task is Bounding, Flanking, or Falling
+ * back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the Standard step.
  */
 function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): StepType {
   const task = unit.c.task;
+  const named = namedOf(scoring);
   let steps = 0;
   let exposed = false;
   for (let at = chosen; at !== unit.at && at >= 0; at = scoring.from[at] as number) {
     steps += 1;
     exposed ||= (scoring.stepExposure[at] as number) > 0;
   }
-  if (steps <= sim.ai.cautiousReach && task !== 'fallingBack') {
+  if (
+    steps <= sim.ai.cautiousReach &&
+    task !== 'fallingBack' &&
+    !named.some((foe) => hasSight(sim.ground, unit.at, foe.at))
+  ) {
     return 'cautious';
   }
   const rushes = task === 'bounding' || task === 'flanking' || task === 'fallingBack';
-  return exposed || (rushes && namedOf(scoring).length > 0) ? 'sprint' : 'standard';
+  return exposed || (rushes && named.length > 0) ? 'sprint' : 'standard';
 }
 
 /** TAI, Tactical order of a decision: what a decision comes to. */

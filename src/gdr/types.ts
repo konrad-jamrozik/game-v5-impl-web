@@ -1125,14 +1125,14 @@ export interface TacticalAiParametersGdr {
   readonly bodyOffenceShare: number;
   /** How many burns a Blast value counts for an opponent that the flames of the Blast would catch: a whole number from 0 to 20. */
   readonly expectedBurns: number;
-  /** How many Bounds back a side looks to judge whether it is Pinned: a whole number of at least 1. */
-  readonly pinnedBounds: number;
-  /** The least distance, in Tiles, by which those Bounds must have brought the side nearer for it not to be Pinned. */
-  readonly pinnedGain: number;
   /** The least angle, in degrees, at the flanked opponent between a Flank Tile and the rest of its side: from 0 to 180. */
   readonly flankAngle: number;
+  /** The greatest Concealed way to a Flank Tile of Flanking Fire teams, in Ticks. */
+  readonly flankReach: number;
   /** The longest time for which a Flank Tile stands. */
   readonly flankTime: number;
+  /** The distance at or within which an opponent other than the flanked one ends a flank: a whole number of Tiles. */
+  readonly flankHaltDistance: number;
   /** The fewest Explosive tokens a side holds at Begin: a whole number. */
   readonly leastExplosiveTokens: number;
   /** How many Combatants of a side give it one Explosive token at Begin, beyond the fewest: a whole number of at least 1. */
