@@ -235,9 +235,9 @@ export function healthBarHex(share: number): string {
 
 /** CSIM2, Symbols, Health bars: how full the Health bar of a Combatant is, each from 0 to 1. */
 export interface HealthBar {
-  /** The share that its current health is of its effective max health. */
+  /** The share that its current health is of its `health`. */
   readonly health: number;
-  /** The share that its current armor is of its armor; null for a Combatant whose armor is 0. */
+  /** The share that its current armor is of its effective armor; null for a Combatant that has none. */
   readonly armor: number | null;
 }
 

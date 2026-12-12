@@ -1,9 +1,9 @@
 /**
  * TCOMBAT, Course of a Tactical combat: the state of a Tactical combat. It is one JSON value that holds everything the
  * rules of TCOMBAT, TDETECT, TSTRAIN, and TAI read: the Combat map, the parameter values at the start, the seed, the
- * time, each Combatant with its values of Combat, its Attributes, its Weapon handling, the Tactical action it is
+ * time, each Combatant with its Attributes, its Weapon with its Weapon handling, its Armor, the Tactical action it is
  * making, its Tactical order and its Stance, what the fight has done to it, and what the other side knows of it, each
- * Tactical input with its time, and the Tactical log. The next state follows from the state, the values of Combat of
+ * Tactical input with its time, and the Tactical log. The next state follows from the state, the CombatParameters of
  * the Game build, and the next Tactical input, so nothing here keeps anything: the caller holds the state and hands it
  * back.
  *
@@ -13,8 +13,8 @@
 import {
   tacticalDetectionParametersOfValue,
   tacticalStrainParametersOfValue,
-  type AgentParametersGdr,
   type CombatParametersGdr,
+  type CombatantArchetypeGdr,
   type TacticalAiParametersGdr,
   type TacticalCombatParametersGdr,
   type TacticalDetectionParametersGdr,
@@ -22,15 +22,8 @@ import {
 } from '../../../gdr/index.ts';
 import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
-import { effectiveSkill } from '../agents/agents.ts';
-import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
-import {
-  ATTRIBUTE_MAX,
-  PROFILE_ATTRIBUTES,
-  TERROR_MAX,
-  type ProfileAttribute,
-  type SuppliedAttributes,
-} from './attributes.ts';
+import { damageBounds } from '../combat/combat.ts';
+import { ATTRIBUTES, ATTRIBUTE_MAX, TERROR_MAX, type Attribute, type Attributes } from './attributes.ts';
 import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
 import {
   BLAST_LOOKS,
@@ -77,12 +70,11 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 15;
+export const TACTICAL_COMBAT_FORMAT = 16;
 
-/** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
+/** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
   readonly combatParameters: CombatParametersGdr;
-  readonly agentParameters: AgentParametersGdr;
   /** TCOMBAT, PieceKind and PieceMaterial: the kinds of Piece of the Game build, with the Voxels of each. */
   readonly pieces: PieceCatalog;
 }
@@ -92,6 +84,8 @@ export interface TacticalBuild {
  * each factor and each angle in hundredths.
  */
 export interface TacticalRules extends ShotRules {
+  /** TCOMBAT, Combatants out of the fight: the share of its `health` that leaves a Combatant Incapacitated. */
+  readonly incapacitatedHealthShare: number;
   /** The time of a Rotation. */
   readonly rotationTime: number;
   /** The time of a Kneel, of a Stand up, and of a Lean out or a Lean back. */
@@ -536,27 +530,22 @@ export interface TacticalCombatant {
   readonly weapon: string;
   /** TCOMBAT, Glossary: the Weapon handling of its Weapon. */
   readonly handling: WeaponHandling;
-  /** Its base skill, in hundredths. */
-  readonly skillHundredths: number;
-  /** Its current health, in hundredths of a health point. */
+  /** The identifier of its Armor. */
+  readonly armor: string;
+  /** ATTR, The twelve Attributes: its Attributes. */
+  readonly attributes: Attributes;
+  /** ATTR, CombatantArchetype: how much the first sight of it frightens an opponent. */
+  readonly terror: number;
+  /** Its current health, in hundredths of a health point, which starts at its `health` and only falls. */
   readonly healthHundredths: number;
-  /** Its effective max health. */
-  readonly maxHealth: number;
   /** TSTRAIN, Exhaustion of a fight: its exhaustion, in hundredths, which only rises in a Tactical combat. */
   readonly exhaustionHundredths: number;
   /** Its effective weapon damage. */
   readonly weaponDamage: number;
   /** Its effective armor. */
-  readonly armor: number;
+  readonly effectiveArmor: number;
   /** Its current armor, which starts at the effective armor and only falls. */
   readonly currentArmor: number;
-  /**
-   * ATTR, The twelve Attributes: the ten besides its `health`, i.e. its effective max health, and its
-   * `shooting_accuracy`, i.e. its base skill.
-   */
-  readonly attributes: SuppliedAttributes;
-  /** ATTR, AttributeProfile: how much the first sight of it frightens an opponent. */
-  readonly terror: number;
   /** TSTRAIN: its Energy, its Suppression, its Morale, and its Stun, each in hundredths. */
   readonly energyHundredths: number;
   readonly suppressionHundredths: number;
@@ -582,12 +571,7 @@ export interface TacticalCombatant {
    * while that side has none.
    */
   readonly contact: TacticalContact | null;
-  /** AGENT, Effective skill, of its values as they stand. It follows from them, and no shot reads it. */
-  readonly effectiveSkill: number;
-  /**
-   * Dead at a current health of 0, and Incapacitated by the Incapacitation condition of Combat or while it is
-   * Unconscious. It follows too.
-   */
+  /** TCOMBAT, Combatants out of the fight: what it is. It follows from its other values; see `conditionOf`. */
   readonly condition: TacticalCondition;
   /**
    * The least and the greatest damage outcome of a hit by one of its shots. They follow from its effective weapon
@@ -1056,15 +1040,24 @@ export interface TacticalCombatState {
 /** TCOMBAT, Combatants: one Combatant as whoever starts a Tactical combat supplies it. */
 export interface TacticalCombatantSetup {
   readonly name: string;
-  /** The explicit values of a Combatant of a Detached Combat (COMBAT, Detached Combat). */
-  readonly baseSkill: number;
-  readonly currentHealth: number;
-  readonly effectiveMaxHealth: number;
-  readonly exhaustion: number;
-  readonly effectiveWeaponDamage: number;
-  readonly effectiveArmor?: number;
+  /**
+   * Its Attributes, e.g. those of a Combatant archetype: its `health` always, and each other that is not supplied is
+   * 100.
+   */
+  readonly attributes: Readonly<Partial<Record<Attribute, number>>> & { readonly health: number };
+  /** Its `terror`, a whole number from 0 to 100; 0 unless this says otherwise. */
+  readonly terror?: number;
   /** The identifier of its Weapon, which must have a Weapon handling. */
   readonly weapon: string;
+  /** Its effective weapon damage; the `base_weapon_damage` of its Weapon unless this says otherwise. */
+  readonly effectiveWeaponDamage?: number;
+  /** The identifier of its Armor. */
+  readonly armor: string;
+  /** Its effective armor; the `base_armor` of its Armor unless this says otherwise. */
+  readonly effectiveArmor?: number;
+  /** Its current health and its exhaustion, each a Decimal quantity; its `health` and 0 unless these say otherwise. */
+  readonly currentHealth?: number;
+  readonly exhaustion?: number;
   /**
    * TCOMBAT, Combatants, Explosives: how many of each Explosive it carries, by the identifier of the Explosive, a
    * whole number from 0 to 9 for each, and none of one that is not named.
@@ -1075,14 +1068,23 @@ export interface TacticalCombatantSetup {
    * health; it is not unless this says so.
    */
   readonly invincible?: boolean;
-  /**
-   * TCOMBAT, Combatants, Attributes: the ten Attributes besides its `health` and its `shooting_accuracy`, e.g. those
-   * of an Attribute profile; each that is not supplied is 100.
-   */
-  readonly attributes?: Readonly<Partial<Record<ProfileAttribute, number>>>;
-  /** Its `terror`, a whole number from 0 to 100; 0 unless this says otherwise. */
-  readonly terror?: number;
 }
+
+/**
+ * ATTR, CombatantArchetype: a Combatant of a Combatant archetype as whoever starts a Tactical combat supplies it: with
+ * the Attributes, the `terror`, the Weapon, the Armor, and the Explosives of the archetype, unhurt and rested.
+ */
+export const combatantOfArchetype = (
+  archetype: CombatantArchetypeGdr,
+  name: string,
+): TacticalCombatantSetup => ({
+  name,
+  attributes: archetype.attributes,
+  terror: archetype.terror,
+  weapon: archetype.weapon,
+  armor: archetype.armor,
+  explosives: archetype.explosives,
+});
 
 export interface TacticalCombatSetup {
   readonly map: CombatMap;
@@ -1148,6 +1150,7 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     sightRange: parameters.sightRange,
     referenceAttribute: parameters.referenceAttribute,
     attributeExponent: parameters.attributeExponent,
+    incapacitatedHealthShare: parameters.incapacitatedHealthShare,
     kneelingAimFactor: parameters.kneelingAimFactor,
     kneelingKickFactor: parameters.kneelingKickFactor,
     unseenAttackerSpread: parameters.unseenAttackerSpread,
@@ -1237,23 +1240,6 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
   };
 }
 
-/** The values of a Combatant as the rules of Combat read them. */
-export function combatValuesOf(
-  combatant: Pick<
-    TacticalCombatant,
-    'skillHundredths' | 'healthHundredths' | 'maxHealth' | 'exhaustionHundredths' | 'weaponDamage' | 'armor'
-  >,
-): CombatantState {
-  return {
-    skillHundredths: combatant.skillHundredths,
-    currentHealthHundredths: combatant.healthHundredths,
-    maxHealth: combatant.maxHealth,
-    exactExhaustionHundredths: combatant.exhaustionHundredths,
-    weaponDamage: combatant.weaponDamage,
-    armor: combatant.armor,
-  };
-}
-
 /**
  * TCOMBAT, What a shot hits: the bounds of the damage outcome of one shot of a Combatant: those of an attack with its
  * effective weapon damage, divided by the `pellets` of its Weapon handling where it has them. Where that leaves no
@@ -1267,31 +1253,36 @@ export function shotDamageBounds(
   return damageBounds(weaponDamage, build.combatParameters, handling.pellets ?? 1);
 }
 
-/**
- * What follows from the values of a Combatant, its Weapon handling, and whether it is Unconscious: its effective
- * skill, its condition, and the damage outcomes of one of its shots.
- */
-export function derivedValues(
-  values: CombatantState,
-  handling: Pick<WeaponHandling, 'pellets'>,
-  unconscious: boolean,
+/** The least and the greatest damage outcome of a hit by one of the shots of a Combatant, by `shotDamageBounds`. */
+export function damageOutcomesOf(
+  combatant: Pick<TacticalCombatant, 'weaponDamage' | 'handling'>,
   build: TacticalBuild,
-): Pick<TacticalCombatant, 'effectiveSkill' | 'condition' | 'leastDamage' | 'greatestDamage'> {
-  const bounds = shotDamageBounds(values.weaponDamage, handling, build);
-  return {
-    effectiveSkill: effectiveSkill(values, build.agentParameters),
-    // TCOMBAT, Combatants out of the fight: dead at a current health of 0, Incapacitated by the Incapacitation
-    // condition of Combat or while Unconscious. Only the last is ever undone, because in a Tactical combat the
-    // current health only falls and the exhaustion only rises.
-    condition:
-      values.currentHealthHundredths === 0
-        ? 'dead'
-        : unconscious || meetsIncapacitationCondition(values, build.combatParameters, build.agentParameters)
-          ? 'incapacitated'
-          : 'ableToFight',
-    leastDamage: bounds.lo,
-    greatestDamage: Math.max(bounds.lo, bounds.hi),
-  };
+): Pick<TacticalCombatant, 'leastDamage' | 'greatestDamage'> {
+  const bounds = shotDamageBounds(combatant.weaponDamage, combatant.handling, build);
+  return { leastDamage: bounds.lo, greatestDamage: Math.max(bounds.lo, bounds.hi) };
+}
+
+/**
+ * TCOMBAT, Combatants out of the fight: dead at a current health of 0, and Incapacitated by its wounds, by its
+ * exhaustion, or while Unconscious. Only the last is ever undone, because in a Tactical combat the current health only
+ * falls and the exhaustion only rises.
+ */
+export function conditionOf(
+  combatant: Pick<
+    TacticalCombatant,
+    'attributes' | 'healthHundredths' | 'exhaustionHundredths' | 'unconscious'
+  >,
+  { rules, strain }: { readonly rules: TacticalRules; readonly strain: TacticalStrainRules },
+): TacticalCondition {
+  if (combatant.healthHundredths === 0) {
+    return 'dead';
+  }
+  // The share is in hundredths, and so is the current health: health ≤ share × `health`, in whole numbers.
+  return combatant.unconscious ||
+    combatant.healthHundredths <= rules.incapacitatedHealthShare * combatant.attributes.health ||
+    combatant.exhaustionHundredths >= 100 * strain.collapseExhaustion
+    ? 'incapacitated'
+    : 'ableToFight';
 }
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -1392,6 +1383,7 @@ function rulesOf(value: unknown): TacticalRules | null {
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
   const { burnInterval, burnDamage, doorBurnTime } = value;
   const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
+  const { incapacitatedHealthShare } = value;
   const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
   const { unsteadinessHalfTime, blowTime, blowDamage, strikeChance, leastStrikeChance } = value;
   const { greatestStrikeChance, throwScatter } = value;
@@ -1434,6 +1426,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isWhole(referenceAttribute, 1, 1_000_000_000) ||
     !isWhole(sightRange, 1, 1_000_000_000) ||
     !isWhole(attributeExponent, 1, 100) ||
+    !isWhole(incapacitatedHealthShare, 0, 99) ||
     !isWhole(kneelingAimFactor, 100, FACTOR_MAX) ||
     !isWhole(kneelingKickFactor, 0, 100) ||
     !isWhole(unseenAttackerSpread, 1, 100) ||
@@ -1462,6 +1455,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     sightRange,
     referenceAttribute,
     attributeExponent,
+    incapacitatedHealthShare,
     kneelingAimFactor,
     kneelingKickFactor,
     unseenAttackerSpread,
@@ -2043,25 +2037,22 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
 }
 
 /**
- * The ten Attributes a value holds, each a whole number from 1 to ATTRIBUTE_MAX, or null. One it lacks is `missing`,
- * and no value may lack one where that is null.
+ * The twelve Attributes a value holds, each a whole number from 1 to ATTRIBUTE_MAX, or null. One it lacks is
+ * `missing`, and no value may lack one where that is null, or its `health`.
  */
-export function attributesOfValue(value: unknown, missing: number | null): SuppliedAttributes | null {
-  if (
-    !isRecord(value) ||
-    Object.keys(value).some((key) => !PROFILE_ATTRIBUTES.includes(key as ProfileAttribute))
-  ) {
+export function attributesOfValue(value: unknown, missing: number | null): Attributes | null {
+  if (!isRecord(value) || Object.keys(value).some((key) => !ATTRIBUTES.includes(key as Attribute))) {
     return null;
   }
-  const attributes: Partial<Record<ProfileAttribute, number>> = {};
-  for (const attribute of PROFILE_ATTRIBUTES) {
-    const given = value[attribute] ?? missing;
+  const attributes: Partial<Record<Attribute, number>> = {};
+  for (const attribute of ATTRIBUTES) {
+    const given = value[attribute] ?? (attribute === 'health' ? null : missing);
     if (!isWhole(given, 1, ATTRIBUTE_MAX)) {
       return null;
     }
     attributes[attribute] = given;
   }
-  return attributes as SuppliedAttributes;
+  return attributes as Attributes;
 }
 
 /** A `terror` a value names: a whole number from 0 to TERROR_MAX. */
@@ -2104,12 +2095,17 @@ function unnervedOfValue(value: unknown): TacticalCombatant['unnerved'] {
     : null;
 }
 
-function combatantOfValue(
-  entry: unknown,
-  map: CombatMap,
-  build: TacticalBuild,
-  explosives: readonly Explosive[],
-): TacticalCombatant | null {
+/** What a Combatant that a value holds is read with. */
+interface CombatantReading {
+  readonly map: CombatMap;
+  readonly build: TacticalBuild;
+  readonly explosives: readonly Explosive[];
+  readonly rules: TacticalRules;
+  readonly strain: TacticalStrainRules;
+}
+
+function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCombatant | null {
+  const { map, build, explosives } = reading;
   if (!isRecord(entry)) {
     return null;
   }
@@ -2131,7 +2127,7 @@ function combatantOfValue(
       ? { tile: leftTile, at: leftValue['at'] }
       : null;
   const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
-  const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
+  const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
   const { currentArmor, fireTeam, invincible, terror } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
   const { winded, ducking, unconscious, detectionHundredths, spotted, spottedBefore } = entry;
@@ -2205,43 +2201,44 @@ function combatantOfValue(
     !isTime(ai['decided'], 0) ||
     (ai['decideAt'] !== null && !isTime(ai['decideAt'], 0)) ||
     (ai['reactAt'] !== null && !isTime(ai['reactAt'], 0)) ||
-    !isWhole(skillHundredths, 0, 1_000_000_000) ||
-    !isWhole(maxHealth, 1, 1_000_000_000) ||
-    !isWhole(healthHundredths, 0, maxHealth * 100) ||
+    typeof armor !== 'string' ||
+    !isWhole(healthHundredths, 0, attributes.health * 100) ||
     !isWhole(exhaustionHundredths, 0, 1_000_000_000) ||
     !isWhole(weaponDamage, 1, 1_000_000_000) ||
-    !isWhole(armor, 0, 1_000_000_000) ||
-    !isWhole(currentArmor, 0, armor)
+    !isWhole(effectiveArmor, 0, 1_000_000_000) ||
+    !isWhole(currentArmor, 0, effectiveArmor)
   ) {
     return null;
   }
-  const values = { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor };
-  const derived = derivedValues(combatValuesOf(values), handling, unconscious, build);
+  const values = { attributes, healthHundredths, exhaustionHundredths, unconscious };
+  const condition = conditionOf(values, reading);
   // TDETECT, Noticing: only a Combatant Able to fight is Spotted and has Detection.
-  const able = derived.condition === 'ableToFight';
+  const able = condition === 'ableToFight';
   return {
     id,
     side,
     name,
     weapon,
     handling,
+    armor,
     ...values,
-    currentArmor,
-    attributes,
     terror,
+    weaponDamage,
+    effectiveArmor,
+    currentArmor,
     energyHundredths,
     suppressionHundredths,
     moraleHundredths,
     stunHundredths,
     winded,
     ducking,
-    unconscious,
     unnerved,
     detectionHundredths: able ? detectionHundredths : 0,
     spotted: able && spotted,
     spottedBefore,
     contact,
-    ...derived,
+    condition,
+    ...damageOutcomesOf({ weaponDamage, handling }, build),
     explosives: carried,
     ...(invincible === true ? { invincible } : {}),
     tile,
@@ -2380,60 +2377,45 @@ function thinkingOfValue(
  * has it taken as it is: it is frozen, so nobody changed it, and it was read against the same Game build, Combat map,
  * Explosives, and rules, so it would be read to the same list again.
  */
-const begunRead = new WeakMap<
-  object,
-  {
-    readonly build: TacticalBuild;
-    readonly map: CombatMap;
-    readonly explosives: readonly Explosive[];
-    readonly rules: ShotRules;
-    readonly ai: TacticalAiRules;
-  }
->();
+const begunRead = new WeakMap<object, CombatantReading & { readonly ai: TacticalAiRules }>();
 
 /** The Combatants at Begin a value holds, read as `combatantsOfValue` reads them and weighed exactly; else null. */
 function begunOfValue(
   value: unknown,
-  map: CombatMap,
-  build: TacticalBuild,
-  explosives: readonly Explosive[],
-  rules: ShotRules,
+  reading: CombatantReading,
   ai: TacticalAiRules,
 ): TacticalCombatant[] | null {
   const read = typeof value === 'object' && value !== null ? begunRead.get(value) : undefined;
   if (
     read !== undefined &&
     Object.isFrozen(value) &&
-    read.build === build &&
-    read.map === map &&
-    deepEqual(read.explosives, explosives) &&
-    deepEqual(read.rules, rules) &&
+    read.build === reading.build &&
+    read.map === reading.map &&
+    deepEqual(read.explosives, reading.explosives) &&
+    deepEqual(read.rules, reading.rules) &&
+    deepEqual(read.strain, reading.strain) &&
     deepEqual(read.ai, ai)
   ) {
     return value as TacticalCombatant[];
   }
-  const begun = combatantsOfValue(value, map, build, explosives);
-  if (begun === null || !weighedExactly(rules, ai, begun)) {
+  const begun = combatantsOfValue(value, reading);
+  if (begun === null || !weighedExactly(reading.rules, ai, begun)) {
     return null;
   }
-  begunRead.set(begun, { build, map, explosives, rules, ai });
+  begunRead.set(begun, { ...reading, ai });
   return begun;
 }
 
-function combatantsOfValue(
-  value: unknown,
-  map: CombatMap,
-  build: TacticalBuild,
-  explosives: readonly Explosive[],
-): TacticalCombatant[] | null {
+function combatantsOfValue(value: unknown, reading: CombatantReading): TacticalCombatant[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
+  const { map } = reading;
   const list: TacticalCombatant[] = [];
   const ids = new Set<string>();
   const taken = new Set<number>();
   for (const entry of value as unknown[]) {
-    const combatant = combatantOfValue(entry, map, build, explosives);
+    const combatant = combatantOfValue(entry, reading);
     if (combatant === null || ids.has(combatant.id)) {
       return null;
     }
@@ -2521,8 +2503,8 @@ function mapInOrder(read: CombatMap | null, pieces: PieceCatalog): CombatMap | n
 /**
  * The Tactical combat state a value handed to an operation is, or null when it is not one. It checks what the rules
  * rely on, e.g. that every Combatant stands on a Tile of the Combat map and no two that are Able to fight on one, so
- * that a state that passes can be acted on without a defect. What follows from other values, e.g. the effective skill
- * of a Combatant, is worked out again and not believed.
+ * that a state that passes can be acted on without a defect. What follows from other values, e.g. whether a Combatant
+ * is Able to fight, is worked out again and not believed.
  */
 export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): TacticalCombatState | null {
   if (typeof value === 'object' && value !== null && issued.get(value) === build) {
@@ -2594,9 +2576,9 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   if (explosives === null || broken === null || burning === null || underWay === null) {
     return null;
   }
-  const combatants = combatantsOfValue(value['combatants'], map, build, explosives);
-  const begun =
-    value['begun'] === null ? null : begunOfValue(value['begun'], map, build, explosives, rules, ai);
+  const reading: CombatantReading = { map, build, explosives, rules, strain };
+  const combatants = combatantsOfValue(value['combatants'], reading);
+  const begun = value['begun'] === null ? null : begunOfValue(value['begun'], reading, ai);
   if (
     combatants === null ||
     (value['begun'] !== null && begun === null) ||

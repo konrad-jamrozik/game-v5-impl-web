@@ -8,8 +8,10 @@ import { EngineDefect, Rational, q } from '../kernel/index.ts';
 import { parseCompendiumArticle, validateCompendiumArticles, type RawGdr } from './compendium-articles.ts';
 import { SPECIAL_EVENT_POINT_ICONS, validateTutorialBubbles } from './tutorial-bubbles.ts';
 import {
+  ATTRIBUTES,
   BIOME_SITES,
   BLAST_LOOKS,
+  COMBATANT_SIDES,
   DELIVERIES,
   GROUND_SITES,
   PIECE_AXES,
@@ -27,15 +29,17 @@ import type {
   ShotType,
   AgentParametersGdr,
   AnyGdr,
-  AttributeProfileGdr,
+  Attribute,
   BackgroundArtworkGdr,
   BiomeGdr,
   CombatMapGdr,
+  CombatantArchetypeGdr,
   ExplosiveGdr,
   PieceKindGdr,
   PieceMaterialGdr,
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
+  TacticalCombatTeamGdr,
   TacticalDetectionParametersGdr,
   TacticalStrainParametersGdr,
   WeaponHandlingGdr,
@@ -1193,6 +1197,7 @@ const schemas = {
       sight_range: whole(1),
       reference_attribute: whole(1),
       attribute_exponent: hundredths(1),
+      incapacitated_health_share: hundredths(0),
       kneeling_aim_factor: hundredths(100),
       kneeling_kick_factor: hundredths(0),
       unseen_attacker_spread: hundredths(1),
@@ -1233,6 +1238,7 @@ const schemas = {
       sightRange: g.sight_range,
       referenceAttribute: g.reference_attribute,
       attributeExponent: g.attribute_exponent,
+      incapacitatedHealthShare: g.incapacitated_health_share,
       kneelingAimFactor: g.kneeling_aim_factor,
       kneelingKickFactor: g.kneeling_kick_factor,
       unseenAttackerSpread: g.unseen_attacker_spread,
@@ -1366,16 +1372,19 @@ const schemas = {
       explosiveTokenTime: g.explosive_token_time,
       coverValue: g.cover_value,
     })),
-  // ATTR, AttributeProfile: each Attribute is a whole number from 1 to 1,000.
-  AttributeProfile: z
+  // ATTR, CombatantArchetype: each Attribute is a whole number from 1 to 1,000.
+  CombatantArchetype: z
     .strictObject({
       id,
-      type: z.literal('AttributeProfile'),
+      type: z.literal('CombatantArchetype'),
       name,
-      enemy_archetype: id.optional(),
+      description: z.string().min(1),
+      side: z.enum(COMBATANT_SIDES),
+      health: attribute,
       strength: attribute,
       speed: attribute,
       endurance: attribute,
+      shooting_accuracy: attribute,
       throwing_accuracy: attribute,
       melee_skill: attribute,
       stealth: attribute,
@@ -1384,16 +1393,22 @@ const schemas = {
       reflexes: attribute,
       perception: attribute,
       terror: z.int().min(0).max(100).optional(),
+      weapon: id,
+      armor: id,
+      explosives: entries(z.int().min(1).max(9)).optional(),
     })
     .transform((g) => ({
       type: g.type,
       id: g.id,
       name: g.name,
-      enemyArchetype: g.enemy_archetype ?? null,
+      description: g.description,
+      side: g.side,
       attributes: {
+        health: g.health,
         strength: g.strength,
         speed: g.speed,
         endurance: g.endurance,
+        shootingAccuracy: g.shooting_accuracy,
         throwingAccuracy: g.throwing_accuracy,
         meleeSkill: g.melee_skill,
         stealth: g.stealth,
@@ -1403,6 +1418,25 @@ const schemas = {
         perception: g.perception,
       },
       terror: g.terror ?? 0,
+      weapon: g.weapon,
+      armor: g.armor,
+      explosives: Object.fromEntries(g.explosives ?? []) as Record<string, number>,
+    })),
+  // ATTR, TacticalCombatTeam: who is in it, in the authored order.
+  TacticalCombatTeam: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalCombatTeam'),
+      name,
+      side: z.enum(COMBATANT_SIDES),
+      combatants: entries(whole(1)).refine((pairs) => pairs.length > 0),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      side: g.side,
+      combatants: g.combatants.map(([archetype, count]) => ({ archetype, count })),
     })),
   // TDETECT, TacticalDetectionParameters: every number but `contact_time`, a whole number of Ticks, is read into its
   // whole number of hundredths.
@@ -1464,6 +1498,7 @@ const schemas = {
       exhaustion_free: whole(0),
       recovery_loss: hundredths(0),
       morale_loss: hundredths(0),
+      collapse_exhaustion: whole(1),
       shot_suppression: hundredths(0),
       suppression_radius: hundredths(1),
       blast_suppression: hundredths(0),
@@ -1506,6 +1541,7 @@ const schemas = {
       exhaustionFree: g.exhaustion_free,
       recoveryLoss: g.recovery_loss,
       moraleLoss: g.morale_loss,
+      collapseExhaustion: g.collapse_exhaustion,
       shotSuppression: g.shot_suppression,
       suppressionRadius: g.suppression_radius,
       blastSuppression: g.blast_suppression,
@@ -1739,6 +1775,9 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   if (parameters.attributeExponent > 100) {
     problems.push(`${owner}: attribute_exponent must be more than 0 and at most 1`);
   }
+  if (parameters.incapacitatedHealthShare >= 100) {
+    problems.push(`${owner}: incapacitated_health_share must be at least 0 and less than 1`);
+  }
   if (parameters.unseenAttackerSpread > 100) {
     problems.push(`${owner}: unseen_attacker_spread must be more than 0 and at most 1`);
   }
@@ -1874,34 +1913,56 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
 }
 
 /**
- * ATTR, AttributeProfile: each EnemyArchetype is named by exactly one Attribute profile, and no Attribute profile names
- * anything else.
+ * ATTR, CombatantArchetype and TacticalCombatTeam: each side has at least one of each, no two Combatant archetypes and
+ * no two teams of one side have the same name, the Weapon of a Combatant archetype is one that a WeaponHandling names,
+ * and a team is made of Combatant archetypes of its side.
  */
-function attributeProfileProblems(
-  profiles: readonly AttributeProfileGdr[],
-  enemyArchetypes: ReadonlyMap<string, unknown>,
+function combatantArchetypeProblems(
+  archetypes: readonly CombatantArchetypeGdr[],
+  teams: readonly TacticalCombatTeamGdr[],
+  read: {
+    readonly weaponHandlings: readonly WeaponHandlingGdr[];
+    readonly armors: ReadonlyMap<string, unknown>;
+    readonly explosives: readonly ExplosiveGdr[];
+  },
 ): string[] {
   const problems: string[] = [];
-  const named = new Set<string>();
-  for (const profile of profiles) {
-    const owner = `AttributeProfile ${profile.id}`;
-    const archetype = profile.enemyArchetype;
-    if (archetype === null) {
-      continue;
+  for (const side of COMBATANT_SIDES) {
+    if (!archetypes.some((archetype) => archetype.side === side)) {
+      problems.push(`The Game build must supply at least one CombatantArchetype with the side ${side}`);
     }
-    if (!enemyArchetypes.has(archetype)) {
-      problems.push(`${owner}: enemy_archetype ${archetype} is not an EnemyArchetype`);
-    }
-    if (named.has(archetype)) {
-      problems.push(`${owner}: the EnemyArchetype ${archetype} has an Attribute profile already`);
-    }
-    named.add(archetype);
-  }
-  for (const archetype of enemyArchetypes.keys()) {
-    if (!named.has(archetype)) {
-      problems.push(`EnemyArchetype ${archetype}: no AttributeProfile names it`);
+    if (!teams.some((team) => team.side === side)) {
+      problems.push(`The Game build must supply at least one TacticalCombatTeam with the side ${side}`);
     }
   }
+  archetypes.forEach((archetype, place) => {
+    const owner = `CombatantArchetype ${archetype.id}`;
+    if (archetypes.slice(0, place).some((other) => other.name === archetype.name)) {
+      problems.push(`${owner}: another CombatantArchetype has the name ${archetype.name}`);
+    }
+    if (!read.weaponHandlings.some((handling) => handling.weapon === archetype.weapon)) {
+      problems.push(`${owner}: no WeaponHandling names the weapon ${archetype.weapon}`);
+    }
+    if (!read.armors.has(archetype.armor)) {
+      problems.push(`${owner}: armor ${archetype.armor} is not an Armor GDR`);
+    }
+    for (const explosive of Object.keys(archetype.explosives)) {
+      if (!read.explosives.some((other) => other.id === explosive)) {
+        problems.push(`${owner}: ${explosive} in explosives is not an Explosive GDR`);
+      }
+    }
+  });
+  teams.forEach((team, place) => {
+    const owner = `TacticalCombatTeam ${team.id}`;
+    if (teams.slice(0, place).some((other) => other.side === team.side && other.name === team.name)) {
+      problems.push(`${owner}: another TacticalCombatTeam of its side has the name ${team.name}`);
+    }
+    for (const { archetype: named } of team.combatants) {
+      if (archetypes.find((archetype) => archetype.id === named)?.side !== team.side) {
+        problems.push(`${owner}: ${named} in combatants is not a CombatantArchetype of its side`);
+      }
+    }
+  });
   return problems;
 }
 
@@ -2041,6 +2102,7 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
     ['fleeing_weight', parameters.fleeingWeight],
     ['firing_wildly_weight', parameters.firingWildlyWeight],
     ['blow_stun', parameters.blowStun],
+    ['collapse_exhaustion', parameters.collapseExhaustion],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 10000`);
@@ -2253,6 +2315,7 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['sightRange', 'sight_range', 'whole'],
   ['referenceAttribute', 'reference_attribute', 'whole'],
   ['attributeExponent', 'attribute_exponent', 'hundredths'],
+  ['incapacitatedHealthShare', 'incapacitated_health_share', 'hundredths'],
   ['kneelingAimFactor', 'kneeling_aim_factor', 'hundredths'],
   ['kneelingKickFactor', 'kneeling_kick_factor', 'hundredths'],
   ['unseenAttackerSpread', 'unseen_attacker_spread', 'hundredths'],
@@ -2586,6 +2649,7 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['exhaustionFree', 'exhaustion_free', 'whole'],
   ['recoveryLoss', 'recovery_loss', 'hundredths'],
   ['moraleLoss', 'morale_loss', 'hundredths'],
+  ['collapseExhaustion', 'collapse_exhaustion', 'whole'],
   ['shotSuppression', 'shot_suppression', 'hundredths'],
   ['suppressionRadius', 'suppression_radius', 'hundredths'],
   ['blastSuppression', 'blast_suppression', 'hundredths'],
@@ -2687,6 +2751,42 @@ export const tacticalStrainParametersGdrFile = (
     TACTICAL_STRAIN_PARAMETERS_FILE,
     TACTICAL_STRAIN_PARAMETERS_PROPERTIES,
   );
+
+/** The GDR file that holds the Combatant archetypes, by its path under `content/`. */
+export const COMBATANT_ARCHETYPES_FILE = 'attributes/combatant_archetypes.yaml';
+
+/** ATTR, CombatantArchetype: the property of each Attribute, as a Combatant holds it and as its GDR authors it. */
+export const ATTRIBUTE_KEYS: readonly (readonly [Attribute, string])[] = ATTRIBUTES.map((attribute) => [
+  attribute,
+  attribute.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+]);
+
+/**
+ * CSIM2, Combatant archetypes, Copy as GDR text: the text of the GDR file of the Combatant archetypes of `files`, as
+ * authored, with the Attributes and the `terror` of `archetypes` in place of theirs, each found by its identifier. A
+ * `terror` of 0 is left out, as a GDR that holds none leaves it out. The text holds no comment of the file.
+ */
+export function combatantArchetypesGdrFile(
+  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'attributes' | 'terror'>[],
+  files: readonly RawGdrFile[],
+): { readonly path: string; readonly text: string } {
+  const gdrs = authoredGdrsOf(files, COMBATANT_ARCHETYPES_FILE).map((gdr) => {
+    const given = archetypes.find((archetype) => archetype.id === gdr['id']);
+    if (given === undefined) {
+      return gdr;
+    }
+    const { weapon, armor, explosives, ...rest } = gdr;
+    return {
+      ...rest,
+      ...Object.fromEntries(ATTRIBUTE_KEYS.map(([attribute, key]) => [key, given.attributes[attribute]])),
+      terror: given.terror === 0 ? null : given.terror,
+      weapon,
+      armor,
+      explosives,
+    };
+  });
+  return { path: COMBATANT_ARCHETYPES_FILE, text: gdrFileText(gdrs) };
+}
 
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
 const TILE_VOXELS = 15;
@@ -3225,7 +3325,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const biomes = [...all<BiomeGdr>('Biome')].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const explosives = all<ExplosiveGdr>('Explosive');
-  const attributeProfiles = all<AttributeProfileGdr>('AttributeProfile');
+  const combatantArchetypes = all<CombatantArchetypeGdr>('CombatantArchetype');
+  const tacticalCombatTeams = all<TacticalCombatTeamGdr>('TacticalCombatTeam');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -3310,7 +3411,13 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   if (tacticalStrainParameters) {
     problems.push(...tacticalStrainParametersProblems(tacticalStrainParameters));
   }
-  problems.push(...attributeProfileProblems(attributeProfiles, enemyArchetypes));
+  problems.push(
+    ...combatantArchetypeProblems(combatantArchetypes, tacticalCombatTeams, {
+      weaponHandlings,
+      armors,
+      explosives,
+    }),
+  );
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
   problems.push(...explosiveProblems(explosives));
   problems.push(...pieceProblems(pieceKinds, pieceMaterials));
@@ -3608,7 +3715,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     explosives,
     tacticalCombatParameters,
     tacticalAiParameters,
-    attributeProfiles,
+    combatantArchetypes,
+    tacticalCombatTeams,
     tacticalDetectionParameters,
     tacticalStrainParameters,
   };

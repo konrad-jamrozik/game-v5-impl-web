@@ -390,7 +390,7 @@ const MOST_TIME = 4;
 
 /** What left a Combatant not Able to fight, by which its body is thrown. */
 export type FallCause =
-  /** A shot from a point to where it hit, which took this share of the effective max health. */
+  /** A shot from a point to where it hit, which took this share of its `health`. */
   | {
       readonly kind: 'shot';
       readonly from: ScenePoint;

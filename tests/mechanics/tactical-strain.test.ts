@@ -32,6 +32,7 @@ import {
   TEST_FRAG,
   TEST_RIFLE,
   after,
+  archetypesOf,
   at,
   begunByHand,
   bodiesOf,
@@ -221,11 +222,10 @@ describe('TSTRAIN: Exhaustion of a fight', () => {
     expect(combatant(tiring, A1)).toMatchObject({ exhaustionHundredths: 6000, moraleHundredths: 8500 });
   });
 
-  it('a Combatant whose exhaustion comes to meet the Incapacitation condition drops, and the Tactical log tells it', () => {
+  it('a Combatant whose exhaustion comes to collapse_exhaustion drops, and the Tactical log tells it', () => {
     const state = strained([FIRST, { tile: at(0, 0) }], [OPPONENT]);
-    // The condition reads the exhaustion rounded up, so one a little more than a point below it meets it.
-    const full = 100 * gdrs.agentParameters.exhaustionIncapacitation;
-    const dropped = after(withValues(state, A1, { exhaustionHundredths: full - 100 }), TIME_UNIT);
+    const full = 100 * STRAIN.collapseExhaustion;
+    const dropped = after(withValues(state, A1, { exhaustionHundredths: full - 1 }), TIME_UNIT);
     expect(combatant(dropped, A1)).toMatchObject({ condition: 'incapacitated', unconscious: false });
     expect(entriesOf(dropped, 'collapsed')).toEqual([{ time: TIME_UNIT, kind: 'collapsed', combatant: A1 }]);
   });
@@ -281,7 +281,7 @@ describe('TSTRAIN: Suppression', () => {
         {
           tile: at(3, 3),
           values: { facing: 'west' },
-          setup: { currentHealth: 900, effectiveMaxHealth: 900 },
+          setup: { attributes: { health: 900 } },
         },
         behind,
       ],
@@ -457,7 +457,7 @@ describe('TSTRAIN: Morale', () => {
     expect(morale('enemies-2')).toBe(8000);
   });
 
-  it('a wound takes wound_morale × Health removed / effective max health, divided by the Attribute factor of the willpower', () => {
+  it('a wound takes wound_morale × Health removed / health, divided by the Attribute factor of the willpower', () => {
     const wounded = (willpower: number) =>
       combatant(
         afterFire(
@@ -717,8 +717,9 @@ describe('TSTRAIN: in the state and in the Session API', () => {
     const { type: _type, id: _id, ...values } = gdrs.tacticalStrainParameters;
     expect(ok(tools.getTacticalStrainParameters())).toEqual(values);
     const [map] = ok(tools.getCombatMaps());
-    const fighter = combatants(1, { weapon: ok(tools.getWeaponHandlings())[0]!.weapon });
-    const state = ok(tools.startTacticalCombat({ map: map!, agents: fighter, enemies: fighter, seed: SEED }));
+    const trained = { ...archetypesOf('agents', 1)[0]!, attributes: { health: 30 } };
+    const setup = { map: map!, agents: [trained], enemies: [trained], seed: SEED };
+    const state = ok(tools.startTacticalCombat(setup));
     const strain = ok(tools.getTacticalStrain(state));
     expect(strain.map((item) => item.combatant)).toEqual([A1, E1]);
     expect(strain[0]).toMatchObject({

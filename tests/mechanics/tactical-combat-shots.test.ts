@@ -73,6 +73,7 @@ import {
   PARAMETERS,
   RULES,
   TEST_CARBINE,
+  TEST_DAMAGE,
   TEST_RIFLE,
   TEST_SCOPED_RIFLE,
   TEST_SHOTGUN,
@@ -113,10 +114,10 @@ const E1 = 'enemies-1';
 const E2 = 'enemies-2';
 
 /** The least and the greatest damage outcome of a hit by a Combatant as `combatants` makes them. */
-const BOUNDS = damageBounds(combatants(1)[0]!.effectiveWeaponDamage, gdrs.combatParameters);
+const BOUNDS = damageBounds(TEST_DAMAGE, gdrs.combatParameters);
 
 /** A Combatant that the least damage outcome of such a hit leaves dead. */
-const FRAIL = { currentHealth: BOUNDS.lo, effectiveMaxHealth: BOUNDS.lo };
+const FRAIL = { attributes: { health: BOUNDS.lo } };
 
 const HITS = fixedShots(true, BOUNDS.lo);
 const MISSES = fixedShots(false);
@@ -575,9 +576,13 @@ describe('TCOMBAT: Spread', () => {
     expect(startSpread(TEST_RIFLE, accuracy)).toBe(7);
     expect(bestSpread(TEST_RIFLE, accuracy)).toBe(0.75);
     expect(aimPace(RULES, TEST_RIFLE, accuracy, false, 0)).toBe(2);
-    // Its shooting_accuracy is its base skill, and its exhaustion takes nothing from it.
+    // Its exhaustion takes nothing from it.
     const skilled = begunByHand(
-      startedWith(field(), combatants(1, { baseSkill: 400, exhaustion: 30 }), combatants(1)),
+      startedWith(
+        field(),
+        combatants(1, { attributes: { shootingAccuracy: 400 }, exhaustion: 30 }),
+        combatants(1),
+      ),
     );
     const fired = after(ordered(withValues(skilled, A1, { raised: true }), A1, shootAt(E1)), 31, MISSES);
     expect(spreadsOf(fired)[0]).toBeCloseTo(0.75 + 6.25 * 0.25, 9);
@@ -705,7 +710,7 @@ describe('TCOMBAT: Spread', () => {
         [
           {
             tile: at(0, 0),
-            setup: { weapon: TEST_SHOTGUN.weapon, baseSkill: 400 },
+            setup: { weapon: TEST_SHOTGUN.weapon, attributes: { shootingAccuracy: 400 } },
             values: { raised: true },
           },
         ],
@@ -938,7 +943,7 @@ describe('TCOMBAT: What a shot hits', () => {
             },
           ],
           // Each shot that hits removes 1 health, which leaves the target standing.
-          [{ tile: at(distance, 3), setup: { currentHealth: 500, effectiveMaxHealth: 500 } }],
+          [{ tile: at(distance, 3), setup: { attributes: { health: 500 } } }],
         ),
       );
       // 12 Fires, each of 8 shots.
@@ -976,14 +981,14 @@ describe('TCOMBAT: What a shot hits', () => {
     type Standing = { tile: TilePosition; values?: Partial<TacticalCombatant> };
 
     /**
-     * The share of 4,000 shots that hit the target, with the Hit chance of those shots, both from 0 to 1. Each hit
-     * removes 1 health of a target that has far more, so that each shot finds the target as the last did.
+     * The share of 4,000 shots that hit the target, with the Hit chance of those shots, both from 0 to 1. No hit
+     * removes anything of an invincible target, so that each shot finds the target as the last did.
      */
     function shares(map: CombatMap, shooter: Standing, target: Standing): { hit: number; chance: number } {
       const placed = startedWith(
         map,
         combatants(1, { weapon: RANGE_GUN.weapon, effectiveWeaponDamage: 1 }),
-        combatants(1, { currentHealth: 9000, effectiveMaxHealth: 9000 }),
+        combatants(1, { invincible: true }),
         'tactical-many-shots',
         RANGE,
       );
@@ -1057,7 +1062,7 @@ describe('TCOMBAT: Effects of a shot', () => {
       startedWith(
         field(),
         combatants(1, { effectiveWeaponDamage: 13 }),
-        combatants(1, { currentHealth: 12, effectiveMaxHealth: 12, effectiveArmor: 4 }),
+        combatants(1, { attributes: { health: 12 }, effectiveArmor: 4 }),
       ),
     );
     const shooting = after(ordered(state, A1, shootAt(E1)), FIRST_FIRE - TICK);
@@ -1065,7 +1070,7 @@ describe('TCOMBAT: Effects of a shot', () => {
     const option = shotsOf(shooting).find((shot) => shot.shotType === 'hipShot')!;
     const hit = after(shooting, TICK, fixedShots(true, 13));
     const target = combatant(hit, E1);
-    expect(target).toMatchObject({ currentArmor: 0, healthHundredths: 300, armor: 4 });
+    expect(target).toMatchObject({ currentArmor: 0, healthHundredths: 300, effectiveArmor: 4 });
     const fire = firesOf(hit)[0]!;
     expect(fire).toEqual({
       time: FIRST_FIRE,
@@ -1111,7 +1116,7 @@ describe('TCOMBAT: Effects of a shot', () => {
         startedWith(
           field(),
           combatants(1, { effectiveWeaponDamage: 10 }),
-          combatants(1, { currentHealth: health, effectiveMaxHealth: 30, effectiveArmor: armor }),
+          combatants(1, { currentHealth: health, effectiveArmor: armor }),
         ),
       );
       const hit = after(ordered(state, A1, shootAt(E1)), FIRST_FIRE, fixedShots(true, damage));
@@ -1195,7 +1200,7 @@ describe('TCOMBAT: Effects of a shot', () => {
               values: { raised: true },
             },
           ],
-          [{ tile: at(3, 0), setup: { currentHealth: 200, effectiveMaxHealth: 200 } }],
+          [{ tile: at(3, 0), setup: { attributes: { health: 200 } } }],
         ),
       );
     for (const weaponDamage of [40, 10, 3]) {

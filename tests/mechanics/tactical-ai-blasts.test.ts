@@ -51,6 +51,7 @@ import {
   TEST_ROCKET,
   after,
   applied,
+  archetypesOf,
   at,
   begun,
   combatant,
@@ -587,7 +588,7 @@ describe('TAI: Explosive tokens', () => {
   const placed = scene(
     field(32),
     [{ tile: HOME, setup: { effectiveWeaponDamage: 1, explosives: { [TEST_FRAG.id]: 2 } }, values: READY }],
-    [{ tile: NEAR, setup: { currentHealth: 1000, effectiveMaxHealth: 1000 } }],
+    [{ tile: NEAR, setup: { attributes: { health: 1000 } } }],
   );
   const inputs: TacticalInput[] = [
     { kind: 'begin' },
@@ -889,20 +890,12 @@ describe('TAI: a Tactical combat in which the Combatants carry Explosives', () =
 
   it('with what the Game build holds: a Tactical combat ends', () => {
     const content = tacticalContentOf(gdrs);
-    const weapon = content.handlings[0]!.weapon;
     const explosives = Object.fromEntries(content.explosives.map((explosive) => [explosive.id, 1]));
+    const laden = (side: 'agents' | 'enemies') =>
+      archetypesOf(side, 2).map((fighter) => ({ ...fighter, explosives }));
     expect(content.explosives.length).toBeGreaterThan(0);
     const map = builtInCombatMaps(gdrs, GAME_PIECES)[0]!;
-    const start = begun(
-      startedWith(
-        map,
-        combatants(2, { weapon, explosives }),
-        combatants(2, { weapon, explosives }),
-        SEED,
-        content,
-      ),
-      content,
-    );
+    const start = begun(startedWith(map, laden('agents'), laden('enemies'), SEED, content), content);
     const end = after(start, content.rules.timeLimit, undefined, content);
     expect(end.stage).toBe('ended');
     expect(['Won', 'Wiped', 'Retreated']).toContain(end.outcome);

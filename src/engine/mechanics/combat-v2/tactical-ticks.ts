@@ -14,7 +14,7 @@ import { ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import {
-  combatRating,
+  rateSide,
   damageBounds,
   damageEffects,
   resolveHit,
@@ -133,7 +133,6 @@ import {
   type Unit,
 } from './tactical-sim.ts';
 import {
-  combatValuesOf,
   isDucking,
   type TacticalOrderRequest,
   type TacticalAction,
@@ -394,14 +393,30 @@ function givenAway(
   return shown;
 }
 
-/** COMBAT, Combat rating, of a side of a Tactical combat as it stands: of its Combatants Able to fight. */
+/**
+ * TAI, Retreat of the Agents' side: the Combat rating (COMBAT, Combat rating) of a side of a Tactical combat as it
+ * stands, i.e. of its Combatants Able to fight: the effective skill of each is
+ * Round down(`shooting_accuracy` × current health / `health`), and its effective max health its `health`.
+ */
 export function ratingOf(sim: Sim, side: Side): number {
-  return combatRating(
+  return rateSide(
     sim.units
       .filter((unit) => unit.able && !unit.standIn && unit.c.side === side)
-      .map((unit) => combatValuesOf(unit.c)),
+      .map(({ c }) => {
+        const { health, shootingAccuracy } = c.attributes;
+        return {
+          effectiveSkill: Math.floor((shootingAccuracy * c.healthHundredths) / (100 * health)),
+          state: {
+            skillHundredths: 100 * shootingAccuracy,
+            currentHealthHundredths: c.healthHundredths,
+            maxHealth: health,
+            exactExhaustionHundredths: c.exhaustionHundredths,
+            weaponDamage: c.weaponDamage,
+            armor: c.effectiveArmor,
+          },
+        };
+      }),
     sim.build.combatParameters,
-    sim.build.agentParameters,
     side,
   );
 }
@@ -1602,8 +1617,8 @@ function moraleOfTick(
 /**
  * TCOMBAT, Held back, Unconscious: a Combatant whose Stun has fallen so far comes to, once no other Combatant stands on
  * its Tile or is making a Step to it: it is Able to fight again, Kneeling, with its weapon lowered, no Lean, and no
- * Tactical order, and a decision falls due for it at once (TAI, Decisions). One that meets the Incapacitation condition
- * meanwhile does not.
+ * Tactical order, and a decision falls due for it at once (TAI, Decisions). One that its wounds or its exhaustion leave
+ * Incapacitated does not.
  */
 function wake(sim: Sim, unit: Unit): void {
   if (!unit.c.unconscious || !isWaking(sim, unit) || tilesInUse(sim, unit).held[unit.at] === 1) {

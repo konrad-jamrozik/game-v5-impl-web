@@ -290,8 +290,6 @@ export function CombatSimulator({ onClose }: { onClose: () => void }) {
           {/* CSIM, Teams: the Enemies' side stands to the right of the Agents' side. */}
           <TeamSides
             content={content}
-            weapons={content.weapons}
-            enemyArchetypes={content.enemyArchetypes}
             team={team}
             site={site}
             agents={agents}

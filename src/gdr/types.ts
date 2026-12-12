@@ -856,7 +856,8 @@ export type AnyGdr =
   | ExplosiveGdr
   | TacticalCombatParametersGdr
   | TacticalAiParametersGdr
-  | AttributeProfileGdr
+  | CombatantArchetypeGdr
+  | TacticalCombatTeamGdr
   | TacticalDetectionParametersGdr
   | TacticalStrainParametersGdr;
 
@@ -1004,6 +1005,8 @@ export interface TacticalCombatParametersGdr {
    * The power to which an Attribute over the reference Attribute is raised to give its Attribute factor, in hundredths.
    */
   readonly attributeExponent: number;
+  /** The share of its health at or below which a Combatant is Incapacitated, in hundredths. */
+  readonly incapacitatedHealthShare: number;
   /** What the pace of the Aim of a Kneeling shooter is multiplied by, in hundredths. */
   readonly kneelingAimFactor: number;
   /** What the `kick` of the Fire of a Kneeling shooter is multiplied by, in hundredths. */
@@ -1072,7 +1075,7 @@ export interface TacticalAiParametersGdr {
   readonly boundPause: number;
   /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
   readonly commitmentMargin: number;
-  /** At or below this share of its effective max health a Combatant whose Stance is left to the AI has Fall back. */
+  /** At or below this share of its `health` a Combatant whose Stance is left to the AI has Fall back. */
   readonly fallBackHealthFraction: number;
   readonly caution: number;
   readonly woundedCaution: number;
@@ -1143,13 +1146,13 @@ export interface TacticalAiParametersGdr {
   readonly coverValue: number;
 }
 
-/**
- * ATTR, The twelve Attributes: those that an Attribute profile holds, i.e. all but `health` and `shooting_accuracy`.
- */
-export const PROFILE_ATTRIBUTES = [
+/** ATTR, The twelve Attributes: in the order of their table. */
+export const ATTRIBUTES = [
+  'health',
   'strength',
   'speed',
   'endurance',
+  'shootingAccuracy',
   'throwingAccuracy',
   'meleeSkill',
   'stealth',
@@ -1159,18 +1162,38 @@ export const PROFILE_ATTRIBUTES = [
   'perception',
 ] as const;
 
-export type ProfileAttribute = (typeof PROFILE_ATTRIBUTES)[number];
+export type Attribute = (typeof ATTRIBUTES)[number];
 
-/** ATTR, AttributeProfile: one kind of Combatant, told by its Attributes, each a whole number from 1 to 1,000. */
-export interface AttributeProfileGdr {
-  readonly type: 'AttributeProfile';
+/** ATTR, CombatantArchetype, `side`: the two sides of a Tactical combat. */
+export const COMBATANT_SIDES = ['agents', 'enemies'] as const;
+
+export type CombatantSide = (typeof COMBATANT_SIDES)[number];
+
+/** ATTR, CombatantArchetype: one kind of Combatant of a Tactical combat, with its Attributes and what it carries. */
+export interface CombatantArchetypeGdr {
+  readonly type: 'CombatantArchetype';
   readonly id: string;
   readonly name: string;
-  /** The EnemyArchetype whose Enemies have it, or none. */
-  readonly enemyArchetype: string | null;
-  readonly attributes: Readonly<Record<ProfileAttribute, number>>;
+  readonly description: string;
+  readonly side: CombatantSide;
+  /** Each a whole number from 1 to 1,000. */
+  readonly attributes: Readonly<Record<Attribute, number>>;
   /** How much the first sight of such a Combatant frightens an opponent: a whole number from 0 to 100. */
   readonly terror: number;
+  readonly weapon: string;
+  readonly armor: string;
+  /** How many of which Explosives it carries, each from 1 to 9, by the identifier of the Explosive. */
+  readonly explosives: Readonly<Record<string, number>>;
+}
+
+/** ATTR, TacticalCombatTeam: a team of Combatants, in the order of its side. */
+export interface TacticalCombatTeamGdr {
+  readonly type: 'TacticalCombatTeam';
+  readonly id: string;
+  readonly name: string;
+  readonly side: CombatantSide;
+  /** How many Combatants of each Combatant archetype, at least 1 of each. */
+  readonly combatants: readonly { readonly archetype: string; readonly count: number }[];
 }
 
 /**
@@ -1204,8 +1227,8 @@ export interface TacticalDetectionParametersGdr {
 
 /**
  * TSTRAIN, TacticalStrainParameters: how hard a Tactical combat is on its Combatants. Each number is in hundredths
- * but for `exhaustionFree`, the three weights, and `blowStun`, which are whole numbers, and `unnervedTime`, a whole
- * number of Ticks.
+ * but for `exhaustionFree`, `collapseExhaustion`, the three weights, and `blowStun`, which are whole numbers, and
+ * `unnervedTime`, a whole number of Ticks.
  */
 export interface TacticalStrainParametersGdr {
   readonly type: 'TacticalStrainParameters';
@@ -1229,6 +1252,8 @@ export interface TacticalStrainParametersGdr {
   readonly exhaustionFree: number;
   readonly recoveryLoss: number;
   readonly moraleLoss: number;
+  /** The exhaustion at which a Combatant is Incapacitated. */
+  readonly collapseExhaustion: number;
   readonly shotSuppression: number;
   /** In Tiles. */
   readonly suppressionRadius: number;
@@ -1340,8 +1365,9 @@ export interface GdrCatalog {
   readonly explosives: readonly ExplosiveGdr[];
   readonly tacticalCombatParameters: TacticalCombatParametersGdr;
   readonly tacticalAiParameters: TacticalAiParametersGdr;
-  /** ATTR, AttributeProfile: in their authored order. */
-  readonly attributeProfiles: readonly AttributeProfileGdr[];
+  /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
+  readonly combatantArchetypes: readonly CombatantArchetypeGdr[];
+  readonly tacticalCombatTeams: readonly TacticalCombatTeamGdr[];
   readonly tacticalDetectionParameters: TacticalDetectionParametersGdr;
   readonly tacticalStrainParameters: TacticalStrainParametersGdr;
 }

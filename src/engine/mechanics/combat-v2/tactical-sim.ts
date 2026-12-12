@@ -15,8 +15,7 @@ import { bodyOn, groundOf, hasSight, tileAt, tileIndex, weaponOn, type Ground } 
 import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf, withinRange } from './shots.ts';
 import {
-  combatValuesOf,
-  derivedValues,
+  conditionOf,
   isDucking,
   type TacticalAction,
   type TacticalAiRules,
@@ -288,7 +287,7 @@ function knownAs(sim: Sim, unit: Unit): Unit {
   };
   return {
     place: unit.place,
-    c: { ...c, ...derivedValues(combatValuesOf(c), c.handling, false, sim.build) },
+    c: { ...c, condition: conditionOf(c, sim) },
     at: tileIndex(sim.ground, c.tile),
     able: contact !== null,
     factors: attributeFactorsOf(sim.rules, c),
@@ -355,13 +354,10 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
   picture.byId.set(STAND_IN, unit);
 }
 
-/** Works out again what follows from the values of a Combatant, after one of them changed. */
+/** TCOMBAT, Combatants out of the fight: works out again what a Combatant is, after the fight did something to it. */
 export function refresh(sim: Sim, unit: Unit): void {
   const wasAble = unit.able;
-  Object.assign(
-    unit.c,
-    derivedValues(combatValuesOf(unit.c), unit.c.handling, unit.c.unconscious, sim.build),
-  );
+  unit.c.condition = conditionOf(unit.c, sim);
   unit.able = unit.c.condition === 'ableToFight';
   if (wasAble !== unit.able) {
     // Combatants out of the fight: it has no body, so no shot hits it and none is stopped by it.

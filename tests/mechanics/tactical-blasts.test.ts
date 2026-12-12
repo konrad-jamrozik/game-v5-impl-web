@@ -70,6 +70,7 @@ import {
   TEST_RIFLE,
   TEST_ROCKET,
   after,
+  archetypesOf,
   at,
   begun,
   begunByHand,
@@ -933,7 +934,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     expect(expected.map((harm) => harm.damage)).toEqual([5, 28, 17]);
     expect(before.harmed).toEqual(expected);
     expect(harmedOf(burst)).toMatchObject(expected);
-    expect(combatant(burst, A1).healthHundredths).toBe(combatant(burst, A1).maxHealth * 100);
+    expect(combatant(burst, A1).healthHundredths).toBe(combatant(burst, A1).attributes.health * 100);
   });
 
   it('a Blast point inside a body reaches all of it, and armor absorbs what it can', () => {
@@ -1008,7 +1009,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     };
 
     it('each step is made for all of them before the next: the first harms by the Pieces as the second left them', () => {
-      const burst = two({ tile: at(7, 2), setup: { currentHealth: 90, effectiveMaxHealth: 90 } });
+      const burst = two({ tile: at(7, 2), setup: { attributes: { health: 90 } } });
       const blasts = entriesOf(burst, 'blast');
       expect(blasts.map((entry) => [entry.by, entry.time, entry.tile])).toEqual([
         [A1, burstTime, blast],
@@ -1624,12 +1625,11 @@ describe('TCOMBAT: Explosives in the Session API', () => {
     );
     const thrown = explosives.find((explosive) => explosive.delivery === 'thrown')!;
     const map = ok(tools.getCombatMaps())[0]!;
-    const weapon = ok(tools.getWeaponHandlings())[0]!.weapon;
     const placing = ok(
       tools.startTacticalCombat({
         map,
-        agents: combatants(1, { weapon, explosives: { [thrown.id]: 1 } }),
-        enemies: combatants(1, { weapon }),
+        agents: [{ ...archetypesOf('agents', 1)[0]!, explosives: { [thrown.id]: 1 } }],
+        enemies: archetypesOf('enemies', 1),
         seed: SEED,
       }),
     );

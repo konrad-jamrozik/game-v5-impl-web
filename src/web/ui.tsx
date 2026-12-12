@@ -87,6 +87,11 @@ export function VolumeSlider(props: {
   );
 }
 
+/** A field that takes the keys of a screen once it is used gives them back with this when its value is chosen. */
+export const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
+  event.currentTarget.blur();
+};
+
 export function Button(props: {
   children: ReactNode;
   onClick: () => void;

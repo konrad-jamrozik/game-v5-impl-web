@@ -6,15 +6,15 @@
  */
 import {
   STARTING_AREA_LETTERS,
+  combatantOfArchetype,
   edgeOf,
   emptyCombatMap,
   layoutOf,
   tileObjectAt,
   withEdgePiece,
   withTileObject,
-  type AttributeProfileGdr,
   type CombatMap,
-  type CombatSimulatorContent,
+  type CombatantArchetypeGdr,
   type Direction,
   type Facing,
   type PieceKinds,
@@ -22,18 +22,19 @@ import {
   type Stance,
   type TacticalCombatSetup,
   type TacticalCombatState,
+  type TacticalCombatantSetup,
   type TacticalInput,
   type TilePosition,
 } from '../../engine/index.ts';
-import { newAgentRow, numbersOf, withWeapon } from '../combat-simulator.ts';
+import type { SetupContent } from '../combat-v2/team-rows.ts';
 import type { TacticsValues } from './values.ts';
 
 /** TSIM, Drills: one Combatant of a Drill. */
 export interface DrillCombatant {
   readonly weapon: string;
-  /** The identifier of its Attribute profile; every Attribute is 100 where the Drill names none. */
-  readonly profile?: string;
-  /** Its current health as a share of its effective max health, in hundredths; full where the Drill says nothing. */
+  /** The identifier of its Combatant archetype; that of `DRILL_ARCHETYPES` where the Drill names none. */
+  readonly archetype?: string;
+  /** Its current health as a share of its `health`, in hundredths; full where the Drill says nothing. */
   readonly health?: number;
   /** Its Tile and Facing; where the Drill names none, the seed places it in the Starting area of its side. */
   readonly tile?: TilePosition;
@@ -226,7 +227,7 @@ const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 };
 
 const FALL_BACK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
-  // Two of the Agents are wounded below `fall_back_health_fraction`, 0.35 of their effective max health.
+  // Two of the Agents are wounded below `fall_back_health_fraction`, 0.35 of their `health`.
   agents: squad(RIFLE, 'north', [at(9, 32), at(14, 32), at(9, 34), at(14, 34)], (index) =>
     index < 2 ? { health: 25 } : {},
   ),
@@ -247,7 +248,7 @@ const COVERING_FIRE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 const AMBUSH_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   agents: squad(RIFLE, 'north', [at(12, 41), at(14, 41), at(12, 43), at(14, 43)]),
   enemies: squad(SHOTGUN, 'west', [at(22, 15), at(22, 17), at(22, 19)], () => ({
-    profile: 'operative_profile',
+    archetype: 'operative_archetype',
     stance: 'holdPosition',
     kneeling: true,
   })),
@@ -263,16 +264,16 @@ const NERVE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
     RIFLE,
     'north',
     [at(8, 32), at(11, 32), at(14, 32), at(17, 32), at(8, 34), at(11, 34), at(14, 34), at(17, 34)],
-    () => ({ profile: 'recruit_profile' }),
+    () => ({ archetype: 'recruit_archetype' }),
   ),
   enemies: [
     ...squad(MACHINE_GUN, 'south', [at(12, 8)], () => ({
-      profile: 'cult_leader_profile',
+      archetype: 'cult_leader_archetype',
       stance: 'holdPosition',
       kneeling: true,
     })),
     ...squad(RIFLE, 'south', [at(8, 8), at(16, 8)], () => ({
-      profile: 'initiate_profile',
+      archetype: 'initiate_archetype',
       stance: 'holdPosition',
       kneeling: true,
     })),
@@ -288,7 +289,7 @@ const CLOSE_QUARTERS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   ].map((place) => ({
     ...place,
     weapon: COMBAT_PISTOL,
-    profile: 'assault_specialist_profile',
+    archetype: 'enforcer_archetype',
     stance: 'holdPosition' as const,
   })),
 };
@@ -575,78 +576,85 @@ export function drillMap(drill: Drill, kinds: PieceKinds, builtIn: readonly Comb
 export const drillName = (side: Side, index: number): string =>
   `${side === 'agents' ? 'Agent' : 'Enemy'} ${index + 1}`;
 
-/**
- * TSIM, Drills: the values of a Combatant: those with which a row of the setup of the Combat simulator V2 opens, with
- * its Weapon, and its current health where the Drill sets it.
- */
-function drillValues(content: CombatSimulatorContent, combatant: DrillCombatant) {
-  const values = numbersOf(withWeapon(content, newAgentRow(content), combatant.weapon).values);
-  return combatant.health === undefined
-    ? values
-    : {
-        ...values,
-        currentHealth: Math.max(1, Math.floor((values.effectiveMaxHealth * combatant.health) / 100)),
-      };
+/** TSIM, Drills: the Combatant archetype of a Combatant of each side where the Drill names none: a trained soldier. */
+const DRILL_ARCHETYPES: Readonly<Record<Side, string>> = {
+  agents: 'regular_archetype',
+  enemies: 'soldier_archetype',
+};
+
+/** TSIM, Drills: the Armor of a Combatant of each side, which gives none: nobody in a Drill wears any. */
+const DRILL_CLOTHING: Readonly<Record<Side, string>> = {
+  agents: 'standard_uniform',
+  enemies: 'basic_clothing',
+};
+
+/** TSIM, Drills: the Combatant archetype of a Combatant of a Drill. */
+function drillArchetype(content: SetupContent, side: Side, combatant: DrillCombatant): CombatantArchetypeGdr {
+  const id = combatant.archetype ?? DRILL_ARCHETYPES[side];
+  const archetype = content.archetypes.find((item) => item.id === id);
+  if (archetype === undefined) {
+    throw new Error(`The Game build has no Combatant archetype ${id}.`);
+  }
+  return archetype;
 }
 
+/** TSIM, Drills: the current health of a Combatant: all of its `health`, or the share of it that the Drill says. */
+const drillHealth = (archetype: CombatantArchetypeGdr, combatant: DrillCombatant): number =>
+  Math.max(1, Math.floor((archetype.attributes.health * (combatant.health ?? 100)) / 100));
+
 /**
- * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Rifle · Marksman · 30/120 · Hold
+ * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Recruit · Rifle · 28 / 28 · Hold
  * position".
  */
 export interface DrillLine {
   readonly name: string;
+  /** The `name` and the `description` of its Combatant archetype. */
+  readonly archetype: string;
+  readonly description: string;
   readonly weapon: string;
-  /** The name of its Attribute profile; null where the Drill names none. */
-  readonly profile: string | null;
   readonly health: string;
   readonly stance: Stance | null;
 }
 
-export function drillLines(
-  content: CombatSimulatorContent,
-  profiles: readonly AttributeProfileGdr[],
-  drill: Drill,
-  side: Side,
-): DrillLine[] {
-  return drill[side].map((combatant, index) => {
-    const values = drillValues(content, combatant);
+export const drillLines = (content: SetupContent, drill: Drill, side: Side): DrillLine[] =>
+  drill[side].map((combatant, index) => {
+    const archetype = drillArchetype(content, side, combatant);
     return {
       name: drillName(side, index),
+      archetype: archetype.name,
+      description: archetype.description,
       weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
-      profile: profiles.find((item) => item.id === combatant.profile)?.name ?? null,
-      health: `${values.currentHealth}/${values.effectiveMaxHealth}`,
+      health: `${drillHealth(archetype, combatant)} / ${archetype.attributes.health}`,
       stance: combatant.stance ?? null,
     };
   });
-}
 
 /** TSIM, Tactics panel, Setup: what the setup sets of the Tactical combat of a Drill. */
 export interface DrillFight {
   readonly seed: string;
   readonly plainView: boolean;
   readonly values: TacticsValues;
-  /** The Attribute profiles of the Game build, by whose identifiers the Drill names them. */
-  readonly profiles: readonly AttributeProfileGdr[];
 }
 
 /**
  * TSIM, Tactics panel, Setup, Place: the setup of the Tactical combat of a Drill on its Combat map, with a Decision
- * trace and with the Tactics values.
+ * trace and with the Tactics values, whose Combatant archetypes are those of `content`.
  */
 export function drillSetup(
-  content: CombatSimulatorContent,
+  content: SetupContent,
   drill: Drill,
   map: CombatMap,
   fight: DrillFight,
 ): TacticalCombatSetup {
-  const side = (which: Side) =>
+  const side = (which: Side): readonly TacticalCombatantSetup[] =>
     drill[which].map((combatant, index) => {
-      const profile = fight.profiles.find((item) => item.id === combatant.profile);
+      const archetype = drillArchetype(content, which, combatant);
       return {
-        name: drillName(which, index),
-        ...drillValues(content, combatant),
+        ...combatantOfArchetype(archetype, drillName(which, index)),
         weapon: combatant.weapon,
-        ...(profile === undefined ? {} : { attributes: profile.attributes, terror: profile.terror }),
+        armor: DRILL_CLOTHING[which],
+        explosives: {},
+        currentHealth: drillHealth(archetype, combatant),
       };
     });
   return {

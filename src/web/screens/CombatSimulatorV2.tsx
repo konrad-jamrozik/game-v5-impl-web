@@ -10,7 +10,8 @@
  * CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, and watched again here. This component
  * holds its state, which the operations of `session.combatSimulator` turn into the next one, lets its time pass while
  * it runs, turns what the pointer does on the Map view into Tactical inputs, and hands the panel in `CombatPanel.tsx`
- * what it shows. What the Map view draws of it is decided in `combat-v2/combat-model.ts`.
+ * what it shows, with the setup in `CombatSetup.tsx`. What the Map view draws of it is decided in
+ * `combat-v2/combat-model.ts`.
  *
  * PCAT: the Piece catalogue is a way of using this screen too. While it is open, the Map view shows what
  * `PieceCatalogue.tsx` hands this component, and its panel stands in the place of the Combat panel.
@@ -25,7 +26,6 @@ import {
   regenerateRectangle,
   resizedCombatMap,
   sameCombatMap,
-  type AttributeProfileGdr,
   type CombatMap,
   type CombatantExposure,
   type CombatSimulatorContent,
@@ -43,7 +43,6 @@ import {
   type TacticalInput,
   type TacticalStrain,
   type TilePosition,
-  type WeaponHandling,
 } from '../../engine/index.ts';
 import { endFrame, inWorker, profiles, restartFrame, startFrameProfile } from '../combat-v2/frame-profile.ts';
 import { TacticalRunner, type Worked } from '../combat-v2/tactical-runner.ts';
@@ -132,14 +131,10 @@ import {
   goToLine,
   groundCovered,
   heardShotsFrom,
-  keptTeams,
   keptShade,
   keptTints,
   logLines,
   nextSightChoice,
-  offeredEnemyArchetypes,
-  offeredWeapons,
-  openingTeams,
   outlookHeading,
   outlookLines,
   NO_SELECTION,
@@ -166,7 +161,6 @@ import {
   seedAfter,
   shotTypeInForce,
   shownMapOf,
-  tacticalSetupOf,
   ticksOver,
   tileScoreLine,
   pointedTile,
@@ -181,9 +175,9 @@ import {
   type BlastsRead,
   type ShotOf,
   type WaitingUseExplosive,
-  type TeamsSetup,
   type ViewReadings,
 } from '../combat-v2/combat-model.ts';
+import { NO_ARCHETYPE_EDITS, keptArchetypeEdits, type ArchetypeEdits } from '../combat-v2/archetypes.ts';
 import type { BlastEffect, ScorchedTile } from '../combat-v2/blast-effects.ts';
 import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
 import { playBlowSounds } from '../combat-v2/blow-sounds.ts';
@@ -198,6 +192,15 @@ import {
   stateShown,
 } from '../combat-v2/known-view.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
+import {
+  keptTeams,
+  openingTeams,
+  setupContentOf,
+  setupContentWith,
+  tacticalSetupOf,
+  type SetupContent,
+  type TeamsSetup,
+} from '../combat-v2/team-rows.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
   BRUSH_GROUPS,
@@ -312,7 +315,9 @@ import {
 } from './CombatMapEditor.tsx';
 import { GenerateMapDialog } from './GenerateMapDialog.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
-import { DecisionsTab, DrillTab, TacticianTab, TacticsTabs, ValuesTab } from './TacticsPanel.tsx';
+import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
+import { PanelTabs } from './PanelTabs.tsx';
+import { DecisionsTab, DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { FIRE_TEAMS_KEY, TACTICIAN_MARKS_KEY, TACTICS_HELP_PARTS } from '../tactics/help.ts';
 import { thinkingLine } from '../tactics/lines.ts';
@@ -577,33 +582,38 @@ export function CombatSimulatorV2({
   const scene = useRef<MapSceneHandle | null>(null);
   const stroke = useRef<Stroke | null>(null);
 
-  // CSIM2, Setup: what the rows of the two teams are filled from, and the Weapons that have a Weapon handling.
   const content = useMemo<CombatSimulatorContent | null>(() => {
     const result = tools.getContent();
     return result.ok ? result.value : null;
   }, [tools]);
-  const handlings = useMemo<readonly WeaponHandling[]>(() => {
-    const result = tools.getWeaponHandlings();
-    return result.ok ? result.value : [];
-  }, [tools]);
-  /** CSIM2, Setup, Explosives: the Explosives of the Game build, each with a number field for each side. */
+  /** The Explosives of the Game build, which the Break select of the Piece catalogue lists. */
   const explosives = useMemo<readonly Explosive[]>(() => {
     const result = tools.getExplosives();
     return result.ok ? result.value : [];
   }, [tools]);
-  /** CSIM2, Setup, Attributes: the Attribute profiles of the Game build. */
-  const attributeProfiles = useMemo<readonly AttributeProfileGdr[]>(() => {
-    const result = tools.getAttributeProfiles();
-    return result.ok ? result.value : [];
-  }, [tools]);
-  const weapons = useMemo(
-    () => (content === null ? [] : offeredWeapons(content, handlings)),
-    [content, handlings],
+  /** CSIM2, Setup: what the Game build gives the rows of the two teams, e.g. its Combatant archetypes. */
+  const setupContent = useMemo<SetupContent | null>(() => setupContentOf(tools), [tools]);
+  /** CSIM2, Combatant archetypes, Edits: the values changed on that tab. */
+  const archetypeEdits = useMemo(
+    () =>
+      setupContent === null
+        ? NO_ARCHETYPE_EDITS
+        : keptArchetypeEdits(setupContent.archetypes, options.archetypes),
+    [setupContent, options.archetypes],
   );
-  const enemyArchetypes = useMemo(
-    () => (content === null ? [] : offeredEnemyArchetypes(content, handlings)),
-    [content, handlings],
-  );
+  /**
+   * CSIM2, Combatant archetypes: what a Tactical combat that is started now is filled from: what the Game build gives,
+   * with the values that the tab holds in place of its own, also before the screen has drawn the last change of one.
+   */
+  const setupNow = (): SetupContent | null =>
+    setupContent === null
+      ? null
+      : setupContentWith(
+          setupContent,
+          keptArchetypeEdits(setupContent.archetypes, optionsNow.current.archetypes),
+        );
+  /** CSIM2, Setup: the tab shown, which is no View option, so the screen opens at the first. */
+  const [setupTab, setSetupTab] = useState<CombatSetupTab>(OPENING_SETUP_TAB);
   /** CSIM2, Combatants on the Map view: the `shot` of each Weapon, by which its figure and its shots are drawn. */
   const shotOf = useMemo<ShotOf>(() => {
     const shots = new Map(content?.weapons.map((weapon) => [weapon.id, weapon.shot]));
@@ -618,12 +628,9 @@ export function CombatSimulatorV2({
   const combatOpen = !editing && !cataloguing;
   /** CSIM2, Setup: the two teams, from the first time the Combat panel shows the setup on. */
   const teams = useMemo(
-    () => (content === null ? null : keptTeams(content, options.teams)),
-    [content, options.teams],
+    () => (setupContent === null ? null : keptTeams(setupContent, options.teams)),
+    [setupContent, options.teams],
   );
-  const setTeams = (next: TeamsSetup) => {
-    setOptions({ teams: next });
-  };
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
   const [fight, setFight] = useState<Fight | null>(null);
   /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
@@ -920,8 +927,8 @@ export function CombatSimulatorV2({
 
   // CSIM2, Setup, Opening: the teams the setup opens with fit the Combat map shown, until a row is changed.
   const shownTeams = useMemo(
-    () => teams ?? (content === null ? null : openingTeams(content, mapPlain?.layout ?? null)),
-    [teams, content, mapPlain],
+    () => teams ?? (setupContent === null ? null : openingTeams(setupContent, mapPlain?.layout ?? null)),
+    [teams, setupContent, mapPlain],
   );
   const tactical = fight?.combat ?? null;
   const decisionEntry =
@@ -1591,16 +1598,16 @@ export function CombatSimulatorV2({
    * Tactics values, places each Combatant on its Tile with its Facing, and shows Placement.
    */
   const placeDrill = () => {
-    if (map === null || content === null || valuesBase === null) {
+    const filled = setupNow();
+    if (map === null || filled === null || valuesBase === null) {
       return;
     }
     const used = fightNow.current === null ? seed : seedAfter(seed);
     const result = tools.startTacticalCombat(
-      drillSetup(content, drill, map, {
+      drillSetup(filled, drill, map, {
         seed: used,
         plainView: optionsNow.current.plainViewOn,
         values: tacticsValuesOf(valuesBase, valueEdits),
-        profiles: attributeProfiles,
       }),
     );
     if (!result.ok) {
@@ -1624,15 +1631,15 @@ export function CombatSimulatorV2({
    * same Drill, seed, and Tiles, the same Tactical inputs of Begin, and none since. Null where the rules refuse it.
    */
   const drillRestarted = (first: TacticalCombatState): TacticalCombatState | null => {
-    if (content === null || valuesBase === null) {
+    const filled = setupNow();
+    if (filled === null || valuesBase === null) {
       return null;
     }
     const started = tools.startTacticalCombat(
-      drillSetup(content, drill, first.map, {
+      drillSetup(filled, drill, first.map, {
         seed: first.seed,
         plainView: first.plainView,
         values: tacticsValuesOf(valuesBase, valueEdits),
-        profiles: attributeProfiles,
       }),
     );
     if (!started.ok) {
@@ -1671,15 +1678,15 @@ export function CombatSimulatorV2({
       placeDrill();
       return;
     }
-    if (map === null || content === null) {
+    const filled = setupNow();
+    if (map === null || filled === null || shownTeams === null) {
       return;
     }
-    const setup = teams ?? openingTeams(content, mapPlain?.layout ?? null);
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
     const used = fightNow.current === null ? seed : seedAfter(seed);
     const result = tools.startTacticalCombat(
-      tacticalSetupOf(content, map, setup, used, explosives, optionsNow.current.explosives, {
-        profiles: attributeProfiles,
+      tacticalSetupOf(filled, map, shownTeams, {
+        seed: used,
         plainView: optionsNow.current.plainViewOn,
       }),
     );
@@ -2942,6 +2949,92 @@ export function CombatSimulatorV2({
         );
   })();
 
+  // CSIM2, Setup: a change of what the setup holds takes the message of the rejection of the setup before away.
+  const setSeedByHand = (next: string) => {
+    setSeed(next);
+    setSetupMessage(null);
+  };
+  const setPlainView = (on: boolean) => {
+    setOptions({ plainViewOn: on });
+    setSetupMessage(null);
+  };
+  const setTeams = (next: TeamsSetup) => {
+    setOptions({ teams: next });
+    setSetupMessage(null);
+  };
+  const setArchetypeEdits = (archetypes: ArchetypeEdits) => {
+    setOptions({ archetypes });
+    setSetupMessage(null);
+  };
+  /** TSIM, Tactics panel: the two tabs that the setup, the fight, and the end all have. */
+  const valuesTab =
+    !tacticsOn || valuesBase === null ? null : (
+      <ValuesTab
+        base={valuesBase}
+        edits={valueEdits}
+        onEdits={(values) => {
+          setTacticsOptions({ values });
+        }}
+        kind={tacticsOptions.valuesOf}
+        onKind={(valuesOf) => {
+          setTacticsOptions({ valuesOf });
+        }}
+      />
+    );
+  const archetypesTab =
+    !tacticsOn || setupContent === null ? null : (
+      <ArchetypesTab content={setupContent} edits={archetypeEdits} onEdits={setArchetypeEdits} />
+    );
+  /** CSIM2, Setup, and TSIM, Tactics panel, Setup: the setup, while no Tactical combat is under way. */
+  const setup =
+    tactical !== null || setupContent === null || shownTeams === null ? null : tacticsOn ? (
+      <>
+        <PanelTabs
+          testId="tsim"
+          tabs={SETUP_TABS}
+          current={tacticsOptions.setupTab}
+          onTab={(tab) => {
+            setTacticsOptions({ setupTab: tab });
+          }}
+        />
+        {tacticsOptions.setupTab === 'values' ? (
+          valuesTab
+        ) : tacticsOptions.setupTab === 'archetypes' ? (
+          archetypesTab
+        ) : (
+          <DrillTab
+            content={setupContentWith(setupContent, archetypeEdits)}
+            drill={drill}
+            onDrill={selectDrill}
+            seed={seed}
+            onSeed={setSeedByHand}
+            plainViewOn={options.plainViewOn}
+            onPlainView={setPlainView}
+            message={setupMessage}
+            mapMissing={map === null}
+            onPlace={place}
+          />
+        )}
+      </>
+    ) : (
+      <CombatSetup
+        content={setupContent}
+        tab={setupTab}
+        onTab={setSetupTab}
+        teams={shownTeams}
+        onTeams={setTeams}
+        edits={archetypeEdits}
+        onEdits={setArchetypeEdits}
+        seed={seed}
+        onSeed={setSeedByHand}
+        plainViewOn={options.plainViewOn}
+        onPlainView={setPlainView}
+        mapValid={mapValid}
+        message={setupMessage}
+        onPlace={place}
+      />
+    );
+
   return (
     <main
       className="simulator simulator-v2"
@@ -3566,27 +3659,14 @@ export function CombatSimulatorV2({
         {catalogue?.panel ?? null}
 
         {/* CSIM2, Combat panel: it stands at the right side of the Map view, unless the Panel button hides it. */}
-        {combatOpen &&
-        options.panel !== 'hidden' &&
-        map !== null &&
-        content !== null &&
-        shownTeams !== null ? (
+        {combatOpen && options.panel !== 'hidden' && map !== null ? (
           <CombatPanel
-            content={content}
-            weapons={weapons}
-            enemyArchetypes={enemyArchetypes}
-            teams={shownTeams}
-            explosives={explosives}
-            carried={options.explosives}
-            onCarried={(next) => {
-              setOptions({ explosives: next });
-            }}
-            profiles={attributeProfiles}
-            plainViewOn={options.plainViewOn}
-            onPlainView={(on) => {
-              setOptions({ plainViewOn: on });
-            }}
-            seed={seed}
+            setup={setup}
+            wide={
+              tactical === null
+                ? !tacticsOn || tacticsOptions.setupTab === 'archetypes'
+                : tacticsOn && tactical.stage !== 'placement' && tacticsOptions.tab === 'archetypes'
+            }
             state={tactical}
             shown={shownState}
             logLines={logKept.current?.lines ?? []}
@@ -3610,8 +3690,6 @@ export function CombatSimulatorV2({
                 : waitingUseExplosiveLine(tactical, waitingUseExplosive?.useExplosive ?? null, selected)
             }
             weaponName={weaponName}
-            mapValid={mapValid}
-            message={setupMessage}
             rejection={rejection}
             goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time)}
             blastReadout={blast?.readout ?? null}
@@ -3777,55 +3855,12 @@ export function CombatSimulatorV2({
               ) : undefined,
             }}
             tactics={
-              !tacticsOn || valuesBase === null || content === null
+              !tacticsOn
                 ? undefined
                 : {
-                    setup: (
-                      <>
-                        <TacticsTabs
-                          tabs={SETUP_TABS}
-                          current={tacticsOptions.setupTab}
-                          onTab={(tab) => {
-                            setTacticsOptions({ setupTab: tab });
-                          }}
-                        />
-                        {tacticsOptions.setupTab === 'drill' ? (
-                          <DrillTab
-                            content={content}
-                            profiles={attributeProfiles}
-                            drill={drill}
-                            onDrill={selectDrill}
-                            seed={seed}
-                            onSeed={(next) => {
-                              setSeed(next);
-                              setSetupMessage(null);
-                            }}
-                            plainViewOn={options.plainViewOn}
-                            onPlainView={(on) => {
-                              setOptions({ plainViewOn: on });
-                              setSetupMessage(null);
-                            }}
-                            message={setupMessage}
-                            mapMissing={map === null}
-                            onPlace={place}
-                          />
-                        ) : (
-                          <ValuesTab
-                            base={valuesBase}
-                            edits={valueEdits}
-                            onEdits={(values) => {
-                              setTacticsOptions({ values });
-                            }}
-                            kind={tacticsOptions.valuesOf}
-                            onKind={(valuesOf) => {
-                              setTacticsOptions({ valuesOf });
-                            }}
-                          />
-                        )}
-                      </>
-                    ),
                     tabs: (
-                      <TacticsTabs
+                      <PanelTabs
+                        testId="tsim"
                         tabs={TACTICS_TABS}
                         current={tacticsOptions.tab}
                         onTab={(tab) => {
@@ -3870,30 +3905,13 @@ export function CombatSimulatorV2({
                             }
                           }}
                         />
+                      ) : tacticsOptions.tab === 'values' ? (
+                        valuesTab
                       ) : (
-                        <ValuesTab
-                          base={valuesBase}
-                          edits={valueEdits}
-                          onEdits={(values) => {
-                            setTacticsOptions({ values });
-                          }}
-                          kind={tacticsOptions.valuesOf}
-                          onKind={(valuesOf) => {
-                            setTacticsOptions({ valuesOf });
-                          }}
-                        />
+                        archetypesTab
                       ),
                   }
             }
-            onTeams={(next) => {
-              setTeams(next);
-              setSetupMessage(null);
-            }}
-            onSeed={(next) => {
-              setSeed(next);
-              setSetupMessage(null);
-            }}
-            onPlace={place}
             onSelect={selectWith}
             onRotate={rotate}
             onBegin={begin}

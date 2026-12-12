@@ -6,6 +6,7 @@ import {
   RAW_GDR_FILES,
   bootstrapGdrCatalog,
   buildGdrCatalog,
+  combatantArchetypesGdrFile,
   shootingValuesGdrFiles,
   TACTICAL_AI_PARAMETER_KEYS,
   TACTICAL_DETECTION_PARAMETER_KEYS,
@@ -66,7 +67,7 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
-import type { AttributeProfileGdr } from '../gdr/index.ts';
+import type { CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
@@ -191,16 +192,20 @@ export {
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
 export {
+  ATTRIBUTES,
   ATTRIBUTE_DEFAULT,
   ATTRIBUTE_MAX,
   ATTRIBUTE_NAMES,
-  DEFAULT_ATTRIBUTES,
-  PROFILE_ATTRIBUTES,
   TERROR_MAX,
-  type ProfileAttribute,
-  type SuppliedAttributes,
+  type Attribute,
+  type Attributes,
 } from './mechanics/combat-v2/attributes.ts';
-export type { AttributeProfileGdr } from '../gdr/index.ts';
+export {
+  ATTRIBUTE_KEYS,
+  type CombatantArchetypeGdr,
+  type CombatantSide,
+  type TacticalCombatTeamGdr,
+} from '../gdr/index.ts';
 export type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
 export { setTacticalProbes, takeTacticalProbes, type ProbeTotal } from './mechanics/combat-v2/probes.ts';
@@ -272,6 +277,7 @@ export {
   type TacticalStrainRules,
   type TacticalTactician,
   type UnnervedKind,
+  combatantOfArchetype,
 } from './mechanics/combat-v2/tactical-state.ts';
 export {
   EXPLOSIVES_CARRIED_MAX,
@@ -630,8 +636,13 @@ export interface Engine {
        * combat holds them.
        */
       getTacticalAiParameters(): Result<TacticalAiRules>;
-      /** ATTR, AttributeProfile: every Attribute profile of the Game build, in their authored order. */
-      getAttributeProfiles(): Result<readonly AttributeProfileGdr[]>;
+      /**
+       * ATTR, CombatantArchetype: every CombatantArchetype of the Game build with all its properties, in their
+       * authored order, for whoever supplies the Combatants of a Tactical combat.
+       */
+      getCombatantArchetypes(): Result<readonly CombatantArchetypeGdr[]>;
+      /** ATTR, TacticalCombatTeam: every TacticalCombatTeam of the Game build, in their authored order. */
+      getTacticalCombatTeams(): Result<readonly TacticalCombatTeamGdr[]>;
       /**
        * TDETECT, TacticalDetectionParameters: the TacticalDetectionParameters of the Game build with all its
        * properties, as a Tactical combat holds them.
@@ -949,6 +960,16 @@ export function shootingValuesGdrText(
 }
 
 /**
+ * CSIM2, Combatant archetypes, Copy as GDR text: the text of the Game build's GDR file `combatant_archetypes.yaml`, with
+ * its path under `content/`, with the Attributes and the `terror` of the Combatant archetypes given in place of theirs.
+ */
+export function combatantArchetypesGdrText(
+  archetypes: readonly Pick<CombatantArchetypeGdr, 'id' | 'attributes' | 'terror'>[],
+): { readonly path: string; readonly text: string } {
+  return combatantArchetypesGdrFile(archetypes, RAW_GDR_FILES);
+}
+
+/**
  * CSIM2, End and replay: the operations of `createTacticalTools`, whose `advanceTacticalCombat` also hands the state
  * after each Tick to `each`, where it is given, as it stands only for the call: the Ticks still to come change its
  * Combatants and its lists. So the Worker keeps the state of each Tick and still takes a Tactical combat on by all the
@@ -1145,9 +1166,13 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           }) as Result<readonly TacticianOutlook[]>,
         getTacticalAiParameters: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalAiParameters', null) as Result<TacticalAiRules>,
-        getAttributeProfiles: () =>
-          core.combatSimulatorTool(CONTROLLER, 'getAttributeProfiles', null) as Result<
-            readonly AttributeProfileGdr[]
+        getCombatantArchetypes: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getCombatantArchetypes', null) as Result<
+            readonly CombatantArchetypeGdr[]
+          >,
+        getTacticalCombatTeams: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalCombatTeams', null) as Result<
+            readonly TacticalCombatTeamGdr[]
           >,
         getTacticalDetectionParameters: () =>
           core.combatSimulatorTool(

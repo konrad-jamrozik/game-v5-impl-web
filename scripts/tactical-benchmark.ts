@@ -4,32 +4,26 @@
  * fight to `side-by-side.ts`.
  *
  * The Tactical combat benchmark: the Tactical AI plays both sides through the Session API, to the end, over the seeds 1
- * to 6: 6 against 6 on the CombatMap `compound`, and 8 against 8 on `town_block`. The Agents are those of the first
- * DetachedCombatTeam, and the Enemies those of the first MissionSiteArchetype, each repeated in its order until the
- * side is full, and each Combatant carries one of each Explosive that is thrown and has the Attributes of its Attribute
- * profile, as the setup of the Combat simulator V2 opens. The large fight, `depot-hq`, is the DetachedCombatTeam
- * `hq_team` against the Enemies of the MissionSiteArchetype `defend_against_hq_assault` on `depot`, set up as the
- * Combat simulator V2 sets them up when the Game designer picks them. A fight that the time limit ends counts like any
- * other.
+ * to 6: two TacticalCombatTeams of 6 on the CombatMap `compound`, two of 8 on `town_block`, and the large fight,
+ * `depot-hq`, of 30 against 99 on `depot`. Each is set up as the Combat simulator V2 sets it up when the Game designer
+ * picks the two teams. A fight that the time limit ends counts like any other.
  */
 import { createHash } from 'node:crypto';
 import { MemoryStorage, createEngine, type Engine, type TacticalCombatState } from '../src/engine/index.ts';
-import { agentRowsOfTeam, enemyRow, enemyRowsOfSite, numbersOf } from '../src/web/combat-simulator.ts';
-import { suppliedOf } from '../src/web/combat-v2/attribute-rows.ts';
-import { OPENING_EXPLOSIVES, tacticalSetupOf } from '../src/web/combat-v2/combat-model.ts';
+import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
 
-/**
- * The fights of the benchmark: each on its CombatMap, either with the number of Combatants of each side, or with the
- * DetachedCombatTeam and the MissionSiteArchetype whose Combatants it sets up as the Combat simulator V2 does.
- */
-export type Fight =
-  | { readonly id: string; readonly map: string; readonly each: number }
-  | { readonly id: string; readonly map: string; readonly team: string; readonly site: string };
+/** A fight of the benchmark: its CombatMap, and the TacticalCombatTeam of each side. */
+export interface Fight {
+  readonly id: string;
+  readonly map: string;
+  readonly agents: string;
+  readonly enemies: string;
+}
 
 export const BENCHMARK: readonly Fight[] = [
-  { id: 'compound', map: 'compound', each: 6 },
-  { id: 'town_block', map: 'town_block', each: 8 },
-  { id: 'depot-hq', map: 'depot', team: 'hq_team', site: 'defend_against_hq_assault' },
+  { id: 'compound', map: 'compound', agents: 'field_team', enemies: 'patrol_team' },
+  { id: 'town_block', map: 'town_block', agents: 'recruit_team', enemies: 'raider_team' },
+  { id: 'depot-hq', map: 'depot', agents: 'hq_garrison_team', enemies: 'hq_assault_team' },
 ];
 
 export const SEEDS: readonly string[] = ['1', '2', '3', '4', '5', '6'];
@@ -82,72 +76,33 @@ export async function openBenchmark(): Promise<Benchmark> {
     randomNumbers: (n) => new Array<number>(n).fill(7),
   });
   const tools = engine.session.combatSimulator;
-  const content = value(tools.getContent());
   const maps = value(tools.getCombatMaps());
-  const explosives = value(tools.getExplosives());
-  const profiles = value(tools.getAttributeProfiles());
-  const carried = Object.fromEntries(
-    explosives.filter((explosive) => explosive.delivery === 'thrown').map((explosive) => [explosive.id, 1]),
-  );
-  const agentRows = agentRowsOfTeam(content, content.teams[0]?.id ?? '');
-  const enemyRows = (content.missionSiteArchetypes[0]?.enemies ?? []).map((archetype) =>
-    enemyRow(content, archetype),
-  );
+  const content = setupContentOf(tools);
+  if (content === null) {
+    throw new Error('An operation that the setup of a Tactical combat is filled from was rejected.');
+  }
+
+  const sideOf = (team: string) => {
+    const rows = rowsOfTeam(content, team);
+    if (rows.length === 0) {
+      throw new Error(`The Game build has no TacticalCombatTeam ${team}.`);
+    }
+    return { team, rows };
+  };
 
   /** The setup of one Tactical combat of the benchmark. */
-  function setupOf(fight: Fight, seed: string) {
+  const setupOf = (fight: Fight, seed: string) => {
     const map = maps.find((item) => item.id === fight.map);
     if (map === undefined) {
       throw new Error(`The Game build has no CombatMap ${fight.map}.`);
     }
-    if (!('each' in fight)) {
-      // As the Combat simulator V2 sets up the DetachedCombatTeam and the MissionSiteArchetype the Game designer
-      // picks, with the Explosives its fields open at.
-      const teams = {
-        team: fight.team,
-        site: fight.site,
-        agents: agentRowsOfTeam(content, fight.team),
-        enemies: enemyRowsOfSite(content, fight.site),
-      };
-      if (teams.agents.length === 0 || teams.enemies.length === 0) {
-        throw new Error(`The Game build has no Combatants for ${fight.team} against ${fight.site}.`);
-      }
-      return tacticalSetupOf(content, map, teams, seed, explosives, OPENING_EXPLOSIVES, { profiles });
-    }
-    const each = fight.each;
-    const weaponOf = (archetype: string) =>
-      content.enemyArchetypes.find((item) => item.id === archetype)?.weapon ?? '';
-    return {
+    return tacticalSetupOf(
+      content,
       map,
-      agents: Array.from({ length: each }, (_, index) => {
-        const row = agentRows[index % agentRows.length];
-        if (row === undefined) {
-          throw new Error('The first DetachedCombatTeam has no Agent.');
-        }
-        return {
-          name: `Agent ${index + 1}`,
-          ...numbersOf(row.values),
-          weapon: row.weapon,
-          explosives: carried,
-          ...suppliedOf(profiles, row),
-        };
-      }),
-      enemies: Array.from({ length: each }, (_, index) => {
-        const row = enemyRows[index % enemyRows.length];
-        if (row === undefined) {
-          throw new Error('The first MissionSiteArchetype has no Enemy.');
-        }
-        return {
-          name: `Enemy ${index + 1}`,
-          ...numbersOf(row.values),
-          weapon: weaponOf(row.archetype),
-          explosives: carried,
-          ...suppliedOf(profiles, row),
-        };
-      }),
-      seed,
-    };
-  }
+      { agents: sideOf(fight.agents), enemies: sideOf(fight.enemies) },
+      { seed },
+    );
+  };
 
   return {
     engine,

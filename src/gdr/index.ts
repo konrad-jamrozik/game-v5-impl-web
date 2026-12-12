@@ -3,8 +3,11 @@ import { RAW_GDR_FILES } from './generated/raw-gdrs.ts';
 import type { GdrCatalog } from './types.ts';
 
 export {
+  ATTRIBUTE_KEYS,
   buildGdrCatalog,
   COMBAT_GDR_VALUE_NAMES,
+  COMBATANT_ARCHETYPES_FILE,
+  combatantArchetypesGdrFile,
   MAP_GENERATOR_DOORWAY,
   MAP_GENERATOR_WALL,
   SHOOTING_VALUES_FILES,
@@ -30,8 +33,10 @@ export { RAW_GDR_FILES };
 export { TUTORIAL_ANCHORS, type TutorialAnchor } from './tutorial-bubbles.ts';
 export { LISTED_UNDER_SECTIONS, MECHANICS_SECTIONS } from './compendium-articles.ts';
 export {
+  ATTRIBUTES,
   BIOME_SITES,
   BLAST_LOOKS,
+  COMBATANT_SIDES,
   DELIVERIES,
   EDGE_PIECE_SITES,
   GROUND_SITES,
@@ -42,7 +47,6 @@ export {
   PIECE_PATTERNS,
   PIECE_RUBBLES,
   PIECE_SHAPES,
-  PROFILE_ATTRIBUTES,
   ROOF_SHAPES,
   SHOT_TYPES,
   SHOT_TYPE_KEYS,

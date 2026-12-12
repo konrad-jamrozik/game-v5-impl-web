@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
-test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and Values tabs read it', async ({
+test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, and Combatant archetypes tabs read it', async ({
   page,
 }) => {
   await page.goto('/?tactics-simulator');
@@ -16,10 +16,17 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and Valu
   await expect(id(page, 'sim2-map')).toHaveCount(0);
   await expect(id(page, 'sim2-edit-map')).toHaveCount(0);
   await expect(id(page, 'tsim-drill').locator('option')).toHaveCount(14);
-  // Setup: the Plain view checkbox opens at what the Drill says, and a Combatant's line names its Attribute profile.
+  // Setup: the Plain view checkbox opens at what the Drill says, and the line of a Combatant names its Combatant
+  // archetype.
   await id(page, 'tsim-drill').selectOption('nerve');
   await expect(id(page, 'combat-plain-view')).not.toBeChecked();
   await expect(id(page, 'tsim-drill-agents')).toContainText('Recruit');
+  // Combatant archetypes: each Combatant of a Drill has the values of the tab.
+  await id(page, 'tsim-tab-archetypes').click();
+  await id(page, 'archetype-recruit_archetype-health').fill('77');
+  await id(page, 'archetype-recruit_archetype-health').press('Enter');
+  await id(page, 'tsim-tab-drill').click();
+  await expect(id(page, 'tsim-drill-agents')).toContainText('77 / 77');
   await id(page, 'tsim-drill').selectOption('flank');
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Hold position');
   await expect(id(page, 'combat-plain-view')).toBeChecked();

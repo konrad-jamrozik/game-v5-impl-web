@@ -117,7 +117,7 @@ describe('TCOMBAT: Strikes, a Blow', () => {
   it('one that hits has the effects of a shot with blow_damage, whatever the Weapon, and adds blow_stun', () => {
     const armored: Placed = {
       ...FACING_IT,
-      setup: { effectiveArmor: 2, currentHealth: 60, effectiveMaxHealth: 60 },
+      setup: { attributes: { health: 60 }, effectiveArmor: 2 },
     };
     const strong: Placed = { ...STRIKER, setup: { effectiveWeaponDamage: 500 } };
     const struck = after(ordered(beside(strong, armored, certain(100)), A1, strike(E1)), RULES.blowTime);

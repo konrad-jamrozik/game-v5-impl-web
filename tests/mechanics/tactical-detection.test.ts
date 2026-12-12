@@ -403,7 +403,7 @@ describe('TDETECT: How a Contact ends', () => {
     const state = hidden(
       field(),
       [{ tile: at(0, 3), values: { facing: 'east', raised: true } }],
-      [{ tile: at(6, 3), values: { facing: 'east' }, setup: { currentHealth: 5, effectiveMaxHealth: 5 } }],
+      [{ tile: at(6, 3), values: { facing: 'east' }, setup: { attributes: { health: 5 } } }],
     );
     const seen = until(state, isSpotted(E1));
     const shot = after(ordered(seen, A1, shootAt(E1)), TEST_RIFLE.aimHalfTime + TICK, fixedShots(true, 5));

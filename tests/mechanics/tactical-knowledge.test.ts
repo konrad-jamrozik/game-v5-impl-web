@@ -568,7 +568,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         [
           {
             tile: at(6, 3),
-            setup: { currentHealth: 900, effectiveMaxHealth: 900 },
+            setup: { attributes: { health: 900 } },
             values: { facing: 'west' },
           },
         ],
@@ -616,18 +616,17 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
 
 describe('TSTRAIN and TAI: fire that frightens', () => {
   it('the same assault over open ground loses far more health without the fire that covers it, and where that fire does not press on anyone', () => {
-    // Three Enemies that no shot brings down kneel behind Half-walls. Three Agents wait out of their sight and then run
-    // across the open ground toward them. Three more, whom nothing holds down, may shoot at the Enemies from their
-    // flank, where the others do not cross the way of their shots.
+    // Three Enemies in armor that no shot gets through kneel behind Half-walls. Three Agents wait out of their sight and
+    // then run across the open ground toward them. Three more, whom nothing holds down, may shoot at the Enemies from
+    // their flank, where the others do not cross the way of their shots.
     let map = field(24, 16);
     const rows = [6, 8, 10];
     for (const y of rows) {
       map = withPiece(withPiece(map, at(20, y), 'west', 'half_wall'), at(5, y), 'east', 'wall');
     }
-    const sturdy = { currentHealth: 100_000, effectiveMaxHealth: 100_000 };
     const assault: Placed[] = rows.map((y) => ({
       tile: at(5, y),
-      setup: { currentHealth: 1000, effectiveMaxHealth: 1000 },
+      setup: { attributes: { health: 1000 } },
       values: { facing: 'east' },
     }));
     const support: Placed[] = [21, 22, 23].map((x) => ({
@@ -637,7 +636,7 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
     }));
     const defenders: Placed[] = rows.map((y) => ({
       tile: at(20, y),
-      setup: sturdy,
+      setup: { effectiveArmor: 100_000 },
       values: { facing: 'west', kneeling: true, raised: true },
     }));
     const LEAD = 300;

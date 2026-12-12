@@ -19,12 +19,13 @@ import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 export const TACTICS_VIEW_OPTIONS_SETTING = 'tacticsSimulatorViewOptions';
 
 /** TSIM, Tactics panel: the tabs of the setup, and those of the fight and the end. */
-export type SetupTab = 'drill' | 'values';
-export type TacticsTab = 'fight' | 'tactician' | 'decisions' | 'values';
+export type SetupTab = 'drill' | 'values' | 'archetypes';
+export type TacticsTab = 'fight' | 'tactician' | 'decisions' | 'values' | 'archetypes';
 
 export const SETUP_TABS: readonly { readonly tab: SetupTab; readonly label: string }[] = [
   { tab: 'drill', label: 'Drill' },
   { tab: 'values', label: 'Values' },
+  { tab: 'archetypes', label: 'Combatant archetypes' },
 ];
 
 export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: string }[] = [
@@ -32,6 +33,7 @@ export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: 
   { tab: 'tactician', label: 'Tactician' },
   { tab: 'decisions', label: 'Decisions' },
   { tab: 'values', label: 'Values' },
+  { tab: 'archetypes', label: 'Combatant archetypes' },
 ];
 
 /** TSIM: what only the Tactics simulator keeps of its view options. */

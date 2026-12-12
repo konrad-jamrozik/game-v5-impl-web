@@ -19,10 +19,14 @@ import {
   facingOnceTurned,
   harms,
   inBlast,
+  mayBreak,
+  mayBurn,
   middleOf,
+  mostBlastHarm,
   releaseRefusal,
   throwScatterOf,
   type BlastHarm,
+  type BlastPlace,
 } from './blast.ts';
 import type { Body, VoxelPoint } from './bodies.ts';
 import { estimateOf, openChance, spreadPlace } from './estimate.ts';
@@ -116,7 +120,7 @@ import {
   type Task,
   type UnderFire,
 } from './tactical-state.ts';
-import { voxelGroundAfter } from './voxels.ts';
+import { piecesBeside, voxelGroundAfter } from './voxels.ts';
 
 /**
  * TAI: every Path and every way of these rules is measured in Standard steps: a Path in those of the Combatant, and a
@@ -348,7 +352,7 @@ export function damageRate(
 /**
  * TAI, Caution, in hundredths:
  *
- *     Round down to hundredths(caution × (1 + wounded_caution × (1 − current health / effective max health))
+ *     Round down to hundredths(caution × (1 + wounded_caution × (1 − current health / `health`))
  *                              × (1 + suppressed_caution × Suppression / 100) × Task factor)
  */
 export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
@@ -359,11 +363,11 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
       : c.task === 'fallingBack'
         ? ai.fallBackCaution
         : ai.advanceCaution;
-  // With the health in hundredths h and the effective max health m, 1 − h / (100 × m) is (100 × m − h) / (100 × m),
+  // With the current health in hundredths h and the `health` m, 1 − h / (100 × m) is (100 × m − h) / (100 × m),
   // and with the Suppression in hundredths s, the third factor is (10⁶ + suppressed_caution × s) / 10⁶. So the Caution
   // in hundredths is caution × Task factor × (10⁴ × m + wounded_caution × (100 × m − h)) × (10⁶ + suppressed_caution ×
   // s) / (10¹² × m).
-  const max = BigInt(c.maxHealth);
+  const max = BigInt(c.attributes.health);
   const lost = 100n * max - BigInt(c.healthHundredths);
   return Number(
     (BigInt(ai.caution) *
@@ -1897,6 +1901,10 @@ function ownSideChances(
  * the others of its side, or set burning a Tile on which one of them stands, is not weighed, and neither is a throw at
  * a Tile that would have in sight the Tile of one of them at most the `blast_radius` and the reach of the Throw scatter
  * away. Every Combatant farther than `blast_radius` from the Blast point is left out before any Voxel is read.
+ *
+ * What a Blast would break takes far longer to work out than the most that its Blast value could be, which reads no
+ * Voxel. So the Use explosives are weighed from the one that could be worth the most down, until none that is left
+ * could be worth as much as the best so far. That changes no decision.
  */
 function useExplosiveOf(
   sim: Sim,
@@ -1941,13 +1949,30 @@ function useExplosiveOf(
   }
   const own = sim.units.filter((other) => other.able && other.c.side === c.side);
   // The cover: each opponent that counts whose Tile shelters it against the Combatant, which cover_value counts for
-  // where the Blast would bring down what shelters it.
+  // where the Blast would bring down what shelters it, i.e. Pieces beside its Tile.
   const covered =
-    sim.ai.coverValue === 0 ? [] : counted.filter((foe) => sheltered(ground, foe.unit.at, unit.at));
-  const ux = c.tile.x;
-  const uy = c.tile.y;
-  let order: TacticalOrderRequest | null = null;
-  let greatest = 0;
+    sim.ai.coverValue === 0
+      ? []
+      : counted
+          .filter((foe) => sheltered(ground, foe.unit.at, unit.at))
+          .map((foe) => ({
+            ...foe,
+            beside: piecesBeside(ground.fire, foe.unit.c.tile.x, foe.unit.c.tile.y),
+          }));
+  const worthOfHarm = (certainty: number, { damage, stun }: BlastHarm): number =>
+    certainty * (damage + (sim.ai.stunWeight / 100) * stun);
+  const worthOfCover = (certainty: number): number => (certainty * sim.ai.coverValue) / 100;
+  const valueOf = (worth: number, explosive: Explosive): number =>
+    (worth * TIME_UNIT) / (c.handling.lower + explosive.releaseTime + c.handling.raise);
+
+  /** Each Use explosive to weigh, in their order, with the most that its Blast value could be. */
+  const choices: {
+    nth: number;
+    explosive: Explosive;
+    tile: TilePosition;
+    place: BlastPlace;
+    most: number;
+  }[] = [];
   for (const explosive of sim.explosives.values()) {
     if (explosive.delivery === 'set' || (c.explosives[explosive.id] ?? 0) < 1) {
       continue;
@@ -1971,53 +1996,93 @@ function useExplosiveOf(
         }
       }
       const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(c.tile, c.facing, tile));
-      const { point, over } = place;
-      const reached = counted.filter((foe) => inBlast(explosive, point, foe.body));
-      // Flames may catch an opponent that the Blast does not reach, and the Blast may bring down the cover of one.
-      if (reached.length === 0 && (burnRadius === null || burns === 0) && covered.length === 0) {
-        continue;
-      }
-      // Harm and flames read the Pieces as the first step of the Blast would leave them.
-      const breaking = breakingOf(ground, sim.broken, point, explosive.breachRadius);
-      const fire = voxelGroundAfter(ground.fire, breaking.changes);
-      const harmTo = (other: Unit): BlastHarm =>
-        blastHarm(fire, explosive, point, place.from, bodyAmong(fire, other));
-      if (own.some((other) => inBlast(explosive, point, bodyOfUnit(sim, other)) && harms(harmTo(other)))) {
-        continue;
-      }
-      const burning =
-        burnRadius === null ? [] : burnedTiles(ground, breaking.pieces, over, point, burnRadius);
-      if (own.some((other) => burning.includes(other.at))) {
-        continue;
-      }
-      let worth = 0;
-      for (const foe of reached) {
-        const { damage, stun } = harmTo(foe.unit);
-        worth += foe.certainty * (damage + (sim.ai.stunWeight / 100) * stun);
-      }
+      const { point } = place;
+      // Each term is at least the one that `worthOf` adds for the same opponent, and they are added in the same order,
+      // so that no rounding makes the sum less than that of `worthOf`.
+      let most = 0;
       for (const foe of counted) {
-        if (burning.includes(foe.unit.at)) {
-          worth += foe.certainty * burns;
+        if (inBlast(explosive, point, foe.body)) {
+          most += worthOfHarm(foe.certainty, mostBlastHarm(explosive, point, foe.body));
         }
       }
-      // Cover: a Piece shelters no more once it falls, so the Tiles shelter as the Pieces that still stand would.
-      if (covered.length > 0 && breaking.pieces.some((piece) => piece.fell)) {
-        const standing = standingLayout(ground.layout, [], breaking.broken, sim.build.pieces);
-        for (const foe of covered) {
-          if (!shelterOnLine(standing, ux, uy, foe.unit.c.tile.x, foe.unit.c.tile.y)) {
-            worth += (foe.certainty * sim.ai.coverValue) / 100;
+      if (burnRadius !== null) {
+        for (const foe of counted) {
+          if (mayBurn(foe.unit.c.tile.x, foe.unit.c.tile.y, point, burnRadius)) {
+            most += foe.certainty * burns;
           }
         }
       }
-      const time = c.handling.lower + explosive.releaseTime + c.handling.raise;
-      const value = (worth * TIME_UNIT) / time;
-      if (value > greatest) {
-        greatest = value;
-        order = { kind: 'bomb', explosive: explosive.id, tile };
+      for (const foe of covered) {
+        if (foe.beside.some((piece) => mayBreak(piece, point, explosive.breachRadius))) {
+          most += worthOfCover(foe.certainty);
+        }
+      }
+      if (most > 0) {
+        choices.push({ nth: choices.length, explosive, tile, place, most: valueOf(most, explosive) });
       }
     }
   }
-  return order === null ? null : { order, value: greatest };
+
+  /** What a Blast is worth, before it is divided by the time; null where it would harm its own side. */
+  const worthOf = (explosive: Explosive, { from, point, over }: BlastPlace): number | null => {
+    const { burnRadius } = explosive;
+    // Harm and flames read the Pieces as the first step of the Blast would leave them.
+    const breaking = breakingOf(ground, sim.broken, point, explosive.breachRadius);
+    const fire = voxelGroundAfter(ground.fire, breaking.changes);
+    const harmTo = (other: Unit): BlastHarm =>
+      blastHarm(fire, explosive, point, from, bodyAmong(fire, other));
+    if (own.some((other) => inBlast(explosive, point, bodyOfUnit(sim, other)) && harms(harmTo(other)))) {
+      return null;
+    }
+    const burning = burnRadius === null ? [] : burnedTiles(ground, breaking.pieces, over, point, burnRadius);
+    if (own.some((other) => burning.includes(other.at))) {
+      return null;
+    }
+    let worth = 0;
+    for (const foe of counted) {
+      if (inBlast(explosive, point, foe.body)) {
+        worth += worthOfHarm(foe.certainty, harmTo(foe.unit));
+      }
+    }
+    for (const foe of counted) {
+      if (burning.includes(foe.unit.at)) {
+        worth += foe.certainty * burns;
+      }
+    }
+    // Cover: a Piece shelters no more once it falls, so the Tiles shelter as the Pieces that still stand would.
+    if (covered.length > 0 && breaking.pieces.some((piece) => piece.fell)) {
+      const standing = standingLayout(ground.layout, [], breaking.broken, sim.build.pieces);
+      for (const foe of covered) {
+        const { x, y } = foe.unit.c.tile;
+        if (!shelterOnLine(standing, c.tile.x, c.tile.y, x, y)) {
+          worth += worthOfCover(foe.certainty);
+        }
+      }
+    }
+    return worth;
+  };
+
+  choices.sort((a, b) => b.most - a.most);
+  let best: (typeof choices)[number] | null = null;
+  let greatest = 0;
+  for (const choice of choices) {
+    if (choice.most < greatest) {
+      break;
+    }
+    const worth = worthOf(choice.explosive, choice.place);
+    if (worth === null) {
+      continue;
+    }
+    const value = valueOf(worth, choice.explosive);
+    // Of two with one Blast value the first in their order is taken.
+    if (value > greatest || (best !== null && value === greatest && choice.nth < best.nth)) {
+      best = choice;
+      greatest = value;
+    }
+  }
+  return best === null
+    ? null
+    : { order: { kind: 'bomb', explosive: best.explosive.id, tile: best.tile }, value: greatest };
 }
 
 /**

@@ -80,7 +80,7 @@ describe('TCOMBAT: an invincible Combatant', () => {
       startedWith(
         field(),
         combatants(1, { effectiveWeaponDamage: 13 }),
-        combatants(1, { currentHealth: 12, effectiveMaxHealth: 12, effectiveArmor: 4, invincible: true }),
+        combatants(1, { attributes: { health: 12 }, effectiveArmor: 4, invincible: true }),
       ),
     );
     expect(combatant(state, E1).invincible).toBe(true);

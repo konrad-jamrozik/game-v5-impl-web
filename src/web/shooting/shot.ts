@@ -75,12 +75,15 @@ export const TARGET_NAME = 'Target';
 /** SSIM, Shooter and target: the seed of the Tactical combat the screen measures in, in which no time passes. */
 export const PLACEMENT_SEED = '1';
 
+/** SSIM, Shooter and target: the `health` of a trained soldier; its every other Attribute is the default. */
+const SOLDIER_HEALTH = 30;
+
 /**
  * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter alone on the Agents' side
  * and the target alone on the Enemies' side, both with full health and no armor, the target invincible, neither with
  * an Explosive, and the Shooting values in place of those of the Game build. The `shooting_accuracy` of the shooter is
- * that of its control, which is its base skill; every other Attribute of both is the default. It is in Plain view, so
- * that the shooter shoots at whatever it sees.
+ * that of its control; every other Attribute of both is that of a trained soldier. It is in Plain view, so that the
+ * shooter shoots at whatever it sees.
  */
 export function shootingSetup(
   content: CombatSimulatorContent,
@@ -90,22 +93,11 @@ export function shootingSetup(
   shootingAccuracy: number,
   seed: string,
 ): TacticalCombatSetup {
-  const health = content.agentArchetype.baseHealth;
-  const damage = content.weapons.find((item) => item.id === weapon)?.damage ?? 1;
-  const combatant = (name: string) => ({
-    name,
-    baseSkill: shootingAccuracy,
-    currentHealth: health,
-    effectiveMaxHealth: health,
-    exhaustion: 0,
-    effectiveWeaponDamage: damage,
-    effectiveArmor: 0,
-    weapon,
-  });
+  const combatant = { weapon, armor: content.armors[0]?.id ?? '', effectiveArmor: 0 };
   return {
     map,
-    agents: [combatant(SHOOTER_NAME)],
-    enemies: [{ ...combatant(TARGET_NAME), invincible: true }],
+    agents: [{ ...combatant, name: SHOOTER_NAME, attributes: { health: SOLDIER_HEALTH, shootingAccuracy } }],
+    enemies: [{ ...combatant, name: TARGET_NAME, attributes: { health: SOLDIER_HEALTH }, invincible: true }],
     seed,
     weaponHandlings: values.handlings,
     parameters: values.parameters,

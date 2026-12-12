@@ -22,6 +22,7 @@ import {
   placedOnTile,
   voxelGroundAfter,
   type PieceChange,
+  type PlacedPiece,
   type VoxelGround,
 } from './voxels.ts';
 
@@ -256,6 +257,20 @@ const sameEdge = (a: EdgePosition, b: EdgePosition): boolean =>
   a.line === b.line && a.x === b.x && a.y === b.y;
 
 /**
+ * TCOMBAT, Blast, Breaking: whether a Blast that breaks within `radius` may break a Voxel column of a Piece, read off
+ * the rectangle in which its Voxel columns lie. None of them breaks where this is false.
+ */
+export function mayBreak(piece: PlacedPiece, point: VoxelPoint, radius: number): boolean {
+  const reach = (radius * TILE_VOXELS) / 100;
+  return (
+    point.x + reach >= piece.minX &&
+    point.x - reach <= piece.maxX &&
+    point.y + reach >= piece.minY &&
+    point.y - reach <= piece.maxY
+  );
+}
+
+/**
  * TCOMBAT, Blast, Breaking: every Voxel column whose middle lies at most `radius` from the Blast point breaks. Then
  * each Piece of which more than half of the Voxel columns are broken, by this Blast or by earlier ones, falls: its
  * other Voxel columns break too. `ground` is the ground as it stands, and `broken` the broken Voxel columns it was
@@ -291,14 +306,7 @@ export function breakingOf(
   const next = [...broken];
   for (const place of [...near].sort((a, b) => a - b)) {
     const piece = fire.pieces[place];
-    if (
-      piece === null ||
-      piece === undefined ||
-      point.x + reach < piece.minX ||
-      point.x - reach > piece.maxX ||
-      point.y + reach < piece.minY ||
-      point.y - reach > piece.maxY
-    ) {
+    if (piece === null || piece === undefined || !mayBreak(piece, point, radius)) {
       continue;
     }
     const { form } = piece;
@@ -521,6 +529,25 @@ export function inBlast(explosive: Explosive, point: VoxelPoint, body: Body): bo
 }
 
 /**
+ * The most that the Blast of an Explosive could do to a Combatant with this body: what `blastHarm` finds where it
+ * reaches every Voxel of the body. It reads no Voxel, and it is never less than `blastHarm`, whatever Pieces stand.
+ */
+export function mostBlastHarm(explosive: Explosive, point: VoxelPoint, body: Body): BlastHarm {
+  if (!inBlast(explosive, point, body)) {
+    return NO_HARM;
+  }
+  const radius = explosive.blastRadius;
+  const nearer = radius - (Math.hypot(body.midX - point.x, body.midY - point.y) * 100) / TILE_VOXELS;
+  // Twice the tolerance of `blastHarm`, whose product of the same numbers may be rounded up where this one is not.
+  const of = (whole: number): number => Math.floor((whole * nearer) / radius + 2e-9);
+  return { damage: of(explosive.damage), stun: of(explosive.stun ?? 0) };
+}
+
+/** TCOMBAT, Burning Tiles: whether the centre of a Tile lies near enough to a Blast point for the flames to reach it. */
+export const mayBurn = (x: number, y: number, point: VoxelPoint, radius: number): boolean =>
+  atMost(x * TILE_VOXELS + TILE_VOXELS / 2 - point.x, y * TILE_VOXELS + TILE_VOXELS / 2 - point.y, radius);
+
+/**
  * TCOMBAT, Burning Tiles: the Tiles that the Blast of an Explosive with a `burn_radius` of `radius` sets burning, by
  * their indices, in the order the flames reach them. A Tile burns when its centre lies at most `radius` from the Blast
  * point and the flames reach it. They start on the Tile of the Blast point, and go from one such Tile to the next that
@@ -553,7 +580,7 @@ export function burnedTiles(
     x < width &&
     y < height &&
     (ground.open[y * width + x] === 1 || tileGone(x, y)) &&
-    atMost(x * TILE_VOXELS + TILE_VOXELS / 2 - point.x, y * TILE_VOXELS + TILE_VOXELS / 2 - point.y, radius);
+    mayBurn(x, y, point, radius);
   // Whether the flames cross the west Edge, or the north Edge, of the Tile in column `x` of row `y`.
   const crossesWest = (x: number, y: number): boolean =>
     ((sightBits[y * width + x] as number) & WEST_SIGHT) === 0 || edgeGone('west', x, y);

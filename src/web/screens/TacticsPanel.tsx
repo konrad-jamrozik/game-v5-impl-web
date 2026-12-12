@@ -1,20 +1,20 @@
 /**
- * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: its tabs, the Drill tab of the setup, and
- * the Tactician, Decisions, and Values tabs. They draw what the Tactics simulator hands them and report what the Game
- * designer asks for; what they say is decided in `tactics/lines.ts`.
+ * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the Drill tab of the setup, and the
+ * Tactician, Decisions, and Values tabs. They draw what the Tactics simulator hands them and report what the Game
+ * designer asks for; what they say is decided in `tactics/lines.ts`. Its Combatant archetypes tab is that of
+ * `CombatSetup.tsx`.
  */
 import { useState } from 'react';
 import {
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
-  type AttributeProfileGdr,
-  type CombatSimulatorContent,
   type TacticalCombatState,
   type TacticalParametersKind,
   type TacticianOutlook,
 } from '../../engine/index.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { DRILLS, drillLines, type Drill } from '../tactics/drills.ts';
 import {
   DECISIONS_CHOICES,
@@ -39,50 +39,16 @@ import {
   type TacticsValues,
   type ValueEdits,
 } from '../tactics/values.ts';
-import { Button } from '../ui.tsx';
-import { SeedPart } from './CombatPanel.tsx';
-
-/** A field that takes the keys of the screen once it is used, so it gives them back when its value is chosen. */
-const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
-  event.currentTarget.blur();
-};
-
-/** TSIM, Tactics panel: a row of tabs at its top. */
-export function TacticsTabs<Tab extends string>(props: {
-  tabs: readonly { readonly tab: Tab; readonly label: string }[];
-  current: Tab;
-  onTab: (tab: Tab) => void;
-}) {
-  return (
-    <div className="ssim-tabs tsim-tabs" role="tablist" data-testid="tsim-tabs">
-      {props.tabs.map(({ tab, label }) => (
-        <button
-          key={tab}
-          type="button"
-          role="tab"
-          aria-selected={props.current === tab}
-          className={`compendium-tab${props.current === tab ? ' compendium-tab-on' : ''}`}
-          data-testid={`tsim-tab-${tab}`}
-          data-sound="select"
-          onClick={(event) => {
-            props.onTab(tab);
-            letGo(event);
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
+import { Button, letGo } from '../ui.tsx';
+import { SetupFoot } from './CombatSetup.tsx';
 
 /**
  * TSIM, Tactics panel, Setup, Drill tab: the Drill select with the line of what the Drill shows, the Combatants of each
  * side, the Seed field, the Plain view checkbox, and Place.
  */
 export function DrillTab(props: {
-  content: CombatSimulatorContent;
-  profiles: readonly AttributeProfileGdr[];
+  /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
+  content: SetupContent;
   drill: Drill;
   onDrill: (id: string) => void;
   seed: string;
@@ -124,39 +90,25 @@ export function DrillTab(props: {
             <h2 className="label" style={{ color: MAP_PALETTE.areas[side] }}>
               {SIDE_NAMES[side]}
             </h2>
-            {drillLines(content, props.profiles, drill, side).map((line) => (
+            {drillLines(content, drill, side).map((line) => (
               <p key={line.name} className="combat-panel-line">
-                <strong>{line.name}</strong> · {line.weapon}
-                {line.profile === null ? null : ` · ${line.profile}`} · {line.health}
+                <strong>{line.name}</strong> · <span title={line.description}>{line.archetype}</span> ·{' '}
+                {line.weapon} · {line.health}
                 {line.stance === null ? null : ` · ${STANCE_NAMES[line.stance]}`}
               </p>
             ))}
           </div>
         ))}
       </section>
-      <SeedPart
+      <SetupFoot
         seed={props.seed}
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}
         onPlainView={props.onPlainView}
+        line={props.message}
+        disabledReason={props.mapMissing ? 'The Game build has no Combat map of this Drill' : null}
+        onPlace={props.onPlace}
       />
-      <section className="combat-panel-part" aria-label="Place">
-        {props.message === null ? null : (
-          <p className="combat-panel-line tone-warning" data-testid="combat-setup-message">
-            {props.message}
-          </p>
-        )}
-        <div className="combat-panel-buttons">
-          <Button
-            kind="primary"
-            testId="combat-place"
-            disabledReason={props.mapMissing ? 'The Game build has no Combat map of this Drill' : null}
-            onClick={props.onPlace}
-          >
-            Place
-          </Button>
-        </div>
-      </section>
     </>
   );
 }

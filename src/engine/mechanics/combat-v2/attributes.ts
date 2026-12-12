@@ -2,31 +2,29 @@
  * ATTR, The twelve Attributes, and TCOMBAT, Attribute factors: what a Combatant is good at, and the one number every
  * rule reads of it. A Tactical combat alone reads any of it.
  */
-import { PROFILE_ATTRIBUTES, type ProfileAttribute } from '../../../gdr/index.ts';
+import { ATTRIBUTES, type Attribute } from '../../../gdr/index.ts';
 
-export { PROFILE_ATTRIBUTES, type ProfileAttribute };
+export { ATTRIBUTES, type Attribute };
 
-/**
- * ATTR, The twelve Attributes: the ten that whoever starts a Tactical combat supplies apart from the values of a
- * Combat, each a whole number from 1 to ATTRIBUTE_MAX. The `health` of a Combatant is its effective max health, and
- * its `shooting_accuracy` its base skill.
- */
-export type SuppliedAttributes = Readonly<Record<ProfileAttribute, number>>;
+/** ATTR, The twelve Attributes: those of one Combatant, each a whole number from 1 to ATTRIBUTE_MAX. */
+export type Attributes = Readonly<Record<Attribute, number>>;
 
 /** ATTR, The twelve Attributes: the greatest an Attribute may be. */
 export const ATTRIBUTE_MAX = 1000;
 
-/** TCOMBAT, Combatants: what an Attribute that is not supplied is. */
+/** TCOMBAT, Combatants: what an Attribute that is not supplied is. A `health` always is. */
 export const ATTRIBUTE_DEFAULT = 100;
 
-/** ATTR, AttributeProfile: the greatest a `terror` may be. */
+/** ATTR, CombatantArchetype: the greatest a `terror` may be. */
 export const TERROR_MAX = 100;
 
-/** The ten Attributes as ATTR names them. */
-export const ATTRIBUTE_NAMES: Readonly<Record<ProfileAttribute, string>> = {
+/** The twelve Attributes as ATTR names them. */
+export const ATTRIBUTE_NAMES: Readonly<Record<Attribute, string>> = {
+  health: 'Health',
   strength: 'Strength',
   speed: 'Speed',
   endurance: 'Endurance',
+  shootingAccuracy: 'Shooting accuracy',
   throwingAccuracy: 'Throwing accuracy',
   meleeSkill: 'Melee skill',
   stealth: 'Stealth',
@@ -35,11 +33,6 @@ export const ATTRIBUTE_NAMES: Readonly<Record<ProfileAttribute, string>> = {
   reflexes: 'Reflexes',
   perception: 'Perception',
 };
-
-/** TCOMBAT, Combatants: the ten Attributes of a Combatant for which none is supplied. */
-export const DEFAULT_ATTRIBUTES: SuppliedAttributes = Object.fromEntries(
-  PROFILE_ATTRIBUTES.map((attribute) => [attribute, ATTRIBUTE_DEFAULT]),
-) as Record<ProfileAttribute, number>;
 
 /** TCOMBAT, TacticalCombatParameters: what an Attribute factor is formed with, the exponent in hundredths. */
 export interface AttributeRules {
@@ -106,15 +99,12 @@ function powerOf(rules: AttributeRules, attribute: number, health: number, maxHe
  * TCOMBAT, Attribute factors: those of one Combatant, each in hundredths. That of its `health` is read by no rule, so
  * there is none.
  */
-export type AttributeFactors = Readonly<Record<ProfileAttribute | 'shootingAccuracy', number>>;
+export type AttributeFactors = Readonly<Record<Exclude<Attribute, 'health'>, number>>;
 
-/** What the Attribute factors of a Combatant follow from. */
+/** What the Attribute factors of a Combatant follow from: its Attributes, and its current health in hundredths. */
 export interface AttributeValues {
-  readonly attributes: SuppliedAttributes;
-  /** Its base skill and its current health, each in hundredths, and its effective max health. */
-  readonly skillHundredths: number;
+  readonly attributes: Attributes;
   readonly healthHundredths: number;
-  readonly maxHealth: number;
 }
 
 /**
@@ -125,12 +115,12 @@ export function attributeFactorsOf(rules: AttributeRules, values: AttributeValue
   const { attributes } = values;
   const whole = (attribute: number): number => attributeFactor(rules, attribute);
   const steady = (attribute: number): number =>
-    attributeFactor(rules, attribute, values.healthHundredths, values.maxHealth * 100);
+    attributeFactor(rules, attribute, values.healthHundredths, attributes.health * 100);
   return {
     strength: whole(attributes.strength),
     speed: whole(attributes.speed),
     endurance: whole(attributes.endurance),
-    shootingAccuracy: steady(Math.floor(values.skillHundredths / 100)),
+    shootingAccuracy: steady(attributes.shootingAccuracy),
     throwingAccuracy: steady(attributes.throwingAccuracy),
     meleeSkill: steady(attributes.meleeSkill),
     stealth: whole(attributes.stealth),

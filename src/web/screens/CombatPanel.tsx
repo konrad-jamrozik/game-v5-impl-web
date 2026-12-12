@@ -1,20 +1,16 @@
 /**
  * CSIM2, Combat panel: the panel at the right side of the Map view on which a Tactical combat is set up, placed,
  * followed and steered as it runs, and watched again. It shows one of four parts, after how far the Tactical combat
- * has come: the setup, Placement, the fight, or its end. It draws what the Combat simulator V2 hands it and reports
- * what the Game designer asks for; what it reads is decided in `combat-v2/combat-model.ts`, and the rules are those of
- * `session.combatSimulator`.
+ * has come: the setup, which the simulator hands it whole, e.g. that of `CombatSetup.tsx`, Placement, the fight, or
+ * its end. It draws what the Combat simulator V2 hands it and reports what the Game designer asks for; what it reads
+ * is decided in `combat-v2/combat-model.ts`, and the rules are those of `session.combatSimulator`.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
-  EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
   SIDES,
   SIDE_NAMES,
   TICK,
-  type AttributeProfileGdr,
-  type CombatSimulatorContent,
-  type Explosive,
   type ShotType,
   type Side,
   type Stance,
@@ -25,10 +21,8 @@ import {
   type TacticalOutlook,
   type TacticalStrain,
 } from '../../engine/index.ts';
-import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
   BLAST_HELP,
-  INVALID_MAP_LINE,
   OUTLOOK_HELP,
   SCORE_HELP_PARTS,
   SCORE_HELP_TERMS,
@@ -54,8 +48,6 @@ import {
   conditionLine,
   doingLine,
   explosiveButtons,
-  explosiveCount,
-  explosiveCountOfText,
   healthLine,
   isPathfinder,
   markedLine,
@@ -69,14 +61,11 @@ import {
   stanceButtonMarked,
   stanceLine,
   weaponStateLine,
-  withExplosiveCount,
   type BlastReadout,
-  type ExplosivesSetup,
   type LogLine,
   type RotateSide,
   type ScoreTerm,
   type Selection,
-  type TeamsSetup,
   type SightChoice,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
@@ -103,190 +92,8 @@ import {
   type StrainValue,
 } from '../combat-v2/strain-lines.ts';
 import { sliderFill } from '../slider.ts';
-import { Button } from '../ui.tsx';
+import { Button, letGo } from '../ui.tsx';
 import { HelpNote, type HelpSymbol } from './HelpNote.tsx';
-import { TeamSides } from './TeamSides.tsx';
-
-/** A field that takes the keys of the screen once it is used, so it gives them back when its value is chosen. */
-const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
-  event.currentTarget.blur();
-};
-
-/**
- * CSIM2, Setup, Explosives: the line under the rows of a side: a number field for each Explosive of the Game build, in
- * their order, each named by its `name` and holding a whole number from 0 to 9: how many of it each Combatant of that
- * side carries.
- */
-function ExplosiveFields(props: {
-  side: Side;
-  explosives: readonly Explosive[];
-  carried: ExplosivesSetup;
-  onCarried: (carried: ExplosivesSetup) => void;
-}) {
-  const { side } = props;
-  return props.explosives.length === 0 ? null : (
-    <div className="combat-explosives" data-testid={`combat-explosives-${side}`}>
-      {props.explosives.map((explosive) => (
-        <label key={explosive.id} className="combat-explosive">
-          <span className="label">{explosive.name}</span>
-          <input
-            className="combat-explosive-count"
-            type="number"
-            min={0}
-            max={EXPLOSIVES_CARRIED_MAX}
-            step={1}
-            title={`How many of the ${explosive.name} each Combatant of the ${SIDE_NAMES[side]} carries`}
-            data-testid={`combat-explosive-${side}-${explosive.id}`}
-            value={explosiveCount(props.carried, side, explosive)}
-            onChange={(event) => {
-              props.onCarried(
-                withExplosiveCount(
-                  props.carried,
-                  side,
-                  explosive.id,
-                  explosiveCountOfText(event.target.value),
-                ),
-              );
-            }}
-          />
-        </label>
-      ))}
-    </div>
-  );
-}
-
-/** CSIM2, Setup: the Seed field and the Plain view checkbox, which the Drill tab of the Tactics simulator also has. */
-export function SeedPart(props: {
-  seed: string;
-  onSeed: (seed: string) => void;
-  plainViewOn: boolean;
-  onPlainView: (on: boolean) => void;
-}) {
-  return (
-    <section className="combat-panel-part" aria-label="Seed">
-      <label className="combat-seed">
-        <span className="label">Seed</span>
-        <input
-          type="text"
-          data-testid="combat-seed"
-          value={props.seed}
-          onChange={(event) => {
-            props.onSeed(event.target.value);
-          }}
-        />
-      </label>
-      <label
-        className="inline"
-        title="Nothing is hidden from either side: each knows throughout where every Combatant of the other is"
-      >
-        <input
-          type="checkbox"
-          data-testid="combat-plain-view"
-          checked={props.plainViewOn}
-          onChange={(event) => {
-            props.onPlainView(event.target.checked);
-            letGo(event);
-          }}
-        />
-        <span>Plain view</span>
-      </label>
-    </section>
-  );
-}
-
-/**
- * CSIM2, Setup: who fights: the two teams as the Teams pane of the Combat simulator holds them, with the Attributes of
- * each Combatant, the seed, and whether the Tactical combat is in Plain view.
- */
-function Setup(props: {
-  content: CombatSimulatorContent;
-  weapons: CombatSimulatorContent['weapons'];
-  enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
-  teams: TeamsSetup;
-  explosives: readonly Explosive[];
-  carried: ExplosivesSetup;
-  onCarried: (carried: ExplosivesSetup) => void;
-  profiles: readonly AttributeProfileGdr[];
-  seed: string;
-  plainViewOn: boolean;
-  mapValid: boolean;
-  message: string | null;
-  onTeams: (teams: TeamsSetup) => void;
-  onSeed: (seed: string) => void;
-  onPlainView: (on: boolean) => void;
-  onPlace: () => void;
-}) {
-  const { content, teams } = props;
-  // While the Combat map shown is not valid, its line stands above Place; otherwise the message of a rejection does.
-  const line = props.mapValid ? props.message : INVALID_MAP_LINE;
-  return (
-    <>
-      <section className="combat-panel-part combat-setup-teams" aria-label="Teams">
-        <TeamSides
-          content={content}
-          weapons={props.weapons}
-          enemyArchetypes={props.enemyArchetypes}
-          team={teams.team}
-          site={teams.site}
-          agents={teams.agents}
-          enemies={teams.enemies}
-          onTeam={(team) => {
-            props.onTeams({ ...teams, team, agents: agentRowsOfTeam(content, team) });
-          }}
-          onSite={(site) => {
-            props.onTeams({ ...teams, site, enemies: enemyRowsOfSite(content, site) });
-          }}
-          onAgents={(agents) => {
-            props.onTeams({ ...teams, agents });
-          }}
-          onEnemies={(enemies) => {
-            props.onTeams({ ...teams, enemies });
-          }}
-          profiles={props.profiles}
-          underAgents={
-            <ExplosiveFields
-              side="agents"
-              explosives={props.explosives}
-              carried={props.carried}
-              onCarried={props.onCarried}
-            />
-          }
-          underEnemies={
-            <ExplosiveFields
-              side="enemies"
-              explosives={props.explosives}
-              carried={props.carried}
-              onCarried={props.onCarried}
-            />
-          }
-        />
-      </section>
-      <SeedPart
-        seed={props.seed}
-        onSeed={props.onSeed}
-        plainViewOn={props.plainViewOn}
-        onPlainView={props.onPlainView}
-      />
-      <section className="combat-panel-part" aria-label="Place">
-        {line === null ? null : (
-          <p className="combat-panel-line tone-warning" data-testid="combat-setup-message">
-            {line}
-          </p>
-        )}
-        <div className="combat-panel-buttons">
-          <Button
-            kind="primary"
-            testId="combat-place"
-            disabledReason={props.mapValid ? null : 'This Combat map is not valid'}
-            onClick={props.onPlace}
-          >
-            Place
-          </Button>
-        </div>
-      </section>
-    </>
-  );
-}
 
 /** CSIM2, Tile scores, Help: the terms of the Tile score, which stand in the note without a symbol. */
 const SCORE_HELP_SYMBOLS: readonly HelpSymbol[] = SCORE_HELP_TERMS.map((term) => ({
@@ -328,8 +135,8 @@ function PartHeading(props: {
 }
 
 /**
- * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its effective max
- * health, its current armor while it has any, and, in the fight, what it does, its Stance, and its Task or what holds
+ * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its `health`,
+ * its current armor while it has any, and, in the fight, what it does, its Stance, and its Task or what holds
  * it back, or what it is when it is not Able to fight.
  */
 function Combatants(props: {
@@ -387,10 +194,14 @@ function Combatants(props: {
                   props.onSelect(combatant.id, event.shiftKey);
                 }}
               >
-                <span className="combat-row-name">{combatant.name}</span>
+                <span className="combat-row-name" title={combatant.name}>
+                  {combatant.name}
+                </span>
                 <span className="combat-row-health num" data-testid={`combat-health-${combatant.id}`}>
                   {healthLine(combatant)}
-                  {armor === null ? null : <span className="combat-row-armor"> {armor}</span>}
+                  {armor === null || props.narrow === true ? null : (
+                    <span className="combat-row-armor"> {armor}</span>
+                  )}
                 </span>
                 {condition !== null ? (
                   <span className="combat-row-doing" data-testid={`combat-doing-${combatant.id}`}>
@@ -742,12 +553,11 @@ export interface SightControls {
 }
 
 /**
- * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the setup in place of that of the Combat
- * simulator V2, the tabs that stand at its top in the fight and at the end, and what a tab other than Fight shows in
- * place of the parts of the fight or the end, or null while the Fight tab shows.
+ * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the tabs that stand at its top in the
+ * fight and at the end, and what a tab other than Fight shows in place of the parts of the fight or the end, or null
+ * while the Fight tab shows.
  */
 export interface TacticsParts {
-  readonly setup: ReactNode;
   readonly tabs: ReactNode;
   readonly tab: ReactNode | null;
 }
@@ -1130,21 +940,10 @@ function Readouts(props: {
 }
 
 export function CombatPanel(props: {
-  /** CSIM2, Setup: what the rows are filled from, with the Weapons and the EnemyArchetypes their selects offer. */
-  content: CombatSimulatorContent;
-  weapons: CombatSimulatorContent['weapons'];
-  enemyArchetypes: CombatSimulatorContent['enemyArchetypes'];
-  teams: TeamsSetup;
-  /** CSIM2, Setup, Explosives: the Explosives of the Game build, what their fields hold, and a change of one. */
-  explosives: readonly Explosive[];
-  carried: ExplosivesSetup;
-  onCarried: (carried: ExplosivesSetup) => void;
-  /** CSIM2, Setup, Attributes: the Attribute profiles of the Game build. */
-  profiles: readonly AttributeProfileGdr[];
-  seed: string;
-  /** CSIM2, Setup, Plain view: the checkbox. */
-  plainViewOn: boolean;
-  onPlainView: (on: boolean) => void;
+  /** CSIM2, Setup, or TSIM, Tactics panel, Setup: what shows while no Tactical combat is under way. */
+  setup: ReactNode;
+  /** Whether it shows a table of the Combatants or of their kinds, of which a row is to stay one line. */
+  wide: boolean;
   /** The Tactical combat under way or ended, as it stands, or null while the setup shows. */
   state: TacticalCombatState | null;
   /** The state shown: that one, or at the end the one it had at the time of the slider. */
@@ -1157,8 +956,6 @@ export function CombatPanel(props: {
   selected: string | null;
   /** The name of a Weapon, by its identifier. */
   weaponName: (weapon: string) => string;
-  mapValid: boolean;
-  message: string | null;
   /** CSIM2, Orders by pointer: the message of the rejection of a Tactical input, which stands among the readouts. */
   rejection: string | null;
   /** CSIM2, Orders by pointer: the Selection, of which `selected` is the selected Combatant. */
@@ -1172,9 +969,6 @@ export function CombatPanel(props: {
   outlookHeading: string | null;
   narrow: boolean;
   sight: SightControls;
-  onTeams: (teams: TeamsSetup) => void;
-  onSeed: (seed: string) => void;
-  onPlace: () => void;
   onSelect: (id: string, shift: boolean) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
@@ -1210,7 +1004,7 @@ export function CombatPanel(props: {
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
-        state === null && props.tactics === undefined ? ' combat-panel-teams' : ''
+        props.wide ? ' combat-panel-wide' : ''
       }${props.narrow && state !== null && state.stage !== 'placement' ? ' combat-panel-narrow' : ''}`}
       data-testid="combat-panel"
       aria-label="Combat panel"
@@ -1224,30 +1018,7 @@ export function CombatPanel(props: {
       props.tactics.tab !== null ? (
         props.tactics.tab
       ) : state === null || shown === null ? (
-        props.tactics !== undefined ? (
-          <div data-testid="combat-setup">{props.tactics.setup}</div>
-        ) : (
-          <div data-testid="combat-setup">
-            <Setup
-              content={props.content}
-              weapons={props.weapons}
-              enemyArchetypes={props.enemyArchetypes}
-              teams={props.teams}
-              explosives={props.explosives}
-              carried={props.carried}
-              onCarried={props.onCarried}
-              profiles={props.profiles}
-              seed={props.seed}
-              plainViewOn={props.plainViewOn}
-              mapValid={props.mapValid}
-              message={props.message}
-              onTeams={props.onTeams}
-              onSeed={props.onSeed}
-              onPlainView={props.onPlainView}
-              onPlace={props.onPlace}
-            />
-          </div>
-        )
+        <div data-testid="combat-setup">{props.setup}</div>
       ) : state.stage === 'placement' ? (
         <div data-testid="combat-placement">
           <section className="combat-panel-part" aria-label="Placement">

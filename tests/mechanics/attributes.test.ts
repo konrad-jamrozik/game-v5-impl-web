@@ -1,19 +1,25 @@
 /**
- * Tests of ATTR, the twelve Attributes of a Combatant and the AttributeProfile GDRs, and of TCOMBAT: the Attributes of
- * the Combatants of a Tactical combat, and their Attribute factors.
+ * Tests of ATTR, the twelve Attributes of a Combatant and the CombatantArchetype and TacticalCombatTeam GDRs, and of
+ * TCOMBAT: the Attributes of the Combatants of a Tactical combat, and their Attribute factors.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
-  DEFAULT_ATTRIBUTES,
-  PROFILE_ATTRIBUTES,
+  ATTRIBUTES,
   attributeFactor,
   attributeFactorsOf,
+  type Attributes,
 } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import { startTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import { RAW_GDR_FILES, buildGdrCatalog } from '../../src/gdr/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import { CONTENT, RULES, SEED, combatants, field, reasonOf } from '../helpers/tactical-combat.ts';
+
+/** The Attributes of a trained soldier: a `health` of 30, and 100 of every other. */
+const TRAINED = {
+  ...Object.fromEntries(ATTRIBUTES.map((attribute) => [attribute, 100])),
+  health: 30,
+} as Attributes;
 
 describe('TCOMBAT: Attribute factors', () => {
   it('the worked example: at a reference_attribute of 100 and an exponent of 0.5, 400 has the factor 2, 120 has 1.09, and 25 has 0.5', () => {
@@ -39,14 +45,9 @@ describe('TCOMBAT: Attribute factors', () => {
   });
 
   it('the worked example: a Combatant left with a quarter of its health strikes with the factor 0.5, and a wound spoils only what takes a steady hand', () => {
-    const factors = attributeFactorsOf(RULES, {
-      attributes: DEFAULT_ATTRIBUTES,
-      skillHundredths: 10_000,
-      healthHundredths: 750,
-      maxHealth: 30,
-    });
-    expect(factors).toEqual({
-      ...DEFAULT_ATTRIBUTES,
+    const { health: _health, ...whole } = TRAINED;
+    expect(attributeFactorsOf(RULES, { attributes: TRAINED, healthHundredths: 750 })).toEqual({
+      ...whole,
       shootingAccuracy: 50,
       throwingAccuracy: 50,
       meleeSkill: 50,
@@ -63,21 +64,24 @@ describe('TCOMBAT: the Attributes of a Combatant', () => {
       seed: SEED,
     });
 
-  it('are those it is supplied with, and 100 for each that is not, with a terror of 0', () => {
-    expect(started({})).toMatchObject({ combatants: [{ attributes: DEFAULT_ATTRIBUTES, terror: 0 }, {}] });
-    expect(Object.values(DEFAULT_ATTRIBUTES)).toEqual(PROFILE_ATTRIBUTES.map(() => 100));
-    expect(started({ attributes: { speed: 150, stealth: 1000 }, terror: 25 })).toMatchObject({
-      combatants: [{ attributes: { ...DEFAULT_ATTRIBUTES, speed: 150, stealth: 1000 }, terror: 25 }, {}],
+  it('are those it is supplied with, and 100 for each but its health that is not, with a terror of 0', () => {
+    expect(started({ attributes: { health: 30 } })).toMatchObject({
+      combatants: [{ attributes: TRAINED, terror: 0 }, {}],
+    });
+    expect(started({ attributes: { health: 45, speed: 150, stealth: 1000 }, terror: 25 })).toMatchObject({
+      combatants: [{ attributes: { ...TRAINED, health: 45, speed: 150, stealth: 1000 }, terror: 25 }, {}],
     });
   });
 
-  it('are whole numbers from 1 to 1,000, and a terror is one from 0 to 100', () => {
+  it('are whole numbers from 1 to 1,000 with the health always supplied, and a terror is one from 0 to 100', () => {
     for (const values of [
-      { attributes: { speed: 0 } },
-      { attributes: { speed: 1001 } },
-      { attributes: { speed: 99.5 } },
-      { attributes: { health: 100 } },
-      { attributes: 100 },
+      { attributes: {} },
+      { attributes: undefined },
+      { attributes: { health: 0 } },
+      { attributes: { health: 30, speed: 0 } },
+      { attributes: { health: 30, speed: 1001 } },
+      { attributes: { health: 30, speed: 99.5 } },
+      { attributes: { health: 30, courage: 100 } },
       { terror: -1 },
       { terror: 101 },
       { terror: 0.5 },
@@ -87,68 +91,107 @@ describe('TCOMBAT: the Attributes of a Combatant', () => {
   });
 });
 
-describe('ATTR: AttributeProfile', () => {
-  /** Builds the Game build with some properties of one of its Attribute profiles set to other values, or removed. */
-  const profileWith = (id: string, values: Record<string, unknown>) => () => {
-    const files = (RAW_GDR_FILES as readonly { path: string; gdrs: Record<string, unknown>[] }[]).map(
-      (file) =>
-        file.gdrs.some((item) => item['type'] === 'AttributeProfile') ? structuredClone(file) : file,
-    );
-    const gdr = files.flatMap((file) => file.gdrs).find((item) => item['id'] === id)!;
-    for (const [property, value] of Object.entries(values)) {
-      if (value === undefined) {
-        delete gdr[property];
-      } else {
-        gdr[property] = value;
+describe('ATTR: CombatantArchetype and TacticalCombatTeam', () => {
+  type RawFile = { path: string; gdrs: Record<string, unknown>[] };
+
+  /** Builds the Game build with some properties of the GDRs that `of` picks set to other values, or removed. */
+  const buildWith =
+    (of: (gdr: Record<string, unknown>) => boolean, values: Record<string, unknown>) => (): unknown => {
+      const files = (RAW_GDR_FILES as readonly RawFile[]).map((file) =>
+        file.gdrs.some(of) ? structuredClone(file) : file,
+      );
+      for (const gdr of files.flatMap((file) => file.gdrs).filter(of)) {
+        for (const [property, value] of Object.entries(values)) {
+          if (value === undefined) {
+            delete gdr[property];
+          } else {
+            gdr[property] = value;
+          }
+        }
       }
-    }
-    return buildGdrCatalog(files);
-  };
-  const regular = gdrs.attributeProfiles.find((profile) => profile.enemyArchetype === null)!;
-  const [first, second] = gdrs.attributeProfiles.filter((profile) => profile.enemyArchetype !== null);
+      return buildGdrCatalog(files);
+    };
+  const gdrWith = (id: string, values: Record<string, unknown>) =>
+    buildWith((gdr) => gdr['id'] === id, values);
 
-  it('each EnemyArchetype is named by exactly one Attribute profile', () => {
-    expect(profileWith(regular.id, {})).not.toThrow();
-    expect(profileWith(first!.id, { enemy_archetype: undefined })).toThrow(
-      new RegExp(`EnemyArchetype ${first!.enemyArchetype}: no AttributeProfile names it`),
-    );
-    expect(profileWith(regular.id, { enemy_archetype: second!.enemyArchetype })).toThrow(
-      /has an Attribute profile already/,
-    );
-    expect(profileWith(regular.id, { enemy_archetype: regular.id })).toThrow(/is not an EnemyArchetype/);
-  });
+  const { combatantArchetypes: archetypes, tacticalCombatTeams: teams } = gdrs;
+  const ofSide = (side: 'agents' | 'enemies') => archetypes.filter((archetype) => archetype.side === side);
+  const [agent, otherAgent] = ofSide('agents');
+  const [enemy] = ofSide('enemies');
+  const [team, otherTeam] = teams.filter((item) => item.side === 'agents');
+  const mapping = (...entries: readonly (readonly [string, unknown])[]) => ({ $entries: entries });
 
-  it('each Attribute is a whole number from 1 to 1,000, a terror one from 0 to 100, and a name is non-empty text', () => {
+  it('a Combatant archetype has each Attribute from 1 to 1,000, a terror from 0 to 100, and equipment of the Game build', () => {
     const limits: [Record<string, unknown>, boolean][] = [
+      [{}, true],
       [{ perception: 1, strength: 1000 }, true],
       [{ perception: 0 }, false],
       [{ strength: 1001 }, false],
       [{ strength: { $decimal: '99.5' } }, false],
       [{ strength: undefined }, false],
+      [{ health: undefined }, false],
       [{ terror: 100 }, true],
       [{ terror: 101 }, false],
       [{ terror: -1 }, false],
       [{ terror: undefined }, true],
       [{ name: '' }, false],
-      // The two that a Combat has a value for are no properties of an Attribute profile.
-      [{ health: 100 }, false],
-      [{ shooting_accuracy: 100 }, false],
+      [{ name: otherAgent!.name }, false],
+      [{ side: 'civilians' }, false],
+      [{ weapon: gdrs.combatParameters.fallbackWeapon }, false],
+      [{ armor: gdrs.combatParameters.fallbackWeapon }, false],
+      [{ explosives: mapping([gdrs.explosives[0]!.id, 9]) }, true],
+      [{ explosives: mapping([gdrs.explosives[0]!.id, 10]) }, false],
+      [{ explosives: mapping([gdrs.explosives[0]!.id, 0]) }, false],
+      [{ explosives: mapping([agent!.weapon, 1]) }, false],
+      [{ explosives: undefined }, true],
     ];
     for (const [values, builds] of limits) {
-      const build = profileWith(regular.id, values);
+      const build = gdrWith(agent!.id, values);
       if (builds) {
         expect(build, JSON.stringify(values)).not.toThrow();
       } else {
-        expect(build, JSON.stringify(values)).toThrow(/AttributeProfile/);
+        expect(build, JSON.stringify(values)).toThrow(/CombatantArchetype/);
       }
     }
   });
 
-  it('getAttributeProfiles returns every Attribute profile with all its properties, in their authored order', async () => {
+  it('a Tactical combat team is made of Combatant archetypes of its side, each in a count of at least 1', () => {
+    const limits: [Record<string, unknown>, boolean][] = [
+      [{ combatants: mapping([agent!.id, 2], [otherAgent!.id, 1]) }, true],
+      [{ combatants: mapping([agent!.id, 0]) }, false],
+      [{ combatants: mapping() }, false],
+      [{ combatants: mapping([enemy!.id, 1]) }, false],
+      [{ combatants: mapping([agent!.weapon, 1]) }, false],
+      [{ name: otherTeam!.name }, false],
+      [{ side: 'enemies' }, false],
+    ];
+    for (const [values, builds] of limits) {
+      const build = gdrWith(team!.id, values);
+      if (builds) {
+        expect(build, JSON.stringify(values)).not.toThrow();
+      } else {
+        expect(build, JSON.stringify(values)).toThrow(/TacticalCombatTeam/);
+      }
+    }
+  });
+
+  it('each side has at least one Combatant archetype and at least one Tactical combat team', () => {
+    const ofAgents = (type: string) => (gdr: Record<string, unknown>) =>
+      gdr['type'] === type && gdr['side'] === 'agents';
+    expect(buildWith(ofAgents('CombatantArchetype'), { side: 'enemies' })).toThrow(
+      /at least one CombatantArchetype with the side agents/,
+    );
+    expect(buildWith(ofAgents('TacticalCombatTeam'), { side: 'enemies' })).toThrow(
+      /at least one TacticalCombatTeam with the side agents/,
+    );
+  });
+
+  it('getCombatantArchetypes and getTacticalCombatTeams return every one with all its properties, in their authored order', async () => {
     const { engine } = await startEngine();
-    const profiles = ok(engine.session.combatSimulator.getAttributeProfiles());
-    expect(profiles).toEqual(gdrs.attributeProfiles);
-    expect(profiles.map((profile) => profile.id)).toContain(regular.id);
-    expect(Object.keys(profiles[0]!.attributes)).toEqual([...PROFILE_ATTRIBUTES]);
+    const tools = engine.session.combatSimulator;
+    const returned = ok(tools.getCombatantArchetypes());
+    expect(returned).toEqual(archetypes);
+    expect(Object.keys(returned[0]!.attributes)).toEqual([...ATTRIBUTES]);
+    expect(ok(tools.getTacticalCombatTeams())).toEqual(teams);
   });
 });

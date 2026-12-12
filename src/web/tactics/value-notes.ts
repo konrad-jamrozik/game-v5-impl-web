@@ -32,10 +32,9 @@ const AI_NOTES: Readonly<Record<string, string>> = {
     'how much further from what the Task draws toward a move of the Bound may end, on a Sheltered Tile: 1.5 straight Steps',
   commitment_margin: 'by how much another Candidate Tile must beat the one a Combatant is on or going to',
   fall_back_health_fraction:
-    'at or below this share of its effective max health a Combatant whose Stance was not set is Falling back, while another of its side is above it',
+    'at or below this share of its health a Combatant whose Stance was not set is Falling back, while another of its side is above it',
   caution: 'how much Exposure weighs against Offence for a Combatant at full health',
-  wounded_caution:
-    'a Combatant at half of its effective max health is 1 + 1.5 × 0.5 = 1.75 times as cautious',
+  wounded_caution: 'a Combatant at half of its health is 1 + 1.5 × 0.5 = 1.75 times as cautious',
   suppressed_caution: 'a Combatant under a Suppression of 100 is 1 + 1 = 2 times as cautious as under none',
   advance_caution: 'the factor on Caution of Advancing, Bounding, Overwatching, and Flanking',
   hold_position_caution: 'the factor on Caution of Holding',
@@ -125,6 +124,8 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
   exhaustion_free: 'the exhaustion up to which neither Energy recovery nor Maximum Morale suffers',
   recovery_loss: 'the share of its Energy recovery that each point of exhaustion above exhaustion_free takes',
   morale_loss: 'the Maximum Morale that each point of exhaustion above exhaustion_free takes',
+  collapse_exhaustion:
+    'the exhaustion at which a Combatant is Incapacitated, however much health it has left',
   shot_suppression:
     'the Suppression that a shot which passes at no distance adds for each point of its damage: 8.4 for a Rifle',
   suppression_radius: 'the distance, in Tiles, beyond which a shot adds no Suppression',

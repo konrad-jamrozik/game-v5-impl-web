@@ -75,6 +75,7 @@ import {
   RULES,
   SEED,
   TEST_CARBINE,
+  TEST_DAMAGE,
   TEST_RIFLE,
   after,
   applied,
@@ -114,10 +115,7 @@ const E2 = 'enemies-2';
 const MISSES = fixedShots(false);
 
 /** Every shot hits, with the least damage outcome of a hit by a Combatant as `combatants` makes them. */
-const HITS = fixedShots(
-  true,
-  damageBounds(combatants(1)[0]!.effectiveWeaponDamage, gdrs.combatParameters).lo,
-);
+const HITS = fixedShots(true, damageBounds(TEST_DAMAGE, gdrs.combatParameters).lo);
 
 /** When the first Snap shot of a Shoot given at the time 0 to a Combatant with a lowered Test rifle is made. */
 const FIRST_FIRE = TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK;
@@ -231,7 +229,7 @@ describe('TAI: Stance', () => {
   const tasks = (of: TacticalCombatState, ids: readonly string[]): Task[] =>
     ids.map((id) => combatant(of, id).task);
 
-  it('is Advance when left to the Tactical AI, and the Task is Falling back at a current health of at most fall_back_health_fraction of the max', () => {
+  it('is Advance when left to the Tactical AI, and the Task is Falling back at a current health of at most fall_back_health_fraction of the health', () => {
     const max = 20;
     const most = (AI.fallBackHealthFraction * max) / 100;
     expect(Number.isInteger(most)).toBe(true);
@@ -239,8 +237,8 @@ describe('TAI: Stance', () => {
       startedWith(
         field(),
         [
-          ...combatants(1, { currentHealth: most, effectiveMaxHealth: max }),
-          ...combatants(1, { currentHealth: most + 1, effectiveMaxHealth: max }),
+          ...combatants(1, { attributes: { health: max }, currentHealth: most }),
+          ...combatants(1, { attributes: { health: max }, currentHealth: most + 1 }),
         ],
         combatants(1),
       ),
@@ -305,13 +303,17 @@ describe('TAI: Stance', () => {
     const max = 20;
     const most = (AI.fallBackHealthFraction * max) / 100;
     const fight = begun(
-      startedWith(field(), combatants(2, { currentHealth: most, effectiveMaxHealth: max }), combatants(1)),
+      startedWith(
+        field(),
+        combatants(2, { attributes: { health: max }, currentHealth: most }),
+        combatants(1),
+      ),
     );
     expect(tasks(fight, [A1, A2])).toEqual(['bounding', 'overwatching']);
   });
 
   it('a Combatant that a hit leaves at or below the fraction keeps its Stance and is Falling back', () => {
-    // With a fraction of 0.99, any hit on a Combatant at its effective max health does, while the other Agent is not hit.
+    // With a fraction of 0.99, any hit on an unhurt Combatant does, while the other Agent is not hit.
     const content = { ...CONTENT, ai: { ...AI, fallBackHealthFraction: 99 } };
     const fight = begunByHand(startedWith(field(), combatants(2), combatants(1), SEED, content));
     expect(combatant(fight, A2)).toMatchObject({ stance: 'advance', task: 'overwatching' });

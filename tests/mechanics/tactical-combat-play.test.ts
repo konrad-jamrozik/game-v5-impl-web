@@ -8,7 +8,6 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap } from '../../src/engine/index.ts';
-import { effectiveSkill } from '../../src/engine/mechanics/agents/agents.ts';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
 import { edgeOf, startingAreaAt, startingAreaTiles } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
@@ -29,7 +28,6 @@ import {
   type TacticalPath,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
-  combatValuesOf,
   tacticalAiRulesOf,
   tacticalRulesOf,
   timeUnitsOf,
@@ -40,12 +38,16 @@ import { ok, startEngine } from '../helpers/engine.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
   CONTENT,
+  PARAMETERS,
   RULES,
   SEED,
   TEST_CARBINE,
+  TEST_DAMAGE,
+  TEST_FRAG,
   TEST_RIFLE,
   after,
   applied,
+  archetypesOf,
   at,
   begun,
   begunByHand,
@@ -70,6 +72,7 @@ import {
   layout,
   withObject,
   withArea,
+  type CombatantValues,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -78,10 +81,10 @@ const E1 = 'enemies-1';
 const E2 = 'enemies-2';
 
 /** The least and the greatest damage outcome of a hit by a Combatant as `combatants` makes them. */
-const BOUNDS = damageBounds(combatants(1)[0]!.effectiveWeaponDamage, gdrs.combatParameters);
+const BOUNDS = damageBounds(TEST_DAMAGE, gdrs.combatParameters);
 
 /** A Combatant that the least damage outcome of such a hit leaves dead. */
-const FRAIL = { currentHealth: BOUNDS.lo, effectiveMaxHealth: BOUNDS.lo };
+const FRAIL = { attributes: { health: BOUNDS.lo } };
 
 /** Every shot hits, with the least damage outcome. */
 const HITS = fixedShots(true, BOUNDS.lo);
@@ -195,23 +198,51 @@ describe('TCOMBAT: Combatants', () => {
     expect(new Set(norths).size).toBeGreaterThan(4);
   });
 
-  it('have the values of a Combatant of a Combat, by the rules of Combat', () => {
+  it('have what their Weapon and their Armor give, all of their health, and no exhaustion, unless other values are supplied', () => {
+    const vest = [...gdrs.armors.values()].find((armor) => armor.armor > 0)!;
     const state = startedWith(
       field(),
-      combatants(1, { baseSkill: 120, currentHealth: 24, effectiveArmor: 3 }),
-      combatants(1, { weapon: TEST_CARBINE.weapon }),
+      combatants(1, { armor: vest.id }),
+      combatants(1, {
+        weapon: TEST_CARBINE.weapon,
+        effectiveWeaponDamage: 14,
+        effectiveArmor: 3,
+        currentHealth: 24.5,
+        exhaustion: 12,
+      }),
     );
-    const agent = combatant(state, A1);
-    expect(agent.effectiveSkill).toBe(effectiveSkill(combatValuesOf(agent), gdrs.agentParameters));
-    expect([agent.leastDamage, agent.greatestDamage]).toEqual([BOUNDS.lo, BOUNDS.hi]);
-    expect(agent).toMatchObject({
-      armor: 3,
-      currentArmor: 3,
-      condition: 'ableToFight',
+    expect(combatant(state, A1)).toMatchObject({
       handling: TEST_RIFLE,
+      weaponDamage: TEST_DAMAGE,
+      leastDamage: BOUNDS.lo,
+      greatestDamage: BOUNDS.hi,
+      armor: vest.id,
+      effectiveArmor: vest.armor,
+      currentArmor: vest.armor,
+      healthHundredths: 3000,
+      exhaustionHundredths: 0,
+      condition: 'ableToFight',
     });
-    // Its Weapon handling is that of its Weapon.
-    expect(combatant(state, E1).handling).toEqual(TEST_CARBINE);
+    expect(combatant(state, E1)).toMatchObject({
+      handling: TEST_CARBINE,
+      weaponDamage: 14,
+      effectiveArmor: 3,
+      currentArmor: 3,
+      healthHundredths: 2450,
+      exhaustionHundredths: 1200,
+    });
+  });
+
+  it('are Incapacitated at a current health of at most incapacitated_health_share of their health, and from an exhaustion of collapse_exhaustion on', () => {
+    const conditionOf = (values: CombatantValues): string =>
+      combatant(startedWith(field(), combatants(1, values), combatants(1)), A1).condition;
+    const attributes = { health: 40 };
+    const most = (PARAMETERS.incapacitatedHealthShare * attributes.health) / 100;
+    expect(conditionOf({ attributes, currentHealth: 0 })).toBe('dead');
+    expect(conditionOf({ attributes, currentHealth: most })).toBe('incapacitated');
+    expect(conditionOf({ attributes, currentHealth: most + 0.01 })).toBe('ableToFight');
+    expect(conditionOf({ exhaustion: CONTENT.strain.collapseExhaustion })).toBe('incapacitated');
+    expect(conditionOf({ exhaustion: CONTENT.strain.collapseExhaustion - 0.01 })).toBe('ableToFight');
   });
 
   it('are refused where the rules do not allow them', () => {
@@ -225,9 +256,20 @@ describe('TCOMBAT: Combatants', () => {
     expect(start({ map, agents: combatants(1, { weapon: 'knife' }), enemies: one, seed: SEED })).toBe(
       'no_weapon_handling',
     );
-    expect(start({ map, agents: combatants(1, { baseSkill: -1 }), enemies: one, seed: SEED })).toBe(
-      'value_out_of_range',
-    );
+    for (const values of [
+      { armor: 'cape' },
+      { currentHealth: 30.01 },
+      { currentHealth: -1 },
+      { exhaustion: -1 },
+      { effectiveWeaponDamage: 0 },
+      { effectiveArmor: -1 },
+      { explosives: { [TEST_FRAG.id]: 10 } },
+    ]) {
+      expect(
+        start({ map, agents: combatants(1, values), enemies: one, seed: SEED }),
+        JSON.stringify(values),
+      ).toBe('value_out_of_range');
+    }
     // A Combat map without Starting areas is not valid.
     expect(start({ map: open(6, 6), agents: one, enemies: one, seed: SEED })).toBe('invalid_combat_map');
     expect(start({ map, agents: one, enemies: one, seed: '' })).toBe('seed_not_permitted');
@@ -788,9 +830,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(15);
+    expect(state.format).toBe(16);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [14, 13, 16]) {
+    for (const format of [15, 14, 17]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -1041,8 +1083,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const { engine } = await startEngine();
     const simulator = engine.session.combatSimulator;
     const map = ok(simulator.getCombatMaps())[0]!;
-    const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
-    const setup = { map, agents: combatants(2, { weapon }), enemies: combatants(2, { weapon }), seed: SEED };
+    const setup = { map, agents: archetypesOf('agents', 2), enemies: archetypesOf('enemies', 2), seed: SEED };
     const placement = ok(simulator.startTacticalCombat(setup));
     // The state holds the values of the two parameter GDRs of the Game build.
     expect(placement.rules).toEqual(tacticalRulesOf(gdrs.tacticalCombatParameters));
@@ -1076,12 +1117,11 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
   it('fights a Tactical combat on every Combat map of the Game build, from a Starting location of each side', async () => {
     const { engine } = await startEngine();
     const simulator = engine.session.combatSimulator;
-    const weapon = ok(simulator.getWeaponHandlings())[0]!.weapon;
     for (const map of ok(simulator.getCombatMaps())) {
       const setup = {
         map,
-        agents: combatants(4, { weapon }),
-        enemies: combatants(4, { weapon }),
+        agents: archetypesOf('agents', 4),
+        enemies: archetypesOf('enemies', 4),
         seed: SEED,
       };
       const start = ok(

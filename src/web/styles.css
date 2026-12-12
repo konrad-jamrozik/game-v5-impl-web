@@ -6757,34 +6757,142 @@ label:has(> input[type='checkbox']:disabled) {
    divider. */
 .combat-panel {
   flex: none;
-  width: 600px;
+  width: 640px;
   overflow: auto;
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: 13px;
 }
 
-/* CSIM2, Setup: while it shows the setup, the Combat panel is wider, so that a row stays one line. */
+/* CSIM2, Setup: while it shows the setup, the Combat panel is wider, and widest over the rows of the teams and the
+   table of the Combatant archetypes, so that a row of either stays one line. */
 .combat-panel-setup {
   width: 760px;
 }
 
-.combat-panel-teams {
-  width: 884px;
+.combat-panel-wide {
+  width: 940px;
 }
 
-.combat-panel-teams .simulator-table .simulator-number {
+/* CSIM2, Setup, and TSIM, Tactics panel: the tabs stay at the top while what is under them scrolls. */
+.combat-panel-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex-wrap: wrap;
+  background: var(--surface);
+}
+
+.combat-setup-teams {
+  gap: 18px;
+}
+
+.combat-setup-head {
+  display: grid;
+  grid-template-columns: 150px 220px auto;
+  align-items: center;
+  justify-content: start;
+  gap: 8px;
+}
+
+.combat-setup-head h3 {
+  margin: 0;
+}
+
+.combat-setup-table .simulator-number,
+.combat-archetypes-table .simulator-number {
   width: 42px;
 }
 
-.combat-panel-teams .simulator-remove {
+.combat-setup-table .simulator-remove {
   width: 26px;
+}
+
+/* The sticky heads of the Combat simulator would slide under the tabs, so those of the Combat panel stay in place. */
+.combat-setup-table th,
+.combat-archetypes-table th {
+  position: static;
+}
+
+.combat-setup-table th {
+  vertical-align: bottom;
+}
+
+.combat-setup-health {
+  white-space: nowrap;
+}
+
+/* CSIM2, Setup, Explosives: a name is longer than its field, so it takes two lines. */
+.combat-setup-table .combat-setup-explosive {
+  width: 58px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+/* CSIM2, Setup: a select or a field whose value is not the one it opens with is outlined in Accent, and a text that a
+   field does not take in Warning. */
+.simulator-table .combat-set {
+  border-color: var(--accent);
+}
+
+.simulator-table .combat-refused {
+  border-color: var(--warning);
+  outline-color: var(--warning);
+}
+
+/* CSIM2, Setup: the seed, Plain view, and Place stay at the bottom while what is over them scrolls. */
+.combat-setup-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 0 -1px 0 var(--divider);
+}
+
+.combat-setup-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+/* CSIM2, Combatant archetypes: in a narrow Combat panel the table scrolls by itself. */
+.combat-archetypes-scroll {
+  overflow-x: auto;
+}
+
+.combat-archetypes-count {
+  align-self: center;
+  margin: 0;
+}
+
+.combat-archetypes-table [scope='col'] {
+  text-align: right;
+}
+
+.combat-archetypes-table tbody + tbody .combat-archetypes-heads th {
+  padding-top: 14px;
+}
+
+.combat-archetypes-table .combat-archetypes-name {
+  color: var(--text);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.combat-archetypes-table td {
+  text-align: right;
+}
+
+.combat-archetypes-table .btn {
+  height: 28px;
+  padding: 0 8px;
 }
 
 /* CSIM2, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
    name, the health, and the Task of its Combatant. */
 .combat-panel-narrow {
-  width: 300px;
+  width: 320px;
 }
 
 .combat-panel-narrow .combat-run {
@@ -6794,17 +6902,6 @@ label:has(> input[type='checkbox']:disabled) {
 
 .combat-panel-narrow .combat-row:has(.combat-row-tactician) {
   grid-template-columns: minmax(0, 1fr) max-content 108px;
-}
-
-/* CSIM2, Setup, Sides: the Agents' side stands above the Enemies' side, and the panel scrolls, not each side. */
-.combat-panel .simulator-sides {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: none;
-  gap: 16px;
-}
-
-.combat-panel .simulator-rows {
-  overflow: visible;
 }
 
 .combat-panel-part {
@@ -6949,30 +7046,6 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Setup, Explosives: one line of number fields under the rows of a side, each named by its Explosive. */
-.combat-explosives {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 6px;
-}
-
-.combat-explosive {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.combat-explosive .label {
-  margin: 0;
-}
-
-.combat-explosive-count {
-  width: 44px;
-  padding: 0 2px;
-  text-align: right;
-}
-
 /* CSIM2, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
    the Map view. */
 .combat-side {
@@ -7027,7 +7100,7 @@ label:has(> input[type='checkbox']:disabled) {
 /* A row of the fight also reads what its Combatant does, its Stance, and what the Tactician of its side has settled
    for it, each in a column of its own. */
 .combat-row:has(.combat-row-doing) {
-  grid-template-columns: minmax(0, 1fr) max-content 136px 104px 132px;
+  grid-template-columns: minmax(0, 1fr) max-content 132px 98px 132px;
 }
 
 .combat-row.fallen {
@@ -7309,28 +7382,6 @@ label:has(> input[type='checkbox']:disabled) {
   width: 28px;
   height: 28px;
   padding: 0;
-}
-
-/* CSIM2, Setup, Attributes: the line under a row: five fields to a line, each after its name; a field with another
-   value than the Attribute profile has is outlined in Accent. */
-.simulator-attributes {
-  display: grid;
-  grid-template-columns: repeat(5, max-content);
-  gap: 4px 18px;
-  padding: 2px 0 8px;
-}
-
-.simulator-attributes label {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--text-secondary);
-}
-
-.simulator-attributes label.set input {
-  border-color: var(--accent);
 }
 
 /* CRPLAY, Battlefield layout: a square that fits the height of the window, so that all of it is seen at once. */
@@ -8587,14 +8638,6 @@ input.ssim-seed {
 
 .ssim-whole .ssim-chart {
   padding: 8px;
-}
-
-/* TSIM, Tactics panel: its tabs stand at its top, as those of the Shooting panel do. */
-.tsim-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface);
 }
 
 .tsim-tab {

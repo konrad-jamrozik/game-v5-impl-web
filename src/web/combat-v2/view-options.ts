@@ -3,11 +3,9 @@
  * to, which the Global configuration setting Combat simulator V2 view options holds, so that the screen opens as it
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
-import { VALUE_FIELDS, type AgentRow, type EnemyRow, type RowValues } from '../combat-simulator.ts';
-import { keptAttributes } from './attribute-rows.ts';
+import { NO_ARCHETYPE_EDITS, archetypeEditsOf, type ArchetypeEdits } from './archetypes.ts';
 import {
   GO_TO_CHOICES,
-  OPENING_EXPLOSIVES,
   OPENING_GO_TO_CHOICE,
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
@@ -17,12 +15,9 @@ import {
   SCORE_TERMS,
   SPEEDS,
   SIGHT_CHOICES,
-  keptExplosives,
-  type ExplosivesSetup,
   type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
-  type TeamsSetup,
   type SightChoice,
 } from './combat-model.ts';
 import { KNOWLEDGE_CHOICES, OPENING_KNOWLEDGE_CHOICE, type KnowledgeChoice } from './known-view.ts';
@@ -34,6 +29,7 @@ import {
   type BreakChoice,
   type ShowChoice,
 } from './piece-catalogue.ts';
+import { teamsOf, type TeamsSetup } from './team-rows.ts';
 
 /** The Global configuration setting that holds the view options. */
 export const VIEW_OPTIONS_SETTING = 'combatSimulatorV2ViewOptions';
@@ -43,8 +39,8 @@ export interface ViewOptions {
   readonly mapId: string;
   /** Setup: the two teams, from the first change to a row on; null for the teams the setup opens with. */
   readonly teams: TeamsSetup | null;
-  /** Setup, Explosives: what the number fields of the Explosives of each side were set to. */
-  readonly explosives: ExplosivesSetup;
+  /** Setup, Combatant archetypes: the values changed. */
+  readonly archetypes: ArchetypeEdits;
   /** Setup: what the Seed field holds. */
   readonly seed: string;
   /** Setup: whether the Tactical combat is started in Plain view. */
@@ -114,7 +110,7 @@ export interface ViewOptions {
 export const OPENING_VIEW_OPTIONS: ViewOptions = {
   mapId: '',
   teams: null,
-  explosives: OPENING_EXPLOSIVES,
+  archetypes: NO_ARCHETYPE_EDITS,
   seed: OPENING_SEED,
   plainViewOn: false,
   logExpanded: false,
@@ -156,60 +152,6 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
 const textOr = (value: unknown, opening: string): string => (typeof value === 'string' ? value : opening);
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Whether a value holds the values of a row of a team, each as the text of its field. */
-const holdsValues = (value: unknown): value is RowValues =>
-  isRecord(value) && VALUE_FIELDS.every(({ key }) => typeof value[key] === 'string');
-
-/** The row of an Agent that a value holds, or null where it does not hold one whole. */
-function agentRowOf(row: unknown): AgentRow | null {
-  if (!isRecord(row)) {
-    return null;
-  }
-  const { weapon, armorItem, values, profile, attributes } = row;
-  return typeof weapon === 'string' && typeof armorItem === 'string' && holdsValues(values)
-    ? {
-        weapon,
-        armorItem,
-        values,
-        ...(typeof profile === 'string' ? { profile } : {}),
-        ...keptAttributes(attributes),
-      }
-    : null;
-}
-
-/** The row of an Enemy that a value holds, or null where it does not hold one whole. */
-function enemyRowOf(row: unknown): EnemyRow | null {
-  if (!isRecord(row)) {
-    return null;
-  }
-  const { archetype, values, attributes } = row;
-  return typeof archetype === 'string' && holdsValues(values)
-    ? { archetype, values, ...keptAttributes(attributes) }
-    : null;
-}
-
-/** Every row of a list, or null where it is no list or one of them is not whole. */
-function rowsOf<Row>(rows: unknown, rowOf: (row: unknown) => Row | null): readonly Row[] | null {
-  const read = Array.isArray(rows) ? rows.map(rowOf) : null;
-  return read === null || read.includes(null) ? null : (read as Row[]);
-}
-
-/** The two teams that a value holds, or null where it does not hold two teams whole. */
-function teamsOf(value: unknown): TeamsSetup | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-  const { team, site } = value;
-  const agents = rowsOf(value['agents'], agentRowOf);
-  const enemies = rowsOf(value['enemies'], enemyRowOf);
-  return typeof team === 'string' && typeof site === 'string' && agents !== null && enemies !== null
-    ? { team, site, agents, enemies }
-    : null;
-}
-
 /**
  * Layout, Look: the look the setting holds. A setting stored while the Map view had two looks holds whether it was
  * the textured one instead, and opens in the look it held.
@@ -247,7 +189,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
   return {
     mapId: textOr(held['mapId'], opening.mapId),
     teams: teamsOf(held['teams']),
-    explosives: keptExplosives(held['explosives']),
+    archetypes: archetypeEditsOf(held['archetypes']),
     seed: textOr(held['seed'], opening.seed),
     plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),

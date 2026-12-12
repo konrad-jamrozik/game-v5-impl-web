@@ -1,7 +1,7 @@
 /**
  * Tests of CSIM2: what the Combat panel and the Map view decide of a Tactical combat that runs in real time, on the
- * module that decides it without a browser: how its time passes, its Setup, what a click makes of a Tile, the select
- * of the Sight part, and the replay.
+ * module that decides it without a browser: how its time passes, what a click makes of a Tile, the select of the
+ * Sight part, and the replay.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
@@ -10,7 +10,6 @@ import {
   TIME_UNIT,
   createTacticalTools,
   layoutOf,
-  startingAreaTiles,
   type TacticalCombatState,
   type TilePosition,
 } from '../../src/engine/index.ts';
@@ -36,16 +35,12 @@ import {
   pointedTile,
   tileUnder,
   nextSightChoice,
-  offeredEnemyArchetypes,
-  offeredWeapons,
-  openingTeams,
   PLAY_ON_TIME,
   SPEEDS,
   speedOfKey,
   primaryClick,
   replayedState,
   secondaryClick,
-  tacticalSetupOf,
   ticksOver,
   sightAskedOf,
   withKeyframe,
@@ -53,7 +48,7 @@ import {
 } from '../../src/web/combat-v2/combat-model.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { TacticalRecording } from '../../src/web/combat-v2/tactical-runner.ts';
-import { numbersOf } from '../../src/web/combat-simulator.ts';
+import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/combat-v2/team-rows.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   after,
@@ -62,8 +57,6 @@ import {
   combatant,
   field,
   goTo,
-  layout,
-  open,
   ordered,
   scene,
   withValues,
@@ -108,77 +101,6 @@ describe('CSIM2: Fight', () => {
     expect(speedOfKey('7')).toBeNull();
     expect(speedOfKey('0')).toBeNull();
     expect(speedOfKey('p')).toBeNull();
-  });
-});
-
-describe('CSIM2: Setup', () => {
-  it('opens with the first DetachedCombatTeam and the first MissionSiteArchetype whose Enemies have room', async () => {
-    const { engine } = await startEngine();
-    const content = ok(engine.session.combatSimulator.getContent());
-    const base = content.missionSiteArchetypes[0]!;
-    const sized = (id: string, enemies: number) => ({
-      ...base,
-      id,
-      enemies: Array.from({ length: enemies }, () => base.enemies[0]!),
-    });
-    const map = field();
-    const room = startingAreaTiles(layout(map), 'enemies').length;
-    const fixture = {
-      ...content,
-      missionSiteArchetypes: [sized('crowded', room + 1), sized('full', room), sized('small', 1)],
-    };
-    const teams = openingTeams(fixture, layout(map));
-    expect(teams.team).toBe(content.teams[0]!.id);
-    expect(teams.site).toBe('full');
-    expect(teams.enemies).toHaveLength(room);
-    // A Combat map with no Starting area has room for none, and the first of all is taken.
-    expect(openingTeams(fixture, layout(open(4, 4))).site).toBe('crowded');
-    expect(openingTeams(fixture, null).site).toBe('crowded');
-  });
-
-  it('starts a Tactical combat of the rows on every Combat map of the Game build, each Enemy with the Weapon of its EnemyArchetype', async () => {
-    const { engine } = await startEngine();
-    const tools = engine.session.combatSimulator;
-    const content = ok(tools.getContent());
-    for (const map of ok(tools.getCombatMaps())) {
-      const teams = openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools)));
-      const setup = tacticalSetupOf(content, map, teams, OPENING_SEED);
-      expect(setup.seed).toBe(OPENING_SEED);
-      expect(setup.agents.map((agent) => agent.weapon)).toEqual(teams.agents.map((row) => row.weapon));
-      setup.agents.forEach((agent, index) => {
-        expect(agent).toMatchObject(numbersOf(teams.agents[index]!.values));
-      });
-      setup.enemies.forEach((enemy, index) => {
-        const archetype = content.enemyArchetypes.find((item) => item.id === teams.enemies[index]!.archetype);
-        expect(enemy.weapon).toBe(archetype!.weapon);
-      });
-      const placing = ok(tools.startTacticalCombat(setup));
-      expect(placing.stage).toBe('placement');
-      expect(placing.combatants).toHaveLength(teams.agents.length + teams.enemies.length);
-    }
-  });
-
-  it('offers only the Weapons that a WeaponHandling names, and the EnemyArchetypes that carry one of them', async () => {
-    const { engine } = await startEngine();
-    const tools = engine.session.combatSimulator;
-    const content = ok(tools.getContent());
-    const handlings = ok(tools.getWeaponHandlings());
-    // With the WeaponHandling of one Weapon taken away, that Weapon and the EnemyArchetypes with it are not offered.
-    const taken = handlings[0]!.weapon;
-    const others = handlings.filter((handling) => handling.weapon !== taken);
-    const offered = offeredWeapons(content, others).map((weapon) => weapon.id);
-    expect(offered).not.toContain(taken);
-    expect(offered).toEqual(
-      content.weapons
-        .map((weapon) => weapon.id)
-        .filter((weapon) => others.some((item) => item.weapon === weapon)),
-    );
-    for (const archetype of offeredEnemyArchetypes(content, others)) {
-      expect(offered).toContain(archetype.weapon);
-    }
-    expect(offeredEnemyArchetypes(content, handlings).length).toBeGreaterThanOrEqual(
-      offeredEnemyArchetypes(content, others).length,
-    );
   });
 });
 
@@ -518,16 +440,13 @@ describe('CSIM2: End and replay', () => {
   it('shows at each time the state that getTacticalStateAt returns, taken on from a state the replay kept', async () => {
     const { engine } = await startEngine();
     const tools = engine.session.combatSimulator;
-    const content = ok(tools.getContent());
+    const content = setupContentOf(tools)!;
     const map = ok(tools.getCombatMaps())[0]!;
     const placing = ok(
       tools.startTacticalCombat(
-        tacticalSetupOf(
-          content,
-          map,
-          openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools))),
-          OPENING_SEED,
-        ),
+        tacticalSetupOf(content, map, openingTeams(content, layoutOf(map, pieceCatalogOfTools(tools))), {
+          seed: OPENING_SEED,
+        }),
       ),
     );
     let state = ok(tools.applyTacticalInput(placing, { kind: 'begin' }));
@@ -576,7 +495,7 @@ describe('CSIM2: End and replay', () => {
   it('answers each time from the state of that Tick that the Worker kept, which getTacticalStateAt returns', async () => {
     const { engine } = await startEngine();
     const session = engine.session.combatSimulator;
-    const content = ok(session.getContent());
+    const content = setupContentOf(session)!;
     const map = ok(session.getCombatMaps())[0]!;
     const tools = createTacticalTools();
     const recording = new TacticalRecording();
@@ -589,12 +508,9 @@ describe('CSIM2: End and replay', () => {
     };
     const placing = ok(
       tools.startTacticalCombat(
-        tacticalSetupOf(
-          content,
-          map,
-          openingTeams(content, layoutOf(map, pieceCatalogOfTools(session))),
-          OPENING_SEED,
-        ),
+        tacticalSetupOf(content, map, openingTeams(content, layoutOf(map, pieceCatalogOfTools(session))), {
+          seed: OPENING_SEED,
+        }),
       ),
     );
     let state = played(recorded.applyTacticalInput(placing, { kind: 'begin' }));

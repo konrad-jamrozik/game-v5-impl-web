@@ -266,8 +266,11 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getTacticalAiParameters') {
         return tactical.ai;
       }
-      if (tool === 'getAttributeProfiles') {
-        return tactical.profiles;
+      if (tool === 'getCombatantArchetypes') {
+        return tactical.archetypes;
+      }
+      if (tool === 'getTacticalCombatTeams') {
+        return tactical.teams;
       }
       if (tool === 'getTacticalDetectionParameters') {
         return tactical.detection;

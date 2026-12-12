@@ -1,8 +1,8 @@
 /**
- * TCOMBAT, Tactical combat in the Session API: the operations on a Tactical combat. Each takes the state, and the
- * values of Combat of the Game build, and returns what it asks for or the next state; none keeps anything. The state
- * is described in `tactical-state.ts`, a Tick in `tactical-ticks.ts`, and the Tactical AI in `tactical-ai.ts`. Each
- * time is a whole number of Ticks.
+ * TCOMBAT, Tactical combat in the Session API: the operations on a Tactical combat. Each takes the state, and what a
+ * Tactical combat reads of the Game build, and returns what it asks for or the next state; none keeps anything. The
+ * state is described in `tactical-state.ts`, a Tick in `tactical-ticks.ts`, and the Tactical AI in `tactical-ai.ts`.
+ * Each time is a whole number of Ticks.
  */
 import {
   tacticalAiParametersOfValue,
@@ -10,13 +10,16 @@ import {
   tacticalDetectionParametersOfValue,
   tacticalStrainParametersOfValue,
   weaponHandlingsOfValues,
-  type AttributeProfileGdr,
+  type ArmorGdr,
+  type CombatantArchetypeGdr,
   type GdrCatalog,
+  type TacticalCombatTeamGdr,
+  type WeaponGdr,
 } from '../../../gdr/index.ts';
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
-import { explicitState } from '../combat/detached-combat.ts';
+import { hundredthsOf } from '../combat/detached-combat.ts';
 import { ATTRIBUTE_DEFAULT, ATTRIBUTE_MAX, TERROR_MAX } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
@@ -101,8 +104,8 @@ import {
   attributesOfValue,
   brokenOfValue,
   carriedOfValue,
-  combatValuesOf,
-  derivedValues,
+  conditionOf,
+  damageOutcomesOf,
   isDirection,
   isDucking,
   isFacing,
@@ -153,30 +156,36 @@ export interface TacticalContent extends TacticalBuild {
   readonly ai: TacticalAiRules;
   readonly detection: TacticalDetectionRules;
   readonly strain: TacticalStrainRules;
-  /** ATTR, AttributeProfile: the Attribute profiles, in their authored order. */
-  readonly profiles: readonly AttributeProfileGdr[];
+  /** ATTR, CombatantArchetype and TacticalCombatTeam: each in their authored order. */
+  readonly archetypes: readonly CombatantArchetypeGdr[];
+  readonly teams: readonly TacticalCombatTeamGdr[];
   /** TCOMBAT, WeaponHandling: the Weapon handlings, in their authored order. */
   readonly handlings: readonly WeaponHandling[];
   /** TCOMBAT, Explosive: the Explosives, in their authored order. */
   readonly explosives: readonly Explosive[];
-  /** The Weapons of the Game build, by their identifiers, which a Weapon handling given in a setup may name. */
-  readonly weapons: ReadonlyMap<string, unknown>;
+  /**
+   * The Weapons and the Armors of the Game build, by their identifiers: the Combatants carry them, and a Weapon
+   * handling given in a setup may name a Weapon.
+   */
+  readonly weapons: ReadonlyMap<string, WeaponGdr>;
+  readonly armors: ReadonlyMap<string, ArmorGdr>;
 }
 
 /** What a Tactical combat reads of the GDRs of a Game build. */
 export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
   return {
     combatParameters: gdrs.combatParameters,
-    agentParameters: gdrs.agentParameters,
     pieces: pieceCatalogOfGdrs(gdrs),
     rules: tacticalRulesOf(gdrs.tacticalCombatParameters),
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
     detection: tacticalDetectionRulesOf(gdrs.tacticalDetectionParameters),
     strain: tacticalStrainRulesOf(gdrs.tacticalStrainParameters),
-    profiles: gdrs.attributeProfiles,
+    archetypes: gdrs.combatantArchetypes,
+    teams: gdrs.tacticalCombatTeams,
     handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
     explosives: gdrs.explosives.map(explosiveOf),
     weapons: gdrs.weapons,
+    armors: gdrs.armors,
   };
 }
 
@@ -294,19 +303,21 @@ type Supplied = Pick<
   | 'name'
   | 'weapon'
   | 'handling'
-  | 'skillHundredths'
-  | 'healthHundredths'
-  | 'maxHealth'
-  | 'exhaustionHundredths'
-  | 'weaponDamage'
   | 'armor'
-  | 'explosives'
   | 'attributes'
   | 'terror'
+  | 'healthHundredths'
+  | 'exhaustionHundredths'
+  | 'weaponDamage'
+  | 'effectiveArmor'
+  | 'explosives'
   | 'invincible'
 >;
 
-/** The greatest value of Combat a state holds, so that no product of them leaves the whole numbers. */
+/**
+ * The greatest exhaustion, in hundredths, and the greatest effective weapon damage and effective armor a state holds,
+ * so that no product of them leaves the whole numbers.
+ */
 const VALUE_MAX = 1_000_000_000;
 
 function suppliedOf(
@@ -314,7 +325,7 @@ function suppliedOf(
   side: Side,
   room: number,
   handlings: readonly WeaponHandling[],
-  explosives: readonly Explosive[],
+  content: TacticalContent,
 ): Supplied[] | Rejection {
   const sideName = SIDE_NAMES[side];
   if (!Array.isArray(value)) {
@@ -335,19 +346,19 @@ function suppliedOf(
     if (!isRecord(entry) || typeof entry['name'] !== 'string' || entry['name'].trim() === '') {
       return reject('value_out_of_range', `${where} needs a name.`);
     }
-    // Combatants: the explicit values of a Combatant of a Detached Combat, read by the one reader of them.
-    const values = explicitState(entry, side === 'agents' ? 'agent' : 'enemy');
-    if (typeof values === 'string') {
-      return reject('value_out_of_range', `${where}: ${values}.`);
+    // Combatants, Attributes: its `health` is always supplied, and each other Attribute that is not is 100.
+    const attributes = attributesOfValue(entry['attributes'], ATTRIBUTE_DEFAULT);
+    if (attributes === null) {
+      return reject(
+        'value_out_of_range',
+        `${where} needs its health, and each Attribute it is given is one of the twelve and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
+      );
     }
-    if (
-      values.skillHundredths > VALUE_MAX ||
-      values.exactExhaustionHundredths > VALUE_MAX ||
-      values.weaponDamage > VALUE_MAX ||
-      values.armor > VALUE_MAX
-    ) {
-      return reject('value_out_of_range', `${where}: no value may be greater than ${VALUE_MAX / 100}.`);
+    const terror = entry['terror'] ?? 0;
+    if (!isTerror(terror)) {
+      return reject('value_out_of_range', `${where}: its terror is a whole number from 0 to ${TERROR_MAX}.`);
     }
+    // Combatants, A Weapon and An Armor: what its GDR gives, unless another is supplied.
     const handling = handlings.find((item) => item.weapon === entry['weapon']);
     if (handling === undefined) {
       return reject(
@@ -355,26 +366,45 @@ function suppliedOf(
         `${where}: its Weapon must be one that has a Weapon handling, because any other makes no shot.`,
       );
     }
+    const weaponDamage = entry['effectiveWeaponDamage'] ?? content.weapons.get(handling.weapon)?.damage;
+    if (!isWhole(weaponDamage, 1, VALUE_MAX)) {
+      return reject(
+        'value_out_of_range',
+        `${where}: its effective weapon damage is a whole number of at least 1.`,
+      );
+    }
+    const armor = typeof entry['armor'] === 'string' ? content.armors.get(entry['armor']) : undefined;
+    if (armor === undefined) {
+      return reject('value_out_of_range', `${where}: its Armor must be one of the Game build.`);
+    }
+    const effectiveArmor = entry['effectiveArmor'] ?? armor.armor;
+    if (!isWhole(effectiveArmor, 0, VALUE_MAX)) {
+      return reject('value_out_of_range', `${where}: its effective armor is a whole number of at least 0.`);
+    }
+    // Combatants, Current health and exhaustion: its `health` and 0, unless others are supplied.
+    const healthHundredths =
+      entry['currentHealth'] === undefined ? attributes.health * 100 : hundredthsOf(entry['currentHealth']);
+    if (healthHundredths === null || healthHundredths > attributes.health * 100) {
+      return reject(
+        'value_out_of_range',
+        `${where}: its current health is from 0 to its health, with at most two digits after the decimal point.`,
+      );
+    }
+    const exhaustionHundredths = entry['exhaustion'] === undefined ? 0 : hundredthsOf(entry['exhaustion']);
+    if (exhaustionHundredths === null || exhaustionHundredths > VALUE_MAX) {
+      return reject(
+        'value_out_of_range',
+        `${where}: its exhaustion is at least 0, with at most two digits after the decimal point.`,
+      );
+    }
     // Combatants, Explosives: how many of each Explosive it carries, and none of one that is not named.
     const carried =
-      entry['explosives'] === undefined ? {} : carriedOfValue(entry['explosives'], explosives, 0);
+      entry['explosives'] === undefined ? {} : carriedOfValue(entry['explosives'], content.explosives, 0);
     if (carried === null) {
       return reject(
         'value_out_of_range',
         `${where}: it carries a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
       );
-    }
-    // Combatants, Attributes: the ten that the values of a Combat do not hold, each 100 where none is supplied.
-    const attributes = attributesOfValue(entry['attributes'] ?? {}, ATTRIBUTE_DEFAULT);
-    if (attributes === null) {
-      return reject(
-        'value_out_of_range',
-        `${where}: each Attribute it is given is one of the ten, and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
-      );
-    }
-    const terror = entry['terror'] ?? 0;
-    if (!isTerror(terror)) {
-      return reject('value_out_of_range', `${where}: its terror is a whole number from 0 to ${TERROR_MAX}.`);
     }
     // Combatants, Invincible: only where whoever starts the Tactical combat says so.
     const invincible = entry['invincible'];
@@ -386,15 +416,14 @@ function suppliedOf(
       name: entry['name'],
       weapon: handling.weapon,
       handling,
-      skillHundredths: values.skillHundredths,
-      healthHundredths: values.currentHealthHundredths,
-      maxHealth: values.maxHealth,
-      exhaustionHundredths: values.exactExhaustionHundredths,
-      weaponDamage: values.weaponDamage,
-      armor: values.armor,
-      explosives: carried,
+      armor: armor.id,
       attributes,
       terror,
+      healthHundredths,
+      exhaustionHundredths,
+      weaponDamage,
+      effectiveArmor,
+      explosives: carried,
     });
   }
   return combatants;
@@ -458,7 +487,7 @@ function combatantsAtStart(
   supplied: Readonly<Record<Side, readonly Supplied[]>>,
   build: TacticalBuild,
   seed: string,
-  fireTeamSize: number,
+  read: { readonly rules: TacticalRules; readonly ai: TacticalAiRules; readonly strain: TacticalStrainRules },
 ): TacticalCombatant[] {
   const combatants: TacticalCombatant[] = [];
   const layout = layoutOf(map, build.pieces);
@@ -504,8 +533,9 @@ function combatantsAtStart(
         side,
         ...entry,
         // Combatants: the current armor starts at the effective armor.
-        currentArmor: entry.armor,
-        ...derivedValues(combatValuesOf(entry), entry.handling, false, build),
+        currentArmor: entry.effectiveArmor,
+        ...damageOutcomesOf(entry, build),
+        condition: conditionOf({ ...entry, unconscious: false }, read),
         // Its Energy and its Morale are those `refreshed` gives it, once the rest of the state is there to read.
         energyHundredths: 0,
         suppressionHundredths: 0,
@@ -533,7 +563,7 @@ function combatantsAtStart(
         stanceChoice: null,
         task: 'advancing',
         taskTile: tile,
-        fireTeam: fireTeamAt(index, supplied[side].length, fireTeamSize),
+        fireTeam: fireTeamAt(index, supplied[side].length, read.ai.fireTeamSize),
         boundFrom: null,
         boundStarts: [],
         ai: { decided: 0, decideAt: null, reactAt: null },
@@ -610,11 +640,11 @@ export function startTacticalCombat(
     return malformed('Whether the Tactical combat is in Plain view is true or false.');
   }
   const { explosives } = content;
-  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
+  const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, content);
   if (!Array.isArray(agents)) {
     return agents;
   }
-  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), handlings, explosives);
+  const enemies = suppliedOf(setup['enemies'], 'enemies', room('enemies'), handlings, content);
   if (!Array.isArray(enemies)) {
     return enemies;
   }
@@ -622,7 +652,7 @@ export function startTacticalCombat(
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
-  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, ai.fireTeamSize);
+  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, { rules, ai, strain });
   if (!weighedExactly(rules, ai, combatants)) {
     return reject(
       'value_out_of_range',

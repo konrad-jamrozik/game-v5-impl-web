@@ -4,6 +4,7 @@
  * other side knows of it. The values come from the state and from `getTacticalStrain`, and nothing here decides them.
  */
 import {
+  ATTRIBUTES,
   ATTRIBUTE_NAMES,
   SIDE_NAMES,
   otherSide,
@@ -11,6 +12,7 @@ import {
   type TacticalCombatant,
   type TacticalStrain,
 } from '../../engine/index.ts';
+import { ATTRIBUTE_NOTES } from './archetypes.ts';
 import { ableToFight, hundredthsText, tileName, wholeTimeUnits } from './combat-model.ts';
 import { stunShare } from './held-back.ts';
 
@@ -131,42 +133,15 @@ export function strainValues(combatant: TacticalCombatant, strain: TacticalStrai
 
 /**
  * CSIM2, Fight, Strain and Attributes, Attributes: the twelve Attributes in the order of their table: the physical
- * ones, those of what a Combatant has learned for a fight, and those of its mind and its senses, four of each. Its
- * `health` is its effective max health, and its `shooting_accuracy` its base skill.
+ * ones, those of what a Combatant has learned for a fight, and those of its mind and its senses, four of each.
  */
-export function attributeValues(combatant: TacticalCombatant): StrainValue[] {
-  const { attributes } = combatant;
-  const of = (key: keyof typeof ATTRIBUTE_NAMES, explain: string): StrainValue => ({
-    key,
-    name: ATTRIBUTE_NAMES[key],
-    value: String(attributes[key]),
-    explain,
-  });
-  return [
-    {
-      key: 'health',
-      name: 'Health',
-      value: String(combatant.maxHealth),
-      explain: 'How much harm it takes before it falls, and how much it takes to knock it out.',
-    },
-    of('strength', 'How much it carries with ease, and how far it throws.'),
-    of('speed', 'How fast it goes.'),
-    of('endurance', 'How long it keeps up hard exertion, and how soon it has its breath back.'),
-    {
-      key: 'shootingAccuracy',
-      name: 'Shooting accuracy',
-      value: String(Math.trunc(combatant.skillHundredths / 100)),
-      explain: 'How near to where it aims its shots go, and how fast it settles its weapon.',
-    },
-    of('throwingAccuracy', 'How near to where it throws something that comes down.'),
-    of('meleeSkill', 'How well it strikes hand to hand, and how well it wards off such a strike.'),
-    of('stealth', 'How long it goes unnoticed.'),
-    of('composure', 'How little the fire of its opponents holds it down.'),
-    of('willpower', 'How little its own wounds and the fall of others shake its will to fight on.'),
-    of('reflexes', 'How soon it reacts to what happens around it.'),
-    of('perception', 'How soon it notices an opponent.'),
-  ];
-}
+export const attributeValues = (combatant: TacticalCombatant): StrainValue[] =>
+  ATTRIBUTES.map((attribute) => ({
+    key: attribute,
+    name: ATTRIBUTE_NAMES[attribute],
+    value: String(combatant.attributes[attribute]),
+    explain: ATTRIBUTE_NOTES[attribute],
+  }));
 
 /**
  * CSIM2, Fight, Strain and Attributes, Known: what the other side knows of a Combatant, e.g. "Spotted by the Enemies'

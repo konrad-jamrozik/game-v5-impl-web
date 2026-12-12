@@ -18,7 +18,7 @@ const SLACK = 1e-9;
 
 /** TSTRAIN, Load: the weight that a Combatant carries, in hundredths of a kilogram. */
 export function weightCarried(sim: Sim, unit: Unit): number {
-  let weight = unit.c.handling.weight + sim.strain.armorWeight * unit.c.armor;
+  let weight = unit.c.handling.weight + sim.strain.armorWeight * unit.c.effectiveArmor;
   for (const [id, count] of Object.entries(unit.c.explosives)) {
     weight += (sim.explosives.get(id)?.weight ?? 0) * count;
   }
@@ -93,7 +93,7 @@ function settleBreath(sim: Sim, unit: Unit): void {
 
 /**
  * TSTRAIN, Exhaustion of a fight: the exhaustion of a Combatant rises. Its Morale falls to its Maximum Morale with it,
- * and it may come to hold the Incapacitation condition, which the Tactical log tells with the `time` after the Tick.
+ * and it may drop from it, which the Tactical log tells with the `time` after the Tick.
  */
 function tire(sim: Sim, unit: Unit, exhaustion: number, time: number): void {
   if (exhaustion <= 0) {
@@ -231,7 +231,10 @@ export const moraleWonByFall = (sim: Sim, of: number): number =>
 export const moraleLostByTerror = (unit: Unit, terror: number): number =>
   floorDiv(terror * 10_000, unit.factors.willpower);
 export const moraleLostByWound = (sim: Sim, unit: Unit, healthRemovedHundredths: number): number =>
-  floorDiv(sim.strain.woundMorale * healthRemovedHundredths, unit.c.maxHealth * unit.factors.willpower);
+  floorDiv(
+    sim.strain.woundMorale * healthRemovedHundredths,
+    unit.c.attributes.health * unit.factors.willpower,
+  );
 
 /**
  * TSTRAIN, Morale: the Morale of a Combatant changes by what the events of a Tick together add to it, which is less

@@ -69,7 +69,7 @@ export function stanceOf(sim: Sim, unit: Unit): Stance {
 /**
  * TAI, Stance and Task: the Task a Combatant has, by the first of these that holds: Falling back when its Stance is
  * Fall back, or when no Set Stance input gave it its Stance, its current health is at most
- * fall_back_health_fraction × its effective max health, and another Combatant of its side Able to fight is above that
+ * fall_back_health_fraction × its `health`, and another Combatant of its side Able to fight is above that
  * share of its own, so that the last of a side fight on; Holding when its Stance is Hold position; Flanking when its
  * side has a Flank Tile, and its Stance is Flank, or its Stance is Advance and its Fire team is a Flanking Fire team;
  * Bounding when its side is in Bounding overwatch and has no Flanking Fire teams, and its Fire team is among those that
@@ -81,7 +81,7 @@ export function taskOf(sim: Sim, unit: Unit): Task {
   const stance = stanceOf(sim, unit);
   // The fraction is in hundredths, and so is the current health: health ≤ fraction × max, in whole numbers.
   const woundedSo = (other: Unit): boolean =>
-    other.c.healthHundredths <= sim.ai.fallBackHealthFraction * other.c.maxHealth;
+    other.c.healthHundredths <= sim.ai.fallBackHealthFraction * other.c.attributes.health;
   const wounded =
     c.stanceChoice === null &&
     woundedSo(unit) &&

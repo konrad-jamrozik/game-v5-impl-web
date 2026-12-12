@@ -19,8 +19,7 @@ describe('CSIM2: View options', () => {
     expect(OPENING_VIEW_OPTIONS).toEqual({
       mapId: '',
       teams: null,
-      // Setup, Explosives: no field is set, so each holds what it opens at.
-      explosives: { agents: {}, enemies: {} },
+      archetypes: {},
       seed: '1',
       plainViewOn: false,
       logExpanded: false,
@@ -62,34 +61,28 @@ describe('CSIM2: View options', () => {
   });
 
   it('the setting holds what each control was last set to, and permits it', () => {
-    const values = {
-      baseSkill: '100',
-      currentHealth: '30',
-      maxHealth: '30',
-      exhaustion: '0',
-      weaponDamage: '12',
-      armor: '5',
-    };
     const left = {
       ...OPENING_VIEW_OPTIONS,
       mapId: 'depot',
       seed: '17',
       logExpanded: true,
       teams: {
-        team: 'squad',
-        site: 'cult_base',
-        agents: [
-          {
-            weapon: 'rifle',
-            armorItem: 'vest',
-            values,
-            profile: 'marksman_profile',
-            attributes: { stealth: '160' },
-          },
-        ],
-        enemies: [{ archetype: 'initiate', values, attributes: { composure: '20' } }],
+        agents: {
+          team: 'field_team',
+          rows: [
+            {
+              archetype: 'marksman_archetype',
+              weapon: 'rifle',
+              armor: 'padded_jacket',
+              currentHealth: '12.5',
+              exhaustion: '30',
+              explosives: { frag_grenade: 0, rocket: 1 },
+            },
+          ],
+        },
+        enemies: { team: 'patrol_team', rows: [{ archetype: 'soldier_archetype' }] },
       },
-      explosives: { agents: { frag_grenade: 3, rocket: 1 }, enemies: { frag_grenade: 0 } },
+      archetypes: { marksman_archetype: { health: 33, terror: 5 } },
       legendExpanded: false,
       crownsShown: false,
       panel: 'hidden' as const,
@@ -126,14 +119,16 @@ describe('CSIM2: View options', () => {
       ...OPENING_VIEW_OPTIONS,
       legendExpanded: false,
     });
-    // Teams that are not whole, e.g. a row without its values, are dropped for the teams the setup opens with.
+    // Teams that are not whole, e.g. a row that names no Combatant archetype, are dropped for the opening teams.
     expect(
-      viewOptionsOf('{"seed":5,"teams":{"team":"a","site":"b","agents":[{"weapon":"rifle"}],"enemies":[]}}'),
+      viewOptionsOf(
+        '{"seed":5,"teams":{"agents":{"team":"a","rows":[{"weapon":"rifle"}]},"enemies":{"team":"b","rows":[]}}}',
+      ),
     ).toEqual(OPENING_VIEW_OPTIONS);
-    // Setup, Explosives: a count that is no whole number from 0 to 9 is dropped, so that its field opens as it does.
+    // Combatant archetypes: a value that its field would not take is dropped.
     expect(
-      viewOptionsOf('{"explosives":{"agents":{"frag_grenade":10,"rocket":2,"c4_charge":1.5},"enemies":7}}'),
-    ).toEqual({ ...OPENING_VIEW_OPTIONS, explosives: { agents: { rocket: 2 }, enemies: {} } });
+      viewOptionsOf('{"archetypes":{"a":{"speed":0,"stealth":120,"size":3},"b":{"terror":101},"c":7}}'),
+    ).toEqual({ ...OPENING_VIEW_OPTIONS, archetypes: { a: { stealth: 120 } } });
     expect(viewOptionsOf('not JSON')).toEqual(OPENING_VIEW_OPTIONS);
     expect(viewOptionsOf(null)).toEqual(OPENING_VIEW_OPTIONS);
   });

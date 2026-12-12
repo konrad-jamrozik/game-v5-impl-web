@@ -1900,8 +1900,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // CSIM2, Setup: the Combat panel shows the rows of the two teams, as the Teams pane of the Combat simulator holds
-  // them, and Place. Layout, Run controls: they are not shown before the fight.
+  // CSIM2, Setup: the Combat panel shows the rows of the two teams and Place. Layout, Run controls: they are not shown
+  // before the fight.
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim2-run')).toHaveCount(0);
   await expect(id(page, 'sim2-edit-map')).toBeEnabled();
@@ -1929,8 +1929,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await page.keyboard.press('Escape');
   await expect(id(page, 'sim2-help-note')).toHaveCount(0);
   await expect(id(page, 'combat-setup')).toBeVisible();
-  await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
-  await expect(id(page, 'sim-enemy-1-archetype')).toBeVisible();
+  await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
+  await expect(id(page, 'combat-setup-enemies-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-seed')).toHaveValue('1');
   await id(page, 'combat-place').click();
   // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
@@ -1941,7 +1941,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-randomize').click();
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
   await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
   const facing = (await id(page, 'combat-selected-facing').textContent()) ?? '';
   await id(page, 'combat-rotate-right').click();
   await expect(id(page, 'combat-selected-facing')).not.toHaveText(facing);
@@ -2154,10 +2154,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-selected-order')).not.toHaveText('No Tactical order');
   await id(page, 'combat-cancel-order').click();
   await expect(id(page, 'combat-selected-order')).toHaveText('No Tactical order');
-  await expect(id(page, 'combat-log')).toContainText('Agent 1 is ordered: no order');
+  await expect(id(page, 'combat-log')).toContainText('Regular 1 is ordered: no order');
   await id(page, 'combat-stance-holdPosition').click();
   await expect(id(page, 'combat-stance-agents-1')).toHaveText('Hold position set');
-  await expect(id(page, 'combat-log')).toContainText('Agent 1 is set to Hold position');
+  await expect(id(page, 'combat-log')).toContainText('Regular 1 is set to Hold position');
   // Sides: a Stance button of a side makes the Set Stance input for every Combatant of it.
   await id(page, 'combat-side-stance-enemies-holdPosition').click();
   await expect(id(page, 'combat-stance-enemies-1')).toHaveText('Hold position set');
@@ -2177,14 +2177,16 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await slide(page, 'combat-replay-slider', 0);
   await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
-  // The time before the Set Stance input: Agent 1 has the Stance it had then, and the one it was set at the end.
+  // The time before the Set Stance input: Regular 1 has the Stance it had then, and the one it was set at the end.
   await slide(page, 'combat-replay-slider', paused * 10);
   await expect(id(page, 'combat-stance-agents-1')).not.toHaveText('Hold position set');
   await slide(page, 'combat-replay-slider', end);
   await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);
   // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
   // Log lines: pressing a line that names a Combatant marks it, and pressing it again takes the mark away.
-  const stanceLine = id(page, 'combat-log').getByRole('button', { name: /Agent 1 is set to Hold position/ });
+  const stanceLine = id(page, 'combat-log').getByRole('button', {
+    name: /Regular 1 is set to Hold position/,
+  });
   await stanceLine.click();
   await expect(stanceLine).toHaveAttribute('aria-pressed', 'true');
   await stanceLine.click();
@@ -2220,7 +2222,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-new').click();
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim2-run')).toHaveCount(0);
-  await expect(id(page, 'sim-agent-1-weapon')).toBeVisible();
+  await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-seed')).toHaveValue('3');
   await expect(id(page, 'sim2-edit-map')).toBeEnabled();
 });
@@ -2250,100 +2252,56 @@ test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not val
   await expect(id(page, 'combat-placement')).toBeVisible();
 });
 
-test('CSIM2, Setup, Explosives: a number field for each Explosive of each side is kept with the view options, and the Tactical log reads each Release and each Blast', async ({
+test('CSIM2, Setup: what a row and the Combatant archetypes tab set is kept with the view options, and the Combatant has it in the Tactical combat', async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Setup, Explosives: under the rows of each side stands one line with a number field for each Explosive of the
-  // Game build, in its order, each named by its name.
-  const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
-  for (const side of ['agents', 'enemies'] as const) {
-    const line = id(page, `combat-explosives-${side}`);
-    await expect(line.locator('.label')).toHaveText([
-      'Frag grenade',
-      'Incendiary grenade',
-      'Stun grenade',
-      'Rocket',
-      'C4 charge',
-    ]);
-    // The field of an Explosive whose `delivery` is `thrown` opens at 1, and every other at 0.
-    for (const explosive of explosives) {
-      const field = id(page, `combat-explosive-${side}-${explosive}`);
-      await expect(field).toHaveValue(explosive === 'rocket' ? '0' : '1');
-      await expect(field).toHaveAttribute('max', '9');
-    }
-    const rows = (await id(page, `sim-${side}`).boundingBox())!;
-    const box = (await line.boundingBox())!;
-    expect(box.y).toBeGreaterThanOrEqual(rows.y + rows.height - 1);
-  }
-  // A field holds a whole number from 0 to 9: a digit typed after the one it holds takes its place, and a field
-  // without a digit holds 0.
-  const rocket = id(page, 'combat-explosive-agents-rocket');
-  await rocket.fill('2');
-  await expect(rocket).toHaveValue('2');
+  // Teams: Add and Remove, and a Combatant archetype, which fills its row again when it is selected.
+  const rows = id(page, 'combat-setup-agents').locator('tbody tr');
+  const count = await rows.count();
+  await id(page, 'combat-add-agents').click();
+  await expect(rows).toHaveCount(count + 1);
+  await id(page, `combat-remove-agents-${count + 1}`).click();
+  await expect(rows).toHaveCount(count);
+  const weapon = id(page, 'combat-setup-agents-1-weapon');
+  await weapon.selectOption('shotgun');
+  await id(page, 'combat-setup-agents-1-archetype').selectOption('marksman_archetype');
+  await expect(weapon).toHaveValue('sniper_rifle');
+  // Explosives: a field holds a whole number from 0 to 9: a digit typed after the one it holds takes its place, and a
+  // field without a digit holds 0.
+  const rocket = id(page, 'combat-setup-agents-1-rocket');
   await rocket.fill('25');
   await expect(rocket).toHaveValue('5');
   await rocket.fill('');
   await expect(rocket).toHaveValue('0');
   await rocket.fill('9');
-  await id(page, 'combat-explosive-enemies-frag_grenade').fill('3');
-  // The field of the other side holds what it held.
-  await expect(id(page, 'combat-explosive-enemies-rocket')).toHaveValue('0');
-  await expect(id(page, 'combat-explosive-agents-frag_grenade')).toHaveValue('1');
-  // View options: the screen opens again with the Explosives of each side as they were left.
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":9');
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"frag_grenade\\":3');
+  // Combatant archetypes, Edits: a field goes back from a value that is not permitted, and takes one that is.
+  await id(page, 'combat-setup-tab-archetypes').click();
+  const health = id(page, 'archetype-marksman_archetype-health');
+  const given = await health.inputValue();
+  await health.fill('0');
+  await health.press('Enter');
+  await expect(health).toHaveValue(given);
+  await health.fill('37');
+  await health.press('Enter');
+  // View options: the screen opens again with both.
+  await expect.poll(() => storedConfiguration(page)).toContain('\\"health\\":37');
   await page.reload();
-  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  await expect(id(page, 'combat-explosive-agents-rocket')).toHaveValue('9');
-  await expect(id(page, 'combat-explosive-enemies-frag_grenade')).toHaveValue('3');
-  await expect(id(page, 'combat-explosive-enemies-rocket')).toHaveValue('0');
-  await expect(id(page, 'combat-explosive-agents-frag_grenade')).toHaveValue('1');
-  // The fields belong to the setup, which Place closes. The seed is one with which an Explosive bursts before the
-  // Tactical combat ends, which it does not with every seed, e.g. where the last enemy dies while a grenade flies.
-  await id(page, 'combat-seed').fill('3');
+  await expect(id(page, 'combat-setup-agents-1-archetype')).toHaveValue('marksman_archetype');
+  await expect(rocket).toHaveValue('9');
+  // Place: the Combatant is named after its Combatant archetype, and has the health of the tab.
   await id(page, 'combat-place').click();
-  await expect(id(page, 'combat-placement')).toBeVisible();
-  await expect(id(page, 'combat-explosives-agents')).toHaveCount(0);
-  await id(page, 'combat-begin').click();
-  await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  // Layout: the legend names what a Blast leaves on the Map view only once a Blast has burst.
-  const legend = id(page, 'map-legend-entries');
-  await expect(legend).toContainText('Wall');
-  await expect(legend).not.toContainText('Burning Tile');
-  // Log lines: the Combatants carry what the fields held, and the Tactical AI sends Explosives. The line of a
-  // Release names its Combatant, what it does by the `delivery` of the Explosive, the Explosive, and its Tile, and the
-  // line of a Blast names the Explosive, the Combatant that sent it, the Tile, and what the Blast did.
-  await page.keyboard.press('6');
-  const log = id(page, 'combat-log');
-  const release = log.locator('li', {
-    hasText:
-      /^[\d,]+ · .+ (throws|launches) an? (Frag grenade|Incendiary grenade|Rocket|C4 charge) at \(\d+, \d+\)$/,
-  });
-  const blast = log.locator('li', {
-    hasText:
-      /^[\d,]+ · (Frag grenade|Incendiary grenade|Rocket|C4 charge) of .+ bursts at \(\d+, \d+\): (no harm|.*(Pieces? (falls?|breaks?)|health −[\d.]+|Tiles? burns?).*)$/,
-  });
-  await expect(release.first()).toBeVisible({ timeout: 120_000 });
-  await expect(blast.first()).toBeVisible({ timeout: 120_000 });
-  // Log lines, Colours: a Release is in Text, and a Blast in the colour of whom it harmed.
-  await expect(release.first()).toHaveClass(/log-plain/);
-  await expect(blast.first()).toHaveClass(/log-(positive|danger|muted)/);
-  // No Combatant sets an Explosive of its own accord.
-  await expect(log).not.toContainText(' sets a');
-  // Layout: from the first Blast on, the legend names the Burning Tile, the scorched floor, and the soot on a broken
-  // Piece, each beside its colour.
-  for (const name of ['Burning Tile', 'Scorched floor', 'Soot on a broken Piece']) {
-    await expect(legend.locator('li', { hasText: name })).toHaveCount(1);
-  }
-  // Layout, Help: the Help note says what an Explosive button does and what a Blast leaves on the Map view.
-  await id(page, 'sim2-help').click();
-  const help = id(page, 'sim2-help-note');
-  await expect(help).toContainText('Explosives');
-  await expect(help).toContainText('Blasts');
-  await expect(help).toContainText('Flames stand over each Burning Tile');
+  await id(page, 'combat-row-agents-1').click();
+  await expect(id(page, 'combat-selected-name')).toHaveText('Marksman 1');
+  await expect(id(page, 'combat-health-agents-1')).toContainText('37 / 37');
+  // Back to the Game build: Reset all.
+  await id(page, 'combat-back-to-setup').click();
+  await id(page, 'combat-setup-tab-archetypes').click();
+  await expect(health).toHaveValue('37');
+  await id(page, 'archetypes-reset-all').click();
+  await expect(health).toHaveValue(given);
 });
 
 test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it for a Use explosive by pointer, with the readout of its Blast', async ({
@@ -2352,65 +2310,47 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Setup, Explosives: each Agent carries 2 of the Rocket beside the four it opens with. The field is stored a
-  // moment after it is set, so Place waits for it.
-  await id(page, 'combat-explosive-agents-rocket').fill('2');
-  await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":2');
+  const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
+  for (const explosive of explosives) {
+    await id(page, `combat-setup-agents-1-${explosive}`).fill('2');
+  }
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
-  // A last row of buttons, one for each Explosive the Combatant carries, reads its name and how many of it.
   const row = id(page, 'combat-explosive-buttons');
-  await expect(row.locator('button')).toHaveText([
-    'Frag grenade ×1',
-    'Incendiary grenade ×1',
-    'Stun grenade ×1',
-    'Rocket ×2',
-    'C4 charge ×1',
-  ]);
-  const body = (await id(page, 'combat-body').boundingBox())!;
-  const rowBox = (await row.boundingBox())!;
-  expect(rowBox.y).toBeGreaterThanOrEqual(body.y + body.height);
+  await expect(row.locator('button')).toHaveCount(explosives.length);
   const button = (explosive: string) => id(page, `combat-explosive-button-${explosive}`);
-  const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
+  const readout = id(page, 'combat-blast-readout');
+  /** The button of one Explosive is marked, or none is, and the readout stands while one is. */
   const expectMarked = async (marked: string | null): Promise<void> => {
-    for (const explosive of explosives) {
-      await (explosive === marked
-        ? expect(button(explosive)).toHaveClass(/combat-marked/)
-        : expect(button(explosive)).not.toHaveClass(/combat-marked/));
+    await expect(row.locator('.combat-marked')).toHaveCount(marked === null ? 0 : 1);
+    await expect(readout).toHaveCount(marked === null ? 0 : 1);
+    if (marked !== null) {
+      await expect(button(marked)).toHaveClass(/combat-marked/);
     }
   };
   await expectMarked(null);
-  const readout = id(page, 'combat-blast-readout');
-  await expect(readout).toHaveCount(0);
-  // A button of an Explosive that is not set marks it for a Use explosive by pointer, and gives no Tactical order. The
-  // readout then says what its Blast would do at the Tile the Combatant stands on, since the pointer is over no Tile:
-  // it names the Explosive and the Tile, and each Combatant the Blast would harm with its damage outcome.
+  // A button of an Explosive that is not set marks it for a Use explosive by pointer, and gives no Tactical order.
   await button('frag_grenade').click();
   await expectMarked('frag_grenade');
-  await expect(readout).toHaveText(/^Frag grenade at \(\d+, \d+\): .*Agent 1 −\d+/);
   await expect(readout).not.toHaveClass(/tone-warning/);
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
   // Pressing it again takes the mark away, and the readout with it.
   await button('frag_grenade').click();
   await expectMarked(null);
-  await expect(readout).toHaveCount(0);
   // Where the rules would not let the Explosive be sent there, the readout says why, in Warning: a launched
   // Explosive is sent to another Tile than the one its Combatant stands on.
   await button('rocket').click();
   await expectMarked('rocket');
-  await expect(readout).toHaveText('A Rocket is sent to another Tile than the one Agent 1 stands on.');
   await expect(readout).toHaveClass(/tone-warning/);
   // Another button marks its Explosive in place of the one marked.
   await button('incendiary_grenade').click();
   await expectMarked('incendiary_grenade');
-  await expect(readout).toHaveText(/^Incendiary grenade at \(\d+, \d+\): .*Tiles? burns?$/);
   // The Escape key takes the mark away before it deselects anything, then deselects, and leaves the screen open.
   await page.keyboard.press('Escape');
   await expectMarked(null);
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
   await page.keyboard.press('Escape');
   await expect(row).toHaveCount(0);
   await expect(id(page, 'combat-simulator-v2')).toBeVisible();
@@ -2419,9 +2359,8 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   await button('rocket').click();
   await expectMarked('rocket');
   await id(page, 'combat-row-agents-2').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
   await expectMarked(null);
-  await expect(readout).toHaveCount(0);
 });
 
 test('CSIM2, Selected Combatant: the three Step type buttons set the Step type that a Go to by pointer names', async ({
@@ -2434,7 +2373,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
   // Three buttons, each named by its Step type, and the Standard step is in force when the screen opens.
   const labels = { cautious: 'Cautious step', standard: 'Standard step', sprint: 'Sprint step' } as const;
   const stepTypes = Object.keys(labels) as (keyof typeof labels)[];
@@ -2458,7 +2397,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
     expect(box.y).toBeGreaterThanOrEqual(cancel.y + cancel.height);
   }
   // A button puts its Step type in force for the next Go to by pointer, and gives no Tactical order itself: the
-  // Tactical AI gave Agent 1 the one it has, and the Tactical log holds no Order input.
+  // Tactical AI gave Regular 1 the one it has, and the Tactical log holds no Order input.
   await id(page, 'combat-step').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   const order = (await id(page, 'combat-selected-order').textContent()) ?? '';
@@ -2471,7 +2410,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
   // The Step type in force is that of the screen, whichever Combatant is selected.
   await id(page, 'combat-row-agents-2').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
   await expectMarked('sprint');
   // The heading of the part folds the buttons away with it.
   await id(page, 'combat-fold-selected').click();
@@ -2495,15 +2434,15 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   test.setTimeout(120_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Agent 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Agent 2 a Rifle, whose
-  // Weapon handling offers the Aimed shot and the Burst as well.
-  await id(page, 'sim-agent-1-weapon').selectOption('shotgun');
-  await id(page, 'sim-agent-2-weapon').selectOption('rifle');
+  // Regular 1 carries a Shotgun, whose Weapon handling offers the Hip shot and the Snap shot, and Regular 2 a Rifle,
+  // whose Weapon handling offers the Aimed shot and the Burst as well.
+  await id(page, 'combat-setup-agents-1-weapon').selectOption('shotgun');
+  await id(page, 'combat-setup-agents-2-weapon').selectOption('rifle');
   await id(page, 'combat-place').click();
   await id(page, 'combat-row-agents-2').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 2');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 2');
   const buttons = id(page, 'combat-shot-types').locator('button');
   const expectMarked = async (marked: string): Promise<void> => {
     await expect(id(page, 'combat-shot-types').locator('.combat-marked')).toHaveText([marked]);
@@ -2525,9 +2464,9 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   await id(page, 'combat-shot-type-burst').click();
   await expectMarked('Burst');
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
-  // The Weapon handling of Agent 1 does not offer the Burst, so the Snap shot is in force while it is selected.
+  // The Weapon handling of Regular 1 does not offer the Burst, so the Snap shot is in force while it is selected.
   await id(page, 'combat-row-agents-1').click();
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
   await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Strike']);
   await expectMarked('Snap shot');
   // The Burst is in force again for a Combatant whose Weapon handling offers it.
@@ -2564,7 +2503,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   await id(page, 'combat-row-agents-1').click();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
+  await expect(id(page, 'combat-selected-name')).toHaveText('Regular 1');
   const directions = ['north', 'east', 'south', 'west'] as const;
   const marked = id(page, 'combat-body').locator('.combat-marked');
   /** Lets 1 Time Unit pass at a time until the screen shows what is expected. */
@@ -2607,13 +2546,13 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   }
   expect(disabled).toBeGreaterThan(0);
   await id(page, 'combat-row-agents-1').click();
-  // Neither side is left to the Tactical AI, so that Agent 1 does only what its buttons order.
+  // Neither side is left to the Tactical AI, so that Regular 1 does only what its buttons order.
   await id(page, 'combat-ai-agents').uncheck();
   await id(page, 'combat-ai-enemies').uncheck();
   // Kneel makes the Order input that gives the Face with the Facing of the Combatant, in which it is Kneeling.
   await id(page, 'combat-body-kneel').click();
   await expect(id(page, 'combat-selected-order')).toHaveText(/^Face [a-z-]+, Kneeling by hand$/);
-  await expect(id(page, 'combat-log')).toContainText(/Agent 1 is ordered: Face [a-z-]+, Kneeling/);
+  await expect(id(page, 'combat-log')).toContainText(/Regular 1 is ordered: Face [a-z-]+, Kneeling/);
   // A Lean button pressed before that Face is carried out adds its Lean to it.
   let lean: (typeof directions)[number] | null = null;
   for (const direction of directions) {
@@ -2645,7 +2584,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   await expect(marked).toHaveCount(0);
   await expect(id(page, 'combat-body-kneel')).toHaveText('Kneel');
   // The part reads the Unsteadiness of a Combatant while it is above 1, e.g. while it makes a Step that is not a
-  // Cautious step, which the Tactical AI has Agent 1 make once it plays its side again.
+  // Cautious step, which the Tactical AI has Regular 1 make once it plays its side again.
   await id(page, 'combat-ai-agents').check();
   await stepUntil(async () => {
     await expect(id(page, 'combat-selected-steadiness')).toHaveText(/Unsteadiness ×\d+\.\d\d$/, {

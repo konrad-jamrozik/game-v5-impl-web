@@ -21,6 +21,7 @@ import {
   type Layout,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
+import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
 import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.ts';
 import type { Facing } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import type { StepType } from '../../src/engine/mechanics/combat-v2/movement.ts';
@@ -43,6 +44,7 @@ import {
   type TacticalContent,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
+  combatantOfArchetype,
   tacticalAiRulesOf,
   tacticalDetectionRulesOf,
   tacticalRulesOf,
@@ -58,10 +60,13 @@ import {
 import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
 import type {
+  ArmorGdr,
+  CombatantSide,
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
   TacticalDetectionParametersGdr,
   TacticalStrainParametersGdr,
+  WeaponGdr,
 } from '../../src/gdr/index.ts';
 import { gdrs } from './game.ts';
 
@@ -94,6 +99,7 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   sightRange: 30,
   referenceAttribute: 100,
   attributeExponent: 50,
+  incapacitatedHealthShare: 10,
   kneelingAimFactor: 150,
   kneelingKickFactor: 70,
   unseenAttackerSpread: 85,
@@ -234,6 +240,7 @@ export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
   exhaustionFree: 30,
   recoveryLoss: 1,
   moraleLoss: 50,
+  collapseExhaustion: 100,
   shotSuppression: 60,
   suppressionRadius: 150,
   blastSuppression: 8000,
@@ -572,25 +579,48 @@ export const piecesWith = (
   materials: readonly PieceMaterial[] = [],
 ): PieceCatalog => pieceCatalogOf([...TEST_KINDS, ...kinds], [...TEST_MATERIALS, ...materials]);
 
+/** The effective weapon damage that each Fixture Weapon gives. */
+export const TEST_DAMAGE = 10;
+
+/** A Fixture Weapon for each Fixture Weapon handling. */
+const TEST_WEAPONS: readonly WeaponGdr[] = [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE].map(
+  ({ weapon }) => ({
+    type: 'Weapon',
+    id: weapon,
+    name: weapon,
+    damage: TEST_DAMAGE,
+    shot: 'rifle',
+    price: null,
+    ammoType: null,
+    unlockedBy: null,
+  }),
+);
+
+/** A Fixture Armor that stops nothing. */
+export const TEST_CLOTHING: ArmorGdr = {
+  type: 'Armor',
+  id: 'test_clothing',
+  name: 'Test clothing',
+  armor: 0,
+  price: null,
+  unlockedBy: null,
+};
+
 /** What the tests read of a Game build: the values of Combat of the Game build, and the Fixture values above. */
 export const CONTENT: TacticalContent = {
   combatParameters: gdrs.combatParameters,
-  agentParameters: gdrs.agentParameters,
   pieces: PIECES,
   rules: RULES,
   ai: AI,
   detection: DETECTION,
   strain: NO_STRAIN,
-  profiles: gdrs.attributeProfiles,
+  archetypes: gdrs.combatantArchetypes,
+  teams: gdrs.tacticalCombatTeams,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
   explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
-  // The Weapons that a Weapon handling given in a setup may name: those of the Game build and the Fixture Weapons.
-  weapons: new Map<string, unknown>([
-    ...gdrs.weapons,
-    ...[TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE].map(
-      (handling) => [handling.weapon, handling] as const,
-    ),
-  ]),
+  // The Weapons and the Armors of the Game build, and the Fixture ones.
+  weapons: new Map([...gdrs.weapons, ...TEST_WEAPONS.map((weapon) => [weapon.id, weapon] as const)]),
+  armors: new Map([...gdrs.armors, [TEST_CLOTHING.id, TEST_CLOTHING]]),
 };
 
 /** The kinds of Piece of the Game build, which a CombatMap of the Game build names. */
@@ -673,26 +703,30 @@ export function walled(column = 3): CombatMap {
   return map;
 }
 
+/** What a test says of a Combatant, in place of what `combatants` gives it, with only the Attributes it is about. */
+export type CombatantValues = Partial<Omit<TacticalCombatantSetup, 'attributes'>> & {
+  readonly attributes?: Readonly<Partial<Record<Attribute, number>>>;
+};
+
 /**
- * Combatants as a setup supplies them: each with a base skill of 100, a current health and an effective max health of
- * 30, no exhaustion, an effective weapon damage of 10, no effective armor, and the Test rifle, unless `values` say
- * otherwise.
+ * Combatants as a setup supplies them: each with a `health` of 30 and 100 of every other Attribute, the Test rifle,
+ * the Test clothing, and no Explosive, unhurt and rested, unless `values` say otherwise.
  */
-export const combatants = (
-  count: number,
-  values: Partial<TacticalCombatantSetup> = {},
-): TacticalCombatantSetup[] =>
+export const combatants = (count: number, values: CombatantValues = {}): TacticalCombatantSetup[] =>
   Array.from({ length: count }, (_, index) => ({
     name: `Combatant ${index + 1}`,
-    baseSkill: 100,
-    currentHealth: 30,
-    effectiveMaxHealth: 30,
-    exhaustion: 0,
-    effectiveWeaponDamage: 10,
-    effectiveArmor: 0,
     weapon: TEST_RIFLE.weapon,
+    armor: TEST_CLOTHING.id,
     ...values,
+    attributes: { health: 30, ...values.attributes },
   }));
+
+/** Combatants of the Game build: one of each of the first `count` Combatant archetypes of a side. */
+export const archetypesOf = (side: CombatantSide, count: number): TacticalCombatantSetup[] =>
+  gdrs.combatantArchetypes
+    .filter((archetype) => archetype.side === side)
+    .slice(0, count)
+    .map((archetype) => combatantOfArchetype(archetype, archetype.name));
 
 /** The seed of the Tactical combats the tests start. */
 export const SEED = 'tactical-test';
@@ -861,7 +895,7 @@ export const standing = (
 /** Where a scene has a Combatant stand, with what else the scene says of it, e.g. a raised weapon. */
 export interface Placed {
   readonly tile: TilePosition;
-  readonly setup?: Partial<TacticalCombatantSetup>;
+  readonly setup?: CombatantValues;
   readonly values?: Partial<TacticalCombatant>;
 }
 

@@ -1,9 +1,9 @@
 /**
- * CSIM2, Combat panel: what the Combat panel and the Map view decide of a Tactical combat without drawing: the teams
- * of the setup, what the lines and the buttons read, what a click on the Map view asks for, and what the Map view
- * draws over the Combat map, as the values of `combat-view.ts`, so that it is decided and tested without a browser.
- * Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant has in sight, and how a Tile scores
- * come from the operations of `session.combatSimulator`.
+ * CSIM2, Combat panel: what the Combat panel and the Map view decide of a Tactical combat without drawing: what the
+ * lines and the buttons read, what a click on the Map view asks for, and what the Map view draws over the Combat map,
+ * as the values of `combat-view.ts`, so that it is decided and tested without a browser. The teams of the setup are
+ * those of `team-rows.ts`. Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant has in
+ * sight, and how a Tile scores come from the operations of `session.combatSimulator`.
  *
  * The times of a Tactical combat are in hundredths of a Time Unit here, as its state holds them; the Map view draws
  * in Time Units.
@@ -11,7 +11,6 @@
 import {
   BODY_HEIGHTS,
   DIRECTIONS,
-  EXPLOSIVES_CARRIED_MAX,
   FACING_NAMES,
   SHOT_TYPE_NAMES,
   SIDES,
@@ -34,19 +33,14 @@ import {
   rotatedFacing,
   sameCombatMap,
   stanceOf,
-  startingAreaTiles,
   timeUnitsOf,
   weaponPoint,
-  type AttributeProfileGdr,
   type BlastLook,
   type BrokenPiece,
   type CombatMap,
-  type CombatSimulatorContent,
   type Delivery,
   type Direction,
-  type Explosive,
   type Facing,
-  type Layout,
   type PieceCatalog,
   type PieceRubble,
   type ShotType,
@@ -58,7 +52,6 @@ import {
   type TacticalBlastRecord,
   type TacticalBlowRecord,
   type TacticalBody,
-  type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalContact,
@@ -79,16 +72,8 @@ import {
   type VoxelPoint,
   type SightTile,
   type SightTilesOf,
-  type WeaponHandling,
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
-import {
-  agentRowsOfTeam,
-  enemyRowsOfSite,
-  numbersOf,
-  type AgentRow,
-  type EnemyRow,
-} from '../combat-simulator.ts';
 import {
   facingTurn,
   outlookBars,
@@ -107,7 +92,6 @@ import {
   type SpreadCone,
   type TileTint,
 } from './combat-view.ts';
-import { suppliedOf } from './attribute-rows.ts';
 import {
   chunksOf,
   scorchOf,
@@ -252,17 +236,6 @@ export function ticksOver(
 // ---------------------------------------------------------------------------------------------------------------
 // Setup
 
-/**
- * CSIM2, Setup: the two teams as the Teams pane of the Combat simulator holds them (CSIM, Teams), each row with the
- * Attributes of its Combatant; see `attribute-rows.ts`.
- */
-export interface TeamsSetup {
-  readonly team: string;
-  readonly site: string;
-  readonly agents: readonly AgentRow[];
-  readonly enemies: readonly EnemyRow[];
-}
-
 /** CSIM2, Setup: the Seed field opens holding "1". */
 export const OPENING_SEED = '1';
 
@@ -273,188 +246,6 @@ export const OPENING_SEED = '1';
  */
 export function seedAfter(seed: string): string {
   return /^\d+$/.test(seed) ? String(BigInt(seed) + 1n) : seed;
-}
-
-/** CSIM2, Setup, Weapons: a Weapon select offers only the Weapons that a WeaponHandling names. */
-export function offeredWeapons(
-  content: CombatSimulatorContent,
-  handlings: readonly WeaponHandling[],
-): CombatSimulatorContent['weapons'] {
-  return content.weapons.filter((weapon) => handlings.some((handling) => handling.weapon === weapon.id));
-}
-
-/** CSIM2, Setup, Weapons: an EnemyArchetype select offers only the EnemyArchetypes whose `weapon` is one of them. */
-export function offeredEnemyArchetypes(
-  content: CombatSimulatorContent,
-  handlings: readonly WeaponHandling[],
-): CombatSimulatorContent['enemyArchetypes'] {
-  return content.enemyArchetypes.filter((archetype) =>
-    handlings.some((handling) => handling.weapon === archetype.weapon),
-  );
-}
-
-/**
- * CSIM2, Setup, Opening: the first DetachedCombatTeam, and the first MissionSiteArchetype whose Enemies number at most
- * the Tiles of the Starting area of the Enemies' side on the Combat map shown; the first of all when none does.
- */
-export function openingTeams(content: CombatSimulatorContent, map: Layout | null): TeamsSetup {
-  const team = content.teams[0]?.id ?? '';
-  const room = map === null ? 0 : startingAreaTiles(map, 'enemies').length;
-  const site =
-    (
-      content.missionSiteArchetypes.find((item) => item.enemies.length <= room) ??
-      content.missionSiteArchetypes[0]
-    )?.id ?? '';
-  return {
-    team,
-    site,
-    agents: agentRowsOfTeam(content, team),
-    enemies: enemyRowsOfSite(content, site),
-  };
-}
-
-/**
- * CSIM2, View options: the teams the view options hold, or null where they hold none or name a Weapon or an
- * EnemyArchetype the Game build no longer has, so that the setup opens with its opening teams.
- */
-export function keptTeams(content: CombatSimulatorContent, teams: TeamsSetup | null): TeamsSetup | null {
-  if (teams === null) {
-    return null;
-  }
-  const weapons = new Set(content.weapons.map((item) => item.id));
-  const archetypes = new Set(content.enemyArchetypes.map((item) => item.id));
-  return teams.agents.every((row) => weapons.has(row.weapon)) &&
-    teams.enemies.every((row) => archetypes.has(row.archetype))
-    ? teams
-    : null;
-}
-
-/**
- * CSIM2, Setup, Names: an Agent is named after its place in its side, e.g. "Agent 3", and an Enemy after its
- * EnemyArchetype and its place among the Enemies of that EnemyArchetype, e.g. "Soldier 2".
- */
-export function combatantNames(
-  content: CombatSimulatorContent,
-  teams: TeamsSetup,
-): Readonly<Record<Side, readonly string[]>> {
-  const counted = new Map<string, number>();
-  return {
-    agents: teams.agents.map((_, index) => `Agent ${index + 1}`),
-    enemies: teams.enemies.map((row) => {
-      const place = (counted.get(row.archetype) ?? 0) + 1;
-      counted.set(row.archetype, place);
-      const name = content.enemyArchetypes.find((item) => item.id === row.archetype)?.name ?? row.archetype;
-      return `${name} ${place}`;
-    }),
-  };
-}
-
-/**
- * CSIM2, Setup, Explosives: what the number fields of the Explosives of each side were set to: how many of an
- * Explosive each Combatant of the side carries, by the identifier of the Explosive. A field that was never set holds
- * what it opens at.
- */
-export type ExplosivesSetup = Readonly<Record<Side, Readonly<Record<string, number>>>>;
-
-/** CSIM2, Setup, Explosives: the fields as the screen opens with them: none of them set. */
-export const OPENING_EXPLOSIVES: ExplosivesSetup = { agents: {}, enemies: {} };
-
-const isCarried = (count: unknown): count is number =>
-  typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= EXPLOSIVES_CARRIED_MAX;
-
-/**
- * CSIM2, Setup, Explosives: what the field of an Explosive of a side holds, a whole number from 0 to 9. The field of
- * an Explosive whose `delivery` is `thrown` opens at 1, and every other at 0.
- */
-export function explosiveCount(setup: ExplosivesSetup, side: Side, explosive: Explosive): number {
-  const set = setup[side][explosive.id];
-  return isCarried(set) ? set : explosive.delivery === 'thrown' ? 1 : 0;
-}
-
-/**
- * CSIM2, Setup, Explosives: the whole number from 0 to 9 that a field holds once its text is `text`: its last digit,
- * so that a digit typed after the one the field held takes its place, and 0 for a text without a digit.
- */
-export function explosiveCountOfText(text: string): number {
-  const digit = text.replace(/\D/g, '').slice(-1);
-  return digit === '' ? 0 : Number(digit);
-}
-
-/** CSIM2, Setup, Explosives: the fields once the field of an Explosive of a side is set to a count. */
-export function withExplosiveCount(
-  setup: ExplosivesSetup,
-  side: Side,
-  explosive: string,
-  count: number,
-): ExplosivesSetup {
-  return { ...setup, [side]: { ...setup[side], [explosive]: count } };
-}
-
-/** CSIM2, View options: the fields that a value of the view options holds; each side without a count that is none. */
-export function keptExplosives(value: unknown): ExplosivesSetup {
-  const sideOf = (held: unknown): Record<string, number> =>
-    typeof held === 'object' && held !== null && !Array.isArray(held)
-      ? Object.fromEntries(
-          Object.entries(held).filter((entry): entry is [string, number] => isCarried(entry[1])),
-        )
-      : {};
-  const held = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<Side, unknown>>;
-  return { agents: sideOf(held.agents), enemies: sideOf(held.enemies) };
-}
-
-/** What each Combatant of a side carries, as a setup names it: each Explosive of which it carries at least one. */
-function carriedBy(
-  explosives: readonly Explosive[],
-  setup: ExplosivesSetup,
-  side: Side,
-): Readonly<Record<string, number>> {
-  return Object.fromEntries(
-    explosives
-      .map((explosive): [string, number] => [explosive.id, explosiveCount(setup, side, explosive)])
-      .filter(([, count]) => count > 0),
-  );
-}
-
-/**
- * CSIM2, Setup, Place: the setup the operation starts a Tactical combat of: the rows, on the Combat map shown, with
- * the seed the Seed field holds, and each Combatant carrying what the fields of the Explosives of its side hold. The
- * Weapon of an Enemy is the `weapon` of its EnemyArchetype. `fight` gives the Attribute profiles of the Game build, of
- * which each Combatant has the Attributes its row names, and whether the Tactical combat is in Plain view; without
- * profiles no Combatant is given any Attribute.
- */
-export function tacticalSetupOf(
-  content: CombatSimulatorContent,
-  map: CombatMap,
-  teams: TeamsSetup,
-  seed: string,
-  explosives: readonly Explosive[] = [],
-  carried: ExplosivesSetup = OPENING_EXPLOSIVES,
-  fight: { readonly profiles?: readonly AttributeProfileGdr[]; readonly plainView?: boolean } = {},
-): TacticalCombatSetup {
-  const names = combatantNames(content, teams);
-  const profiles = fight.profiles ?? [];
-  const supplied = (row: AgentRow | EnemyRow) => (profiles.length === 0 ? {} : suppliedOf(profiles, row));
-  const agentsCarry = carriedBy(explosives, carried, 'agents');
-  const enemiesCarry = carriedBy(explosives, carried, 'enemies');
-  return {
-    map,
-    agents: teams.agents.map((row, index) => ({
-      name: names.agents[index] ?? '',
-      ...numbersOf(row.values),
-      weapon: row.weapon,
-      explosives: agentsCarry,
-      ...supplied(row),
-    })),
-    enemies: teams.enemies.map((row, index) => ({
-      name: names.enemies[index] ?? '',
-      ...numbersOf(row.values),
-      weapon: content.enemyArchetypes.find((item) => item.id === row.archetype)?.weapon ?? '',
-      explosives: enemiesCarry,
-      ...supplied(row),
-    })),
-    seed,
-    ...(fight.plainView === true ? { plainView: true } : {}),
-  };
 }
 
 /** CSIM2, Setup: the line above Place while the Combat map shown is not a valid Combat map. */
@@ -554,9 +345,9 @@ export function timeLine(time: number): string {
   return `${wholeTimeUnits(time)} TU`;
 }
 
-/** CSIM2, Fight, Combatants: current health over effective max health, e.g. "24 / 30". */
+/** CSIM2, Fight, Combatants: current health over `health`, e.g. "24 / 30". */
 export function healthLine(combatant: TacticalCombatant): string {
-  return `${pointsText(combatant.healthHundredths)} / ${combatant.maxHealth}`;
+  return `${pointsText(combatant.healthHundredths)} / ${combatant.attributes.health}`;
 }
 
 /** CSIM2, Fight, Combatants: the current armor while the Combatant has any, e.g. "+5". */
@@ -2550,7 +2341,7 @@ function felledBy(
   // What throws it is as strong as what it took of it, of its health or as Stun.
   const took = (record: { readonly healthRemovedHundredths: number; readonly stun?: number }): number =>
     Math.max(record.healthRemovedHundredths, (record.stun ?? 0) * 100) /
-    Math.max(1, combatant.maxHealth * 100);
+    Math.max(1, combatant.attributes.health * 100);
   // The time at which it fell Unconscious, once an entry that tells so is met.
   let stunnedAt: number | null = null;
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
@@ -2978,7 +2769,7 @@ export function figurePoses(
       y: place.y,
       facing: turn,
       ring: combatant.id === selection.selected ? 'selected' : ringed.has(combatant.id) ? 'selection' : null,
-      build: figureBuildOf(combatant.armor),
+      build: figureBuildOf(combatant.effectiveArmor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
       stride: strideOf(combatant, time, covered),
       raised: striking === null ? held : lerp(held, 1, striking.ready),
@@ -3065,7 +2856,7 @@ export function firingPose(
         ? facingTurn(combatant.facing)
         : Math.atan2(toward.x - from.x, toward.y - from.z),
     ring: null,
-    build: figureBuildOf(combatant.armor),
+    build: figureBuildOf(combatant.effectiveArmor),
     shot,
     stride: null,
     raised: 1,
@@ -3708,7 +3499,7 @@ function scoreHere(
           : combatant.task === 'fallingBack'
             ? ai.fallBackCaution
             : ai.advanceCaution;
-      const lost = Math.round(100 - combatant.healthHundredths / combatant.maxHealth);
+      const lost = Math.round(100 - combatant.healthHundredths / combatant.attributes.health);
       const suppressed =
         combatant.suppressionHundredths === 0
           ? ''
@@ -4238,8 +4029,8 @@ function figureSymbols(
         health:
           readings.healthBars && stands
             ? {
-                health: clamp01(healthHundredths / (combatant.maxHealth * 100)),
-                armor: combatant.armor > 0 ? clamp01(currentArmor / combatant.armor) : null,
+                health: clamp01(healthHundredths / (combatant.attributes.health * 100)),
+                armor: combatant.effectiveArmor > 0 ? clamp01(currentArmor / combatant.effectiveArmor) : null,
               }
             : null,
         detection: shown.contacts ? detectionStrip(state, combatant, shown.knowledge) : null,

@@ -2,36 +2,17 @@
  * SSIM, Values: the edits of the Shooting values that the setting Shooting simulator options keeps, and Copy as GDR
  * text, which copies `weapon_handlings.yaml` and `tactical_combat_parameters.yaml` with the Shooting values in them.
  */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vite-plus/test';
-import { parseAllDocuments } from 'yaml';
 import { shootingValuesGdrText } from '../../src/engine/index.ts';
 import { keptEdits, shootingValuesOf, type ShootingValues } from '../../src/web/shooting/options.ts';
 import { combatSeeds } from '../../src/web/shooting/fire.ts';
 import { gdrCopyText, valueOfText, valueText, withHandlingEdit } from '../../src/web/shooting/values.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
+import { authored, documentsOf, filesOf } from '../helpers/gdr-text.ts';
 
 async function gameBuildValues(): Promise<ShootingValues> {
   const tools = (await startEngine()).engine.session.combatSimulator;
   return { handlings: ok(tools.getWeaponHandlings()), parameters: ok(tools.getTacticalCombatParameters()) };
-}
-
-/** The GDRs of a YAML text, as plain values. */
-const documentsOf = (text: string): unknown[] => parseAllDocuments(text).map((document) => document.toJS());
-
-/** The GDRs of a GDR file of the Game build, as plain values. */
-const authored = (path: string): unknown[] =>
-  documentsOf(readFileSync(join(import.meta.dirname, '..', '..', 'content', path), 'utf8'));
-
-/** The text of each file of a copied text, by the path its line names. */
-function filesOf(copied: string): Map<string, string> {
-  const files = new Map<string, string>();
-  for (const part of copied.split(/^# content\//m).slice(1)) {
-    const [path = '', ...lines] = part.split('\n');
-    files.set(path, lines.join('\n'));
-  }
-  return files;
 }
 
 describe('SSIM: Values', () => {

@@ -419,14 +419,19 @@ export function placedOnTile(ground: VoxelGround, x: number, y: number): PlacedP
   return place < 0 ? null : (ground.pieces[place] ?? null);
 }
 
+/** The Edge of a Tile on the side toward which a step of (`dx`, `dy`) Tiles goes. */
+const edgeOfSide = (x: number, y: number, dx: number, dy: number): EdgePosition =>
+  dx !== 0 ? { line: 'west', x: dx > 0 ? x + 1 : x, y } : { line: 'north', x, y: dy > 0 ? y + 1 : y };
+
 /**
  * TCOMBAT, Tactical combat in the Session API: the top of a side of a Tile: the greater of the top of the Edge piece
  * on the Edge of that side and the top of the Tile object on the Tile beyond that Edge; 0 with neither.
  */
 export function topOfSide(ground: VoxelGround, x: number, y: number, dx: number, dy: number): number {
-  const edge: EdgePosition =
-    dx !== 0 ? { line: 'west', x: dx > 0 ? x + 1 : x, y } : { line: 'north', x, y: dy > 0 ? y + 1 : y };
-  return Math.max(placedOnEdge(ground, edge)?.top ?? 0, placedOnTile(ground, x + dx, y + dy)?.top ?? 0);
+  return Math.max(
+    placedOnEdge(ground, edgeOfSide(x, y, dx, dy))?.top ?? 0,
+    placedOnTile(ground, x + dx, y + dy)?.top ?? 0,
+  );
 }
 
 const SIDES_OF_A_TILE: readonly (readonly [number, number])[] = [
@@ -435,6 +440,26 @@ const SIDES_OF_A_TILE: readonly (readonly [number, number])[] = [
   [0, 1],
   [-1, 0],
 ];
+
+/**
+ * The Pieces beside a Tile: an Edge piece is beside the two Tiles of its Edge, and a Tile object beside each Tile that
+ * shares an Edge with a Tile it fills. A Tile object that fills the Tile itself is not beside it.
+ */
+export function piecesBeside(ground: VoxelGround, x: number, y: number): readonly PlacedPiece[] {
+  const filling = placedOnTile(ground, x, y);
+  const beside: PlacedPiece[] = [];
+  for (const [dx, dy] of SIDES_OF_A_TILE) {
+    const edge = placedOnEdge(ground, edgeOfSide(x, y, dx, dy));
+    if (edge !== null) {
+      beside.push(edge);
+    }
+    const object = placedOnTile(ground, x + dx, y + dy);
+    if (object !== null && object !== filling && !beside.includes(object)) {
+      beside.push(object);
+    }
+  }
+  return beside;
+}
 
 /** Whether the Voxel of a Voxel column of a kind that is the `nth` from the ground stops a shot. */
 const stopsShotAt = (form: PieceForm, column: number, nth: number): boolean =>
@@ -461,8 +486,7 @@ function kneelsUpBeside(piece: PlacedPiece): boolean {
 
 /**
  * TCOMBAT, Bodies, Kneeling up: whether a Kneeling Combatant kneels up on a Tile: some Piece beside the Tile has a
- * Voxel column of which the 12th Voxel from the ground stands and stops a shot, and the 15th does not. An Edge piece
- * is beside the two Tiles of its Edge, and a Tile object beside each Tile that shares an Edge with a Tile it fills.
+ * Voxel column of which the 12th Voxel from the ground stands and stops a shot, and the 15th does not.
  */
 export function kneelsUpOn(ground: VoxelGround, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= ground.width || y >= ground.height) {
@@ -471,20 +495,7 @@ export function kneelsUpOn(ground: VoxelGround, x: number, y: number): boolean {
   const tile = y * ground.width + x;
   let known = ground.kneels[tile] as number;
   if (known === 0) {
-    known = 2;
-    for (const [dx, dy] of SIDES_OF_A_TILE) {
-      const edge: EdgePosition =
-        dx !== 0 ? { line: 'west', x: dx > 0 ? x + 1 : x, y } : { line: 'north', x, y: dy > 0 ? y + 1 : y };
-      const piece = placedOnEdge(ground, edge);
-      const object = placedOnTile(ground, x + dx, y + dy);
-      if (
-        (piece !== null && kneelsUpBeside(piece)) ||
-        (object !== null && object !== placedOnTile(ground, x, y) && kneelsUpBeside(object))
-      ) {
-        known = 1;
-        break;
-      }
-    }
+    known = piecesBeside(ground, x, y).some(kneelsUpBeside) ? 1 : 2;
     ground.kneels[tile] = known;
   }
   return known === 1;
