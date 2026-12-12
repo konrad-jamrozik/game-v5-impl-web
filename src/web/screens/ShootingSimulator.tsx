@@ -11,7 +11,16 @@
  * controls, which the Global configuration setting Shooting simulator options keeps, and draws what those operations
  * answer.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   FACINGS,
   FACING_NAMES,
@@ -1042,7 +1051,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     playSound(SOUND.back);
     onClose();
   }, [onClose]);
-  useEffect(() => {
+  // Before the screen is painted, so that no key pressed as soon as the screen is seen is lost.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (typingIn(event.target) || event.ctrlKey || event.metaKey || event.altKey) {
         return;
