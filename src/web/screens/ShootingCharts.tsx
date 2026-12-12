@@ -97,10 +97,10 @@ export function ChartsTab(props: {
   setControls: (change: Partial<ShootingControls>) => void;
 }) {
   const { tools, values, handling, shotType, controls, combat, setControls } = props;
-  const { skill, shooterKneeling, lastStep, targetCrossing } = controls;
+  const { shootingAccuracy, shooterKneeling, lastStep, targetCrossing } = controls;
   const aimControls = useMemo(
-    () => ({ skill, shooterKneeling, lastStep, targetCrossing }),
-    [skill, shooterKneeling, lastStep, targetCrossing],
+    () => ({ shootingAccuracy, shooterKneeling, lastStep, targetCrossing }),
+    [shootingAccuracy, shooterKneeling, lastStep, targetCrossing],
   );
   // SSIM, Charts: the Aim slider opens at the Aim of the Shot type, and the Distance slider follows the shooter.
   const aim = controls.chartAim ?? clamp(aimTime(values.parameters, handling, shotType), 0, CHART_AIM_MOST);

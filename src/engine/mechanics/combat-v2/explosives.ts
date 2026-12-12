@@ -36,6 +36,10 @@ export interface Explosive {
   readonly blastRadius: number;
   /** The damage outcome of its Blast for a Combatant at the Blast point that it reaches whole. */
   readonly damage: number;
+  /** TSTRAIN, Stun: the Stun of its Blast for such a Combatant; null for one whose Blast stuns nobody. */
+  readonly stun: number | null;
+  /** TSTRAIN, Load: what it weighs, in hundredths of a kilogram. */
+  readonly weight: number;
   /** The distance within which its Blast leaves flames, in hundredths of a Tile; null for one that leaves none. */
   readonly burnRadius: number | null;
   /** How long those Tiles burn; null exactly when `burnRadius` is. */
@@ -57,6 +61,8 @@ export function explosiveOf(gdr: ExplosiveGdr): Explosive {
     breachRadius: gdr.breachRadius,
     blastRadius: gdr.blastRadius,
     damage: gdr.damage,
+    stun: gdr.stun,
+    weight: gdr.weight,
     burnRadius: gdr.burnRadius,
     burnTime: gdr.burnTime,
     blast: gdr.blast,

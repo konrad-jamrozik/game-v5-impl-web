@@ -9,6 +9,7 @@ import {
   type CombatSimulatorContent,
   type DetachedCombatSetup,
   type FoughtCombatReport,
+  type ProfileAttribute,
   type SetupCombatant,
 } from '../engine/index.ts';
 import type { ReplaySource } from './combat-replay.ts';
@@ -37,17 +38,28 @@ export const VALUE_FIELDS: readonly {
   { key: 'armor', label: 'Armor', title: 'Effective armor' },
 ];
 
+/**
+ * CSIM2, Setup, Attributes: the single Attributes that the Game designer set in a row, each as the text of its field,
+ * in place of those of its Attribute profile. Only the Combat simulator V2 shows and reads them; see
+ * `attribute-rows.ts`.
+ */
+export type SetAttributes = Readonly<Partial<Record<ProfileAttribute, string>>>;
+
 /** CSIM, Teams, Agent: its values, and the Weapon and the Armor they were filled from. */
 export interface AgentRow {
   readonly weapon: string;
   readonly armorItem: string;
   readonly values: RowValues;
+  /** CSIM2, Setup, Attributes: the identifier of the Attribute profile selected; left out until one is. */
+  readonly profile?: string;
+  readonly attributes?: SetAttributes;
 }
 
 /** CSIM, Teams, Enemy: its values, and the EnemyArchetype they were filled from. */
 export interface EnemyRow {
   readonly archetype: string;
   readonly values: RowValues;
+  readonly attributes?: SetAttributes;
 }
 
 const damageOf = (content: CombatSimulatorContent, weapon: string) =>

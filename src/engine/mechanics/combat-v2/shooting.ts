@@ -6,6 +6,7 @@
  */
 import { tacticalCombatParametersOfValue, weaponHandlingsOfValues } from '../../../gdr/index.ts';
 import { reject, type Rejection } from '../../result.ts';
+import { attributeFactor } from './attributes.ts';
 import type { VoxelPoint } from './bodies.ts';
 import {
   aimOf,
@@ -21,6 +22,7 @@ import {
 import { angleBetween } from './geometry.ts';
 import { madeRaised, stepTypeTimes, type StepType } from './movement.ts';
 import {
+  PLAIN_SHOT,
   TICK,
   aimPace,
   aimStart,
@@ -38,7 +40,8 @@ import {
   type WeaponHandling,
 } from './shots.ts';
 import type { TacticalContent } from './tactical-combat.ts';
-import { bodyOfUnit, lineOfFire, simOf, type Unit } from './tactical-sim.ts';
+import { SIDE_NAMES } from './map.ts';
+import { bodyOfUnit, lineOfFire, pictureOf, simOf } from './tactical-sim.ts';
 import {
   isMeasure,
   isRecord,
@@ -145,12 +148,12 @@ function missedShares(
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getShotPicture`: where shots of the Combatant `shooter` at the
- * Combatant `target` would end, with both as they are and the shooter turned toward the target as an Aim turns it,
- * i.e. by the Line of fire that a Fire reads. It returns for each Spread the Aim point, which is `aimPoint` where one
- * is given and otherwise the Aim point of the rules for a shot of that Spread, and the Probability, Round down to
- * thousandths, that a shot ends at the target, which is its Hit chance as a Fire has it, at another Combatant, at a
- * Piece, and at the ground or at the rim. The share that does not hit is told apart by shots traced as a Fire traces
- * them; see `missedShares`.
+ * Combatant `target` would end, with the shooter as it is, turned toward the target as an Aim turns it, and with each
+ * Combatant of the other side as the side of the shooter knows it, i.e. by the Line of fire that its Hit chance reads.
+ * It returns for each Spread the Aim point, which is `aimPoint` where one is given and otherwise the Aim point of the
+ * rules for a shot of that Spread, and the Probability, Round down to thousandths, that a shot ends at the target,
+ * which is its Hit chance as a Fire has it, at another Combatant, at a Piece, and at the ground or at the rim. The
+ * share that does not hit is told apart by shots traced as a Fire traces them; see `missedShares`.
  */
 export function shotPicture(
   content: TacticalContent,
@@ -174,23 +177,23 @@ export function shotPicture(
     );
   }
   const spreads = spreadsValue as number[];
-  const sim = simOf(state, content);
-  const unitOf = (id: unknown): Unit | Rejection => {
-    const unit = typeof id === 'string' ? sim.byId.get(id) : undefined;
-    if (unit === undefined) {
-      return reject('unknown_combatant', 'The Tactical combat has no such Combatant.');
-    }
-    return unit.able ? unit : reject('not_able_to_fight', `${unit.c.name} is not Able to fight.`);
-  };
-  const shooter = unitOf(shooterId);
-  if (isRejected(shooter)) {
-    return shooter;
+  const whole = simOf(state, content);
+  const shooter = typeof shooterId === 'string' ? whole.byId.get(shooterId) : undefined;
+  const shotAt = typeof targetId === 'string' ? whole.byId.get(targetId) : undefined;
+  if (shooter === undefined || shotAt === undefined) {
+    return reject('unknown_combatant', 'The Tactical combat has no such Combatant.');
   }
-  const target = unitOf(targetId);
-  if (isRejected(target)) {
-    return target;
+  const { side } = shooter.c;
+  // TCOMBAT, Contacts: whom a shot is meant for, and the bodies in its way, are as the side of the shooter knows them.
+  const sim = pictureOf(whole, side);
+  const target = shotAt.c.side === side ? shotAt : (sim.byId.get(shotAt.c.id) ?? shotAt);
+  const out = [shooter, target].find((unit) => !unit.able);
+  if (out !== undefined) {
+    return out === target && shotAt.able && target !== shotAt
+      ? reject('no_contact', `The ${SIDE_NAMES[side]} has no Contact of ${target.c.name}.`)
+      : reject('not_able_to_fight', `${out.c.name} is not Able to fight.`);
   }
-  if (target.c.side === shooter.c.side) {
+  if (target.c.side === side) {
     return reject('not_of_the_other_side', `${shooter.c.name} shoots at a Combatant of the other side.`);
   }
   const seen = lineOfFire(sim, shooter, target);
@@ -244,12 +247,12 @@ export function shotPicture(
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getAimSpreads`: a shooter whose weapon is lowered and settled on no
- * target: its effective skill, whether it is Kneeling, the Step type of a Step that took effect as its Raise began, or
- * null for none, and the Steps of its target: null for none, or Steps of one Step type square to the line from the
- * shooter at a distance in Tiles.
+ * target, not wounded and with no Suppression: its `shooting_accuracy`, whether it is Kneeling, the Step type of a Step
+ * that took effect as its Raise began, or null for none, and the Steps of its target: null for none, or Steps of one
+ * Step type square to the line from the shooter at a distance in Tiles.
  */
 export interface AimShooter {
-  readonly skill: number;
+  readonly shootingAccuracy: number;
   readonly kneeling: boolean;
   readonly lastStepType: StepType | null;
   readonly targetSteps: { readonly stepType: StepType; readonly distance: number } | null;
@@ -308,8 +311,8 @@ export const VOLLEYS_SPAN_MAX = 100_000;
 /** The farthest distance of a target that crosses the view of a shooter, in Tiles. */
 const CROSSING_DISTANCE_MAX = 1000;
 
-/** The greatest effective skill of a shooter that is asked about. */
-const SKILL_MAX = 1_000_000_000;
+/** The greatest `shooting_accuracy` of a shooter that is asked about. */
+const SHOOTING_ACCURACY_MAX = 1_000_000_000;
 
 /**
  * The Weapon handling and the TacticalCombatParameters that `getAimSpreads` and `getVolleys` shoot by, each given as a
@@ -340,16 +343,16 @@ function aimShooterOf(value: unknown): AimShooter | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { skill, kneeling, lastStepType, targetSteps } = value;
+  const { shootingAccuracy, kneeling, lastStepType, targetSteps } = value;
   if (
-    !isWhole(skill, 0, SKILL_MAX) ||
+    !isWhole(shootingAccuracy, 0, SHOOTING_ACCURACY_MAX) ||
     typeof kneeling !== 'boolean' ||
     (lastStepType !== null && !isStepType(lastStepType))
   ) {
     return null;
   }
   if (targetSteps === null || targetSteps === undefined) {
-    return { skill, kneeling, lastStepType, targetSteps: null };
+    return { shootingAccuracy, kneeling, lastStepType, targetSteps: null };
   }
   if (
     !isRecord(targetSteps) ||
@@ -359,7 +362,7 @@ function aimShooterOf(value: unknown): AimShooter | null {
     return null;
   }
   return {
-    skill,
+    shootingAccuracy,
     kneeling,
     lastStepType,
     targetSteps: { stepType: targetSteps['stepType'], distance: targetSteps['distance'] },
@@ -367,7 +370,7 @@ function aimShooterOf(value: unknown): AimShooter | null {
 }
 
 const NOT_A_SHOOTER =
-  'A shooter has a whole effective skill, is Kneeling or not, has the Step type of its last Step or none, and has a target that makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
+  'A shooter has a whole shooting accuracy, is Kneeling or not, has the Step type of its last Step or none, and has a target that makes no Step or Steps of a Step type at a distance in Tiles from 1 to 1000.';
 
 /**
  * TCOMBAT, Shots, Raise: the time of the Raise of a shooter whose weapon is lowered: none where the Step that took
@@ -394,7 +397,7 @@ function crossingOfSteps(rules: TacticalRules, steps: AimShooter['targetSteps'])
  * each Tick of an Aim, from 0 to `ticks` Ticks, and the time of the Raise before the Aim. The Aim starts once the
  * Raise has taken effect, from a weapon settled on no target, and narrows it at the pace that the crossing of the
  * target gives; the Fire after `k` Ticks of it takes effect a Tick later, with the Unsteadiness of that time since the
- * Raise began. The shooter is no Unseen attacker.
+ * Raise began. The shooter is no Unseen attacker and has no Suppression, and its target is Spotted.
  */
 export function aimSpreads(
   content: TacticalContent,
@@ -415,17 +418,18 @@ export function aimSpreads(
     return malformed(`An Aim is asked about for a whole number of Ticks from 0 to ${AIM_SPREADS_TICKS_MAX}.`);
   }
   const { handling, rules } = shooting;
-  const { skill, kneeling, lastStepType } = shooter;
+  const { kneeling, lastStepType } = shooter;
+  const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
   const raise = raiseOf(handling, lastStepType);
-  const start = startSpread(rules, handling, skill);
-  const best = bestSpread(rules, handling, skill);
-  const pace = aimPace(rules, handling, skill, kneeling, crossingOfSteps(rules, shooter.targetSteps));
+  const start = startSpread(handling, accuracy);
+  const best = bestSpread(handling, accuracy);
+  const pace = aimPace(rules, handling, accuracy, kneeling, crossingOfSteps(rules, shooter.targetSteps));
   const spreads: number[] = [];
   let spread = aimStart(null, start);
   for (let tick = 0; tick <= ticks; tick += 1) {
     const fireAt = raise + tick + fireTime(rules, 0);
     const unsteadiness = unsteadinessOf(rules, lastStepType, fireAt);
-    spreads.push(shotSpread(rules, handling, spread, unsteadiness, false));
+    spreads.push(shotSpread(rules, handling, spread, unsteadiness, PLAIN_SHOT));
     spread = narrowed(spread, best, pace, handling);
   }
   return { raise, spreads };
@@ -466,11 +470,12 @@ export function volleys(
   if (!handling.shotTypes.includes(shotType)) {
     return reject('shot_type_not_offered', 'The Weapon handling offers no such Shot type.');
   }
-  const { skill, kneeling, lastStepType } = shooter;
+  const { kneeling, lastStepType } = shooter;
+  const accuracy = attributeFactor(rules, shooter.shootingAccuracy);
   const raise = raiseOf(handling, lastStepType);
-  const start = startSpread(rules, handling, skill);
-  const best = bestSpread(rules, handling, skill);
-  const pace = aimPace(rules, handling, skill, kneeling, 0);
+  const start = startSpread(handling, accuracy);
+  const best = bestSpread(handling, accuracy);
+  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
   const aim = aimTime(rules, handling, shotType);
   const { fires: firesEach } = rules.shotTypes[shotType];
   /** The Spread the weapon is settled with on the target; null while it is settled on none, as it has `start`. */
@@ -513,7 +518,7 @@ export function volleys(
         time: at,
         volley,
         fire,
-        spread: shotSpread(rules, handling, settled, unsteadiness, false),
+        spread: shotSpread(rules, handling, settled, unsteadiness, PLAIN_SHOT),
       });
       settled = kicked(rules, handling, settled, start, kneeling);
       now = at;

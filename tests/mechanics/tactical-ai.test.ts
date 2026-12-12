@@ -16,12 +16,14 @@ import { hasSight, postureIndex, tileIndex } from '../../src/engine/mechanics/co
 import {
   DIRECTIONS,
   allTiles,
+  edgeOf,
   startingAreaAt,
   type CombatMap,
   type Direction,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import {
+  PLAIN_SHOT,
   TICK,
   TIME_UNIT,
   aimTime,
@@ -183,11 +185,11 @@ function byHandWith(
 /** The Spread of each Fire of a Shot type, for a shot of a Combatant that starts anew and that nothing disturbs. */
 const undisturbed = (unit: Unit, shotType: ShotType, kneeling: boolean): number[] =>
   fireSpreads(RULES, unit.c.handling, shotType, {
-    skill: unit.c.effectiveSkill,
+    ...PLAIN_SHOT,
+    accuracy: unit.factors.shootingAccuracy,
     kneeling,
     settled: null,
     lastStep: null,
-    unseenAttacker: false,
   });
 
 /**
@@ -1022,6 +1024,44 @@ describe('TAI: Tile score', () => {
     expect(scores.tiles.every((item) => item.pull === 0)).toBe(true);
   });
 
+  it('Hold position: weighs no Tile to which the Path opens a Door, unless it stands on a Burning Tile', () => {
+    // A line of Walls on the east side of column 5, with a Doorway or a Door beside the Agent in row 4.
+    const holding = (gap: string): TacticalCombatState => {
+      let map = field();
+      for (let y = 0; y < map.height; y += 1) {
+        map = withPiece(map, at(5, y), 'east', y === 4 ? gap : 'wall');
+      }
+      return withStance(begun(scene(map, [{ tile: at(5, 4) }], [{ tile: at(10, 0) }])), 'holdPosition');
+    };
+    const tilesOf = (state: TacticalCombatState): TilePosition[] =>
+      scoresOf(state, A1).tiles.map((item) => item.tile);
+    const through = tilesOf(holding('doorway'));
+    expect(through.some((tile) => tile.x > 5)).toBe(true);
+    const shut = holding('door');
+    expect(tilesOf(shut)).toEqual(through.filter((tile) => tile.x <= 5));
+    // A Path through an Open Door opens none.
+    expect(tilesOf({ ...shut, openDoors: [edgeOf(at(5, 4), 'east')] })).toEqual(through);
+    const burning = { tile: at(5, 4), since: 0, until: 1000 };
+    expect(tilesOf({ ...shut, burning: [burning] }).some((tile) => tile.x > 5)).toBe(true);
+  });
+
+  it('Fall back: where no Path takes it nearer, it weighs every Tile it reaches, and not its own beside one of its side', () => {
+    // A line of Walls on the east side of column 3 with a Doorway in row 1, before which the other Agent stands.
+    const map = walled();
+    const back = withStance(
+      begun(scene(map, [{ tile: at(5, 1) }, { tile: at(4, 1) }], [{ tile: at(10, 0) }])),
+      'fallBack',
+    );
+    const tiles = scoresOf(back, A1).tiles.map((item) => item.tile);
+    const taken = [at(5, 1), at(4, 1), at(10, 0)];
+    const reached = allTiles(map).filter((tile) => tile.x > 3 && !taken.some((one) => sameTile(one, tile)));
+    expect(tiles).toHaveLength(reached.length);
+    expect(tiles.every((tile) => reached.some((one) => sameTile(one, tile)))).toBe(true);
+    // Once the other has gone on, it weighs only Tiles that take it nearer to the Starting area again.
+    const gone = scoresOf(standing(back, A2, at(0, 0)), A1);
+    expect(gone.tiles.every((item) => item.pull > 0)).toBe(true);
+  });
+
   it('Candidate Tiles: the others of a Fire team weigh only Tiles within team_radius of their Team leader, or all of them where none is left', () => {
     // Three Agents in Fire teams of at most 4: the first and the third make the first Fire team, whose Team leader is
     // the first. No side is in Bounding overwatch, so all three are Advancing.
@@ -1101,10 +1141,11 @@ function shotValues(state: TacticalCombatState, id: string, target: string): [Sh
   const sim = simOf(state, CONTENT);
   const [unit, foe] = [unitOf(sim, id), unitOf(sim, target)];
   const seen = lineOfFire(sim, unit, foe);
-  const { handling, effectiveSkill, kneeling, tile } = unit.c;
+  const { handling, kneeling, tile } = unit.c;
   return handling.shotTypes.map((shotType) => {
     const spreads = fireSpreads(RULES, handling, shotType, {
-      skill: effectiveSkill,
+      ...PLAIN_SHOT,
+      accuracy: unit.factors.shootingAccuracy,
       kneeling,
       settled: null,
       lastStep: null,
@@ -1138,7 +1179,7 @@ describe('TAI: Tactical order of a decision', () => {
       given: 0,
       fired: false,
     });
-    // There the Enemy is in view, so no decision falls due at once: a Reflex has it shoot from where it stands.
+    // There the Enemy is in view, so no decision falls due at once: a Reaction has it shoot from where it stands.
     const arrived = 2 * RULES.sprintStep.stepTime;
     const there = after(state, arrived + AI.reactionDelay + 2 * TICK, MISSES);
     expect(combatant(there, A1)).toMatchObject({
@@ -1186,7 +1227,7 @@ describe('TAI: Tactical order of a decision', () => {
       const alone = {
         ...state,
         combatants: state.combatants.map((item) =>
-          item.id === id ? item : { ...item, ai: { decided: 0, decideAt: null, reflexAt: null } },
+          item.id === id ? item : { ...item, ai: { decided: 0, decideAt: null, reactAt: null } },
         ),
       };
       const { chosen } = scoresOf(alone, id);
@@ -1532,7 +1573,7 @@ describe('TAI: Decisions', () => {
     const agents = [A1, A2, 'agents-3', 'agents-4'];
     const due = agents.reduce(
       (now, id, place) =>
-        withValues(now, id, { ai: { decided: 0, decideAt: [8, 5, 5, 9][place]! * TICK, reflexAt: null } }),
+        withValues(now, id, { ai: { decided: 0, decideAt: [8, 5, 5, 9][place]! * TICK, reactAt: null } }),
       on,
     );
     const decided = after(due, 4 * TICK, MISSES);
@@ -1640,7 +1681,7 @@ describe('TAI: Decisions', () => {
   });
 
   /**
-   * TAI, Reflexes, the worked example: the second Agent kneels west of a line of Walls with its weapon raised, and
+   * TAI, Reactions, the worked example: the second Agent kneels west of a line of Walls with its weapon raised, and
    * the Enemy stands behind the Wall beside the Doorway, out of its view. The first Agent, of the odd Fire team, which
    * makes the first Bound, holds its position, and bound_pause is so long that the Bound never ends, so the second
    * Agent is Overwatching throughout. Its last decision is at the time 250, and the Enemy steps into the Doorway, into
@@ -1663,22 +1704,22 @@ describe('TAI: Decisions', () => {
     const stepTime = RULES.standardStep.stepTime;
     const decided = withValues(after(fight, 250, MISSES, content), A2, {
       facing,
-      ai: { decided: 250, decideAt: null, reflexAt: null },
+      ai: { decided: 250, decideAt: null, reactAt: null },
     });
     const stepping = ordered(after(decided, 300 - stepTime - 250, MISSES, content), E1, goTo(at(7, 1)));
     return { state: after(stepping, stepTime, MISSES, content), content };
   };
 
-  it('Reflexes, the worked example: an Overwatching Combatant that comes to see an opponent at 300 shoots at it by a Reflex from 320 on, and decides again from 450 on', () => {
+  it('Reactions, the worked example: an Overwatching Combatant that comes to see an opponent at 300 shoots at it by a Reaction from 320 on, and decides again from 450 on', () => {
     const { state, content } = comesIntoSight('east');
     expect(state.time).toBe(300);
     expect(combatant(state, E1).tile).toEqual(at(7, 1));
     expect(combatant(state, A2)).toMatchObject({ task: 'overwatching', order: null });
-    // A Reflex falls due reaction_delay after, and no decision does.
-    const reflex = 300 + AI.reactionDelay;
-    expect(combatant(state, A2).ai).toEqual({ decided: 250, decideAt: null, reflexAt: reflex });
-    const shooting = combatant(after(state, reflex + TICK - 300, MISSES, content), A2);
-    expect(shooting.order).toMatchObject({ kind: 'shoot', target: E1, by: 'ai', given: reflex });
+    // A Reaction falls due reaction_delay after, and no decision does.
+    const reaction = 300 + AI.reactionDelay;
+    expect(combatant(state, A2).ai).toEqual({ decided: 250, decideAt: null, reactAt: reaction });
+    const shooting = combatant(after(state, reaction + TICK - 300, MISSES, content), A2);
+    expect(shooting.order).toMatchObject({ kind: 'shoot', target: E1, by: 'ai', given: reaction });
     expect(shooting.ai.decided).toBe(250);
     // Its next decision falls due rethink_time after its last one, and waits, as decisions do, until the Recover
     // after its Fire then under way ends.
@@ -1692,14 +1733,14 @@ describe('TAI: Decisions', () => {
     expect(combatant(comesIntoSight('west').state, A2).ai).toEqual({
       decided: 250,
       decideAt: null,
-      reflexAt: 300 + AI.unseenReactionDelay,
+      reactAt: 300 + AI.unseenReactionDelay,
     });
   });
 
-  it('Reflexes: a Shoot at the nearest opponent in Line of fire, else a Face toward the nearest in Line of sight, else nothing', () => {
+  it('Reactions: a Shoot at the nearest opponent in Line of fire, else a Face toward the nearest in Line of sight, else nothing', () => {
     // The first Agent kneels with its weapon raised. The first Enemy stands in the open at a distance of 12, and the
     // second kneels at a distance of 7 behind a Half-wall on the west side of its Tile and behind the second Agent,
-    // out of the Line of fire of the first Agent but in its Line of sight. A Reflex of the first Agent falls due, and
+    // out of the Line of fire of the first Agent but in its Line of sight. A Reaction of the first Agent falls due, and
     // no decision.
     const map = withPiece(field(16), at(8, 6), 'west', 'half_wall');
     const placed = scene(
@@ -1711,12 +1752,12 @@ describe('TAI: Decisions', () => {
     expect(tileDistance(at(1, 6), at(8, 6))).toBe(7);
     const fight = applied(begun(placed), ENEMIES_BY_HAND);
     const due = (state: TacticalCombatState, values: Partial<TacticalCombatant> = {}): TacticalCombatState =>
-      withValues(state, A1, { ...values, ai: { decided: state.time, decideAt: null, reflexAt: state.time } });
+      withValues(state, A1, { ...values, ai: { decided: state.time, decideAt: null, reactAt: state.time } });
     // It shoots at the first Enemy, the nearest to which it has a Line of fire.
     const shooting = after(due(fight), TICK, MISSES);
     expect(combatant(shooting, A1)).toMatchObject({
       order: { kind: 'shoot', target: E1, by: 'ai' },
-      ai: { decided: 0, reflexAt: null },
+      ai: { decided: 0, reactAt: null },
     });
     // Once the first falls, it turns from the north toward the second, Kneeling and with no Lean as it is. A Face
     // toward where it already looks would change nothing, so it is not given.
@@ -1740,24 +1781,24 @@ describe('TAI: Decisions', () => {
     expect(combatant(after(due(walledOff), TICK, MISSES), A1).order).toEqual(kept);
   });
 
-  it('a Reflex falls due for the target of a Fire that has no Go to, after its reaction delay, the longer one when the shooter is not in front of it', () => {
-    // The Agent stands in view of the Enemy. The Tactical AI decides for no one, so no Reflex that falls due is made.
+  it('a Reaction falls due for the target of a Fire that has no Go to, after its reaction delay, the longer one when the shooter is not in front of it', () => {
+    // The Agent stands in view of the Enemy. The Tactical AI decides for no one, so no Reaction that falls due is made.
     const state = begunByHand(scene(field(), [{ tile: at(1, 1) }], [{ tile: at(10, 1) }]));
     const quiet = {
       ...state,
       combatants: state.combatants.map((item) => ({
         ...item,
-        ai: { decided: 0, decideAt: null, reflexAt: null },
+        ai: { decided: 0, decideAt: null, reactAt: null },
       })),
     };
     const missed = after(ordered(quiet, E1, shootAt(A1)), FIRST_FIRE, MISSES);
     expect(combatant(missed, A1).ai).toEqual({
       decided: 0,
       decideAt: null,
-      reflexAt: FIRST_FIRE + AI.reactionDelay,
+      reactAt: FIRST_FIRE + AI.reactionDelay,
     });
     const behind = withValues(quiet, A1, { facing: 'west' });
-    expect(combatant(after(ordered(behind, E1, shootAt(A1)), FIRST_FIRE, MISSES), A1).ai.reflexAt).toBe(
+    expect(combatant(after(ordered(behind, E1, shootAt(A1)), FIRST_FIRE, MISSES), A1).ai.reactAt).toBe(
       FIRST_FIRE + AI.unseenReactionDelay,
     );
   });

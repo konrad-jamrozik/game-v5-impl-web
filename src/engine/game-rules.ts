@@ -28,6 +28,7 @@ import {
   tacticalBodies,
   tacticalShots,
   tacticalStateAt,
+  tacticalStrain,
   tileScores,
   sightTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
@@ -264,6 +265,18 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       }
       if (tool === 'getTacticalAiParameters') {
         return tactical.ai;
+      }
+      if (tool === 'getAttributeProfiles') {
+        return tactical.profiles;
+      }
+      if (tool === 'getTacticalDetectionParameters') {
+        return tactical.detection;
+      }
+      if (tool === 'getTacticalStrainParameters') {
+        return tactical.strain;
+      }
+      if (tool === 'getTacticalStrain') {
+        return tacticalStrain(tactical, given['state']);
       }
       if (tool === 'getTacticians') {
         return tacticians(tactical, given['state']);

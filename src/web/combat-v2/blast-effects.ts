@@ -154,7 +154,7 @@ export const sparksOf = (most = SPARKS_MOST): Sparks => ({
 });
 
 /** What a part of an Explosive, or of what a figure holds over a Release, is made of, by which it has its colour. */
-export type ShapeColour = 'frag' | 'can' | 'rocket' | 'nose' | 'pack' | 'tube';
+export type ShapeColour = 'frag' | 'can' | 'canister' | 'rocket' | 'nose' | 'pack' | 'tube';
 
 /**
  * One solid of an Explosive: a ball around `from`, or a box, a cylinder, or a cone whose axis runs from `from` to
@@ -526,10 +526,12 @@ export interface BlastEffect {
 
 /**
  * How each `blast` bursts, as the Blast lab draws it, in metres and in seconds of the lab, for the breach radius
- * `breach`: a Blast of another breach radius is drawn that much larger or smaller, apart from its rings.
+ * `breach`: a Blast of another breach radius is drawn that much larger or smaller, apart from its rings. One whose
+ * `breach` is null breaks nothing, and is drawn for the blast radius `blast`.
  */
 interface Burst {
-  readonly breach: number;
+  readonly breach: number | null;
+  readonly blast?: number;
   /** The fireball: how many puffs, how large and how fast they start, how long they live, for what share of their life they glow before they smoke, and how flat they spread, from 0, a half ball, to 1, over the floor. */
   readonly fire: number;
   readonly fireSize: number;
@@ -543,6 +545,8 @@ interface Burst {
   readonly smoke: number;
   readonly smokeSize: number;
   readonly smokeSpread: number;
+  /** How light the smoke is at least, from 0, black, to 1. */
+  readonly smokeTone: number;
   /** The sparks: how many, how fast, how long they live at most beyond a quarter of a second, how flat they fly, and whether they are orange. */
   readonly sparks: number;
   readonly sparkSpeed: number;
@@ -579,6 +583,8 @@ interface Burst {
  * - `rocket`: a larger fireball under a rising column of flame and smoke, with sparks, dust, and embers.
  * - `charge`: the largest fireball, under a tall column of flame and thick smoke, with two rings on the floor and a
  *   flash over the whole Map view.
+ * - `flash`: a wide white flash without a fireball, with a flash over the whole Map view, sparks, two rings on the
+ *   floor, and a cloud of white smoke.
  */
 export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
   frag: {
@@ -593,6 +599,7 @@ export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
     smoke: 14,
     smokeSize: 1.1,
     smokeSpread: 1.3,
+    smokeTone: 0.09,
     sparks: 120,
     sparkSpeed: 18,
     sparkLife: 0.6,
@@ -623,6 +630,7 @@ export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
     smoke: 10,
     smokeSize: 1,
     smokeSpread: 1,
+    smokeTone: 0.09,
     sparks: 40,
     sparkSpeed: 7,
     sparkLife: 1.1,
@@ -653,6 +661,7 @@ export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
     smoke: 30,
     smokeSize: 1.6,
     smokeSpread: 2.1,
+    smokeTone: 0.09,
     sparks: 170,
     sparkSpeed: 22,
     sparkLife: 0.6,
@@ -683,6 +692,7 @@ export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
     smoke: 60,
     smokeSize: 2.2,
     smokeSpread: 3.3,
+    smokeTone: 0.09,
     sparks: 260,
     sparkSpeed: 27,
     sparkLife: 0.6,
@@ -701,7 +711,50 @@ export const BURSTS: Readonly<Record<BlastLook, Burst>> = {
     screen: 0.4,
     throw: 1.7,
   },
+  flash: {
+    breach: null,
+    blast: 4.5,
+    fire: 0,
+    fireSize: 0,
+    fireSpeed: 0,
+    fireLife: 0,
+    heat: 0,
+    flat: 0,
+    column: 0,
+    smoke: 18,
+    smokeSize: 1.2,
+    smokeSpread: 1.6,
+    smokeTone: 0.62,
+    sparks: 70,
+    sparkSpeed: 15,
+    sparkLife: 0.35,
+    sparkFlat: 0.1,
+    orange: false,
+    dust: 0,
+    dustSpeed: 0,
+    flash: 8,
+    embers: 0,
+    ring: 5,
+    rings: 2,
+    light: 260,
+    reach: 17,
+    lightLife: 0.5,
+    shake: 0.06,
+    screen: 0.3,
+    throw: 0,
+  },
 };
+
+/** The `blast`s of the lab that break what they reach, from the least breach radius to the greatest. */
+const BREACHING = Object.values(BURSTS)
+  .flatMap((burst) => (burst.breach === null ? [] : [{ breach: burst.breach, burst }]))
+  .sort((one, other) => one.breach - other.breach);
+
+/** How large a Blast is drawn, where 1 is as large as the Blast lab draws it. */
+function scaleOf(effect: Pick<BlastEffect, 'look' | 'breachRadius' | 'blastRadius'>): number {
+  const { breach, blast } = BURSTS[effect.look];
+  return breach === null ? effect.blastRadius / (blast ?? effect.blastRadius) : effect.breachRadius / breach;
+}
 
 /** The Blasts are drawn as the Blast lab draws them, a second of whose is this many Time Units: a second at the Speed 1×. */
 const LAB_SECOND = 10;
@@ -726,33 +779,58 @@ export const BLAST_SEEN = 64;
 /** Light and shake: the camera shakes the less the longer ago the Blast was, by this much in a second of the lab. */
 const SHAKE_FADE = 5.5;
 
-/** Light and shake: the colour of the light of a Blast, how it falls off, and how its strength falls over its life. */
-const BLAST_LIGHT = { colour: '#ffb060', decay: 1.4, fade: 2.2 } as const;
+/**
+ * Light and shake: the colour of the light of a Blast, and that of a `flash`, how it falls off, and how its strength
+ * falls over its life.
+ */
+const BLAST_LIGHT = { colour: '#ffb060', white: '#f2f6ff', decay: 1.4, fade: 2.2 } as const;
 
 /**
- * Light and shake: a value of the Blasts by their breach radius, e.g. the strength of their light, which runs
- * straight between the values of the `blast`s of the lab at their breach radii, so that it is the greater the
- * greater the breach radius, and is that of the lab where a breach radius is that of the lab.
+ * Light and shake: a value of a Blast by its breach radius, e.g. the strength of its light, which runs straight between
+ * the values of the `blast`s of the lab at their breach radii, so that it is the greater the greater the breach radius,
+ * and is that of the lab where a breach radius is that of the lab. One of a Blast that breaks nothing is that of the
+ * lab times how large it is drawn.
  */
-function byBreach(breachRadius: number, value: (burst: Burst) => number): number {
-  const stops = Object.values(BURSTS).sort((one, other) => one.breach - other.breach);
-  const first = stops[0] as Burst;
-  const last = stops[stops.length - 1] as Burst;
-  if (breachRadius <= first.breach) {
-    return (value(first) * Math.max(0, breachRadius)) / first.breach;
+function byBreach(
+  effect: Pick<BlastEffect, 'look' | 'breachRadius' | 'blastRadius'>,
+  value: (burst: Burst) => number,
+): number {
+  const { breachRadius } = effect;
+  if (BURSTS[effect.look].breach === null) {
+    return value(BURSTS[effect.look]) * scaleOf(effect);
   }
-  for (let stop = 1; stop < stops.length; stop += 1) {
-    const high = stops[stop] as Burst;
-    const low = stops[stop - 1] as Burst;
+  const first = BREACHING[0] as (typeof BREACHING)[number];
+  const last = BREACHING[BREACHING.length - 1] as (typeof BREACHING)[number];
+  if (breachRadius <= first.breach) {
+    return (value(first.burst) * Math.max(0, breachRadius)) / first.breach;
+  }
+  for (let stop = 1; stop < BREACHING.length; stop += 1) {
+    const high = BREACHING[stop] as (typeof BREACHING)[number];
+    const low = BREACHING[stop - 1] as (typeof BREACHING)[number];
     if (breachRadius <= high.breach) {
-      return lerp(value(low), value(high), (breachRadius - low.breach) / (high.breach - low.breach));
+      return lerp(
+        value(low.burst),
+        value(high.burst),
+        (breachRadius - low.breach) / (high.breach - low.breach),
+      );
     }
   }
-  return (value(last) * breachRadius) / last.breach;
+  return (value(last.burst) * breachRadius) / last.breach;
 }
 
-/** The marks of soot that a Blast with this breach radius leaves around its Blast point: one wide, and some beside it. */
-export function scorchOf(seed: number, point: FloorPoint, breachRadius: number): BlastScorch[] {
+/**
+ * The marks of soot that a Blast with this breach radius leaves around its Blast point: one wide, and some beside it. A
+ * `flash` leaves none.
+ */
+export function scorchOf(
+  look: BlastLook,
+  seed: number,
+  point: FloorPoint,
+  breachRadius: number,
+): BlastScorch[] {
+  if (look === 'flash') {
+    return [];
+  }
   const marks: BlastScorch[] = [{ x: point.x, z: point.z, radius: Math.max(0.7, breachRadius * 1.15) }];
   for (let mark = 0; mark < 5; mark += 1) {
     const chance = (salt: number): number => hash(seed * 61 + mark, salt);
@@ -796,6 +874,7 @@ const noParts = (puffs: Puffs, sparks: Sparks): BlastParts => {
 export const BODY = {
   ball: 0.11,
   can: { long: 0.3, wide: 0.15 },
+  canister: { long: 0.26, wide: 0.1 },
   rocket: { long: 0.5, wide: 0.11, nose: 0.2, fins: 0.2 },
   pack: { long: 0.34, wide: 0.2 },
 } as const;
@@ -874,28 +953,27 @@ const plus = (a: ScenePoint, b: ScenePoint, times: number): ScenePoint => ({
 });
 
 /**
- * CSIM2, Blasts on the Map view: the solids of an Explosive by its `blast`: a small dark ball, a small can, a rocket,
- * or a pack. It rests on `at`, a rocket flies along `toward`, and a can has turned end over end by `spin`, in radians.
+ * CSIM2, Blasts on the Map view: the solids of an Explosive by its `blast`: a small dark ball, a small can, a slimmer
+ * pale one, a rocket, or a pack. It rests on `at`, a rocket flies along `toward`, and a can has turned end over end by
+ * `spin`, in radians.
  */
 export function explosiveShapes(look: BlastLook, at: ScenePoint, toward: ScenePoint, spin = 0): BlastShape[] {
   if (look === 'frag') {
     const middle = { x: at.x, y: at.y + BODY.ball, z: at.z };
     return [{ shape: 'ball', from: middle, to: middle, width: BODY.ball * 2, colour: 'frag' }];
   }
-  if (look === 'incendiary') {
+  if (look === 'incendiary' || look === 'flash') {
+    const colour = look === 'flash' ? 'canister' : 'can';
+    const { long, wide } = BODY[colour];
     const axis = { x: toward.x * Math.cos(spin), y: Math.sin(spin), z: toward.z * Math.cos(spin) };
-    const middle = {
-      x: at.x,
-      y: at.y + lerp(BODY.can.wide, BODY.can.long, Math.abs(Math.sin(spin))) / 2,
-      z: at.z,
-    };
+    const middle = { x: at.x, y: at.y + lerp(wide, long, Math.abs(Math.sin(spin))) / 2, z: at.z };
     return [
       {
         shape: 'cylinder',
-        from: plus(middle, axis, -BODY.can.long / 2),
-        to: plus(middle, axis, BODY.can.long / 2),
-        width: BODY.can.wide,
-        colour: 'can',
+        from: plus(middle, axis, -long / 2),
+        to: plus(middle, axis, long / 2),
+        width: wide,
+        colour,
       },
     ];
   }
@@ -1202,7 +1280,7 @@ function planOf(effect: BlastEffect): BurstPlan {
       to: burst.smokeSize * 2.2,
       drag: 1.2,
       lift: 0.25,
-      grey: 0.09 + chance(7) * 0.08,
+      grey: burst.smokeTone + chance(7) * 0.08,
       opacity: 0.5,
       bright: 1,
     });
@@ -1460,7 +1538,7 @@ function addBursts(parts: BlastParts, seen: readonly Seen[]): void {
     sparks: Math.max(1, Math.ceil(wanted.sparks / sparks.most)),
   };
   for (const { effect, plan, since } of seen) {
-    const scale = effect.breachRadius / BURSTS[effect.look].breach;
+    const scale = scaleOf(effect);
     for (let place = 0; place < plan.puffs.length && puffs.count < puffs.most; place += every.puffs) {
       const puff = plan.puffs[place] as PuffPlan;
       const lived = since - puff.delay;
@@ -1488,7 +1566,7 @@ function addBursts(parts: BlastParts, seen: readonly Seen[]): void {
 function addBurst(parts: BlastParts, effect: BlastEffect, age: number): number {
   const burst = BURSTS[effect.look];
   const { point } = effect;
-  const scale = effect.breachRadius / burst.breach;
+  const scale = scaleOf(effect);
   const since = age / LAB_SECOND;
   const base = Math.max(point.y, 0.25);
 
@@ -1522,12 +1600,11 @@ function addBurst(parts: BlastParts, effect: BlastEffect, age: number): number {
   if (since < lightLife) {
     parts.lights.push({
       at: { x: point.x, y: (base + 0.8) * scale, z: point.z },
-      strength:
-        byBreach(effect.breachRadius, (each) => each.light) * (1 - since / lightLife) ** BLAST_LIGHT.fade,
-      reach: byBreach(effect.breachRadius, (each) => each.reach),
+      strength: byBreach(effect, (each) => each.light) * (1 - since / lightLife) ** BLAST_LIGHT.fade,
+      reach: byBreach(effect, (each) => each.reach),
       decay: BLAST_LIGHT.decay,
       heat: 1,
-      colour: BLAST_LIGHT.colour,
+      colour: effect.look === 'flash' ? BLAST_LIGHT.white : BLAST_LIGHT.colour,
     });
   }
   if (burst.screen > 0 && age < BLAST_TIMES.screen) {
@@ -1540,7 +1617,7 @@ function addBurst(parts: BlastParts, effect: BlastEffect, age: number): number {
   for (const mark of effect.scorch) {
     parts.scorch.push(sooted >= 1 ? mark : { ...mark, radius: mark.radius * sooted });
   }
-  return byBreach(effect.breachRadius, (each) => each.shake) * Math.exp(-SHAKE_FADE * since);
+  return byBreach(effect, (each) => each.shake) * Math.exp(-SHAKE_FADE * since);
 }
 
 /**

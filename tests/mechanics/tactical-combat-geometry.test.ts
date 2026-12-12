@@ -157,15 +157,16 @@ describe('TCOMBAT: Path', () => {
     const opened = groundOf(map, [edgeOf(at(2, 0), 'east')], RULES, [], PIECES);
     for (const stepType of STEP_TYPES) {
       const { stepTime } = stepTypeTimes(RULES, stepType);
-      expect(pathField(ground, stepType, start, null).time[beyond]).toBe(stepTime + RULES.doorOpeningTime);
+      const steps = ground.steps[stepType];
+      expect(pathField(ground, steps, start, null).time[beyond]).toBe(stepTime + RULES.doorOpeningTime);
       // With the Door an Open Door, the Step lasts no longer than any other.
-      expect(pathField(opened, stepType, start, null).time[beyond]).toBe(stepTime);
+      expect(pathField(opened, steps, start, null).time[beyond]).toBe(stepTime);
       // A Path enters no Tile that is closed to it, so none leads past a closed Tile in the only passage.
       const closed = new Uint8Array(ground.size);
       closed[beyond] = 1;
-      expect(pathTo(pathField(ground, stepType, start, closed), tileIndex(ground, at(4, 0)))).toEqual([]);
+      expect(pathTo(pathField(ground, steps, start, closed), tileIndex(ground, at(4, 0)))).toEqual([]);
       // No Path is later than its limit.
-      expect(pathTo(pathField(ground, stepType, start, null, stepTime), beyond)).toEqual([]);
+      expect(pathTo(pathField(ground, steps, start, null, stepTime), beyond)).toEqual([]);
     }
   });
 });

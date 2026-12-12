@@ -10,26 +10,28 @@ import {
   viewOptionsText,
   type ViewOptions,
 } from '../combat-v2/view-options.ts';
-import { DRILLS, OPENING_DRILL } from './drills.ts';
+import type { TacticalParametersKind } from '../../engine/index.ts';
+import { DRILLS, OPENING_DRILL, drillOf } from './drills.ts';
 import { DECISIONS_CHOICES, type DecisionsOf } from './lines.ts';
+import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 
 /** The Global configuration setting that holds the view options. */
 export const TACTICS_VIEW_OPTIONS_SETTING = 'tacticsSimulatorViewOptions';
 
 /** TSIM, Tactics panel: the tabs of the setup, and those of the fight and the end. */
-export type SetupTab = 'drill' | 'aiValues';
-export type TacticsTab = 'fight' | 'tactician' | 'decisions' | 'aiValues';
+export type SetupTab = 'drill' | 'values';
+export type TacticsTab = 'fight' | 'tactician' | 'decisions' | 'values';
 
 export const SETUP_TABS: readonly { readonly tab: SetupTab; readonly label: string }[] = [
   { tab: 'drill', label: 'Drill' },
-  { tab: 'aiValues', label: 'AI values' },
+  { tab: 'values', label: 'Values' },
 ];
 
 export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: string }[] = [
   { tab: 'fight', label: 'Fight' },
   { tab: 'tactician', label: 'Tactician' },
   { tab: 'decisions', label: 'Decisions' },
-  { tab: 'aiValues', label: 'AI values' },
+  { tab: 'values', label: 'Values' },
 ];
 
 /** TSIM: what only the Tactics simulator keeps of its view options. */
@@ -40,11 +42,9 @@ export interface TacticsOptions {
   readonly fireTeamsOn: boolean;
   readonly tacticianMarksOn: boolean;
   readonly decisionsOf: DecisionsOf;
-  /**
-   * TSIM, AI values: the values of TacticalAiParameters that differ from those of the Game build, by the name of the
-   * property as a Tactical combat holds it, each as a Tactical combat holds it.
-   */
-  readonly aiValues: Readonly<Record<string, number>>;
+  /** TSIM, Values: the select of the GDR whose properties show, and the values that differ from the Game build's. */
+  readonly valuesOf: TacticalParametersKind;
+  readonly values: ValueEdits;
 }
 
 export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
@@ -54,12 +54,14 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
   fireTeamsOn: true,
   tacticianMarksOn: true,
   decisionsOf: 'selected',
-  aiValues: {},
+  valuesOf: 'ai',
+  values: NO_VALUE_EDITS,
 };
 
 /**
  * TSIM, Layout: the Game build defaults of the view options of the Combat simulator V2 that the Tactics simulator opens
- * with otherwise: the mono colours look, the Names checkbox on, and the Go to marks select at Tiles and Paths.
+ * with otherwise: the mono colours look, the Names checkbox on, and the Go to marks select at Tiles and Paths. The
+ * Plain view checkbox opens at what the Drill says.
  */
 const TACTICS_OPENING_VIEW: Partial<ViewOptions> = { look: 'mono', namesOn: true, goToMarks: 'paths' };
 
@@ -83,7 +85,16 @@ function tacticsOf(value: unknown): TacticsOptions {
   const opening = OPENING_TACTICS_OPTIONS;
   const onOff = (key: string, otherwise: boolean): boolean =>
     typeof held[key] === 'boolean' ? held[key] : otherwise;
-  const values = isRecord(held['aiValues']) ? held['aiValues'] : {};
+  // Values stored while the tab held those of the Tactical AI alone were stored as `aiValues`.
+  const values = isRecord(held['values']) ? held['values'] : { ai: held['aiValues'] };
+  const editsOf = (kind: TacticalParametersKind): Readonly<Record<string, number>> => {
+    const edits = values[kind];
+    return Object.fromEntries(
+      Object.entries(isRecord(edits) ? edits : {}).filter(
+        (entry): entry is [string, number] => typeof entry[1] === 'number',
+      ),
+    );
+  };
   return {
     drill: DRILLS.find((drill) => drill.id === held['drill'])?.id ?? opening.drill,
     setupTab: SETUP_TABS.find((item) => item.tab === held['setupTab'])?.tab ?? opening.setupTab,
@@ -92,9 +103,8 @@ function tacticsOf(value: unknown): TacticsOptions {
     tacticianMarksOn: onOff('tacticianMarksOn', opening.tacticianMarksOn),
     decisionsOf:
       DECISIONS_CHOICES.find((item) => item.choice === held['decisionsOf'])?.choice ?? opening.decisionsOf,
-    aiValues: Object.fromEntries(
-      Object.entries(values).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
-    ),
+    valuesOf: VALUES_CHOICES.find((item) => item.kind === held['valuesOf'])?.kind ?? opening.valuesOf,
+    values: { ai: editsOf('ai'), detection: editsOf('detection'), strain: editsOf('strain') },
   };
 }
 
@@ -107,13 +117,18 @@ export function tacticsViewOptionsOf(value: unknown): {
   readonly tactics: TacticsOptions;
 } {
   const held = heldOf(value);
-  const opened = { ...OPENING_VIEW_OPTIONS, ...TACTICS_OPENING_VIEW };
+  const tactics = tacticsOf(held['tactics']);
+  const opened = {
+    ...OPENING_VIEW_OPTIONS,
+    ...TACTICS_OPENING_VIEW,
+    plainViewOn: drillOf(tactics.drill).plainView === true,
+  };
   const withDefaults = Object.fromEntries(
     Object.entries(opened).map(([key, otherwise]) => [key, held[key] ?? otherwise]),
   );
   return {
     view: viewOptionsOf(viewOptionsText(withDefaults as unknown as ViewOptions)),
-    tactics: tacticsOf(held['tactics']),
+    tactics,
   };
 }
 

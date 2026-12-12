@@ -1,7 +1,10 @@
 /**
- * What the tests of TCOMBAT and TAI share: the values of the worked examples of the two specifications as Fixture
- * values, Fixture Weapon handlings, small Combat maps, and the making of Tactical inputs and Ticks. Every time is in
- * hundredths of a Time Unit.
+ * What the tests of TCOMBAT, TDETECT, TSTRAIN, and TAI share: the values of the worked examples of these specifications
+ * as Fixture values, Fixture Weapon handlings, small Combat maps, and the making of Tactical inputs and Ticks. Every
+ * time is in hundredths of a Time Unit.
+ *
+ * A Tactical combat of these tests is in Plain view and has no strain, unless a test asks for either, so that a test of
+ * one rule reads no other.
  */
 import {
   builtInCombatMaps,
@@ -41,7 +44,10 @@ import {
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
   tacticalAiRulesOf,
+  tacticalDetectionRulesOf,
   tacticalRulesOf,
+  tacticalStrainRulesOf,
+  type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalCombatantSetup,
@@ -51,7 +57,12 @@ import {
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import type { ShotRandom } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
 import { isRejection, type Rejection } from '../../src/engine/result.ts';
-import type { TacticalAiParametersGdr, TacticalCombatParametersGdr } from '../../src/gdr/index.ts';
+import type {
+  TacticalAiParametersGdr,
+  TacticalCombatParametersGdr,
+  TacticalDetectionParametersGdr,
+  TacticalStrainParametersGdr,
+} from '../../src/gdr/index.ts';
 import { gdrs } from './game.ts';
 
 /**
@@ -81,12 +92,20 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   burstInterval: 3,
   scopedSightAngle: 1500,
   sightRange: 30,
-  referenceSkill: 100,
-  skillExponent: 50,
+  referenceAttribute: 100,
+  attributeExponent: 50,
   kneelingAimFactor: 150,
   kneelingKickFactor: 70,
   unseenAttackerSpread: 85,
+  unspottedSpread: 150,
   unsteadinessHalfTime: 30,
+  blowTime: 50,
+  blowDamage: 10,
+  strikeChance: 50,
+  leastStrikeChance: 5,
+  greatestStrikeChance: 95,
+  // With no throw_scatter an Explosive comes down on the Tile it is thrown at, unless a test sets one.
+  throwScatter: 0,
   // Burning Tiles: a burn every half Time Unit, and a Door that burns through after 2.2 Time Units.
   burnInterval: 50,
   burnDamage: 4,
@@ -165,8 +184,98 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   combatantsPerExplosiveToken: 1,
   explosiveTokenTime: 0,
   coverValue: 0,
+  // With these a Suppression makes nobody more cautious, an opponent that is Ducking or not Spotted counts as any
+  // other, and neither the Suppression of a shot nor a Stun is worth anything, unless a test sets them.
+  suppressedCaution: 0,
+  duckingThreat: 100,
+  unspottedWeight: 100,
+  suppressionValue: 0,
+  stunWeight: 0,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
+
+/** The values of the worked examples of TDETECT, with the Noises of its example of Hearing. */
+export const DETECTION_PARAMETERS: TacticalDetectionParametersGdr = {
+  type: 'TacticalDetectionParameters',
+  id: 'tactical_detection_parameters',
+  detectionRate: 300,
+  cautiousDetection: 150,
+  standardDetection: 250,
+  sprintDetection: 400,
+  kneelingDetection: 60,
+  coverDetection: 50,
+  detectionFade: 200,
+  fireNoise: 4000,
+  sprintNoise: 800,
+  standardNoise: 500,
+  cautiousNoise: 100,
+  doorNoise: 800,
+  blowNoise: 600,
+  contactTime: 6000,
+};
+export const DETECTION = tacticalDetectionRulesOf(DETECTION_PARAMETERS);
+
+/** The values of the worked examples of TSTRAIN. */
+export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
+  type: 'TacticalStrainParameters',
+  id: 'tactical_strain_parameters',
+  carryingCapacity: 4000,
+  armorWeight: 30,
+  energyCapacity: 10_000,
+  energyRecovery: 16,
+  cautiousEnergy: 20,
+  standardEnergy: 50,
+  sprintEnergy: 200,
+  throwEnergy: 300,
+  blowEnergy: 600,
+  windedShare: 25,
+  exertionExhaustion: 2,
+  fightExhaustion: 1,
+  exhaustionFree: 30,
+  recoveryLoss: 1,
+  moraleLoss: 50,
+  shotSuppression: 60,
+  suppressionRadius: 150,
+  blastSuppression: 8000,
+  blastReach: 200,
+  suppressionFade: 80,
+  suppressionSpread: 100,
+  suppressionSlowdown: 50,
+  duckingStart: 5000,
+  duckingEnd: 2500,
+  fallMorale: 16_000,
+  fallMoraleMost: 2000,
+  winMorale: 8000,
+  winMoraleMost: 1000,
+  woundMorale: 4000,
+  nerveMorale: 5000,
+  unnervedTime: 1500,
+  rallyMorale: 6000,
+  freezingWeight: 2,
+  fleeingWeight: 2,
+  firingWildlyWeight: 1,
+  blowStun: 20,
+  stunFade: 10,
+  wakingShare: 50,
+};
+export const STRAIN = tacticalStrainRulesOf(STRAIN_PARAMETERS);
+
+/** Values with which nothing that a fight does wears on a Combatant but a wound. */
+export const NO_STRAIN = tacticalStrainRulesOf({
+  ...STRAIN_PARAMETERS,
+  cautiousEnergy: 0,
+  standardEnergy: 0,
+  sprintEnergy: 0,
+  throwEnergy: 0,
+  blowEnergy: 0,
+  fightExhaustion: 0,
+  shotSuppression: 0,
+  blastSuppression: 0,
+  fallMorale: 0,
+  winMorale: 0,
+  woundMorale: 0,
+  blowStun: 0,
+});
 
 /**
  * Fixture Weapon handlings, each Spread, `kick`, and `tracking` in hundredths. The Test rifle has the values of the
@@ -187,6 +296,7 @@ export const TEST_RIFLE: WeaponHandling = {
   tracking: 300,
   range: 20,
   shotTypes: ['hipShot', 'snapShot', 'aimedShot', 'burst'],
+  weight: 400,
   pellets: null,
   pelletSpread: null,
 };
@@ -202,6 +312,7 @@ export const TEST_CARBINE: WeaponHandling = {
   tracking: 600,
   range: 3,
   shotTypes: ['hipShot', 'snapShot'],
+  weight: 300,
   pellets: null,
   pelletSpread: null,
 };
@@ -217,6 +328,7 @@ export const TEST_SHOTGUN: WeaponHandling = {
   tracking: 800,
   range: 8,
   shotTypes: ['hipShot', 'snapShot'],
+  weight: 350,
   pellets: 8,
   pelletSpread: 400,
 };
@@ -232,6 +344,7 @@ export const TEST_SCOPED_RIFLE: WeaponHandling = {
   tracking: 100,
   range: 40,
   shotTypes: ['hipShot', 'snapShot', 'aimedShot', 'scopedShot'],
+  weight: 600,
   pellets: null,
   pelletSpread: null,
 };
@@ -240,7 +353,8 @@ export const TEST_SCOPED_RIFLE: WeaponHandling = {
  * Fixture Explosives, each time in Ticks and each radius in hundredths of a Tile. The Test frag grenade has the values
  * of the worked examples of a Release and of a Blast: a `flight_time` of 8 Ticks a Tile, a `fuse` of 60 Ticks, a
  * `breach_radius` of 1.15, a `blast_radius` of 3.5, and a `damage` of 40. The Test incendiary grenade bursts as it
- * lands and leaves flames. The Test rocket is launched, and the Test charge is set.
+ * lands and leaves flames. The Test rocket is launched, and the Test charge is set. None of them stuns, and each weighs
+ * the 0.5 of the worked example of Load.
  */
 export const TEST_FRAG: Explosive = {
   id: 'test_frag',
@@ -253,9 +367,11 @@ export const TEST_FRAG: Explosive = {
   breachRadius: 115,
   blastRadius: 350,
   damage: 40,
+  stun: null,
   burnRadius: null,
   burnTime: null,
   blast: 'frag',
+  weight: 50,
 };
 export const TEST_INCENDIARY: Explosive = {
   id: 'test_incendiary',
@@ -268,9 +384,11 @@ export const TEST_INCENDIARY: Explosive = {
   breachRadius: 75,
   blastRadius: 150,
   damage: 12,
+  stun: null,
   burnRadius: 240,
   burnTime: 700,
   blast: 'incendiary',
+  weight: 50,
 };
 export const TEST_ROCKET: Explosive = {
   id: 'test_rocket',
@@ -283,9 +401,11 @@ export const TEST_ROCKET: Explosive = {
   breachRadius: 190,
   blastRadius: 350,
   damage: 60,
+  stun: null,
   burnRadius: null,
   burnTime: null,
   blast: 'rocket',
+  weight: 50,
 };
 export const TEST_CHARGE: Explosive = {
   id: 'test_charge',
@@ -298,9 +418,11 @@ export const TEST_CHARGE: Explosive = {
   breachRadius: 310,
   blastRadius: 550,
   damage: 120,
+  stun: null,
   burnRadius: null,
   burnTime: null,
   blast: 'charge',
+  weight: 50,
 };
 
 /** A part of a Fixture kind of Piece: a box of one PieceMaterial from one corner to the opposite one. */
@@ -457,6 +579,9 @@ export const CONTENT: TacticalContent = {
   pieces: PIECES,
   rules: RULES,
   ai: AI,
+  detection: DETECTION,
+  strain: NO_STRAIN,
+  profiles: gdrs.attributeProfiles,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
   explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
   // The Weapons that a Weapon handling given in a setup may name: those of the Game build and the Fixture Weapons.
@@ -572,9 +697,12 @@ export const combatants = (
 /** The seed of the Tactical combats the tests start. */
 export const SEED = 'tactical-test';
 
+/** What a test may ask of a Tactical combat besides its Combat map, its Combatants, and its seed. */
+export type Asked = Partial<Omit<TacticalCombatSetup, 'map' | 'agents' | 'enemies' | 'seed'>>;
+
 /**
  * A Tactical combat in Placement as the seed has it start: each Combatant on the Tile of the Starting area of its side
- * that the seed drew.
+ * that the seed drew. It is in Plain view unless `asked` says otherwise.
  */
 export function startedAsDrawn(
   map: CombatMap,
@@ -582,8 +710,9 @@ export function startedAsDrawn(
   enemies: readonly TacticalCombatantSetup[],
   seed = SEED,
   content: TacticalContent = CONTENT,
+  asked: Asked = {},
 ): TacticalCombatState {
-  const state = startTacticalCombat(content, { map, agents, enemies, seed });
+  const state = startTacticalCombat(content, { map, agents, enemies, seed, plainView: true, ...asked });
   if (isRejection(state)) {
     throw new Error(state.message);
   }
@@ -601,8 +730,9 @@ export function startedWith(
   enemies: readonly TacticalCombatantSetup[],
   seed = SEED,
   content: TacticalContent = CONTENT,
+  asked: Asked = {},
 ): TacticalCombatState {
-  const state = startedAsDrawn(map, agents, enemies, seed, content);
+  const state = startedAsDrawn(map, agents, enemies, seed, content, asked);
   const places = { agents: 0, enemies: 0 };
   return {
     ...state,
@@ -745,10 +875,11 @@ export function scene(
   enemies: readonly Placed[],
   seed = SEED,
   content: TacticalContent = CONTENT,
+  asked: Asked = {},
 ): TacticalCombatState {
   const setups = (placed: readonly Placed[]): TacticalCombatantSetup[] =>
     placed.flatMap((item) => combatants(1, item.setup));
-  const state = startedWith(map, setups(agents), setups(enemies), seed, content);
+  const state = startedWith(map, setups(agents), setups(enemies), seed, content, asked);
   const all = [...agents, ...enemies];
   return {
     ...state,

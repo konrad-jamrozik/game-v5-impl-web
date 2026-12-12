@@ -258,6 +258,10 @@ describe('CSIM2: Orders by pointer', () => {
     expect(secondaryClick(state, actor, at(8, 3), 'aimedShot')).toMatchObject({
       order: { kind: 'shoot', target: 'enemies-2', shotType: 'aimedShot' },
     });
+    // While Strike is marked, the click gives a Strike in place of the Shoot.
+    expect(secondaryClick(state, actor, at(8, 3), 'strike')).toMatchObject({
+      order: { kind: 'strike', target: 'enemies-2' },
+    });
     // Agent 2 is of its side, so its Tile is faced: it stands 2 Tiles west and 3 south, which is nearest south-west.
     expect(secondaryClick(state, actor, at(0, 5), OPENING_SHOT_TYPE)).toEqual({
       kind: 'order',

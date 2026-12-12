@@ -12,6 +12,7 @@ import {
   SIDES,
   SIDE_NAMES,
   TICK,
+  type AttributeProfileGdr,
   type CombatSimulatorContent,
   type Explosive,
   type ShotType,
@@ -22,6 +23,7 @@ import {
   type TacticalCombatant,
   type TacticalInput,
   type TacticalOutlook,
+  type TacticalStrain,
 } from '../../engine/index.ts';
 import { agentRowsOfTeam, enemyRowsOfSite } from '../combat-simulator.ts';
 import {
@@ -86,6 +88,20 @@ import {
   type GoToChoice,
   type ScoreBar,
 } from '../combat-v2/combat-model.ts';
+import { STRAIN_BARS_KEY, heldBackTag } from '../combat-v2/held-back.ts';
+import {
+  CONTACTS_KEY,
+  KNOWLEDGE_CHOICES,
+  KNOWLEDGE_KEY,
+  type KnowledgeChoice,
+} from '../combat-v2/known-view.ts';
+import {
+  attributeValues,
+  knownLine,
+  strainBars,
+  strainValues,
+  type StrainValue,
+} from '../combat-v2/strain-lines.ts';
 import { sliderFill } from '../slider.ts';
 import { Button } from '../ui.tsx';
 import { HelpNote, type HelpSymbol } from './HelpNote.tsx';
@@ -139,7 +155,49 @@ function ExplosiveFields(props: {
   );
 }
 
-/** CSIM2, Setup: who fights: the two teams as the Teams pane of the Combat simulator holds them, and the seed. */
+/** CSIM2, Setup: the Seed field and the Plain view checkbox, which the Drill tab of the Tactics simulator also has. */
+export function SeedPart(props: {
+  seed: string;
+  onSeed: (seed: string) => void;
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
+}) {
+  return (
+    <section className="combat-panel-part" aria-label="Seed">
+      <label className="combat-seed">
+        <span className="label">Seed</span>
+        <input
+          type="text"
+          data-testid="combat-seed"
+          value={props.seed}
+          onChange={(event) => {
+            props.onSeed(event.target.value);
+          }}
+        />
+      </label>
+      <label
+        className="inline"
+        title="Nothing is hidden from either side: each knows throughout where every Combatant of the other is"
+      >
+        <input
+          type="checkbox"
+          data-testid="combat-plain-view"
+          checked={props.plainViewOn}
+          onChange={(event) => {
+            props.onPlainView(event.target.checked);
+            letGo(event);
+          }}
+        />
+        <span>Plain view</span>
+      </label>
+    </section>
+  );
+}
+
+/**
+ * CSIM2, Setup: who fights: the two teams as the Teams pane of the Combat simulator holds them, with the Attributes of
+ * each Combatant, the seed, and whether the Tactical combat is in Plain view.
+ */
 function Setup(props: {
   content: CombatSimulatorContent;
   weapons: CombatSimulatorContent['weapons'];
@@ -148,11 +206,14 @@ function Setup(props: {
   explosives: readonly Explosive[];
   carried: ExplosivesSetup;
   onCarried: (carried: ExplosivesSetup) => void;
+  profiles: readonly AttributeProfileGdr[];
   seed: string;
+  plainViewOn: boolean;
   mapValid: boolean;
   message: string | null;
   onTeams: (teams: TeamsSetup) => void;
   onSeed: (seed: string) => void;
+  onPlainView: (on: boolean) => void;
   onPlace: () => void;
 }) {
   const { content, teams } = props;
@@ -181,6 +242,7 @@ function Setup(props: {
           onEnemies={(enemies) => {
             props.onTeams({ ...teams, enemies });
           }}
+          profiles={props.profiles}
           underAgents={
             <ExplosiveFields
               side="agents"
@@ -199,19 +261,12 @@ function Setup(props: {
           }
         />
       </section>
-      <section className="combat-panel-part" aria-label="Seed">
-        <label className="combat-seed">
-          <span className="label">Seed</span>
-          <input
-            type="text"
-            data-testid="combat-seed"
-            value={props.seed}
-            onChange={(event) => {
-              props.onSeed(event.target.value);
-            }}
-          />
-        </label>
-      </section>
+      <SeedPart
+        seed={props.seed}
+        onSeed={props.onSeed}
+        plainViewOn={props.plainViewOn}
+        onPlainView={props.onPlainView}
+      />
       <section className="combat-panel-part" aria-label="Place">
         {line === null ? null : (
           <p className="combat-panel-line tone-warning" data-testid="combat-setup-message">
@@ -233,11 +288,6 @@ function Setup(props: {
   );
 }
 
-/**
- * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its effective max
- * health, its current armor while it has any, and, in the fight, what it does and its Stance, or what it is when it
- * is not Able to fight.
- */
 /** CSIM2, Tile scores, Help: the terms of the Tile score, which stand in the note without a symbol. */
 const SCORE_HELP_SYMBOLS: readonly HelpSymbol[] = SCORE_HELP_TERMS.map((term) => ({
   symbol: null,
@@ -246,7 +296,7 @@ const SCORE_HELP_SYMBOLS: readonly HelpSymbol[] = SCORE_HELP_TERMS.map((term) =>
 }));
 
 /** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
-export type FoldedPart = 'sides' | 'selected';
+export type FoldedPart = 'sides' | 'selected' | 'strain';
 
 /** CSIM2, Fight: the heading of a part, a button with an arrow that folds the part away and shows it again. */
 function PartHeading(props: {
@@ -277,6 +327,11 @@ function PartHeading(props: {
   );
 }
 
+/**
+ * CSIM2, Fight, Combatants: every Combatant, the Agents' side first, with its current health over its effective max
+ * health, its current armor while it has any, and, in the fight, what it does, its Stance, and its Task or what holds
+ * it back, or what it is when it is not Able to fight.
+ */
 function Combatants(props: {
   state: TacticalCombatState;
   selected: string | null;
@@ -318,6 +373,7 @@ function Combatants(props: {
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
             const tag = taskTag(combatant);
+            const held = heldBackTag(combatant);
             const pathfinder = isPathfinder(state, combatant);
             return (
               <button
@@ -352,13 +408,17 @@ function Combatants(props: {
                         </span>
                       </>
                     )}
-                    {/* Its Task follows, in Accent for a Combatant that has not made its move of the Bound, and "Pathfinder" marks the
+                    {/* Its Task follows, in Accent for a Combatant that has not made its move of the Bound, or in its place
+                        what holds the Combatant back, e.g. "Ducking". "Winded" marks one that is, and "Pathfinder" the
                         Pathfinder of its side. */}
                     <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
-                      {tag === null ? null : (
+                      {held !== null ? (
+                        <span className={`tone-${held.tone}`}>{held.text}</span>
+                      ) : tag === null ? null : (
                         <span className={tag.moveToMake ? 'combat-move-to-make' : undefined}>{tag.text}</span>
                       )}
-                      {tag !== null && pathfinder ? ' · ' : null}
+                      {combatant.winded ? `${held === null && tag === null ? '' : ' · '}Winded` : null}
+                      {(held !== null || tag !== null || combatant.winded) && pathfinder ? ' · ' : null}
                       {pathfinder ? 'Pathfinder' : null}
                     </span>
                   </>
@@ -368,6 +428,76 @@ function Combatants(props: {
           })}
         </div>
       ))}
+    </section>
+  );
+}
+
+/** CSIM2, Fight, Strain and Attributes: values in columns, each with its tooltip. */
+function ValueGrid(props: { testId: string; values: readonly StrainValue[] }) {
+  return (
+    <dl className="combat-values" data-testid={props.testId}>
+      {props.values.map((item) => (
+        <div key={item.key} title={item.explain}>
+          <dt>{item.name}</dt>
+          <dd className="num" data-testid={`${props.testId}-${item.key}`}>
+            {item.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * CSIM2, Fight, Strain and Attributes: what the fight has done to the selected Combatant besides wounding it, its
+ * twelve Attributes, and what the other side knows of it.
+ */
+function StrainAndAttributes(props: {
+  state: TacticalCombatState;
+  combatant: TacticalCombatant | null;
+  sight: SightControls;
+}) {
+  const { state, combatant, sight } = props;
+  const strain = sight.strain?.find((item) => item.combatant === combatant?.id) ?? null;
+  const known = combatant === null ? null : knownLine(state, combatant);
+  return (
+    <section className="combat-panel-part" aria-label="Strain and Attributes" data-testid="combat-strain">
+      <PartHeading part="strain" name="Strain and Attributes" note={combatant?.name ?? null} sight={sight} />
+      {sight.partsFolded.strain ? null : combatant === null ? (
+        <p className="combat-panel-line muted">No Combatant is selected.</p>
+      ) : (
+        <>
+          {strain === null ? null : (
+            <>
+              <div className="score-bars combat-strain-bars" data-testid="combat-strain-rows">
+                {strainBars(combatant, strain).map((bar) => (
+                  <div key={bar.key} className="score-bar-row" data-testid={`combat-strain-${bar.key}`}>
+                    <span className="score-bar-name" title={bar.explain}>
+                      {bar.name}
+                    </span>
+                    <span className="score-bar-value num" title={bar.explain}>
+                      {bar.value}
+                    </span>
+                    <span className="score-bar">
+                      <span
+                        className="score-bar-fill"
+                        style={{ left: 0, width: `${bar.width}%`, background: bar.colour }}
+                      />
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <ValueGrid testId="combat-strain-values" values={strainValues(combatant, strain)} />
+            </>
+          )}
+          <ValueGrid testId="combat-attributes" values={attributeValues(combatant)} />
+          {known === null ? null : (
+            <p className="combat-panel-line secondary" data-testid="combat-known">
+              {known}
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -552,6 +682,11 @@ export interface SightControls {
   readonly shotType: ShotType;
   readonly onShotType: (shotType: ShotType) => void;
   /**
+   * CSIM2, Fight, Selected Combatant: whether Strike is marked in place of a Shot type, and what its button asks for.
+   */
+  readonly strikeMarked: boolean;
+  readonly onStrikeMark: () => void;
+  /**
    * CSIM2, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, or null, and what the button of an
    * Explosive that is not set asks for: the mark, or to take it away.
    */
@@ -567,10 +702,22 @@ export interface SightControls {
   /** CSIM2, Fight, Combatants: which sides have their rows folded away. */
   readonly folded: Readonly<Record<Side, boolean>>;
   readonly onFold: (side: Side, folded: boolean) => void;
-  /** CSIM2, Fight: whether the Sides part and the Selected Combatant part are folded away. */
+  /** CSIM2, Fight: which of the parts with a heading of their own are folded away. */
   readonly partsFolded: Readonly<Record<FoldedPart, boolean>>;
   readonly onPartFold: (part: FoldedPart, folded: boolean) => void;
-  /** CSIM2, Symbols: the two checkboxes and the select. */
+  /**
+   * CSIM2, Fight, Strain and Attributes: what `getTacticalStrain` gives for the state shown; null where it is not
+   * asked.
+   */
+  readonly strain: readonly TacticalStrain[] | null;
+  /** CSIM2, What each side knows: the Show select and the Contacts checkbox. */
+  readonly knowledge: KnowledgeChoice;
+  readonly onKnowledge: (choice: KnowledgeChoice) => void;
+  readonly contactsOn: boolean;
+  readonly onContacts: (on: boolean) => void;
+  /** CSIM2, Symbols: the checkboxes and the select. */
+  readonly strainBarsOn: boolean;
+  readonly onStrainBars: (on: boolean) => void;
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly goToMarks: GoToChoice;
@@ -707,6 +854,43 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
         <div className="combat-panel-fields">
           <label
             className="inline"
+            title={`What the Map view shows: everything, or only what one side knows of the other (${KNOWLEDGE_KEY})`}
+          >
+            <span>Show</span>
+            <kbd>{KNOWLEDGE_KEY}</kbd>
+            <select
+              data-testid="combat-knowledge"
+              value={sight.knowledge}
+              onChange={(event) => {
+                sight.onKnowledge(event.target.value as KnowledgeChoice);
+                letGo(event);
+              }}
+            >
+              {KNOWLEDGE_CHOICES.map(({ choice, label }) => (
+                <option key={choice} value={choice}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            className="inline"
+            title={`Mark the Tile of each Contact, and show how far each Combatant is from being Spotted (${CONTACTS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-contacts"
+              checked={sight.contactsOn}
+              onChange={(event) => {
+                sight.onContacts(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Contacts</span>
+            <kbd>{CONTACTS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
             title={`Whose Line of sight is shaded: the Tiles it has in sight (${LINE_OF_SIGHT_KEY})`}
           >
             <span>Line of sight</span>
@@ -781,7 +965,7 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
         <div className="combat-panel-fields">
           <label
             className="inline"
-            title={`Show the symbol of its Task over each Combatant (${TASK_SYMBOLS_KEY})`}
+            title={`Show over each Combatant the symbol of its Task, or of what holds it back (${TASK_SYMBOLS_KEY})`}
           >
             <input
               type="checkbox"
@@ -826,6 +1010,22 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             />
             <span>Health bars</span>
             <kbd>{HEALTH_BARS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Show under each Combatant a bar for its Energy, its Morale, its Suppression, and its Stun, each while it tells something (${STRAIN_BARS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-strain-bars"
+              checked={sight.strainBarsOn}
+              onChange={(event) => {
+                sight.onStrainBars(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Strain bars</span>
+            <kbd>{STRAIN_BARS_KEY}</kbd>
           </label>
           <label className="inline" title={`Show the name of every Combatant under it (${NAMES_KEY})`}>
             <input
@@ -939,7 +1139,12 @@ export function CombatPanel(props: {
   explosives: readonly Explosive[];
   carried: ExplosivesSetup;
   onCarried: (carried: ExplosivesSetup) => void;
+  /** CSIM2, Setup, Attributes: the Attribute profiles of the Game build. */
+  profiles: readonly AttributeProfileGdr[];
   seed: string;
+  /** CSIM2, Setup, Plain view: the checkbox. */
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
   /** The Tactical combat under way or ended, as it stands, or null while the setup shows. */
   state: TacticalCombatState | null;
   /** The state shown: that one, or at the end the one it had at the time of the slider. */
@@ -1005,8 +1210,8 @@ export function CombatPanel(props: {
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
-        props.narrow && state !== null && state.stage !== 'placement' ? ' combat-panel-narrow' : ''
-      }`}
+        state === null && props.tactics === undefined ? ' combat-panel-teams' : ''
+      }${props.narrow && state !== null && state.stage !== 'placement' ? ' combat-panel-narrow' : ''}`}
       data-testid="combat-panel"
       aria-label="Combat panel"
     >
@@ -1031,11 +1236,14 @@ export function CombatPanel(props: {
               explosives={props.explosives}
               carried={props.carried}
               onCarried={props.onCarried}
+              profiles={props.profiles}
               seed={props.seed}
+              plainViewOn={props.plainViewOn}
               mapValid={props.mapValid}
               message={props.message}
               onTeams={props.onTeams}
               onSeed={props.onSeed}
+              onPlainView={props.onPlainView}
               onPlace={props.onPlace}
             />
           </div>
@@ -1086,6 +1294,10 @@ export function CombatPanel(props: {
                 </Button>
               ))}
             </div>
+            {/* Placement: its Attributes tell where it would serve best. */}
+            {combatant === null ? null : (
+              <ValueGrid testId="combat-attributes" values={attributeValues(combatant)} />
+            )}
           </section>
           <section className="combat-panel-part" aria-label="Begin">
             <div className="combat-panel-buttons">
@@ -1282,14 +1494,18 @@ export function CombatPanel(props: {
                 </div>
                 {combatant === null ? null : (
                   <>
-                    {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers. */}
+                    {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers, or a Strike. */}
                     <div className="combat-panel-buttons" data-testid="combat-shot-types">
                       {shotTypeButtons(combatant).map(({ shotType, label }) => (
                         <Button
                           key={shotType}
                           testId={`combat-shot-type-${shotType}`}
                           sound="select"
-                          className={props.sight.shotType === shotType ? 'combat-marked' : ''}
+                          className={
+                            props.sight.shotType === shotType && !props.sight.strikeMarked
+                              ? 'combat-marked'
+                              : ''
+                          }
                           tooltip={`A Shoot given by pointer names the ${label}`}
                           onClick={() => {
                             props.sight.onShotType(shotType);
@@ -1298,6 +1514,15 @@ export function CombatPanel(props: {
                           {label}
                         </Button>
                       ))}
+                      <Button
+                        testId="combat-strike"
+                        sound="select"
+                        className={props.sight.strikeMarked ? 'combat-marked' : ''}
+                        tooltip="A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant"
+                        onClick={props.sight.onStrikeMark}
+                      >
+                        Strike
+                      </Button>
                     </div>
                     {/* The body of the Combatant: each button gives it the Face with the rest as it is. */}
                     <div className="combat-panel-buttons" data-testid="combat-body">
@@ -1342,6 +1567,7 @@ export function CombatPanel(props: {
               </>
             )}
           </section>
+          <StrainAndAttributes state={state} combatant={combatant} sight={props.sight} />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
           <Readouts
             combatant={combatant}
@@ -1409,6 +1635,7 @@ export function CombatPanel(props: {
             inSelection={props.selection.combatants}
             onSelect={props.onSelect}
           />
+          <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />
           <Readouts
             combatant={combatant}

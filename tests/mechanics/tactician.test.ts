@@ -560,7 +560,7 @@ describe('TAI: Bounding overwatch', () => {
       boundFrom: null,
       order: { kind: 'face', kneeling: true, lean: null },
     });
-    // Once it kneels with its weapon raised, its Face ends, and reaction_delay later a Reflex has it shoot.
+    // Once it kneels with its weapon raised, its Face ends, and reaction_delay later a Reaction has it shoot.
     const ready = RULES.kneelTime + TEST_RIFLE.raise;
     expect(combatant(after(state, ready + AI.reactionDelay + TICK, MISSES, STAYING), A1)).toMatchObject({
       kneeling: true,

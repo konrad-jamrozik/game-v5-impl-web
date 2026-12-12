@@ -1112,9 +1112,12 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       ['scoped_sight_angle', decimal('0.01'), true],
       ['scoped_sight_angle', 0, false],
       ['scoped_sight_angle', decimal('60.01'), false],
-      ['reference_skill', 1, true],
-      ['reference_skill', 0, false],
-      ['reference_skill', decimal('99.5'), false],
+      ['reference_attribute', 1, true],
+      ['reference_attribute', 0, false],
+      ['reference_attribute', decimal('99.5'), false],
+      ['attribute_exponent', 1, true],
+      ['attribute_exponent', 0, false],
+      ['attribute_exponent', decimal('1.01'), false],
       ['kneeling_aim_factor', 1, true],
       ['kneeling_aim_factor', decimal('0.99'), false],
       ['kneeling_kick_factor', 0, true],
@@ -1124,6 +1127,18 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       ['unseen_attacker_spread', decimal('0.01'), true],
       ['unseen_attacker_spread', 0, false],
       ['unseen_attacker_spread', decimal('1.01'), false],
+      ['unspotted_spread', 1, true],
+      ['unspotted_spread', decimal('0.99'), false],
+      ['blow_damage', 0, true],
+      ['blow_damage', decimal('2.5'), false],
+      ['least_strike_chance', 0, true],
+      ['least_strike_chance', 1, false],
+      ['greatest_strike_chance', 1, true],
+      ['greatest_strike_chance', 0, false],
+      ['greatest_strike_chance', decimal('1.01'), false],
+      ['throw_scatter', 0, true],
+      ['throw_scatter', 1, true],
+      ['throw_scatter', decimal('1.01'), false],
       // No number other than a time has more than two digits after the decimal point.
       ['kneeling_aim_factor', decimal('1.255'), false],
     ];
@@ -1136,7 +1151,7 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       }
     }
     // The properties of the rules that are gone are no properties of the GDR.
-    for (const property of ['settle_time', 'distance_penalty', 'half_cover', 'full_cover']) {
+    for (const property of ['settle_time', 'distance_penalty', 'reference_skill', 'skill_exponent']) {
       expect(parametersWith({ [property]: 1 })).toThrow();
     }
   });
@@ -1157,6 +1172,9 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       [{ range: 1 }, true],
       [{ range: 0 }, false],
       [{ range: decimal('2.5') }, false],
+      [{ weight: 0 }, true],
+      [{ weight: -1 }, false],
+      [{ weight: undefined }, false],
       [{ shot_types: ['hip_shot'] }, true],
       [{ shot_types: ['hip_shot', 'snap_shot', 'aimed_shot', 'scoped_shot', 'burst', 'full_auto'] }, true],
       [{ shot_types: [] }, false],
@@ -1214,6 +1232,7 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
           'startSpread',
           'tracking',
           'weapon',
+          'weight',
         ].sort(),
       );
     }

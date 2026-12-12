@@ -50,11 +50,21 @@ export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
   'blast-incendiary',
   'blast-rocket',
   'blast-charge',
+  'blast-flash',
   'break-wood',
   'break-metal',
   'break-glass',
   'rubble',
   'flames',
+]);
+
+/** SOUNDS, Tactical combat Sounds: the Sound of a Blow as it takes effect: where it hits, and where it hits nobody. */
+export const BLOW_SOUND = { hit: 'hit-blow', miss: 'miss-blow' } as const;
+
+/** SOUNDS, Sound set: the Sounds of a Tactical combat alone: those of an Explosive, and those of a Blow. */
+export const TACTICAL_SOUNDS: ReadonlySet<string> = new Set([
+  ...EXPLOSIVE_SOUNDS,
+  ...Object.values(BLOW_SOUND),
 ]);
 
 /** SOUNDS, Combat replay Sounds: a kinetic miss, which is heard as one of its three Sounds. */

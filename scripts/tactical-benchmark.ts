@@ -3,18 +3,20 @@
  * shared by `perf-tactical.ts` and by every script that takes counts over the same fights, e.g. one that hands each
  * fight to `side-by-side.ts`.
  *
- * The Tactical combat benchmark: the Tactical AI plays both sides through the Session API, to the end, over the seeds
- * 1 to 6: 6 against 6 on the CombatMap `compound`, and 8 against 8 on `town_block`. The Agents are those of the first
+ * The Tactical combat benchmark: the Tactical AI plays both sides through the Session API, to the end, over the seeds 1
+ * to 6: 6 against 6 on the CombatMap `compound`, and 8 against 8 on `town_block`. The Agents are those of the first
  * DetachedCombatTeam, and the Enemies those of the first MissionSiteArchetype, each repeated in its order until the
- * side is full, and each Combatant carries one of each Explosive that is thrown, as the setup of the Combat simulator
- * V2 opens. The large fight, `depot-hq`, is the DetachedCombatTeam `hq_team` against the Enemies of the
- * MissionSiteArchetype `defend_against_hq_assault` on `depot`, set up as the Combat simulator V2 sets them up when the
- * Game designer picks them. A fight that the time limit ends counts like any other.
+ * side is full, and each Combatant carries one of each Explosive that is thrown and has the Attributes of its Attribute
+ * profile, as the setup of the Combat simulator V2 opens. The large fight, `depot-hq`, is the DetachedCombatTeam
+ * `hq_team` against the Enemies of the MissionSiteArchetype `defend_against_hq_assault` on `depot`, set up as the
+ * Combat simulator V2 sets them up when the Game designer picks them. A fight that the time limit ends counts like any
+ * other.
  */
 import { createHash } from 'node:crypto';
 import { MemoryStorage, createEngine, type Engine, type TacticalCombatState } from '../src/engine/index.ts';
 import { agentRowsOfTeam, enemyRow, enemyRowsOfSite, numbersOf } from '../src/web/combat-simulator.ts';
-import { tacticalSetupOf } from '../src/web/combat-v2/combat-model.ts';
+import { suppliedOf } from '../src/web/combat-v2/attribute-rows.ts';
+import { OPENING_EXPLOSIVES, tacticalSetupOf } from '../src/web/combat-v2/combat-model.ts';
 
 /**
  * The fights of the benchmark: each on its CombatMap, either with the number of Combatants of each side, or with the
@@ -83,6 +85,7 @@ export async function openBenchmark(): Promise<Benchmark> {
   const content = value(tools.getContent());
   const maps = value(tools.getCombatMaps());
   const explosives = value(tools.getExplosives());
+  const profiles = value(tools.getAttributeProfiles());
   const carried = Object.fromEntries(
     explosives.filter((explosive) => explosive.delivery === 'thrown').map((explosive) => [explosive.id, 1]),
   );
@@ -109,7 +112,7 @@ export async function openBenchmark(): Promise<Benchmark> {
       if (teams.agents.length === 0 || teams.enemies.length === 0) {
         throw new Error(`The Game build has no Combatants for ${fight.team} against ${fight.site}.`);
       }
-      return tacticalSetupOf(content, map, teams, seed, explosives);
+      return tacticalSetupOf(content, map, teams, seed, explosives, OPENING_EXPLOSIVES, { profiles });
     }
     const each = fight.each;
     const weaponOf = (archetype: string) =>
@@ -126,6 +129,7 @@ export async function openBenchmark(): Promise<Benchmark> {
           ...numbersOf(row.values),
           weapon: row.weapon,
           explosives: carried,
+          ...suppliedOf(profiles, row),
         };
       }),
       enemies: Array.from({ length: each }, (_, index) => {
@@ -138,6 +142,7 @@ export async function openBenchmark(): Promise<Benchmark> {
           ...numbersOf(row.values),
           weapon: weaponOf(row.archetype),
           explosives: carried,
+          ...suppliedOf(profiles, row),
         };
       }),
       seed,

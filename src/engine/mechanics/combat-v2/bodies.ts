@@ -52,14 +52,22 @@ export const KNEELS_UP_OVER = 15;
 export const WEAPON_LEAN_SHIFT = 10;
 export const WEAPON_FRONT_SHIFT = 4;
 
-/** How a Combatant holds its body: whether it is Kneeling, and its Lean, if any. */
+/** How a Combatant holds its body: whether it is Kneeling, its Lean, if any, and whether it is Ducking. */
 export interface Posture {
   readonly kneeling: boolean;
   readonly lean: Direction | null;
+  /** TCOMBAT, Held back: whether it is Ducking, so that it does not kneel up; absent where it is not. */
+  readonly ducking?: boolean;
 }
 
 /** The body of a Combatant that neither kneels nor leans. */
 export const UPRIGHT: Posture = { kneeling: false, lean: null };
+
+/**
+ * TCOMBAT, Bodies, Kneeling up, and Held back: whether a body held so kneels up on a Tile where a Piece beside it has a
+ * Kneeling Combatant do so.
+ */
+export const mayKneelUp = (posture: Posture): boolean => posture.kneeling && posture.ducking !== true;
 
 /** TCOMBAT, Bodies: how high a body is, by whether it is Kneeling and whether a Kneeling one kneels up on its Tile. */
 export const stanceOf = (kneeling: boolean, kneelsUp: boolean): BodyStance =>

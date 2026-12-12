@@ -558,7 +558,7 @@ export function catalogueBlast(
     breachRadius: burst.breachRadius,
     blastRadius: burst.blastRadius,
     ...blastWreckage(shown, breaks, burst, before, { seed: blast.index, look: blast.breakWith.look }),
-    scorch: scorchOf(blast.index, { x: burst.x, z: burst.z }, burst.breachRadius),
+    scorch: scorchOf(blast.breakWith.look, blast.index, { x: burst.x, z: burst.z }, burst.breachRadius),
     fell: breaks.some((piece) => piece.falls),
     burns: null,
   };

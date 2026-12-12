@@ -27,6 +27,7 @@ import type {
   ShotType,
   AgentParametersGdr,
   AnyGdr,
+  AttributeProfileGdr,
   BackgroundArtworkGdr,
   BiomeGdr,
   CombatMapGdr,
@@ -35,6 +36,8 @@ import type {
   PieceMaterialGdr,
   TacticalAiParametersGdr,
   TacticalCombatParametersGdr,
+  TacticalDetectionParametersGdr,
+  TacticalStrainParametersGdr,
   WeaponHandlingGdr,
   DetachedCombatTeamGdr,
   CombatParametersGdr,
@@ -303,6 +306,9 @@ const stepTypeTimes = entries(z.unknown())
     diagonalStepTime: g.diagonal_step_time,
     unsteadiness: g.unsteadiness,
   }));
+
+/** ATTR, The twelve Attributes: an Attribute is a whole number from 1 to 1,000. */
+const attribute = z.int().min(1).max(1000);
 
 /** TCOMBAT, WeaponHandling: the values of `shot_types`, by the Shot type each names. */
 const SHOT_TYPE_OF_KEY: ReadonlyMap<string, ShotType> = new Map(
@@ -1083,6 +1089,7 @@ const schemas = {
       tracking: hundredths(1),
       range: whole(1),
       shot_types: z.array(z.string()).min(1),
+      weight: hundredths(0),
       pellets: z.int().min(2).max(30).optional(),
       pellet_spread: hundredths(1).optional(),
     })
@@ -1116,6 +1123,7 @@ const schemas = {
         tracking: g.tracking,
         range: g.range,
         shotTypes,
+        weight: g.weight,
         pellets: g.pellets ?? null,
         pelletSpread: g.pellet_spread ?? null,
       };
@@ -1135,6 +1143,8 @@ const schemas = {
       breach_radius: hundredths(0),
       blast_radius: hundredths(1),
       damage: z.int().min(0).max(1000),
+      stun: z.int().min(1).max(1000).optional(),
+      weight: hundredths(0),
       burn_radius: hundredths(1).optional(),
       burn_time: whole(1).optional(),
       blast: z.enum(BLAST_LOOKS),
@@ -1151,6 +1161,8 @@ const schemas = {
       breachRadius: g.breach_radius,
       blastRadius: g.blast_radius,
       damage: g.damage,
+      stun: g.stun ?? null,
+      weight: g.weight,
       burnRadius: g.burn_radius ?? null,
       burnTime: g.burn_time ?? null,
       blast: g.blast,
@@ -1179,12 +1191,19 @@ const schemas = {
       burst_interval: whole(1),
       scoped_sight_angle: hundredths(1),
       sight_range: whole(1),
-      reference_skill: whole(1),
-      skill_exponent: hundredths(1),
+      reference_attribute: whole(1),
+      attribute_exponent: hundredths(1),
       kneeling_aim_factor: hundredths(100),
       kneeling_kick_factor: hundredths(0),
       unseen_attacker_spread: hundredths(1),
+      unspotted_spread: hundredths(100),
       unsteadiness_half_time: whole(1),
+      blow_time: whole(1),
+      blow_damage: whole(0),
+      strike_chance: hundredths(0),
+      least_strike_chance: hundredths(0),
+      greatest_strike_chance: hundredths(0),
+      throw_scatter: hundredths(0),
       burn_interval: whole(1),
       burn_damage: whole(0),
       door_burn_time: whole(1),
@@ -1212,12 +1231,19 @@ const schemas = {
       burstInterval: g.burst_interval,
       scopedSightAngle: g.scoped_sight_angle,
       sightRange: g.sight_range,
-      referenceSkill: g.reference_skill,
-      skillExponent: g.skill_exponent,
+      referenceAttribute: g.reference_attribute,
+      attributeExponent: g.attribute_exponent,
       kneelingAimFactor: g.kneeling_aim_factor,
       kneelingKickFactor: g.kneeling_kick_factor,
       unseenAttackerSpread: g.unseen_attacker_spread,
+      unspottedSpread: g.unspotted_spread,
       unsteadinessHalfTime: g.unsteadiness_half_time,
+      blowTime: g.blow_time,
+      blowDamage: g.blow_damage,
+      strikeChance: g.strike_chance,
+      leastStrikeChance: g.least_strike_chance,
+      greatestStrikeChance: g.greatest_strike_chance,
+      throwScatter: g.throw_scatter,
       burnInterval: g.burn_interval,
       burnDamage: g.burn_damage,
       doorBurnTime: g.door_burn_time,
@@ -1247,6 +1273,7 @@ const schemas = {
       fall_back_health_fraction: hundredths(0),
       caution: hundredths(0),
       wounded_caution: hundredths(0),
+      suppressed_caution: hundredths(0),
       advance_caution: hundredths(0),
       hold_position_caution: hundredths(0),
       fall_back_caution: hundredths(0),
@@ -1263,6 +1290,10 @@ const schemas = {
       field_of_fire_weight: hundredths(0),
       foresight_distance: whole(0),
       foresight_weight: hundredths(0),
+      ducking_threat: hundredths(0),
+      unspotted_weight: hundredths(0),
+      suppression_value: hundredths(0),
+      stun_weight: hundredths(0),
       bound_detour: whole(0),
       focus_bonus: whole(0),
       friendly_fire_weight: hundredths(0),
@@ -1299,6 +1330,7 @@ const schemas = {
       fallBackHealthFraction: g.fall_back_health_fraction,
       caution: g.caution,
       woundedCaution: g.wounded_caution,
+      suppressedCaution: g.suppressed_caution,
       advanceCaution: g.advance_caution,
       holdPositionCaution: g.hold_position_caution,
       fallBackCaution: g.fall_back_caution,
@@ -1315,6 +1347,10 @@ const schemas = {
       fieldOfFireWeight: g.field_of_fire_weight,
       foresightDistance: g.foresight_distance,
       foresightWeight: g.foresight_weight,
+      duckingThreat: g.ducking_threat,
+      unspottedWeight: g.unspotted_weight,
+      suppressionValue: g.suppression_value,
+      stunWeight: g.stun_weight,
       boundDetour: g.bound_detour,
       focusBonus: g.focus_bonus,
       friendlyFireWeight: g.friendly_fire_weight,
@@ -1329,6 +1365,170 @@ const schemas = {
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
       coverValue: g.cover_value,
+    })),
+  // ATTR, AttributeProfile: each Attribute is a whole number from 1 to 1,000.
+  AttributeProfile: z
+    .strictObject({
+      id,
+      type: z.literal('AttributeProfile'),
+      name,
+      enemy_archetype: id.optional(),
+      strength: attribute,
+      speed: attribute,
+      endurance: attribute,
+      throwing_accuracy: attribute,
+      melee_skill: attribute,
+      stealth: attribute,
+      composure: attribute,
+      willpower: attribute,
+      reflexes: attribute,
+      perception: attribute,
+      terror: z.int().min(0).max(100).optional(),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      name: g.name,
+      enemyArchetype: g.enemy_archetype ?? null,
+      attributes: {
+        strength: g.strength,
+        speed: g.speed,
+        endurance: g.endurance,
+        throwingAccuracy: g.throwing_accuracy,
+        meleeSkill: g.melee_skill,
+        stealth: g.stealth,
+        composure: g.composure,
+        willpower: g.willpower,
+        reflexes: g.reflexes,
+        perception: g.perception,
+      },
+      terror: g.terror ?? 0,
+    })),
+  // TDETECT, TacticalDetectionParameters: every number but `contact_time`, a whole number of Ticks, is read into its
+  // whole number of hundredths.
+  TacticalDetectionParameters: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalDetectionParameters'),
+      detection_rate: hundredths(1),
+      cautious_detection: hundredths(100),
+      standard_detection: hundredths(100),
+      sprint_detection: hundredths(100),
+      kneeling_detection: hundredths(0),
+      cover_detection: hundredths(0),
+      detection_fade: hundredths(0),
+      fire_noise: hundredths(0),
+      sprint_noise: hundredths(0),
+      standard_noise: hundredths(0),
+      cautious_noise: hundredths(0),
+      door_noise: hundredths(0),
+      blow_noise: hundredths(0),
+      contact_time: whole(1),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      detectionRate: g.detection_rate,
+      cautiousDetection: g.cautious_detection,
+      standardDetection: g.standard_detection,
+      sprintDetection: g.sprint_detection,
+      kneelingDetection: g.kneeling_detection,
+      coverDetection: g.cover_detection,
+      detectionFade: g.detection_fade,
+      fireNoise: g.fire_noise,
+      sprintNoise: g.sprint_noise,
+      standardNoise: g.standard_noise,
+      cautiousNoise: g.cautious_noise,
+      doorNoise: g.door_noise,
+      blowNoise: g.blow_noise,
+      contactTime: g.contact_time,
+    })),
+  // TSTRAIN, TacticalStrainParameters: every number that is no whole number is read into its whole number of
+  // hundredths.
+  TacticalStrainParameters: z
+    .strictObject({
+      id,
+      type: z.literal('TacticalStrainParameters'),
+      carrying_capacity: hundredths(1),
+      armor_weight: hundredths(0),
+      energy_capacity: hundredths(1),
+      energy_recovery: hundredths(0),
+      cautious_energy: hundredths(0),
+      standard_energy: hundredths(0),
+      sprint_energy: hundredths(0),
+      throw_energy: hundredths(0),
+      blow_energy: hundredths(0),
+      winded_share: hundredths(0),
+      exertion_exhaustion: hundredths(0),
+      fight_exhaustion: hundredths(0),
+      exhaustion_free: whole(0),
+      recovery_loss: hundredths(0),
+      morale_loss: hundredths(0),
+      shot_suppression: hundredths(0),
+      suppression_radius: hundredths(1),
+      blast_suppression: hundredths(0),
+      blast_reach: hundredths(1),
+      suppression_fade: hundredths(0),
+      suppression_spread: hundredths(0),
+      suppression_slowdown: hundredths(0),
+      ducking_start: hundredths(1),
+      ducking_end: hundredths(0),
+      fall_morale: hundredths(0),
+      fall_morale_most: hundredths(0),
+      win_morale: hundredths(0),
+      win_morale_most: hundredths(0),
+      wound_morale: hundredths(0),
+      nerve_morale: hundredths(1),
+      unnerved_time: whole(1),
+      rally_morale: hundredths(0),
+      freezing_weight: whole(0),
+      fleeing_weight: whole(0),
+      firing_wildly_weight: whole(0),
+      blow_stun: whole(0),
+      stun_fade: hundredths(0),
+      waking_share: hundredths(0),
+    })
+    .transform((g) => ({
+      type: g.type,
+      id: g.id,
+      carryingCapacity: g.carrying_capacity,
+      armorWeight: g.armor_weight,
+      energyCapacity: g.energy_capacity,
+      energyRecovery: g.energy_recovery,
+      cautiousEnergy: g.cautious_energy,
+      standardEnergy: g.standard_energy,
+      sprintEnergy: g.sprint_energy,
+      throwEnergy: g.throw_energy,
+      blowEnergy: g.blow_energy,
+      windedShare: g.winded_share,
+      exertionExhaustion: g.exertion_exhaustion,
+      fightExhaustion: g.fight_exhaustion,
+      exhaustionFree: g.exhaustion_free,
+      recoveryLoss: g.recovery_loss,
+      moraleLoss: g.morale_loss,
+      shotSuppression: g.shot_suppression,
+      suppressionRadius: g.suppression_radius,
+      blastSuppression: g.blast_suppression,
+      blastReach: g.blast_reach,
+      suppressionFade: g.suppression_fade,
+      suppressionSpread: g.suppression_spread,
+      suppressionSlowdown: g.suppression_slowdown,
+      duckingStart: g.ducking_start,
+      duckingEnd: g.ducking_end,
+      fallMorale: g.fall_morale,
+      fallMoraleMost: g.fall_morale_most,
+      winMorale: g.win_morale,
+      winMoraleMost: g.win_morale_most,
+      woundMorale: g.wound_morale,
+      nerveMorale: g.nerve_morale,
+      unnervedTime: g.unnerved_time,
+      rallyMorale: g.rally_morale,
+      freezingWeight: g.freezing_weight,
+      fleeingWeight: g.fleeing_weight,
+      firingWildlyWeight: g.firing_wildly_weight,
+      blowStun: g.blow_stun,
+      stunFade: g.stun_fade,
+      wakingShare: g.waking_share,
     })),
   // VIS, Background artwork: the exhaustive properties of a BackgroundArtwork.
   BackgroundArtwork: z
@@ -1481,8 +1681,8 @@ function longTimeProblems(owner: string, values: readonly (readonly [string, num
  * TCOMBAT, TacticalCombatParameters: each time is a whole number of Ticks and, but for `time_limit`, at most 10,000,
  * a diagonal Step of a Step type lasts at least as long as a straight one, each time of the Standard step is at most
  * that of the Cautious step and at least that of the Sprint step, the angle in which Tiles lie in front of a shooter
- * during the Aim of a Scoped shot is at most that of a Combatant, a Kneeling shooter kicks no more than another, and an Unseen attacker strays no further than
- * another.
+ * during the Aim of a Scoped shot is at most that of a Combatant, a Kneeling shooter kicks no more than another, an
+ * Unseen attacker strays no further than another, and a Strike chance lies between the least and the greatest.
  */
 function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGdr): string[] {
   const owner = 'TacticalCombatParameters';
@@ -1503,6 +1703,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['lean_time', parameters.leanTime],
     ['burst_interval', parameters.burstInterval],
     ['unsteadiness_half_time', parameters.unsteadinessHalfTime],
+    ['blow_time', parameters.blowTime],
     ['burn_interval', parameters.burnInterval],
     ['door_burn_time', parameters.doorBurnTime],
   ];
@@ -1535,11 +1736,26 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   if (parameters.kneelingKickFactor > 100) {
     problems.push(`${owner}: kneeling_kick_factor must be from 0 to 1`);
   }
-  if (parameters.skillExponent > 100) {
-    problems.push(`${owner}: skill_exponent must be more than 0 and at most 1`);
+  if (parameters.attributeExponent > 100) {
+    problems.push(`${owner}: attribute_exponent must be more than 0 and at most 1`);
   }
   if (parameters.unseenAttackerSpread > 100) {
     problems.push(`${owner}: unseen_attacker_spread must be more than 0 and at most 1`);
+  }
+  if (parameters.unspottedSpread > 10_000) {
+    problems.push(`${owner}: unspotted_spread must be at most 100`);
+  }
+  if (parameters.blowDamage > 1000) {
+    problems.push(`${owner}: blow_damage must be at most 1000`);
+  }
+  if (parameters.leastStrikeChance > parameters.strikeChance) {
+    problems.push(`${owner}: least_strike_chance must be at most strike_chance`);
+  }
+  if (parameters.greatestStrikeChance < parameters.strikeChance || parameters.greatestStrikeChance > 100) {
+    problems.push(`${owner}: greatest_strike_chance must be from strike_chance to 1`);
+  }
+  if (parameters.throwScatter > 100) {
+    problems.push(`${owner}: throw_scatter must be from 0 to 1`);
   }
   return problems;
 }
@@ -1583,6 +1799,12 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   if (parameters.foresightWeight > 100) {
     problems.push(`${owner}: foresight_weight must be from 0 to 1`);
   }
+  if (parameters.duckingThreat > 100) {
+    problems.push(`${owner}: ducking_threat must be from 0 to 1`);
+  }
+  if (parameters.unspottedWeight > 100) {
+    problems.push(`${owner}: unspotted_weight must be from 0 to 1`);
+  }
   if (parameters.approachDistance > 1000 || parameters.foresightDistance > 1000) {
     problems.push(`${owner}: approach_distance and foresight_distance must be at most 1000`);
   }
@@ -1618,6 +1840,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['commitment_margin', parameters.commitmentMargin],
     ['caution', parameters.caution],
     ['wounded_caution', parameters.woundedCaution],
+    ['suppressed_caution', parameters.suppressedCaution],
     ['advance_caution', parameters.advanceCaution],
     ['hold_position_caution', parameters.holdPositionCaution],
     ['fall_back_caution', parameters.fallBackCaution],
@@ -1629,6 +1852,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['shelter_bonus', parameters.shelterBonus],
     ['field_of_fire_weight', parameters.fieldOfFireWeight],
     ['friendly_fire_weight', parameters.friendlyFireWeight],
+    ['suppression_value', parameters.suppressionValue],
+    ['stun_weight', parameters.stunWeight],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 100`);
@@ -1643,6 +1868,193 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   ) {
     problems.push(
       `${owner}: hold_radius, fire_team_size, team_radius, and bounding_overwatch_distance must be at most 1000 and focus_bonus at most 10000`,
+    );
+  }
+  return problems;
+}
+
+/**
+ * ATTR, AttributeProfile: each EnemyArchetype is named by exactly one Attribute profile, and no Attribute profile names
+ * anything else.
+ */
+function attributeProfileProblems(
+  profiles: readonly AttributeProfileGdr[],
+  enemyArchetypes: ReadonlyMap<string, unknown>,
+): string[] {
+  const problems: string[] = [];
+  const named = new Set<string>();
+  for (const profile of profiles) {
+    const owner = `AttributeProfile ${profile.id}`;
+    const archetype = profile.enemyArchetype;
+    if (archetype === null) {
+      continue;
+    }
+    if (!enemyArchetypes.has(archetype)) {
+      problems.push(`${owner}: enemy_archetype ${archetype} is not an EnemyArchetype`);
+    }
+    if (named.has(archetype)) {
+      problems.push(`${owner}: the EnemyArchetype ${archetype} has an Attribute profile already`);
+    }
+    named.add(archetype);
+  }
+  for (const archetype of enemyArchetypes.keys()) {
+    if (!named.has(archetype)) {
+      problems.push(`EnemyArchetype ${archetype}: no AttributeProfile names it`);
+    }
+  }
+  return problems;
+}
+
+/** A problem for each of `values` that is above `most`, both in hundredths. */
+const aboveProblems = (
+  owner: string,
+  values: readonly (readonly [string, number])[],
+  most: number,
+): string[] =>
+  values
+    .filter(([, value]) => value > most)
+    .map(([property]) => `${owner}: ${property} must be at most ${most / 100}`);
+
+/** A problem for each of `values`, in their order, that is less than the one before it. */
+const orderProblems = (owner: string, values: readonly (readonly [string, number])[]): string[] =>
+  values.flatMap(([property, value], place) => {
+    const before = values[place - 1];
+    return before !== undefined && value < before[1]
+      ? [`${owner}: ${property} must be at least ${before[0]}`]
+      : [];
+  });
+
+/**
+ * TDETECT, TacticalDetectionParameters: a faster Step shows and sounds no less than a slower one, and Kneeling and
+ * cover hide. No number is greater than a Detection can be worked out with exactly.
+ */
+function tacticalDetectionParametersProblems(parameters: TacticalDetectionParametersGdr): string[] {
+  const owner = 'TacticalDetectionParameters';
+  const detections = [
+    ['cautious_detection', parameters.cautiousDetection],
+    ['standard_detection', parameters.standardDetection],
+    ['sprint_detection', parameters.sprintDetection],
+  ] as const;
+  const noises = [
+    ['cautious_noise', parameters.cautiousNoise],
+    ['standard_noise', parameters.standardNoise],
+    ['sprint_noise', parameters.sprintNoise],
+  ] as const;
+  return [
+    ...orderProblems(owner, detections),
+    ...orderProblems(owner, noises),
+    ...aboveProblems(
+      owner,
+      [
+        ['kneeling_detection', parameters.kneelingDetection],
+        ['cover_detection', parameters.coverDetection],
+      ],
+      100,
+    ),
+    ...aboveProblems(
+      owner,
+      [
+        ['detection_rate', parameters.detectionRate],
+        ...detections,
+        ['detection_fade', parameters.detectionFade],
+      ],
+      10_000,
+    ),
+    ...aboveProblems(
+      owner,
+      [
+        ...noises,
+        ['fire_noise', parameters.fireNoise],
+        ['door_noise', parameters.doorNoise],
+        ['blow_noise', parameters.blowNoise],
+      ],
+      100_000,
+    ),
+    ...(parameters.contactTime > 1_000_000 ? [`${owner}: contact_time must be at most 1000000`] : []),
+  ];
+}
+
+/**
+ * TSTRAIN, TacticalStrainParameters: a faster Step takes no less Energy than a slower one, a share is at most 1, a
+ * Combatant ceases to be Ducking below the Suppression at which it starts, and something befalls one that loses its
+ * nerve. No number is greater than Strain can be worked out with exactly.
+ */
+function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGdr): string[] {
+  const owner = 'TacticalStrainParameters';
+  const problems = [
+    ...orderProblems(owner, [
+      ['cautious_energy', parameters.cautiousEnergy],
+      ['standard_energy', parameters.standardEnergy],
+      ['sprint_energy', parameters.sprintEnergy],
+    ]),
+    ...aboveProblems(
+      owner,
+      [
+        ['winded_share', parameters.windedShare],
+        ['recovery_loss', parameters.recoveryLoss],
+        ['waking_share', parameters.wakingShare],
+      ],
+      100,
+    ),
+    ...aboveProblems(
+      owner,
+      [
+        ['ducking_start', parameters.duckingStart],
+        ['nerve_morale', parameters.nerveMorale],
+        ['rally_morale', parameters.rallyMorale],
+        ['suppression_spread', parameters.suppressionSpread],
+        ['suppression_slowdown', parameters.suppressionSlowdown],
+        ['blast_reach', parameters.blastReach],
+      ],
+      10_000,
+    ),
+    ...aboveProblems(
+      owner,
+      [
+        ['carrying_capacity', parameters.carryingCapacity],
+        ['armor_weight', parameters.armorWeight],
+        ['energy_capacity', parameters.energyCapacity],
+        ['energy_recovery', parameters.energyRecovery],
+        ['sprint_energy', parameters.sprintEnergy],
+        ['throw_energy', parameters.throwEnergy],
+        ['blow_energy', parameters.blowEnergy],
+        ['exertion_exhaustion', parameters.exertionExhaustion],
+        ['fight_exhaustion', parameters.fightExhaustion],
+        ['morale_loss', parameters.moraleLoss],
+        ['shot_suppression', parameters.shotSuppression],
+        ['suppression_radius', parameters.suppressionRadius],
+        ['blast_suppression', parameters.blastSuppression],
+        ['suppression_fade', parameters.suppressionFade],
+        ['fall_morale', parameters.fallMorale],
+        ['fall_morale_most', parameters.fallMoraleMost],
+        ['win_morale', parameters.winMorale],
+        ['win_morale_most', parameters.winMoraleMost],
+        ['wound_morale', parameters.woundMorale],
+        ['stun_fade', parameters.stunFade],
+      ],
+      1_000_000,
+    ),
+  ];
+  for (const [property, value] of [
+    ['exhaustion_free', parameters.exhaustionFree],
+    ['freezing_weight', parameters.freezingWeight],
+    ['fleeing_weight', parameters.fleeingWeight],
+    ['firing_wildly_weight', parameters.firingWildlyWeight],
+    ['blow_stun', parameters.blowStun],
+  ] as const) {
+    if (value > 10_000) {
+      problems.push(`${owner}: ${property} must be at most 10000`);
+    }
+  }
+  if (parameters.unnervedTime > 1_000_000) {
+    problems.push(`${owner}: unnerved_time must be at most 1000000`);
+  }
+  if (parameters.duckingEnd >= parameters.duckingStart) {
+    problems.push(`${owner}: ducking_end must be less than ducking_start`);
+  }
+  if (parameters.freezingWeight + parameters.fleeingWeight + parameters.firingWildlyWeight === 0) {
+    problems.push(
+      `${owner}: at least one of freezing_weight, fleeing_weight, and firing_wildly_weight must be above 0`,
     );
   }
   return problems;
@@ -1770,6 +2182,7 @@ const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
   ['tracking', 'tracking', 'hundredths'],
   ['range', 'range', 'whole'],
   ['shotTypes', 'shot_types', 'other'],
+  ['weight', 'weight', 'hundredths'],
   ['pellets', 'pellets', 'whole'],
   ['pelletSpread', 'pellet_spread', 'hundredths'],
 ];
@@ -1838,12 +2251,19 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['burstInterval', 'burst_interval', 'whole'],
   ['scopedSightAngle', 'scoped_sight_angle', 'hundredths'],
   ['sightRange', 'sight_range', 'whole'],
-  ['referenceSkill', 'reference_skill', 'whole'],
-  ['skillExponent', 'skill_exponent', 'hundredths'],
+  ['referenceAttribute', 'reference_attribute', 'whole'],
+  ['attributeExponent', 'attribute_exponent', 'hundredths'],
   ['kneelingAimFactor', 'kneeling_aim_factor', 'hundredths'],
   ['kneelingKickFactor', 'kneeling_kick_factor', 'hundredths'],
   ['unseenAttackerSpread', 'unseen_attacker_spread', 'hundredths'],
+  ['unspottedSpread', 'unspotted_spread', 'hundredths'],
   ['unsteadinessHalfTime', 'unsteadiness_half_time', 'whole'],
+  ['blowTime', 'blow_time', 'whole'],
+  ['blowDamage', 'blow_damage', 'whole'],
+  ['strikeChance', 'strike_chance', 'hundredths'],
+  ['leastStrikeChance', 'least_strike_chance', 'hundredths'],
+  ['greatestStrikeChance', 'greatest_strike_chance', 'hundredths'],
+  ['throwScatter', 'throw_scatter', 'hundredths'],
   ['burnInterval', 'burn_interval', 'whole'],
   ['burnDamage', 'burn_damage', 'whole'],
   ['doorBurnTime', 'door_burn_time', 'whole'],
@@ -2032,6 +2452,7 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['fall_back_health_fraction', 'hundredths'],
     ['caution', 'hundredths'],
     ['wounded_caution', 'hundredths'],
+    ['suppressed_caution', 'hundredths'],
     ['advance_caution', 'hundredths'],
     ['hold_position_caution', 'hundredths'],
     ['fall_back_caution', 'hundredths'],
@@ -2048,6 +2469,10 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['field_of_fire_weight', 'hundredths'],
     ['foresight_distance', 'whole'],
     ['foresight_weight', 'hundredths'],
+    ['ducking_threat', 'hundredths'],
+    ['unspotted_weight', 'hundredths'],
+    ['suppression_value', 'hundredths'],
+    ['stun_weight', 'hundredths'],
     ['bound_detour', 'whole'],
     ['focus_bonus', 'whole'],
     ['friendly_fire_weight', 'hundredths'],
@@ -2100,6 +2525,17 @@ export function tacticalAiParametersOfValue(value: unknown): TacticalAiParameter
   return problem === undefined ? parameters : { problem };
 }
 
+/** The text of the GDR file at `path` of `files`, as authored, with the values `parameters` in place of its own. */
+const parametersGdrFile = (
+  parameters: Readonly<Record<string, unknown>>,
+  files: readonly RawGdrFile[],
+  path: string,
+  table: PropertyTable,
+): { readonly path: string; readonly text: string } => {
+  const authored = authoredOf({ ...parameters }, table);
+  return { path, text: gdrFileText(authoredGdrsOf(files, path).map((gdr) => ({ ...gdr, ...authored }))) };
+};
+
 /** TSIM, AI values, Copy as GDR text: the GDR file that holds the TacticalAiParameters, by its path under `content/`. */
 export const TACTICAL_AI_PARAMETERS_FILE = 'tactical-ai/tactical_ai_parameters.yaml';
 
@@ -2112,10 +2548,145 @@ export function tacticalAiParametersGdrFile(
   parameters: Readonly<Record<string, unknown>>,
   files: readonly RawGdrFile[],
 ): { readonly path: string; readonly text: string } {
-  const authored = authoredOf({ ...parameters }, TACTICAL_AI_PARAMETERS_PROPERTIES);
-  const gdrs = authoredGdrsOf(files, TACTICAL_AI_PARAMETERS_FILE).map((gdr) => ({ ...gdr, ...authored }));
-  return { path: TACTICAL_AI_PARAMETERS_FILE, text: gdrFileText(gdrs) };
+  return parametersGdrFile(parameters, files, TACTICAL_AI_PARAMETERS_FILE, TACTICAL_AI_PARAMETERS_PROPERTIES);
 }
+
+/** TDETECT, TacticalDetectionParameters: each property, authored and as a Tactical combat holds it. */
+const TACTICAL_DETECTION_PARAMETERS_PROPERTIES: PropertyTable = [
+  ['detectionRate', 'detection_rate', 'hundredths'],
+  ['cautiousDetection', 'cautious_detection', 'hundredths'],
+  ['standardDetection', 'standard_detection', 'hundredths'],
+  ['sprintDetection', 'sprint_detection', 'hundredths'],
+  ['kneelingDetection', 'kneeling_detection', 'hundredths'],
+  ['coverDetection', 'cover_detection', 'hundredths'],
+  ['detectionFade', 'detection_fade', 'hundredths'],
+  ['fireNoise', 'fire_noise', 'hundredths'],
+  ['sprintNoise', 'sprint_noise', 'hundredths'],
+  ['standardNoise', 'standard_noise', 'hundredths'],
+  ['cautiousNoise', 'cautious_noise', 'hundredths'],
+  ['doorNoise', 'door_noise', 'hundredths'],
+  ['blowNoise', 'blow_noise', 'hundredths'],
+  ['contactTime', 'contact_time', 'whole'],
+];
+
+/** TSTRAIN, TacticalStrainParameters: each property, authored and as a Tactical combat holds it. */
+const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
+  ['carryingCapacity', 'carrying_capacity', 'hundredths'],
+  ['armorWeight', 'armor_weight', 'hundredths'],
+  ['energyCapacity', 'energy_capacity', 'hundredths'],
+  ['energyRecovery', 'energy_recovery', 'hundredths'],
+  ['cautiousEnergy', 'cautious_energy', 'hundredths'],
+  ['standardEnergy', 'standard_energy', 'hundredths'],
+  ['sprintEnergy', 'sprint_energy', 'hundredths'],
+  ['throwEnergy', 'throw_energy', 'hundredths'],
+  ['blowEnergy', 'blow_energy', 'hundredths'],
+  ['windedShare', 'winded_share', 'hundredths'],
+  ['exertionExhaustion', 'exertion_exhaustion', 'hundredths'],
+  ['fightExhaustion', 'fight_exhaustion', 'hundredths'],
+  ['exhaustionFree', 'exhaustion_free', 'whole'],
+  ['recoveryLoss', 'recovery_loss', 'hundredths'],
+  ['moraleLoss', 'morale_loss', 'hundredths'],
+  ['shotSuppression', 'shot_suppression', 'hundredths'],
+  ['suppressionRadius', 'suppression_radius', 'hundredths'],
+  ['blastSuppression', 'blast_suppression', 'hundredths'],
+  ['blastReach', 'blast_reach', 'hundredths'],
+  ['suppressionFade', 'suppression_fade', 'hundredths'],
+  ['suppressionSpread', 'suppression_spread', 'hundredths'],
+  ['suppressionSlowdown', 'suppression_slowdown', 'hundredths'],
+  ['duckingStart', 'ducking_start', 'hundredths'],
+  ['duckingEnd', 'ducking_end', 'hundredths'],
+  ['fallMorale', 'fall_morale', 'hundredths'],
+  ['fallMoraleMost', 'fall_morale_most', 'hundredths'],
+  ['winMorale', 'win_morale', 'hundredths'],
+  ['winMoraleMost', 'win_morale_most', 'hundredths'],
+  ['woundMorale', 'wound_morale', 'hundredths'],
+  ['nerveMorale', 'nerve_morale', 'hundredths'],
+  ['unnervedTime', 'unnerved_time', 'whole'],
+  ['rallyMorale', 'rally_morale', 'hundredths'],
+  ['freezingWeight', 'freezing_weight', 'whole'],
+  ['fleeingWeight', 'fleeing_weight', 'whole'],
+  ['firingWildlyWeight', 'firing_wildly_weight', 'whole'],
+  ['blowStun', 'blow_stun', 'whole'],
+  ['stunFade', 'stun_fade', 'hundredths'],
+  ['wakingShare', 'waking_share', 'hundredths'],
+];
+
+/** TACTICAL_AI_PARAMETER_KEYS, for the TacticalDetectionParameters and for the TacticalStrainParameters. */
+export const TACTICAL_DETECTION_PARAMETER_KEYS =
+  TACTICAL_DETECTION_PARAMETERS_PROPERTIES as typeof TACTICAL_AI_PARAMETER_KEYS;
+export const TACTICAL_STRAIN_PARAMETER_KEYS =
+  TACTICAL_STRAIN_PARAMETERS_PROPERTIES as typeof TACTICAL_AI_PARAMETER_KEYS;
+
+/**
+ * TDETECT, Tactical Detection in the Session API: TacticalDetectionParameters given as a value with all its properties
+ * as a Tactical combat holds them, read and checked as the GDR of a Game build is; otherwise the first problem.
+ */
+export function tacticalDetectionParametersOfValue(
+  value: unknown,
+): TacticalDetectionParametersGdr | { problem: string } {
+  const owner = 'TacticalDetectionParameters';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { problem: `${owner}: not a value with the properties of ${owner}` };
+  }
+  const parsed = schemas.TacticalDetectionParameters.safeParse({
+    id: 'tactical_detection_parameters',
+    type: owner,
+    ...authoredOf(value as Record<string, unknown>, TACTICAL_DETECTION_PARAMETERS_PROPERTIES),
+  });
+  if (!parsed.success) {
+    return { problem: schemaProblem(owner, parsed.error) };
+  }
+  const problem = tacticalDetectionParametersProblems(parsed.data)[0];
+  return problem === undefined ? parsed.data : { problem };
+}
+
+/** TSTRAIN, Tactical Strain in the Session API: the same of TacticalStrainParameters. */
+export function tacticalStrainParametersOfValue(
+  value: unknown,
+): TacticalStrainParametersGdr | { problem: string } {
+  const owner = 'TacticalStrainParameters';
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { problem: `${owner}: not a value with the properties of ${owner}` };
+  }
+  const parsed = schemas.TacticalStrainParameters.safeParse({
+    id: 'tactical_strain_parameters',
+    type: owner,
+    ...authoredOf(value as Record<string, unknown>, TACTICAL_STRAIN_PARAMETERS_PROPERTIES),
+  });
+  if (!parsed.success) {
+    return { problem: schemaProblem(owner, parsed.error) };
+  }
+  const problem = tacticalStrainParametersProblems(parsed.data)[0];
+  return problem === undefined ? parsed.data : { problem };
+}
+
+/** The GDR files that hold the TacticalDetectionParameters and the TacticalStrainParameters, by their paths. */
+export const TACTICAL_DETECTION_PARAMETERS_FILE = 'tactical-detection/tactical_detection_parameters.yaml';
+export const TACTICAL_STRAIN_PARAMETERS_FILE = 'tactical-strain/tactical_strain_parameters.yaml';
+
+/** tacticalAiParametersGdrFile, for the TacticalDetectionParameters. */
+export const tacticalDetectionParametersGdrFile = (
+  parameters: Readonly<Record<string, unknown>>,
+  files: readonly RawGdrFile[],
+): { readonly path: string; readonly text: string } =>
+  parametersGdrFile(
+    parameters,
+    files,
+    TACTICAL_DETECTION_PARAMETERS_FILE,
+    TACTICAL_DETECTION_PARAMETERS_PROPERTIES,
+  );
+
+/** tacticalAiParametersGdrFile, for the TacticalStrainParameters. */
+export const tacticalStrainParametersGdrFile = (
+  parameters: Readonly<Record<string, unknown>>,
+  files: readonly RawGdrFile[],
+): { readonly path: string; readonly text: string } =>
+  parametersGdrFile(
+    parameters,
+    files,
+    TACTICAL_STRAIN_PARAMETERS_FILE,
+    TACTICAL_STRAIN_PARAMETERS_PROPERTIES,
+  );
 
 /** TCOMBAT, Glossary, Voxel: a Tile is this many Voxels long and wide. */
 const TILE_VOXELS = 15;
@@ -2612,6 +3183,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const combatParameters = single<GdrCatalog['combatParameters']>('CombatParameters');
   const tacticalCombatParameters = single<GdrCatalog['tacticalCombatParameters']>('TacticalCombatParameters');
   const tacticalAiParameters = single<GdrCatalog['tacticalAiParameters']>('TacticalAiParameters');
+  const tacticalDetectionParameters = single<TacticalDetectionParametersGdr>('TacticalDetectionParameters');
+  const tacticalStrainParameters = single<TacticalStrainParametersGdr>('TacticalStrainParameters');
   const recoveryParameters = single<GdrCatalog['recoveryParameters']>('RecoveryParameters');
   const economy = single<GdrCatalog['economy']>('EconomyParameters');
   const agencyArchetype = single<GdrCatalog['agencyArchetype']>('AgencyArchetype');
@@ -2652,6 +3225,7 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   const biomes = [...all<BiomeGdr>('Biome')].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const weaponHandlings = all<WeaponHandlingGdr>('WeaponHandling');
   const explosives = all<ExplosiveGdr>('Explosive');
+  const attributeProfiles = all<AttributeProfileGdr>('AttributeProfile');
   const ranks = [...all<RankGdr>('Rank')].sort((a, b) => b.minBaseSkill - a.minBaseSkill);
   const nameLists = all<NameListGdr>('NameList');
 
@@ -2730,6 +3304,13 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
   if (tacticalAiParameters) {
     problems.push(...tacticalAiParametersProblems(tacticalAiParameters));
   }
+  if (tacticalDetectionParameters) {
+    problems.push(...tacticalDetectionParametersProblems(tacticalDetectionParameters));
+  }
+  if (tacticalStrainParameters) {
+    problems.push(...tacticalStrainParametersProblems(tacticalStrainParameters));
+  }
+  problems.push(...attributeProfileProblems(attributeProfiles, enemyArchetypes));
   problems.push(...weaponHandlingProblems(weaponHandlings, weapons));
   problems.push(...explosiveProblems(explosives));
   problems.push(...pieceProblems(pieceKinds, pieceMaterials));
@@ -2972,6 +3553,8 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     !combatParameters ||
     !tacticalCombatParameters ||
     !tacticalAiParameters ||
+    !tacticalDetectionParameters ||
+    !tacticalStrainParameters ||
     !recoveryParameters ||
     !economy ||
     !agencyArchetype ||
@@ -3025,6 +3608,9 @@ export function buildGdrCatalog(files: readonly RawGdrFile[]): GdrCatalog {
     explosives,
     tacticalCombatParameters,
     tacticalAiParameters,
+    attributeProfiles,
+    tacticalDetectionParameters,
+    tacticalStrainParameters,
   };
 }
 

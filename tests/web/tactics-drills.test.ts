@@ -12,7 +12,18 @@ import {
   drillPlaceInputs,
   drillSetup,
 } from '../../src/web/tactics/drills.ts';
+import type { TacticsValues } from '../../src/web/tactics/values.ts';
+import type { Engine } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
+
+type Tools = Engine['session']['combatSimulator'];
+
+/** The Tactics values of the Game build. */
+const valuesOfTools = (tools: Tools): TacticsValues => ({
+  ai: ok(tools.getTacticalAiParameters()),
+  detection: ok(tools.getTacticalDetectionParameters()),
+  strain: ok(tools.getTacticalStrainParameters()),
+});
 
 describe('TSIM: Drills', () => {
   it('each is fought on a valid Combat map, with its Combatants on their Tiles and with the Stances it sets', async () => {
@@ -21,7 +32,8 @@ describe('TSIM: Drills', () => {
     const content = ok(tools.getContent());
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
-    const ai = ok(tools.getTacticalAiParameters());
+    const values = valuesOfTools(tools);
+    const profiles = ok(tools.getAttributeProfiles());
     for (const drill of DRILLS) {
       const map = drillMap(drill, pieces, builtIn);
       expect(map, drill.id).not.toBeNull();
@@ -29,7 +41,8 @@ describe('TSIM: Drills', () => {
         mapChecks(map!, pieces).filter((check) => !check.holds),
         drill.id,
       ).toEqual([]);
-      let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map!, '1', ai)));
+      const fight = { seed: '1', plainView: drill.plainView === true, values, profiles };
+      let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map!, fight)));
       expect(state.trace).toEqual([]);
       for (const input of drillPlaceInputs(drill, state)) {
         state = ok(tools.applyTacticalInput(state, input));
@@ -63,11 +76,13 @@ describe('TSIM: Drills', () => {
     const content = ok(tools.getContent());
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
-    const ai = ok(tools.getTacticalAiParameters());
+    const values = valuesOfTools(tools);
+    const profiles = ok(tools.getAttributeProfiles());
     for (const drill of DRILLS) {
       const map = drillMap(drill, pieces, builtIn)!;
       for (const seed of ['2', '3', '4', '5', '6', '7', '8']) {
-        let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map, seed, ai)));
+        const fight = { seed, plainView: drill.plainView === true, values, profiles };
+        let state = ok(tools.startTacticalCombat(drillSetup(content, drill, map, fight)));
         for (const input of drillPlaceInputs(drill, state)) {
           state = ok(tools.applyTacticalInput(state, input));
         }

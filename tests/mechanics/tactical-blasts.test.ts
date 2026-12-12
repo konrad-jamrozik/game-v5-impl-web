@@ -15,7 +15,12 @@ import {
   weaponPoint,
   type VoxelPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
-import { breakingOf, voxelsOf, voxelsReached } from '../../src/engine/mechanics/combat-v2/blast.ts';
+import {
+  breakingOf,
+  landingOf,
+  voxelsOf,
+  voxelsReached,
+} from '../../src/engine/mechanics/combat-v2/blast.ts';
 import {
   standingLayout,
   type BrokenPiece,
@@ -334,7 +339,8 @@ describe('TCOMBAT: Release', () => {
         bursts,
       },
     ]);
-    // Tactical log, Releases: its Combatant, its Explosive, and the Tile the Explosive was sent to.
+    // Tactical log, Releases: its Combatant, its Explosive, the Tile the Explosive was sent to, and the Tile on which
+    // it comes down.
     expect(entriesOf(released, 'release')).toEqual([
       {
         time: releasedAt,
@@ -342,6 +348,7 @@ describe('TCOMBAT: Release', () => {
         combatant: A1,
         explosive: TEST_FRAG.id,
         tile: target,
+        landing: target,
         from: weapon,
         point: middleOf(target),
         bursts,
@@ -529,6 +536,64 @@ describe('TCOMBAT: Release', () => {
         'malformed_input',
       );
     });
+  });
+});
+
+describe('TCOMBAT: Release, Throw scatter', () => {
+  // The worked example: a throw_scatter of 0.1, and a throw of 10 Tiles.
+  const scattering = { parameters: { ...RULES, throwScatter: 10 } };
+  const target = at(11, 4);
+  const thrower = carrier(at(1, 4), TEST_FRAG);
+  /** Where an Explosive that the second Enemy of a scene is far from comes down, by the seed of the Tactical combat. */
+  const landingWith = (seed: string, by: Placed = thrower, map = field(20, 10)): TilePosition => {
+    const state = begunByHand(scene(map, [by], [{ tile: at(19, 9) }], seed, CONTENT, scattering));
+    const released = after(ordered(state, A1, useExplosive(TEST_FRAG, target)), TEST_FRAG.releaseTime);
+    const [entry] = entriesOf(released, 'release');
+    expect(entry).toMatchObject({ tile: target, point: middleOf(entry!.landing!) });
+    expect(released.underWay).toMatchObject([{ over: entry!.landing, point: middleOf(entry!.landing!) }]);
+    return entry!.landing!;
+  };
+  const seeds = Array.from({ length: 200 }, (_, place) => `throw-${place}`);
+  const isTarget = (tile: TilePosition): boolean => tile.x === target.x && tile.y === target.y;
+
+  it('the worked example: thrown 10 Tiles with a throwing_accuracy of 100, it comes down on the Tile it is thrown at or on one beside it', () => {
+    const landings = seeds.map((seed) => landingWith(seed));
+    for (const tile of landings) {
+      expect(Math.max(Math.abs(tile.x - target.x), Math.abs(tile.y - target.y))).toBeLessThanOrEqual(1);
+    }
+    // Every point of the disc with a radius of 1 is as likely as any other, so a share of 1 / π of them lies on the
+    // Tile.
+    const share = landings.filter(isTarget).length / landings.length;
+    expect(share).toBeGreaterThan(0.2);
+    expect(share).toBeLessThan(0.45);
+  });
+
+  it('its reach falls with the Attribute factor of the throwing_accuracy', () => {
+    const marksman = { ...thrower, setup: { ...thrower.setup, attributes: { throwingAccuracy: 400 } } };
+    expect(seeds.every((seed) => isTarget(landingWith(seed, marksman)))).toBe(true);
+  });
+
+  it('where the Tile over which the point lies holds a Tile object, is none of the Combat map, or is out of sight, it comes down on the Tile it is thrown at', () => {
+    const tile = at(5, 3);
+    const landing = (map: CombatMap, turn: number, thrownAt = tile): TilePosition =>
+      landingOf(groundOf(map, [], RULES, [], PIECES), thrownAt, 1, turn, 1);
+    // A quarter of a turn points south, and none points east.
+    expect(landing(field(), 0)).toEqual(at(6, 3));
+    expect(landing(field(), 0.25)).toEqual(at(5, 4));
+    expect(landing(withObject(field(), at(6, 3)), 0)).toEqual(tile);
+    expect(landing(withPiece(field(), tile, 'east', 'wall'), 0)).toEqual(tile);
+    expect(landing(withPiece(field(), tile, 'east', 'half_wall'), 0)).toEqual(at(6, 3));
+    expect(landing(field(), 0, at(11, 3))).toEqual(at(11, 3));
+  });
+
+  it('it is thrown as far as its range times the Attribute factor of the strength of the Combatant', () => {
+    const strong = { ...thrower, setup: { ...thrower.setup, attributes: { strength: 144 } } };
+    const state = begunByHand(scene(field(20, 10), [strong], [{ tile: at(19, 9) }]));
+    expect(refusal(state, A1, TEST_FRAG, at(13, 4))).toBeNull();
+    expect(refusal(state, A1, TEST_FRAG, at(14, 4))).not.toBeNull();
+    const other = begunByHand(scene(field(20, 10), [thrower], [{ tile: at(19, 9) }]));
+    expect(refusal(other, A1, TEST_FRAG, at(11, 4))).toBeNull();
+    expect(refusal(other, A1, TEST_FRAG, at(12, 4))).not.toBeNull();
   });
 });
 
@@ -802,12 +867,13 @@ describe('TCOMBAT: Blast, Harm', () => {
     expect(TEST_FRAG).toMatchObject({ damage: 40, blastRadius: 350 });
     expect(Math.floor(40 * (1 - 2 / 3.5))).toBe(17);
     const { before, burst } = played(field(), [{ tile: at(7, 2) }, AWAY]);
-    expect(before.harmed).toEqual([{ combatant: E1, damage: 17 }]);
+    expect(before.harmed).toEqual([{ combatant: E1, damage: 17, stun: 0 }]);
     // Tactical log, Blasts: each Combatant it harmed, with what a Fire has for a Combatant that its shot hit.
     expect(harmedOf(burst)).toEqual([
       {
         combatant: E1,
         damage: 17,
+        stun: 0,
         armorRemoved: 0,
         healthRemovedHundredths: 1700,
         left: 'ableToFight',
@@ -849,7 +915,7 @@ describe('TCOMBAT: Blast, Harm', () => {
     const damage = Math.floor((40 * (1 - 2 / 3.5) * reached) / all);
     expect(damage).toBeGreaterThan(0);
     expect(damage).toBeLessThan(17);
-    expect(before.harmed).toEqual([{ combatant: E1, damage }]);
+    expect(before.harmed).toEqual([{ combatant: E1, damage, stun: 0 }]);
     expect(harmedOf(burst)).toMatchObject([{ combatant: E1, damage, healthRemovedHundredths: 100 * damage }]);
     // The Half-wall is farther than the breach_radius, and stands.
     expect(burst.broken).toEqual([]);
@@ -859,10 +925,10 @@ describe('TCOMBAT: Blast, Harm', () => {
     // An Enemy 1 Tile east and one 2 Tiles east, the second Agent 3 Tiles south, and the thrower 4 Tiles west.
     const { before, burst } = played(field(), [{ tile: at(6, 2) }, { tile: at(7, 2) }], [{ tile: at(5, 5) }]);
     const expected = [
-      { combatant: A2, damage: Math.floor(40 * (1 - 3 / 3.5)) },
-      { combatant: E1, damage: Math.floor(40 * (1 - 1 / 3.5)) },
+      { combatant: A2, damage: Math.floor(40 * (1 - 3 / 3.5)), stun: 0 },
+      { combatant: E1, damage: Math.floor(40 * (1 - 1 / 3.5)), stun: 0 },
       // No body stops the line of a Blast: the Enemy behind the other takes what it takes in the open.
-      { combatant: E2, damage: 17 },
+      { combatant: E2, damage: 17, stun: 0 },
     ];
     expect(expected.map((harm) => harm.damage)).toEqual([5, 28, 17]);
     expect(before.harmed).toEqual(expected);
@@ -873,12 +939,13 @@ describe('TCOMBAT: Blast, Harm', () => {
   it('a Blast point inside a body reaches all of it, and armor absorbs what it can', () => {
     // The Explosive is thrown at the Tile of an Enemy with an effective armor of 5.
     const { before, burst } = played(field(), [{ tile: blast, setup: { effectiveArmor: 5 } }, AWAY]);
-    expect(before.harmed).toEqual([{ combatant: E1, damage: TEST_FRAG.damage }]);
+    expect(before.harmed).toEqual([{ combatant: E1, damage: TEST_FRAG.damage, stun: 0 }]);
     // 40 against a current armor of 5 and a current health of 30: the armor absorbs 5, and the health takes its 30.
     expect(harmedOf(burst)).toEqual([
       {
         combatant: E1,
         damage: 40,
+        stun: 0,
         armorRemoved: 5,
         healthRemovedHundredths: 3000,
         left: combatant(burst, E1).condition,
@@ -1038,8 +1105,8 @@ describe('TCOMBAT: Release, launched', () => {
     expect(harmOn(at(6, 2))).toBeGreaterThan(harmOn(from));
     expect(before.harmed).toEqual(
       [
-        { combatant: A1, damage: harmOn(from) },
-        { combatant: E1, damage: harmOn(at(6, 2)) },
+        { combatant: A1, damage: harmOn(from), stun: 0 },
+        { combatant: E1, damage: harmOn(at(6, 2)), stun: 0 },
       ].filter((harm) => harm.damage > 0),
     );
 
@@ -1051,7 +1118,7 @@ describe('TCOMBAT: Release, launched', () => {
     expect(entry).toMatchObject({ time: TEST_ROCKET.releaseTime + before.time, by: A1, tile: at(4, 2) });
     expect(entry!.point).toEqual(before.blastPoint);
     expect(entry!.pieces).toEqual(before.pieces.map(({ falls, ...piece }) => ({ ...piece, fell: falls })));
-    expect(entry!.harmed.map(({ combatant: id, damage }) => ({ combatant: id, damage }))).toEqual(
+    expect(entry!.harmed.map(({ combatant: id, damage, stun }) => ({ combatant: id, damage, stun }))).toEqual(
       before.harmed,
     );
     // The Walls that stand have a gap, and keep their Movement and their Sight.
@@ -1094,8 +1161,8 @@ describe('TCOMBAT: Release, launched', () => {
           (1 - Math.abs(middleOf(tile).x - metX) / TILE_VOXELS / (TEST_ROCKET.blastRadius / 100)),
       );
     expect(before.harmed).toEqual([
-      { combatant: A1, damage: harmOn(from) },
-      { combatant: E1, damage: harmOn(at(4, 2)) },
+      { combatant: A1, damage: harmOn(from), stun: 0 },
+      { combatant: E1, damage: harmOn(at(4, 2)), stun: 0 },
     ]);
     const burst = after(
       ordered(state, A1, useExplosive(TEST_ROCKET, target)),
@@ -1297,6 +1364,7 @@ describe('TCOMBAT: Burning Tiles', () => {
           kind: 'burn',
           combatant: E1,
           damage: RULES.burnDamage,
+          stun: 0,
           armorRemoved: 0,
           healthRemovedHundredths: RULES.burnDamage * 100,
           left: 'ableToFight',
@@ -1762,13 +1830,27 @@ describe('TCOMBAT: Explosive and the TacticalCombatParameters of Burning Tiles',
     expect(explosiveWith({ breach_radius: decimal('1.155') })).toThrow(/defective/);
   });
 
-  it('name is non-empty text, blast is one of four, and an Explosive has no other property', () => {
+  it('stun is a whole number from 1 to 1,000 or absent, and weight is at least 0', () => {
+    for (const stun of [undefined, 1, 1000]) {
+      expect(explosiveWith({ stun })).not.toThrow();
+    }
+    for (const stun of [0, 1001, decimal('2.5')]) {
+      expect(explosiveWith({ stun })).toThrow(/defective/);
+    }
+    expect(explosiveWith({ weight: 0 })).not.toThrow();
+    expect(explosiveWith({ weight: decimal('0.45') })).not.toThrow();
+    for (const weight of [undefined, -1, decimal('0.455')]) {
+      expect(explosiveWith({ weight })).toThrow(/defective/);
+    }
+  });
+
+  it('name is non-empty text, blast is one of five, and an Explosive has no other property', () => {
     expect(explosiveWith({ name: '' })).toThrow(/defective/);
     expect(explosiveWith({ blast: 'smoke' })).toThrow(/defective/);
-    for (const blast of ['frag', 'incendiary', 'rocket', 'charge']) {
+    for (const blast of ['frag', 'incendiary', 'rocket', 'charge', 'flash']) {
       expect(explosiveWith({ blast })).not.toThrow();
     }
-    expect(explosiveWith({ weight: 1 })).toThrow(/defective/);
+    expect(explosiveWith({ price: 1 })).toThrow(/defective/);
   });
 
   it('burn_interval and door_burn_time are at least 1 Tick and at most 10,000, and burn_damage is a whole number of at least 0', () => {

@@ -1907,8 +1907,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
   // Its second column explains every symbol, and stands beside the first, not under it.
   await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
-  // The Exposure symbol is shown at 5 severities beside the 7 symbols of the entries, Flanking among them.
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(19);
+  // The Exposure symbol is shown at 5 severities beside the 14 symbols of the entries, Flanking among them.
+  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(26);
   await expect(id(page, 'sim2-help-symbols')).toContainText('Yellow: its weapon is raised');
   // Help stands beside the close control, at the right end of the row, and never on a line of its own.
   const helpBox = (await id(page, 'sim2-help').boundingBox())!;
@@ -1987,7 +1987,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     );
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(9);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(12);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -2025,6 +2025,26 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-health-bars')).not.toBeChecked();
   await page.keyboard.press('b');
   await expect(id(page, 'combat-health-bars')).toBeChecked();
+  // Symbols, Strain bars: the checkbox opens on, and its button and the D key press it.
+  await expect(id(page, 'combat-strain-bars')).toBeChecked();
+  await id(page, 'sim2-switch-strain-bars').click();
+  await expect(id(page, 'combat-strain-bars')).not.toBeChecked();
+  await page.keyboard.press('d');
+  await expect(id(page, 'combat-strain-bars')).toBeChecked();
+  // Sight, Show: its button and the I key step through its choices, of which only the first shows everything; and
+  // Contacts: the checkbox opens on, and its button and the U key press it.
+  await expect(id(page, 'combat-knowledge')).toHaveValue('everything');
+  await id(page, 'sim2-switch-knowledge').click();
+  await expect(id(page, 'combat-knowledge')).toHaveValue('agents');
+  await page.keyboard.press('i');
+  await expect(id(page, 'combat-knowledge')).toHaveValue('enemies');
+  await page.keyboard.press('i');
+  await expect(id(page, 'combat-knowledge')).toHaveValue('everything');
+  await expect(id(page, 'combat-contacts')).toBeChecked();
+  await id(page, 'sim2-switch-contacts').click();
+  await expect(id(page, 'combat-contacts')).not.toBeChecked();
+  await page.keyboard.press('u');
+  await expect(id(page, 'combat-contacts')).toBeChecked();
   // Symbols, Names: the checkbox opens off, and its button and the N key press it.
   await expect(id(page, 'combat-names')).not.toBeChecked();
   await id(page, 'sim2-switch-names').click();
@@ -2234,12 +2254,13 @@ test('CSIM2, Setup, Explosives: a number field for each Explosive of each side i
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
   // Setup, Explosives: under the rows of each side stands one line with a number field for each Explosive of the
   // Game build, in its order, each named by its name.
-  const explosives = ['frag_grenade', 'incendiary_grenade', 'rocket', 'c4_charge'];
+  const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
   for (const side of ['agents', 'enemies'] as const) {
     const line = id(page, `combat-explosives-${side}`);
     await expect(line.locator('.label')).toHaveText([
       'Frag grenade',
       'Incendiary grenade',
+      'Stun grenade',
       'Rocket',
       'C4 charge',
     ]);
@@ -2327,7 +2348,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   test.setTimeout(180_000);
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
-  // Setup, Explosives: each Agent carries 2 of the Rocket beside the three it opens with. The field is stored a
+  // Setup, Explosives: each Agent carries 2 of the Rocket beside the four it opens with. The field is stored a
   // moment after it is set, so Place waits for it.
   await id(page, 'combat-explosive-agents-rocket').fill('2');
   await expect.poll(() => storedConfiguration(page)).toContain('\\"rocket\\":2');
@@ -2341,6 +2362,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   await expect(row.locator('button')).toHaveText([
     'Frag grenade ×1',
     'Incendiary grenade ×1',
+    'Stun grenade ×1',
     'Rocket ×2',
     'C4 charge ×1',
   ]);
@@ -2348,7 +2370,7 @@ test('CSIM2, Selected Combatant: a button for each Explosive it carries marks it
   const rowBox = (await row.boundingBox())!;
   expect(rowBox.y).toBeGreaterThanOrEqual(body.y + body.height);
   const button = (explosive: string) => id(page, `combat-explosive-button-${explosive}`);
-  const explosives = ['frag_grenade', 'incendiary_grenade', 'rocket', 'c4_charge'];
+  const explosives = ['frag_grenade', 'incendiary_grenade', 'stun_grenade', 'rocket', 'c4_charge'];
   const expectMarked = async (marked: string | null): Promise<void> => {
     for (const explosive of explosives) {
       await (explosive === marked
@@ -2483,8 +2505,8 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
     await expect(id(page, 'combat-shot-types').locator('.combat-marked')).toHaveText([marked]);
   };
   // One button for each Shot type that the Weapon handling of the Combatant offers, each named by its Shot type, and
-  // the Snap shot is in force when the screen opens.
-  await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Aimed shot', 'Burst']);
+  // Strike as the last, and the Snap shot is in force when the screen opens.
+  await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Aimed shot', 'Burst', 'Strike']);
   await expectMarked('Snap shot');
   // They stand under the Step type buttons, in the Selected Combatant part.
   const stepTypes = (await id(page, 'combat-step-type-standard').boundingBox())!;
@@ -2493,11 +2515,16 @@ test('CSIM2, Selected Combatant: a button for each Shot type of its Weapon handl
   // A button puts its Shot type in force for the next Shoot by pointer, and gives no Tactical order itself.
   await id(page, 'combat-shot-type-burst').click();
   await expectMarked('Burst');
+  // Strike is marked in place of the Shot type in force, until a Shot type is pressed.
+  await id(page, 'combat-strike').click();
+  await expectMarked('Strike');
+  await id(page, 'combat-shot-type-burst').click();
+  await expectMarked('Burst');
   await expect(id(page, 'combat-log')).not.toContainText('is ordered');
   // The Weapon handling of Agent 1 does not offer the Burst, so the Snap shot is in force while it is selected.
   await id(page, 'combat-row-agents-1').click();
   await expect(id(page, 'combat-selected-name')).toHaveText('Agent 1');
-  await expect(buttons).toHaveText(['Hip shot', 'Snap shot']);
+  await expect(buttons).toHaveText(['Hip shot', 'Snap shot', 'Strike']);
   await expectMarked('Snap shot');
   // The Burst is in force again for a Combatant whose Weapon handling offers it.
   await id(page, 'combat-row-agents-2').click();

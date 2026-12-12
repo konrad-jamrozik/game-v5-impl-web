@@ -170,7 +170,8 @@ export function articleVisible(
     // No Player API value includes a DetachedCombatTeam either: `session.combatSimulator.getContent()` returns them.
     // Nor a CombatMap: `session.combatSimulator.getCombatMaps()` returns them. Nor a Biome:
     // `session.combatSimulator.getBiomes()` returns them.
-    // Nor the TacticalCombatParameters, the TacticalAiParameters, a WeaponHandling, an Explosive, a PieceKind, or a
+    // Nor the TacticalCombatParameters, the TacticalAiParameters, the TacticalDetectionParameters, the
+    // TacticalStrainParameters, an AttributeProfile, a WeaponHandling, an Explosive, a PieceKind, or a
     // PieceMaterial: no Campaign has a Tactical combat.
     case 'DetachedCombatTeam':
     case 'CombatMap':
@@ -181,6 +182,9 @@ export function articleVisible(
     case 'PieceMaterial':
     case 'TacticalCombatParameters':
     case 'TacticalAiParameters':
+    case 'TacticalDetectionParameters':
+    case 'TacticalStrainParameters':
+    case 'AttributeProfile':
     case 'FactionActivityLevel':
     case 'CampaignConfiguration':
     case 'ConfigurationParameters':

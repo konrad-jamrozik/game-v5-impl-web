@@ -82,7 +82,9 @@ import {
   dangerScaleHex,
   exposureOpacity,
   healthBarHex,
-  type HealthBar,
+  type FigureStrip,
+  type FigureSymbols,
+  type StripColour,
   type SymbolId,
 } from './symbols.ts';
 
@@ -458,8 +460,27 @@ const SYMBOL_SIZE = 0.62;
 const SYMBOL_LEAST_POINTS = 22;
 const SYMBOL_HEIGHT = 2.35;
 const SYMBOL_PIXELS = 96;
-/** CSIM2, Symbols: the picture of a name is this many pixels high, and the name stands this far under the feet. */
+/** CSIM2, What each side knows: the mark of a Contact on whose Tile no figure stands for its Combatant is this high. */
+const CONTACT_HEIGHT = 1.1;
+/** CSIM2, What each side knows: the figure of a Contact is this opaque. */
+const GHOST_OPACITY = 0.5;
+/**
+ * CSIM2, Symbols: the strips under a Combatant, in shares of the size of a symbol: how far under its feet the first one
+ * starts, how high a thin one and the thicker one of its health are, and how far apart two of them are.
+ */
+const STRIP_TOP = 0.14;
+const STRIP_THIN = 0.09;
+const STRIP_THICK = 0.16;
+const STRIP_RIM = 0.035;
+/** CSIM2, Symbols: the picture of a name is this many pixels high. */
 const NAME_PIXELS = 56;
+/**
+ * CSIM2, Symbols: a name, in shares of the size of a symbol: how high it is, and how far it stands under the feet of
+ * its Combatant, or under the strips where some are drawn.
+ */
+const NAME_SHARE = 0.7;
+const NAME_UNDER = 0.21;
+const NAME_UNDER_STRIPS = 0.135;
 /** CSIM2, Log lines: the frame around a marked Combatant is this large, in metres, and its middle this high. */
 const FRAME_SIZE = 2.5;
 const FRAME_HEIGHT = 0.9;
@@ -856,6 +877,18 @@ export async function mountMapScene(
   const combatMaterials = {
     /** Each corner of a part of a figure has the colour of what it is made of. */
     figure: new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true }),
+    /**
+     * What each side knows: the figure of a Contact is half see-through. It is drawn twice, first without colour, so
+     * that only the nearest of its parts are left, and then their colours, so that no part is seen through another.
+     */
+    ghostHull: new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false }),
+    ghost: new THREE.MeshLambertMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      transparent: true,
+      opacity: GHOST_OPACITY,
+      depthWrite: false,
+    }),
     over: overAll(OVER_OPACITY),
     faint: overAll(FAINT_OPACITY),
     fainter: overAll(FAINTER_OPACITY),
@@ -1031,6 +1064,7 @@ export async function mountMapScene(
       nose: colourOf(palette.combat.blast.shapes.nose),
       pack: colourOf(palette.combat.blast.shapes.pack),
       tube: colourOf(palette.combat.blast.shapes.tube),
+      canister: colourOf(palette.combat.blast.shapes.canister),
     } satisfies Record<BlastShape['colour'], Three.Color>,
   };
   /** Breaking: a chunk has the `color` of the PieceMaterial it is of. */
@@ -1145,6 +1179,22 @@ export async function mountMapScene(
       figurePools.set(id, made);
     }
     return made.pool;
+  };
+  /** CSIM2, What each side knows: the pools of the same parts of a figure that stands for a Contact. */
+  const ghostPools = new Map<string, readonly [Pool, Pool]>();
+  const ghostPoolsOf = (key: FigureMeshKey, side: Side): readonly [Pool, Pool] => {
+    const id = `${side}/${key}`;
+    let made = ghostPools.get(id);
+    if (made === undefined) {
+      figurePool(key, side);
+      const { geometry } = figurePools.get(id) as { readonly geometry: Three.BufferGeometry };
+      made = [
+        poolOf(geometry, combatMaterials.ghostHull, { order: 2.8 }),
+        poolOf(geometry, combatMaterials.ghost, { order: 2.9 }),
+      ];
+      ghostPools.set(id, made);
+    }
+    return made;
   };
   /**
    * CSIM2, Combatants on the Map view, Fire: the flash of a hit is the figure of its target drawn once more over
@@ -2087,6 +2137,7 @@ export async function mountMapScene(
     centre: number,
     colour: Three.Color,
     opacity: number,
+    height = SYMBOL_HEIGHT,
   ): void => {
     let sprite = symbolSprites[symbolsPut];
     if (sprite === undefined) {
@@ -2107,13 +2158,14 @@ export async function mountMapScene(
     sprite.material.opacity = opacity;
     sprite.center.set(centre, 0.5);
     sprite.scale.setScalar(symbolSize());
-    sprite.position.set(at.x, SYMBOL_HEIGHT, at.z);
+    sprite.position.set(at.x, height, at.z);
     sprite.visible = true;
   };
 
   /**
-   * CSIM2, Symbols, Health bars: the strips of the Health bars, each a plain rectangle that is turned to the camera
-   * and seen through walls. They are kept from one draw to the next, and those a draw does not need are hidden.
+   * CSIM2, Symbols, Health bars and Strain bars; What each side knows: the strips under the Combatants, each a plain
+   * rectangle that is turned to the camera and seen through walls. They are kept from one draw to the next, and those a
+   * draw does not need are hidden.
    */
   const stripSprites: Three.Sprite[] = [];
   let stripsPut = 0;
@@ -2151,35 +2203,61 @@ export async function mountMapScene(
     sprite.position.set(at.x, 0, at.z);
     sprite.visible = true;
   };
-  /** A Health bar: the strip of the health, and over it the thinner strip of the armor, on a dark ground. */
-  const putHealthBar = (at: FloorPoint, bar: HealthBar): void => {
+  const stripColourOf: Readonly<Record<StripColour, Three.Color>> = {
+    text: combatColours.text,
+    warning: combatColours.warning,
+    accent: combatColours.ring,
+    danger: combatColours.danger,
+    sight: shadeColour,
+    beam: combatColours.shots.beam,
+  };
+  /**
+   * The strips under a Combatant, one under the other on a dark ground: the thin one of its Detection, the thin one of
+   * its armor, the thicker one of its health, and the thin ones of its strain, each only where it has it. Gives how far
+   * down they reach, as a share of the size of a symbol: 0 where it has none.
+   */
+  const putStrips = (item: FigureSymbols): number => {
+    const strips: { readonly share: number; readonly high: number; readonly colour: Three.Color | string }[] =
+      [];
+    const thin = (strip: FigureStrip): void => {
+      strips.push({ share: strip.share, high: STRIP_THIN, colour: stripColourOf[strip.colour] });
+    };
+    if (item.detection !== null) {
+      thin(item.detection);
+    }
+    if (item.health !== null) {
+      if (item.health.armor !== null) {
+        strips.push({ share: item.health.armor, high: STRIP_THIN, colour: combatColours.flash.armor });
+      }
+      strips.push({
+        share: item.health.health,
+        high: STRIP_THICK,
+        colour: healthBarHex(item.health.health),
+      });
+    }
+    item.strain.forEach(thin);
+    if (strips.length === 0) {
+      return 0;
+    }
     const size = symbolSize();
     const width = size * 1.5;
-    const high = size * 0.16;
-    const thin = bar.armor === null ? 0 : size * 0.09;
-    const rim = size * 0.035;
-    const top = size * 0.14;
-    putStrip(
-      at,
-      -width / 2 - rim,
-      top - rim,
-      width + 2 * rim,
-      thin + high + 2 * rim + (thin > 0 ? rim : 0),
-      stripColours.back,
-      12,
-    );
-    if (bar.armor !== null) {
-      putStrip(at, -width / 2, top, width * bar.armor, thin, combatColours.flash.armor, 13);
+    const rim = size * STRIP_RIM;
+    const high = strips.reduce((sum, strip) => sum + strip.high * size + rim, rim);
+    let top = size * STRIP_TOP;
+    putStrip(item.at, -width / 2 - rim, top - rim, width + 2 * rim, high, stripColours.back, 12);
+    for (const strip of strips) {
+      putStrip(
+        item.at,
+        -width / 2,
+        top,
+        width * strip.share,
+        strip.high * size,
+        stripColours.fill.set(strip.colour),
+        13,
+      );
+      top += strip.high * size + rim;
     }
-    putStrip(
-      at,
-      -width / 2,
-      top + thin + (thin > 0 ? rim : 0),
-      width * bar.health,
-      high,
-      stripColours.fill.set(healthBarHex(bar.health)),
-      13,
-    );
+    return top / size;
   };
   /**
    * CSIM2, Symbols: the picture of a name, in white on a dark ground, as wide as the name asks for.
@@ -2220,8 +2298,9 @@ export async function mountMapScene(
   /** The names under the Combatants, each turned to the camera and seen through walls, kept as the symbols are. */
   const nameSprites: Three.Sprite[] = [];
   let namesPut = 0;
-  const nameHeight = (): number => symbolSize() * 0.7;
-  const putName = (at: FloorPoint, name: string, underBar: boolean, onFloor = false): void => {
+  const nameHeight = (): number => symbolSize() * NAME_SHARE;
+  /** `under` says how far down the strips under the Combatant reach, as `putStrips` gives it. */
+  const putName = (at: FloorPoint, name: string, under: number, onFloor = false): void => {
     let sprite = nameSprites[namesPut];
     if (sprite === undefined) {
       sprite = new THREE.Sprite(
@@ -2240,10 +2319,13 @@ export async function mountMapScene(
     sprite.material.color.copy(combatColours.text);
     sprite.userData['aspect'] = aspect;
     sprite.userData['onFloor'] = onFloor;
-    // The top edge of the name stands a little under the feet, and under the Health bar where one is drawn. PCAT, All
+    // The top edge of the name stands a little under the feet, and under the strips where some are drawn. PCAT, All
     // kinds: a name on the floor stands on its point, as large as the floor has it whatever the zoom, and what stands
     // in front of it hides it, so that it is read as the name of the Piece behind it and of no other.
-    sprite.center.set(0.5, onFloor ? 0 : underBar ? 1.85 : 1.3);
+    sprite.center.set(
+      0.5,
+      onFloor ? 0 : 1 + (under > 0 ? under + NAME_UNDER_STRIPS : NAME_UNDER) / NAME_SHARE,
+    );
     sprite.material.depthTest = onFloor;
     const high = onFloor ? FLOOR_NAME_HEIGHT : nameHeight();
     sprite.scale.set(high * aspect, high, 1);
@@ -2419,6 +2501,9 @@ export async function mountMapScene(
     for (const { pool } of figurePools.values()) {
       pool.begin();
     }
+    for (const pool of [...ghostPools.values()].flat()) {
+      pool.begin();
+    }
     for (const pool of flashPools.values()) {
       pool.begin();
     }
@@ -2461,6 +2546,17 @@ export async function mountMapScene(
 
     if (view !== null) {
       for (const figure of view.figures) {
+        // What each side knows: the figure of a Contact tells nothing of what becomes of its Combatant.
+        if (figure.ghost === true) {
+          const shade = drawn.colour.setScalar(figureShade(figure));
+          for (const part of figureParts(figure)) {
+            drawn.matrix.fromArray(part.matrix);
+            for (const pool of ghostPoolsOf(part.mesh, figure.side)) {
+              pool.put(drawn.matrix, shade);
+            }
+          }
+          continue;
+        }
         // Fire: a hit shakes the figure of its target.
         const pose = movedPose(figure, hitShake(view.shots, view.time, figure.id));
         // Fallen: a figure darkens as it falls.
@@ -2664,22 +2760,14 @@ export async function mountMapScene(
       }
       // Symbols: the symbol of its Task stands over each Combatant, with its left half over it when the triangle of
       // its Exposure stands beside it at the right.
+      const strips: { readonly at: FloorPoint; readonly under: number }[] = [];
       for (const item of view.symbols) {
         if (item.task !== null) {
-          putSymbol(
-            item.task,
-            item.at,
-            1.03,
-            item.colour === 'accent'
-              ? combatColours.ring
-              : item.colour === 'warning'
-                ? combatColours.warning
-                : combatColours.text,
-            item.faded ? FADED_SYMBOL : 1,
-          );
+          putSymbol(item.task, item.at, 1.03, stripColourOf[item.colour], item.faded ? FADED_SYMBOL : 1);
         }
-        if (item.health !== null) {
-          putHealthBar(item.at, item.health);
+        const under = putStrips(item);
+        if (under > 0) {
+          strips.push({ at: item.at, under });
         }
         if (item.severity !== null) {
           putSymbol(
@@ -2701,9 +2789,41 @@ export async function mountMapScene(
           putName(
             at,
             label.name,
-            view.symbols.some((item) => item.health !== null && item.at.x === at.x && item.at.z === at.z),
+            strips.find((item) => item.at.x === at.x && item.at.z === at.z)?.under ?? 0,
             label.onFloor === true,
           );
+        }
+      }
+      // What each side knows: a question mark over the Tile of each Contact of a Combatant that is not Spotted, in the
+      // Side colour of the Combatant, with a ring on the floor where no figure stands for it and a dashed line from
+      // there to where it really is.
+      for (const mark of view.contacts) {
+        const colour = combatColours.areas[mark.side];
+        putSymbol('question', mark.at, 0.5, colour, 1, mark.figure ? SYMBOL_HEIGHT : CONTACT_HEIGHT);
+        if (!mark.figure) {
+          drawn.position.set(mark.at.x, RING_LIFT, mark.at.z);
+          pools.thinRings.put(
+            drawn.matrix.compose(drawn.position, drawn.level, drawn.scale.set(1, 1, 1)),
+            colour,
+          );
+        }
+        if (mark.really !== null) {
+          for (const stretch of tacticsLineStretches(mark.at, mark.really, true)) {
+            putSolid(
+              pools.over,
+              {
+                x: stretch.x,
+                y: PATH_LIFT,
+                z: stretch.z,
+                sizeX: GO_TO_PATH_WIDTH,
+                sizeY: PATH_HEIGHT,
+                sizeZ: stretch.length,
+                turn: stretch.turn,
+                pitch: 0,
+              },
+              colour,
+            );
+          }
         }
       }
       for (const tile of view.destinationTiles) {
@@ -2944,6 +3064,9 @@ export async function mountMapScene(
       pool.end();
     }
     for (const { pool } of figurePools.values()) {
+      pool.end();
+    }
+    for (const pool of [...ghostPools.values()].flat()) {
       pool.end();
     }
     for (const pool of flashPools.values()) {
@@ -3477,6 +3600,10 @@ export async function mountMapScene(
       puffMaterial.dispose();
       sparkGeometry.dispose();
       sparkLines.material.dispose();
+      for (const pool of [...ghostPools.values()].flat()) {
+        pool.dispose();
+      }
+      ghostPools.clear();
       for (const { pool, geometry } of figurePools.values()) {
         pool.dispose();
         geometry.dispose();

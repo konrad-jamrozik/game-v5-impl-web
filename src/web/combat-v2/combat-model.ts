@@ -26,14 +26,18 @@ import {
   TICK,
   TILE_VOXELS,
   TIME_UNIT,
+  UNNERVED_NAMES,
   UPRIGHT,
   facingNearest,
+  isDucking,
+  otherSide,
   rotatedFacing,
   sameCombatMap,
   stanceOf,
   startingAreaTiles,
   timeUnitsOf,
   weaponPoint,
+  type AttributeProfileGdr,
   type BlastLook,
   type BrokenPiece,
   type CombatMap,
@@ -52,10 +56,12 @@ import {
   type StepType,
   type TacticalBlast,
   type TacticalBlastRecord,
+  type TacticalBlowRecord,
   type TacticalBody,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
+  type TacticalContact,
   type CombatantExposure,
   type TacticalFireRecord,
   type TacticalHarmRecord,
@@ -66,6 +72,7 @@ import {
   type TacticalShotOption,
   type TacticalShotRecord,
   type TacticalSighting,
+  type TacticalStrain,
   type TilePosition,
   type TileScore,
   type TileScores,
@@ -100,6 +107,7 @@ import {
   type SpreadCone,
   type TileTint,
 } from './combat-view.ts';
+import { suppliedOf } from './attribute-rows.ts';
 import {
   chunksOf,
   scorchOf,
@@ -109,12 +117,30 @@ import {
   type FlameTile,
   type ScorchedTile,
 } from './blast-effects.ts';
+import {
+  HELD_BACK_COLOURS,
+  HELD_BACK_NAMES,
+  STRAIN_BARS_KEY,
+  heldBackOf,
+  strainStrips,
+} from './held-back.ts';
+import {
+  CONTACTS_KEY,
+  KNOWLEDGE_KEY,
+  OPENING_KNOWLEDGE_CHOICE,
+  contactMarks,
+  detectionStrip,
+  isOpponentShown,
+  shownAs,
+  type KnowledgeChoice,
+} from './known-view.ts';
 import { columnBoxes, heightOfVoxels, mapShown, type Box, type Burst, type MapShown } from './map-model.ts';
 import { glassNear, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
 import { playedOn } from './tactical-runner.ts';
 import {
   FADED_SYMBOL,
+  HELD_BACK_SYMBOLS,
   STANCE_SYMBOLS,
   TASK_SYMBOLS,
   dangerScaleHex,
@@ -123,6 +149,7 @@ import {
   type FigureLabel,
   type FigureSymbols,
   type GoToMark,
+  type HeldBack,
   type SymbolColour,
   type SymbolId,
 } from './symbols.ts';
@@ -225,7 +252,10 @@ export function ticksOver(
 // ---------------------------------------------------------------------------------------------------------------
 // Setup
 
-/** CSIM2, Setup: the two teams as the Teams pane of the Combat simulator holds them (CSIM, Teams). */
+/**
+ * CSIM2, Setup: the two teams as the Teams pane of the Combat simulator holds them (CSIM, Teams), each row with the
+ * Attributes of its Combatant; see `attribute-rows.ts`.
+ */
 export interface TeamsSetup {
   readonly team: string;
   readonly site: string;
@@ -388,7 +418,9 @@ function carriedBy(
 /**
  * CSIM2, Setup, Place: the setup the operation starts a Tactical combat of: the rows, on the Combat map shown, with
  * the seed the Seed field holds, and each Combatant carrying what the fields of the Explosives of its side hold. The
- * Weapon of an Enemy is the `weapon` of its EnemyArchetype.
+ * Weapon of an Enemy is the `weapon` of its EnemyArchetype. `fight` gives the Attribute profiles of the Game build, of
+ * which each Combatant has the Attributes its row names, and whether the Tactical combat is in Plain view; without
+ * profiles no Combatant is given any Attribute.
  */
 export function tacticalSetupOf(
   content: CombatSimulatorContent,
@@ -397,8 +429,11 @@ export function tacticalSetupOf(
   seed: string,
   explosives: readonly Explosive[] = [],
   carried: ExplosivesSetup = OPENING_EXPLOSIVES,
+  fight: { readonly profiles?: readonly AttributeProfileGdr[]; readonly plainView?: boolean } = {},
 ): TacticalCombatSetup {
   const names = combatantNames(content, teams);
+  const profiles = fight.profiles ?? [];
+  const supplied = (row: AgentRow | EnemyRow) => (profiles.length === 0 ? {} : suppliedOf(profiles, row));
   const agentsCarry = carriedBy(explosives, carried, 'agents');
   const enemiesCarry = carriedBy(explosives, carried, 'enemies');
   return {
@@ -408,14 +443,17 @@ export function tacticalSetupOf(
       ...numbersOf(row.values),
       weapon: row.weapon,
       explosives: agentsCarry,
+      ...supplied(row),
     })),
     enemies: teams.enemies.map((row, index) => ({
       name: names.enemies[index] ?? '',
       ...numbersOf(row.values),
       weapon: content.enemyArchetypes.find((item) => item.id === row.archetype)?.weapon ?? '',
       explosives: enemiesCarry,
+      ...supplied(row),
     })),
     seed,
+    ...(fight.plainView === true ? { plainView: true } : {}),
   };
 }
 
@@ -531,7 +569,9 @@ export function conditionLine(combatant: TacticalCombatant): string | null {
   return combatant.condition === 'dead'
     ? 'Dead'
     : combatant.condition === 'incapacitated'
-      ? 'Incapacitated'
+      ? combatant.unconscious
+        ? HELD_BACK_NAMES.unconscious
+        : 'Incapacitated'
       : null;
 }
 
@@ -563,6 +603,8 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
       return `Fires at ${nameOf(state, action.target)}`;
     case 'recover':
       return 'Recovers';
+    case 'blow':
+      return `Strikes at ${nameOf(state, action.target)}`;
     case 'release':
       return `${RELEASE_VERBS[deliveryOf(state, action.explosive)].doing} ${explosiveText(state, action.explosive)}`;
   }
@@ -602,6 +644,8 @@ export function orderText(state: TacticalCombatState, order: TacticalOrderReques
       return `Go to ${tileName(order.tile)}, ${STEP_TYPE_NAMES[order.stepType]}`;
     case 'shoot':
       return `Shoot at ${nameOf(state, order.target)}, ${SHOT_TYPE_NAMES[order.shotType]}`;
+    case 'strike':
+      return `Strike at ${nameOf(state, order.target)}`;
     case 'face':
       return `Face ${FACING_NAMES[order.facing]}${order.kneeling ? ', Kneeling' : ''}${order.lean === null ? '' : `, Lean ${order.lean}`}`;
     case 'bomb':
@@ -663,30 +707,33 @@ export const HELP_SYMBOLS_TITLE = 'Symbols';
 
 /**
  * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with its
- * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant shoots at no one, and Accent
- * while it shoots, i.e. over its Aim, its Fire, and its Recover. The symbol of a Bounding Combatant that has made its
- * move of the Bound is faded.
+ * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant attacks no one, and Accent
+ * while it shoots or strikes, i.e. over its Aim, its Fire, its Recover, and its Blow. The symbol of a Bounding
+ * Combatant that has made its move of the Bound is faded.
  */
 export function taskSymbolLook(combatant: TacticalCombatant): {
   readonly colour: SymbolColour;
   readonly faded: boolean;
 } {
   const kind = combatant.action?.kind;
-  const shoots = kind === 'aim' || kind === 'fire' || kind === 'recover';
+  const attacks = kind === 'aim' || kind === 'fire' || kind === 'recover' || kind === 'blow';
   return {
-    colour: shoots ? 'accent' : combatant.raised ? 'warning' : 'text',
+    colour: attacks ? 'accent' : combatant.raised ? 'warning' : 'text',
     faded: combatant.task === 'bounding' && combatant.boundFrom === null,
   };
 }
 
-/** CSIM2, Layout: the legend and the Help note show a Task symbol in each of its looks, and say what each tells. */
-export const SYMBOL_LOOKS: readonly {
+/** What the legend or the Help note shows of a symbol in one of its looks. */
+export interface SymbolLook {
   readonly key: string;
   readonly symbol: SymbolId;
   readonly colour: string;
   readonly opacity: number;
   readonly name: string;
-}[] = [
+}
+
+/** CSIM2, Layout: the legend and the Help note show a Task symbol in each of its looks, and say what each tells. */
+export const SYMBOL_LOOKS: readonly SymbolLook[] = [
   {
     key: 'lowered',
     symbol: TASK_SYMBOLS.advancing,
@@ -701,7 +748,13 @@ export const SYMBOL_LOOKS: readonly {
     opacity: 1,
     name: 'Weapon raised',
   },
-  { key: 'shoots', symbol: TASK_SYMBOLS.advancing, colour: 'var(--accent)', opacity: 1, name: 'Shoots' },
+  {
+    key: 'shoots',
+    symbol: TASK_SYMBOLS.advancing,
+    colour: 'var(--accent)',
+    opacity: 1,
+    name: 'Shoots or strikes',
+  },
   {
     key: 'moved',
     symbol: TASK_SYMBOLS.bounding,
@@ -709,6 +762,30 @@ export const SYMBOL_LOOKS: readonly {
     opacity: FADED_SYMBOL,
     name: 'Bounding: move of the Bound made',
   },
+];
+
+/** CSIM2, Layout: the legend and the Help note show the symbol of each way in which a Combatant is held back. */
+export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
+  ['ducking', 'freezing', 'fleeing', 'firingWildly', 'unconscious'] as const satisfies readonly HeldBack[]
+).map((held) => ({
+  key: held,
+  symbol: HELD_BACK_SYMBOLS[held],
+  colour: `var(--${HELD_BACK_COLOURS[held]})`,
+  opacity: 1,
+  name: HELD_BACK_NAMES[held],
+}));
+
+/** CSIM2, Layout: the legend and the Help note show what each Strain bar, and the bar of the Detection, tells. */
+export const BAR_LOOKS: readonly (Pick<SymbolLook, 'key' | 'colour' | 'name'> & {
+  /** The checkbox with which the bar is shown. */
+  readonly shownBy: 'strainBars' | 'contacts';
+})[] = [
+  { key: 'energy', colour: 'var(--beam)', name: 'Energy', shownBy: 'strainBars' },
+  { key: 'winded', colour: 'var(--danger)', name: 'Energy while Winded', shownBy: 'strainBars' },
+  { key: 'morale', colour: 'var(--text)', name: 'Morale', shownBy: 'strainBars' },
+  { key: 'suppression', colour: 'var(--warning)', name: 'Suppression', shownBy: 'strainBars' },
+  { key: 'stun', colour: 'var(--accent)', name: 'Stun', shownBy: 'strainBars' },
+  { key: 'detection', colour: 'var(--sight)', name: 'Detection', shownBy: 'contacts' },
 ];
 
 /** CSIM2, Layout, Help: a symbol that changes its colour with a value is shown at 5 values, evenly spaced. */
@@ -766,7 +843,7 @@ export const HELP_SYMBOLS: readonly {
     symbol: TASK_SYMBOLS.advancing,
     accent: false,
     heading: 'Colour of a Task symbol',
-    text: 'what the Combatant does with its weapon. White: its weapon is lowered. Yellow: its weapon is raised, and it shoots at no one. Orange: it shoots, i.e. it aims at a target, fires, or recovers from the shot.',
+    text: 'what the Combatant does with its weapon. White: its weapon is lowered. Yellow: its weapon is raised, and it attacks no one. Orange: it shoots, i.e. it aims at a target, fires, or recovers from the shot, or it strikes an opponent beside it.',
     steps: SYMBOL_LOOKS.slice(0, 3).map((look) => ({
       label: look.name,
       colour: look.colour,
@@ -774,10 +851,40 @@ export const HELP_SYMBOLS: readonly {
     })),
   },
   {
+    symbol: HELD_BACK_SYMBOLS.ducking,
+    accent: false,
+    heading: HELD_BACK_NAMES.ducking,
+    text: 'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. This symbol and the four below stand in place of the Task symbol.',
+  },
+  {
+    symbol: HELD_BACK_SYMBOLS.freezing,
+    accent: false,
+    heading: HELD_BACK_NAMES.freezing,
+    text: 'the Combatant lost its nerve: it stays where it is with its head down.',
+  },
+  {
+    symbol: HELD_BACK_SYMBOLS.fleeing,
+    accent: false,
+    heading: HELD_BACK_NAMES.fleeing,
+    text: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
+  },
+  {
+    symbol: HELD_BACK_SYMBOLS.firingWildly,
+    accent: false,
+    heading: HELD_BACK_NAMES.firingWildly,
+    text: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
+  },
+  {
+    symbol: HELD_BACK_SYMBOLS.unconscious,
+    accent: false,
+    heading: HELD_BACK_NAMES.unconscious,
+    text: 'its Stun reached its current health: the Combatant lies there, out of the fight, until it comes to.',
+  },
+  {
     symbol: 'triangle',
     accent: false,
     heading: 'Exposure',
-    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent with a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
+    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent that its side knows of and that has a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them, and one that is Ducking counts for less. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
     steps: HELP_SEVERITIES.map((severity) => ({
       label: `${severity}%`,
       colour: dangerScaleHex(severity),
@@ -789,6 +896,18 @@ export const HELP_SYMBOLS: readonly {
     accent: false,
     heading: 'Health bar',
     text: 'how much of its health the Combatant has left, from green at full health to red near none. The thin white bar over it is how much of its armor is left.',
+  },
+  {
+    symbol: 'bars',
+    accent: false,
+    heading: 'Strain bars',
+    text: 'thin bars under the Health bar, each only while it tells something. Blue: the Energy of the Combatant, while it is below 90% of its Energy capacity, and red while the Combatant is Winded. White: its Morale, while that is below its Maximum Morale. Yellow: its Suppression. Orange: its Stun, which is full where it equals the current health of the Combatant and knocks it out.',
+  },
+  {
+    symbol: 'question',
+    accent: false,
+    heading: 'Contact',
+    text: 'where the other side takes a Combatant to stand that it has not Spotted, in the colour of the side of that Combatant. While everything is shown, a dashed line leads from there to where the Combatant really is, and a thin purple bar over each Combatant that is not Spotted shows its Detection: once the bar is full, the Combatant is Spotted.',
   },
   {
     symbol: null,
@@ -853,6 +972,12 @@ export function shotTypeButtons(
 export function shotTypeInForce(combatant: TacticalCombatant | null, marked: ShotType): ShotType {
   return combatant === null || combatant.handling.shotTypes.includes(marked) ? marked : OPENING_SHOT_TYPE;
 }
+
+/**
+ * CSIM2, Fight, Selected Combatant: what a click on an opponent has a Combatant do: shoot at it, by a Shot type, or
+ * strike at it, while the Strike button is marked.
+ */
+export type AttackByPointer = ShotType | 'strike';
 
 /** CSIM2, Fight, Selected Combatant: one of the five buttons that change the body of the Combatant. */
 export interface BodyButton {
@@ -1118,13 +1243,14 @@ export interface BlastReadout {
 
 /** CSIM2, Orders by pointer, Blast: the tooltip of the readout says what it holds and what the Map view shows. */
 export const BLAST_HELP =
-  'What the Blast of the marked Explosive would do at the Tile under the pointer, or at the Tile the selected Combatant stands on: the Pieces that would fall or break, each Combatant it would harm with its damage outcome, and the Tiles that would burn. On the Map view, the ring in Accent marks how far the Blast would break Voxel columns and the thinner ring in Danger how far it would harm Combatants; each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Where the rules would not let the Explosive be sent there, the readout says why.';
+  'What the Blast of the marked Explosive would do at the Tile under the pointer, or at the Tile the selected Combatant stands on: the Pieces that would fall or break, each Combatant it would harm with its damage outcome and its Stun, and the Tiles that would burn. A thrown Explosive may come down on another Tile near it, the further off the longer the throw and the lower the throwing accuracy. On the Map view, the ring in Accent marks how far the Blast would break Voxel columns and the thinner ring in Danger how far it would harm Combatants; each Voxel column that would break is tinted in Danger, and each Tile that would burn in Warning. Where the rules would not let the Explosive be sent there, the readout says why.';
 
 /**
  * CSIM2, Orders by pointer, Blast: the readout names the Explosive and the Tile, and says what the Blast would do,
  * e.g. "Frag grenade at (12, 7): 3 Pieces fall, 2 more break · Soldier 2 −28 · Agent 3 −6", each number the damage
- * outcome of that Combatant, followed by the Tiles that would burn, e.g. "9 Tiles burn"; ": no harm" where it would
- * do none of them. Where the rules would not let the Explosive be sent there, it says why.
+ * outcome of that Combatant, with the Stun the Blast would add to it, e.g. "Soldier 2 −28, Stun +12", or "Soldier 2
+ * Stun +30" for one it would only stun, followed by the Tiles that would burn, e.g. "9 Tiles burn"; ": no harm" where
+ * it would do none of them. Where the rules would not let the Explosive be sent there, it says why.
  */
 export function blastReadout(
   state: TacticalCombatState,
@@ -1140,7 +1266,13 @@ export function blastReadout(
   const burning = tilesBurnText(blast.burning.length);
   const parts = [
     ...(pieces === null ? [] : [pieces]),
-    ...blast.harmed.map((harm) => `${nameOf(state, harm.combatant)} ${MINUS}${harm.damage}`),
+    ...blast.harmed.map(
+      (harm) =>
+        `${nameOf(state, harm.combatant)} ${[
+          ...(harm.damage > 0 ? [`${MINUS}${harm.damage}`] : []),
+          ...(harm.stun > 0 ? [stunText(harm.stun)] : []),
+        ].join(', ')}`,
+    ),
     ...(burning === null ? [] : [burning]),
   ];
   return {
@@ -1252,18 +1384,35 @@ export function goToLine(time: number): string {
  * that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the
  * selected Combatant would have at it from the Tile, e.g. "Soldier 2: sees 45% of Agent 1, not facing it · Hip
  * 12.4% · Snap 26.6% · Aimed 41.0% · Burst 26.6% to 9.1%". A Combatant with no Line of fire to the selected one, for
- * which `sighting` is null, sees 0% of it.
+ * which `sighting` is null, sees 0% of it. `known` is what stands before the shots at one that the side of the
+ * selected Combatant has not Spotted; see `knownAs`.
  */
 export function sightingLine(
   name: string,
   selectedName: string,
   sighting: TacticalSighting | null,
   shots: readonly TacticalShotOption[],
+  known: string | null = null,
 ): string {
   const share = sighting === null ? 0 : Math.round(sighting.share * 100);
   const outside = sighting !== null && !sighting.inFrontOfIt ? ', not facing it' : '';
   const chances = shots.map((shot) => ` · ${shotChances(shot)}`);
-  return `${name}: sees ${share}% of ${selectedName}${outside}${chances.join('')}`;
+  return `${name}: sees ${share}% of ${selectedName}${outside}${known === null ? '' : ` · ${known}`}${chances.join('')}`;
+}
+
+/**
+ * CSIM2, Orders by pointer, Outlook: what the side of the selected Combatant knows of one that it has not Spotted: the
+ * Tile on which its Contact shows it, at which the shots are, or that it has no Contact of it, so that no shot is. Null
+ * for one that is Spotted.
+ */
+export function knownAs(
+  combatant: Pick<TacticalCombatant, 'spotted' | 'contact'> | undefined,
+): string | null {
+  return combatant === undefined || combatant.spotted
+    ? null
+    : combatant.contact === null
+      ? 'no Contact'
+      : `Contact at ${tileName(combatant.contact.tile)}`;
 }
 
 /**
@@ -1271,12 +1420,12 @@ export function sightingLine(
  * side with a Line of fire at Tile (12, 30)".
  */
 export function outlookHeading(side: Side, tile: TilePosition): string {
-  return `${SIDE_NAMES[side === 'agents' ? 'enemies' : 'agents']} with a Line of fire at Tile ${tileName(tile)}`;
+  return `${SIDE_NAMES[otherSide(side)]} with a Line of fire at Tile ${tileName(tile)}`;
 }
 
 /** CSIM2, Orders by pointer, Outlook: the tooltip of the heading says what a line holds. */
 export const OUTLOOK_HELP =
-  'Each Combatant of the other side that would have a Line of fire to the selected Combatant on this Tile, or to which the selected Combatant would have one from it: the share of the body of the selected Combatant that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the selected Combatant would have at it from the Tile, for a Shot type of several Fires that of its first and of its last. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
+  'Each Combatant of the other side that would have a Line of fire to the selected Combatant on this Tile, or to which the selected Combatant would have one from it: the share of the body of the selected Combatant that it would see, "not facing it" where the Tile does not lie in front of it, and the Hit chance of each shot the selected Combatant would have at it from the Tile, for a Shot type of several Fires that of its first and of its last. Of one that is not Spotted, the line names the Tile on which its Contact shows it, at which the shots would be, or says that the side of the selected Combatant has no Contact of it. The Tile is the one under the pointer, or the one the selected Combatant stands on.';
 
 /**
  * CSIM2, Orders by pointer, Outlook: the lines of the outlook of a Tile: one for each Combatant of the other side
@@ -1293,11 +1442,17 @@ export function outlookLines(
   const shotsAt = (id: string): TacticalShotOption[] => shots.filter((shot) => shot.target === id);
   const sighted = new Set(outlook.sighted.map((sighting) => sighting.combatant));
   const unsighted = [...new Set(shots.map((shot) => shot.target))].filter((id) => !sighted.has(id));
+  const line = (id: string, sighting: TacticalSighting | null): string =>
+    sightingLine(
+      nameOf(state, id),
+      selectedName,
+      sighting,
+      shotsAt(id),
+      knownAs(state.combatants.find((combatant) => combatant.id === id)),
+    );
   return [
-    ...outlook.sighted.map((sighting) =>
-      sightingLine(nameOf(state, sighting.combatant), selectedName, sighting, shotsAt(sighting.combatant)),
-    ),
-    ...unsighted.map((id) => sightingLine(nameOf(state, id), selectedName, null, shotsAt(id))),
+    ...outlook.sighted.map((sighting) => line(sighting.combatant, sighting)),
+    ...unsighted.map((id) => line(id, null)),
   ];
 }
 
@@ -1307,7 +1462,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there. The Stance buttons and Cancel order act for each Combatant of the Selection. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
+  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
 
 /** CSIM2, Orders by pointer, Use explosive and Blast: the help line of the Explosive buttons and of the Use explosive by pointer. */
 export const EXPLOSIVES_HELP_LINE =
@@ -1324,13 +1479,21 @@ export const BLAST_HELP_LINE =
 export const SIGHT_HELP_LINE =
   'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of it that no Piece hides from it. What lies behind it has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
+/** CSIM2, What each side knows: the help line of the Show select and of the Contacts checkbox. */
+export const KNOWLEDGE_HELP_LINE =
+  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while it is Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of it. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact, and while everything is shown a purple bar shows how far the other side is from Spotting a Combatant.';
+
+/** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
+export const STRAIN_HELP_LINE =
+  'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
+
 /** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
 /** CSIM2, Layout, Help: the keys of the view, which the note lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: 'W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. T: Task symbols. X: Exposure symbols. B: Health bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.',
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -1339,6 +1502,8 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Explosives', text: EXPLOSIVES_HELP_LINE },
   { heading: 'Blasts', text: BLAST_HELP_LINE },
   { heading: 'Line of sight', text: SIGHT_HELP_LINE },
+  { heading: 'What each side knows', text: KNOWLEDGE_HELP_LINE },
+  { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
     text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
@@ -1424,9 +1589,20 @@ function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: Tacti
   return `${aimed}, ${tally}${others.join('')}${left.join('')}`;
 }
 
-/** CSIM2, Log lines: what a Blast or a burn took of a Combatant, e.g. "armor −4, health −19". */
+/** CSIM2, Log lines, and Orders by pointer, Blast: the Stun that a Blast or a Blow adds, e.g. "Stun +12". */
+const stunText = (stun: number): string => `Stun +${stun}`;
+
+/**
+ * CSIM2, Log lines: what a Blast, a burn, or a Blow did to a Combatant, e.g. "armor −4, health −19, Stun +12", and
+ * "Stun +30" alone where it took nothing.
+ */
 function harmOf(harm: TacticalHarmRecord): string {
-  return `${harm.armorRemoved > 0 ? `armor ${MINUS}${harm.armorRemoved}, ` : ''}health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`;
+  const took = harm.damage > 0 || harm.stun === 0;
+  return [
+    ...(harm.armorRemoved > 0 ? [`armor ${MINUS}${harm.armorRemoved}`] : []),
+    ...(took ? [`health ${MINUS}${pointsText(harm.healthRemovedHundredths)}`] : []),
+    ...(harm.stun > 0 ? [stunText(harm.stun)] : []),
+  ].join(', ');
 }
 
 /**
@@ -1446,7 +1622,10 @@ function tilesBurnText(count: number): string | null {
   return count > 0 ? `${count} ${count === 1 ? 'Tile burns' : 'Tiles burn'}` : null;
 }
 
-/** CSIM2, Log lines: how the harm of a Blast or a burn ends where it leaves the Combatant dead or Incapacitated. */
+/**
+ * CSIM2, Log lines: how the harm of a Blast, a burn, or a Blow ends where it leaves the Combatant dead or
+ * Incapacitated.
+ */
 function leftText(state: TacticalCombatState, harm: TacticalHarmRecord): string {
   return harm.left === 'dead'
     ? `, ${nameOf(state, harm.combatant)} is dead`
@@ -1472,6 +1651,19 @@ function blastText(state: TacticalCombatState, entry: TacticalBlastRecord): stri
     ...(burning === null ? [] : [burning]),
   ];
   return `${explosiveName(state, entry.explosive)} of ${nameOf(state, entry.by)} bursts at ${tileName(entry.tile)}: ${parts.length === 0 ? 'no harm' : parts.join('; ')}`;
+}
+
+/**
+ * CSIM2, Log lines: the line of a Blow, e.g. "Agent 1 → Soldier 2: Strike, 60.0%, hits: health −12, Stun +20", "…,
+ * 60.0%, misses", or "…: Strike, finds nobody there" where its target was no longer on the Tile it struck.
+ */
+function blowText(state: TacticalCombatState, entry: TacticalBlowRecord): string {
+  const head = `${nameOf(state, entry.striker)} → ${nameOf(state, entry.target)}: Strike`;
+  if (entry.strikeChance === null) {
+    return `${head}, finds nobody there`;
+  }
+  const told = entry.harm === null ? 'misses' : `hits: ${harmOf(entry.harm)}${leftText(state, entry.harm)}`;
+  return `${head}, ${thousandthsText(entry.strikeChance)}, ${told}`;
 }
 
 function inputText(state: TacticalCombatState, input: TacticalInput): string {
@@ -1519,6 +1711,18 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
       return blastText(state, entry);
     case 'burn':
       return `${nameOf(state, entry.combatant)} burns: ${harmOf(entry)}${leftText(state, entry)}`;
+    case 'blow':
+      return blowText(state, entry);
+    case 'contact':
+      return `The ${SIDE_NAMES[entry.side]} ${entry.by === 'saw' ? 'sees' : 'hears'} ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}`;
+    case 'nerve':
+      return `${nameOf(state, entry.combatant)} ${entry.outcome === null ? 'keeps' : 'loses'} its nerve, ${thousandthsText(entry.probability)}${entry.outcome === null ? '' : `: ${UNNERVED_NAMES[entry.outcome]}`}`;
+    case 'unconscious':
+      return `${nameOf(state, entry.combatant)} falls ${HELD_BACK_NAMES.unconscious}`;
+    case 'cameTo':
+      return `${nameOf(state, entry.combatant)} comes to`;
+    case 'collapsed':
+      return `${nameOf(state, entry.combatant)} drops from exhaustion`;
   }
 }
 
@@ -1533,19 +1737,38 @@ export function logLine(state: TacticalCombatState, pieces: PieceCatalog, entry:
 export type LogTone = 'positive' | 'danger' | 'muted' | 'plain';
 
 /**
- * CSIM2, Log lines: a Fire that hit an Enemy is Positive, a Fire that hit an Agent is Danger, also where it hit an
- * Enemy as well, a Fire that hit no Combatant is Text secondary, a Blast or a burn that harmed an Agent is Danger, one
- * that harmed only Enemies is Positive, a Blast that harmed no Combatant is Text secondary, the end is Positive for
- * Won and Danger otherwise, and every other line is Text.
+ * CSIM2, Log lines: the Combatants to which what an entry tells did harm: whom a Fire or a Blow hit, whom a Blast or a
+ * burn harmed, and who lost its nerve, fell Unconscious, or dropped from exhaustion. Null for an entry that is about no
+ * harm at all, e.g. a Contact.
+ */
+function harmedIn(entry: TacticalLogEntry): readonly (string | null)[] | null {
+  switch (entry.kind) {
+    case 'fire':
+      return entry.shots.map((shot) => shot.combatant);
+    case 'blow':
+      return entry.harm === null ? [] : [entry.harm.combatant];
+    case 'blast':
+      return entry.harmed.map((harm) => harm.combatant);
+    case 'nerve':
+      return entry.outcome === null ? [] : [entry.combatant];
+    case 'burn':
+    case 'unconscious':
+    case 'collapsed':
+      return [entry.combatant];
+    default:
+      return null;
+  }
+}
+
+/**
+ * CSIM2, Log lines: a line that tells of harm to an Agent is Danger, also where an Enemy came to harm as well, one that
+ * tells of harm to Enemies alone is Positive, and one of something that might have done harm and did none, e.g. a Fire
+ * that hit no Combatant or a Nerve check that the Combatant passed, is Text secondary. The end is Positive for Won and
+ * Danger otherwise, and every other line is Text.
  */
 export function logTone(state: TacticalCombatState, entry: TacticalLogEntry): LogTone {
-  if (entry.kind === 'fire' || entry.kind === 'blast' || entry.kind === 'burn') {
-    const ids =
-      entry.kind === 'fire'
-        ? entry.shots.map((shot) => shot.combatant)
-        : entry.kind === 'blast'
-          ? entry.harmed.map((harm) => harm.combatant)
-          : [entry.combatant];
+  const ids = harmedIn(entry);
+  if (ids !== null) {
     const sides = new Set(ids.map((id) => state.combatants.find((combatant) => combatant.id === id)?.side));
     return sides.has('agents') ? 'danger' : sides.has('enemies') ? 'positive' : 'muted';
   }
@@ -1560,9 +1783,16 @@ export function logCombatants(entry: TacticalLogEntry): readonly string[] {
   switch (entry.kind) {
     case 'fire':
       return [...new Set([entry.shooter, entry.target, ...shotsByCombatant(entry).keys()])];
+    case 'blow':
+      return [entry.striker, entry.target];
     case 'task':
     case 'release':
     case 'burn':
+    case 'contact':
+    case 'nerve':
+    case 'unconscious':
+    case 'cameTo':
+    case 'collapsed':
       return [entry.combatant];
     case 'blast':
       return [...new Set([entry.by, ...entry.harmed.map((harm) => harm.combatant)])];
@@ -1868,19 +2098,19 @@ export function primaryClick(
 }
 
 /**
- * CSIM2, Placement, Turn, and Orders by pointer, Shoot and Face: the Tactical input a click of the secondary mouse
- * button on a Tile makes for the selected Combatant, `actor`. In the fight, on the Tile of a Combatant of the other
- * side that is Able to fight it is the Order input that gives the Shoot at it, with the Shot type `shotType`, and on
- * any other Tile but its own the Order input that gives the Face with the Facing nearest to the direction from its
- * Tile to that Tile, and with its body as it is, see `faceInForce`. During Placement it is the Place input where the
- * Combatant stands, with that Facing. Null where the click does nothing: without a selected Combatant, off the Combat
- * map, on its own Tile, and once the Tactical combat has ended.
+ * CSIM2, Placement, Turn, and Orders by pointer, Shoot or Strike, and Face: the Tactical input a click of the secondary
+ * mouse button on a Tile makes for the selected Combatant, `actor`. In the fight, on the Tile of a Combatant of the
+ * other side that is Able to fight it is the Order input that gives the Shoot at it, with the Shot type `attack`, or
+ * the Strike, and on any other Tile but its own the Order input that gives the Face with the Facing nearest to the
+ * direction from its Tile to that Tile, and with its body as it is, see `faceInForce`. During Placement it is the Place
+ * input where the Combatant stands, with that Facing. Null where the click does nothing: without a selected Combatant,
+ * off the Combat map, on its own Tile, and once the Tactical combat has ended.
  */
 export function secondaryClick(
   state: TacticalCombatState,
   actor: TacticalCombatant | null,
   tile: TilePosition | null,
-  shotType: ShotType,
+  attack: AttackByPointer,
 ): TacticalInput | null {
   if (actor === null || tile === null || state.stage === 'ended') {
     return null;
@@ -1891,7 +2121,10 @@ export function secondaryClick(
       return {
         kind: 'order',
         combatant: actor.id,
-        order: { kind: 'shoot', target: on.id, shotType },
+        order:
+          attack === 'strike'
+            ? { kind: 'strike', target: on.id }
+            : { kind: 'shoot', target: on.id, shotType: attack },
       };
     }
   }
@@ -2117,18 +2350,19 @@ export function gatherInputs(
 }
 
 /**
- * CSIM2, Orders by pointer, Shoot and Face: the Order inputs a click of the secondary mouse button on a Tile makes in
- * the fight, one for each Combatant of the Selection, `combatants`, by `secondaryClick`; a Combatant that stands on
- * the Tile faced is given none. The Shot type of each is the one in force for it; see `shotTypeInForce`.
+ * CSIM2, Orders by pointer, Shoot or Strike, and Face: the Order inputs a click of the secondary mouse button on a Tile
+ * makes in the fight, one for each Combatant of the Selection, `combatants`, by `secondaryClick`; a Combatant that
+ * stands on the Tile faced is given none. The Shot type of each is the one in force for it; see `shotTypeInForce`.
  */
 export function secondaryClicks(
   state: TacticalCombatState,
   combatants: readonly TacticalCombatant[],
   tile: TilePosition | null,
-  shotType: ShotType,
+  attack: AttackByPointer,
 ): TacticalInput[] {
   return combatants.flatMap((combatant) => {
-    const input = secondaryClick(state, combatant, tile, shotTypeInForce(combatant, shotType));
+    const each = attack === 'strike' ? attack : shotTypeInForce(combatant, attack);
+    const input = secondaryClick(state, combatant, tile, each);
     return input === null ? [] : [input];
   });
 }
@@ -2296,26 +2530,40 @@ export function strideOf(
 /** What the weapons of the Combatants shoot like: the `shot` of a Weapon, or null for one the Game build has not. */
 export type ShotOf = (weapon: string) => ShotKind | null;
 
+/** CSIM2, Combatants on the Map view, Fallen: how high a Blow throws the one it fells, in metres: at its chest. */
+const BLOW_HEIGHT = 1.2;
+
 /** The `shot` a weapon is drawn and heard with when the Game build has not the Weapon. */
 const UNKNOWN_SHOT: ShotKind = 'rifle';
 
 /**
  * CSIM2, Combatants on the Map view, Fallen: the time at which a Combatant that is not Able to fight ceased to be, and
- * what threw it then: the shot of the Fire, or the Blast, that felled it, by the share of its effective max health that
- * it took, or the burn, which throws it nowhere. Null where no entry of the Tactical log felled it.
+ * what threw it then: the shot of the Fire, the Blow, or the Blast that felled it, by the share of its effective max
+ * health that it took, or the burn or its own exhaustion, which throw it nowhere. One that fell Unconscious was thrown
+ * by the Blow or the Blast of that time that stunned it. Null where no entry of the Tactical log felled it.
  */
 function felledBy(
   state: TacticalCombatState,
   combatant: TacticalCombatant,
 ): { readonly time: number; readonly cause: FallCause } | null {
   const { id } = combatant;
-  const took = (record: { readonly healthRemovedHundredths: number }): number =>
-    record.healthRemovedHundredths / Math.max(1, combatant.maxHealth * 100);
+  // What throws it is as strong as what it took of it, of its health or as Stun.
+  const took = (record: { readonly healthRemovedHundredths: number; readonly stun?: number }): number =>
+    Math.max(record.healthRemovedHundredths, (record.stun ?? 0) * 100) /
+    Math.max(1, combatant.maxHealth * 100);
+  // The time at which it fell Unconscious, once an entry that tells so is met.
+  let stunnedAt: number | null = null;
   for (let index = state.log.length - 1; index >= 0; index -= 1) {
     const entry = state.log[index];
     if (entry === undefined) {
       continue;
     }
+    if (stunnedAt !== null && entry.time !== stunnedAt) {
+      break;
+    }
+    // Whether a harm felled it, by its wound or, at the time at which it fell Unconscious, by its Stun.
+    const felled = (harm: TacticalHarmRecord): boolean =>
+      harm.combatant === id && (harm.fell || (stunnedAt !== null && harm.stun > 0));
     if (entry.kind === 'fire') {
       const shot = entry.shots.find((item) => item.combatant === id && item.fell);
       if (shot !== undefined) {
@@ -2327,7 +2575,7 @@ function felledBy(
         return { time: entry.time, cause: { kind: 'shot', from, at, took: took(shot) } };
       }
     } else if (entry.kind === 'blast') {
-      const harm = entry.harmed.find((item) => item.combatant === id && item.fell);
+      const harm = entry.harmed.find(felled);
       if (harm !== undefined) {
         const explosive = state.explosives.find((item) => item.id === entry.explosive);
         return {
@@ -2340,11 +2588,24 @@ function felledBy(
           },
         };
       }
-    } else if (entry.kind === 'burn' && entry.combatant === id && entry.fell) {
+    } else if (entry.kind === 'blow') {
+      if (entry.harm !== null && felled(entry.harm)) {
+        const over = (tile: TilePosition) => ({ x: tile.x + 0.5, y: BLOW_HEIGHT, z: tile.y + 0.5 });
+        return {
+          time: entry.time,
+          cause: { kind: 'shot', from: over(entry.from), at: over(entry.to), took: took(entry.harm) },
+        };
+      }
+    } else if (
+      (entry.kind === 'burn' && entry.combatant === id && entry.fell) ||
+      (entry.kind === 'collapsed' && entry.combatant === id)
+    ) {
       return { time: entry.time, cause: { kind: 'slump' } };
+    } else if (entry.kind === 'unconscious' && entry.combatant === id) {
+      stunnedAt = entry.time;
     }
   }
-  return null;
+  return stunnedAt === null ? null : { time: stunnedAt, cause: { kind: 'slump' } };
 }
 
 /** What the Map view shows of the Combat map of a state, by that Combat map, without a Door open or a Piece broken. */
@@ -2535,6 +2796,69 @@ function releaseOf(
   return null;
 }
 
+/**
+ * CSIM2, Combatants on the Map view, Blow: a figure draws its weapon back over this share of its Blow, by this much of
+ * how far it then thrusts it ahead, and comes back to how it holds itself over this many Time Units after the Blow took
+ * effect.
+ */
+const BLOW_DRAWN = 0.55;
+const BLOW_BACK = 0.45;
+export const BLOW_SETTLE = 3;
+
+/** CSIM2, Combatants on the Map view, Blow: how a figure strikes at a moment. */
+interface Striking {
+  /** The Tile toward which it strikes. */
+  readonly toward: TilePosition;
+  /** How far it has turned there and brought its weapon up level, from 0 to 1. */
+  readonly ready: number;
+  /** How far it thrusts its weapon ahead, below 0 while it draws it back; see `FigurePose`. */
+  readonly thrust: number;
+}
+
+/**
+ * What is left at a time of the last Blow of a Combatant that took effect no more than a moment before; null for none.
+ */
+function struckOf(state: TacticalCombatState, id: string, time: number): Striking | null {
+  for (let index = state.log.length - 1; index >= 0; index -= 1) {
+    const entry = state.log[index];
+    if (entry === undefined || entry.time <= time - BLOW_SETTLE * TIME_UNIT) {
+      break;
+    }
+    if (entry.kind === 'blow' && entry.striker === id && entry.time <= time) {
+      const left = 1 - clamp01((time - entry.time) / (BLOW_SETTLE * TIME_UNIT));
+      return { toward: entry.to, ready: left, thrust: left * left };
+    }
+  }
+  return null;
+}
+
+/**
+ * CSIM2, Combatants on the Map view, Blow: how a Combatant strikes at a time: over its Blow it turns to the one it
+ * strikes, draws its weapon back, and thrusts it ahead as the Blow takes effect, and for a moment after that it comes
+ * back. Null otherwise. `standsOn` gives the Tile on which its side takes a target to stand.
+ */
+function strikingOf(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  time: number,
+  standsOn: (target: string) => TilePosition | null,
+): Striking | null {
+  const { action, id } = combatant;
+  if (action?.kind !== 'blow') {
+    return struckOf(state, id, time);
+  }
+  // A Blow that follows another starts from how that one left the figure.
+  const before = struckOf(state, id, action.started);
+  const share = actionShare(action, time);
+  const drawn = Math.sin((clamp01(share / BLOW_DRAWN) * Math.PI) / 2);
+  const ahead = clamp01((share - BLOW_DRAWN) / (1 - BLOW_DRAWN));
+  return {
+    toward: standsOn(action.target) ?? combatant.tile,
+    ready: lerp(before?.ready ?? 0, 1, drawn),
+    thrust: lerp(lerp(before?.thrust ?? 0, -BLOW_BACK, drawn), 1, ahead * ahead),
+  };
+}
+
 /** A Tile of no Combat map, on which the reach of a Lean is measured. */
 const ANY_TILE: TilePosition = { x: 0, y: 0 };
 
@@ -2567,10 +2891,14 @@ export const kneelingDrop = (kneelsUp: boolean): number =>
  * - **Aim:** it turns from its Facing to its target over the Aim, and the line runs from its weapon to the Aim point.
  * - **Recover:** its weapon kicks back at the Fire and comes forward again over the Recover, as it turns back to its
  *   Facing.
+ * - **Blow:** it turns to the one it strikes, draws its weapon back, and thrusts it ahead as the Blow takes effect.
  * - **Release:** over its Release it throws, launches, or goes down and sets the Explosive on the floor, by the
  *   `delivery` of the Explosive, and comes back to how it holds itself once the Release took effect.
- * - **Fallen:** a Combatant that is not Able to fight falls as a rag doll from the Fire, the Blast, or the burn that
- *   felled it on, thrown by what felled it, and then lies where it came to rest; see `rag-doll.ts`.
+ * - **Fallen:** a Combatant that is not Able to fight falls as a rag doll from what felled it on, thrown by it, and
+ *   then lies where it came to rest; see `rag-doll.ts`.
+ *
+ * Each figure stands where its Combatant is. Where a side takes a Combatant to be that it has not Spotted is told by
+ * `contactPose`, and whom a figure aims or strikes at it turns to as its side takes that one to stand.
  *
  * `time` is the time shown, which is that of the state or less than a Tick after it, and `covered` the ground
  * covered that goes with the state; see `strideOf`. `bodies` is what the rules hold of the body of each Combatant in
@@ -2589,6 +2917,10 @@ export function figurePoses(
   // Each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one.
   const ringed = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
   const places = new Map(state.combatants.map((combatant) => [combatant.id, placeOf(combatant, time)]));
+  // Where the other side takes each Combatant to stand, at which it aims, fires, and strikes (TCOMBAT, Contacts).
+  const taken = new Map(
+    state.combatants.map(({ id, contact }) => [id, contact === null ? places.get(id) : contact.tile]),
+  );
   const bodyOf = new Map(bodies.map((body) => [body.combatant, body]));
   return state.combatants.map((combatant): FigurePose => {
     const { action } = combatant;
@@ -2601,13 +2933,13 @@ export function figurePoses(
     const reach = leans === null ? null : leanReach(leans, combatant.facing);
     const lean = reach === null ? null : { x: reach.x * leant, z: reach.z * leant };
     // It turns to its target from where it holds its weapon, as the figure of a shooter does; see `firingPose`.
-    const toward = (target: string): number | null => {
-      const end = places.get(target);
+    const towardPlace = (end: { readonly x: number; readonly y: number } | undefined): number | null => {
       const from = { x: place.x + (lean?.x ?? 0), y: place.y + (lean?.z ?? 0) };
       return end === undefined || (from.x === end.x && from.y === end.y)
         ? null
         : Math.atan2(end.x - from.x, end.y - from.y);
     };
+    const toward = (target: string): number | null => towardPlace(taken.get(target));
     const facing = facingTurn(combatant.facing);
     let turn = facing;
     if (action?.kind === 'rotation') {
@@ -2619,6 +2951,15 @@ export function figurePoses(
     } else if (action?.kind === 'recover' && combatant.settled !== null) {
       turn = turnBetween(toward(combatant.settled.target) ?? facing, facing, share);
     }
+    // Blow: it turns to the one it strikes, with its weapon level, and comes back for a moment after it.
+    const striking = ableToFight(combatant)
+      ? strikingOf(state, combatant, time, (target) => taken.get(target) ?? null)
+      : null;
+    if (striking !== null) {
+      turn = turnBetween(turn, towardPlace(striking.toward) ?? turn, striking.ready);
+    }
+    const held =
+      action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0;
     // Kneeling: it goes down over its Kneel and comes up over its Stand up.
     const knelt =
       action?.kind === 'kneel' ? share : action?.kind === 'standUp' ? 1 - share : combatant.kneeling ? 1 : 0;
@@ -2640,9 +2981,9 @@ export function figurePoses(
       build: figureBuildOf(combatant.armor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
       stride: strideOf(combatant, time, covered),
-      raised:
-        action?.kind === 'raise' ? share : action?.kind === 'lower' ? 1 - share : combatant.raised ? 1 : 0,
+      raised: striking === null ? held : lerp(held, 1, striking.ready),
       kick: action?.kind === 'recover' ? 1 - share : 0,
+      ...(striking === null ? {} : { thrust: striking.thrust }),
       fallen: 0,
       kneel: Math.max(kneel, drop),
       lean,
@@ -2665,6 +3006,32 @@ export function figurePoses(
     }
     return pose;
   });
+}
+
+/**
+ * CSIM2, What each side knows: the figure that stands for a Combatant where a side takes it to be: on the Tile of its
+ * Contact, with the Facing, the Kneeling, and the Lean the Contact shows, with its weapon lowered, and half
+ * see-through. `pose` is how the Combatant itself is drawn, which tells what it wears and what weapon it has.
+ */
+export function contactPose(pose: FigurePose, contact: TacticalContact): FigurePose {
+  return {
+    id: pose.id,
+    side: pose.side,
+    x: contact.tile.x,
+    y: contact.tile.y,
+    facing: facingTurn(contact.facing),
+    ring: pose.ring,
+    build: pose.build,
+    shot: pose.shot,
+    stride: null,
+    raised: 0,
+    kick: 0,
+    ghost: true,
+    fallen: 0,
+    kneel: contact.kneeling ? kneelingDrop(false) : 0,
+    lean: contact.lean === null ? null : leanReach(contact.lean, contact.facing),
+    aim: null,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2718,7 +3085,7 @@ const SHOTS_OF_A_FIRE = 64;
 
 /**
  * What each harm of the Tactical log took, by the record of that harm: of a shot that hit a Combatant, of a Combatant
- * that a Blast harmed, or of a burn. Null for one that took nothing.
+ * that a Blast or a Blow harmed, or of a burn. Null for one that took nothing.
  */
 export type HarmsTaken = ReadonlyMap<object, ShotHarm | null>;
 
@@ -2726,7 +3093,7 @@ export type HarmsTaken = ReadonlyMap<object, ShotHarm | null>;
  * CSIM2, Combatants on the Map view, Fire, and Blasts on the Map view, Harm: what each harm made of late took: health,
  * or armor alone, and the share it took of the health, or of the armor, that the Combatant had before it. It reads the
  * entries made less than `SHOT_EFFECT_TIME` before `time`, the latest first: what a Combatant had before a harm is what
- * it has in the state, and what that harm and each later one took, whether a shot, a Blast, or a burn made it.
+ * it has in the state, and what that harm and each later one took, whether a shot, a Blast, a Blow, or a burn made it.
  */
 export function harmsTaken(state: TacticalCombatState, time: number): HarmsTaken {
   const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
@@ -2775,6 +3142,10 @@ export function harmsTaken(state: TacticalCombatState, time: number): HarmsTaken
           take(harm, harm.combatant);
         }
       }
+    } else if (entry.kind === 'blow') {
+      if (entry.harm !== null) {
+        take(entry.harm, entry.harm.combatant);
+      }
     } else if (entry.kind === 'burn') {
       take(entry, entry.combatant);
     }
@@ -2783,8 +3154,9 @@ export function harmsTaken(state: TacticalCombatState, time: number): HarmsTaken
 }
 
 /**
- * CSIM2, Blasts on the Map view, Harm: what the Blasts and the burns of late took, by which the figure of a
- * Combatant flashes as a hit makes it flash: each harm made no later than `time` that took armor or health.
+ * CSIM2, Blasts on the Map view, Harm, and Combatants on the Map view, Blow: what the Blasts, the burns, and the Blows
+ * of late took, by which the figure of a Combatant flashes as a hit makes it flash: each harm made no later than `time`
+ * that took armor or health.
  */
 export function blastHarmsAt(
   state: TacticalCombatState,
@@ -2800,7 +3172,14 @@ export function blastHarmsAt(
     if (entry.time > time) {
       continue;
     }
-    const records = entry.kind === 'blast' ? entry.harmed : entry.kind === 'burn' ? [entry] : [];
+    const records =
+      entry.kind === 'blast'
+        ? entry.harmed
+        : entry.kind === 'burn'
+          ? [entry]
+          : entry.kind === 'blow' && entry.harm !== null
+            ? [entry.harm]
+            : [];
     for (const record of records) {
       const harm = harms.get(record) ?? null;
       if (harm !== null) {
@@ -2994,7 +3373,7 @@ export function blastsRead(
             point,
             // Breaking and Glass: the chunks of what it broke, and the specks of the glass it shattered.
             ...blastWreckage(shown(), entry.pieces, burst, before, { seed: of, look: sizes.look }),
-            scorch: scorchOf(of, { x: point.x, z: point.z }, sizes.breachRadius),
+            scorch: scorchOf(sizes.look, of, { x: point.x, z: point.z }, sizes.breachRadius),
             fell: entry.pieces.some((piece) => piece.fell),
             burns:
               entry.tilesSetBurning > 0 && explosive.burnTime !== null
@@ -3245,11 +3624,11 @@ export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
   score:
     'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter + the field of fire weight × the Field of fire, rounded down to hundredths. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
   offence:
-    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of its opponents, with the body of the Tile. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
+    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of the opponents that its side knows of, with the body of the Tile. One against an opponent that is not Spotted counts the unspotted weight times, since that one may be gone. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
   exposure:
-    'What the Combatant would take on the Tile: the sum of the Damage rates of its opponents against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. Each counts also what it would deal once it came a few Tiles nearer on the line to the Tile, as far as a Step could take it, times the foresight weight, where that is more, so that a Tile that an opponent would see by walking round the end of a Wall is not taken for safe. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
+    'What the Combatant would take on the Tile: the sum of the Damage rates of the opponents that its side knows of against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. Each counts also what it would deal once it came a few Tiles nearer on the line to the Tile, as far as a Step could take it, times the foresight weight, where that is more, so that a Tile that an opponent would see by walking round the end of a Wall is not taken for safe. An opponent that is Ducking counts the ducking threat times, since it shoots at nobody for a while. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
   caution:
-    'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × the factor of its Task. It is the same on every Tile.',
+    'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × (1 + suppressed caution × its Suppression ÷ 100) × the factor of its Task. It is the same on every Tile.',
   risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
   travel:
     'What getting to the Tile takes from its Tile score: the time of the Path to it, with the time to lower and to raise the weapon, to stand up, and to lean back, times the travel weight, plus the Exposure of each Tile of the Path for the time of its Step, times Caution and the route exposure weight. It is 0 on the Tile the Combatant stands on.',
@@ -3330,7 +3709,11 @@ function scoreHere(
             ? ai.fallBackCaution
             : ai.advanceCaution;
       const lost = Math.round(100 - combatant.healthHundredths / combatant.maxHealth);
-      return `Here: caution ${text(ai.caution)} × (1 + wounded caution ${text(ai.woundedCaution)} × ${lost}% of its health lost) × ${text(factor)} for ${TASK_NAMES[combatant.task]} = ${text(scores.caution)}.`;
+      const suppressed =
+        combatant.suppressionHundredths === 0
+          ? ''
+          : ` × (1 + suppressed caution ${text(ai.suppressedCaution)} × Suppression ${pointsText(combatant.suppressionHundredths)} ÷ 100)`;
+      return `Here: caution ${text(ai.caution)} × (1 + wounded caution ${text(ai.woundedCaution)} × ${lost}% of its health lost)${suppressed} × ${text(factor)} for ${TASK_NAMES[combatant.task]} = ${text(scores.caution)}.`;
     }
     case 'risk':
       return `Here: Caution ${text(scores.caution)} × Exposure ${text(score.exposure)} = ${text(risk)}, which is taken from the Tile score.`;
@@ -3397,8 +3780,9 @@ export function scoreBars(
   const greatestCaution =
     (ai.caution *
       Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution) *
-      (100 + ai.woundedCaution)) /
-    10_000;
+      (100 + ai.woundedCaution) *
+      (100 + ai.suppressedCaution)) /
+    1_000_000;
   // What takes from the Tile score is shown below 0, and a term of 0 is not shown as −0.
   const taken = (value: number): number => (value === 0 ? 0 : -value);
   const bar = (
@@ -3624,6 +4008,8 @@ export interface ViewReadings {
   readonly exposures: readonly CombatantExposure[] | null;
   /** Symbols, Health bars: whether a Health bar stands over each Combatant. */
   readonly healthBars: boolean;
+  /** Symbols, Strain bars: what `getTacticalStrain` gives of each Combatant; null, or left out, while they are off. */
+  readonly strain?: readonly TacticalStrain[] | null;
   /** Symbols, Names: whether the name of every Combatant Able to fight stands under it. */
   readonly names: boolean;
   /** Symbols, Go to marks: what of the Go to of every Combatant the floor shows. */
@@ -3778,34 +4164,86 @@ export function explosiveTokensLine(state: TacticalCombatState, side: Side): str
   return `Explosive tokens ${held} / ${atBegin}`;
 }
 
-/** CSIM2, Symbols: what stands over the head of each Combatant Able to fight. */
+/** CSIM2, Sight: what the Map view shows of what the two sides know: the Show select and the Contacts checkbox. */
+interface KnowledgeShown {
+  readonly knowledge: KnowledgeChoice;
+  readonly contacts: boolean;
+}
+
+/**
+ * CSIM2, Symbols: the symbol over a Combatant and its look: that of what holds it back, or else that of its Task. Of an
+ * opponent of the side whose knowledge is shown, that side sees only that it is Ducking, and nothing of its Task or of
+ * its nerve.
+ */
+function symbolOver(
+  combatant: TacticalCombatant,
+  opponent: boolean,
+): { readonly task: SymbolId; readonly colour: SymbolColour; readonly faded: boolean } | null {
+  const held: HeldBack | null = !opponent
+    ? heldBackOf(combatant)
+    : ableToFight(combatant) && combatant.contact === null && isDucking(combatant)
+      ? 'ducking'
+      : null;
+  if (held !== null) {
+    return { task: HELD_BACK_SYMBOLS[held], colour: HELD_BACK_COLOURS[held], faded: false };
+  }
+  return opponent || !ableToFight(combatant)
+    ? null
+    : { task: TASK_SYMBOLS[combatant.task], ...taskSymbolLook(combatant) };
+}
+
+/**
+ * CSIM2, Symbols: what stands over the head of each Combatant Able to fight and under it, and over each one that is
+ * Unconscious. A figure that stands for a Contact has the Health bar of what the Contact shows.
+ */
 function figureSymbols(
   state: TacticalCombatState,
   figures: readonly FigurePose[],
   readings: ViewReadings,
+  shown: KnowledgeShown,
 ): FigureSymbols[] {
-  if (!readings.taskSymbols && readings.exposures === null && !readings.healthBars) {
+  const strain = readings.strain ?? null;
+  if (
+    !readings.taskSymbols &&
+    readings.exposures === null &&
+    !readings.healthBars &&
+    strain === null &&
+    !shown.contacts
+  ) {
     return [];
   }
   const exposureOf = new Map((readings.exposures ?? []).map((item) => [item.combatant, item.exposure]));
+  const strainOf = new Map((strain ?? []).map((item) => [item.combatant, item]));
   return figures.flatMap((pose) => {
     const combatant = state.combatants.find((item) => item.id === pose.id);
-    if (combatant === undefined || !ableToFight(combatant)) {
+    if (combatant === undefined) {
       return [];
     }
-    const exposure = exposureOf.get(combatant.id) ?? 0;
+    const as = shownAs(state, combatant, shown.knowledge);
+    const opponent = isOpponentShown(state, combatant, shown.knowledge);
+    const stands = as.kind === 'contact' || ableToFight(combatant);
+    if (!stands && (opponent || heldBackOf(combatant) === null)) {
+      return [];
+    }
+    const symbol = readings.taskSymbols ? symbolOver(combatant, opponent) : null;
+    const exposure = stands && !opponent ? (exposureOf.get(combatant.id) ?? 0) : 0;
+    const { healthHundredths, currentArmor } = as.kind === 'contact' ? as.contact : combatant;
     return [
       {
         at: standingPoint(pose),
-        task: readings.taskSymbols ? TASK_SYMBOLS[combatant.task] : null,
-        ...taskSymbolLook(combatant),
+        task: symbol?.task ?? null,
+        colour: symbol?.colour ?? 'text',
+        faded: symbol?.faded ?? false,
         severity: exposure > 0 ? exposureSeverity(exposure, combatant.healthHundredths) : null,
-        health: readings.healthBars
-          ? {
-              health: clamp01(combatant.healthHundredths / (combatant.maxHealth * 100)),
-              armor: combatant.armor > 0 ? clamp01(combatant.currentArmor / combatant.armor) : null,
-            }
-          : null,
+        health:
+          readings.healthBars && stands
+            ? {
+                health: clamp01(healthHundredths / (combatant.maxHealth * 100)),
+                armor: combatant.armor > 0 ? clamp01(currentArmor / combatant.armor) : null,
+              }
+            : null,
+        detection: shown.contacts ? detectionStrip(state, combatant, shown.knowledge) : null,
+        strain: strain === null || opponent ? [] : strainStrips(combatant, strainOf.get(combatant.id)),
       },
     ];
   });
@@ -3836,20 +4274,21 @@ function figureLabels(
       framed ||
       combatant.id === shown.selected ||
       combatant.id === shown.hovered ||
-      (shown.names && ableToFight(combatant));
+      (shown.names && (pose.ghost === true || ableToFight(combatant)));
     return named ? [{ at: standingPoint(pose), name: combatant.name, framed }] : [];
   });
 }
 
 /**
- * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor. The Tile of each Combatant of
- * the Selection is left to its mark in Accent.
+ * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor, but of none of the opponents of
+ * a side whose knowledge is shown. The Tile of each Combatant of the Selection is left to its mark in Accent.
  */
 function goToMarks(
   state: TacticalCombatState,
   time: number,
   selection: Selection,
   readings: ViewReadings,
+  knowledge: KnowledgeChoice,
 ): GoToMark[] {
   if (readings.goToMarks === 'off') {
     return [];
@@ -3857,7 +4296,12 @@ function goToMarks(
   const accented = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
   return state.combatants.flatMap((combatant) => {
     const { order } = combatant;
-    if (!ableToFight(combatant) || order === null || order.kind !== 'goTo') {
+    if (
+      !ableToFight(combatant) ||
+      order === null ||
+      order.kind !== 'goTo' ||
+      isOpponentShown(state, combatant, knowledge)
+    ) {
       return [];
     }
     const tiles = readings.goToMarks === 'paths' ? readings.goToPaths.get(combatant.id) : undefined;
@@ -3882,6 +4326,7 @@ export const NO_READINGS: ViewReadings = {
   taskSymbols: false,
   exposures: null,
   healthBars: false,
+  strain: null,
   names: false,
   goToMarks: 'off',
   goToPaths: new Map(),
@@ -3893,6 +4338,11 @@ export const NO_READINGS: ViewReadings = {
  * Combatant by what it does then, the shots still seen, the mark of the Tile the Go to of each Combatant of the
  * Selection names, and, for the selected Combatant, its Sight lines, the Path to the Tile under the pointer, and the
  * bars of the Tile of the outlook.
+ *
+ * What each side knows: where only what one side knows is shown, an opponent of that side is drawn as it is while it is
+ * Spotted, where its Contact shows it while the side has one, and not at all otherwise, and nothing is drawn of what an
+ * opponent does, means to do, or has in sight.
+ *
  * `time` is in hundredths of a Time Unit: that of the state, or less than a Tick after it.
  */
 export function combatViewAt(input: {
@@ -3905,6 +4355,10 @@ export function combatViewAt(input: {
   readonly readings: ViewReadings;
   /** CSIM2, Sight: whether Aim lines are on; while they are off, no line of an Aim is drawn. */
   readonly aimLines?: boolean;
+  /** CSIM2, What each side knows: the choice of the Show select; everything where it is left out. */
+  readonly knowledge?: KnowledgeChoice;
+  /** CSIM2, What each side knows: whether the Contacts checkbox is on. */
+  readonly contacts?: boolean;
   /** CSIM2, Symbols: the Combatant whose Tile the pointer is over, whose name is shown. */
   readonly hovered?: string | null;
   /** CSIM2, Log lines: the Combatants that the pressed line of the Tactical log names. */
@@ -3928,6 +4382,8 @@ export function combatViewAt(input: {
   readonly scorched?: readonly ScorchedTile[];
 }): CombatView {
   const { state, time, readings, selection } = input;
+  const knowledge = input.knowledge ?? OPENING_KNOWLEDGE_CHOICE;
+  const contacts = input.contacts === true && state.stage !== 'placement';
   const posed = figurePoses(
     state,
     time,
@@ -3937,30 +4393,62 @@ export function combatViewAt(input: {
     input.bodies ?? [],
     input.pieces,
   );
-  const figures =
-    input.aimLines === false
-      ? posed.map((pose) => (pose.aim === null ? pose : { ...pose, aim: null }))
-      : posed;
-  const selected = state.combatants.find((combatant) => combatant.id === selection.selected) ?? null;
+  const byId = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
+  const figures = posed.flatMap((pose): FigurePose[] => {
+    const combatant = byId.get(pose.id);
+    const shown = combatant === undefined ? null : shownAs(state, combatant, knowledge);
+    if (shown?.kind === 'hidden') {
+      return [];
+    }
+    if (shown?.kind === 'contact') {
+      return [contactPose(pose, shown.contact)];
+    }
+    return [input.aimLines === false && pose.aim !== null ? { ...pose, aim: null } : pose];
+  });
+  const selected = byId.get(selection.selected ?? '') ?? null;
+  // What is drawn of the selected Combatant alone, e.g. its Sight lines, is left out where the side whose knowledge is
+  // shown does not know it.
+  const told = selected === null || !isOpponentShown(state, selected, knowledge);
+  const seen = (id: string): boolean => {
+    const combatant = byId.get(id);
+    return combatant !== undefined && shownAs(state, combatant, knowledge).kind === 'asItIs';
+  };
   const harms = harmsTaken(state, time);
   const flames = flamesOf(state);
   return {
     time: time / TIME_UNIT,
     figures,
     shots: shotEffectsAt(state, time, input.shotOf, harms),
-    tints: readings.tints,
+    tints: told ? readings.tints : [],
     shade: readings.shade,
-    framed: readings.framed,
-    chosenTile: readings.chosenTile,
-    destinationTiles: selectionCombatants(state, selection).flatMap(({ order }) =>
-      order !== null && order.kind === 'goTo' ? [order.tile] : [],
-    ),
-    lines: sightMapLines(readings.sightLines, selection.selected, figures),
+    framed: told ? readings.framed : [],
+    chosenTile: told ? readings.chosenTile : null,
+    destinationTiles: told
+      ? selectionCombatants(state, selection).flatMap(({ order }) =>
+          order !== null && order.kind === 'goTo' ? [order.tile] : [],
+        )
+      : [],
+    lines: told
+      ? sightMapLines(
+          readings.sightLines.filter((line) => seen(line.combatant)),
+          selection.selected,
+          figures,
+        )
+      : [],
     path:
-      selected === null || readings.path === null ? [] : pathSegments(placeOf(selected, time), readings.path),
-    bars: readings.outlook === null ? [] : outlookBars(readings.outlook.tile, readings.outlook.sides),
-    symbols: figureSymbols(state, figures, readings),
-    goTos: goToMarks(state, time, selection, readings),
+      selected === null || readings.path === null || !told
+        ? []
+        : pathSegments(placeOf(selected, time), readings.path),
+    bars:
+      readings.outlook === null || !told ? [] : outlookBars(readings.outlook.tile, readings.outlook.sides),
+    symbols: figureSymbols(state, figures, readings, { knowledge, contacts }),
+    contacts: contacts
+      ? contactMarks(state, knowledge, (id) => {
+          const pose = figures.find((item) => item.id === id);
+          return pose === undefined ? null : standingPoint(pose);
+        })
+      : [],
+    goTos: goToMarks(state, time, selection, readings, knowledge),
     labels: figureLabels(state, figures, {
       names: readings.names,
       selected: selection.selected,
@@ -3972,8 +4460,8 @@ export function combatViewAt(input: {
     flames,
     scorched: input.scorched ?? flames,
     harms: blastHarmsAt(state, time, harms),
-    blastPreview: readings.blast,
-    cone: spreadConeOf(readings.cone ?? null),
+    blastPreview: told ? readings.blast : null,
+    cone: told ? spreadConeOf(readings.cone ?? null) : null,
   };
 }
 

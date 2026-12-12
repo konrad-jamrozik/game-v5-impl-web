@@ -550,7 +550,7 @@ describe('TCOMBAT: Pieces, a Tile object on several Tiles', () => {
     expect(groundStep(stands, at(2, 3), at(2, 4), RULES, 'standard')).not.toBeNull();
     // From the Tile west of its middle row to the Tile east of it: around its north side or its south side.
     const ground = groundOf(parked, [], RULES, [], pieces);
-    const steps = pathField(ground, 'standard', tileIndex(ground, at(2, 3)), null);
+    const steps = pathField(ground, ground.steps.standard, tileIndex(ground, at(2, 3)), null);
     const { stepTime, diagonalStepTime } = RULES.standardStep;
     // 1 Step north, 4 east along the row north of it, and 1 south: the diagonal Step at each of its two corners
     // passes a Tile that it fills, so none is made there.

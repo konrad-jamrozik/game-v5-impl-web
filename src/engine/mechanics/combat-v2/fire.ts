@@ -1498,6 +1498,25 @@ export function hitChanceOf(seen: Seen, spread: number): number {
   return chosenAim(seen, spread).hitChance;
 }
 
+/**
+ * TAI, Tactical order of a decision, shot value: the Probability, from 0 to 1, that a shot with a Spread in degrees
+ * passes, as seen from above, within `reach` of its Aim point, a share of the distance to that point, were nothing in
+ * its way. What lies so near is a strip across the disc of its Spread, and across the inner disc, which count as
+ * `chanceToReach` says.
+ */
+export function chanceToPass(spread: number, reach: number): number {
+  const radius = spreadRadius(spread);
+  if (radius < LEAST_RADIUS) {
+    return 1;
+  }
+  /** The part of a disc that lies within a distance of the line through its middle, a share of its radius. */
+  const strip = (share: number): number => {
+    const t = Math.min(1, share);
+    return (2 / Math.PI) * (Math.asin(t) + t * Math.sqrt(1 - t * t));
+  };
+  return (2 * strip(reach / radius) + strip((2 * reach) / radius)) / 3;
+}
+
 /** A direction of the plane of what a shooter sees, as the line it stands for goes: for each Voxel forward. */
 export interface ShotLine {
   /** Toward east and toward south. */

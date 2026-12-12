@@ -32,9 +32,9 @@ export const SHOOTING_OPTIONS_SETTING = 'shootingSimulatorOptions';
 export const SHOOTING_TABS = ['shot', 'charts', 'values'] as const;
 export type ShootingTab = (typeof SHOOTING_TABS)[number];
 
-/** SSIM, Shooter and target, Skill: the least and the greatest effective skill of the shooter. */
-export const SKILL_LEAST = 40;
-export const SKILL_MOST = 800;
+/** SSIM, Shooter and target: the least and the greatest Shooting accuracy of the shooter. */
+export const ACCURACY_LEAST = 40;
+export const ACCURACY_MOST = 800;
 
 /** SSIM, Spread and Hit chance: the least and the greatest Spread set by hand, in degrees, and its step. */
 export const HAND_SPREAD_LEAST = 0.1;
@@ -76,7 +76,8 @@ export interface ShootingControls {
   readonly weapon: string;
   /** Shooter and target, Shot type: null for the one the screen opens at for the Weapon. */
   readonly shotType: ShotType | null;
-  readonly skill: number;
+  /** Shooter and target, Shooting accuracy: the `shooting_accuracy` of the shooter. */
+  readonly shootingAccuracy: number;
   /** Shooter and target, Last Step: null for "None". */
   readonly lastStep: StepType | null;
   /** Shooter and target, Target crossing: null for "Stays". */
@@ -150,7 +151,7 @@ export function openingShootingOptions(): ShootingOptions {
       targetFacing: null,
       weapon: '',
       shotType: null,
-      skill: 100,
+      shootingAccuracy: 100,
       lastStep: null,
       targetCrossing: null,
       shooterKneeling: false,
@@ -241,7 +242,8 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
   }
   const opening = openingShootingOptions().controls;
   const given = isRecord(held['controls']) ? held['controls'] : {};
-  const skill = given['skill'];
+  // A Shooting accuracy stored before the field was named for the Attribute was stored as `skill`.
+  const accuracy = given['shootingAccuracy'] ?? given['skill'];
   const handSpread = given['handSpread'];
   const ringDistance = given['ringDistance'];
   const chartAim = given['chartAim'];
@@ -264,7 +266,10 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
       targetFacing: orNone(FACINGS, given['targetFacing']),
       weapon: typeof given['weapon'] === 'string' ? given['weapon'] : opening.weapon,
       shotType: orNone(SHOT_TYPES, given['shotType']),
-      skill: isWhole(skill) && skill >= SKILL_LEAST && skill <= SKILL_MOST ? skill : opening.skill,
+      shootingAccuracy:
+        isWhole(accuracy) && accuracy >= ACCURACY_LEAST && accuracy <= ACCURACY_MOST
+          ? accuracy
+          : opening.shootingAccuracy,
       lastStep: orNone(STEP_TYPES, given['lastStep']),
       targetCrossing: orNone(STEP_TYPES, given['targetCrossing']),
       shooterKneeling: onOff(given['shooterKneeling'], opening.shooterKneeling),

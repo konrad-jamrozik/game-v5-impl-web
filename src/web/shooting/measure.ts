@@ -44,7 +44,7 @@ export type CombatSimulatorTools = Engine['session']['combatSimulator'];
 /** The controls by which the two Combatants are placed. */
 export type PlacementControls = Pick<
   ShootingControls,
-  | 'skill'
+  | 'shootingAccuracy'
   | 'shooterTile'
   | 'shooterKneeling'
   | 'shooterLean'
@@ -56,7 +56,10 @@ export type PlacementControls = Pick<
 >;
 
 /** The controls by which the Spread of the shooter is measured. */
-export type AimControls = Pick<ShootingControls, 'skill' | 'shooterKneeling' | 'lastStep' | 'targetCrossing'>;
+export type AimControls = Pick<
+  ShootingControls,
+  'shootingAccuracy' | 'shooterKneeling' | 'lastStep' | 'targetCrossing'
+>;
 
 /**
  * SSIM, Shooter and target: the Tactical combat in Placement with both Combatants placed as the controls say, the
@@ -159,7 +162,7 @@ export function placedCombat(
   seed: string = PLACEMENT_SEED,
 ): PlacedCombat {
   const started = tools.startTacticalCombat(
-    shootingSetup(content, map, values, handling.weapon, controls.skill, seed),
+    shootingSetup(content, map, values, handling.weapon, controls.shootingAccuracy, seed),
   );
   if (!started.ok) {
     return { ok: false, message: started.error.message };
@@ -279,7 +282,7 @@ export function shooterMayStand(
 
 /** The shooter of `getAimSpreads` and `getVolleys` that the controls describe, with its target `distance` Tiles away. */
 export const aimShooterOf = (controls: AimControls, distance: number): AimShooter => ({
-  skill: controls.skill,
+  shootingAccuracy: controls.shootingAccuracy,
   kneeling: controls.shooterKneeling,
   lastStepType: controls.lastStep,
   targetSteps:
@@ -367,7 +370,12 @@ export function hitChancesOf(
 }
 
 /** The shooter by which the Shooting values are checked; what the engine checks of them does not depend on it. */
-const CHECKING_SHOOTER: AimShooter = { skill: 100, kneeling: false, lastStepType: null, targetSteps: null };
+const CHECKING_SHOOTER: AimShooter = {
+  shootingAccuracy: 100,
+  kneeling: false,
+  lastStepType: null,
+  targetSteps: null,
+};
 
 /**
  * SSIM, Values, Edits: why the GDRs would not permit the Shooting values `values`, as the engine says when it reads them

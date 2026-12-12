@@ -2,26 +2,34 @@
  * TCOMBAT: a Tactical combat state opened for work. The rules of the Ticks, of the Tactical orders, and of the Tactical
  * AI read and change this form, in which each Combatant is found by its place and stands on a Tile named by its index,
  * and `stateOf` turns it back into the state. It holds nothing that the state does not hold or imply.
+ *
+ * It also holds the Tactical combat as each side knows it (TCOMBAT, Contacts): `pictureOf` gives it, and every rule of
+ * what a side or one of its Combatants decides, aims at, or plans reads that in place of the Tactical combat itself.
  */
+import { attributeFactorsOf, type AttributeFactors } from './attributes.ts';
 import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { seenNothing, sightOf, type Seen } from './fire.ts';
 import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
-import { bodyOn, groundOf, hasSight, tileIndex, weaponOn, type Ground } from './ground.ts';
-import { hasTile, type EdgePosition, type Side, type TilePosition } from './map.ts';
+import { bodyOn, groundOf, hasSight, tileAt, tileIndex, weaponOn, type Ground } from './ground.ts';
+import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf, withinRange } from './shots.ts';
 import {
   combatValuesOf,
   derivedValues,
+  isDucking,
   type TacticalAction,
   type TacticalAiRules,
   type TacticalBuild,
   type TacticalCombatState,
   type TacticalCombatant,
+  type TacticalContact,
+  type TacticalDetectionRules,
   type TacticalInputRecord,
   type TacticalLogEntry,
   type TacticalOrderRequest,
   type TacticalRules,
+  type TacticalStrainRules,
   type TacticalTactician,
   type TacticalThinking,
   type TacticalTraceEntry,
@@ -40,6 +48,12 @@ export interface Unit {
   at: number;
   /** Whether it is Able to fight. */
   able: boolean;
+  /** TCOMBAT, Attribute factors: its Attribute factors with the health it has, in hundredths. */
+  factors: AttributeFactors;
+  /**
+   * TAI, Search: whether it is the opponent on the Search Tile that a side which knows of none acts as if there were.
+   */
+  readonly standIn: boolean;
 }
 
 export interface Sim {
@@ -48,6 +62,15 @@ export interface Sim {
   readonly from: TacticalCombatState;
   readonly rules: TacticalRules;
   readonly ai: TacticalAiRules;
+  readonly detection: TacticalDetectionRules;
+  readonly strain: TacticalStrainRules;
+  /** The Tactical combat as each side knows it; null during Placement, in which nothing is hidden from who places. */
+  readonly pictures: Readonly<Record<Side, Sim>> | null;
+  /**
+   * How often what each side knows changed since the state was opened, so that a Tick finds out whether it did. The
+   * state holds none of it.
+   */
+  readonly learned: Record<Side, number>;
   /** The ground as it stands, with the Open Doors and the broken Voxel columns. */
   ground: Ground;
   stage: TacticalCombatState['stage'];
@@ -73,9 +96,9 @@ export interface Sim {
   /** TAI, Decisions: the decision each side has under way; a change replaces it. */
   readonly thinking: Record<Side, TacticalThinking | null>;
   /**
-   * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions and the Reflexes
-   * of the Tick under way came to spend before they are given. It lasts only through a Tick, so the state holds none of
-   * it.
+   * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions and the
+   * Reactions of the Tick under way came to spend before they are given. It lasts only through a Tick, so the state
+   * holds none of it.
    */
   readonly tokensSpent: Record<Side, number>;
   retreating: boolean;
@@ -104,12 +127,18 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     c: { ...combatant },
     at: tileIndex(ground, combatant.tile),
     able: combatant.condition === 'ableToFight',
+    factors: attributeFactorsOf(state.rules, combatant),
+    standIn: false,
   }));
-  return {
+  const sim: Mutable<Sim> = {
     build,
     from: state,
     rules: state.rules,
     ai: state.ai,
+    detection: state.detection,
+    strain: state.strain,
+    pictures: null,
+    learned: { agents: 0, enemies: 0 },
     ground,
     stage: state.stage,
     time: state.time,
@@ -137,6 +166,13 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     traceDue: state.trace === null || state.trace === undefined ? null : { ...state.traceDue },
     lines: new Map(),
   };
+  if (state.begun !== null) {
+    sim.pictures = { agents: openPicture(sim, 'agents'), enemies: openPicture(sim, 'enemies') };
+    for (const side of SIDES) {
+      setStandIn(sim, side, sim.tacticians[side].search?.tile ?? null);
+    }
+  }
+  return sim;
 }
 
 /** The state the work has come to. */
@@ -146,6 +182,9 @@ export function stateOf(sim: Sim): TacticalCombatState {
     map: sim.from.map,
     rules: sim.rules,
     ai: sim.ai,
+    detection: sim.detection,
+    strain: sim.strain,
+    plainView: sim.from.plainView,
     seed: sim.from.seed,
     stage: sim.stage,
     time: sim.time,
@@ -183,10 +222,146 @@ export function stopThinking(sim: Sim, unit: Unit): void {
   }
 }
 
-/** Works out again what follows from the values of a Combatant, after a shot changed them. */
+/** A picture, with its own list and its own index of the Combatants, which only this file changes. */
+interface Picture extends Sim {
+  readonly units: Unit[];
+  readonly byId: Map<string, Unit>;
+}
+
+/** The name of the opponent on the Search Tile, which is that of no Combatant. */
+const STAND_IN = 'search';
+
+/**
+ * TCOMBAT, Contacts: a Tactical combat as one side knows it. It is the Tactical combat itself with other Combatants in
+ * it: those of the side as they are; each of the other side that is Spotted as it is; each other of which the side has
+ * a Contact as that Contact shows it; and the rest as Combatants that are not Able to fight, so that no rule reads
+ * anything of them. So whatever reads a picture finds nothing that the side does not know. Each Combatant has in it the
+ * place it has in the Tactical combat.
+ *
+ * It reads everything but its Combatants, and the `lines` that it keeps for itself, from the Tactical combat, so it is
+ * never opened anew as time passes. A change is made on the Tactical combat: what would set a value on a picture
+ * throws.
+ */
+function openPicture(sim: Sim, side: Side): Sim {
+  const units = sim.units.map((unit) => (unit.c.side === side ? unit : knownAs(sim, unit)));
+  const picture = Object.create(sim, {
+    units: { value: units },
+    byId: { value: new Map(units.map((unit) => [unit.c.id, unit])) },
+    lines: { value: new Map() },
+  }) as Sim;
+  return Object.preventExtensions(picture);
+}
+
+/** The Tactical combat as a side knows it, from the Tactical combat itself or from a picture of either side. */
+export const pictureOf = (sim: Sim, side: Side): Sim => (sim.pictures === null ? sim : sim.pictures[side]);
+
+/**
+ * TAI, Combatants the Tactical AI decides for: the opponents of the Combatants of a side: those of the other side of
+ * which it has a Contact, as it knows them.
+ */
+export const opponentsOf = (sim: Sim, side: Side): Unit[] =>
+  pictureOf(sim, side).units.filter((unit) => unit.able && !unit.standIn && unit.c.side !== side);
+
+/** TCOMBAT, Contacts: whether the other side sees a Combatant; during Placement nothing is hidden. */
+export const isSpotted = (sim: Sim, unit: Unit): boolean => sim.pictures === null || unit.c.spotted;
+
+/** TCOMBAT, Contacts: a Combatant as the other side knows it; see `openPicture`. */
+function knownAs(sim: Sim, unit: Unit): Unit {
+  const { contact } = unit.c;
+  if (unit.able && unit.c.spotted) {
+    return unit;
+  }
+  // What lasts throughout a fight is known of every Combatant, and nothing else that its Contact does not show.
+  const begun = sim.from.begun?.[unit.place] ?? unit.c;
+  const shown: Partial<TacticalContact> = contact ?? {};
+  const c: TacticalCombatant = {
+    ...begun,
+    tile: shown.tile ?? begun.tile,
+    facing: shown.facing ?? begun.facing,
+    kneeling: shown.kneeling ?? false,
+    lean: shown.lean ?? null,
+    ducking: shown.ducking ?? false,
+    healthHundredths: shown.healthHundredths ?? begun.healthHundredths,
+    currentArmor: shown.currentArmor ?? begun.currentArmor,
+    spotted: false,
+    contact,
+  };
+  return {
+    place: unit.place,
+    c: { ...c, ...derivedValues(combatValuesOf(c), c.handling, false, sim.build) },
+    at: tileIndex(sim.ground, c.tile),
+    able: contact !== null,
+    factors: attributeFactorsOf(sim.rules, c),
+    standIn: false,
+  };
+}
+
+/**
+ * TCOMBAT, Contacts: what the other side knows of a Combatant changed: it is Spotted or ceases to be, or the Contact of
+ * it began, shows something else, or ended.
+ */
+export function contactChanged(sim: Sim, unit: Unit): void {
+  if (sim.pictures !== null) {
+    const side = otherSide(unit.c.side);
+    sim.learned[side] += 1;
+    const picture = sim.pictures[side] as Picture;
+    const known = knownAs(sim, unit);
+    picture.units[unit.place] = known;
+    picture.byId.set(unit.c.id, known);
+    picture.lines.clear();
+  }
+}
+
+/**
+ * TAI, Search: has a side act as if one opponent stood on a Tile, not Kneeling and with no Lean, which harms nobody and
+ * is in nobody's way; or with null, as if there were none. It stands last among the Combatants of the picture of the
+ * side.
+ */
+export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): void {
+  if (sim.pictures === null) {
+    return;
+  }
+  const picture = sim.pictures[side] as Picture;
+  picture.units.length = sim.units.length;
+  picture.byId.delete(STAND_IN);
+  // A line kept is named by the number of the Combatants, which this changes.
+  picture.lines.clear();
+  const like = sim.from.begun?.find((combatant) => combatant.side !== side);
+  if (tile === null || like === undefined) {
+    return;
+  }
+  const unit: Unit = {
+    place: picture.units.length,
+    c: {
+      ...like,
+      id: STAND_IN,
+      name: 'Search Tile',
+      weaponDamage: 0,
+      leastDamage: 0,
+      greatestDamage: 0,
+      explosives: {},
+      tile,
+      kneeling: false,
+      lean: null,
+      spotted: false,
+      contact: null,
+    },
+    at: tileIndex(sim.ground, tile),
+    able: true,
+    factors: attributeFactorsOf(sim.rules, like),
+    standIn: true,
+  };
+  picture.units.push(unit);
+  picture.byId.set(STAND_IN, unit);
+}
+
+/** Works out again what follows from the values of a Combatant, after one of them changed. */
 export function refresh(sim: Sim, unit: Unit): void {
   const wasAble = unit.able;
-  Object.assign(unit.c, derivedValues(combatValuesOf(unit.c), unit.c.handling, sim.build));
+  Object.assign(
+    unit.c,
+    derivedValues(combatValuesOf(unit.c), unit.c.handling, unit.c.unconscious, sim.build),
+  );
   unit.able = unit.c.condition === 'ableToFight';
   if (wasAble !== unit.able) {
     // Combatants out of the fight: it has no body, so no shot hits it and none is stopped by it.
@@ -201,11 +376,24 @@ export function regrounded(sim: Sim): void {
 }
 
 /**
+ * TCOMBAT, What a shot hits, Armor and health: a hit took something from the current health of a Combatant, so what
+ * follows from it is worked out again, its Attribute factors among it.
+ */
+export function wounded(sim: Sim, unit: Unit): void {
+  unit.factors = attributeFactorsOf(sim.rules, unit.c);
+  refresh(sim, unit);
+}
+
+/**
  * What `lineOfFire` kept holds no longer: a body moved, rose, sank, or left the fight, a Door opened, or a Voxel column
  * broke.
  */
 export function bodiesChanged(sim: Sim): void {
   sim.lines.clear();
+  if (sim.pictures !== null) {
+    sim.pictures.agents.lines.clear();
+    sim.pictures.enemies.lines.clear();
+  }
 }
 
 /** TCOMBAT, Burning Tiles: for each Tile of a ground, 1 where it is among the Burning Tiles given. */
@@ -242,8 +430,33 @@ export function notHidden(sim: Sim, unit: Unit, tile: number): boolean {
   return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
 }
 
-/** How a Combatant holds its body: whether it is Kneeling, and its Lean. */
-export const postureOf = (unit: Unit): Posture => ({ kneeling: unit.c.kneeling, lean: unit.c.lean });
+/**
+ * TCOMBAT, Line of sight: a Combatant has in sight each Tile that lies in front of it and is not hidden from it, i.e.
+ * the line to it from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans is blocked
+ * nowhere.
+ */
+export const hasTileInSight = (sim: Sim, unit: Unit, tile: number): boolean =>
+  inFrontOf(sim, unit, tileAt(sim.ground, tile)) && notHidden(sim, unit, tile);
+
+/**
+ * TCOMBAT, Line of sight: a Combatant has another in sight when it has in sight the Tile on which that Combatant
+ * stands, or the Tile toward which that Combatant leans.
+ */
+export function hasUnitInSight(sim: Sim, unit: Unit, other: Unit): boolean {
+  const leansOver = leanTileOf(sim, other);
+  return hasTileInSight(sim, unit, other.at) || (leansOver >= 0 && hasTileInSight(sim, unit, leansOver));
+}
+
+/** Whether an opponent of a Combatant that is Able to fight has it in sight. */
+export const isInSight = (sim: Sim, unit: Unit): boolean =>
+  sim.units.some((other) => other.able && other.c.side !== unit.c.side && hasUnitInSight(sim, other, unit));
+
+/** How a Combatant holds its body: whether it is Kneeling, its Lean, and whether it is Ducking. */
+export const postureOf = (unit: Unit): Posture => ({
+  kneeling: unit.c.kneeling,
+  lean: unit.c.lean,
+  ducking: isDucking(unit.c),
+});
 
 /** TCOMBAT, Bodies: the body of a Combatant as it stands. */
 export const bodyOfUnit = (sim: Sim, unit: Unit): Body =>
@@ -261,7 +474,8 @@ export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition): VoxelP
 
 /**
  * TCOMBAT, Line of fire: what a Combatant sees of another from its Weapon voxel as both stand, with the body of every
- * other Combatant Able to fight in the way. It has a Line of fire to the other where `visible` holds.
+ * other Combatant Able to fight in the way, and that of the opponent on the Search Tile never. It has a Line of fire to
+ * the other where `visible` holds.
  */
 export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   const key = shooter.place * sim.units.length + target.place;
@@ -273,7 +487,7 @@ export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   if (seen === undefined) {
     const others: Body[] = [];
     for (const other of sim.units) {
-      if (other.able && other !== shooter && other !== target) {
+      if (other.able && !other.standIn && other !== shooter && other !== target) {
         others.push(bodyOfUnit(sim, other));
       }
     }
@@ -295,18 +509,37 @@ export const inSightRange = (sim: Sim, from: TilePosition, to: TilePosition): bo
 /**
  * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant: its own Tile and every Tile in a
  * direction at most 60° away from its Facing, and during the Aim of a Scoped shot its own Tile and only the Tiles in a
- * direction at most `scoped_sight_angle` away from the direction to the Tile of its target.
+ * direction at most `scoped_sight_angle` away from the direction to the Tile on which its side takes its target to
+ * stand.
  */
-export function inFrontOf(sim: Sim, unit: Unit, tile: TilePosition): boolean {
-  const action = unit.c.action;
+export const inFrontOf = (sim: Sim, unit: Unit, tile: TilePosition): boolean =>
+  wasInFrontOf(sim, unit, unit.c, tile);
+
+/** Whether a Tile lay in front of a Combatant with the Facing and the Tactical action that it had. */
+export function wasInFrontOf(
+  sim: Sim,
+  unit: Unit,
+  { action, facing }: Pick<TacticalCombatant, 'action' | 'facing'>,
+  tile: TilePosition,
+): boolean {
   if (action !== null && action.kind === 'aim' && action.shotType === 'scopedShot') {
-    const target = sim.byId.get(action.target);
-    if (target !== undefined) {
+    const target = pictureOf(sim, unit.c.side).byId.get(action.target);
+    if (target !== undefined && target.able) {
       return inFrontScoped(unit.c.tile, target.c.tile, tile, sim.rules.scopedSightAngle / 100);
     }
   }
-  return inFront(unit.c.tile, unit.c.facing, tile);
+  return inFront(unit.c.tile, facing, tile);
 }
+
+/**
+ * TAI, Combatants the Tactical AI decides for: whether it decides for a Combatant: one Able to fight and not Unnerved,
+ * its side has its Tactical AI on, and it has no Tactical order that an Order input gave it.
+ */
+export const decidesFor = (sim: Sim, unit: Unit): boolean =>
+  unit.able &&
+  unit.c.unnerved === null &&
+  sim.aiOn[unit.c.side] &&
+  (unit.c.order === null || unit.c.order.by !== 'input');
 
 /**
  * TCOMBAT, Unsteadiness: the Unsteadiness of a Combatant at a time: that of the Step type of its last Step, counted
@@ -380,7 +613,7 @@ export function tilesInUse(sim: Sim, unit: Unit | null): { held: Uint8Array; clo
   const held = new Uint8Array(sim.ground.size);
   const closed = new Uint8Array(sim.ground.size);
   for (const other of sim.units) {
-    if (!other.able || other === unit) {
+    if (!other.able || other === unit || other.standIn) {
       continue;
     }
     held[other.at] = 1;
@@ -396,14 +629,15 @@ export function tilesInUse(sim: Sim, unit: Unit | null): { held: Uint8Array; clo
 }
 
 /**
- * Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, or a Recover. A Release is
- * broken off in any Tick.
+ * Whether a Tactical action is one that is never broken off: a Step, a Rotation, a Fire, a Recover, or a Blow. A
+ * Release is broken off in any Tick.
  */
 export function neverBrokenOff(action: TacticalAction): boolean {
   return (
     action.kind === 'step' ||
     action.kind === 'rotation' ||
     action.kind === 'fire' ||
-    action.kind === 'recover'
+    action.kind === 'recover' ||
+    action.kind === 'blow'
   );
 }

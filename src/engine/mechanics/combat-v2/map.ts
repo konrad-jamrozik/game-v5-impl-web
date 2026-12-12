@@ -35,6 +35,9 @@ export type Side = 'agents' | 'enemies';
 
 export const SIDES: readonly Side[] = ['agents', 'enemies'];
 
+/** The other of the two sides. */
+export const otherSide = (side: Side): Side => (side === 'agents' ? 'enemies' : 'agents');
+
 /** TCOMBAT, CombatMap: the character of a Tile of the Starting area of each side. */
 export const STARTING_AREA_LETTERS: Readonly<Record<Side, string>> = { agents: 'A', enemies: 'E' };
 
@@ -372,6 +375,19 @@ export function allTiles(map: Size): TilePosition[] {
     }
   }
   return tiles;
+}
+
+/** The sum of the columns and of the rows of some Tiles, from which their middle follows. */
+export const sumOfTiles = (tiles: readonly TilePosition[]): TilePosition =>
+  tiles.reduce((sum, tile) => ({ x: sum.x + tile.x, y: sum.y + tile.y }), { x: 0, y: 0 });
+
+/**
+ * TCOMBAT, Placement, Start: how far a Tile lies from the middle of some Tiles, i.e. from the mean of their centres:
+ * the distance squared and scaled by the number of Tiles, so that it is a whole number.
+ */
+export function farFromMiddle(tiles: readonly TilePosition[]): (tile: TilePosition) => number {
+  const sum = sumOfTiles(tiles);
+  return (tile) => (tile.x * tiles.length - sum.x) ** 2 + (tile.y * tiles.length - sum.y) ** 2;
 }
 
 /** The Tiles of the Starting area of a side. */

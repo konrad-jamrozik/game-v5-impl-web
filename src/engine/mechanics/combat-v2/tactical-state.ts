@@ -1,24 +1,36 @@
 /**
- * TCOMBAT, Course of a Tactical combat: the state of a Tactical combat. It is one JSON value that holds everything
- * the rules of TCOMBAT and TAI read: the Combat map, the values of TacticalCombatParameters and TacticalAiParameters
- * at the start, the seed, the time, each Combatant with its values of Combat, its Weapon handling, the Tactical action
- * it is making, its Tactical order and its Stance, each Tactical input with its time, and the Tactical log. The next
- * state follows from the state, the values of Combat of the Game build, and the next Tactical input, so nothing here
- * keeps anything: the caller holds the state and hands it back.
+ * TCOMBAT, Course of a Tactical combat: the state of a Tactical combat. It is one JSON value that holds everything the
+ * rules of TCOMBAT, TDETECT, TSTRAIN, and TAI read: the Combat map, the parameter values at the start, the seed, the
+ * time, each Combatant with its values of Combat, its Attributes, its Weapon handling, the Tactical action it is
+ * making, its Tactical order and its Stance, what the fight has done to it, and what the other side knows of it, each
+ * Tactical input with its time, and the Tactical log. The next state follows from the state, the values of Combat of
+ * the Game build, and the next Tactical input, so nothing here keeps anything: the caller holds the state and hands it
+ * back.
  *
  * Every time is a whole number of Ticks. The time of a Tactical combat is counted from 0 at Begin. A Spread and a point
  * at which a shot ended measure the ground, so they are held as the floating-point numbers they are.
  */
-import type {
-  AgentParametersGdr,
-  CombatParametersGdr,
-  TacticalAiParametersGdr,
-  TacticalCombatParametersGdr,
+import {
+  tacticalDetectionParametersOfValue,
+  tacticalStrainParametersOfValue,
+  type AgentParametersGdr,
+  type CombatParametersGdr,
+  type TacticalAiParametersGdr,
+  type TacticalCombatParametersGdr,
+  type TacticalDetectionParametersGdr,
+  type TacticalStrainParametersGdr,
 } from '../../../gdr/index.ts';
 import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import { effectiveSkill } from '../agents/agents.ts';
 import { damageBounds, meetsIncapacitationCondition, type CombatantState } from '../combat/combat.ts';
+import {
+  ATTRIBUTE_MAX,
+  PROFILE_ATTRIBUTES,
+  TERROR_MAX,
+  type ProfileAttribute,
+  type SuppliedAttributes,
+} from './attributes.ts';
 import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
 import {
   BLAST_LOOKS,
@@ -65,7 +77,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 13;
+export const TACTICAL_COMBAT_FORMAT = 14;
 
 /** The values of Combat of the Game build that a Tactical combat reads, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -86,6 +98,15 @@ export interface TacticalRules extends ShotRules {
   readonly kneelTime: number;
   readonly standUpTime: number;
   readonly leanTime: number;
+  /** TCOMBAT, Strikes: the time of a Blow, and the effective weapon damage one that hits has. */
+  readonly blowTime: number;
+  readonly blowDamage: number;
+  /** The Strike chance between two of one melee skill, and the least and the greatest there are, in hundredths. */
+  readonly strikeChance: number;
+  readonly leastStrikeChance: number;
+  readonly greatestStrikeChance: number;
+  /** TCOMBAT, Release: the reach of the Throw scatter for each Tile of the distance thrown, in hundredths. */
+  readonly throwScatter: number;
   /** TCOMBAT, Burning Tiles: the time from one burn of a Combatant on a Burning Tile to the next. */
   readonly burnInterval: number;
   /** The damage outcome of a burn. */
@@ -130,6 +151,8 @@ export interface TacticalAiRules {
   readonly fallBackHealthFraction: number;
   readonly caution: number;
   readonly woundedCaution: number;
+  /** TAI, Caution: how much a Suppression of 100 adds to the Caution, as a share of it. */
+  readonly suppressedCaution: number;
   readonly advanceCaution: number;
   readonly holdPositionCaution: number;
   readonly fallBackCaution: number;
@@ -152,6 +175,14 @@ export interface TacticalAiRules {
   readonly foresightDistance: number;
   /** TAI, Offence and Exposure: how much a Damage rate a few Tiles on weighs, in hundredths. */
   readonly foresightWeight: number;
+  /** TAI, Offence and Exposure: how much the Damage rate of an opponent that is Ducking counts, in hundredths. */
+  readonly duckingThreat: number;
+  /** TAI, Offence and Exposure: how much hitting an opponent that is not Spotted counts, in hundredths. */
+  readonly unspottedWeight: number;
+  /** TAI, Tactical order of a decision: what a point of Suppression that a shot brings counts for, as health. */
+  readonly suppressionValue: number;
+  /** TAI, Tactical order of a decision: what a point of Stun counts for, as health. */
+  readonly stunWeight: number;
   /** TAI, Candidate Tiles: how much greater the way left from a Sheltered Tile of a move of the Bound may be. */
   readonly boundDetour: number;
   readonly focusBonus: number;
@@ -176,6 +207,13 @@ export interface TacticalAiRules {
   /** TAI, Tactical order of a decision: what a Blast value counts for an opponent whose cover the Blast brings down. */
   readonly coverValue: number;
 }
+
+/**
+ * TDETECT, TacticalDetectionParameters, and TSTRAIN, TacticalStrainParameters: the values a Tactical combat started
+ * with, as their GDRs hold them.
+ */
+export type TacticalDetectionRules = Omit<TacticalDetectionParametersGdr, 'type' | 'id'>;
+export type TacticalStrainRules = Omit<TacticalStrainParametersGdr, 'type' | 'id'>;
 
 /** TAI, Glossary: the Stances. */
 export type Stance = 'advance' | 'flank' | 'holdPosition' | 'fallBack';
@@ -224,6 +262,19 @@ export type FireTeamHalf = 0 | 1;
 /** TAI, Fire teams: the half of the Fire teams of a side to which a Fire team belongs. */
 export const halfOf = (team: FireTeam): FireTeamHalf => (team % 2 === 0 ? 0 : 1);
 
+/** TAI, Search: the search of a side that knows of no opponent. */
+export interface TacticalSearch {
+  /** The Tile at which the search started. */
+  readonly from: TilePosition;
+  /** TAI, Glossary: the Search Tile. */
+  readonly tile: TilePosition;
+  /**
+   * The Tiles that the side has had in sight since the search started: a hexadecimal digit for each four Tiles, in
+   * the order of their indexes, the first of the four its highest bit.
+   */
+  readonly seen: string;
+}
+
 /** TAI, Tactician of a side: what the Tactician of a side has settled. */
 export interface TacticalTactician {
   /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
@@ -257,6 +308,10 @@ export interface TacticalTactician {
    * of the Releases; only those that have not come back yet.
    */
   readonly tokensBack: readonly number[];
+  /** TAI, Search: the search of the side; null while it has a Contact. */
+  readonly search: TacticalSearch | null;
+  /** TAI, Search: the Tile of the Contact of the side that ended last; null while none has ended. */
+  readonly lost: TilePosition | null;
 }
 
 /** The Tactician of a side before the fight. */
@@ -270,6 +325,8 @@ export const NO_TACTICIAN: TacticalTactician = {
   flankTile: null,
   flankSince: 0,
   tokensBack: [],
+  search: null,
+  lost: null,
 };
 
 /**
@@ -337,8 +394,48 @@ export interface TacticalThinking {
 /** Whether a Combatant is Able to fight, and what it is when it is not. */
 export type TacticalCondition = 'ableToFight' | 'incapacitated' | 'dead';
 
-/** Who gave a Combatant its Tactical order: the Tactical AI, or an Order input. */
-export type TacticalSource = 'ai' | 'input';
+/** TSTRAIN, Losing one's nerve: what an Unnerved Combatant does. */
+export const UNNERVED_KINDS = ['freezing', 'fleeing', 'firingWildly'] as const;
+
+export type UnnervedKind = (typeof UNNERVED_KINDS)[number];
+
+/** What an Unnerved Combatant does, as the Glossary names it. */
+export const UNNERVED_NAMES: Readonly<Record<UnnervedKind, string>> = {
+  freezing: 'Freezing',
+  fleeing: 'Fleeing',
+  firingWildly: 'Firing wildly',
+};
+
+/** TDETECT, Detection in the state and the Tactical log: how a side came to have a Contact. */
+export type ContactSense = 'saw' | 'heard';
+
+/**
+ * TCOMBAT, Contacts: what a side knows of a Combatant of the other side that is not Spotted: what its Contact shows,
+ * and how old it is. The Contact of a Combatant that is Spotted shows what is so, so the state holds none of it.
+ */
+export interface TacticalContact {
+  readonly tile: TilePosition;
+  readonly facing: Facing;
+  readonly kneeling: boolean;
+  readonly lean: Direction | null;
+  readonly ducking: boolean;
+  readonly healthHundredths: number;
+  readonly currentArmor: number;
+  /** When the side last saw or heard the Combatant, and by which of the two. */
+  readonly at: number;
+  readonly by: ContactSense;
+  /**
+   * TDETECT, How a Contact ends, Found gone: how far the side has looked at the Tile since, in hundredths of a
+   * Detection.
+   */
+  readonly lookedHundredths: number;
+}
+
+/**
+ * Who gave a Combatant its Tactical order: the Tactical AI, an Order input, or the Combatant itself while it is
+ * Unnerved (TSTRAIN, Losing one's nerve).
+ */
+export type TacticalSource = 'ai' | 'input' | 'nerve';
 
 /** When a Tactical action started and when it ends: it is under way from `started` until just before `ends`. */
 interface ActionTimes {
@@ -369,6 +466,8 @@ export type TacticalAction =
   /** A Lean out toward `to`. */
   | (ActionTimes & { readonly kind: 'leanOut'; readonly to: Direction })
   | (ActionTimes & { readonly kind: 'aim'; readonly target: string; readonly shotType: ShotType })
+  /** TCOMBAT, Strikes: a Blow at a Combatant. */
+  | (ActionTimes & { readonly kind: 'blow'; readonly target: string })
   /** TCOMBAT, Release: the Release of an Explosive, by its identifier, to a Tile. */
   | (ActionTimes & { readonly kind: 'release'; readonly explosive: string; readonly tile: TilePosition })
   /** A Fire of a Shot type: `fire` is its place among the Fires of that Shot type, from 0 for the first. */
@@ -394,6 +493,7 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
   fire: 'Fire',
   recover: 'Recover',
   lower: 'Lower',
+  blow: 'Blow',
   release: 'Release',
 };
 
@@ -401,6 +501,7 @@ export const TACTICAL_ACTION_NAMES: Readonly<Record<TacticalActionKind, string>>
 export type TacticalOrderRequest =
   | { readonly kind: 'goTo'; readonly tile: TilePosition; readonly stepType: StepType }
   | { readonly kind: 'shoot'; readonly target: string; readonly shotType: ShotType }
+  | { readonly kind: 'strike'; readonly target: string }
   /** A Use explosive names an Explosive the Combatant carries, by its identifier, and a Tile. */
   | { readonly kind: 'bomb'; readonly explosive: string; readonly tile: TilePosition }
   /** A Face names a Facing, whether to be Kneeling, and a Lean or none. */
@@ -417,8 +518,8 @@ export type TacticalOrder = TacticalOrderRequest & {
   /** The time it was given at. */
   readonly given: number;
   /**
-   * Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it, or the Release of a
-   * Use explosive has taken effect, so that the Use explosive has ended.
+   * Whether the last Fire of a Shoot order has been made, so that only its Recover is left of it, or the Blow of a
+   * Strike or the Release of a Use explosive has taken effect, so that the Tactical order has ended.
    */
   readonly fired: boolean;
   /**
@@ -448,7 +549,7 @@ export interface TacticalCombatant {
   readonly healthHundredths: number;
   /** Its effective max health. */
   readonly maxHealth: number;
-  /** Its Exact exhaustion, in hundredths; nothing in a Tactical combat changes it. */
+  /** TSTRAIN, Exhaustion of a fight: its exhaustion, in hundredths, which only rises in a Tactical combat. */
   readonly exhaustionHundredths: number;
   /** Its effective weapon damage. */
   readonly weaponDamage: number;
@@ -456,9 +557,44 @@ export interface TacticalCombatant {
   readonly armor: number;
   /** Its current armor, which starts at the effective armor and only falls. */
   readonly currentArmor: number;
-  /** AGENT, Effective skill, of its values as they stand. It follows from them. */
+  /**
+   * ATTR, The twelve Attributes: the ten besides its `health`, i.e. its effective max health, and its
+   * `shooting_accuracy`, i.e. its base skill.
+   */
+  readonly attributes: SuppliedAttributes;
+  /** ATTR, AttributeProfile: how much the first sight of it frightens an opponent. */
+  readonly terror: number;
+  /** TSTRAIN: its Energy, its Suppression, its Morale, and its Stun, each in hundredths. */
+  readonly energyHundredths: number;
+  readonly suppressionHundredths: number;
+  readonly moraleHundredths: number;
+  readonly stunHundredths: number;
+  /** TSTRAIN, Energy: whether it is Winded. */
+  readonly winded: boolean;
+  /**
+   * TSTRAIN, Suppression: whether its Suppression has it Ducking. One that is Freezing is Ducking too; see `isDucking`.
+   */
+  readonly ducking: boolean;
+  /** TSTRAIN, Stun: whether it is Unconscious. */
+  readonly unconscious: boolean;
+  /** TSTRAIN, Losing one's nerve: what it does while it is Unnerved, and until when; null while it is not. */
+  readonly unnerved: { readonly kind: UnnervedKind; readonly until: number } | null;
+  /** TDETECT, Noticing: how far the other side has come to noticing it, in hundredths, and whether it is Spotted. */
+  readonly detectionHundredths: number;
+  readonly spotted: boolean;
+  /** TSTRAIN, Morale: whether it has been Spotted before. */
+  readonly spottedBefore: boolean;
+  /**
+   * TCOMBAT, Contacts: the Contact that the other side has of it while it is not Spotted; null while it is, and
+   * while that side has none.
+   */
+  readonly contact: TacticalContact | null;
+  /** AGENT, Effective skill, of its values as they stand. It follows from them, and no shot reads it. */
   readonly effectiveSkill: number;
-  /** Dead at a current health of 0, Incapacitated by the Incapacitation condition of Combat. It follows too. */
+  /**
+   * Dead at a current health of 0, and Incapacitated by the Incapacitation condition of Combat or while it is
+   * Unconscious. It follows too.
+   */
   readonly condition: TacticalCondition;
   /**
    * The least and the greatest damage outcome of a hit by one of its shots. They follow from its effective weapon
@@ -533,8 +669,8 @@ export interface TacticalCombatant {
   readonly ai: {
     readonly decided: number;
     readonly decideAt: number | null;
-    /** TAI, Reflexes: the time at which a Reflex falls due; null when none does. */
-    readonly reflexAt: number | null;
+    /** TAI, Reactions: the time at which a Reaction falls due; null when none does. */
+    readonly reactAt: number | null;
   };
 }
 
@@ -625,17 +761,34 @@ export interface TacticalBlastPiece {
   readonly fell: boolean;
 }
 
-/** TCOMBAT, Tactical log, Blasts and Burns: what a Blast or a burn did to one Combatant, as a shot that hit it does. */
+/**
+ * TCOMBAT, Tactical log, Blows, Blasts, and Burns: what one of them did to one Combatant, as a shot that hit it does.
+ */
 export interface TacticalHarmRecord {
   readonly combatant: string;
   /** The damage outcome. */
   readonly damage: number;
+  /** TSTRAIN, Stun: the Stun it added, a whole number. */
+  readonly stun: number;
   readonly armorRemoved: number;
   readonly healthRemovedHundredths: number;
   /** What it left the Combatant. */
   readonly left: TacticalCondition;
   /** Whether the Combatant stopped being Able to fight by it. */
   readonly fell: boolean;
+}
+
+/** TCOMBAT, Tactical log, Blows: what the entry of a Blow holds. */
+export interface TacticalBlowRecord {
+  readonly striker: string;
+  readonly target: string;
+  /** The Tiles the striker and the target stood on. */
+  readonly from: TilePosition;
+  readonly to: TilePosition;
+  /** The Strike chance, in thousandths; null for a Blow whose target was no longer there. */
+  readonly strikeChance: number | null;
+  /** What it did to the target; null where it hit nobody. */
+  readonly harm: TacticalHarmRecord | null;
 }
 
 /** TCOMBAT, Tactical log, Releases: what the entry of a Release that took effect holds. */
@@ -645,6 +798,8 @@ export interface TacticalReleaseRecord {
   readonly explosive: string;
   /** The Tile the Explosive was sent to. */
   readonly tile: TilePosition;
+  /** The Tile on which a thrown Explosive comes down; null for one that is not thrown. */
+  readonly landing: TilePosition | null;
   /** The middle of the Weapon voxel it left, its Blast point, and the time at which it bursts. */
   readonly from: VoxelPoint;
   readonly point: VoxelPoint;
@@ -663,7 +818,7 @@ export interface TacticalBlastRecord {
   readonly tile: TilePosition;
   /** Each Piece of which it broke a Voxel column. */
   readonly pieces: readonly TacticalBlastPiece[];
-  /** Each Combatant it harmed, i.e. each that took a damage outcome above 0. */
+  /** Each Combatant it harmed, i.e. each that took a damage outcome above 0 or to which it added Stun. */
   readonly harmed: readonly TacticalHarmRecord[];
   /** How many Tiles it set burning. */
   readonly tilesSetBurning: number;
@@ -672,10 +827,34 @@ export interface TacticalBlastRecord {
 /** TCOMBAT, Tactical log, and TAI, Combatants the Tactical AI decides for: one entry, with its time. */
 export type TacticalLogEntry =
   | ({ readonly time: number; readonly kind: 'fire' } & TacticalFireRecord)
+  | ({ readonly time: number; readonly kind: 'blow' } & TacticalBlowRecord)
   | ({ readonly time: number; readonly kind: 'release' } & TacticalReleaseRecord)
   | ({ readonly time: number; readonly kind: 'blast' } & TacticalBlastRecord)
   /** A burn of a Combatant on a Burning Tile. */
   | ({ readonly time: number; readonly kind: 'burn' } & TacticalHarmRecord)
+  /** TDETECT: a Contact that `side` came to have of a Combatant of which it had none, and where it shows it. */
+  | {
+      readonly time: number;
+      readonly kind: 'contact';
+      readonly side: Side;
+      readonly combatant: string;
+      readonly by: ContactSense;
+      readonly tile: TilePosition;
+    }
+  /** TSTRAIN: a Nerve check, its Probability in thousandths, and what the Combatant does; null where nothing. */
+  | {
+      readonly time: number;
+      readonly kind: 'nerve';
+      readonly combatant: string;
+      readonly probability: number;
+      readonly outcome: UnnervedKind | null;
+    }
+  /** TSTRAIN: a Combatant fell Unconscious, came to, or was left Incapacitated by its exhaustion. */
+  | {
+      readonly time: number;
+      readonly kind: 'unconscious' | 'cameTo' | 'collapsed';
+      readonly combatant: string;
+    }
   /** A Tactical input from Begin on. */
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
   /** A change of the Task of a Combatant to or from Falling back that no Set Stance input made. */
@@ -685,11 +864,11 @@ export type TacticalLogEntry =
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
 
 /**
- * TAI, Tactical AI in the Session API, Decision trace: what set the time at which a decision fell due: the fight
- * began, the Tactical AI of its side was turned on, Bounding overwatch said so, an Order input took its Tactical
- * order, its Use explosive ended or failed, its Go to failed, its Go to ended with no opponent in sight, an opponent
- * came into sight, it was the target of a Fire, its Tile came to be a Burning Tile, or its Task changed; or else
- * rethink_time passed.
+ * TAI, Tactical AI in the Session API, Decision trace: what set the time at which a decision fell due: the fight began,
+ * the Tactical AI of its side was turned on, Bounding overwatch said so, an Order input took its Tactical order, its
+ * Use explosive ended or failed, its Go to failed, its Go to ended with no opponent in sight, it ceased to be Ducking,
+ * Unnerved, or Unconscious, an opponent came into sight, it was the target of a Fire, its Tile came to be a Burning
+ * Tile, or its Task changed; or else rethink_time passed.
  */
 export type DueReason =
   | 'begin'
@@ -699,6 +878,7 @@ export type DueReason =
   | 'explosiveEnded'
   | 'goToFailed'
   | 'goToEnded'
+  | 'recovered'
   | 'opponentSeen'
   | 'firedAt'
   | 'burning'
@@ -713,6 +893,7 @@ export const DUE_REASONS: readonly DueReason[] = [
   'explosiveEnded',
   'goToFailed',
   'goToEnded',
+  'recovered',
   'opponentSeen',
   'firedAt',
   'burning',
@@ -809,6 +990,10 @@ export interface TacticalCombatState {
   readonly map: CombatMap;
   readonly rules: TacticalRules;
   readonly ai: TacticalAiRules;
+  readonly detection: TacticalDetectionRules;
+  readonly strain: TacticalStrainRules;
+  /** TDETECT, Glossary: whether it is in Plain view. */
+  readonly plainView: boolean;
   /** TCOMBAT, Tactical log, Seed: what every random outcome derives from. */
   readonly seed: string;
   /** How far the Tactical combat has come: Placement, the fight after Begin, or its end. */
@@ -884,6 +1069,13 @@ export interface TacticalCombatantSetup {
    * health; it is not unless this says so.
    */
   readonly invincible?: boolean;
+  /**
+   * TCOMBAT, Combatants, Attributes: the ten Attributes besides its `health` and its `shooting_accuracy`, e.g. those
+   * of an Attribute profile; each that is not supplied is 100.
+   */
+  readonly attributes?: Readonly<Partial<Record<ProfileAttribute, number>>>;
+  /** Its `terror`, a whole number from 0 to 100; 0 unless this says otherwise. */
+  readonly terror?: number;
 }
 
 export interface TacticalCombatSetup {
@@ -908,6 +1100,14 @@ export interface TacticalCombatSetup {
    * combat in place of those of the Game build; a value its GDR permits.
    */
   readonly aiParameters?: TacticalAiRules;
+  /**
+   * TDETECT and TSTRAIN in the Session API: TacticalDetectionParameters and TacticalStrainParameters, each with all
+   * its properties, that stand for this Tactical combat in place of those of the Game build.
+   */
+  readonly detectionParameters?: TacticalDetectionRules;
+  readonly strainParameters?: TacticalStrainRules;
+  /** TDETECT, Plain view: whether the Tactical combat is in Plain view; it is not unless this says so. */
+  readonly plainView?: boolean;
   /** TAI, Tactical AI in the Session API: whether the Tactical combat keeps a Decision trace; it keeps none unless this says so. */
   readonly trace?: boolean;
 }
@@ -940,17 +1140,36 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     burstInterval: parameters.burstInterval,
     scopedSightAngle: parameters.scopedSightAngle,
     sightRange: parameters.sightRange,
-    referenceSkill: parameters.referenceSkill,
-    skillExponent: parameters.skillExponent,
+    referenceAttribute: parameters.referenceAttribute,
+    attributeExponent: parameters.attributeExponent,
     kneelingAimFactor: parameters.kneelingAimFactor,
     kneelingKickFactor: parameters.kneelingKickFactor,
     unseenAttackerSpread: parameters.unseenAttackerSpread,
+    unspottedSpread: parameters.unspottedSpread,
     unsteadinessHalfTime: parameters.unsteadinessHalfTime,
+    blowTime: parameters.blowTime,
+    blowDamage: parameters.blowDamage,
+    strikeChance: parameters.strikeChance,
+    leastStrikeChance: parameters.leastStrikeChance,
+    greatestStrikeChance: parameters.greatestStrikeChance,
+    throwScatter: parameters.throwScatter,
     burnInterval: parameters.burnInterval,
     burnDamage: parameters.burnDamage,
     doorBurnTime: parameters.doorBurnTime,
     timeLimit: parameters.timeLimit,
   };
+}
+
+/** The values of TacticalDetectionParameters as a state holds them: all but the Type and the identifier. */
+export function tacticalDetectionRulesOf(parameters: TacticalDetectionParametersGdr): TacticalDetectionRules {
+  const { type: _type, id: _id, ...rules } = parameters;
+  return rules;
+}
+
+/** The values of TacticalStrainParameters as a state holds them: all but the Type and the identifier. */
+export function tacticalStrainRulesOf(parameters: TacticalStrainParametersGdr): TacticalStrainRules {
+  const { type: _type, id: _id, ...rules } = parameters;
+  return rules;
 }
 
 /** The values of TacticalAiParameters as a state holds them. */
@@ -974,6 +1193,7 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     fallBackHealthFraction: parameters.fallBackHealthFraction,
     caution: parameters.caution,
     woundedCaution: parameters.woundedCaution,
+    suppressedCaution: parameters.suppressedCaution,
     advanceCaution: parameters.advanceCaution,
     holdPositionCaution: parameters.holdPositionCaution,
     fallBackCaution: parameters.fallBackCaution,
@@ -990,6 +1210,10 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     fieldOfFireWeight: parameters.fieldOfFireWeight,
     foresightDistance: parameters.foresightDistance,
     foresightWeight: parameters.foresightWeight,
+    duckingThreat: parameters.duckingThreat,
+    unspottedWeight: parameters.unspottedWeight,
+    suppressionValue: parameters.suppressionValue,
+    stunWeight: parameters.stunWeight,
     boundDetour: parameters.boundDetour,
     focusBonus: parameters.focusBonus,
     friendlyFireWeight: parameters.friendlyFireWeight,
@@ -1038,23 +1262,25 @@ export function shotDamageBounds(
 }
 
 /**
- * What follows from the values of a Combatant and its Weapon handling: its effective skill, its condition, and the
- * damage outcomes of one of its shots.
+ * What follows from the values of a Combatant, its Weapon handling, and whether it is Unconscious: its effective
+ * skill, its condition, and the damage outcomes of one of its shots.
  */
 export function derivedValues(
   values: CombatantState,
   handling: Pick<WeaponHandling, 'pellets'>,
+  unconscious: boolean,
   build: TacticalBuild,
 ): Pick<TacticalCombatant, 'effectiveSkill' | 'condition' | 'leastDamage' | 'greatestDamage'> {
   const bounds = shotDamageBounds(values.weaponDamage, handling, build);
   return {
     effectiveSkill: effectiveSkill(values, build.agentParameters),
-    // TCOMBAT, Combatants: dead at a current health of 0, Incapacitated by the Incapacitation condition of Combat.
-    // Neither is ever undone, because in a Tactical combat the current health only falls and nothing else changes.
+    // TCOMBAT, Combatants out of the fight: dead at a current health of 0, Incapacitated by the Incapacitation
+    // condition of Combat or while Unconscious. Only the last is ever undone, because in a Tactical combat the
+    // current health only falls and the exhaustion only rises.
     condition:
       values.currentHealthHundredths === 0
         ? 'dead'
-        : meetsIncapacitationCondition(values, build.combatParameters, build.agentParameters)
+        : unconscious || meetsIncapacitationCondition(values, build.combatParameters, build.agentParameters)
           ? 'incapacitated'
           : 'ableToFight',
     leastDamage: bounds.lo,
@@ -1150,9 +1376,6 @@ function shotTypeValuesOf(value: unknown): ShotTypeValues | null {
   return isWhole(aim, 0, 20) && isWhole(fires, 1, 50) ? { aim, fires } : null;
 }
 
-/** The sight range of a state made before Tactical combat had one: past the farthest two Tiles of any Combat map. */
-const SIGHT_RANGE_OF_OLD = 1000;
-
 function rulesOf(value: unknown): TacticalRules | null {
   if (!isRecord(value)) {
     return null;
@@ -1162,12 +1385,10 @@ function rulesOf(value: unknown): TacticalRules | null {
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
   const { burnInterval, burnDamage, doorBurnTime } = value;
-  const { burstInterval, scopedSightAngle, referenceSkill, kneelingAimFactor } = value;
-  const { kneelingKickFactor, unseenAttackerSpread, unsteadinessHalfTime } = value;
-  // A state made before Tactical combat had a sight_range and a skill_exponent is played by the rules it was made by:
-  // sight that reaches across any Combat map, and skill that counts in full.
-  const sightRange = value['sightRange'] ?? SIGHT_RANGE_OF_OLD;
-  const skillExponent = value['skillExponent'] ?? 100;
+  const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
+  const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
+  const { unsteadinessHalfTime, blowTime, blowDamage, strikeChance, leastStrikeChance } = value;
+  const { greatestStrikeChance, throwScatter } = value;
   const given = isRecord(value['shotTypes']) ? value['shotTypes'] : {};
   const hipShot = shotTypeValuesOf(given['hipShot']);
   const snapShot = shotTypeValuesOf(given['snapShot']);
@@ -1204,12 +1425,19 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(doorBurnTime, TICK, SPAN_MAX) ||
     !isTime(timeLimit, TICK) ||
     !isWhole(scopedSightAngle, 1, 6000) ||
-    !isWhole(referenceSkill, 1, 1_000_000_000) ||
+    !isWhole(referenceAttribute, 1, 1_000_000_000) ||
     !isWhole(sightRange, 1, 1_000_000_000) ||
-    !isWhole(skillExponent, 1, 100) ||
+    !isWhole(attributeExponent, 1, 100) ||
     !isWhole(kneelingAimFactor, 100, FACTOR_MAX) ||
     !isWhole(kneelingKickFactor, 0, 100) ||
-    !isWhole(unseenAttackerSpread, 1, 100)
+    !isWhole(unseenAttackerSpread, 1, 100) ||
+    !isWhole(unspottedSpread, 100, 10_000) ||
+    !isTime(blowTime, TICK, SPAN_MAX) ||
+    !isWhole(blowDamage, 0, 1000) ||
+    !isWhole(strikeChance, 0, 100) ||
+    !isWhole(leastStrikeChance, 0, strikeChance) ||
+    !isWhole(greatestStrikeChance, strikeChance, 100) ||
+    !isWhole(throwScatter, 0, 100)
   ) {
     return null;
   }
@@ -1226,12 +1454,19 @@ function rulesOf(value: unknown): TacticalRules | null {
     burstInterval,
     scopedSightAngle,
     sightRange,
-    referenceSkill,
-    skillExponent,
+    referenceAttribute,
+    attributeExponent,
     kneelingAimFactor,
     kneelingKickFactor,
     unseenAttackerSpread,
+    unspottedSpread,
     unsteadinessHalfTime,
+    blowTime,
+    blowDamage,
+    strikeChance,
+    leastStrikeChance,
+    greatestStrikeChance,
+    throwScatter,
     burnInterval,
     burnDamage,
     doorBurnTime,
@@ -1239,8 +1474,47 @@ function rulesOf(value: unknown): TacticalRules | null {
   };
 }
 
+/**
+ * The parameter values read from each value that `parametersRead` was handed, e.g. the TacticalStrainParameters of a
+ * state. A state that holds such a value again, e.g. one the Combat simulator V2 made of the changes the Worker sent
+ * and the state it holds, has it taken as it is: it is frozen, so nobody changed it.
+ */
+const parametersKept = new WeakMap<object, unknown>();
+
+/** Parameter values that `read` reads from a value of a state, or null. */
+function parametersRead<T extends object>(value: unknown, read: (value: unknown) => T | null): T | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  if (Object.isFrozen(value) && parametersKept.has(value)) {
+    return value as T;
+  }
+  const parameters = read(value);
+  if (parameters !== null) {
+    parametersKept.set(parameters, true);
+  }
+  return parameters;
+}
+
+/** The TacticalDetectionParameters a value of a state holds, or null. */
+const detectionRulesOfValue = (value: unknown): TacticalDetectionRules | null =>
+  parametersRead(value, (given) => {
+    const parameters = tacticalDetectionParametersOfValue(given);
+    return 'problem' in parameters ? null : tacticalDetectionRulesOf(parameters);
+  });
+
+/** The TacticalStrainParameters a value of a state holds, or null. */
+const strainRulesOfValue = (value: unknown): TacticalStrainRules | null =>
+  parametersRead(value, (given) => {
+    const parameters = tacticalStrainParametersOfValue(given);
+    return 'problem' in parameters ? null : tacticalStrainRulesOf(parameters);
+  });
+
 /** TCOMBAT, Explosive: the greatest radius of an Explosive, in hundredths of a Tile. */
 const RADIUS_MAX = 2000;
+
+/** The greatest weight of a Weapon or an Explosive a state holds, in hundredths of a kilogram. */
+const WEIGHT_MAX = 1_000_000;
 
 /** TCOMBAT, Explosive: the Explosive a value holds, bounded as an Explosive GDR is, or null. */
 function explosiveOfValue(value: unknown): Explosive | null {
@@ -1248,7 +1522,7 @@ function explosiveOfValue(value: unknown): Explosive | null {
     return null;
   }
   const { id, name, delivery, range, releaseTime, flightTime, fuse } = value;
-  const { breachRadius, blastRadius, damage, burnRadius, burnTime, blast } = value;
+  const { breachRadius, blastRadius, damage, stun, weight, burnRadius, burnTime, blast } = value;
   const sent = delivery !== 'set';
   if (
     typeof id !== 'string' ||
@@ -1263,6 +1537,8 @@ function explosiveOfValue(value: unknown): Explosive | null {
     !isWhole(breachRadius, 0, RADIUS_MAX) ||
     !isWhole(blastRadius, 1, RADIUS_MAX) ||
     !isWhole(damage, 0, 1000) ||
+    (stun !== null && !isWhole(stun, 1, 1000)) ||
+    !isWhole(weight, 0, WEIGHT_MAX) ||
     (burnRadius === null
       ? burnTime !== null
       : !isWhole(burnRadius, 1, RADIUS_MAX) || !isTime(burnTime, TICK, SPAN_MAX)) ||
@@ -1281,6 +1557,8 @@ function explosiveOfValue(value: unknown): Explosive | null {
     breachRadius,
     blastRadius,
     damage,
+    stun,
+    weight,
     burnRadius: burnRadius as number | null,
     burnTime: burnTime as number | null,
     blast: blast as BlastLook,
@@ -1461,16 +1739,20 @@ const AI_WEIGHTS = [
   'commitmentMargin',
   'caution',
   'woundedCaution',
+  'suppressedCaution',
   'advanceCaution',
   'holdPositionCaution',
   'fallBackCaution',
   'travelWeight',
   'routeExposureWeight',
   'pullWeight',
+  'seenStepWeight',
   'spacingPenalty',
   'shelterBonus',
   'fieldOfFireWeight',
   'friendlyFireWeight',
+  'suppressionValue',
+  'stunWeight',
 ] as const;
 
 function aiRulesOf(value: unknown): TacticalAiRules | null {
@@ -1484,13 +1766,11 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
   const { pinnedBounds, pinnedGain, flankAngle, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
-  // A state made before the Concealed way weighs every way by its time alone.
-  const seenStepWeight = value['seenStepWeight'] ?? 0;
-  // A state made before it weighs tilesPerTick in a Tick for a side of any size.
-  const combatantsPerTilesPerTick = value['combatantsPerTilesPerTick'] ?? 1000;
+  const { combatantsPerTilesPerTick, duckingThreat, unspottedWeight } = value;
   if (
-    !isWhole(seenStepWeight, 0, 10_000) ||
     !isWhole(combatantsPerTilesPerTick, 1, 1000) ||
+    !isWhole(duckingThreat, 0, 100) ||
+    !isWhole(unspottedWeight, 0, 100) ||
     !isWhole(pinnedBounds, 1, 1000) ||
     !isWhole(pinnedGain, 0, 100_000) ||
     !isWhole(flankAngle, 0, 180) ||
@@ -1553,6 +1833,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     approachDistance,
     foresightDistance,
     foresightWeight,
+    duckingThreat,
+    unspottedWeight,
     boundDetour,
     fallBackHealthFraction,
     focusBonus,
@@ -1567,7 +1849,6 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     combatantsPerExplosiveToken,
     explosiveTokenTime,
     coverValue,
-    seenStepWeight,
     ...(Object.fromEntries(AI_WEIGHTS.map((name) => [name, value[name]])) as Record<
       (typeof AI_WEIGHTS)[number],
       number
@@ -1581,7 +1862,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     return null;
   }
   const { weapon, raise, lower, recover, startSpread, bestSpread, aimHalfTime, kick, tracking } = value;
-  const { range, shotTypes, pellets, pelletSpread } = value;
+  const { range, shotTypes, weight, pellets, pelletSpread } = value;
   if (
     typeof weapon !== 'string' ||
     !isTime(raise, TICK, SPAN_MAX) ||
@@ -1593,6 +1874,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     !isWhole(kick, 0, FACTOR_MAX) ||
     !isWhole(tracking, 1, FACTOR_MAX) ||
     !isWhole(range, 1, 100_000) ||
+    !isWhole(weight, 0, WEIGHT_MAX) ||
     !Array.isArray(shotTypes) ||
     shotTypes.length === 0 ||
     // The Shot types it offers stand in the order of the Shot types, each at most once.
@@ -1617,6 +1899,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     tracking,
     range,
     shotTypes: shotTypes as ShotType[],
+    weight,
     pellets: pellets as number | null,
     pelletSpread: pelletSpread as number | null,
   };
@@ -1670,6 +1953,10 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
         ? { kind, started, ends, target, shotType }
         : null;
     }
+    case 'blow': {
+      const { target } = value;
+      return typeof target === 'string' ? { kind, started, ends, target } : null;
+    }
     case 'fire': {
       const { target, shotType, fire } = value;
       return typeof target === 'string' && isShotType(shotType) && isWhole(fire, 0, 49)
@@ -1701,6 +1988,10 @@ export function orderRequestOf(value: unknown, map: CombatMap): TacticalOrderReq
       const { target, shotType } = value;
       return typeof target === 'string' && isShotType(shotType) ? { kind: 'shoot', target, shotType } : null;
     }
+    case 'strike': {
+      const { target } = value;
+      return typeof target === 'string' ? { kind: 'strike', target } : null;
+    }
     case 'bomb': {
       const tile = tileOf(value['tile'], map);
       const { explosive } = value;
@@ -1723,7 +2014,7 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
     return null;
   }
   const { by, given, fired, decision, token } = value;
-  if ((by !== 'ai' && by !== 'input') || !isTime(given, 0) || typeof fired !== 'boolean') {
+  if ((by !== 'ai' && by !== 'input' && by !== 'nerve') || !isTime(given, 0) || typeof fired !== 'boolean') {
     return null;
   }
   // Only a Use explosive that the Tactical AI gave is marked as given by a decision or as one that spent an Explosive
@@ -1743,6 +2034,68 @@ function orderOfValue(value: unknown, map: CombatMap): TacticalOrder | null {
     ...(decision === true ? { decision } : {}),
     ...(token === true ? { token } : {}),
   };
+}
+
+/**
+ * The ten Attributes a value holds, each a whole number from 1 to ATTRIBUTE_MAX, or null. One it lacks is `missing`,
+ * and no value may lack one where that is null.
+ */
+export function attributesOfValue(value: unknown, missing: number | null): SuppliedAttributes | null {
+  if (
+    !isRecord(value) ||
+    Object.keys(value).some((key) => !PROFILE_ATTRIBUTES.includes(key as ProfileAttribute))
+  ) {
+    return null;
+  }
+  const attributes: Partial<Record<ProfileAttribute, number>> = {};
+  for (const attribute of PROFILE_ATTRIBUTES) {
+    const given = value[attribute] ?? missing;
+    if (!isWhole(given, 1, ATTRIBUTE_MAX)) {
+      return null;
+    }
+    attributes[attribute] = given;
+  }
+  return attributes as SuppliedAttributes;
+}
+
+/** A `terror` a value names: a whole number from 0 to TERROR_MAX. */
+export const isTerror = (value: unknown): value is number => isWhole(value, 0, TERROR_MAX);
+
+/** The greatest share a state holds in hundredths of 100, e.g. of a Detection, a Suppression, or a Morale. */
+const FULL = 10_000;
+
+/** The greatest Energy and the greatest Stun a state holds, in hundredths. */
+const STRAIN_MAX = 1_000_000_000;
+
+/** TCOMBAT, Contacts: the Contact a value holds, or null. */
+function contactOfValue(value: unknown, map: CombatMap): TacticalContact | null {
+  const tile = isRecord(value) ? tileOf(value['tile'], map) : null;
+  if (!isRecord(value) || tile === null) {
+    return null;
+  }
+  const { facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by, lookedHundredths } = value;
+  return isFacing(facing) &&
+    typeof kneeling === 'boolean' &&
+    isLean(lean) &&
+    typeof ducking === 'boolean' &&
+    isWhole(healthHundredths, 0) &&
+    isWhole(currentArmor, 0) &&
+    isTime(at, 0) &&
+    (by === 'saw' || by === 'heard') &&
+    isWhole(lookedHundredths, 0, FULL)
+    ? { tile, facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by, lookedHundredths }
+    : null;
+}
+
+/** TSTRAIN, Losing one's nerve: what an Unnerved Combatant does and until when, as a value holds it, or null. */
+function unnervedOfValue(value: unknown): TacticalCombatant['unnerved'] {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { kind, until } = value;
+  return UNNERVED_KINDS.includes(kind as UnnervedKind) && isTime(until, 0)
+    ? { kind: kind as UnnervedKind, until }
+    : null;
 }
 
 function combatantOfValue(
@@ -1773,7 +2126,12 @@ function combatantOfValue(
       : null;
   const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
   const { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor } = entry;
-  const { currentArmor, fireTeam, invincible } = entry;
+  const { currentArmor, fireTeam, invincible, terror } = entry;
+  const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
+  const { winded, ducking, unconscious, detectionHundredths, spotted, spottedBefore } = entry;
+  const attributes = attributesOfValue(entry['attributes'], null);
+  const contact = contactOfValue(entry['contact'], map);
+  const unnerved = unnervedOfValue(entry['unnerved']);
   const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
   // A state kept before the Tiles on which the last Bounds started were held has none of them.
   const boundStartsValue = entry['boundStarts'] ?? [];
@@ -1795,6 +2153,22 @@ function combatantOfValue(
       : null;
   if (
     carried === null ||
+    attributes === null ||
+    !isTerror(terror) ||
+    !isWhole(energyHundredths, 0, STRAIN_MAX) ||
+    !isWhole(suppressionHundredths, 0, FULL) ||
+    !isWhole(moraleHundredths, 0, FULL) ||
+    !isWhole(stunHundredths, 0, STRAIN_MAX) ||
+    !isWhole(detectionHundredths, 0, FULL) ||
+    typeof winded !== 'boolean' ||
+    typeof ducking !== 'boolean' ||
+    typeof unconscious !== 'boolean' ||
+    typeof spotted !== 'boolean' ||
+    typeof spottedBefore !== 'boolean' ||
+    (entry['unnerved'] !== null && unnerved === null) ||
+    (entry['contact'] !== null && contact === null) ||
+    // The Contact of one that is Spotted shows what is so.
+    (spotted && contact !== null) ||
     (invincible !== undefined && invincible !== true) ||
     !names(entry['action']) ||
     !names(entry['order']) ||
@@ -1824,7 +2198,7 @@ function combatantOfValue(
     !isRecord(ai) ||
     !isTime(ai['decided'], 0) ||
     (ai['decideAt'] !== null && !isTime(ai['decideAt'], 0)) ||
-    (ai['reflexAt'] !== null && !isTime(ai['reflexAt'], 0)) ||
+    (ai['reactAt'] !== null && !isTime(ai['reactAt'], 0)) ||
     !isWhole(skillHundredths, 0, 1_000_000_000) ||
     !isWhole(maxHealth, 1, 1_000_000_000) ||
     !isWhole(healthHundredths, 0, maxHealth * 100) ||
@@ -1836,6 +2210,9 @@ function combatantOfValue(
     return null;
   }
   const values = { skillHundredths, healthHundredths, maxHealth, exhaustionHundredths, weaponDamage, armor };
+  const derived = derivedValues(combatValuesOf(values), handling, unconscious, build);
+  // TDETECT, Noticing: only a Combatant Able to fight is Spotted and has Detection.
+  const able = derived.condition === 'ableToFight';
   return {
     id,
     side,
@@ -1844,7 +2221,21 @@ function combatantOfValue(
     handling,
     ...values,
     currentArmor,
-    ...derivedValues(combatValuesOf(values), handling, build),
+    attributes,
+    terror,
+    energyHundredths,
+    suppressionHundredths,
+    moraleHundredths,
+    stunHundredths,
+    winded,
+    ducking,
+    unconscious,
+    unnerved,
+    detectionHundredths: able ? detectionHundredths : 0,
+    spotted: able && spotted,
+    spottedBefore,
+    contact,
+    ...derived,
     explosives: carried,
     ...(invincible === true ? { invincible } : {}),
     tile,
@@ -1864,8 +2255,25 @@ function combatantOfValue(
     fireTeam,
     boundFrom,
     boundStarts: boundStarts.filter((each): each is TilePosition => each !== null),
-    ai: { decided: ai['decided'], decideAt: ai['decideAt'], reflexAt: ai['reflexAt'] },
+    ai: { decided: ai['decided'], decideAt: ai['decideAt'], reactAt: ai['reactAt'] },
   };
+}
+
+/** TAI, Search: the search a value holds, or null. */
+function searchOfValue(value: unknown, map: CombatMap): TacticalSearch | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const from = tileOf(value['from'], map);
+  const tile = tileOf(value['tile'], map);
+  const { seen } = value;
+  return from !== null &&
+    tile !== null &&
+    typeof seen === 'string' &&
+    seen.length === Math.ceil((map.width * map.height) / 4) &&
+    /^[0-9a-f]*$/.test(seen)
+    ? { from, tile, seen }
+    : null;
 }
 
 /** What the Tactician of a side has settled, as a value holds it, or null. */
@@ -1875,7 +2283,11 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
   }
   const { pathfinder, bounding, boundSince, bounds, flanking, flanked, flankSince, tokensBack } = value;
   const flankTile = value['flankTile'] === null || map === null ? null : tileOf(value['flankTile'], map);
+  const search = value['search'] === null || map === null ? null : searchOfValue(value['search'], map);
+  const lost = value['lost'] === null || map === null ? null : tileOf(value['lost'], map);
   if (
+    (value['search'] !== null && search === null) ||
+    (value['lost'] !== null && lost === null) ||
     (pathfinder !== null && typeof pathfinder !== 'string') ||
     (bounding !== null && bounding !== 0 && bounding !== 1) ||
     !isTime(boundSince, 0) ||
@@ -1907,6 +2319,8 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
     flankTile,
     flankSince,
     tokensBack: tokensBack,
+    search,
+    lost,
   };
 }
 
@@ -2121,9 +2535,12 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const map = mapInOrder(combatMapOfValue(value['map']), build.pieces);
   const rules = rulesOf(value['rules']);
   const ai = aiRulesOf(value['ai']);
+  const detection = detectionRulesOfValue(value['detection']);
+  const strain = strainRulesOfValue(value['strain']);
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
+  const { plainView } = value;
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
   const agentsTactician = tacticianOfValue(tacticians['agents'], map);
   const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
@@ -2140,6 +2557,9 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     map === null ||
     rules === null ||
     ai === null ||
+    detection === null ||
+    strain === null ||
+    typeof plainView !== 'boolean' ||
     log === null ||
     inputs === null ||
     agentsTactician === null ||
@@ -2204,6 +2624,9 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     map,
     rules,
     ai,
+    detection,
+    strain,
+    plainView,
     seed,
     stage: placing ? 'placement' : fighting ? 'fight' : 'ended',
     time,
@@ -2249,8 +2672,14 @@ export function weighedExactly(
   combatants: readonly Pick<TacticalCombatant, 'side' | 'handling' | 'weaponDamage'>[],
 ): boolean {
   const taskFactor = Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution);
-  // Caution is at most caution × (1 + wounded_caution) × Task factor, here in hundredths and rounded up.
-  const caution = floorDiv(ai.caution * taskFactor * (100 + ai.woundedCaution), 10_000) + 1;
+  // Caution is at most caution × (1 + wounded_caution) × (1 + suppressed_caution) × Task factor, here in hundredths
+  // and rounded up.
+  const caution =
+    Math.ceil(
+      ((ai.caution * taskFactor) / 100) *
+        ((100 + ai.woundedCaution) / 100) *
+        ((100 + ai.suppressedCaution) / 100),
+    ) + 1;
   return SIDES.every((side) => {
     // The Damage rates of a side together, each at the greatest Hit chance of every Fire, in hundredths and rounded
     // up.
@@ -2276,6 +2705,13 @@ export function damageRateBound(rules: ShotRules, handling: WeaponHandling, weap
   }
   return greatest;
 }
+
+/**
+ * TCOMBAT, Held back: whether a Combatant is Ducking: its Suppression has it so, or it is Freezing (TSTRAIN, Losing
+ * one's nerve).
+ */
+export const isDucking = (combatant: Pick<TacticalCombatant, 'ducking' | 'unnerved'>): boolean =>
+  combatant.ducking || combatant.unnerved?.kind === 'freezing';
 
 /** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */
 export function timeUnitsOf(time: number): number {

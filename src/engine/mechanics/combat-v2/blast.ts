@@ -2,18 +2,18 @@
  * TCOMBAT, Blasts: the Release of an Explosive and its Blast: whether a Release may start, where the Explosive bursts
  * and when, which Voxel columns the Blast breaks, how much it harms a Combatant, and which Tiles it sets burning. The
  * Ticks, `getTacticalBlast`, and the Tactical AI all work a Blast out with what is here, so that what a Blast would do
- * is what it does. Nothing here is a random outcome, and nothing here changes a state.
+ * is what it does. Nothing here draws a random outcome, and nothing here changes a state.
  *
  * A place is in Voxels, as `bodies.ts` gives it, a radius is in hundredths of a Tile, and a distance of a Blast is
  * the distance between two points as seen from above.
  */
-import { TILE_VOXELS, bodyHolds, bodyOf, type Body, type VoxelPoint } from './bodies.ts';
+import { TILE_VOXELS, bodyHolds, bodyOf, mayKneelUp, type Body, type VoxelPoint } from './bodies.ts';
 import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
 import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
 import { FACINGS, NORTH_SIGHT, WEST_SIGHT, facingNearest, inFront, type Facing } from './geometry.ts';
-import { tileAt, weaponOn, type Ground } from './ground.ts';
-import type { EdgePosition, TilePosition } from './map.ts';
-import { tileDistance } from './shots.ts';
+import { hasSight, tileAt, tileIndex, weaponOn, type Ground } from './ground.ts';
+import { hasTile, type EdgePosition, type TilePosition } from './map.ts';
+import { floorDiv, tileDistance } from './shots.ts';
 import { bodyOfUnit, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import type { TacticalBlastPiece } from './tactical-state.ts';
 import {
@@ -69,6 +69,15 @@ export type ReleaseRefusal =
   | 'anotherTile';
 
 /**
+ * TCOMBAT, Release: the greatest distance, in Tiles, of a Tile to which a Combatant sends an Explosive that is not
+ * `set`: the `range`, which the Attribute factor of its `strength` multiplies for a `thrown` one.
+ */
+export const reachOf = (unit: Unit, explosive: Explosive): number =>
+  explosive.delivery === 'thrown'
+    ? floorDiv((explosive.range ?? 0) * unit.factors.strength, 100)
+    : (explosive.range ?? 0);
+
+/**
  * TCOMBAT, Release: why the rules would not let a Combatant start the Release of an Explosive to a Tile, by its index,
  * once it has turned toward the Tile and lowered its weapon; null where they would. So it reads whether the Combatant
  * carries the Explosive and whether the Tile is as the `delivery` asks, and neither its Facing nor its weapon.
@@ -82,8 +91,7 @@ export function releaseRefusal(
   if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
     return 'notCarried';
   }
-  const range = explosive.range ?? 0;
-  const far = (): boolean => tileDistance(unit.c.tile, tileAt(sim.ground, tile)) > range;
+  const far = (): boolean => tileDistance(unit.c.tile, tileAt(sim.ground, tile)) > reachOf(unit, explosive);
   switch (explosive.delivery) {
     case 'set':
       return tile === unit.at ? null : 'anotherTile';
@@ -111,6 +119,37 @@ export function facingOnceTurned(from: TilePosition, facing: Facing, tile: TileP
   return FACINGS[place] as Facing;
 }
 
+/**
+ * TCOMBAT, Release, Throw scatter: how far from the middle of the Tile it throws at, in Tiles, the Explosive of a
+ * Combatant may come down.
+ */
+export const throwScatterOf = (sim: Sim, unit: Unit, tile: TilePosition): number =>
+  (sim.rules.throwScatter * tileDistance(unit.c.tile, tile)) / unit.factors.throwingAccuracy;
+
+/**
+ * TCOMBAT, Release, Throw scatter: the Tile on which a thrown Explosive comes down, for the point that lies `reach` ×
+ * the square root of `share` from the middle of the Tile it is thrown at, `turn` of a whole turn round it. With both
+ * drawn evenly from 0 to 1, every point of the disc with that reach is as likely as any other.
+ */
+export function landingOf(
+  ground: Ground,
+  tile: TilePosition,
+  reach: number,
+  turn: number,
+  share: number,
+): TilePosition {
+  const far = reach * Math.sqrt(share);
+  const landing = {
+    x: Math.floor(tile.x + 0.5 + far * Math.cos(2 * Math.PI * turn)),
+    y: Math.floor(tile.y + 0.5 + far * Math.sin(2 * Math.PI * turn)),
+  };
+  if (!hasTile(ground, landing)) {
+    return tile;
+  }
+  const to = tileIndex(ground, landing);
+  return ground.open[to] === 1 && hasSight(ground, tileIndex(ground, tile), to) ? landing : tile;
+}
+
 /** TCOMBAT, Release: where an Explosive leaves a Combatant, and where it bursts. */
 export interface BlastPlace {
   /** The middle of the Weapon voxel of the Combatant. */
@@ -126,10 +165,11 @@ export interface BlastPlace {
 
 /**
  * TCOMBAT, Release, The Blast point: where an Explosive that a Combatant with `facing` sends to a Tile bursts, with
- * every Combatant as it stands. A `thrown` and a `set` Explosive bursts on the middle of the Tile, on the ground. A
- * `launched` one bursts where the first thing stops the straight line from the middle of the Weapon voxel of the
- * Combatant to the middle of the Tile on the ground: a Voxel of a Piece or the body of another Combatant Able to
- * fight, as either stops a shot, and otherwise the ground at the end of that line.
+ * every Combatant as it stands. A `thrown` one bursts on the middle of the Tile on which it comes down, which is the
+ * Tile to hand in, and a `set` one on that of the Tile, on the ground. A `launched` one bursts where the first thing
+ * stops the straight line from the middle of the Weapon voxel of the Combatant to the middle of the Tile on the ground:
+ * a Voxel of a Piece or the body of another Combatant Able to fight, as either stops a shot, and otherwise the ground
+ * at the end of that line.
  */
 export function blastPlaceOf(
   sim: Sim,
@@ -308,7 +348,7 @@ export function breakingOf(
 export function bodyAmong(fire: VoxelGround, unit: Unit): Body {
   const posture = postureOf(unit);
   const { tile, facing } = unit.c;
-  return bodyOf(tile, posture, facing, posture.kneeling && kneelsUpOn(fire, tile.x, tile.y));
+  return bodyOf(tile, posture, facing, mayKneelUp(posture) && kneelsUpOn(fire, tile.x, tile.y));
 }
 
 /** TCOMBAT, Blast, Harm: how many Voxels a body has. */
@@ -427,35 +467,52 @@ export function voxelsReached(fire: VoxelGround, point: VoxelPoint, from: VoxelP
 }
 
 /**
- * TCOMBAT, Blast, Harm: the damage outcome of the Blast of an Explosive for a Combatant with this body:
- * Round down(damage × (1 − distance / blast_radius) × Voxels reached / Voxels of its body), and 0 for a body whose
- * middle lies at `blast_radius` from the Blast point or farther. The middle of a body is the middle of the Tile of its
- * Combatant. No Voxel is read for a body that the Blast does not harm whatever it reaches of it.
+ * TCOMBAT, Blast, Harm, and TSTRAIN, Stun: what a Blast does to one Combatant: its damage outcome, and the Stun it
+ * adds.
  */
-export function blastDamage(
+export interface BlastHarm {
+  readonly damage: number;
+  readonly stun: number;
+}
+
+const NO_HARM: BlastHarm = { damage: 0, stun: 0 };
+
+/** Whether a Blast harms or stuns a Combatant at all. */
+export const harms = (harm: BlastHarm): boolean => harm.damage > 0 || harm.stun > 0;
+
+/**
+ * TCOMBAT, Blast, Harm, and TSTRAIN, Stun: what the Blast of an Explosive does to a Combatant with this body: the
+ * damage outcome Round down(damage × (1 − distance / blast_radius) × Voxels reached / Voxels of its body), and the Stun
+ * of the same with `stun` in place of `damage`, and nothing to a body whose middle lies at `blast_radius` from the
+ * Blast point or farther. The middle of a body is the middle of the Tile of its Combatant. No Voxel is read for a body
+ * to which the Blast does nothing whatever it reaches of it.
+ */
+export function blastHarm(
   fire: VoxelGround,
   explosive: Explosive,
   point: VoxelPoint,
   from: VoxelPoint,
   body: Body,
-): number {
+): BlastHarm {
   const dx = body.midX - point.x;
   const dy = body.midY - point.y;
   const radius = explosive.blastRadius;
   if (!lessThan(dx, dy, radius)) {
-    return 0;
+    return NO_HARM;
   }
+  const stun = explosive.stun ?? 0;
   // The distance in hundredths of a Tile, as the radius is.
   const nearer = radius - (Math.hypot(dx, dy) * 100) / TILE_VOXELS;
-  if (Math.floor((explosive.damage * nearer) / radius + 1e-9) < 1) {
-    return 0;
+  if (Math.floor((Math.max(explosive.damage, stun) * nearer) / radius + 1e-9) < 1) {
+    return NO_HARM;
   }
   const total = voxelsOf(body);
   if (total === 0) {
-    return 0;
+    return NO_HARM;
   }
   const reached = voxelsReached(fire, point, from, body);
-  return Math.floor((explosive.damage * nearer * reached) / (radius * total) + 1e-9);
+  const of = (whole: number): number => Math.floor((whole * nearer * reached) / (radius * total) + 1e-9);
+  return { damage: of(explosive.damage), stun: of(stun) };
 }
 
 /** Whether the middle of a body lies within the `blast_radius` of an Explosive from a Blast point. */
@@ -534,30 +591,30 @@ export interface ForeseenBlast {
   /** The time from the Release to the Blast. */
   readonly time: number;
   readonly breaking: Breaking;
-  /** Each Combatant Able to fight that it would harm, in the order of the Combatants, with its damage outcome. */
-  readonly harmed: readonly { readonly unit: Unit; readonly damage: number }[];
+  /** Each Combatant Able to fight that it would harm or stun, in the order of the Combatants. */
+  readonly harmed: readonly (BlastHarm & { readonly unit: Unit })[];
   /** The Tiles that would burn, by their indices, in the order the flames reach them. */
   readonly burning: readonly number[];
 }
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getTacticalBlast`: what a Use explosive of a Combatant with an Explosive at a
- * Tile would bring, were its Release to take effect in this Tick and the Explosive to burst in it, with every
- * Combatant as it stands and the Combatant turned toward the Tile.
+ * Tile would bring, were its Release to take effect in this Tick, a `thrown` one to come down on that Tile, and the
+ * Explosive to burst in it, with every Combatant as it stands and the Combatant turned toward the Tile.
  */
 export function foreseenBlast(sim: Sim, unit: Unit, explosive: Explosive, tile: TilePosition): ForeseenBlast {
   const ground = sim.ground;
   const place = blastPlaceOf(sim, unit, explosive, tile, facingOnceTurned(unit.c.tile, unit.c.facing, tile));
   const breaking = breakingOf(ground, sim.broken, place.point, explosive.breachRadius);
   const fire = voxelGroundAfter(ground.fire, breaking.changes);
-  const harmed: { unit: Unit; damage: number }[] = [];
+  const harmed: (BlastHarm & { unit: Unit })[] = [];
   for (const other of sim.units) {
     if (!other.able) {
       continue;
     }
-    const damage = blastDamage(fire, explosive, place.point, place.from, bodyAmong(fire, other));
-    if (damage > 0) {
-      harmed.push({ unit: other, damage });
+    const harm = blastHarm(fire, explosive, place.point, place.from, bodyAmong(fire, other));
+    if (harms(harm)) {
+      harmed.push({ unit: other, ...harm });
     }
   }
   return {

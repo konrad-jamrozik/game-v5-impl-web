@@ -12,7 +12,13 @@ import type { Explosive } from '../../src/engine/mechanics/combat-v2/explosives.
 import { hitChanceOf } from '../../src/engine/mechanics/combat-v2/fire.ts';
 import { sheltersAgainst } from '../../src/engine/mechanics/combat-v2/geometry.ts';
 import { builtInCombatMaps, layoutOf, type TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
-import { TICK, TIME_UNIT, fireSpreads, shotTime } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import {
+  PLAIN_SHOT,
+  TICK,
+  TIME_UNIT,
+  fireSpreads,
+  shotTime,
+} from '../../src/engine/mechanics/combat-v2/shots.ts';
 import { decide, type Decision, type TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import {
   tacticalBlast,
@@ -148,11 +154,12 @@ function shotValue(state: TacticalCombatState, id: string, target: string): numb
   if (!seen.visible) {
     return 0;
   }
-  const { handling, effectiveSkill, kneeling, tile, weaponDamage } = unit.c;
+  const { handling, kneeling, tile, weaponDamage } = unit.c;
   return Math.max(
     ...handling.shotTypes.map((shotType) => {
       const spreads = fireSpreads(RULES, handling, shotType, {
-        skill: effectiveSkill,
+        ...PLAIN_SHOT,
+        accuracy: unit.factors.shootingAccuracy,
         kneeling,
         settled: null,
         lastStep: null,
@@ -684,12 +691,12 @@ describe('TAI: Blast value, cover', () => {
   });
 });
 
-describe('TAI: Reflexes, with an Explosive', () => {
+describe('TAI: Reactions, with an Explosive', () => {
   it('a Use explosive at the nearest opponent it sees and to which it has no Line of fire, at its Tile or a Tile beside it; a Face where it carries none', () => {
     // The first Agent kneels with its weapon raised, looking north. The Enemy kneels 7 Tiles east of it behind a
     // Half-wall on the west side of its Tile, and the second Agent stands two Tiles east of the first, beyond the
     // blast_radius from the Tile of the Enemy and from each Tile beside it: the Enemy is out of the Line of fire of the
-    // first Agent, and in its sight. A Reflex of the first Agent falls due, and no decision.
+    // first Agent, and in its sight. A Reaction of the first Agent falls due, and no decision.
     const enemy = at(8, 6);
     const map = withPiece(field(16), enemy, 'west', 'half_wall');
     const fight = (setup: NonNullable<Placed['setup']>): TacticalCombatState => {
@@ -706,7 +713,7 @@ describe('TAI: Reflexes, with an Explosive', () => {
         ),
         ENEMIES_BY_HAND,
       );
-      return withValues(state, A1, { ai: { decided: state.time, decideAt: null, reflexAt: state.time } });
+      return withValues(state, A1, { ai: { decided: state.time, decideAt: null, reactAt: state.time } });
     };
     const throwing = fight({ explosives: carrying(TEST_FRAG) });
     const sim = simOf(throwing, CONTENT);
@@ -714,11 +721,11 @@ describe('TAI: Reflexes, with an Explosive', () => {
     const thrown = combatant(after(throwing, TICK, MISSES), A1);
     expect(thrown).toMatchObject({
       order: { kind: 'bomb', explosive: TEST_FRAG.id, by: 'ai' },
-      ai: { decided: 0, reflexAt: null },
+      ai: { decided: 0, reactAt: null },
     });
     const { tile } = thrown.order as Extract<TacticalOrderRequest, { kind: 'bomb' }>;
     expect(Math.max(Math.abs(tile.x - enemy.x), Math.abs(tile.y - enemy.y))).toBeLessThanOrEqual(1);
-    // A Reflex gave it, so its end brings no decision at once.
+    // A Reaction gave it, so its end brings no decision at once.
     expect(thrown.order).not.toHaveProperty('decision');
     // Without an Explosive it turns toward the Enemy.
     expect(combatant(after(fight({}), TICK, MISSES), A1).order).toMatchObject({
@@ -756,7 +763,7 @@ describe('TAI: Burning Tiles', () => {
     ...placed,
     combatants: placed.combatants.map((item) => ({
       ...item,
-      ai: { decided: 0, decideAt: null, reflexAt: null },
+      ai: { decided: 0, decideAt: null, reactAt: null },
     })),
   };
   const burst = after(

@@ -52,6 +52,22 @@ export const stepTypeTimes = (rules: StepRules, stepType: StepType): StepTypeTim
       : rules.sprintStep;
 
 /**
+ * TCOMBAT, Step, Time: how long the Steps of one Step type last: a straight one, a diagonal one, and how much longer
+ * one that opens a Door does.
+ */
+export interface StepTimes {
+  readonly straight: number;
+  readonly diagonal: number;
+  readonly door: number;
+}
+
+/** The times of the Steps of a Step type for a Combatant whose `speed` and Step factor change none of them. */
+export function plainStepTimes(rules: StepRules, stepType: StepType): StepTimes {
+  const times = stepTypeTimes(rules, stepType);
+  return { straight: times.stepTime, diagonal: times.diagonalStepTime, door: rules.doorOpeningTime };
+}
+
+/**
  * TCOMBAT, Step, Step type: whether a Combatant holds its weapon raised throughout a Step of the Step type: raised
  * for a Cautious step, and lowered for a Standard step and a Sprint step.
  */
@@ -122,20 +138,9 @@ export function allowedStep(map: Layout, from: TilePosition, to: TilePosition): 
 }
 
 /**
- * TCOMBAT, Step, Time: the `stepTime` of its Step type for a straight Step and its `diagonalStepTime` for a diagonal
- * Step, plus `doorOpeningTime` when the Step opens a Door.
- */
-export function stepTimeOf(rules: StepRules, stepType: StepType, step: AllowedStep): number {
-  const times = stepTypeTimes(rules, stepType);
-  return (
-    (step.diagonal ? times.diagonalStepTime : times.stepTime) +
-    (step.opens === null ? 0 : rules.doorOpeningTime)
-  );
-}
-
-/**
  * TCOMBAT, Step: the Step of a Step type from a Tile to one of the eight Tiles around it, as far as the ground
- * decides it, with its time, or null when the ground does not allow it; see `allowedStep`.
+ * decides it, with its time for a Combatant whose `speed` and Step factor do not change it, or null when the ground
+ * does not allow it; see `allowedStep`.
  */
 export function groundStep(
   map: Layout,
@@ -145,5 +150,12 @@ export function groundStep(
   stepType: StepType,
 ): GroundStep | null {
   const step = allowedStep(map, from, to);
-  return step === null ? null : { time: stepTimeOf(rules, stepType, step), opens: step.opens };
+  if (step === null) {
+    return null;
+  }
+  const { straight, diagonal, door } = plainStepTimes(rules, stepType);
+  return {
+    time: (step.diagonal ? diagonal : straight) + (step.opens === null ? 0 : door),
+    opens: step.opens,
+  };
 }

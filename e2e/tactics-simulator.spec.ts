@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
-test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and AI values tabs read it', async ({
+test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and Values tabs read it', async ({
   page,
 }) => {
   await page.goto('/?tactics-simulator');
@@ -15,20 +15,28 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and AI v
   // Layout: a Drill brings its Combat map, so neither the Combat map select nor the Map editor is shown.
   await expect(id(page, 'sim2-map')).toHaveCount(0);
   await expect(id(page, 'sim2-edit-map')).toHaveCount(0);
-  await expect(id(page, 'tsim-drill').locator('option')).toHaveCount(9);
+  await expect(id(page, 'tsim-drill').locator('option')).toHaveCount(14);
+  // Setup: the Plain view checkbox opens at what the Drill says, and a Combatant's line names its Attribute profile.
+  await id(page, 'tsim-drill').selectOption('nerve');
+  await expect(id(page, 'combat-plain-view')).not.toBeChecked();
+  await expect(id(page, 'tsim-drill-agents')).toContainText('Recruit');
   await id(page, 'tsim-drill').selectOption('flank');
   await expect(id(page, 'tsim-drill-enemies')).toContainText('Hold position');
+  await expect(id(page, 'combat-plain-view')).toBeChecked();
 
-  // AI values: a field takes only a value the property permits; one that differs is counted.
-  await id(page, 'tsim-tab-aiValues').click();
-  await id(page, 'tsim-ai-field-rethink_time').fill('soon');
-  await id(page, 'tsim-ai-field-rethink_time').press('Enter');
-  await expect(id(page, 'tsim-ai-count')).toHaveText('The AI values are those of the Game build.');
-  await id(page, 'tsim-ai-field-rethink_time').fill('300');
-  await id(page, 'tsim-ai-field-rethink_time').press('Enter');
-  await expect(id(page, 'tsim-ai-count')).toHaveText('1 AI value differs from the Game build.');
-  await id(page, 'tsim-ai-reset-all').click();
-  await expect(id(page, 'tsim-ai-count')).toHaveText('The AI values are those of the Game build.');
+  // Values: a field takes only a value the property permits; one that differs is counted, whichever GDR is shown.
+  await id(page, 'tsim-tab-values').click();
+  await id(page, 'tsim-value-field-rethink_time').fill('soon');
+  await id(page, 'tsim-value-field-rethink_time').press('Enter');
+  await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
+  await id(page, 'tsim-value-field-rethink_time').fill('300');
+  await id(page, 'tsim-value-field-rethink_time').press('Enter');
+  await id(page, 'tsim-values-of').selectOption('strain');
+  await id(page, 'tsim-value-field-ducking_start').fill('60');
+  await id(page, 'tsim-value-field-ducking_start').press('Enter');
+  await expect(id(page, 'tsim-values-count')).toHaveText('2 Tactics values differ from the Game build.');
+  await id(page, 'tsim-values-reset-all').click();
+  await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
 
   await id(page, 'tsim-tab-drill').click();
   await id(page, 'combat-place').click();
@@ -51,6 +59,7 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, and AI v
   // Tactician: a block for each side, whose Fire teams rows select their Combatants.
   await id(page, 'tsim-tab-tactician').click();
   await expect(id(page, 'tsim-bounding-agents')).toContainText('Not yet');
+  await expect(id(page, 'tsim-search-agents')).toHaveText('None');
   await expect(id(page, 'tsim-pathfinder-agents')).not.toHaveText('');
   await id(page, 'tsim-team-agents-1').click();
   await id(page, 'tsim-tab-fight').click();

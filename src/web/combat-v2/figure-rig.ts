@@ -482,13 +482,23 @@ const frameOf = (carried: Carried): Frame => ({
 const ARM_REACH = 0.985;
 const HAND_SLIDE = 16;
 
-/** The weapon as a figure that stands holds it: raised this far, and kicked this far. */
-function carriedBy(hold: WeaponHold, raised: number, kick: number): Carried {
+/**
+ * CSIM2, Combatants on the Map view, Blow: how a figure strikes as its Blow takes effect: its weapon is this far ahead
+ * along its barrel, its upper body bows this far, and, while it stands, its pelvis and its left foot are this far
+ * ahead. Lengths are in centimetres, and the angle is in degrees.
+ */
+const STRIKING = { reach: 26, bow: 13, hips: 15, foot: 32 } as const;
+
+/** The weapon as a figure that stands holds it: raised this far, kicked this far, and thrust this far ahead. */
+function carriedBy(hold: WeaponHold, raised: number, kick: number, thrust: number): Carried {
   const yaw = lerp(hold.lowered.yaw, hold.raised.yaw, raised);
   const pitch = lerp(hold.lowered.pitch, hold.raised.pitch, raised) - hold.kickPitch * kick;
   const along = turned(after(turnY(yaw), turnX(pitch)), Z);
   return {
-    at: sub(mix(hold.lowered.at, hold.raised.at, raised), times(along, hold.kickBack * kick)),
+    at: add(
+      mix(hold.lowered.at, hold.raised.at, raised),
+      times(along, STRIKING.reach * thrust - hold.kickBack * kick),
+    ),
     yaw,
     pitch,
     roll: 0,
@@ -787,6 +797,7 @@ function posedOf(pose: FigurePose): Posed {
   const hold = weaponHold(pose.shot, pose.build);
   const raised = eased(clamp01(pose.raised));
   const kick = clamp01(pose.kick);
+  const thrust = Math.min(1, Math.max(-1, pose.thrust ?? 0));
 
   // As it stands or goes: its feet and its hips where its gait has them, and its hands on its weapon.
   const going = goingOf(pose, skeleton);
@@ -800,9 +811,9 @@ function posedOf(pose: FigurePose): Posed {
       : times(turned(turnY(-degrees(pose.facing)), [pose.lean.x, 0, pose.lean.z]), 1 / CENTIMETRE);
   const far = lengthOf(out);
   const plain = knelt === null && far <= 0;
-  // Its pelvis: lowered and back while it kneels, and out and a little lower while it leans.
+  // Its pelvis: lowered and back while it kneels, and out and a little lower while it leans. A Blow takes it ahead.
   const standing: Vec3 = plain
-    ? [0, going.hips, 0]
+    ? [0, going.hips, STRIKING.hips * thrust]
     : [
         out[0] * LEANING.hips,
         going.hips - (knelt === null ? 0 : knelt.sunk) - far * LEANING.sink * (1 - down),
@@ -810,12 +821,13 @@ function posedOf(pose: FigurePose): Posed {
       ];
   const local = (point: Vec3): Vec3 => sub(point, standing);
   // Where a point of the upper body is, given as it is on a figure that stands at rest: it leans on the pelvis.
-  const lean = turnX(going.lean);
-  const atRest = plain && going.lean === 0 && going.hips === skeleton.root[1];
+  const leans = going.lean + STRIKING.bow * thrust;
+  const lean = turnX(leans);
+  const atRest = plain && thrust === 0 && leans === 0 && going.hips === skeleton.root[1];
   const borne = (point: Vec3): Vec3 =>
     atRest ? point : add(standing, turned(lean, sub(point, skeleton.root)));
   // A Kneeling figure bows forward, and one that leans bends to the side it leans to.
-  const bow = going.lean + (knelt === null ? 0 : knelt.bow);
+  const bow = leans + (knelt === null ? 0 : knelt.bow);
   const tilt = far <= 0 ? IDENTITY : tiltFor(skeleton, times(out, LEANING.chest - LEANING.hips));
   const bent = plain ? lean : after(tilt, turnX(bow));
   const upper = (point: Vec3): Vec3 =>
@@ -823,7 +835,7 @@ function posedOf(pose: FigurePose): Posed {
   // Its weapon goes with its upper body, and a lowered one rides against the bounce of its hips. Kneeling brings it
   // down as far as the figure is lower, a lowered one only onto the thigh, and a Lean brings it as far out as the
   // pose says, whatever the upper body does for it.
-  const stood = carriedBy(hold, raised, kick);
+  const stood = carriedBy(hold, raised, kick, thrust);
   const chest: Vec3 = [0, skeleton.shoulder.left[1] - skeleton.root[1], 0];
   const lower = knelt === null ? 0 : knelt.lower;
   const carry: Vec3 = plain
@@ -898,7 +910,8 @@ function posedOf(pose: FigurePose): Posed {
   const ankle = (side: BodySide): Vec3 => {
     const stands = add(skeleton.ankle[side], going.feet[side].at);
     if (plain) {
-      return stands;
+      // Blow: it steps into it with its left foot.
+      return side === 'left' && thrust > 0 ? add(stands, [0, 0, STRIKING.foot * thrust]) : stands;
     }
     const leant = add(stands, times(out, LEANING.feet));
     if (knelt === null) {

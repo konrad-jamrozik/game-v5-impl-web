@@ -26,7 +26,10 @@ export interface HandlingField {
   readonly optional: boolean;
 }
 
-/** SSIM, Values: a field for each property of a Weapon handling but `weapon` and `shot_types`, in the GDR's order. */
+/**
+ * SSIM, Values: a field for each property of a Weapon handling but `weapon` and `shot_types`, and `weight`, which no
+ * shot reads, in the GDR's order.
+ */
 export const HANDLING_FIELDS: readonly HandlingField[] = [
   { property: 'raise', key: 'raise', unit: 'whole', optional: false },
   { property: 'lower', key: 'lower', unit: 'whole', optional: false },
@@ -83,8 +86,8 @@ export const STEP_TYPE_ROWS: readonly {
 export const PARAMETER_FIELDS: readonly ParameterField[] = [
   { path: 'burstInterval', key: 'burst_interval', unit: 'whole' },
   { path: 'sightRange', key: 'sight_range', unit: 'whole' },
-  { path: 'referenceSkill', key: 'reference_skill', unit: 'whole' },
-  { path: 'skillExponent', key: 'skill_exponent', unit: 'hundredths' },
+  { path: 'referenceAttribute', key: 'reference_attribute', unit: 'whole' },
+  { path: 'attributeExponent', key: 'attribute_exponent', unit: 'hundredths' },
   { path: 'kneelingAimFactor', key: 'kneeling_aim_factor', unit: 'hundredths' },
   { path: 'kneelingKickFactor', key: 'kneeling_kick_factor', unit: 'hundredths' },
   { path: 'unseenAttackerSpread', key: 'unseen_attacker_spread', unit: 'hundredths' },

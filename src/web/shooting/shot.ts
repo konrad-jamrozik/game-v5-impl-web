@@ -78,22 +78,23 @@ export const PLACEMENT_SEED = '1';
 /**
  * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter alone on the Agents' side
  * and the target alone on the Enemies' side, both with full health and no armor, the target invincible, neither with
- * an Explosive, and the Shooting values in place of those of the Game build. The shooter's effective skill is the Skill
- * control's, which is its base skill, since it has full health and no exhaustion.
+ * an Explosive, and the Shooting values in place of those of the Game build. The `shooting_accuracy` of the shooter is
+ * that of its control, which is its base skill; every other Attribute of both is the default. It is in Plain view, so
+ * that the shooter shoots at whatever it sees.
  */
 export function shootingSetup(
   content: CombatSimulatorContent,
   map: CombatMap,
   values: ShootingValues,
   weapon: string,
-  skill: number,
+  shootingAccuracy: number,
   seed: string,
 ): TacticalCombatSetup {
   const health = content.agentArchetype.baseHealth;
   const damage = content.weapons.find((item) => item.id === weapon)?.damage ?? 1;
   const combatant = (name: string) => ({
     name,
-    baseSkill: skill,
+    baseSkill: shootingAccuracy,
     currentHealth: health,
     effectiveMaxHealth: health,
     exhaustion: 0,
@@ -108,6 +109,7 @@ export function shootingSetup(
     seed,
     weaponHandlings: values.handlings,
     parameters: values.parameters,
+    plainView: true,
   };
 }
 
@@ -291,8 +293,8 @@ export function sightsPanned(
 export const CONDITION_TOOLTIPS = {
   shotType:
     'The Shot type sets how long the Aim lasts, its aim times the aim_half_time of the Weapon handling, and how many Fires follow it. The longer the Aim, the narrower the Spread of the first Fire; each Fire widens the Spread by the kick of the Weapon handling.',
-  skill:
-    'The effective skill of the shooter, which counts by its skill factor, (effective skill / reference_skill) ^ skill_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the skill factor, and the Aim narrows the Spread at a pace that the skill factor multiplies. With a skill_exponent of 0.5 a shooter of four times the reference_skill strays half as far.',
+  shootingAccuracy:
+    'The shooting_accuracy of the shooter, which counts by its Attribute factor, (shooting_accuracy / reference_attribute) ^ attribute_exponent: the Spread at the start of the Aim and the narrowest Spread are those of the Weapon handling divided by the Attribute factor, and the Aim narrows the Spread at a pace that the Attribute factor multiplies. With an attribute_exponent of 0.5 a shooter of four times the reference_attribute strays half as far.',
   lastStep:
     "The Step type of the shooter's last Step, which took effect as its Raise began. Its Unsteadiness, the unsteadiness of that Step type, multiplies the Spread of each shot, and its part above 1 halves in each unsteadiness_half_time. After a Cautious step the weapon is already raised, so no Raise comes before the Aim.",
   targetCrossing:

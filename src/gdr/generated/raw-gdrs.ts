@@ -22600,6 +22600,294 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
     ]
   },
   {
+    "path": "attributes/attribute_profiles.yaml",
+    "gdrs": [
+      {
+        "id": "regular_profile",
+        "type": "AttributeProfile",
+        "name": "Regular",
+        "strength": 100,
+        "speed": 100,
+        "endurance": 100,
+        "throwing_accuracy": 100,
+        "melee_skill": 100,
+        "stealth": 100,
+        "composure": 100,
+        "willpower": 100,
+        "reflexes": 100,
+        "perception": 100
+      },
+      {
+        "id": "recruit_profile",
+        "type": "AttributeProfile",
+        "name": "Recruit",
+        "strength": 100,
+        "speed": 100,
+        "endurance": 90,
+        "throwing_accuracy": 80,
+        "melee_skill": 80,
+        "stealth": 90,
+        "composure": 60,
+        "willpower": 70,
+        "reflexes": 90,
+        "perception": 90
+      },
+      {
+        "id": "veteran_profile",
+        "type": "AttributeProfile",
+        "name": "Veteran",
+        "strength": 100,
+        "speed": 100,
+        "endurance": 110,
+        "throwing_accuracy": 130,
+        "melee_skill": 130,
+        "stealth": 130,
+        "composure": 200,
+        "willpower": 200,
+        "reflexes": 140,
+        "perception": 140
+      },
+      {
+        "id": "lightweight_scout_profile",
+        "type": "AttributeProfile",
+        "name": "Lightweight scout",
+        "strength": 70,
+        "speed": 125,
+        "endurance": 130,
+        "throwing_accuracy": 100,
+        "melee_skill": 80,
+        "stealth": 160,
+        "composure": 90,
+        "willpower": 90,
+        "reflexes": 120,
+        "perception": 150
+      },
+      {
+        "id": "explosive_runner_profile",
+        "type": "AttributeProfile",
+        "name": "Explosive runner",
+        "strength": 75,
+        "speed": 130,
+        "endurance": 60,
+        "throwing_accuracy": 100,
+        "melee_skill": 110,
+        "stealth": 110,
+        "composure": 100,
+        "willpower": 90,
+        "reflexes": 120,
+        "perception": 100
+      },
+      {
+        "id": "heavy_infantry_profile",
+        "type": "AttributeProfile",
+        "name": "Heavy infantry",
+        "strength": 170,
+        "speed": 85,
+        "endurance": 150,
+        "throwing_accuracy": 110,
+        "melee_skill": 120,
+        "stealth": 60,
+        "composure": 130,
+        "willpower": 120,
+        "reflexes": 90,
+        "perception": 90
+      },
+      {
+        "id": "assault_specialist_profile",
+        "type": "AttributeProfile",
+        "name": "Assault specialist",
+        "strength": 150,
+        "speed": 120,
+        "endurance": 70,
+        "throwing_accuracy": 110,
+        "melee_skill": 160,
+        "stealth": 90,
+        "composure": 140,
+        "willpower": 110,
+        "reflexes": 130,
+        "perception": 100
+      },
+      {
+        "id": "marksman_profile",
+        "type": "AttributeProfile",
+        "name": "Marksman",
+        "strength": 90,
+        "speed": 95,
+        "endurance": 100,
+        "throwing_accuracy": 90,
+        "melee_skill": 70,
+        "stealth": 140,
+        "composure": 150,
+        "willpower": 110,
+        "reflexes": 110,
+        "perception": 170
+      },
+      {
+        "id": "grenadier_profile",
+        "type": "AttributeProfile",
+        "name": "Grenadier",
+        "strength": 140,
+        "speed": 95,
+        "endurance": 110,
+        "throwing_accuracy": 250,
+        "melee_skill": 110,
+        "stealth": 90,
+        "composure": 110,
+        "willpower": 110,
+        "reflexes": 100,
+        "perception": 100
+      },
+      {
+        "id": "initiate_profile",
+        "type": "AttributeProfile",
+        "name": "Initiate",
+        "enemy_archetype": "initiate",
+        "strength": 90,
+        "speed": 95,
+        "endurance": 80,
+        "throwing_accuracy": 70,
+        "melee_skill": 80,
+        "stealth": 80,
+        "composure": 50,
+        "willpower": 60,
+        "reflexes": 80,
+        "perception": 80
+      },
+      {
+        "id": "operative_profile",
+        "type": "AttributeProfile",
+        "name": "Operative",
+        "enemy_archetype": "operative",
+        "strength": 95,
+        "speed": 105,
+        "endurance": 100,
+        "throwing_accuracy": 90,
+        "melee_skill": 100,
+        "stealth": 120,
+        "composure": 80,
+        "willpower": 80,
+        "reflexes": 100,
+        "perception": 100
+      },
+      {
+        "id": "handler_profile",
+        "type": "AttributeProfile",
+        "name": "Handler",
+        "enemy_archetype": "handler",
+        "strength": 90,
+        "speed": 100,
+        "endurance": 90,
+        "throwing_accuracy": 90,
+        "melee_skill": 90,
+        "stealth": 110,
+        "composure": 100,
+        "willpower": 110,
+        "reflexes": 100,
+        "perception": 120
+      },
+      {
+        "id": "soldier_profile",
+        "type": "AttributeProfile",
+        "name": "Soldier",
+        "enemy_archetype": "soldier",
+        "strength": 110,
+        "speed": 100,
+        "endurance": 110,
+        "throwing_accuracy": 100,
+        "melee_skill": 100,
+        "stealth": 90,
+        "composure": 100,
+        "willpower": 100,
+        "reflexes": 100,
+        "perception": 100
+      },
+      {
+        "id": "lieutenant_profile",
+        "type": "AttributeProfile",
+        "name": "Lieutenant",
+        "enemy_archetype": "lieutenant",
+        "strength": 110,
+        "speed": 100,
+        "endurance": 110,
+        "throwing_accuracy": 110,
+        "melee_skill": 110,
+        "stealth": 100,
+        "composure": 130,
+        "willpower": 130,
+        "reflexes": 110,
+        "perception": 120
+      },
+      {
+        "id": "elite_profile",
+        "type": "AttributeProfile",
+        "name": "Elite",
+        "enemy_archetype": "elite",
+        "strength": 150,
+        "speed": 110,
+        "endurance": 150,
+        "throwing_accuracy": 130,
+        "melee_skill": 150,
+        "stealth": 100,
+        "composure": 180,
+        "willpower": 170,
+        "reflexes": 140,
+        "perception": 130,
+        "terror": 5
+      },
+      {
+        "id": "commander_profile",
+        "type": "AttributeProfile",
+        "name": "Commander",
+        "enemy_archetype": "commander",
+        "strength": 130,
+        "speed": 105,
+        "endurance": 130,
+        "throwing_accuracy": 130,
+        "melee_skill": 140,
+        "stealth": 110,
+        "composure": 200,
+        "willpower": 200,
+        "reflexes": 140,
+        "perception": 150,
+        "terror": 8
+      },
+      {
+        "id": "high_commander_profile",
+        "type": "AttributeProfile",
+        "name": "High commander",
+        "enemy_archetype": "high_commander",
+        "strength": 140,
+        "speed": 105,
+        "endurance": 140,
+        "throwing_accuracy": 140,
+        "melee_skill": 160,
+        "stealth": 110,
+        "composure": 250,
+        "willpower": 250,
+        "reflexes": 160,
+        "perception": 170,
+        "terror": 12
+      },
+      {
+        "id": "cult_leader_profile",
+        "type": "AttributeProfile",
+        "name": "Cult leader",
+        "enemy_archetype": "cult_leader",
+        "strength": 160,
+        "speed": 110,
+        "endurance": 180,
+        "throwing_accuracy": 160,
+        "melee_skill": 220,
+        "stealth": 120,
+        "composure": 400,
+        "willpower": 400,
+        "reflexes": 200,
+        "perception": 200,
+        "terror": 25
+      }
+    ]
+  },
+  {
     "path": "combat/ammo_types.yaml",
     "gdrs": [
       {
@@ -43951,6 +44239,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "wounded_caution": {
           "$decimal": "1.5"
         },
+        "suppressed_caution": 1,
         "advance_caution": {
           "$decimal": "0.7"
         },
@@ -43984,6 +44273,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "foresight_distance": 3,
         "foresight_weight": {
           "$decimal": "0.5"
+        },
+        "ducking_threat": {
+          "$decimal": "0.3"
+        },
+        "unspotted_weight": {
+          "$decimal": "0.35"
+        },
+        "suppression_value": {
+          "$decimal": "0.03"
+        },
+        "stun_weight": {
+          "$decimal": "0.6"
         },
         "focus_bonus": 15,
         "friendly_fire_weight": 1,
@@ -98351,6 +98652,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "3.5"
         },
         "damage": 40,
+        "stun": 10,
+        "weight": {
+          "$decimal": "0.4"
+        },
         "blast": "frag"
       },
       {
@@ -98373,7 +98678,30 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "2.4"
         },
         "burn_time": 700,
+        "weight": {
+          "$decimal": "0.6"
+        },
         "blast": "incendiary"
+      },
+      {
+        "id": "stun_grenade",
+        "type": "Explosive",
+        "name": "Stun grenade",
+        "delivery": "thrown",
+        "range": 15,
+        "release_time": 50,
+        "flight_time": 8,
+        "fuse": 15,
+        "breach_radius": 0,
+        "blast_radius": {
+          "$decimal": "4.5"
+        },
+        "damage": 0,
+        "stun": 45,
+        "weight": {
+          "$decimal": "0.3"
+        },
+        "blast": "flash"
       },
       {
         "id": "rocket",
@@ -98391,6 +98719,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "3.5"
         },
         "damage": 60,
+        "stun": 15,
+        "weight": 6,
         "blast": "rocket"
       },
       {
@@ -98409,6 +98739,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "5.5"
         },
         "damage": 120,
+        "stun": 30,
+        "weight": 4,
         "blast": "charge"
       }
     ]
@@ -206869,8 +207201,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "burst_interval": 3,
         "scoped_sight_angle": 15,
         "sight_range": 30,
-        "reference_skill": 100,
-        "skill_exponent": {
+        "reference_attribute": 100,
+        "attribute_exponent": {
           "$decimal": "0.5"
         },
         "kneeling_aim_factor": {
@@ -206882,7 +207214,24 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "unseen_attacker_spread": {
           "$decimal": "0.85"
         },
+        "unspotted_spread": {
+          "$decimal": "1.5"
+        },
         "unsteadiness_half_time": 30,
+        "blow_time": 25,
+        "blow_damage": 10,
+        "strike_chance": {
+          "$decimal": "0.5"
+        },
+        "least_strike_chance": {
+          "$decimal": "0.05"
+        },
+        "greatest_strike_chance": {
+          "$decimal": "0.95"
+        },
+        "throw_scatter": {
+          "$decimal": "0.1"
+        },
         "burn_interval": 50,
         "burn_damage": 4,
         "door_burn_time": 220,
@@ -206914,7 +207263,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
-        ]
+        ],
+        "weight": 1
       },
       {
         "id": "combat_pistol_handling",
@@ -206939,7 +207289,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
-        ]
+        ],
+        "weight": {
+          "$decimal": "1.3"
+        }
       },
       {
         "id": "rifle_handling",
@@ -206963,7 +207316,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot",
           "burst"
-        ]
+        ],
+        "weight": {
+          "$decimal": "4.5"
+        }
       },
       {
         "id": "augmented_rifle_handling",
@@ -206986,7 +207342,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "aimed_shot",
           "scoped_shot",
           "burst"
-        ]
+        ],
+        "weight": 5
       },
       {
         "id": "machine_gun_handling",
@@ -207012,7 +207369,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "burst",
           "full_auto"
-        ]
+        ],
+        "weight": 10
       },
       {
         "id": "submachine_gun_handling",
@@ -207039,7 +207397,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "aimed_shot",
           "burst",
           "full_auto"
-        ]
+        ],
+        "weight": 3
       },
       {
         "id": "shotgun_handling",
@@ -207058,6 +207417,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot"
         ],
+        "weight": 4,
         "pellets": 8,
         "pellet_spread": 2
       },
@@ -207083,7 +207443,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot",
           "scoped_shot"
-        ]
+        ],
+        "weight": 7
       },
       {
         "id": "laser_pistol_handling",
@@ -207106,7 +207467,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
-        ]
+        ],
+        "weight": {
+          "$decimal": "1.5"
+        }
       },
       {
         "id": "laser_rifle_handling",
@@ -207129,7 +207493,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
-        ]
+        ],
+        "weight": 5
       },
       {
         "id": "augmented_laser_rifle_handling",
@@ -207155,7 +207520,118 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot",
           "scoped_shot"
-        ]
+        ],
+        "weight": {
+          "$decimal": "5.5"
+        }
+      }
+    ]
+  },
+  {
+    "path": "tactical-detection/tactical_detection_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "tactical_detection_parameters",
+        "type": "TacticalDetectionParameters",
+        "detection_rate": 3,
+        "cautious_detection": {
+          "$decimal": "1.5"
+        },
+        "standard_detection": {
+          "$decimal": "2.5"
+        },
+        "sprint_detection": 4,
+        "kneeling_detection": {
+          "$decimal": "0.6"
+        },
+        "cover_detection": {
+          "$decimal": "0.5"
+        },
+        "detection_fade": 2,
+        "fire_noise": 40,
+        "sprint_noise": 8,
+        "standard_noise": 5,
+        "cautious_noise": 1,
+        "door_noise": 8,
+        "blow_noise": 6,
+        "contact_time": 6000
+      }
+    ]
+  },
+  {
+    "path": "tactical-strain/tactical_strain_parameters.yaml",
+    "gdrs": [
+      {
+        "id": "tactical_strain_parameters",
+        "type": "TacticalStrainParameters",
+        "carrying_capacity": 40,
+        "armor_weight": {
+          "$decimal": "0.3"
+        },
+        "energy_capacity": 100,
+        "energy_recovery": {
+          "$decimal": "0.16"
+        },
+        "cautious_energy": {
+          "$decimal": "0.2"
+        },
+        "standard_energy": {
+          "$decimal": "0.5"
+        },
+        "sprint_energy": 2,
+        "throw_energy": 3,
+        "blow_energy": 6,
+        "winded_share": {
+          "$decimal": "0.25"
+        },
+        "exertion_exhaustion": {
+          "$decimal": "0.02"
+        },
+        "fight_exhaustion": {
+          "$decimal": "0.01"
+        },
+        "exhaustion_free": 30,
+        "recovery_loss": {
+          "$decimal": "0.01"
+        },
+        "morale_loss": {
+          "$decimal": "0.5"
+        },
+        "shot_suppression": {
+          "$decimal": "0.6"
+        },
+        "suppression_radius": {
+          "$decimal": "1.5"
+        },
+        "blast_suppression": 80,
+        "blast_reach": 2,
+        "suppression_fade": {
+          "$decimal": "0.8"
+        },
+        "suppression_spread": 1,
+        "suppression_slowdown": {
+          "$decimal": "0.5"
+        },
+        "ducking_start": 50,
+        "ducking_end": 25,
+        "fall_morale": 160,
+        "fall_morale_most": 20,
+        "win_morale": 80,
+        "win_morale_most": 10,
+        "wound_morale": 40,
+        "nerve_morale": 50,
+        "unnerved_time": 1500,
+        "rally_morale": 60,
+        "freezing_weight": 2,
+        "fleeing_weight": 2,
+        "firing_wildly_weight": 1,
+        "blow_stun": 25,
+        "stun_fade": {
+          "$decimal": "0.1"
+        },
+        "waking_share": {
+          "$decimal": "0.5"
+        }
       }
     ]
   },

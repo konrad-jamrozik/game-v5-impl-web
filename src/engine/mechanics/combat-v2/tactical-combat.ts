@@ -7,13 +7,17 @@
 import {
   tacticalAiParametersOfValue,
   tacticalCombatParametersOfValue,
+  tacticalDetectionParametersOfValue,
+  tacticalStrainParametersOfValue,
   weaponHandlingsOfValues,
+  type AttributeProfileGdr,
   type GdrCatalog,
 } from '../../../gdr/index.ts';
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { reject, type Rejection } from '../../result.ts';
 import { explicitState } from '../combat/detached-combat.ts';
+import { ATTRIBUTE_DEFAULT, ATTRIBUTE_MAX, TERROR_MAX } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
   BODY_HEIGHTS,
@@ -27,6 +31,7 @@ import {
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
+import { showInPlainView } from './detection.ts';
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
 import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
 import { facingNearest, type Facing } from './geometry.ts';
@@ -39,7 +44,9 @@ import {
   combatMapShapeProblems,
   layoutOf,
   startingAreaAt,
+  farFromMiddle,
   startingAreaTiles,
+  sumOfTiles,
   type CombatMap,
   type Direction,
   type EdgePosition,
@@ -48,6 +55,7 @@ import {
 } from './map.ts';
 import { pieceCatalogOfGdrs, type PieceVoxels } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
+import { endSearch } from './search.ts';
 import {
   SHOT_TYPE_NAMES,
   TICK,
@@ -59,6 +67,7 @@ import {
   type ShotType,
   type WeaponHandling,
 } from './shots.ts';
+import { refreshed, spreadFactor, strainOf, type TacticalStrain } from './strain.ts';
 import {
   exposuresOf,
   tacticiansOf,
@@ -70,11 +79,13 @@ import {
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
+  hasTileInSight,
+  hasUnitInSight,
   inFrontOf,
-  leanTileOf,
   inSightRange,
+  isSpotted,
   lineOfFire,
-  notHidden,
+  pictureOf,
   simOf,
   stateOf,
   stopThinking,
@@ -87,32 +98,39 @@ import {
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  attributesOfValue,
   brokenOfValue,
   carriedOfValue,
   combatValuesOf,
   derivedValues,
   isDirection,
+  isDucking,
   isFacing,
   isLean,
   isRecord,
   isSide,
   isStance,
   isStepType,
+  isTerror,
   isTime,
   isWhole,
   orderRequestOf,
   pointOfValue,
   tacticalAiRulesOf,
   tacticalCombatStateOf,
+  tacticalDetectionRulesOf,
   tacticalRulesOf,
+  tacticalStrainRulesOf,
   tileOf,
   weighedExactly,
   type TacticalAiRules,
   type TacticalBuild,
   type TacticalCombatState,
   type TacticalCombatant,
+  type TacticalDetectionRules,
   type TacticalInput,
   type TacticalRules,
+  type TacticalStrainRules,
 } from './tactical-state.ts';
 import {
   advance,
@@ -127,9 +145,16 @@ import { topOfSide } from './voxels.ts';
 
 /** What a Tactical combat reads of a Game build. */
 export interface TacticalContent extends TacticalBuild {
-  /** The values of TacticalCombatParameters and of TacticalAiParameters, as a state holds them. */
+  /**
+   * The values of TacticalCombatParameters, of TacticalAiParameters, of TacticalDetectionParameters, and of
+   * TacticalStrainParameters, as a state holds them.
+   */
   readonly rules: TacticalRules;
   readonly ai: TacticalAiRules;
+  readonly detection: TacticalDetectionRules;
+  readonly strain: TacticalStrainRules;
+  /** ATTR, AttributeProfile: the Attribute profiles, in their authored order. */
+  readonly profiles: readonly AttributeProfileGdr[];
   /** TCOMBAT, WeaponHandling: the Weapon handlings, in their authored order. */
   readonly handlings: readonly WeaponHandling[];
   /** TCOMBAT, Explosive: the Explosives, in their authored order. */
@@ -146,6 +171,9 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     pieces: pieceCatalogOfGdrs(gdrs),
     rules: tacticalRulesOf(gdrs.tacticalCombatParameters),
     ai: tacticalAiRulesOf(gdrs.tacticalAiParameters),
+    detection: tacticalDetectionRulesOf(gdrs.tacticalDetectionParameters),
+    strain: tacticalStrainRulesOf(gdrs.tacticalStrainParameters),
+    profiles: gdrs.attributeProfiles,
     handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
     explosives: gdrs.explosives.map(explosiveOf),
     weapons: gdrs.weapons,
@@ -273,6 +301,8 @@ type Supplied = Pick<
   | 'weaponDamage'
   | 'armor'
   | 'explosives'
+  | 'attributes'
+  | 'terror'
   | 'invincible'
 >;
 
@@ -334,6 +364,18 @@ function suppliedOf(
         `${where}: it carries a whole number from 0 to ${EXPLOSIVES_CARRIED_MAX} of each Explosive, each named by its identifier.`,
       );
     }
+    // Combatants, Attributes: the ten that the values of a Combat do not hold, each 100 where none is supplied.
+    const attributes = attributesOfValue(entry['attributes'] ?? {}, ATTRIBUTE_DEFAULT);
+    if (attributes === null) {
+      return reject(
+        'value_out_of_range',
+        `${where}: each Attribute it is given is one of the ten, and a whole number from 1 to ${ATTRIBUTE_MAX}.`,
+      );
+    }
+    const terror = entry['terror'] ?? 0;
+    if (!isTerror(terror)) {
+      return reject('value_out_of_range', `${where}: its terror is a whole number from 0 to ${TERROR_MAX}.`);
+    }
     // Combatants, Invincible: only where whoever starts the Tactical combat says so.
     const invincible = entry['invincible'];
     if (invincible !== undefined && typeof invincible !== 'boolean') {
@@ -351,14 +393,12 @@ function suppliedOf(
       weaponDamage: values.weaponDamage,
       armor: values.armor,
       explosives: carried,
+      attributes,
+      terror,
     });
   }
   return combatants;
 }
-
-/** The sum of the columns and of the rows of some Tiles, from which their middle follows. */
-const sumOf = (tiles: readonly TilePosition[]): TilePosition =>
-  tiles.reduce((sum, tile) => ({ x: sum.x + tile.x, y: sum.y + tile.y }), { x: 0, y: 0 });
 
 /** Starting areas: how many columns and rows a Starting location reaches from its Tile, before it reaches further. */
 export const STARTING_LOCATION_REACH = 6;
@@ -392,10 +432,7 @@ export function startingLocation(
  * the nearest half of them, with every Tile as near as the farthest of that half, in the order of the Starting area.
  */
 export function middleTiles(area: readonly TilePosition[]): TilePosition[] {
-  // The distance of a Tile from the middle, squared and scaled by the number of Tiles, so that it is a whole number.
-  const sum = sumOf(area);
-  const far = (tile: TilePosition): number =>
-    (tile.x * area.length - sum.x) ** 2 + (tile.y * area.length - sum.y) ** 2;
+  const far = farFromMiddle(area);
   const sorted = area.map(far).sort((a, b) => a - b);
   const farthest = sorted[Math.ceil(area.length / 2) - 1] ?? 0;
   return area.filter((tile) => far(tile) <= farthest);
@@ -447,8 +484,8 @@ function combatantsAtStart(
     const own = areas[side];
     const other = areas[side === 'agents' ? 'enemies' : 'agents'];
     // The direction between the two middles, scaled by both counts so that it stays in whole numbers.
-    const ownSum = sumOf(own);
-    const otherSum = sumOf(other);
+    const ownSum = sumOfTiles(own);
+    const otherSum = sumOfTiles(other);
     const facing = facingNearest(
       otherSum.x * own.length - ownSum.x * other.length,
       otherSum.y * own.length - ownSum.y * other.length,
@@ -468,7 +505,20 @@ function combatantsAtStart(
         ...entry,
         // Combatants: the current armor starts at the effective armor.
         currentArmor: entry.armor,
-        ...derivedValues(combatValuesOf(entry), entry.handling, build),
+        ...derivedValues(combatValuesOf(entry), entry.handling, false, build),
+        // Its Energy and its Morale are those `refreshed` gives it, once the rest of the state is there to read.
+        energyHundredths: 0,
+        suppressionHundredths: 0,
+        moraleHundredths: 0,
+        stunHundredths: 0,
+        winded: false,
+        ducking: false,
+        unconscious: false,
+        unnerved: null,
+        detectionHundredths: 0,
+        spotted: false,
+        spottedBefore: false,
+        contact: null,
         tile,
         facing,
         kneeling: false,
@@ -486,7 +536,7 @@ function combatantsAtStart(
         fireTeam: fireTeamAt(index, supplied[side].length, fireTeamSize),
         boundFrom: null,
         boundStarts: [],
-        ai: { decided: 0, decideAt: null, reflexAt: null },
+        ai: { decided: 0, decideAt: null, reactAt: null },
       });
     });
   }
@@ -536,10 +586,29 @@ export function startTacticalCombat(
     }
     ai = tacticalAiRulesOf(read);
   }
+  // TDETECT and TSTRAIN in the Session API: so do TacticalDetectionParameters and TacticalStrainParameters.
+  let { detection, strain } = content;
+  if (setup['detectionParameters'] !== undefined) {
+    const read = tacticalDetectionParametersOfValue(setup['detectionParameters']);
+    if ('problem' in read) {
+      return reject('value_not_permitted', `${read.problem}.`);
+    }
+    detection = tacticalDetectionRulesOf(read);
+  }
+  if (setup['strainParameters'] !== undefined) {
+    const read = tacticalStrainParametersOfValue(setup['strainParameters']);
+    if ('problem' in read) {
+      return reject('value_not_permitted', `${read.problem}.`);
+    }
+    strain = tacticalStrainRulesOf(read);
+  }
   if (setup['trace'] !== undefined && typeof setup['trace'] !== 'boolean') {
     return malformed('Whether the Tactical combat keeps a Decision trace is true or false.');
   }
   const traced = setup['trace'] === true;
+  if (setup['plainView'] !== undefined && typeof setup['plainView'] !== 'boolean') {
+    return malformed('Whether the Tactical combat is in Plain view is true or false.');
+  }
   const { explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, explosives);
   if (!Array.isArray(agents)) {
@@ -560,35 +629,46 @@ export function startTacticalCombat(
       'The Combatants are too many or their Weapons too strong for a Tile score to be worked out exactly.',
     );
   }
-  return {
-    format: TACTICAL_COMBAT_FORMAT,
-    map,
-    rules,
-    ai,
-    seed,
-    stage: 'placement',
-    time: 0,
-    openDoors: [],
-    explosives,
-    broken: [],
-    burning: [],
-    underWay: [],
-    combatants,
-    begun: null,
-    aiOn: { agents: true, enemies: true },
-    tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
-    lastDecision: { agents: null, enemies: null },
-    thinking: { agents: null, enemies: null },
-    retreating: false,
-    aiMayRetreat: true,
-    startRating: 0,
-    shots: 0,
-    inputs: [],
-    outcome: null,
-    log: [],
-    trace: traced ? [] : null,
-    traceDue: traced ? {} : null,
-  };
+  const sim = simOf(
+    {
+      format: TACTICAL_COMBAT_FORMAT,
+      map,
+      rules,
+      ai,
+      detection,
+      strain,
+      plainView: setup['plainView'] === true,
+      seed,
+      stage: 'placement',
+      time: 0,
+      openDoors: [],
+      explosives,
+      broken: [],
+      burning: [],
+      underWay: [],
+      combatants,
+      begun: null,
+      aiOn: { agents: true, enemies: true },
+      tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
+      lastDecision: { agents: null, enemies: null },
+      thinking: { agents: null, enemies: null },
+      retreating: false,
+      aiMayRetreat: true,
+      startRating: 0,
+      shots: 0,
+      inputs: [],
+      outcome: null,
+      log: [],
+      trace: traced ? [] : null,
+      traceDue: traced ? {} : null,
+    },
+    content,
+  );
+  // TSTRAIN, Energy and Morale: a Combatant starts with all it can have of either.
+  for (const unit of sim.units) {
+    refreshed(sim, unit);
+  }
+  return stateOf(sim);
 }
 
 /**
@@ -654,10 +734,16 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
       unit.c.fireTeam = fireTeamAt(place, own.length, sim.ai.fireTeamSize);
     });
   }
+  // TDETECT, Plain view: nothing is hidden in it from Begin on. Otherwise no side has a Contact yet.
+  for (const unit of sim.units) {
+    if (unit.able) {
+      showInPlainView(sim, unit);
+    }
+  }
   for (const unit of sim.units) {
     unit.c.stance = stanceOf(sim, unit);
     unit.c.task = taskOf(sim, unit);
-    unit.c.ai = { decided: 0, decideAt: 0, reflexAt: null };
+    unit.c.ai = { decided: 0, decideAt: 0, reactAt: null };
     if (sim.traceDue !== null) {
       sim.traceDue[unit.c.id] = 'begin';
     }
@@ -682,6 +768,28 @@ function actorOf(sim: Sim, id: unknown): Unit | Rejection {
 const isRejected = (value: object): value is Rejection => 'rejected' in value;
 
 /**
+ * TCOMBAT, Contacts, What a side acts on: the target that a Shoot or a Strike of a Combatant names, or why it may name
+ * none: it is a Combatant of the other side of which the side of the one that is to carry it out has a Contact.
+ */
+function targetOf(sim: Sim, unit: Unit, id: string): Unit | Rejection {
+  const target = sim.byId.get(id);
+  if (target === undefined) {
+    return reject('unknown_combatant', NO_SUCH_COMBATANT);
+  }
+  const { side } = unit.c;
+  if (target.c.side === side) {
+    return reject('not_of_the_other_side', `${unit.c.name} fights the Combatants of the other side.`);
+  }
+  const known = pictureOf(sim, side).byId.get(id);
+  if (known !== undefined && known.able) {
+    return known;
+  }
+  return target.able
+    ? reject('no_contact', `The ${SIDE_NAMES[side]} has no Contact of ${target.c.name}.`)
+    : reject('target_not_able_to_fight', `${target.c.name} is not Able to fight.`);
+}
+
+/**
  * TCOMBAT, Tactical inputs, and TAI, Combatants the Tactical AI decides for: a Tactical input made in the fight: Order,
  * Start retreat, Cancel retreat, Set Stance, and Set Tactical AI. Returns the Tactical input as the rules read it, or
  * why they do not allow it.
@@ -693,6 +801,9 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const unit = actorOf(sim, input['combatant']);
       if (isRejected(unit)) {
         return unit;
+      }
+      if (unit.c.unnerved !== null) {
+        return reject('unnerved', `${unit.c.name} is Unnerved and takes no Tactical order.`);
       }
       // Order: takes from the Combatant the Tactical order it has, so a decision falls due for it at once.
       if (input['order'] === null) {
@@ -707,7 +818,7 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       const order = orderRequestOf(input['order'], sim.from.map);
       if (order === null) {
         return malformed(
-          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
+          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Strike with a target, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
         );
       }
       // The ground as it stands: a Tile whose Tile object fell holds none.
@@ -725,23 +836,17 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
           return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
         }
       }
-      if (order.kind === 'shoot') {
-        const target = sim.byId.get(order.target);
-        if (target === undefined) {
-          return reject('unknown_combatant', 'The Tactical combat has no such Combatant to shoot at.');
+      if (order.kind === 'shoot' || order.kind === 'strike') {
+        const target = targetOf(sim, unit, order.target);
+        if (isRejected(target)) {
+          return target;
         }
-        if (target.c.side === unit.c.side) {
-          return reject('not_of_the_other_side', `${unit.c.name} shoots at a Combatant of the other side.`);
-        }
-        if (!target.able) {
-          return reject('target_not_able_to_fight', `${target.c.name} is not Able to fight.`);
-        }
-        if (!unit.c.handling.shotTypes.includes(order.shotType)) {
-          return reject(
-            'shot_type_not_offered',
-            `The Weapon handling of ${unit.c.name} offers no ${SHOT_TYPE_NAMES[order.shotType]}.`,
-          );
-        }
+      }
+      if (order.kind === 'shoot' && !unit.c.handling.shotTypes.includes(order.shotType)) {
+        return reject(
+          'shot_type_not_offered',
+          `The Weapon handling of ${unit.c.name} offers no ${SHOT_TYPE_NAMES[order.shotType]}.`,
+        );
       }
       giveOrder(sim, unit, order, 'input');
       // TAI, Decisions: a decision under way for it ends with no Tactical order.
@@ -789,9 +894,11 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
         );
       }
       sim.aiOn[side] = on;
-      // TAI, Decisions: a decision under way ends with no Tactical order when the Tactical AI of its side is turned off.
+      // TAI, Decisions and Search: a decision under way ends with no Tactical order when the Tactical AI of its side is
+      // turned off, and so does the search of that side.
       if (!on) {
         sim.thinking[side] = null;
+        endSearch(sim, side);
       }
       for (const unit of sim.units) {
         if (unit.c.side !== side || !unit.able) {
@@ -1041,9 +1148,9 @@ export function tileScores(
 }
 
 /**
- * TAI, Tactical AI in the Session API: what the Tactician of each side reads, by the state as it stands: its Fire
- * teams, the Tile toward which its way left leads, the least and the mean distance to the opponents, and what its Bound
- * waits for. Outside the fight no Tactician reads anything.
+ * TAI, Tactical AI in the Session API: what the Tactician of each side reads, by what that side knows: its Fire teams,
+ * the Tile toward which its way left leads, its Search Tile, the least and the mean distance to the opponents, and what
+ * its Bound waits for. Outside the fight no Tactician reads anything.
  */
 export function tacticians(
   build: TacticalBuild,
@@ -1075,9 +1182,25 @@ export function exposures(
 }
 
 /**
+ * TSTRAIN, Tactical Strain in the Session API: for each Combatant, what follows from the rules of what a fight does to
+ * it and the state does not hold.
+ */
+export function tacticalStrain(
+  build: TacticalBuild,
+  stateValue: unknown,
+): readonly TacticalStrain[] | Rejection {
+  const state = tacticalCombatStateOf(stateValue, build);
+  if (state === null) {
+    return malformed(NOT_A_STATE);
+  }
+  const sim = simOf(state, build);
+  return sim.units.map((unit) => strainOf(sim, unit));
+}
+
+/**
  * TCOMBAT, Tactical combat in the Session API: the Path of the least time that a Go to of the Combatant to `tile`
- * with the Step type would start along, with its time, or null when none leads there. A Combatant that is not Able
- * to fight has none.
+ * with the Step type would start along, with its time, or null when none leads there, as the Combatants its side knows
+ * of stand. A Combatant that is not Able to fight has none.
  */
 export function tacticalPath(
   build: TacticalBuild,
@@ -1105,7 +1228,9 @@ export function tacticalPath(
   if (!unit.able || sim.ground.open[tileIndex(sim.ground, tile)] !== 1) {
     return null;
   }
-  const path = pathOfGoTo(sim, unit, tileIndex(sim.ground, tile), stepType, tilesInUse(sim, unit).closed);
+  const known = pictureOf(sim, unit.c.side);
+  const { closed } = tilesInUse(known, unit);
+  const path = pathOfGoTo(known, unit, tileIndex(sim.ground, tile), stepType, closed);
   return path === null
     ? null
     : { tiles: path.tiles.map((index) => tileAt(sim.ground, index)), time: path.time };
@@ -1120,21 +1245,22 @@ function postureOn(sim: Sim, unit: Unit, tile: number): Posture {
   return {
     kneeling: unit.c.kneeling,
     lean: lean !== null && (tile === unit.at || leanOutAllowed(sim.ground, tile, lean)) ? lean : null,
+    ducking: isDucking(unit.c),
   };
 }
 
 /** The bodies of the Combatants Able to fight other than two of them, which stop a line between those two. */
 const bodiesBut = (sim: Sim, one: Unit, other: Unit): Body[] =>
   sim.units
-    .filter((unit) => unit.able && unit !== one && unit !== other)
+    .filter((unit) => unit.able && !unit.standIn && unit !== one && unit !== other)
     .map((unit) => bodyOfUnit(sim, unit));
 
 /**
  * TCOMBAT, Tactical combat in the Session API: each shot the Combatant would have from `tile`, with both Combatants as
- * they are but the shooter on `tile`: for each Combatant of the other side that is Able to fight and to which it would
- * have a Line of fire, in the order of that side, and each Shot type its Weapon handling offers, in the order of the
- * Shot types. The Spreads are those of an Aim that starts in this Tick at a target that makes no Step, with the weapon
- * settled as it is where `tile` is the Tile of the Combatant, and settled on no target with an Unsteadiness of 1
+ * they are but the shooter on `tile`: for each Combatant of the other side of which its side has a Contact and to which
+ * it would have a Line of fire, in the order of that side, and each Shot type its Weapon handling offers, in the order
+ * of the Shot types. The Spreads are those of an Aim that starts in this Tick at a target that makes no Step, with the
+ * weapon settled as it is where `tile` is the Tile of the Combatant, and settled on no target with an Unsteadiness of 1
  * elsewhere. A Combatant that is not Able to fight has none. It draws no random outcome.
  */
 export function tacticalShots(
@@ -1147,8 +1273,8 @@ export function tacticalShots(
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
-  const sim = simOf(state, build);
-  const shooter = combatantOf(sim, id);
+  const real = simOf(state, build);
+  const shooter = combatantOf(real, id);
   if (isRejected(shooter)) {
     return shooter;
   }
@@ -1160,6 +1286,7 @@ export function tacticalShots(
     return [];
   }
   const c = shooter.c;
+  const sim = pictureOf(real, c.side);
   const from = tileIndex(sim.ground, tile);
   const here = from === shooter.at;
   const posture = postureOn(sim, shooter, from);
@@ -1168,6 +1295,7 @@ export function tacticalShots(
     if (
       target.c.side === c.side ||
       !target.able ||
+      target.standIn ||
       target.at === from ||
       !inSightRange(sim, tile, target.c.tile)
     ) {
@@ -1186,7 +1314,7 @@ export function tacticalShots(
     const unseenAttacker = !inFrontOf(sim, target, tile);
     const step = c.action !== null && c.action.kind === 'step' ? c.action : null;
     const conditions: AimConditions = {
-      skill: c.effectiveSkill,
+      accuracy: shooter.factors.shootingAccuracy,
       kneeling: posture.kneeling,
       settled: here && c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null,
       lastStep: !here
@@ -1196,7 +1324,9 @@ export function tacticalShots(
           : c.lastStep === null
             ? null
             : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
+      spreadFactor: spreadFactor(sim, shooter),
       unseenAttacker,
+      unspotted: !isSpotted(sim, target),
     };
     for (const shotType of c.handling.shotTypes) {
       shots.push({
@@ -1280,7 +1410,7 @@ export function tacticalOutlook(
 /** What the rules hold of the body and the weapon of one Combatant, for whoever draws it. */
 export interface TacticalBody {
   readonly combatant: string;
-  /** TCOMBAT, Bodies, Kneeling up: whether it kneels up, or would while Kneeling on its Tile. */
+  /** TCOMBAT, Bodies, Kneeling up: whether it kneels up, or would while Kneeling on its Tile; never while Ducking. */
   readonly kneelsUp: boolean;
   /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, and 20 kneeling up. */
   readonly height: number;
@@ -1301,7 +1431,8 @@ export interface TacticalBody {
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
  * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, of the Aim it is making, the Spread that a
- * Fire would give a shot in this Tick and the Aim point of such a shot. It draws no random outcome.
+ * Fire would give a shot in this Tick and the Aim point of such a shot, at its target as its side knows it. It draws no
+ * random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1314,13 +1445,14 @@ export function tacticalBodies(
   const sim = simOf(state, build);
   return sim.units.map((unit): TacticalBody => {
     const { c } = unit;
-    const target = c.action !== null && c.action.kind === 'aim' ? sim.byId.get(c.action.target) : undefined;
-    const kneelsUp = kneelsUpAt(sim.ground, c.tile);
-    const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(sim, unit, target);
+    const known = pictureOf(sim, c.side);
+    const target = c.action !== null && c.action.kind === 'aim' ? known.byId.get(c.action.target) : undefined;
+    const kneelsUp = !isDucking(c) && kneelsUpAt(sim.ground, c.tile);
+    const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const spread =
       seen === null || !seen.visible || target === undefined
         ? null
-        : fireSpreadOf(sim, unit, target, { facing: target.c.facing, action: target.c.action });
+        : fireSpreadOf(known, unit, target, { facing: target.c.facing, action: target.c.action });
     return {
       combatant: c.id,
       kneelsUp,
@@ -1355,24 +1487,6 @@ export interface SightLine {
   readonly hasInSight: boolean;
   /** Whether this one has the Combatant asked about in sight. */
   readonly inSightOf: boolean;
-}
-
-/**
- * TCOMBAT, Line of sight: a Combatant has in sight each Tile that lies in front of it and is not hidden from it, i.e.
- * the line to it from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans is blocked
- * nowhere.
- */
-function hasTileInSight(sim: Sim, unit: Unit, tile: number): boolean {
-  return inFrontOf(sim, unit, tileAt(sim.ground, tile)) && notHidden(sim, unit, tile);
-}
-
-/**
- * TCOMBAT, Line of sight: a Combatant has another in sight when it has in sight the Tile on which that Combatant
- * stands, or the Tile toward which that Combatant leans.
- */
-function hasUnitInSight(sim: Sim, unit: Unit, other: Unit): boolean {
-  const leansOver = leanTileOf(sim, other);
-  return hasTileInSight(sim, unit, other.at) || (leansOver >= 0 && hasTileInSight(sim, unit, leansOver));
 }
 
 /**
@@ -1487,8 +1601,15 @@ export type TacticalBlast =
       readonly time: number;
       /** Each Piece of which Voxel columns would break. */
       readonly pieces: readonly TacticalBlastBreak[];
-      /** Each Combatant Able to fight that would be harmed, in the order of the Combatants, with its damage outcome. */
-      readonly harmed: readonly { readonly combatant: string; readonly damage: number }[];
+      /**
+       * Each Combatant Able to fight that would be harmed or stunned, in the order of the Combatants, with its damage
+       * outcome and the Stun it would gain.
+       */
+      readonly harmed: readonly {
+        readonly combatant: string;
+        readonly damage: number;
+        readonly stun: number;
+      }[];
       /** The Tiles that would burn, row by row from the north and each row from the west. */
       readonly burning: readonly TilePosition[];
     };
@@ -1515,8 +1636,9 @@ function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive
  * were its Release to take effect in this Tick and the Explosive to burst in it. It says whether the rules would let
  * that Release start once the Combatant has turned toward `tile` and lowered its weapon, and why not where they would
  * not. Where they would, it returns the Blast point, each Piece of which Voxel columns would break, with those Voxel
- * columns and whether the Piece would fall, each Combatant Able to fight that would be harmed, with its damage
- * outcome, and the Tiles that would burn. It is worked out by what a Blast is made with, and changes nothing.
+ * columns and whether the Piece would fall, each Combatant Able to fight that would be harmed or stunned, with its
+ * damage outcome and its Stun, and the Tiles that would burn. It is worked out by what a Blast is made with, and
+ * changes nothing.
  */
 export function tacticalBlast(
   build: TacticalBuild,
@@ -1558,7 +1680,7 @@ export function tacticalBlast(
       columns,
       falls: fell,
     })),
-    harmed: blast.harmed.map(({ unit: other, damage }) => ({ combatant: other.c.id, damage })),
+    harmed: blast.harmed.map(({ unit: other, damage, stun }) => ({ combatant: other.c.id, damage, stun })),
     burning: [...blast.burning].sort((a, b) => a - b).map((index) => tileAt(sim.ground, index)),
   };
 }

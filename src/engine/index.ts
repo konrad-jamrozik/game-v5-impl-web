@@ -8,8 +8,14 @@ import {
   buildGdrCatalog,
   shootingValuesGdrFiles,
   TACTICAL_AI_PARAMETER_KEYS,
+  TACTICAL_DETECTION_PARAMETER_KEYS,
+  TACTICAL_STRAIN_PARAMETER_KEYS,
   tacticalAiParametersGdrFile,
   tacticalAiParametersOfValue,
+  tacticalDetectionParametersGdrFile,
+  tacticalDetectionParametersOfValue,
+  tacticalStrainParametersGdrFile,
+  tacticalStrainParametersOfValue,
   type RawGdrFile,
 } from '../gdr/index.ts';
 import { BUILD_INFO, GAME_BUILD } from './game-build.ts';
@@ -60,6 +66,7 @@ import type {
   DetachedCombatResult,
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
+import type { AttributeProfileGdr } from '../gdr/index.ts';
 import type { VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
@@ -85,6 +92,7 @@ import type {
   ShotPicture,
   Volleys,
 } from './mechanics/combat-v2/shooting.ts';
+import type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 import type { CombatantExposure, TacticianOutlook, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   BodyVoxels,
@@ -103,7 +111,9 @@ import type {
   TacticalCombatState,
   TacticalInput,
   TacticalAiRules,
+  TacticalDetectionRules,
   TacticalRules,
+  TacticalStrainRules,
 } from './mechanics/combat-v2/tactical-state.ts';
 
 export type * from './player-api.ts';
@@ -129,6 +139,7 @@ export {
   hasTile,
   layoutOf,
   neighbourTile,
+  otherSide,
   resizedCombatMap,
   sameCombatMap,
   startingAreaAt,
@@ -179,6 +190,18 @@ export {
   type WeaponHandling,
 } from './mechanics/combat-v2/shots.ts';
 export { STEP_TYPES, STEP_TYPE_NAMES, type StepType } from './mechanics/combat-v2/movement.ts';
+export {
+  ATTRIBUTE_DEFAULT,
+  ATTRIBUTE_MAX,
+  ATTRIBUTE_NAMES,
+  DEFAULT_ATTRIBUTES,
+  PROFILE_ATTRIBUTES,
+  TERROR_MAX,
+  type ProfileAttribute,
+  type SuppliedAttributes,
+} from './mechanics/combat-v2/attributes.ts';
+export type { AttributeProfileGdr } from '../gdr/index.ts';
+export type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
 export { setTacticalProbes, takeTacticalProbes, type ProbeTotal } from './mechanics/combat-v2/probes.ts';
 export {
@@ -221,13 +244,19 @@ export {
   type TacticalAction,
   type TacticalActionKind,
   type TacticalAiRules,
+  UNNERVED_NAMES,
+  isDucking,
+  type ContactSense,
   type TacticalBlastPiece,
   type TacticalBlastRecord,
+  type TacticalBlowRecord,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalCombatantSetup,
   type TacticalCondition,
+  type TacticalContact,
+  type TacticalDetectionRules,
   type TacticalFireRecord,
   type TacticalHarmRecord,
   type TacticalReleaseRecord,
@@ -239,7 +268,9 @@ export {
   type TacticalOrderRequest,
   type TacticalRules,
   type TacticalSource,
+  type TacticalStrainRules,
   type TacticalTactician,
+  type UnnervedKind,
 } from './mechanics/combat-v2/tactical-state.ts';
 export {
   EXPLOSIVES_CARRIED_MAX,
@@ -588,9 +619,9 @@ export interface Engine {
        */
       getExposures(state: TacticalCombatState): Result<readonly CombatantExposure[]>;
       /**
-       * TAI, Tactical AI in the Session API: what the Tactician of each side reads: its Fire teams, the Tile toward
-       * which its way left leads, the least and the mean distance to the opponents, each in hundredths of a Tile, and
-       * what its Bound waits for.
+       * TAI, Tactical AI in the Session API: what the Tactician of each side reads, by what that side knows: its Fire
+       * teams, the Tile toward which its way left leads, its Search Tile, the least and the mean distance to the
+       * opponents, each in hundredths of a Tile, and what its Bound waits for.
        */
       getTacticians(state: TacticalCombatState): Result<readonly TacticianOutlook[]>;
       /**
@@ -598,12 +629,29 @@ export interface Engine {
        * combat holds them.
        */
       getTacticalAiParameters(): Result<TacticalAiRules>;
+      /** ATTR, AttributeProfile: every Attribute profile of the Game build, in their authored order. */
+      getAttributeProfiles(): Result<readonly AttributeProfileGdr[]>;
       /**
-       * Each shot a Combatant would have from a Tile, with both Combatants as they are but the shooter on the Tile:
-       * for each Combatant of the other side that is Able to fight and to which it would have a Line of fire, and each
-       * Shot type its Weapon handling offers, the time of its Aim, the Spread, in degrees, and the Hit chance, in
-       * thousandths, of each of its Fires, the distance, whether the shooter would be an Unseen attacker, and the
-       * least and the greatest damage outcome of a hit.
+       * TDETECT, TacticalDetectionParameters: the TacticalDetectionParameters of the Game build with all its
+       * properties, as a Tactical combat holds them.
+       */
+      getTacticalDetectionParameters(): Result<TacticalDetectionRules>;
+      /**
+       * TSTRAIN, TacticalStrainParameters: the TacticalStrainParameters of the Game build with all its properties, as a
+       * Tactical combat holds them.
+       */
+      getTacticalStrainParameters(): Result<TacticalStrainRules>;
+      /**
+       * TSTRAIN, Tactical Strain in the Session API: for each Combatant, what the rules of what a fight does to it give
+       * and the state does not hold, e.g. its Energy capacity and its Relative Load.
+       */
+      getTacticalStrain(state: TacticalCombatState): Result<readonly TacticalStrain[]>;
+      /**
+       * Each shot a Combatant would have from a Tile, with both Combatants as they are but the shooter on the Tile: for
+       * each Combatant of the other side of which its side has a Contact and to which it would have a Line of fire, and
+       * each Shot type its Weapon handling offers, the time of its Aim, the Spread, in degrees, and the Hit chance, in
+       * thousandths, of each of its Fires, the distance, whether the shooter would be an Unseen attacker, and the least
+       * and the greatest damage outcome of a hit.
        */
       getTacticalShots(
         state: TacticalCombatState,
@@ -624,7 +672,7 @@ export interface Engine {
       ): Result<TacticalOutlook>;
       /**
        * The Path of the least time that a Go to of the Combatant to the Tile with the Step type would start along,
-       * with its time; null when none leads there.
+       * with its time, as the Combatants its side knows of stand; null when none leads there.
        */
       getTacticalPath(
         state: TacticalCombatState,
@@ -655,8 +703,8 @@ export interface Engine {
        * this Tick and the Explosive to burst in it: whether the rules would let that Release start once the Combatant
        * has turned toward the Tile and lowered its weapon, and why not where they would not; and where they would, the
        * Blast point, each Piece of which Voxel columns would break, with those Voxel columns and whether the Piece
-       * would fall, each Combatant Able to fight that would be harmed, with its damage outcome, and the Tiles that
-       * would burn.
+       * would fall, each Combatant Able to fight that would be harmed or stunned, with its damage outcome and its Stun,
+       * and the Tiles that would burn.
        */
       getTacticalBlast(
         state: TacticalCombatState,
@@ -821,35 +869,66 @@ export type TacticalTools = Pick<
   | 'getSightTiles'
 >;
 
-/**
- * TSIM, AI values: each property of TacticalAiParameters in the order of its table, by its name as a Tactical combat
- * holds it and its authored name, and whether it is authored as a whole number or in hundredths.
- */
-export const TACTICAL_AI_PARAMETERS = TACTICAL_AI_PARAMETER_KEYS.map(([property, key, kind]) => ({
-  property,
-  key,
-  kind,
-}));
+/** TSIM, Values: the GDRs of numbers that a Tactical combat takes as values in place of those of the Game build. */
+export type TacticalParametersKind = 'ai' | 'detection' | 'strain';
 
-/** TSIM, AI values: why the TacticalAiParameters given are not ones a Game build could hold; null where they are. */
-export function tacticalAiParametersProblem(parameters: TacticalAiRules): string | null {
-  const read = tacticalAiParametersOfValue(parameters);
-  return 'problem' in read ? read.problem : null;
+/** TSIM, Values: what a screen that edits the values of one of these GDRs needs to know of it. */
+export interface TacticalParameters {
+  /** The name of its Type, e.g. "TacticalAiParameters". */
+  readonly type: string;
+  /**
+   * Each property in the order of its table, by its name as a Tactical combat holds it and its authored name, and
+   * whether it is authored as a whole number or held in hundredths.
+   */
+  readonly properties: readonly {
+    readonly property: string;
+    readonly key: string;
+    readonly kind: 'whole' | 'hundredths';
+  }[];
+  /** Why values, as a Tactical combat holds them, are not ones a Game build could hold; null where they are. */
+  readonly problem: (values: object) => string | null;
+  /**
+   * TSIM, Values, Copy as GDR text: the text of the GDR file of the Game build, with its path under `content/`, with
+   * the values given, as a Tactical combat holds them, in place of its own.
+   */
+  readonly gdrText: (values: object) => { readonly path: string; readonly text: string };
 }
 
-/**
- * TSIM, AI values, Copy as GDR text: the text of the Game build's GDR file `tactical_ai_parameters.yaml`, with its path
- * under `content/`, with the TacticalAiParameters given, as a Tactical combat holds them, in place of its values.
- */
-export function tacticalAiParametersGdrText(parameters: TacticalAiRules): {
-  readonly path: string;
-  readonly text: string;
-} {
-  return tacticalAiParametersGdrFile(
-    parameters as unknown as Readonly<Record<string, unknown>>,
-    RAW_GDR_FILES,
-  );
-}
+const tacticalParametersOf = (
+  type: string,
+  keys: typeof TACTICAL_AI_PARAMETER_KEYS,
+  read: (value: unknown) => object,
+  file: typeof tacticalAiParametersGdrFile,
+): TacticalParameters => ({
+  type,
+  properties: keys.map(([property, key, kind]) => ({ property, key, kind })),
+  problem: (values) => {
+    const held = read(values) as { readonly problem?: string };
+    return held.problem ?? null;
+  },
+  gdrText: (values) => file(values as Readonly<Record<string, unknown>>, RAW_GDR_FILES),
+});
+
+export const TACTICAL_PARAMETERS: Readonly<Record<TacticalParametersKind, TacticalParameters>> = {
+  ai: tacticalParametersOf(
+    'TacticalAiParameters',
+    TACTICAL_AI_PARAMETER_KEYS,
+    tacticalAiParametersOfValue,
+    tacticalAiParametersGdrFile,
+  ),
+  detection: tacticalParametersOf(
+    'TacticalDetectionParameters',
+    TACTICAL_DETECTION_PARAMETER_KEYS,
+    tacticalDetectionParametersOfValue,
+    tacticalDetectionParametersGdrFile,
+  ),
+  strain: tacticalParametersOf(
+    'TacticalStrainParameters',
+    TACTICAL_STRAIN_PARAMETER_KEYS,
+    tacticalStrainParametersOfValue,
+    tacticalStrainParametersGdrFile,
+  ),
+};
 
 /**
  * SSIM, Values, Copy as GDR text: the text of the Game build's GDR files `weapon_handlings.yaml` and
@@ -1065,6 +1144,26 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
           }) as Result<readonly TacticianOutlook[]>,
         getTacticalAiParameters: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalAiParameters', null) as Result<TacticalAiRules>,
+        getAttributeProfiles: () =>
+          core.combatSimulatorTool(CONTROLLER, 'getAttributeProfiles', null) as Result<
+            readonly AttributeProfileGdr[]
+          >,
+        getTacticalDetectionParameters: () =>
+          core.combatSimulatorTool(
+            CONTROLLER,
+            'getTacticalDetectionParameters',
+            null,
+          ) as Result<TacticalDetectionRules>,
+        getTacticalStrainParameters: () =>
+          core.combatSimulatorTool(
+            CONTROLLER,
+            'getTacticalStrainParameters',
+            null,
+          ) as Result<TacticalStrainRules>,
+        getTacticalStrain: (state) =>
+          core.combatSimulatorTool(CONTROLLER, 'getTacticalStrain', {
+            state,
+          }) as Result<readonly TacticalStrain[]>,
         getTacticalPath: (state, combatant, tile, stepType) =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalPath', {
             state,

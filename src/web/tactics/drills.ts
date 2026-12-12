@@ -9,6 +9,7 @@ import {
   emptyCombatMap,
   withEdgePiece,
   withTileObject,
+  type AttributeProfileGdr,
   type CombatMap,
   type CombatSimulatorContent,
   type Direction,
@@ -16,17 +17,19 @@ import {
   type PieceKinds,
   type Side,
   type Stance,
-  type TacticalAiRules,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalInput,
   type TilePosition,
 } from '../../engine/index.ts';
 import { newAgentRow, numbersOf, withWeapon } from '../combat-simulator.ts';
+import type { TacticsValues } from './values.ts';
 
 /** TSIM, Drills: one Combatant of a Drill. */
 export interface DrillCombatant {
   readonly weapon: string;
+  /** The identifier of its Attribute profile; every Attribute is 100 where the Drill names none. */
+  readonly profile?: string;
   /** Its current health as a share of its effective max health, in hundredths; full where the Drill says nothing. */
   readonly health?: number;
   /** Its Tile and Facing; where the Drill names none, the seed places it in the Starting area of its side. */
@@ -43,6 +46,8 @@ export interface Drill {
   readonly name: string;
   /** TSIM, Tactics panel, Setup: the line of what the Drill shows. */
   readonly shows: string;
+  /** Whether the Plain view checkbox opens checked, so that nothing hides the one behaviour that the Drill isolates. */
+  readonly plainView?: boolean;
   /** The Combat map it builds, or the identifier of a CombatMap of the Game build. */
   readonly map: ((kinds: PieceKinds) => CombatMap) | { readonly content: string };
   readonly agents: readonly DrillCombatant[];
@@ -53,6 +58,8 @@ export interface Drill {
 
 const RIFLE = 'rifle';
 const MACHINE_GUN = 'machine_gun';
+const SHOTGUN = 'shotgun';
+const COMBAT_PISTOL = 'combat_pistol';
 
 /** The kinds of Piece of the Game build that the Drills build their ground of. */
 const WALL = 'wall';
@@ -217,6 +224,66 @@ const FALL_BACK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   enemies: squad(MACHINE_GUN, 'south', [at(6, 6), at(10, 6), at(14, 6), at(18, 6)]),
 };
 
+const COVERING_FIRE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: [
+    ...squad(MACHINE_GUN, 'north', [at(8, 31), at(21, 31)], () => ({ stance: 'holdPosition' })),
+    ...squad(RIFLE, 'north', [at(12, 33), at(14, 33), at(16, 33), at(18, 33)]),
+  ],
+  enemies: squad(RIFLE, 'south', [at(11, 8), at(15, 8), at(19, 8)], () => ({
+    stance: 'holdPosition',
+    kneeling: true,
+  })),
+};
+
+const AMBUSH_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [at(12, 41), at(14, 41), at(12, 43), at(14, 43)]),
+  enemies: squad(SHOTGUN, 'west', [at(22, 15), at(22, 17), at(22, 19)], () => ({
+    profile: 'operative_profile',
+    stance: 'holdPosition',
+    kneeling: true,
+  })),
+};
+
+const SEARCH_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [at(14, 36), at(17, 36), at(14, 38), at(17, 38)]),
+  enemies: squad(RIFLE, 'south', [at(8, 11), at(24, 22)], () => ({ stance: 'holdPosition' })),
+};
+
+const NERVE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(
+    RIFLE,
+    'north',
+    [at(8, 32), at(11, 32), at(14, 32), at(17, 32), at(8, 34), at(11, 34), at(14, 34), at(17, 34)],
+    () => ({ profile: 'recruit_profile' }),
+  ),
+  enemies: [
+    ...squad(MACHINE_GUN, 'south', [at(12, 8)], () => ({
+      profile: 'cult_leader_profile',
+      stance: 'holdPosition',
+      kneeling: true,
+    })),
+    ...squad(RIFLE, 'south', [at(8, 8), at(16, 8)], () => ({
+      profile: 'initiate_profile',
+      stance: 'holdPosition',
+      kneeling: true,
+    })),
+  ],
+};
+
+const CLOSE_QUARTERS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
+  agents: squad(RIFLE, 'north', [at(9, 38), at(11, 38), at(9, 40), at(11, 40)]),
+  enemies: [
+    { tile: at(9, 16), facing: 'east' as const },
+    { tile: at(7, 11), facing: 'west' as const },
+    { tile: at(13, 11), facing: 'east' as const },
+  ].map((place) => ({
+    ...place,
+    weapon: COMBAT_PISTOL,
+    profile: 'assault_specialist_profile',
+    stance: 'holdPosition' as const,
+  })),
+};
+
 const VILLAGE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
   agents: squad(RIFLE, 'north', [
     at(12, 35),
@@ -246,6 +313,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'open_ground',
     name: 'Open ground',
     shows: 'Advancing, the start of Bounding overwatch, Bounds with no cover, Fire teams, and Spacing.',
+    plainView: true,
     map: built('open_ground', 'Open ground', OPEN_SIZE, OPEN_SIDES),
     ...OPEN_SIDES,
   },
@@ -253,6 +321,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'cover_field',
     name: 'Cover field',
     shows: 'Bounds from Sheltered Tile to Sheltered Tile, and the body a Combatant takes behind cover.',
+    plainView: true,
     map: built('cover_field', 'Cover field', OPEN_SIZE, OPEN_SIDES, (ground) =>
       ground
         .edges(HALF_WALL, at(8, 35), at(10, 35), 'north')
@@ -274,6 +343,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     name: 'Four rooms',
     shows:
       'The way round Walls, a Lean past a corner, the Field of fire through a window, and going from room to room.',
+    plainView: true,
     map: built('four_rooms', 'Four rooms', { width: 30, height: 40 }, FOUR_ROOMS_SIDES, (ground) =>
       ground
         // The outer Walls of the building, which stands on the Tiles from (9, 8) to (20, 19).
@@ -306,6 +376,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     name: 'Flank',
     shows:
       'A side that is Pinned, its Flanking Fire team going round to the Flank Tile, and the other half Overwatching meanwhile.',
+    plainView: true,
     map: built('flank', 'Flank', { width: 40, height: 46 }, FLANK_SIDES, (ground) =>
       ground
         // The line of Half-walls behind which the Enemies kneel.
@@ -325,6 +396,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'doorway',
     name: 'Doorway',
     shows: 'The way of the Pathfinder, Pull through one opening, and Spacing at it.',
+    plainView: true,
     map: built('doorway', 'Doorway', OPEN_SIZE, OPEN_SIDES, (ground) =>
       ground.edges(WALL, at(0, 23), at(23, 23), 'north').edges(DOORWAY, at(12, 23), at(12, 23), 'north'),
     ),
@@ -335,6 +407,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     name: 'Fall back',
     shows:
       'Falling back to the Starting area, the Caution of the wounded, and a set Stance that keeps a wounded Combatant in the fight.',
+    plainView: true,
     map: built('fall_back', 'Fall back', { width: 24, height: 40 }, FALL_BACK_SIDES, (ground) =>
       ground
         .edges(HALF_WALL, at(5, 20), at(6, 20), 'north')
@@ -342,6 +415,99 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
         .edges(HALF_WALL, at(10, 27), at(12, 27), 'north'),
     ),
     ...FALL_BACK_SIDES,
+  },
+  {
+    id: 'covering_fire',
+    name: 'Covering fire',
+    shows: 'Suppression: two Machine guns that hold the Enemies down while the Rifles come on.',
+    map: built('covering_fire', 'Covering fire', { width: 30, height: 38 }, COVERING_FIRE_SIDES, (ground) =>
+      ground
+        // The Half-walls behind which the Enemies kneel, and those behind which the Machine guns stand.
+        .edges(HALF_WALL, at(10, 8), at(20, 8), 'south')
+        .edges(HALF_WALL, at(6, 30), at(9, 30), 'north')
+        .edges(HALF_WALL, at(20, 30), at(23, 30), 'north')
+        // What little cover there is on the way.
+        .objects(SANDBAGS, at(13, 23), at(14, 23))
+        .objects(SANDBAGS, at(17, 21), at(18, 21))
+        .objects(SANDBAGS, at(12, 16), at(13, 16))
+        .objects(SANDBAGS, at(17, 15), at(18, 15)),
+    ),
+    ...COVERING_FIRE_SIDES,
+  },
+  {
+    id: 'ambush',
+    name: 'Ambush',
+    shows: 'What a side does not know: Enemies beside the way that no Agent has noticed before they shoot.',
+    map: built('ambush', 'Ambush', { width: 28, height: 46 }, AMBUSH_SIDES, (ground) =>
+      ground
+        // The lane, with a gap in its eastern Wall across from the Enemies, who kneel behind Sandbags.
+        .edges(WALL, at(10, 2), at(10, 38), 'west')
+        .edges(WALL, at(16, 2), at(16, 14), 'east')
+        .edges(WALL, at(16, 20), at(16, 38), 'east')
+        .objects(SANDBAGS, at(20, 14), at(20, 20)),
+    ),
+    ...AMBUSH_SIDES,
+  },
+  {
+    id: 'search',
+    name: 'Search',
+    shows:
+      'A side with no Contact that goes from Search Tile to Search Tile, through four houses of which two are empty.',
+    map: built('search', 'Search', { width: 32, height: 42 }, SEARCH_SIDES, (ground) =>
+      ground
+        .house(at(5, 8), at(11, 13), 'south')
+        .house(at(20, 7), at(27, 12), 'west')
+        .house(at(4, 22), at(10, 27), 'east')
+        .house(at(21, 20), at(27, 25), 'north')
+        .objects(HEDGE, at(15, 14), at(15, 18))
+        .objects(VAN, at(14, 26))
+        .objects(CRATE, at(18, 30)),
+    ),
+    ...SEARCH_SIDES,
+  },
+  {
+    id: 'nerve',
+    name: 'Nerve',
+    shows: 'Morale and Nerve checks: recruits against an Enemy whose sight alone shakes them.',
+    map: built('nerve', 'Nerve', { width: 26, height: 36 }, NERVE_SIDES, (ground) =>
+      ground
+        .edges(HALF_WALL, at(7, 8), at(17, 8), 'south')
+        .edges(HALF_WALL, at(6, 29), at(9, 29), 'north')
+        .edges(HALF_WALL, at(14, 29), at(17, 29), 'north')
+        .objects(SANDBAGS, at(11, 25), at(12, 25))
+        .edges(HALF_WALL, at(5, 22), at(7, 22), 'north')
+        .edges(HALF_WALL, at(16, 22), at(18, 22), 'north')
+        .objects(SANDBAGS, at(10, 18), at(13, 18))
+        .objects(SANDBAGS, at(5, 15), at(6, 15))
+        .objects(SANDBAGS, at(17, 15), at(18, 15)),
+    ),
+    ...NERVE_SIDES,
+  },
+  {
+    id: 'close_quarters',
+    name: 'Close quarters',
+    shows: 'Blows: Enemies made for hand-to-hand fighting that wait round the corners of a house.',
+    map: built(
+      'close_quarters',
+      'Close quarters',
+      { width: 21, height: 44 },
+      CLOSE_QUARTERS_SIDES,
+      (ground) =>
+        ground
+          .edges(WALL, at(5, 5), at(15, 5), 'north')
+          .edges(WALL, at(5, 16), at(15, 16), 'south')
+          .edges(WALL, at(5, 5), at(5, 16), 'west')
+          .edges(WALL, at(15, 5), at(15, 16), 'east')
+          .edges(WALL, at(5, 8), at(15, 8), 'north')
+          .edges(WALL, at(5, 12), at(15, 12), 'north')
+          .edges(WALL, at(10, 8), at(10, 11), 'west')
+          .edges(DOOR, at(10, 16), at(10, 16), 'south')
+          .edges(DOOR, at(6, 12), at(6, 12), 'north')
+          .edges(DOOR, at(14, 12), at(14, 12), 'north')
+          .edges(DOOR, at(8, 8), at(8, 8), 'north')
+          .edges(DOOR, at(12, 8), at(12, 8), 'north'),
+    ),
+    ...CLOSE_QUARTERS_SIDES,
   },
   {
     id: 'village',
@@ -414,44 +580,77 @@ function drillValues(content: CombatSimulatorContent, combatant: DrillCombatant)
       };
 }
 
-/** TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Rifle · 30/120 · Hold position". */
+/**
+ * TSIM, Tactics panel, Setup: a line of a Combatant of a Drill, e.g. "Agent 2 · Rifle · Marksman · 30/120 · Hold
+ * position".
+ */
 export interface DrillLine {
   readonly name: string;
   readonly weapon: string;
+  /** The name of its Attribute profile; null where the Drill names none. */
+  readonly profile: string | null;
   readonly health: string;
   readonly stance: Stance | null;
 }
 
-export function drillLines(content: CombatSimulatorContent, drill: Drill, side: Side): DrillLine[] {
+export function drillLines(
+  content: CombatSimulatorContent,
+  profiles: readonly AttributeProfileGdr[],
+  drill: Drill,
+  side: Side,
+): DrillLine[] {
   return drill[side].map((combatant, index) => {
     const values = drillValues(content, combatant);
     return {
       name: drillName(side, index),
       weapon: content.weapons.find((item) => item.id === combatant.weapon)?.name ?? combatant.weapon,
+      profile: profiles.find((item) => item.id === combatant.profile)?.name ?? null,
       health: `${values.currentHealth}/${values.effectiveMaxHealth}`,
       stance: combatant.stance ?? null,
     };
   });
 }
 
+/** TSIM, Tactics panel, Setup: what the setup sets of the Tactical combat of a Drill. */
+export interface DrillFight {
+  readonly seed: string;
+  readonly plainView: boolean;
+  readonly values: TacticsValues;
+  /** The Attribute profiles of the Game build, by whose identifiers the Drill names them. */
+  readonly profiles: readonly AttributeProfileGdr[];
+}
+
 /**
  * TSIM, Tactics panel, Setup, Place: the setup of the Tactical combat of a Drill on its Combat map, with a Decision
- * trace and with the AI values, which are TacticalAiParameters as a GDR holds them.
+ * trace and with the Tactics values.
  */
 export function drillSetup(
   content: CombatSimulatorContent,
   drill: Drill,
   map: CombatMap,
-  seed: string,
-  aiParameters: TacticalAiRules,
+  fight: DrillFight,
 ): TacticalCombatSetup {
   const side = (which: Side) =>
-    drill[which].map((combatant, index) => ({
-      name: drillName(which, index),
-      ...drillValues(content, combatant),
-      weapon: combatant.weapon,
-    }));
-  return { map, agents: side('agents'), enemies: side('enemies'), seed, trace: true, aiParameters };
+    drill[which].map((combatant, index) => {
+      const profile = fight.profiles.find((item) => item.id === combatant.profile);
+      return {
+        name: drillName(which, index),
+        ...drillValues(content, combatant),
+        weapon: combatant.weapon,
+        ...(profile === undefined ? {} : { attributes: profile.attributes, terror: profile.terror }),
+      };
+    });
+  return {
+    map,
+    agents: side('agents'),
+    enemies: side('enemies'),
+    seed: fight.seed,
+    plainView: fight.plainView,
+    trace: true,
+    aiParameters: fight.values.ai,
+    detectionParameters: fight.values.detection,
+    strainParameters: fight.values.strain,
+  };
 }
 
 /**

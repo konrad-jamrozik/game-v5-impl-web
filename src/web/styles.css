@@ -48,6 +48,7 @@
   --brass: #c9a24a;
   --beam: #7fd8f0;
   --beam-fringe: #b99cff;
+  --sight: #b44dff;
   /* VIS, Colours: the fills of a Combat log row by its attacker's side. */
   --agent-attack-tint: rgb(183 199 122 / 7%);
   --enemy-attack-tint: rgb(255 127 120 / 7%);
@@ -5983,6 +5984,57 @@ label:has(> input[type='checkbox']:disabled) {
   cursor: help;
 }
 
+/* CSIM2, Fight, Strain and Attributes: the value of a bar reads what there is of it beside the most of it. */
+.combat-strain-bars {
+  margin-top: 0;
+}
+
+.combat-strain-bars .score-bar-row {
+  grid-template-columns: 78px 104px 1fr;
+}
+
+.combat-panel-narrow .combat-strain-bars .score-bar-row {
+  grid-template-columns: 70px 104px 1fr;
+}
+
+.combat-strain-bars .score-bar-value {
+  white-space: nowrap;
+}
+
+/* CSIM2, Fight, Strain and Attributes: values in four columns, and in two in a narrow Combat panel. */
+.combat-values {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px 16px;
+  margin: 0;
+}
+
+.combat-panel-narrow .combat-values {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.combat-values > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: help;
+}
+
+.combat-values dt {
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combat-panel-narrow .combat-values dt {
+  white-space: normal;
+}
+
+.combat-values dd {
+  margin: 0;
+}
+
 /* CSIM2, Tile scores, Help: the "?" stands at the right end of the first line of the part. */
 .score-help {
   margin-left: auto;
@@ -6232,6 +6284,29 @@ label:has(> input[type='checkbox']:disabled) {
   height: 12px;
   flex: none;
   background: currentColor;
+}
+
+/* CSIM2, Layout: the symbols of the legend stand in two columns, under what it names by its colour alone. */
+.map-legend-symbols {
+  display: flex;
+  align-items: start;
+  gap: 24px;
+}
+
+.map-legend-symbols > div {
+  display: grid;
+  gap: 4px;
+}
+
+.map-legend-symbols > div:empty {
+  display: none;
+}
+
+/* CSIM2, Layout: a Strain bar is shown as it is drawn, low and wide, as wide as a symbol. */
+.map-legend-colour.map-legend-bar {
+  width: 1.15em;
+  height: 5px;
+  margin-right: 8px;
 }
 
 /* CSIM2, Drawing of the Pieces: a Starting area is shown as it is drawn, in diagonal stripes. */
@@ -6692,6 +6767,18 @@ label:has(> input[type='checkbox']:disabled) {
 /* CSIM2, Setup: while it shows the setup, the Combat panel is wider, so that a row stays one line. */
 .combat-panel-setup {
   width: 760px;
+}
+
+.combat-panel-teams {
+  width: 884px;
+}
+
+.combat-panel-teams .simulator-table .simulator-number {
+  width: 42px;
+}
+
+.combat-panel-teams .simulator-remove {
+  width: 26px;
 }
 
 /* CSIM2, Fight, Panel width: a narrow Combat panel is half as wide, and a row of its Combatants part holds only the
@@ -7222,6 +7309,28 @@ label:has(> input[type='checkbox']:disabled) {
   width: 28px;
   height: 28px;
   padding: 0;
+}
+
+/* CSIM2, Setup, Attributes: the line under a row: five fields to a line, each after its name; a field with another
+   value than the Attribute profile has is outlined in Accent. */
+.simulator-attributes {
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
+  gap: 4px 18px;
+  padding: 2px 0 8px;
+}
+
+.simulator-attributes label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.simulator-attributes label.set input {
+  border-color: var(--accent);
 }
 
 /* CRPLAY, Battlefield layout: a square that fits the height of the window, so that all of it is seen at once. */
@@ -8567,18 +8676,18 @@ input.ssim-seed {
   color: var(--accent-text);
 }
 
-/* TSIM, AI values: a value that differs from that of the Game build is marked, and a refused one in Warning. */
-.tsim-ai-input {
+/* TSIM, Values: a value that differs from that of the Game build is marked, and a refused one in Warning. */
+.tsim-value-input {
   width: 72px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.tsim-ai-table tr.tsim-edited .ssim-key {
+.tsim-values-table tr.tsim-edited .ssim-key {
   color: var(--accent-text);
 }
 
-.tsim-ai-input.tsim-refused {
+.tsim-value-input.tsim-refused {
   border-color: var(--warning);
 }
 

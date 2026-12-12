@@ -56,8 +56,13 @@ const E1 = 'enemies-1';
 /** When the first Snap shot of a Shoot given at the time 0 to a Combatant with a lowered Test rifle is made. */
 const FIRST_FIRE = TEST_RIFLE.raise + aimTime(RULES, TEST_RIFLE, 'snapShot') + TICK;
 
-/** A shooter of the reference skill, standing, that made no Step, at a target that makes none. */
-const SHOOTER: AimShooter = { skill: 100, kneeling: false, lastStepType: null, targetSteps: null };
+/** A shooter with a `shooting_accuracy` of 100, standing, that made no Step, at a target that makes none. */
+const SHOOTER: AimShooter = {
+  shootingAccuracy: 100,
+  kneeling: false,
+  lastStepType: null,
+  targetSteps: null,
+};
 
 const fight = (): TacticalCombatState =>
   begunByHand(startedWith(field(), combatants(1), combatants(1, { invincible: true })));

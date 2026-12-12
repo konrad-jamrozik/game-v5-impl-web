@@ -1,6 +1,6 @@
 /**
  * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: its tabs, the Drill tab of the setup, and
- * the Tactician, Decisions, and AI values tabs. They draw what the Tactics simulator hands them and report what the Game
+ * the Tactician, Decisions, and Values tabs. They draw what the Tactics simulator hands them and report what the Game
  * designer asks for; what they say is decided in `tactics/lines.ts`.
  */
 import { useState } from 'react';
@@ -8,15 +8,13 @@ import {
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
-  tacticalAiParametersGdrText,
+  type AttributeProfileGdr,
   type CombatSimulatorContent,
-  type TacticalAiRules,
   type TacticalCombatState,
+  type TacticalParametersKind,
   type TacticianOutlook,
 } from '../../engine/index.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
-import { gdrCopyText } from '../shooting/values.ts';
-import { aiValueRows, aiValuesOf, withAiEdit, withoutAiEdit } from '../tactics/ai-values.ts';
 import { DRILLS, drillLines, type Drill } from '../tactics/drills.ts';
 import {
   DECISIONS_CHOICES,
@@ -29,7 +27,20 @@ import {
   tacticianEntryLine,
   type DecisionsOf,
 } from '../tactics/lines.ts';
+import {
+  NO_VALUE_EDITS,
+  VALUES_CHOICES,
+  editCount,
+  tacticsValuesGdrText,
+  tacticsValuesOf,
+  valueRows,
+  withValueEdit,
+  withoutValueEdit,
+  type TacticsValues,
+  type ValueEdits,
+} from '../tactics/values.ts';
 import { Button } from '../ui.tsx';
+import { SeedPart } from './CombatPanel.tsx';
 
 /** A field that takes the keys of the screen once it is used, so it gives them back when its value is chosen. */
 const letGo = (event: { readonly currentTarget: HTMLElement }): void => {
@@ -67,14 +78,17 @@ export function TacticsTabs<Tab extends string>(props: {
 
 /**
  * TSIM, Tactics panel, Setup, Drill tab: the Drill select with the line of what the Drill shows, the Combatants of each
- * side, the Seed field, and Place.
+ * side, the Seed field, the Plain view checkbox, and Place.
  */
 export function DrillTab(props: {
   content: CombatSimulatorContent;
+  profiles: readonly AttributeProfileGdr[];
   drill: Drill;
   onDrill: (id: string) => void;
   seed: string;
   onSeed: (seed: string) => void;
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
   message: string | null;
   mapMissing: boolean;
   onPlace: () => void;
@@ -110,28 +124,22 @@ export function DrillTab(props: {
             <h2 className="label" style={{ color: MAP_PALETTE.areas[side] }}>
               {SIDE_NAMES[side]}
             </h2>
-            {drillLines(content, drill, side).map((line) => (
+            {drillLines(content, props.profiles, drill, side).map((line) => (
               <p key={line.name} className="combat-panel-line">
-                <strong>{line.name}</strong> · {line.weapon} · {line.health}
+                <strong>{line.name}</strong> · {line.weapon}
+                {line.profile === null ? null : ` · ${line.profile}`} · {line.health}
                 {line.stance === null ? null : ` · ${STANCE_NAMES[line.stance]}`}
               </p>
             ))}
           </div>
         ))}
       </section>
-      <section className="combat-panel-part" aria-label="Seed">
-        <label className="combat-seed">
-          <span className="label">Seed</span>
-          <input
-            type="text"
-            data-testid="combat-seed"
-            value={props.seed}
-            onChange={(event) => {
-              props.onSeed(event.target.value);
-            }}
-          />
-        </label>
-      </section>
+      <SeedPart
+        seed={props.seed}
+        onSeed={props.onSeed}
+        plainViewOn={props.plainViewOn}
+        onPlainView={props.onPlainView}
+      />
       <section className="combat-panel-part" aria-label="Place">
         {props.message === null ? null : (
           <p className="combat-panel-line tone-warning" data-testid="combat-setup-message">
@@ -176,6 +184,8 @@ export function TacticianTab(props: {
               {SIDE_NAMES[outlook.side]}
             </h2>
             <dl className="tsim-facts">
+              <dt>Search</dt>
+              <dd data-testid={`tsim-search-${outlook.side}`}>{block.search}</dd>
               <dt>Bounding overwatch</dt>
               <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
               <dt>Pinned</dt>
@@ -348,8 +358,8 @@ export function DecisionsTab(props: {
   );
 }
 
-/** A field of an AI value: it hands its text over when it is left or Enter is pressed, not on every keystroke. */
-function AiValueInput(props: {
+/** A field of a Tactics value: it hands its text over when it is left or Enter is pressed, not on every keystroke. */
+function ValueInput(props: {
   testId: string;
   label: string;
   shown: string;
@@ -375,7 +385,7 @@ function AiValueInput(props: {
       <input
         type="text"
         inputMode="decimal"
-        className={`tsim-ai-input${refused === null ? '' : ' tsim-refused'}`}
+        className={`tsim-value-input${refused === null ? '' : ' tsim-refused'}`}
         aria-label={props.label}
         data-testid={props.testId}
         value={text}
@@ -396,44 +406,67 @@ function AiValueInput(props: {
   );
 }
 
-/** TSIM, AI values: how many of them differ from those of the Game build. */
-const aiCountLine = (count: number): string =>
+/** TSIM, Values: how many of the Tactics values differ from those of the Game build. */
+const countLine = (count: number): string =>
   count === 0
-    ? 'The AI values are those of the Game build.'
-    : `${count} AI ${count === 1 ? 'value differs' : 'values differ'} from the Game build.`;
+    ? 'The Tactics values are those of the Game build.'
+    : `${count} Tactics ${count === 1 ? 'value differs' : 'values differ'} from the Game build.`;
 
 /**
- * TSIM, AI values: one row for each property of TacticalAiParameters, each with its name, a number field, and a Reset
- * button, then Reset all and Copy as GDR text.
+ * TSIM, Values: the select of the GDR, then one row for each of its properties, each with its name, a number field, and
+ * a Reset button; Reset all and Copy as GDR text act on all three GDRs.
  */
-export function AiValuesTab(props: {
-  base: TacticalAiRules;
-  edits: Readonly<Record<string, number>>;
-  onEdits: (edits: Readonly<Record<string, number>>) => void;
+export function ValuesTab(props: {
+  base: TacticsValues;
+  edits: ValueEdits;
+  onEdits: (edits: ValueEdits) => void;
+  kind: TacticalParametersKind;
+  onKind: (kind: TacticalParametersKind) => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const rows = aiValueRows(props.base, props.edits);
-  const anyEdit = Object.keys(props.edits).length > 0;
+  const { kind } = props;
+  const rows = valueRows(props.base, props.edits, kind);
+  const count = VALUES_CHOICES.reduce((sum, choice) => sum + editCount(props.edits, choice.kind), 0);
   return (
-    <div className="tsim-tab" data-testid="tsim-ai-values">
+    <div className="tsim-tab" data-testid="tsim-values">
       <section className="combat-panel-part">
+        <label className="combat-seed">
+          <span className="label">Values of</span>
+          <select
+            data-testid="tsim-values-of"
+            value={kind}
+            onChange={(event) => {
+              props.onKind(event.target.value as TacticalParametersKind);
+              letGo(event);
+            }}
+          >
+            {VALUES_CHOICES.map((choice) => {
+              const edited = editCount(props.edits, choice.kind);
+              return (
+                <option key={choice.kind} value={choice.kind}>
+                  {edited === 0 ? choice.label : `${choice.label} (${edited})`}
+                </option>
+              );
+            })}
+          </select>
+        </label>
         <div className="combat-panel-buttons">
           <Button
-            testId="tsim-ai-reset-all"
+            testId="tsim-values-reset-all"
             sound="select"
-            disabledReason={anyEdit ? null : 'The AI values are those of the Game build'}
+            disabledReason={count > 0 ? null : 'The Tactics values are those of the Game build'}
             onClick={() => {
-              props.onEdits({});
+              props.onEdits(NO_VALUE_EDITS);
             }}
           >
             Reset all
           </Button>
           <Button
-            testId="tsim-ai-copy-gdr"
+            testId="tsim-values-copy-gdr"
             sound="select"
-            tooltip="tactical_ai_parameters.yaml with the AI values"
+            tooltip="tactical_ai_parameters.yaml, tactical_detection_parameters.yaml, and tactical_strain_parameters.yaml with the Tactics values"
             onClick={() => {
-              const text = gdrCopyText([tacticalAiParametersGdrText(aiValuesOf(props.base, props.edits))]);
+              const text = tacticsValuesGdrText(tacticsValuesOf(props.base, props.edits));
               void navigator.clipboard?.writeText(text).then(() => {
                 setCopied(true);
               });
@@ -443,29 +476,29 @@ export function AiValuesTab(props: {
           </Button>
           {copied ? <span className="secondary">Copied</span> : null}
         </div>
-        <p className="combat-panel-line secondary" data-testid="tsim-ai-count">
-          {aiCountLine(rows.filter((row) => row.edited).length)}
+        <p className="combat-panel-line secondary" data-testid="tsim-values-count">
+          {countLine(count)}
         </p>
       </section>
       <section className="combat-panel-part">
-        <table className="tsim-table tsim-ai-table">
+        <table className="tsim-table tsim-values-table">
           <tbody>
             {rows.map((row) => (
               <tr
-                key={row.property}
-                data-testid={`tsim-ai-${row.key}`}
+                key={`${kind} ${row.property}`}
+                data-testid={`tsim-value-${row.key}`}
                 className={row.edited ? 'tsim-edited' : undefined}
               >
                 <td className="ssim-key" title={row.note}>
                   {row.key}
                 </td>
                 <td title={row.note}>
-                  <AiValueInput
-                    testId={`tsim-ai-field-${row.key}`}
+                  <ValueInput
+                    testId={`tsim-value-field-${row.key}`}
                     label={row.key}
                     shown={row.shown}
                     onCommit={(text) => {
-                      const next = withAiEdit(props.base, props.edits, row.property, text);
+                      const next = withValueEdit(props.base, props.edits, kind, row.property, text);
                       if ('refused' in next) {
                         return next.refused;
                       }
@@ -476,11 +509,11 @@ export function AiValuesTab(props: {
                 </td>
                 <td>
                   <Button
-                    testId={`tsim-ai-reset-${row.key}`}
+                    testId={`tsim-value-reset-${row.key}`}
                     sound="select"
                     disabledReason={row.edited ? null : 'The value is that of the Game build'}
                     onClick={() => {
-                      props.onEdits(withoutAiEdit(props.edits, row.property));
+                      props.onEdits(withoutValueEdit(props.edits, kind, row.property));
                     }}
                   >
                     Reset

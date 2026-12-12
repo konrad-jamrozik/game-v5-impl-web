@@ -25,6 +25,7 @@ import {
   regenerateRectangle,
   resizedCombatMap,
   sameCombatMap,
+  type AttributeProfileGdr,
   type CombatMap,
   type CombatantExposure,
   type CombatSimulatorContent,
@@ -40,6 +41,7 @@ import {
   type TacticalLogEntry,
   type Result,
   type TacticalInput,
+  type TacticalStrain,
   type TilePosition,
   type WeaponHandling,
 } from '../../engine/index.ts';
@@ -72,6 +74,8 @@ import {
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import {
+  BAR_LOOKS,
+  HELD_BACK_LOOKS,
   HELP_PARTS,
   HELP_SYMBOLS,
   HELP_SYMBOLS_TITLE,
@@ -182,7 +186,17 @@ import {
 } from '../combat-v2/combat-model.ts';
 import type { BlastEffect, ScorchedTile } from '../combat-v2/blast-effects.ts';
 import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
+import { playBlowSounds } from '../combat-v2/blow-sounds.ts';
 import type { ShadedTile, TileTint } from '../combat-v2/combat-view.ts';
+import { STRAIN_BARS_KEY } from '../combat-v2/held-back.ts';
+import {
+  CONTACTS_KEY,
+  KNOWLEDGE_CHOICES,
+  KNOWLEDGE_KEY,
+  isOpponentShown,
+  nextKnowledgeChoice,
+  stateShown,
+} from '../combat-v2/known-view.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
 import { askToConfirm } from '../confirm.ts';
 import {
@@ -278,7 +292,7 @@ import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import { loadSoundsAhead, playSound } from '../sound-player.ts';
-import { EXPLOSIVE_SOUNDS, SOUND } from '../sounds.ts';
+import { SOUND, TACTICAL_SOUNDS } from '../sounds.ts';
 import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
 import { SCREEN_LIMIT_KEY, inTextField, isScreenLimitKey } from '../screen-limit-key.ts';
 import { resetSetting, setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
@@ -298,8 +312,7 @@ import {
 } from './CombatMapEditor.tsx';
 import { GenerateMapDialog } from './GenerateMapDialog.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
-import { AiValuesTab, DecisionsTab, DrillTab, TacticianTab, TacticsTabs } from './TacticsPanel.tsx';
-import { aiValuesOf, keptAiEdits } from '../tactics/ai-values.ts';
+import { DecisionsTab, DrillTab, TacticianTab, TacticsTabs, ValuesTab } from './TacticsPanel.tsx';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { FIRE_TEAMS_KEY, TACTICIAN_MARKS_KEY, TACTICS_HELP_PARTS } from '../tactics/help.ts';
 import { thinkingLine } from '../tactics/lines.ts';
@@ -313,6 +326,7 @@ import {
   tacticsViewOptionsText,
   type TacticsOptions,
 } from '../tactics/options.ts';
+import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
 import { HelpNote } from './HelpNote.tsx';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
@@ -498,11 +512,12 @@ export function CombatSimulatorV2({
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
-  const { spreadConeOn } = options;
+  const { spreadConeOn, knowledge, contactsOn } = options;
   const { look, roofsShown, crownsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
-  const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, namesOn, goToMarks, ordersByPointerOn } = options;
+  const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, strainBarsOn } = options;
+  const { namesOn, goToMarks, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -574,6 +589,11 @@ export function CombatSimulatorV2({
   /** CSIM2, Setup, Explosives: the Explosives of the Game build, each with a number field for each side. */
   const explosives = useMemo<readonly Explosive[]>(() => {
     const result = tools.getExplosives();
+    return result.ok ? result.value : [];
+  }, [tools]);
+  /** CSIM2, Setup, Attributes: the Attribute profiles of the Game build. */
+  const attributeProfiles = useMemo<readonly AttributeProfileGdr[]>(() => {
+    const result = tools.getAttributeProfiles();
     return result.ok ? result.value : [];
   }, [tools]);
   const weapons = useMemo(
@@ -662,7 +682,7 @@ export function CombatSimulatorV2({
     }
     return whenIdle(() => {
       glassBoxes(mapShown(fightMap, pieces));
-      loadSoundsAhead(EXPLOSIVE_SOUNDS);
+      loadSoundsAhead(TACTICAL_SOUNDS);
     });
   }, [fightMap, pieces]);
   const showFight = (next: Fight | null) => {
@@ -743,6 +763,10 @@ export function CombatSimulatorV2({
    */
   const [shotType, setShotType] = useState<ShotType>(OPENING_SHOT_TYPE);
   /**
+   * CSIM2, Fight, Selected Combatant: whether Strike is marked in place of a Shot type. It is no View option either.
+   */
+  const [strikeMarked, setStrikeMarked] = useState(false);
+  /**
    * CSIM2, Fight, Selected Combatant: the Explosive whose button was pressed last, which is marked for a Use explosive by
    * pointer while the selected Combatant carries it; see `explosiveMarked`.
    */
@@ -772,14 +796,18 @@ export function CombatSimulatorV2({
     () => (tacticsOn ? drillMap(drill, pieces, builtIn) : null),
     [tacticsOn, drill, pieces, builtIn],
   );
-  // TSIM, AI values: those of the Game build with the values set in place of theirs.
-  const aiBase = useMemo(() => {
-    const result = tools.getTacticalAiParameters();
-    return result.ok ? result.value : null;
+  // TSIM, Values: the three GDRs of the Game build, with the values set in place of theirs.
+  const valuesBase = useMemo((): TacticsValues | null => {
+    const ai = tools.getTacticalAiParameters();
+    const detection = tools.getTacticalDetectionParameters();
+    const strained = tools.getTacticalStrainParameters();
+    return ai.ok && detection.ok && strained.ok
+      ? { ai: ai.value, detection: detection.value, strain: strained.value }
+      : null;
   }, [tools]);
-  const aiEdits = useMemo(
-    () => (aiBase === null ? {} : keptAiEdits(aiBase, tacticsOptions.aiValues)),
-    [aiBase, tacticsOptions.aiValues],
+  const valueEdits = useMemo(
+    () => (valuesBase === null ? NO_VALUE_EDITS : keptValueEdits(valuesBase, tacticsOptions.values)),
+    [valuesBase, tacticsOptions.values],
   );
   const map = tacticsOn
     ? drillGround
@@ -948,9 +976,22 @@ export function CombatSimulatorV2({
     const result = tools.getTacticians(plannedState);
     return result.ok ? result.value : null;
   }, [tools, tacticsOn, plannedState]);
-  // CSIM2, Sight: whose Line of sight is shaded.
-  const hovered = reading ? combatantOn(shownState, hover) : null;
-  const sightWhose = reading ? sightAskedOf(sightOf, actor, hovered) : null;
+  // CSIM2, Fight, Strain and Attributes, and Symbols, Strain bars: what follows for each Combatant of the state shown.
+  const strain = useMemo((): readonly TacticalStrain[] | null => {
+    if (!reading || shownState === null) {
+      return null;
+    }
+    const result = tools.getTacticalStrain(shownState);
+    return result.ok ? result.value : null;
+  }, [tools, reading, shownState]);
+  // CSIM2, Sight: whose Line of sight is shaded. Where only what one side knows is shown, the pointer finds a Combatant
+  // where it is shown, and the Line of sight of an opponent of that side is not.
+  const hovered = reading ? combatantOn(stateShown(shownState, knowledge), hover) : null;
+  const sightAskedFor = reading ? sightAskedOf(sightOf, actor, hovered) : null;
+  const sightWhose =
+    sightAskedFor !== null && shownState !== null && isOpponentShown(shownState, sightAskedFor, knowledge)
+      ? null
+      : sightAskedFor;
   const sightSide = sightWhose?.side ?? null;
   const sightOne = sightWhose !== null && 'combatant' in sightWhose.who ? sightWhose.who.combatant : null;
   const fightNumber = fight?.number ?? null;
@@ -1288,6 +1329,7 @@ export function CombatSimulatorV2({
             : { tile: { x: outlookX, y: outlookY }, sides: outlook.sides },
         taskSymbols: taskSymbolsOn,
         healthBars: healthBarsOn,
+        strain: strainBarsOn ? strain : null,
         names: namesOn,
         exposures,
         goToMarks,
@@ -1351,6 +1393,8 @@ export function CombatSimulatorV2({
           shotOf,
           readings,
           aimLines: aimLinesOn,
+          knowledge,
+          contacts: contactsOn && reading,
           hovered: hovered?.id ?? null,
           marked: markedCombatants,
           covered: coveredKept.current?.covered ?? null,
@@ -1536,17 +1580,28 @@ export function CombatSimulatorV2({
     setPasting(false);
     scene.current?.setHighlight(null);
   };
+  /** TSIM, Tactics panel, Setup: selects a Drill; the Plain view checkbox opens at what the Drill says. */
+  const selectDrill = (id: string) => {
+    optionsNow.current = { ...optionsNow.current, plainViewOn: drillOf(id).plainView === true };
+    setTacticsOptions({ drill: id });
+    setSetupMessage(null);
+  };
   /**
-   * TSIM, Tactics panel, Setup, Place: starts the Tactical combat of the Drill with a Decision trace and with the AI
-   * values, places each Combatant on its Tile with its Facing, and shows Placement.
+   * TSIM, Tactics panel, Setup, Place: starts the Tactical combat of the Drill with a Decision trace and with the
+   * Tactics values, places each Combatant on its Tile with its Facing, and shows Placement.
    */
   const placeDrill = () => {
-    if (map === null || content === null || aiBase === null) {
+    if (map === null || content === null || valuesBase === null) {
       return;
     }
     const used = fightNow.current === null ? seed : seedAfter(seed);
     const result = tools.startTacticalCombat(
-      drillSetup(content, drill, map, used, aiValuesOf(aiBase, aiEdits)),
+      drillSetup(content, drill, map, {
+        seed: used,
+        plainView: optionsNow.current.plainViewOn,
+        values: tacticsValuesOf(valuesBase, valueEdits),
+        profiles: attributeProfiles,
+      }),
     );
     if (!result.ok) {
       setSetupMessage(result.error.message);
@@ -1565,15 +1620,20 @@ export function CombatSimulatorV2({
     showFight({ number: fights.current, combat: state, replay: null, extra: 0 });
   };
   /**
-   * TSIM, Tactics panel, Restart combat: the same Tactical combat started again with the AI values in force: the same
-   * Drill, seed, and Tiles, the same Tactical inputs of Begin, and none since. Null where the rules refuse it.
+   * TSIM, Tactics panel, Restart combat: the same Tactical combat started again with the Tactics values in force: the
+   * same Drill, seed, and Tiles, the same Tactical inputs of Begin, and none since. Null where the rules refuse it.
    */
   const drillRestarted = (first: TacticalCombatState): TacticalCombatState | null => {
-    if (content === null || aiBase === null) {
+    if (content === null || valuesBase === null) {
       return null;
     }
     const started = tools.startTacticalCombat(
-      drillSetup(content, drill, first.map, first.seed, aiValuesOf(aiBase, aiEdits)),
+      drillSetup(content, drill, first.map, {
+        seed: first.seed,
+        plainView: first.plainView,
+        values: tacticsValuesOf(valuesBase, valueEdits),
+        profiles: attributeProfiles,
+      }),
     );
     if (!started.ok) {
       setRejection(started.error.message);
@@ -1618,7 +1678,10 @@ export function CombatSimulatorV2({
     // A Tactical combat under way is dropped for this one, so this one has the seed that the Seed field then holds.
     const used = fightNow.current === null ? seed : seedAfter(seed);
     const result = tools.startTacticalCombat(
-      tacticalSetupOf(content, map, setup, used, explosives, optionsNow.current.explosives),
+      tacticalSetupOf(content, map, setup, used, explosives, optionsNow.current.explosives, {
+        profiles: attributeProfiles,
+        plainView: optionsNow.current.plainViewOn,
+      }),
     );
     if (!result.ok) {
       setSetupMessage(result.error.message);
@@ -1809,14 +1872,15 @@ export function CombatSimulatorV2({
     return now;
   };
   /**
-   * The Map view moves on to `next` from the time `before`: SOUNDS, Tactical combat Sounds: the shots and the
-   * Explosives in between are heard, and at the end the Map view stops once it has played on.
+   * The Map view moves on to `next` from the time `before`: SOUNDS, Tactical combat Sounds: the shots, the Blows, and
+   * the Explosives in between are heard, and at the end the Map view stops once it has played on.
    */
   const moveOn = (next: Fight, before: number) => {
     const shown = shownOf(next);
     const heardFrom = before / TIME_UNIT;
     const heardTo = (shown.time + next.extra) / TIME_UNIT;
     playShotSounds(heardShotsFrom(shown, before, shotOf), heardFrom, heardTo);
+    playBlowSounds(shown, heardFrom, heardTo);
     // SOUNDS, Tactical combat Sounds: an Explosive is heard as it is seen, by what the Map view draws of it.
     playBlastSounds(blastsOf(next.number, shown), heardFrom, heardTo);
     showFight(next);
@@ -1826,9 +1890,9 @@ export function CombatSimulatorV2({
   };
   /**
    * CSIM2, Fight: lets the time of a frame pass: in the fight the Tactical combat goes on by the Ticks that fit in it,
-   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots and the Explosives are
-   * heard as the time moves on, which it does only here, so that none is while it is paused or the slider is moved by
-   * hand.
+   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots, the Blows, and the
+   * Explosives are heard as the time moves on, which it does only here, so that none is while it is paused or the
+   * slider is moved by hand.
    */
   const pass = useRef<(milliseconds: number) => void>(() => undefined);
   pass.current = (milliseconds) => {
@@ -1956,6 +2020,8 @@ export function CombatSimulatorV2({
    * a press is taken, which only the press that drags a Combatant during Placement is.
    */
   const onCombatPointer = (state: TacticalCombatState, event: MapPointerEvent): boolean => {
+    // What each side knows: the pointer finds each Combatant where the Map view shows it.
+    const found = stateShown(state, knowledge);
     if (event.kind === 'cancel') {
       setDragged(null);
       setHover(null);
@@ -1969,12 +2035,12 @@ export function CombatSimulatorV2({
             x: event.point.x - grab.current.x,
             z: event.point.z - grab.current.z,
           })
-        : pointedTile(state, event.point, event.lean);
+        : pointedTile(found, event.point, event.lean);
     setHover((was) => (was !== null && tile !== null && sameTile(was, tile) ? was : tile));
     if (event.kind === 'box') {
       // Orders by pointer, Selection box: the Selection becomes the Combatants whose figures stand in the box.
       if (state.stage === 'fight' && event.inBox !== null) {
-        const next = boxSelected(state, selection, event.inBox, event.point, event.shift);
+        const next = boxSelected(found, selection, event.inBox, event.point, event.shift);
         if (next !== selection) {
           playSound(SOUND.select);
           choose(next);
@@ -2011,7 +2077,7 @@ export function CombatSimulatorV2({
     } else if (event.kind === 'click' && event.button === 'primary') {
       if (state.stage === 'ended') {
         // End and replay: a click still selects the Combatant whose figure it is on, and gives no Tactical order.
-        const on = combatantOn(state, tile);
+        const on = combatantOn(found, tile);
         if (on !== null) {
           playSound(SOUND.select);
           select(on.id);
@@ -2039,7 +2105,7 @@ export function CombatSimulatorV2({
         return false;
       }
       // Orders by pointer, Select and Go to.
-      const click = primaryClick(state, selected, tile, stepType);
+      const click = primaryClick(found, selected, tile, stepType);
       if (click?.kind === 'select') {
         playSound(SOUND.select);
         selectWith(click.combatant, event.shift);
@@ -2051,7 +2117,7 @@ export function CombatSimulatorV2({
       } else if (click?.kind === 'input' && ordersByPointerOn && tile !== null) {
         // Go to: the Selection is sent to the Tile, so that it gathers around it.
         const inputs = gatherInputs(
-          state,
+          found,
           selectionCombatants(state, selection),
           tile,
           stepType,
@@ -2065,7 +2131,8 @@ export function CombatSimulatorV2({
         }
       }
     } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
-      // Placement, Turn, and Orders by pointer, Shoot and Face: a Tactical input the rules reject shows its message.
+      // Placement, Turn, and Orders by pointer, Shoot or Strike, and Face: a Tactical input the rules reject shows its
+      // message.
       const who = state.combatants.find((item) => item.id === selected) ?? null;
       if (state.stage === 'placement') {
         const input = secondaryClick(state, who, tile, shotTypeInForce(who, shotType));
@@ -2074,9 +2141,16 @@ export function CombatSimulatorV2({
         }
       } else if (
         // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order. Each Combatant of
-        // the Selection is given the Shoot or the Face.
+        // the Selection is given the Shoot, the Strike, or the Face.
         ordersByPointerOn &&
-        actAll(secondaryClicks(state, selectionCombatants(state, selection), tile, shotType))
+        actAll(
+          secondaryClicks(
+            found,
+            selectionCombatants(state, selection),
+            tile,
+            strikeMarked ? 'strike' : shotType,
+          ),
+        )
       ) {
         playSound(SOUND.main);
       }
@@ -2618,6 +2692,18 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ spreadConeOn: !spreadConeOn });
+    } else if (reading && key === KNOWLEDGE_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ knowledge: nextKnowledgeChoice(knowledge) });
+    } else if (reading && key === CONTACTS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ contactsOn: !contactsOn });
+    } else if (reading && key === STRAIN_BARS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ strainBarsOn: !strainBarsOn });
     } else if (reading && key === TASK_SYMBOLS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -2708,6 +2794,24 @@ export function CombatSimulatorV2({
       },
     },
     {
+      id: 'knowledge',
+      symbol: 'eyeClosed',
+      on: knowledge !== 'everything',
+      title: `Show: ${KNOWLEDGE_CHOICES.find((item) => item.choice === knowledge)?.label ?? ''} (${KNOWLEDGE_KEY})`,
+      press: () => {
+        setOptions({ knowledge: nextKnowledgeChoice(knowledge) });
+      },
+    },
+    {
+      id: 'contacts',
+      symbol: 'question',
+      on: contactsOn,
+      title: `Contacts: ${onOrOff(contactsOn)} (${CONTACTS_KEY})`,
+      press: () => {
+        setOptions({ contactsOn: !contactsOn });
+      },
+    },
+    {
       id: 'sightOf',
       symbol: 'cone',
       on: sightOf !== 'off',
@@ -2768,6 +2872,15 @@ export function CombatSimulatorV2({
       title: `Health bars: ${onOrOff(healthBarsOn)} (${HEALTH_BARS_KEY})`,
       press: () => {
         setOptions({ healthBarsOn: !healthBarsOn });
+      },
+    },
+    {
+      id: 'strain-bars',
+      symbol: 'bars',
+      on: strainBarsOn,
+      title: `Strain bars: ${onOrOff(strainBarsOn)} (${STRAIN_BARS_KEY})`,
+      press: () => {
+        setOptions({ strainBarsOn: !strainBarsOn });
       },
     },
     {
@@ -3089,8 +3202,8 @@ export function CombatSimulatorV2({
             />
           </div>
           <div className="sim2-stack-row">
-            {/* CSIM2, Layout, View switches: eight small buttons, each one symbol, that press what the Combat panel
-                holds, so that what the Map view shows is switched while the Combat panel is hidden. */}
+            {/* CSIM2, Layout, View switches: small buttons, each one symbol, that press what the Combat panel holds,
+                so that what the Map view shows is switched while the Combat panel is hidden. */}
             {reading ? (
               <div className="sim2-switches" data-testid="sim2-switches">
                 {switchesShown.map((item) => (
@@ -3248,46 +3361,91 @@ export function CombatSimulatorV2({
                   ))}
                 </ul>
               ) : null}
-              {/* CSIM2, Layout: the legend names the symbol of each Task and shows the Exposure symbol at three severities. */}
-              {legendExpanded && reading && taskSymbolsOn ? (
-                <ul data-testid="map-legend-tasks" aria-label="Task symbols">
-                  {TASKS.map((task) => (
-                    <li key={task}>
-                      <SymbolIcon symbol={TASK_SYMBOLS[task]} />
-                      {TASK_NAMES[task]}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
-              {legendExpanded && reading && taskSymbolsOn ? (
-                <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
-                  {SYMBOL_LOOKS.map((look) => (
-                    <li key={look.key}>
-                      <SymbolIcon
-                        symbol={look.symbol}
-                        style={{ color: look.colour, opacity: look.opacity }}
-                      />
-                      {look.name}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {legendExpanded && reading && exposureSymbolsOn ? (
-                <ul data-testid="map-legend-exposure" aria-label="Exposure symbols">
-                  {EXPOSURE_LEGEND.map((severity) => (
-                    <li key={severity}>
-                      <SymbolIcon
-                        symbol="triangle"
-                        style={{
-                          color: dangerScaleHex(severity),
-                          opacity: exposureOpacity(severity),
-                        }}
-                      />
-                      Exposure: severity {severity}%
-                    </li>
-                  ))}
-                </ul>
+              {legendExpanded && reading ? (
+                <div className="map-legend-symbols">
+                  <div>
+                    {/* CSIM2, Layout: the legend names the symbol of each Task. */}
+                    {taskSymbolsOn ? (
+                      <ul data-testid="map-legend-tasks" aria-label="Task symbols">
+                        {TASKS.map((task) => (
+                          <li key={task}>
+                            <SymbolIcon symbol={TASK_SYMBOLS[task]} />
+                            {TASK_NAMES[task]}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
+                    {taskSymbolsOn ? (
+                      <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
+                        {SYMBOL_LOOKS.map((look) => (
+                          <li key={look.key}>
+                            <SymbolIcon
+                              symbol={look.symbol}
+                              style={{ color: look.colour, opacity: look.opacity }}
+                            />
+                            {look.name}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                  <div>
+                    {/* Symbols: what holds a Combatant back, whose symbol stands in place of that of its Task. */}
+                    {taskSymbolsOn ? (
+                      <ul
+                        data-testid="map-legend-held-back"
+                        aria-label="Symbols of what holds a Combatant back"
+                      >
+                        {HELD_BACK_LOOKS.map((held) => (
+                          <li key={held.key}>
+                            <SymbolIcon symbol={held.symbol} style={{ color: held.colour }} />
+                            {held.name}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
+                    {strainBarsOn || contactsOn ? (
+                      <ul data-testid="map-legend-bars" aria-label="Strain bars and Contacts">
+                        {BAR_LOOKS.filter((bar) =>
+                          bar.shownBy === 'contacts' ? contactsOn : strainBarsOn,
+                        ).map((bar) => (
+                          <li key={bar.key}>
+                            <span
+                              className="map-legend-colour map-legend-bar"
+                              style={{ color: bar.colour }}
+                            />
+                            {bar.name}
+                          </li>
+                        ))}
+                        {contactsOn ? (
+                          <li>
+                            <SymbolIcon symbol="question" />
+                            Contact
+                          </li>
+                        ) : null}
+                      </ul>
+                    ) : null}
+                    {/* CSIM2, Layout: the legend shows the Exposure symbol at three severities. */}
+                    {exposureSymbolsOn ? (
+                      <ul data-testid="map-legend-exposure" aria-label="Exposure symbols">
+                        {EXPOSURE_LEGEND.map((severity) => (
+                          <li key={severity}>
+                            <SymbolIcon
+                              symbol="triangle"
+                              style={{
+                                color: dangerScaleHex(severity),
+                                opacity: exposureOpacity(severity),
+                              }}
+                            />
+                            Exposure: severity {severity}%
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </div>
               ) : null}
             </div>
           </section>
@@ -3423,6 +3581,11 @@ export function CombatSimulatorV2({
             onCarried={(next) => {
               setOptions({ explosives: next });
             }}
+            profiles={attributeProfiles}
+            plainViewOn={options.plainViewOn}
+            onPlainView={(on) => {
+              setOptions({ plainViewOn: on });
+            }}
             seed={seed}
             state={tactical}
             shown={shownState}
@@ -3502,7 +3665,14 @@ export function CombatSimulatorV2({
               stepType,
               onStepType: setStepType,
               shotType: shotTypeInForce(actor, shotType),
-              onShotType: setShotType,
+              onShotType: (next) => {
+                setShotType(next);
+                setStrikeMarked(false);
+              },
+              strikeMarked,
+              onStrikeMark: () => {
+                setStrikeMarked(true);
+              },
               explosiveMarked: explosiveWith,
               // Pressing the button of the marked Explosive again takes the mark away.
               onExplosiveMark: (explosive) => {
@@ -3517,9 +3687,29 @@ export function CombatSimulatorV2({
               partsFolded: {
                 sides: options.sidesFolded,
                 selected: options.selectedFolded,
+                strain: options.strainFolded,
               },
               onPartFold: (part, folded) => {
-                setOptions(part === 'sides' ? { sidesFolded: folded } : { selectedFolded: folded });
+                setOptions(
+                  part === 'sides'
+                    ? { sidesFolded: folded }
+                    : part === 'selected'
+                      ? { selectedFolded: folded }
+                      : { strainFolded: folded },
+                );
+              },
+              strain,
+              knowledge,
+              onKnowledge: (choice) => {
+                setOptions({ knowledge: choice });
+              },
+              contactsOn,
+              onContacts: (on) => {
+                setOptions({ contactsOn: on });
+              },
+              strainBarsOn,
+              onStrainBars: (on) => {
+                setOptions({ strainBarsOn: on });
               },
               onFold: (side, folded) => {
                 setOptions(side === 'agents' ? { agentsFolded: folded } : { enemiesFolded: folded });
@@ -3587,7 +3777,7 @@ export function CombatSimulatorV2({
               ) : undefined,
             }}
             tactics={
-              !tacticsOn || aiBase === null || content === null
+              !tacticsOn || valuesBase === null || content === null
                 ? undefined
                 : {
                     setup: (
@@ -3602,14 +3792,17 @@ export function CombatSimulatorV2({
                         {tacticsOptions.setupTab === 'drill' ? (
                           <DrillTab
                             content={content}
+                            profiles={attributeProfiles}
                             drill={drill}
-                            onDrill={(id) => {
-                              setTacticsOptions({ drill: id });
-                              setSetupMessage(null);
-                            }}
+                            onDrill={selectDrill}
                             seed={seed}
                             onSeed={(next) => {
                               setSeed(next);
+                              setSetupMessage(null);
+                            }}
+                            plainViewOn={options.plainViewOn}
+                            onPlainView={(on) => {
+                              setOptions({ plainViewOn: on });
                               setSetupMessage(null);
                             }}
                             message={setupMessage}
@@ -3617,11 +3810,15 @@ export function CombatSimulatorV2({
                             onPlace={place}
                           />
                         ) : (
-                          <AiValuesTab
-                            base={aiBase}
-                            edits={aiEdits}
-                            onEdits={(edits) => {
-                              setTacticsOptions({ aiValues: edits });
+                          <ValuesTab
+                            base={valuesBase}
+                            edits={valueEdits}
+                            onEdits={(values) => {
+                              setTacticsOptions({ values });
+                            }}
+                            kind={tacticsOptions.valuesOf}
+                            onKind={(valuesOf) => {
+                              setTacticsOptions({ valuesOf });
                             }}
                           />
                         )}
@@ -3674,11 +3871,15 @@ export function CombatSimulatorV2({
                           }}
                         />
                       ) : (
-                        <AiValuesTab
-                          base={aiBase}
-                          edits={aiEdits}
-                          onEdits={(edits) => {
-                            setTacticsOptions({ aiValues: edits });
+                        <ValuesTab
+                          base={valuesBase}
+                          edits={valueEdits}
+                          onEdits={(values) => {
+                            setTacticsOptions({ values });
+                          }}
+                          kind={tacticsOptions.valuesOf}
+                          onKind={(valuesOf) => {
+                            setTacticsOptions({ valuesOf });
                           }}
                         />
                       ),

@@ -32,6 +32,7 @@ export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
   firedAt: 'Fired at',
   burning: 'Burning',
   taskChanged: 'Task changed',
+  recovered: 'No longer held back',
   rethink: 'rethink_time passed',
 };
 
@@ -61,6 +62,7 @@ const nameOrNone = (state: TacticalCombatState, id: string | null): string =>
 /** TSIM, Tactician: the lines of the block of one side. */
 export interface TacticianBlock {
   readonly side: Side;
+  readonly search: string;
   readonly bounding: string;
   readonly pinned: string;
   readonly flanking: string;
@@ -85,11 +87,13 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
   const { side } = outlook;
   const tactician = state.tacticians[side];
   const { ai } = state;
+  // TAI, Search: a side searches while it has no Contact.
+  const search = outlook.search === null ? 'None' : `Search Tile ${tileName(outlook.search)}`;
   const bounding =
     tactician.bounding === null
       ? outlook.nearest === null
-        ? 'Not yet: no opponent Able to fight'
-        : `Not yet: nearest opponent ${tilesText(outlook.nearest)}, starts at ${ai.boundingOverwatchDistance}`
+        ? 'Not yet: no Contact'
+        : `Not yet: nearest Contact ${tilesText(outlook.nearest)}, starts at ${ai.boundingOverwatchDistance}`
       : [
           `${halfName(tactician.bounding)} bound since ${wholeTimeUnits(tactician.boundSince)} TU`,
           `${timeUnitsText(Math.min(ai.boundPause, state.time - tactician.boundSince))} of ${timeUnitsText(ai.boundPause)} TU`,
@@ -136,7 +140,7 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
       };
     }),
   }));
-  return { side, bounding, pinned, flanking, pathfinder, fireTeams };
+  return { side, search, bounding, pinned, flanking, pathfinder, fireTeams };
 }
 
 /**
@@ -150,7 +154,7 @@ function pinnedLine(state: TacticalCombatState, outlook: TacticianOutlook): stri
   if (tactician.bounding === null) {
     return 'Not in Bounding overwatch';
   }
-  const parts = [outlook.mean === null ? 'Mean none now' : `Mean ${hundredthsText(outlook.mean)} now`];
+  const parts = [outlook.mean === null ? 'No Contact now' : `Mean ${hundredthsText(outlook.mean)} now`];
   if (tactician.bounds.length > 0) {
     parts.push(tactician.bounds.map((mean) => hundredthsText(mean)).join(', '));
   }

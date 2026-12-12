@@ -1,22 +1,34 @@
 /**
  * TCOMBAT, Tactical orders: how a Combatant carries out its Tactical order, one Tactical action after another. Each
- * time a Combatant with a Tactical order makes no Tactical action, `nextOf` says what it does next: start a Tactical
- * action, wait, or end the order, carried out or failed.
+ * time a Combatant makes no Tactical action, `nextOf` says what it does next: start a Tactical action, wait, or end its
+ * Tactical order, carried out or failed. A Combatant acts on what its side knows, so whoever asks hands in the picture
+ * of its side (`pictureOf`).
  */
 import { releaseRefusal } from './blast.ts';
 import { FACINGS, facingNearest, facingOfStep, inFront, type Facing } from './geometry.ts';
-import { leanOutAllowed, pathField, pathTo, tileAt, tileIndex } from './ground.ts';
+import { leanOutAllowed, pathField, pathTo, stepTimeAt, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
-import { TICK, aimTime } from './shots.ts';
-import { lineOfFire, neverBrokenOff, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
-import type { DueReason, TacticalAction, TacticalOrderRequest, TacticalSource } from './tactical-state.ts';
+import { TICK, aimTime, floorDiv } from './shots.ts';
+import { stepTimesOf } from './strain.ts';
+import { strikeReaches } from './strikes.ts';
+import { lineOfFire, neverBrokenOff, pictureOf, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  isDucking,
+  type DueReason,
+  type TacticalAction,
+  type TacticalOrderRequest,
+  type TacticalSource,
+} from './tactical-state.ts';
 
 /** What a Combatant with a Tactical order does next. */
 export type Next =
   /** It starts a Tactical action; a Step and an Aim give it a Facing at their start. */
   | { readonly kind: 'start'; readonly action: TacticalAction; readonly facing: Facing | null }
-  /** It waits for a Combatant to leave the Tile its next Step goes to. */
-  | { readonly kind: 'wait' }
+  /**
+   * It waits: for a Combatant to leave the Tile its next Step goes to, which `for` names by its index, or until it is
+   * Ducking no more.
+   */
+  | { readonly kind: 'wait'; readonly for?: number }
   /** Its Tactical order ends: it is carried out, or it failed. */
   | { readonly kind: 'done' }
   | { readonly kind: 'failed' };
@@ -54,6 +66,25 @@ const standUp = (sim: Sim): Next => start({ kind: 'standUp', ...times(sim, sim.r
 const leanBack = (sim: Sim): Next => start({ kind: 'leanBack', ...times(sim, sim.rules.leanTime) });
 
 /**
+ * TCOMBAT, Held back, Winded: the Step type of the Steps that a Combatant makes where its Go to names `stepType`: a
+ * Winded one makes Standard steps in place of Sprint steps.
+ */
+export const stepTypeNow = (unit: Unit, stepType: StepType): StepType =>
+  unit.c.winded && stepType === 'sprint' ? 'standard' : stepType;
+
+/**
+ * TCOMBAT, Held back, Ducking: what a Combatant that is Ducking and has no Go to does before anything else: a Lean back
+ * when it has a Lean, and a Kneel when it is not Kneeling. Null for any other.
+ */
+function duckOf(sim: Sim, unit: Unit): Next | null {
+  const { c } = unit;
+  if (!isDucking(c) || (c.order !== null && c.order.kind === 'goTo')) {
+    return null;
+  }
+  return c.lean !== null ? leanBack(sim) : c.kneeling ? null : kneel(sim);
+}
+
+/**
  * TCOMBAT, Tactical orders, Go to: the Tiles of the Path of a Step type and of the least time from the Tile of a
  * Combatant to a Tile, in order, with the time of the Path; null when no Path leads there. `closed` is that of
  * `tilesInUse` for the other Combatants.
@@ -68,8 +99,9 @@ export function pathOfGoTo(
   if (unit.at === target) {
     return { tiles: [], time: 0 };
   }
+  const steps = stepTimesOf(sim, unit, stepTypeNow(unit, stepType));
   // Burning Tiles, Steps: a Step goes to a Burning Tile only from a Burning Tile.
-  const field = pathField(sim.ground, stepType, unit.at, closed, undefined, target, sim.flames);
+  const field = pathField(sim.ground, steps, unit.at, closed, undefined, target, sim.flames);
   const tiles = pathTo(field, target);
   return tiles.length === 0 ? null : { tiles, time: field.time[target] as number };
 }
@@ -83,15 +115,20 @@ export function pathOfGoTo(
  *   Step type is the Cautious step, or a Lower when its weapon is raised and the Step type is another.
  * - Shoot: Rotations the shorter way round until the Tile of the target lies in front of it, a Raise when its
  *   weapon is lowered, then the Aim. Its body stays as it is.
+ * - Strike: Rotations the shorter way round until the Tile of the target lies in front of it, then the Blow. It fails
+ *   as soon as the Strike does not reach the target.
  * - Face: a Lean back when it has a Lean other than the one named, a Kneel or a Stand up when it is not as named,
  *   Rotations the shorter way round until it has the Facing, a Raise when its weapon is lowered, then a Lean out when
  *   a Lean is named that it has not.
  * - Use explosive: Rotations the shorter way round until the Tile lies in front of it, a Lower when its weapon is raised,
  *   then the Release. Its body stays as it is. It fails as soon as the Release cannot start whatever the Combatant
  *   turns to: it carries none of the Explosive, or the Tile is not as the `delivery` asks.
+ *
+ * A Combatant that is Ducking starts no Stand up but for a Go to, no Lean out, and no Aim (Held back): it waits.
  */
 function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolean): Next | null {
   const c = unit.c;
+  const ducking = isDucking(c);
   switch (order.kind) {
     case 'goTo':
       if (unit.at === tileIndex(sim.ground, order.tile)) {
@@ -114,7 +151,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
         return leanBack(sim);
       }
       if (c.kneeling !== order.kneeling) {
-        return order.kneeling ? kneel(sim) : standUp(sim);
+        return order.kneeling ? kneel(sim) : ducking ? WAIT : standUp(sim);
       }
       if (c.facing !== order.facing) {
         return rotationToward(sim, c.facing, order.facing);
@@ -124,9 +161,11 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       if (order.lean !== null && c.lean !== order.lean) {
         // Face fails when the rules do not allow the Lean out.
-        return leanOutAllowed(sim.ground, unit.at, order.lean)
-          ? start({ kind: 'leanOut', ...times(sim, sim.rules.leanTime), to: order.lean })
-          : FAILED;
+        return !leanOutAllowed(sim.ground, unit.at, order.lean)
+          ? FAILED
+          : ducking
+            ? WAIT
+            : start({ kind: 'leanOut', ...times(sim, sim.rules.leanTime), to: order.lean });
       }
       return DONE;
     case 'shoot': {
@@ -138,6 +177,7 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       if (
         target === undefined ||
         !target.able ||
+        target.standIn ||
         target.c.side === c.side ||
         !c.handling.shotTypes.includes(order.shotType)
       ) {
@@ -149,6 +189,9 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
       }
       if (!c.raised) {
         return raise(sim, unit);
+      }
+      if (ducking) {
+        return WAIT;
       }
       // Aim: it starts only while the shooter has a Line of fire to the target; otherwise the Tactical order fails.
       if (!lineOfFire(sim, unit, target).visible) {
@@ -170,6 +213,27 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
             toward,
           )
         : start({ kind: 'aim', ...times(sim, lasts), target: target.c.id, shotType: order.shotType }, toward);
+    }
+    case 'strike': {
+      // Strike ends after the Blow.
+      if (fired) {
+        return DONE;
+      }
+      const target = sim.byId.get(order.target);
+      if (
+        target === undefined ||
+        !target.able ||
+        target.standIn ||
+        target.c.side === c.side ||
+        !strikeReaches(sim, unit, target.at)
+      ) {
+        return FAILED;
+      }
+      if (!inFront(c.tile, c.facing, target.c.tile)) {
+        const toward = facingNearest(target.c.tile.x - c.tile.x, target.c.tile.y - c.tile.y);
+        return rotationToward(sim, c.facing, toward);
+      }
+      return start({ kind: 'blow', ...times(sim, sim.rules.blowTime), target: target.c.id });
     }
     case 'bomb': {
       // Use explosive ends when the Release has taken effect.
@@ -230,7 +294,7 @@ function nextStepOf(
   // Step: a Step goes only to a Tile on which no Combatant Able to fight stands and to which none is making a Step.
   // The Path enters a Tile that a Combatant is leaving, so the Combatant waits until that one has left.
   if (held[next] === 1) {
-    return WAIT;
+    return { kind: 'wait', for: next };
   }
   let place = unit.at * 8;
   while (place < unit.at * 8 + 7 && ground.stepTo[place] !== next) {
@@ -247,11 +311,12 @@ function nextStepOf(
         ? ({ line: 'west', x: Math.max(from.x, to.x), y: from.y } as const)
         : ({ line: 'north', x: from.x, y: Math.max(from.y, to.y) } as const)
       : null;
+  const made = stepTypeNow(unit, stepType);
   return start(
     {
       kind: 'step',
-      ...times(sim, ground.stepTime[stepType][place] as number),
-      stepType,
+      ...times(sim, stepTimeAt(ground, stepTimesOf(sim, unit, made), place)),
+      stepType: made,
       to,
       door,
       doorOpensAt: door === null ? null : sim.time + sim.rules.doorOpeningTime,
@@ -261,15 +326,16 @@ function nextStepOf(
 }
 
 /**
- * TCOMBAT, Tactical orders: what a Combatant that makes no Tactical action does next for its Tactical order. It
- * reads the state as the Tick found it and changes nothing.
+ * TCOMBAT, Tactical orders: what a Combatant that makes no Tactical action does next, for its Tactical order or because
+ * it is Ducking. It reads the state as the Tick found it and changes nothing.
  */
 export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Array): Next {
   const order = unit.c.order;
+  const ducks = duckOf(sim, unit);
   if (order === null) {
-    return WAIT;
+    return ducks ?? WAIT;
   }
-  const lead = leadOf(sim, unit, order, order.fired);
+  const lead = ducks ?? leadOf(sim, unit, order, order.fired);
   if (lead !== null) {
     return lead;
   }
@@ -289,8 +355,8 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
 
 /**
  * TAI, Tactical order of a decision: whether a decision gives the Tactical order the Combatant already has: a Go to
- * that names the same Tile, a Shoot at the same target by the same Shot type, a Face that names the same, or a Use explosive
- * with the same Explosive at the same Tile.
+ * that names the same Tile, a Shoot at the same target by the same Shot type, a Strike at the same target, a Face that
+ * names the same, or a Use explosive with the same Explosive at the same Tile.
  */
 function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
   switch (a.kind) {
@@ -300,6 +366,8 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
       return b.kind === 'face' && a.facing === b.facing && a.kneeling === b.kneeling && a.lean === b.lean;
     case 'shoot':
       return b.kind === 'shoot' && a.target === b.target && a.shotType === b.shotType;
+    case 'strike':
+      return b.kind === 'strike' && a.target === b.target;
     case 'bomb':
       return (
         b.kind === 'bomb' && a.explosive === b.explosive && a.tile.x === b.tile.x && a.tile.y === b.tile.y
@@ -313,7 +381,7 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
  * of view, or an Aim when it is given a Shoot at the same target by the same Shot type.
  */
 function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: TacticalAction): boolean {
-  const lead = leadOf(sim, unit, order, false);
+  const lead = duckOf(sim, unit) ?? leadOf(sim, unit, order, false);
   if (lead === null || lead.kind !== 'start' || lead.action.kind !== action.kind) {
     return false;
   }
@@ -341,7 +409,8 @@ function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: Tacti
  * broken off where that is allowed, and takes effect first where it is not. A decision of the Tactical AI that gives
  * the Tactical order the Combatant already has changes nothing (TAI, Tactical order of a decision).
  */
-export function giveOrder(sim: Sim, unit: Unit, request: TacticalOrderRequest, by: TacticalSource): void {
+export function giveOrder(real: Sim, unit: Unit, request: TacticalOrderRequest, by: TacticalSource): void {
+  const sim = pictureOf(real, unit.c.side);
   const current = unit.c.order;
   if (by === 'ai' && current !== null && sameOrder(current, request)) {
     return;
@@ -361,8 +430,8 @@ export function breakOff(unit: Unit): void {
 }
 
 /**
- * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reflex
- * falls due for it reaction_delay later (TAI, Reflexes). A decision falls due at once where the order was a Go to that
+ * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reaction
+ * falls due for it reaction_delay later (TAI, Reactions). A decision falls due at once where the order was a Go to that
  * a decision gave it and the Go to failed, and where it was a Use explosive that a decision gave it (TAI, Decisions). Where such
  * a Go to was carried out, that decision is left to the caller, which knows when no opponent stands on a Tile that the
  * Tile of the Combatant would have in sight.
@@ -373,8 +442,15 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
   if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
     decideBy(sim, unit, at, order.decision === true ? 'explosiveEnded' : 'goToFailed');
   }
-  reflexBy(unit, at + sim.ai.reactionDelay);
+  reactBy(unit, at + delayOf(sim, unit));
 }
+
+/**
+ * TAI, Decisions, After a delay: `reaction_delay`, or `unseen_reaction_delay` where what the Combatant reacts to does
+ * not lie in front of it, divided by the Attribute factor of its `reflexes` and rounded up.
+ */
+export const delayOf = (sim: Sim, unit: Unit, seen = true): number =>
+  -floorDiv(-100 * (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay), unit.factors.reflexes);
 
 /**
  * TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. Where the
@@ -388,7 +464,7 @@ export function decideBy(sim: Sim, unit: Unit, at: number, reason: DueReason): v
   }
 }
 
-/** TAI, Reflexes: a Reflex falls due for a Combatant at the time `at`, unless one falls due sooner. */
-export function reflexBy(unit: Unit, at: number): void {
-  unit.c.ai = { ...unit.c.ai, reflexAt: Math.min(unit.c.ai.reflexAt ?? at, at) };
+/** TAI, Reactions: a Reaction falls due for a Combatant at the time `at`, unless one falls due sooner. */
+export function reactBy(unit: Unit, at: number): void {
+  unit.c.ai = { ...unit.c.ai, reactAt: Math.min(unit.c.ai.reactAt ?? at, at) };
 }

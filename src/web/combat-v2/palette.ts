@@ -175,6 +175,7 @@ export const MAP_PALETTE: MapPalette = {
       shapes: {
         frag: '#2b3026',
         can: '#8a3b22',
+        canister: '#b9b6ab',
         rocket: '#5d6157',
         nose: '#b9452a',
         pack: '#6b5f3c',

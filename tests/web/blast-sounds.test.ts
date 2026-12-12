@@ -91,7 +91,7 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
 
   it('names only Sounds of the Sound set, which are played as the Combat replay Sounds are', () => {
     for (const delivery of ['thrown', 'launched', 'set'] as const) {
-      for (const look of ['frag', 'incendiary', 'rocket', 'charge'] as const) {
+      for (const look of ['frag', 'incendiary', 'rocket', 'charge', 'flash'] as const) {
         const all = { delivery, look, broke: ['wood', 'metal', 'glass'], fell: true, burns: 70 } as const;
         for (const moment of explosiveMoments(heard(all))) {
           expect(EXPLOSIVE_SOUNDS.has(moment.sound)).toBe(true);
@@ -108,6 +108,7 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of an Explosive', () => {
         'blast-incendiary',
         'blast-rocket',
         'blast-charge',
+        'blast-flash',
         'break-wood',
         'break-metal',
         'break-glass',

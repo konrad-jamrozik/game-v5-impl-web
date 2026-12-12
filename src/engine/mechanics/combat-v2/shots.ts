@@ -8,6 +8,7 @@
  * the content that they are formed from are held as the content gives them, in whole hundredths.
  */
 import { SHOT_TYPES, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
+import type { AttributeRules } from './attributes.ts';
 import type { TilePosition } from './map.ts';
 import { stepTypeTimes, type StepRules, type StepType } from './movement.ts';
 
@@ -31,7 +32,7 @@ export const SHOT_TYPE_NAMES: Readonly<Record<ShotType, string>> = {
 
 /**
  * TCOMBAT, Glossary: the Weapon handling, i.e. what a Tactical combat reads of one Weapon. Each Spread, the `kick`,
- * and the `tracking` are in hundredths, e.g. a `bestSpread` of 1.5° is 150.
+ * the `tracking`, and the `weight` are in hundredths, e.g. a `bestSpread` of 1.5° is 150.
  */
 export interface WeaponHandling {
   /** The identifier of the Weapon. */
@@ -48,6 +49,8 @@ export interface WeaponHandling {
   readonly range: number;
   /** The Shot types the Weapon offers, in the order of `SHOT_TYPES`. */
   readonly shotTypes: readonly ShotType[];
+  /** What the Weapon weighs, in hundredths of a kilogram. */
+  readonly weight: number;
   /** How many shots one Fire makes; null for a Weapon that makes one. */
   readonly pellets: number | null;
   /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
@@ -68,6 +71,7 @@ export function weaponHandlingOf(gdr: WeaponHandlingGdr): WeaponHandling {
     tracking: gdr.tracking,
     range: gdr.range,
     shotTypes: SHOT_TYPES.filter((shotType) => gdr.shotTypes.includes(shotType)),
+    weight: gdr.weight,
     pellets: gdr.pellets,
     pelletSpread: gdr.pelletSpread,
   };
@@ -85,18 +89,16 @@ export interface ShotTypeValues {
  * TCOMBAT, TacticalCombatParameters: the values the shots read. Each factor and each angle is in hundredths, and each
  * time a whole number of Ticks.
  */
-export interface ShotRules extends StepRules {
+export interface ShotRules extends StepRules, AttributeRules {
   readonly shotTypes: Readonly<Record<ShotType, ShotTypeValues>>;
   readonly burstInterval: number;
   readonly scopedSightAngle: number;
   /** TCOMBAT, Line of sight and Line of fire: the greatest distance, in Tiles, at which either reaches. */
   readonly sightRange: number;
-  readonly referenceSkill: number;
-  /** TCOMBAT, Spread: the power the effective skill over the reference skill is raised to, in hundredths. */
-  readonly skillExponent: number;
   readonly kneelingAimFactor: number;
   readonly kneelingKickFactor: number;
   readonly unseenAttackerSpread: number;
+  readonly unspottedSpread: number;
   readonly unsteadinessHalfTime: number;
 }
 
@@ -161,40 +163,29 @@ export function shotTime(rules: ShotRules, handling: WeaponHandling, shotType: S
 }
 
 /**
- * The effective skill a Spread is formed from. An effective skill of 0, which a Combatant with next to no health may
- * have, would give a Spread without bound, so a Spread counts it as 1.
+ * TCOMBAT, Spread: `start = start_spread / accuracy`, in degrees. An `accuracy` is the Attribute factor of the
+ * `shooting_accuracy` of the shooter, in hundredths, as `attributeFactor` gives it.
  */
-const skillOfSpread = (skill: number): number => Math.max(1, skill);
+export const startSpread = (handling: WeaponHandling, accuracy: number): number =>
+  handling.startSpread / accuracy;
 
-/** TCOMBAT, Spread: `skill factor = (effective skill / reference_skill) ^ skill_exponent`. */
-export function skillFactor(rules: ShotRules, skill: number): number {
-  const ratio = skillOfSpread(skill) / rules.referenceSkill;
-  return rules.skillExponent === 100 ? ratio : Math.pow(ratio, rules.skillExponent / 100);
-}
-
-/** TCOMBAT, Spread: `start = start_spread / skill factor`, in degrees. */
-export function startSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
-  return handling.startSpread / 100 / skillFactor(rules, skill);
-}
-
-/** TCOMBAT, Spread: `best = best_spread / skill factor`, in degrees. */
-export function bestSpread(rules: ShotRules, handling: WeaponHandling, skill: number): number {
-  return handling.bestSpread / 100 / skillFactor(rules, skill);
-}
+/** TCOMBAT, Spread: `best = best_spread / accuracy`, in degrees. */
+export const bestSpread = (handling: WeaponHandling, accuracy: number): number =>
+  handling.bestSpread / accuracy;
 
 /**
- * TCOMBAT, Spread: `pace = skill factor × kneeling factor / (1 + crossing / tracking)`, where `crossing` is how fast
- * the target crosses the view of the shooter, in degrees for each Time Unit.
+ * TCOMBAT, Spread: `pace = accuracy × kneeling factor / (1 + crossing / tracking)`, where `crossing` is how fast the
+ * target crosses the view of the shooter, in degrees for each Time Unit.
  */
 export function aimPace(
   rules: ShotRules,
   handling: WeaponHandling,
-  skill: number,
+  accuracy: number,
   kneeling: boolean,
   crossing: number,
 ): number {
   const kneelingFactor = kneeling ? rules.kneelingAimFactor / 100 : 1;
-  return (skillFactor(rules, skill) * kneelingFactor) / (1 + crossing / (handling.tracking / 100));
+  return ((accuracy / 100) * kneelingFactor) / (1 + crossing / (handling.tracking / 100));
 }
 
 /**
@@ -250,26 +241,44 @@ export function unsteadinessOf(rules: ShotRules, stepType: StepType | null, sinc
   return 1 + left * Math.pow(0.5, Math.max(0, since) / rules.unsteadinessHalfTime);
 }
 
+/** What the Spread of a shot has besides that of the weapon and the Unsteadiness of the shooter. */
+export interface ShotCircumstances {
+  /** TSTRAIN, Suppression: the Spread factor of the shooter, at least 1. */
+  readonly spreadFactor: number;
+  /** Whether the shooter is an Unseen attacker. */
+  readonly unseenAttacker: boolean;
+  /** Whether the side of the shooter has a Contact of a target that is not Spotted. */
+  readonly unspotted: boolean;
+}
+
+/** The circumstances that widen and narrow nothing. */
+export const PLAIN_SHOT: ShotCircumstances = { spreadFactor: 1, unseenAttacker: false, unspotted: false };
+
 /**
- * TCOMBAT, Spread, Spread of a shot: the Spread of the weapon, times the Unsteadiness of the shooter, times
- * `unseen_attacker_spread` where the shooter is an Unseen attacker, and at least the `pellet_spread` of a Weapon
- * handling that has one.
+ * TCOMBAT, Spread, Spread of a shot: the Spread of the weapon, times the Unsteadiness of the shooter, times its
+ * Spread factor, times `unseen_attacker_spread` where the shooter is an Unseen attacker, times `unspotted_spread`
+ * where the target is not Spotted, and at least the `pellet_spread` of a Weapon handling that has one.
  */
 export function shotSpread(
   rules: ShotRules,
   handling: WeaponHandling,
   weaponSpread: number,
   unsteadiness: number,
-  unseenAttacker: boolean,
+  circumstances: ShotCircumstances,
 ): number {
-  const spread = weaponSpread * unsteadiness * (unseenAttacker ? rules.unseenAttackerSpread / 100 : 1);
+  const spread =
+    weaponSpread *
+    unsteadiness *
+    circumstances.spreadFactor *
+    (circumstances.unseenAttacker ? rules.unseenAttackerSpread / 100 : 1) *
+    (circumstances.unspotted ? rules.unspottedSpread / 100 : 1);
   return handling.pelletSpread === null ? spread : Math.max(spread, handling.pelletSpread / 100);
 }
 
 /** What the Spreads of the shots of a Shot type are worked out from, before its Aim starts. */
-export interface AimConditions {
-  /** The effective skill of the shooter. */
-  readonly skill: number;
+export interface AimConditions extends ShotCircumstances {
+  /** The Attribute factor of the `shooting_accuracy` of the shooter, in hundredths. */
+  readonly accuracy: number;
   /** Whether the shooter is Kneeling. */
   readonly kneeling: boolean;
   /** The Spread the weapon is settled with on the target; null when it is settled on another or on none. */
@@ -279,8 +288,6 @@ export interface AimConditions {
    * start of the Aim; null for a shooter that has made no Step, or that counts as steady.
    */
   readonly lastStep: { readonly stepType: StepType; readonly since: number } | null;
-  /** Whether the shooter is an Unseen attacker. */
-  readonly unseenAttacker: boolean;
 }
 
 /**
@@ -295,10 +302,10 @@ export function fireSpreads(
   shotType: ShotType,
   conditions: AimConditions,
 ): number[] {
-  const { skill, kneeling, lastStep } = conditions;
-  const start = startSpread(rules, handling, skill);
-  const best = bestSpread(rules, handling, skill);
-  const pace = aimPace(rules, handling, skill, kneeling, 0);
+  const { accuracy, kneeling, lastStep } = conditions;
+  const start = startSpread(handling, accuracy);
+  const best = bestSpread(handling, accuracy);
+  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
   const aim = aimTime(rules, handling, shotType);
   let spread = aimStart(conditions.settled, start);
   for (let tick = 0; tick < aim; tick += 1) {
@@ -310,7 +317,7 @@ export function fireSpreads(
     sinceAim += fireTime(rules, fire);
     const unsteadiness =
       lastStep === null ? 1 : unsteadinessOf(rules, lastStep.stepType, lastStep.since + sinceAim);
-    spreads.push(shotSpread(rules, handling, spread, unsteadiness, conditions.unseenAttacker));
+    spreads.push(shotSpread(rules, handling, spread, unsteadiness, conditions));
     spread = kicked(rules, handling, spread, start, kneeling);
   }
   return spreads;

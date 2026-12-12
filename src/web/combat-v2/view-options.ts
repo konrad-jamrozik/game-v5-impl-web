@@ -3,7 +3,8 @@
  * to, which the Global configuration setting Combat simulator V2 view options holds, so that the screen opens as it
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
-import { VALUE_FIELDS } from '../combat-simulator.ts';
+import { VALUE_FIELDS, type AgentRow, type EnemyRow, type RowValues } from '../combat-simulator.ts';
+import { keptAttributes } from './attribute-rows.ts';
 import {
   GO_TO_CHOICES,
   OPENING_EXPLOSIVES,
@@ -24,6 +25,7 @@ import {
   type TeamsSetup,
   type SightChoice,
 } from './combat-model.ts';
+import { KNOWLEDGE_CHOICES, OPENING_KNOWLEDGE_CHOICE, type KnowledgeChoice } from './known-view.ts';
 import { MAP_LOOKS, type MapLook } from './map-model.ts';
 import {
   BREAK_NOTHING,
@@ -45,6 +47,8 @@ export interface ViewOptions {
   readonly explosives: ExplosivesSetup;
   /** Setup: what the Seed field holds. */
   readonly seed: string;
+  /** Setup: whether the Tactical combat is started in Plain view. */
+  readonly plainViewOn: boolean;
   /** Log lines: whether the Tactical log part takes the whole height of the Combat panel. */
   readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
@@ -73,10 +77,17 @@ export interface ViewOptions {
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
-  /** Symbols: the Task symbols checkbox, the Exposure symbols checkbox, and the Go to marks select. */
+  /** Sight: the Show select, i.e. what the Map view shows, and the Contacts checkbox. */
+  readonly knowledge: KnowledgeChoice;
+  readonly contactsOn: boolean;
+  /**
+   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, and the Names checkboxes, and
+   * the Go to marks select.
+   */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly healthBarsOn: boolean;
+  readonly strainBarsOn: boolean;
   readonly namesOn: boolean;
   readonly goToMarks: GoToChoice;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
@@ -84,9 +95,10 @@ export interface ViewOptions {
   /** Fight, Combatants: whether the rows of each side are folded away. */
   readonly agentsFolded: boolean;
   readonly enemiesFolded: boolean;
-  /** Fight: whether the Sides part and the Selected Combatant part are folded away. */
+  /** Fight: whether the Sides part, the Selected Combatant part, and the Strain part are folded away. */
   readonly sidesFolded: boolean;
   readonly selectedFolded: boolean;
+  readonly strainFolded: boolean;
   /**
    * PCAT, Opening the Piece catalogue: what the Show select, the Voxel outlines checkbox, and the Break select of the
    * Piece catalogue were last set to, and the identifier of the kind last selected; empty text for the first kind.
@@ -104,6 +116,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   teams: null,
   explosives: OPENING_EXPLOSIVES,
   seed: OPENING_SEED,
+  plainViewOn: false,
   logExpanded: false,
   cutWalls: true,
   look: 'textured',
@@ -120,9 +133,12 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   sightLinesOn: true,
   aimLinesOn: true,
   spreadConeOn: false,
+  knowledge: OPENING_KNOWLEDGE_CHOICE,
+  contactsOn: true,
   taskSymbolsOn: true,
   exposureSymbolsOn: true,
   healthBarsOn: true,
+  strainBarsOn: true,
   namesOn: false,
   goToMarks: OPENING_GO_TO_CHOICE,
   ordersByPointerOn: false,
@@ -130,6 +146,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   enemiesFolded: false,
   sidesFolded: false,
   selectedFolded: false,
+  strainFolded: false,
   catalogueShow: OPENING_SHOW,
   catalogueOutlines: false,
   catalogueBreak: BREAK_NOTHING,
@@ -143,31 +160,54 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Whether a value holds the values of a row of a team, each as the text of its field. */
-const holdsValues = (value: unknown): boolean =>
+const holdsValues = (value: unknown): value is RowValues =>
   isRecord(value) && VALUE_FIELDS.every(({ key }) => typeof value[key] === 'string');
+
+/** The row of an Agent that a value holds, or null where it does not hold one whole. */
+function agentRowOf(row: unknown): AgentRow | null {
+  if (!isRecord(row)) {
+    return null;
+  }
+  const { weapon, armorItem, values, profile, attributes } = row;
+  return typeof weapon === 'string' && typeof armorItem === 'string' && holdsValues(values)
+    ? {
+        weapon,
+        armorItem,
+        values,
+        ...(typeof profile === 'string' ? { profile } : {}),
+        ...keptAttributes(attributes),
+      }
+    : null;
+}
+
+/** The row of an Enemy that a value holds, or null where it does not hold one whole. */
+function enemyRowOf(row: unknown): EnemyRow | null {
+  if (!isRecord(row)) {
+    return null;
+  }
+  const { archetype, values, attributes } = row;
+  return typeof archetype === 'string' && holdsValues(values)
+    ? { archetype, values, ...keptAttributes(attributes) }
+    : null;
+}
+
+/** Every row of a list, or null where it is no list or one of them is not whole. */
+function rowsOf<Row>(rows: unknown, rowOf: (row: unknown) => Row | null): readonly Row[] | null {
+  const read = Array.isArray(rows) ? rows.map(rowOf) : null;
+  return read === null || read.includes(null) ? null : (read as Row[]);
+}
 
 /** The two teams that a value holds, or null where it does not hold two teams whole. */
 function teamsOf(value: unknown): TeamsSetup | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { team, site, agents, enemies } = value;
-  const whole =
-    typeof team === 'string' &&
-    typeof site === 'string' &&
-    Array.isArray(agents) &&
-    Array.isArray(enemies) &&
-    agents.every(
-      (row: unknown) =>
-        isRecord(row) &&
-        typeof row['weapon'] === 'string' &&
-        typeof row['armorItem'] === 'string' &&
-        holdsValues(row['values']),
-    ) &&
-    enemies.every(
-      (row: unknown) => isRecord(row) && typeof row['archetype'] === 'string' && holdsValues(row['values']),
-    );
-  return whole ? (value as unknown as TeamsSetup) : null;
+  const { team, site } = value;
+  const agents = rowsOf(value['agents'], agentRowOf);
+  const enemies = rowsOf(value['enemies'], enemyRowOf);
+  return typeof team === 'string' && typeof site === 'string' && agents !== null && enemies !== null
+    ? { team, site, agents, enemies }
+    : null;
 }
 
 /**
@@ -209,6 +249,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     teams: teamsOf(held['teams']),
     explosives: keptExplosives(held['explosives']),
     seed: textOr(held['seed'], opening.seed),
+    plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     look: lookOf(held),
@@ -225,9 +266,13 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
     spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
+    knowledge:
+      KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
+    contactsOn: onOff(held['contactsOn'], opening.contactsOn),
     taskSymbolsOn: onOff(held['taskSymbolsOn'], opening.taskSymbolsOn),
     exposureSymbolsOn: onOff(held['exposureSymbolsOn'], opening.exposureSymbolsOn),
     healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),
+    strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
     namesOn: onOff(held['namesOn'], opening.namesOn),
     goToMarks: GO_TO_CHOICES.find((item) => item.choice === held['goToMarks'])?.choice ?? opening.goToMarks,
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
@@ -235,6 +280,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),
     sidesFolded: onOff(held['sidesFolded'], opening.sidesFolded),
     selectedFolded: onOff(held['selectedFolded'], opening.selectedFolded),
+    strainFolded: onOff(held['strainFolded'], opening.strainFolded),
     catalogueShow:
       SHOW_CHOICES.find((item) => item.choice === held['catalogueShow'])?.choice ?? opening.catalogueShow,
     catalogueOutlines: onOff(held['catalogueOutlines'], opening.catalogueOutlines),

@@ -12,7 +12,7 @@
  *
  * A Tile is named by its index, row × width + column, and a time is a whole number of Ticks.
  */
-import { bodyOf, weaponPoint, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import { bodyOf, mayKneelUp, weaponPoint, type Body, type Posture, type VoxelPoint } from './bodies.ts';
 import { brokenColumnsOf, brokenKey, standingLayout, type BrokenPiece } from './explosives.ts';
 import {
   FACINGS,
@@ -48,9 +48,10 @@ import {
 import {
   STEP_TYPES,
   allowedStep,
-  stepTimeOf,
+  plainStepTimes,
   stepTypeTimes,
   type StepRules,
+  type StepTimes,
   type StepType,
 } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
@@ -75,11 +76,11 @@ export interface Ground {
   /** The number of Tiles. */
   readonly size: number;
   /**
-   * For each Step type, at `8 × tile + facing`: how long the Step of that Step type toward that Facing lasts, or 0
-   * where the ground allows none.
+   * For each Step type: how long its Steps last for a Combatant whose `speed` and Step factor change none of them, in
+   * which the ways of TAI are measured.
    */
-  readonly stepTime: Readonly<Record<StepType, Int32Array>>;
-  /** At the same place: the Tile the Step goes to. */
+  readonly steps: Readonly<Record<StepType, StepTimes>>;
+  /** At `8 × tile + facing`: the Tile to which a Step toward that Facing goes; -1 where the ground allows none. */
   readonly stepTo: Int32Array;
   /** At the same place: 1 where the Step opens a Door. */
   readonly stepOpens: Uint8Array;
@@ -169,7 +170,6 @@ interface Blocked {
 
 /** What each Tile of a ground holds that follows from the Pieces on and around it, filled by `fillTile`. */
 interface TileParts {
-  readonly stepTime: Readonly<Record<StepType, Int32Array>>;
   readonly stepTo: Int32Array;
   readonly stepOpens: Uint8Array;
   readonly open: Uint8Array;
@@ -181,15 +181,8 @@ interface TileParts {
  * Fills what a Tile holds of `parts`. It reads only the Pieces on the Edges of the Tile and of the Tiles around it,
  * and the Tile objects on those Tiles.
  */
-function fillTile(
-  layout: Layout,
-  rules: GroundRules,
-  fromLayout: SightGround,
-  parts: TileParts,
-  x: number,
-  y: number,
-): void {
-  const { stepTime, stepTo, stepOpens, open, blocked, leanOut } = parts;
+function fillTile(layout: Layout, fromLayout: SightGround, parts: TileParts, x: number, y: number): void {
+  const { stepTo, stepOpens, open, blocked, leanOut } = parts;
   const tile = { x, y };
   const index = y * layout.width + x;
   open[index] = isOpenTile(layout, tile) ? 1 : 0;
@@ -200,9 +193,6 @@ function fillTile(
     const toward = facingStep(facing);
     const to = { x: x + toward.x, y: y + toward.y };
     const step = allowedStep(layout, tile, to);
-    for (const stepType of STEP_TYPES) {
-      stepTime[stepType][index * 8 + place] = step === null ? 0 : stepTimeOf(rules, stepType, step);
-    }
     stepTo[index * 8 + place] = step === null ? -1 : to.y * layout.width + to.x;
     stepOpens[index * 8 + place] = step === null || step.opens === null ? 0 : 1;
   });
@@ -280,11 +270,6 @@ function build(
   const { width, height } = layout;
   const size = width * height;
   const parts: TileParts = {
-    stepTime: {
-      cautious: new Int32Array(size * 8),
-      standard: new Int32Array(size * 8),
-      sprint: new Int32Array(size * 8),
-    },
     stepTo: new Int32Array(size * 8),
     stepOpens: new Uint8Array(size * 8),
     open: new Uint8Array(size),
@@ -295,7 +280,7 @@ function build(
   const fromLayout = sightGroundOf(layout);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      fillTile(layout, rules, fromLayout, parts, x, y);
+      fillTile(layout, fromLayout, parts, x, y);
       const side = startingAreaAt(layout, { x, y });
       area[y * width + x] = side === null ? 0 : 1 + SIDES.indexOf(side);
     }
@@ -306,7 +291,11 @@ function build(
     width,
     height,
     size,
-    stepTime: parts.stepTime,
+    steps: {
+      cautious: plainStepTimes(rules, 'cautious'),
+      standard: plainStepTimes(rules, 'standard'),
+      sprint: plainStepTimes(rules, 'sprint'),
+    },
     stepTo: parts.stepTo,
     stepOpens: parts.stepOpens,
     area,
@@ -379,7 +368,6 @@ function brokenByPlace(broken: readonly BrokenPiece[]): Map<string, BrokenPiece>
 function derived(
   base: Ground,
   layout: Layout,
-  rules: GroundRules,
   broken: readonly BrokenPiece[],
   pieces: PieceCatalog,
 ): Ground | null {
@@ -493,11 +481,6 @@ function derived(
     }
   }
   const parts: TileParts = {
-    stepTime: {
-      cautious: base.stepTime.cautious.slice(),
-      standard: base.stepTime.standard.slice(),
-      sprint: base.stepTime.sprint.slice(),
-    },
     stepTo: base.stepTo.slice(),
     stepOpens: base.stepOpens.slice(),
     open: base.open.slice(),
@@ -512,7 +495,7 @@ function derived(
   const cornerLean = base.cornerLean.slice();
   for (const tile of near) {
     const x = tile % width;
-    fillTile(layout, rules, fromLayout, parts, x, (tile - x) / width);
+    fillTile(layout, fromLayout, parts, x, (tile - x) / width);
     cornerLean.fill(0, tile * 4, tile * 4 + 4);
   }
   // What changed, so that each answer kept on the earlier ground that none of it can change is kept.
@@ -539,9 +522,7 @@ function derived(
     }
     for (let place = tile * 8; place < tile * 8 + 8 && !stepsChanged; place += 1) {
       stepsChanged =
-        parts.stepTo[place] !== base.stepTo[place] ||
-        parts.stepOpens[place] !== base.stepOpens[place] ||
-        STEP_TYPES.some((stepType) => parts.stepTime[stepType][place] !== base.stepTime[stepType][place]);
+        parts.stepTo[place] !== base.stepTo[place] || parts.stepOpens[place] !== base.stepOpens[place];
     }
   }
   const sightChanged = sightToX >= 0;
@@ -609,7 +590,6 @@ function derived(
   const ground: Ground = {
     ...base,
     layout,
-    stepTime: parts.stepTime,
     stepTo: parts.stepTo,
     stepOpens: parts.stepOpens,
     open: parts.open,
@@ -742,7 +722,7 @@ export function groundOf(
   const layout = standingLayout(layoutOf(map, pieces), openDoors, broken, pieces);
   const base = latest.get(fixed);
   const built =
-    (base === undefined ? null : derived(base, layout, rules, broken, pieces)) ??
+    (base === undefined ? null : derived(base, layout, broken, pieces)) ??
     build(layout, rules, broken, pieces);
   if (probing.on) {
     probeEnd('ground.build', started);
@@ -846,12 +826,12 @@ export const kneelsUpAt = (ground: Ground, tile: TilePosition): boolean =>
 
 /** TCOMBAT, Bodies: the body of a Combatant that stands on a Tile of the ground, holds itself so, and has a Facing. */
 export function bodyOn(ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): Body {
-  return bodyOf(tile, posture, facing, posture.kneeling && kneelsUpAt(ground, tile));
+  return bodyOf(tile, posture, facing, mayKneelUp(posture) && kneelsUpAt(ground, tile));
 }
 
 /** TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of such a Combatant. */
 export function weaponOn(ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): VoxelPoint {
-  return weaponPoint(tile, posture, facing, posture.kneeling && kneelsUpAt(ground, tile));
+  return weaponPoint(tile, posture, facing, mayKneelUp(posture) && kneelsUpAt(ground, tile));
 }
 
 /** The ten ways a Combatant holds its body, each by its place: not Kneeling or Kneeling, with no Lean or one of four. */
@@ -943,15 +923,27 @@ function pop(heap: number[]): number {
 }
 
 /**
- * TCOMBAT, Path: the least time of a Path of a Step type from each of `starts` to every Tile, over the Steps the
- * ground allows. A Path enters no Tile marked in `blocked`, reaches no Tile later than `limit`, and the search ends
- * once `target` is reached. TCOMBAT, Burning Tiles, Steps: where `flames` marks the Burning Tiles, a Step of a Path
- * goes to a Burning Tile only from a Burning Tile. Among Paths of the same time the one found first stays, and Tiles
- * are taken in the order of their times and then of their indices, so the answer is the same every time.
+ * TCOMBAT, Step, Time: how long the Step at a place of `stepTo` lasts by `times`, or 0 where the ground allows none.
+ * The Facings of straight and of diagonal Steps take turns, and only a straight Step opens a Door.
+ */
+export function stepTimeAt(ground: Ground, times: StepTimes, place: number): number {
+  if ((ground.stepTo[place] as number) < 0) {
+    return 0;
+  }
+  return place % 2 === 1 ? times.diagonal : times.straight + (ground.stepOpens[place] === 1 ? times.door : 0);
+}
+
+/**
+ * TCOMBAT, Path: the least time of a Path from each of `starts` to every Tile, over the Steps the ground allows, each
+ * of which lasts as `steps` says. A Path enters no Tile marked in `blocked`, reaches no Tile later than `limit`, and
+ * the search ends once `target` is reached. TCOMBAT, Burning Tiles, Steps: where `flames` marks the Burning Tiles, a
+ * Step of a Path goes to a Burning Tile only from a Burning Tile. Among Paths of the same time the one found first
+ * stays, and Tiles are taken in the order of their times and then of their indices, so the answer is the same every
+ * time.
  */
 function search(
   ground: Ground,
-  stepType: StepType,
+  steps: StepTimes,
   starts: readonly number[],
   blocked: Uint8Array | null,
   limit: number,
@@ -968,7 +960,6 @@ function search(
       push(heap, start);
     }
   }
-  const stepTime = ground.stepTime[stepType];
   const { stepTo } = ground;
   while (heap.length > 0) {
     const key = pop(heap);
@@ -982,7 +973,7 @@ function search(
       break;
     }
     for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTime[place] as number;
+      const step = stepTimeAt(ground, steps, place);
       if (step === 0) {
         continue;
       }
@@ -1005,20 +996,20 @@ function search(
 }
 
 /**
- * TCOMBAT, Path: the least times of the Paths of a Step type from one Tile; see `search`. `limit` is the latest time
- * a Tile is reached at, `target`, when given, the Tile at which the search ends, and `flames`, when given, the Burning
- * Tiles.
+ * TCOMBAT, Path: the least times of the Paths from one Tile of which each Step lasts as `steps` says; see `search`.
+ * `limit` is the latest time a Tile is reached at, `target`, when given, the Tile at which the search ends, and
+ * `flames`, when given, the Burning Tiles.
  */
 export function pathField(
   ground: Ground,
-  stepType: StepType,
+  steps: StepTimes,
   start: number,
   blocked: Uint8Array | null,
   limit = UNREACHED - 1,
   target = -1,
   flames: Uint8Array | null = null,
 ): PathField {
-  return search(ground, stepType, [start], blocked, limit, target, flames);
+  return search(ground, steps, [start], blocked, limit, target, flames);
 }
 
 /** The Tiles of the Path a field found to a Tile, in order, without the start; empty when it reached none. */
@@ -1033,9 +1024,27 @@ export function pathTo(field: PathField, target: number): number[] {
   return path.reverse();
 }
 
+/** TCOMBAT, Step, Doors: for each Tile, 1 where the Path by which a field reached it opens a Door, and 0 otherwise. */
+export function pastDoors(ground: Ground, field: PathField): Uint8Array {
+  const past = new Uint8Array(ground.size);
+  for (const tile of field.reached) {
+    const from = field.from[tile] as number;
+    if (from < 0) {
+      continue;
+    }
+    let opens = past[from] as number;
+    for (let place = from * 8; place < from * 8 + 8 && opens === 0; place += 1) {
+      opens = ground.stepTo[place] === tile ? (ground.stepOpens[place] as number) : 0;
+    }
+    past[tile] = opens;
+  }
+  return past;
+}
+
 /**
- * The least time of a Path of a Step type between each Tile and the nearest of `sources`, whoever stands where. A
- * Step lasts as long one way as the other, so the times from the sources are the times to them.
+ * The way between each Tile and the nearest of `sources`, whoever stands where: the least time of a Path of a Step type
+ * by the times of `steps`. A Step lasts as long one way as the other, so the times from the sources are the times to
+ * them.
  */
 export function distanceField(ground: Ground, stepType: StepType, sources: readonly number[]): Int32Array {
   return distanceFieldOf(ground, stepType, sources.join(','), () => sources);
@@ -1055,7 +1064,8 @@ export function distanceFieldOf(
   return remember(
     ground.fields,
     kept,
-    ground.fields.get(kept) ?? search(ground, stepType, sources(), null, UNREACHED - 1, -1).time,
+    ground.fields.get(kept) ??
+      search(ground, ground.steps[stepType], sources(), null, UNREACHED - 1, -1).time,
     FIELDS_KEPT,
   );
 }
@@ -1227,7 +1237,7 @@ export function nearestByWay(
   const heap: number[] = [];
   times[from] = 0;
   push(heap, from);
-  const stepTime = ground.stepTime['standard'];
+  const steps = ground.steps.standard;
   const { stepTo } = ground;
   while (heap.length > 0) {
     const key = pop(heap);
@@ -1240,7 +1250,7 @@ export function nearestByWay(
       return { tile, way: time };
     }
     for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTime[place] as number;
+      const step = stepTimeAt(ground, steps, place);
       if (step === 0) {
         continue;
       }
@@ -1286,7 +1296,7 @@ export function concealedField(
       push(heap, start);
     }
   }
-  const stepTime = ground.stepTime['standard'];
+  const steps = ground.steps.standard;
   const { stepTo } = ground;
   while (heap.length > 0) {
     const key = pop(heap);
@@ -1298,7 +1308,7 @@ export function concealedField(
     // A way to the sources goes the other way: its Step from `next` goes to `tile`.
     const here = toward ? 100 + weight * (seenBy[tile] as number) : 0;
     for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTime[place] as number;
+      const step = stepTimeAt(ground, steps, place);
       if (step === 0) {
         continue;
       }

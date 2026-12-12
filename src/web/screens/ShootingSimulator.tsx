@@ -83,8 +83,8 @@ import {
   NO_EDITS,
   SHOOTING_OPTIONS_SETTING,
   SHOOTING_TABS,
-  SKILL_LEAST,
-  SKILL_MOST,
+  ACCURACY_LEAST,
+  ACCURACY_MOST,
   keptEdits,
   shootingOptionsOf,
   shootingOptionsText,
@@ -324,7 +324,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const groundShown = useMemo(() => mapShown(ground, pieces), [ground, pieces]);
 
   // SSIM, Shooter and target: the Tactical combat in Placement, with both Combatants placed.
-  const { skill, shooterKneeling, shooterLean, targetKneeling, targetLean, targetFacing } = controls;
+  const { shootingAccuracy, shooterKneeling, shooterLean } = controls;
+  const { targetKneeling, targetLean, targetFacing } = controls;
   const { lastStep, targetCrossing, spreadByHand, handSpread } = controls;
   // The Tile is read by its column and row, so that a change of another control keeps the same Tactical combat.
   const { x: shooterX, y: shooterY } = controls.shooterTile;
@@ -333,7 +334,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       return null;
     }
     return placedCombat(tools, content, ground, values, handling, {
-      skill,
+      shootingAccuracy,
       shooterTile: { x: shooterX, y: shooterY },
       shooterKneeling,
       shooterLean,
@@ -349,7 +350,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     ground,
     values,
     handling,
-    skill,
+    shootingAccuracy,
     shooterX,
     shooterY,
     shooterKneeling,
@@ -386,10 +387,20 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       values,
       handling,
       shotType,
-      { skill, shooterKneeling, lastStep, targetCrossing },
+      { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
       distance,
     );
-  }, [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, distance]);
+  }, [
+    tools,
+    values,
+    handling,
+    shotType,
+    shootingAccuracy,
+    shooterKneeling,
+    lastStep,
+    targetCrossing,
+    distance,
+  ]);
   const spread = spreadByHand ? handSpread : aimed?.ok === true ? aimed.spread : null;
 
   // SSIM, Spread and Hit chance, Readout: where a shot of that Spread would end.
@@ -418,11 +429,22 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             values,
             handling,
             shotType,
-            { skill, shooterKneeling, lastStep, targetCrossing },
+            { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
             combat,
             aimPoint,
           ),
-    [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, combat, aimPoint],
+    [
+      tools,
+      values,
+      handling,
+      shotType,
+      shootingAccuracy,
+      shooterKneeling,
+      lastStep,
+      targetCrossing,
+      combat,
+      aimPoint,
+    ],
   );
 
   // SSIM, Spread and Hit chance, Volley playback: one Volley of the Shot type from a lowered weapon, as `getVolleys`
@@ -436,10 +458,20 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             values,
             handling,
             shotType,
-            { skill, shooterKneeling, lastStep, targetCrossing },
+            { shootingAccuracy, shooterKneeling, lastStep, targetCrossing },
             distance,
           ),
-    [tools, values, handling, shotType, skill, shooterKneeling, lastStep, targetCrossing, distance],
+    [
+      tools,
+      values,
+      handling,
+      shotType,
+      shootingAccuracy,
+      shooterKneeling,
+      lastStep,
+      targetCrossing,
+      distance,
+    ],
   );
   const volleyPlay = volley?.ok === true ? volley.play : null;
   // SSIM, Volley playback, End: once any control of the shot changes, the views show the Spread of the first Fire again.
@@ -581,7 +613,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     edge,
     wallToLeanFrom,
     placed: combat?.ok === true ? combat.places : null,
-    skill,
+    shootingAccuracy,
     weapon: handling?.weapon ?? null,
     shotType,
     edits: editsText,
@@ -692,7 +724,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     const pressSeed = `${seed}#${presses.current.count}`;
     setLastPress(pressSeed);
     return {
-      setup: shootingSetup(content, ground, values, handling.weapon, skill, PLACEMENT_SEED),
+      setup: shootingSetup(content, ground, values, handling.weapon, shootingAccuracy, PLACEMENT_SEED),
       places: combat.places,
       shooter: combat.shooter,
       target: combat.target,
@@ -1508,17 +1540,18 @@ function ShotTab(props: {
 
       <div className="ssim-shot-columns">
         <div className="ssim-shot-column">
-          {/* SSIM, Shooter and target: the shooter's Skill and Last Step, the Target crossing, and the target's Facing. */}
+          {/* SSIM, Shooter and target: the shooter's Shooting accuracy and Last Step, the Target crossing, and the target's
+              Facing. */}
           <div className="ssim-part ssim-grid">
-            <Field label="Skill" title={CONDITION_TOOLTIPS.skill}>
+            <Field label="Shooting accuracy" title={CONDITION_TOOLTIPS.shootingAccuracy}>
               <NumberField
-                label="Skill"
-                testId="ssim-skill"
-                stored={String(controls.skill)}
+                label="Shooting accuracy"
+                testId="ssim-shooting-accuracy"
+                stored={String(controls.shootingAccuracy)}
                 onCommit={(text) => {
-                  const skill = Number(text);
-                  if (Number.isInteger(skill) && skill >= SKILL_LEAST && skill <= SKILL_MOST) {
-                    setControls({ skill });
+                  const accuracy = Number(text);
+                  if (Number.isInteger(accuracy) && accuracy >= ACCURACY_LEAST && accuracy <= ACCURACY_MOST) {
+                    setControls({ shootingAccuracy: accuracy });
                   }
                 }}
               />

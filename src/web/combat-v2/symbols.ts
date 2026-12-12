@@ -1,8 +1,9 @@
 /**
- * CSIM2, Symbols: the symbols of the Tasks, of the Stances, and of the Exposure, as plain shapes, so that the Map view
- * draws them over the Combatants and the screen draws the same ones in its legend and in the line above the Map view.
+ * CSIM2, Symbols: the symbols of the Tasks, of what holds a Combatant back, of the Stances, and of the Exposure, as
+ * plain shapes, so that the Map view draws them over the Combatants and the screen draws the same ones in its legend
+ * and in the line above the Map view.
  */
-import type { Side, Stance, Task, TilePosition } from '../../engine/index.ts';
+import type { Side, Stance, Task, TilePosition, UnnervedKind } from '../../engine/index.ts';
 import type { FloorPoint, Segment } from './combat-view.ts';
 
 /** A symbol is drawn in a square box this many units on a side. */
@@ -15,13 +16,21 @@ export type SymbolId =
   | 'arrowBend'
   | 'shield'
   | 'arrowBack'
+  | 'headDown'
+  | 'snowflake'
+  | 'chevronsBack'
+  | 'burst'
+  | 'sleep'
+  | 'question'
   | 'triangle'
   | 'grid'
   | 'cone'
+  | 'eyeClosed'
   | 'line'
   | 'aim'
   | 'spread'
   | 'bar'
+  | 'bars'
   | 'name';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
@@ -49,6 +58,25 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   shield: { stroke: 'M12 3.5L19.5 6.5V12C19.5 16.5 16.5 19.5 12 21C7.5 19.5 4.5 16.5 4.5 12V6.5Z', fill: '' },
   // Falling back, and the Stance Fall back: an arrow that points back.
   arrowBack: { stroke: 'M20 12H4M10.5 5.5L4 12L10.5 18.5', fill: '' },
+  // Ducking: pressed down onto the ground.
+  headDown: { stroke: 'M5 6.5L12 13.5L19 6.5M5 19H19', fill: '' },
+  // Freezing: a snowflake.
+  snowflake: { stroke: 'M12 3V21M4.2 7.5L19.8 16.5M19.8 7.5L4.2 16.5', fill: '' },
+  // Fleeing: two chevrons that point back.
+  chevronsBack: { stroke: 'M12 5.5L5.5 12L12 18.5M19.5 5.5L13 12L19.5 18.5', fill: '' },
+  // Firing wildly: shots to every side.
+  burst: {
+    stroke:
+      'M12 2.5V7.5M12 16.5V21.5M2.5 12H7.5M16.5 12H21.5M5.3 5.3L8.8 8.8M15.2 15.2L18.7 18.7M18.7 5.3L15.2 8.8M8.8 15.2L5.3 18.7',
+    fill: '',
+  },
+  // Unconscious: two letters Z, as of one who sleeps.
+  sleep: { stroke: 'M4 5.5H13L4 16H13M15 11.5H20.5L15 19H20.5', fill: '' },
+  // A Contact of a Combatant that is not Spotted: a question mark.
+  question: {
+    stroke: 'M7.5 8.5C7.5 5.6 9.5 4 12 4S16.5 5.6 16.5 8.4C16.5 11.4 12 11.6 12 15',
+    fill: 'M12 20m-1.7 0a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0',
+  },
   // Exposure: a triangle.
   triangle: { stroke: '', fill: 'M12 3L22 20.5H2Z' },
   // CSIM2, Layout, View switches. Tile scores: Tiles, some of them tinted.
@@ -61,8 +89,16 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
     fill: 'M4 12m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0',
   },
+  // Knowledge: an eye that is struck out.
+  eyeClosed: {
+    stroke:
+      'M2.5 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21.5 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 2.5 12ZM4.5 20.5L19.5 3.5',
+    fill: '',
+  },
   // Health bars: a bar that is partly filled.
   bar: { stroke: 'M3 9H21V15H3Z', fill: 'M3 9H13V15H3Z' },
+  // Strain bars: thin bars, one under the other.
+  bars: { stroke: '', fill: 'M3 4.5H18V8H3ZM3 10.2H13V13.8H3ZM3 16H21V19.5H3Z' },
   // Names: a letter over a line.
   name: { stroke: 'M7 16L12 4L17 16M9 11.5H15M4 20.5H20', fill: '' },
   // Aim lines: the sight of a weapon, a ring with four marks.
@@ -102,6 +138,18 @@ export const STANCE_SYMBOLS: Readonly<Record<Stance, SymbolId>> = {
   flank: TASK_SYMBOLS.flanking,
   holdPosition: TASK_SYMBOLS.holding,
   fallBack: TASK_SYMBOLS.fallingBack,
+};
+
+/** CSIM2, Symbols: what stands in place of the symbol of its Task over a Combatant that is held back. */
+export type HeldBack = 'ducking' | UnnervedKind | 'unconscious';
+
+/** CSIM2, Symbols: the symbol of each way in which a Combatant is held back. */
+export const HELD_BACK_SYMBOLS: Readonly<Record<HeldBack, SymbolId>> = {
+  ducking: 'headDown',
+  freezing: 'snowflake',
+  fleeing: 'chevronsBack',
+  firingWildly: 'burst',
+  unconscious: 'sleep',
 };
 
 /** CSIM2, Symbols: the severity of an Exposure counts what it would take in this many Time Units. */
@@ -166,9 +214,10 @@ export function dangerScaleHex(severity: number, neutral?: readonly [number, num
 
 /**
  * CSIM2, Symbols: the colour of a Task symbol: Text while the weapon of its Combatant is lowered, Warning while it is
- * raised and the Combatant shoots at no one, and Accent while the Combatant shoots.
+ * raised and the Combatant shoots at no one, and Accent while the Combatant shoots. The symbol that stands in its place
+ * is in Warning while its Combatant is Ducking, in Danger while it is Unnerved, and in Text while it is Unconscious.
  */
-export type SymbolColour = 'text' | 'warning' | 'accent';
+export type SymbolColour = 'text' | 'warning' | 'accent' | 'danger';
 
 /** CSIM2, Symbols: the symbol of a Bounding Combatant that has made its move of the Bound has this opacity. */
 export const FADED_SYMBOL = 0.5;
@@ -192,13 +241,23 @@ export interface HealthBar {
   readonly armor: number | null;
 }
 
-/** CSIM2, Symbols: what stands over the head of one Combatant on the Map view. */
+/** CSIM2: the colour of a strip: Sight, Beam, Text, Warning, Accent, or Danger. */
+export type StripColour = SymbolColour | 'sight' | 'beam';
+
+/** CSIM2: one thin strip under the feet of a Combatant, i.e. a Strain bar or the bar of its Detection. */
+export interface FigureStrip {
+  /** How full it is, from 0 to 1. */
+  readonly share: number;
+  readonly colour: StripColour;
+}
+
+/** CSIM2, Symbols: what stands over the head of one Combatant on the Map view, and under its feet. */
 export interface FigureSymbols {
   /** Where the Combatant stands on the floor. */
   readonly at: FloorPoint;
-  /** The symbol of its Task; null while Task symbols are off. */
+  /** The symbol of its Task, or the one that stands in its place; null while Task symbols are off. */
   readonly task: SymbolId | null;
-  /** The colour of the symbol of its Task, by what it does with its weapon. */
+  /** The colour of that symbol, by what it does with its weapon, or by what holds it back. */
   readonly colour: SymbolColour;
   /** Whether the symbol of its Task is at half its opacity: it is Bounding and has made its move of the Bound. */
   readonly faded: boolean;
@@ -206,6 +265,25 @@ export interface FigureSymbols {
   readonly severity: number | null;
   /** Its Health bar; null while Health bars are off. */
   readonly health: HealthBar | null;
+  /** What each side knows: the bar of its Detection, over its Health bar; null where none is drawn. */
+  readonly detection: FigureStrip | null;
+  /** Its Strain bars, from the top down, under its Health bar; none while Strain bars are off. */
+  readonly strain: readonly FigureStrip[];
+}
+
+/**
+ * CSIM2, What each side knows: the mark of the Contact that one side has of a Combatant of the other that is not
+ * Spotted: a question mark over the Tile on which the side takes it to stand.
+ */
+export interface ContactMark {
+  /** The side of the Combatant, in whose Side colour the mark is. */
+  readonly side: Side;
+  /** The middle of the Tile of the Contact. */
+  readonly at: FloorPoint;
+  /** Whether a figure stands there for the Combatant, so that the mark stands over its head. */
+  readonly figure: boolean;
+  /** Where the Combatant really is, to which a dashed line leads; null where that is not told. */
+  readonly really: FloorPoint | null;
 }
 
 /** CSIM2, Symbols, and Log lines: what stands under and around one Combatant on the Map view. */

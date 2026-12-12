@@ -27,7 +27,7 @@ import type { FigureBuild } from './figure-parts.ts';
 import { muzzlePoint } from './figure-rig.ts';
 import { COMBATANT_HEIGHT, heightOfVoxels } from './map-model.ts';
 import type { ShotEffect } from './shot-effects.ts';
-import type { FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
+import type { ContactMark, FigureLabel, FigureSymbols, GoToMark } from './symbols.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
@@ -133,6 +133,16 @@ export interface FigurePose {
   readonly raised: number;
   /** Recover: 1 at the Fire, when the weapon is kicked back, falling to 0 as it comes forward again. */
   readonly kick: number;
+  /**
+   * Blow: how far it thrusts its weapon ahead, from 0, where it is held, to 1, as the Blow takes effect; below 0 while
+   * it draws the weapon back. Left out while it makes no Blow.
+   */
+  readonly thrust?: number;
+  /**
+   * What each side knows: whether the figure stands for a Contact, i.e. for a Combatant where a side takes it to be. It
+   * is half see-through and casts no shadow. Left out for a Combatant where it is.
+   */
+  readonly ghost?: boolean;
   /** Fallen: 0 while it stands, rising to 1 as it falls, and 1 once it lies on the floor, darkened. */
   readonly fallen: number;
   /**
@@ -691,6 +701,8 @@ export interface CombatView {
   readonly symbols: readonly FigureSymbols[];
   /** Symbols, Go to marks: the Go to of each Combatant on the floor. */
   readonly goTos: readonly GoToMark[];
+  /** What each side knows: the mark of each Contact of a Combatant that is not Spotted; none while they are off. */
+  readonly contacts: readonly ContactMark[];
   /** Symbols, and Log lines: the names under the Combatants, and the frames around those a pressed line names. */
   readonly labels: readonly FigureLabel[];
   /**
@@ -751,6 +763,7 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     bars: [],
     symbols: [],
     goTos: [],
+    contacts: [],
     labels: [],
     blasts: [],
     flames: [],

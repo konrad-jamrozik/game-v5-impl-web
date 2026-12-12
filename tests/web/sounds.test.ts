@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vite-plus/test';
 import { SETTINGS } from '../../src/engine/session/global-configuration.ts';
 import {
   buttonSound,
-  EXPLOSIVE_SOUNDS,
   REPLAY_SOUNDS,
   SOUND,
   soundGain,
   soundName,
   soundSettings,
+  TACTICAL_SOUNDS,
 } from '../../src/web/sounds.ts';
 
 describe('SOUNDS: Sound set', () => {
@@ -24,7 +24,7 @@ describe('SOUNDS: Sound set', () => {
     expect(files.every((file) => /\.(wav|opus|mp3)$/.test(file))).toBe(true);
     expect(new Set(files.map(soundName)).size).toBe(files.length);
     expect(new Set(files.map(soundName))).toEqual(
-      new Set([...Object.values(SOUND), ...REPLAY_SOUNDS, ...EXPLOSIVE_SOUNDS]),
+      new Set([...Object.values(SOUND), ...REPLAY_SOUNDS, ...TACTICAL_SOUNDS]),
     );
   });
 });
