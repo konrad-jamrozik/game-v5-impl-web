@@ -300,7 +300,7 @@ import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts'
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
-import { loadSoundsAhead, playSound } from '../sound-player.ts';
+import { keepSoundOutputOpen, loadSoundsAhead, playSound } from '../sound-player.ts';
 import { SOUND, TACTICAL_SOUNDS } from '../sounds.ts';
 import { SCREEN_LIMIT_SETTING, SCREEN_LIMIT_SHORT_LABEL, SCREEN_LIMIT_TOOLTIP } from '../screen-limit.ts';
 import { SCREEN_LIMIT_KEY, inTextField, isScreenLimitKey } from '../screen-limit-key.ts';
@@ -2047,6 +2047,16 @@ export function CombatSimulatorV2({
     });
     return () => {
       cancelAnimationFrame(frame);
+    };
+  }, [running]);
+  // SOUNDS, Tactical combat Sounds: the first Fire after a silence is heard at the Fire.
+  useEffect(() => {
+    if (!running) {
+      return undefined;
+    }
+    keepSoundOutputOpen(true);
+    return () => {
+      keepSoundOutputOpen(false);
     };
   }, [running]);
 

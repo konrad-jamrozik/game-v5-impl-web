@@ -75,6 +75,34 @@ export function loadSoundsAhead(names: Iterable<string>): void {
   }
 }
 
+/**
+ * Silence as a file: a WAV file of samples of 8 bits, of which every three silent ones read `gICA`. It is 4 seconds
+ * long, since a browser shows its own media controls for a sound of more than 5.
+ */
+const SILENCE = `data:audio/wav;base64,UklGRiZ9AABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQJ9AACA${'gICA'.repeat(10_667)}`;
+
+let silence: HTMLAudioElement | null = null;
+
+/**
+ * SOUNDS, Tactical combat Sounds: the Sound of a Fire starts at the Fire. A browser closes its sound output some
+ * seconds after the last sound, and a Sound that has to open it again starts about 0.3 seconds late, e.g. that of the
+ * first Fire of a fight in which the sides first walk for 20 seconds. So whoever plays a fight keeps the output open
+ * for as long as it is played, by playing silence over and over.
+ */
+export function keepSoundOutputOpen(open: boolean): void {
+  if (!open || !soundsOn || typeof Audio === 'undefined') {
+    silence?.pause();
+    return;
+  }
+  if (silence === null) {
+    silence = new Audio(SILENCE);
+    silence.loop = true;
+  }
+  silence.play().catch(() => {
+    // SOUNDS, Playing a Sound: where the output stays closed, a Sound is late rather than missing.
+  });
+}
+
 /** The Combat replay Sounds that are playing. */
 const replaySounds = new Set<HTMLAudioElement>();
 
