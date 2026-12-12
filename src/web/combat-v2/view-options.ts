@@ -73,6 +73,9 @@ export interface ViewOptions {
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
+  /** PoV view: the PoV checkbox, and whether the PoV view is enlarged. */
+  readonly povOn: boolean;
+  readonly povEnlarged: boolean;
   /** Sight: the Show select, i.e. what the Map view shows, and the Contacts checkbox. */
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
@@ -129,6 +132,8 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   sightLinesOn: true,
   aimLinesOn: true,
   spreadConeOn: false,
+  povOn: false,
+  povEnlarged: false,
   knowledge: OPENING_KNOWLEDGE_CHOICE,
   contactsOn: true,
   taskSymbolsOn: true,
@@ -208,6 +213,8 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     sightLinesOn: onOff(held['sightLinesOn'], opening.sightLinesOn),
     aimLinesOn: onOff(held['aimLinesOn'], opening.aimLinesOn),
     spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
+    povOn: onOff(held['povOn'], opening.povOn),
+    povEnlarged: onOff(held['povEnlarged'], opening.povEnlarged),
     knowledge:
       KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
     contactsOn: onOff(held['contactsOn'], opening.contactsOn),

@@ -44963,6 +44963,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "bound_reach": 320,
         "bound_pause": 100,
         "bound_detour": 60,
+        "bound_harm_share": {
+          "$decimal": "0.05"
+        },
+        "bound_patience": 100,
+        "firing_position_offence": {
+          "$decimal": "0.2"
+        },
         "commitment_margin": {
           "$decimal": "0.2"
         },

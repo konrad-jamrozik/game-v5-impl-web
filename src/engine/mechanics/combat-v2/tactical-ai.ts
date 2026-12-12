@@ -168,7 +168,7 @@ export interface TileScores {
   readonly task: Task;
   /** The Caution of the Combatant, in hundredths. */
   readonly caution: number;
-  /** TAI, Bounding overwatch: whether it has not made its move of the Bound, keeps its Tile, or neither. */
+  /** Whether it stands in a Firing position, has its move of the Bound to make, keeps its Tile, or none of these. */
   readonly bound: BoundState;
   /** Its Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
   readonly tiles: readonly TileScore[];
@@ -185,10 +185,11 @@ export interface TileScores {
 }
 
 /**
- * TAI, Bounding overwatch: whether a Combatant has not made its move of the Bound or keeps its Tile; null for one that is Holding or
- * Falling back, and for every Combatant of a side that is not in Bounding overwatch.
+ * TAI, Firing positions and Bounding overwatch: whether a Combatant stands in a Firing position, so that it keeps its
+ * Tile, or else has not made its move of the Bound, or keeps its Tile until the Bound ends; null for one of which none
+ * holds, e.g. one that is Holding.
  */
-export type BoundState = 'moveToMake' | 'keepsTile' | null;
+export type BoundState = 'firingPosition' | 'moveToMake' | 'keepsTile' | null;
 
 /**
  * TAI, Damage rate: one Shot type as a shooter makes it: its time, and for each of its Fires the part that the Spread
@@ -1085,6 +1086,44 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     return best;
   };
 
+  /** The Offence of one Tile with a Lean toward each direction; −1 where it has no Lean past a corner. */
+  const leaning = new Float64Array(DIRECTIONS.length);
+  /**
+   * TAI, Body on a Tile: the body of a Tile, as a place in `POSTURES`, its Offence, and the greatest that any body
+   * gives there. The body is the first of these whose Offence is at least body_offence_share of that greatest one:
+   * Kneeling with no Lean, not Kneeling with no Lean, and Kneeling with a Lean past a corner of the Tile, those in
+   * the order of the directions. Each Offence and the share are in hundredths.
+   */
+  const bodyOn = (
+    tile: number,
+  ): { readonly held: number; readonly dealt: number; readonly greatest: number } => {
+    const kneeling = offenceWith(tile, KNEELING_BODY);
+    const upright = offenceWith(tile, UPRIGHT_BODY);
+    let greatest = Math.max(kneeling, upright);
+    if (opponents.length > 0) {
+      for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
+        const dealt = hasCornerLean(ground, tile, direction)
+          ? offenceWith(tile, kneelingLeanIndex(direction))
+          : -1;
+        leaning[direction] = dealt;
+        greatest = Math.max(greatest, dealt);
+      }
+    }
+    const least = ai.bodyOffenceShare * greatest;
+    if (100 * kneeling < least) {
+      if (100 * upright >= least) {
+        return { held: UPRIGHT_BODY, dealt: upright, greatest };
+      }
+      for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
+        const dealt = leaning[direction] as number;
+        if (dealt >= 0 && 100 * dealt >= least) {
+          return { held: kneelingLeanIndex(direction), dealt, greatest };
+        }
+      }
+    }
+    return { held: KNEELING_BODY, dealt: kneeling, greatest };
+  };
+
   if (probing.on) {
     probeEnd('tai.opponents', started);
     started = probeStart();
@@ -1155,20 +1194,42 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   // No Combatant keeps a Burning Tile: one that stands on it has the Candidate Tiles of a Combatant that keeps no
   // Tile.
   const inFlames = sim.flames[unit.at] === 1;
-  const bound: BoundState =
-    tactician.bounding === null || !forward
+  /** The opponents that a Tactical order may name: none while its side searches. */
+  const contacts = foes.filter((foe) => !foe.standIn);
+  const bodyHeld = postureIndex(postureOf(unit));
+  let shot: boolean | null = null;
+  /** Whether a Shoot from the Tile it stands on, with the body it has, has a shot value above 0. */
+  const hasShot = (): boolean => (shot ??= bestShotOf(sim, unit, contacts).value > 0);
+  // Firing positions: the Tile that an Advancing, Bounding, or Overwatching Combatant of a side with a Contact stands
+  // on is one where some body gives it an Offence of at least firing_position_offence there, unless it has the body of
+  // that Tile and no shot value above 0. It keeps that Tile, whether or not its side is in Bounding overwatch. No
+  // Combatant keeps a Burning Tile.
+  const inFiringPosition = (): boolean => {
+    if (!forward || inFlames || contacts.length === 0) {
+      return false;
+    }
+    const { held, greatest } = bodyOn(unit.at);
+    return greatest >= ai.firingPositionOffence && (held !== bodyHeld || hasShot());
+  };
+  const bound: BoundState = inFiringPosition()
+    ? 'firingPosition'
+    : tactician.bounding === null || !forward
       ? null
       : boundFrom >= 0
         ? 'moveToMake'
         : inFlames
           ? null
           : 'keepsTile';
+  const keepsTile = bound === 'firingPosition' || bound === 'keepsTile';
   // Candidate Tiles, move of the Bound: the way to the Tile from the Tile from which its move of the Bound started is
   // at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the Tile
   // is less than that, or, for a Sheltered Tile, at most bound_detour more than that, and in either case less than the
   // way left from the Tile from which its move of the Bound before this one started.
   const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
+  // Candidate Tiles, move of the Bound: one at the end of its way that has no shot goes to another Tile at the end of
+  // its way.
+  const seekingShot = bound === 'moveToMake' && wayLeftHere === 0 && contacts.length > 0 && !hasShot();
   const startedBefore = c.boundStarts.length === 2 ? (c.boundStarts[0] as TilePosition) : null;
   const wayLeftBefore =
     comingNearer && startedBefore !== null ? wayLeft(tileIndex(ground, startedBefore)) : -1;
@@ -1295,8 +1356,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const takesCover = bound === 'keepsTile' && !isSheltered(unit.at);
-  const limit = bound === 'keepsTile' ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
+  const takesCover = keepsTile && !isSheltered(unit.at);
+  const limit = keepsTile ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
   // `wide`, when at least 0, asks for every Tile to which a Path of at most that time leads, which changes no
   // Candidate Tile and no Tile score of one.
   // Burning Tiles, Steps: a Step of a Path goes to a Burning Tile only from a Burning Tile.
@@ -1316,6 +1377,41 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   }
   const goingTo = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : -1;
   const doorsShut = anchor === null || inFlames ? null : pastDoors(ground, field);
+  const stepExposure = new Float64Array(size);
+  /** For each Tile a Path leads to: what `underFireTo` gives, once it was asked for, and −1 until then. */
+  const underFire = new Float64Array(size).fill(-1);
+  underFire[unit.at] = 0;
+  /**
+   * TAI, Travel: the sum, over each Step of the Path to a Tile, of Exposure × the time of the Step. The Exposure of a
+   * Step is that of the Tile to which it goes, where the Combatant is not Kneeling and has no Lean.
+   */
+  const underFireTo = (tile: number): number => {
+    const path: number[] = [];
+    for (let at = tile; (underFire[at] as number) < 0; at = field.from[at] as number) {
+      path.push(at);
+    }
+    for (let place = path.length - 1; place >= 0; place -= 1) {
+      const to = path[place] as number;
+      const from = field.from[to] as number;
+      const exposed = exposureAt(to, UPRIGHT_BODY);
+      stepExposure[to] = exposed;
+      underFire[to] =
+        (underFire[from] as number) + exposed * ((field.time[to] as number) - (field.time[from] as number));
+    }
+    return underFire[tile] as number;
+  };
+  // Harm of a way, for a move of the Bound:
+  //
+  //     harm = (Σ over each Step of the Path of (Exposure × time of the Step) − Exposure here × time of the Path) / 10
+  //
+  // is at most bound_harm_share × current health × (1 + time without a Step / bound_patience). Each Exposure, the
+  // share, and the health are in hundredths, and both sides are taken 10 × 100 × bound_patience times, so that every
+  // number is whole.
+  const exposureHere = bound === 'moveToMake' ? exposureAt(unit.at, bodyHeld) : 0;
+  const stood = sim.time - (c.lastStep === null ? 0 : c.lastStep.at);
+  const bears = TIME_UNIT * ai.boundHarmShare * c.healthHundredths * (ai.boundPatience + stood);
+  const isBorne = (tile: number, time: number): boolean =>
+    100 * ai.boundPatience * (underFireTo(tile) - exposureHere * time) <= bears;
   /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
   const isOpen = (tile: number, time: number): boolean => {
     // No Burning Tile is a Candidate Tile but the one the Combatant stands on.
@@ -1349,6 +1445,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     if (boundWays !== null && (boundWays[tile] as number) > ai.boundReach) {
       return false;
     }
+    if (seekingShot && wayLeft(tile) !== 0) {
+      return false;
+    }
     if (comingNearer) {
       const left = wayLeft(tile);
       if (
@@ -1368,7 +1467,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         return false;
       }
     }
-    return true;
+    return bound !== 'moveToMake' || isBorne(tile, time);
   };
 
   // Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each, and among
@@ -1431,7 +1530,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         (other) => distanceOf((other.at % width) - c.tile.x, Math.floor(other.at / width) - c.tile.y) <= 1,
       )
     : goingBack && wayLeftHere > 0;
-  if ((inFlames || goesBack || goingRound || comingNearer) && candidates.length > 1) {
+  if ((inFlames || goesBack || goingRound || comingNearer || seekingShot) && candidates.length > 1) {
     // In flames, Falling back, Flanking, and Move of the Bound: the Tile it stands on is none of them while it has
     // another, so that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the
     // way. One whose way is barred goes only from beside one of the others of its side.
@@ -1468,17 +1567,6 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       }
     }
   }
-  // With them, every Tile over which the Path to one of them leads, whose Exposure a Travel counts. No other Tile is
-  // looked at.
-  const onPath = new Uint8Array(size);
-  for (const tile of field.reached) {
-    if (weighed[tile] === 0) {
-      continue;
-    }
-    for (let at = tile; at >= 0 && onPath[at] === 0; at = field.from[at] as number) {
-      onPath[at] = 1;
-    }
-  }
 
   const score = new Float64Array(size);
   const offence = new Float64Array(size);
@@ -1489,11 +1577,6 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const shelter = new Float64Array(size);
   const fieldsOfFire = new Float64Array(size);
   const body = new Uint8Array(size).fill(KNEELING_BODY);
-  /** Body on a Tile: the Offence of one Tile with a Lean toward each direction; −1 where it has no Lean past a corner. */
-  const leaning = new Float64Array(DIRECTIONS.length);
-  const stepExposure = new Float64Array(size);
-  /** For each reached Tile: the sum, over each Step of the Path to it, of Exposure × the time of the Step. */
-  const underFire = new Float64Array(size);
   // Travel, Time: the time of the Path, the Raise, the Lower when the weapon is raised, the Stand up when the
   // Combatant is Kneeling, and the Lean back when it has a Lean.
   const leadTime =
@@ -1502,28 +1585,16 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     (c.kneeling ? rules.standUpTime : 0) +
     (c.lean === null ? 0 : rules.leanTime);
   for (const tile of field.reached) {
-    if (onPath[tile] === 0) {
-      continue;
-    }
-    const time = field.time[tile] as number;
-    const from = field.from[tile] as number;
-    if (from >= 0) {
-      // Travel, Exposure of a Step: that of the Tile to which the Step goes, where the Combatant is not Kneeling and
-      // has no Lean.
-      const exposed = exposureAt(tile, UPRIGHT_BODY);
-      stepExposure[tile] = exposed;
-      underFire[tile] = (underFire[from] as number) + exposed * (time - (field.time[from] as number));
-    }
     if (weighed[tile] === 0) {
       continue;
     }
     if (tile !== unit.at) {
+      const time = field.time[tile] as number;
       // Travel: Round down to hundredths((travel_weight × time + route_exposure_weight × Caution × Σ over each Step
       // of (Exposure × time of the Step)) / 10). Each weight, Caution, and Exposure is in hundredths and each time in
       // Ticks, so the sum is over 10⁴ times the Ticks of a Time Unit.
       travel[tile] = floorDiv(
-        ai.travelWeight * (time + leadTime) * 10_000 +
-          ai.routeExposureWeight * caution * (underFire[tile] as number),
+        ai.travelWeight * (time + leadTime) * 10_000 + ai.routeExposureWeight * caution * underFireTo(tile),
         10_000 * TIME_UNIT,
       );
       // Pull: Round down to hundredths(pull_weight × (way left from its Tile − way left from the Candidate Tile) / 10).
@@ -1531,40 +1602,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       pull[tile] =
         wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
     }
-    // Body on a Tile: the first of these bodies whose Offence is at least body_offence_share of the greatest Offence
-    // that any of them gives: Kneeling with no Lean, not Kneeling with no Lean, and Kneeling with a Lean past a corner
-    // of the Tile, those in the order of the directions. Each Offence and the share are in hundredths.
-    let most = offenceWith(tile, KNEELING_BODY);
-    let held = KNEELING_BODY;
-    if (opponents.length > 0) {
-      const upright = offenceWith(tile, UPRIGHT_BODY);
-      let greatest = Math.max(most, upright);
-      for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
-        const dealt = hasCornerLean(ground, tile, direction)
-          ? offenceWith(tile, kneelingLeanIndex(direction))
-          : -1;
-        leaning[direction] = dealt;
-        greatest = Math.max(greatest, dealt);
-      }
-      const least = ai.bodyOffenceShare * greatest;
-      if (100 * most < least) {
-        if (100 * upright >= least) {
-          most = upright;
-          held = UPRIGHT_BODY;
-        } else {
-          for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
-            const dealt = leaning[direction] as number;
-            if (dealt >= 0 && 100 * dealt >= least) {
-              most = dealt;
-              held = kneelingLeanIndex(direction);
-              break;
-            }
-          }
-        }
-      }
-    }
+    const { held, dealt } = bodyOn(tile);
     body[tile] = held;
-    offence[tile] = most;
+    offence[tile] = dealt;
     const exposed = exposureAt(tile, held);
     exposure[tile] = exposed;
     spacing[tile] = spacingAt(tile);
@@ -1574,7 +1614,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter +
     // field_of_fire_weight × Field of fire).
     score[tile] = floorDiv(
-      100 * (most - (travel[tile] as number) + (pull[tile] as number) - spacing[tile] + shelter[tile]) -
+      100 * (dealt - (travel[tile] as number) + (pull[tile] as number) - spacing[tile] + shelter[tile]) -
         caution * exposed +
         ai.fieldOfFireWeight * seesOver,
       100,

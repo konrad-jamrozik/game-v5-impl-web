@@ -830,9 +830,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(16);
+    expect(state.format).toBe(17);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [15, 14, 17]) {
+    for (const format of [16, 15, 18]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.

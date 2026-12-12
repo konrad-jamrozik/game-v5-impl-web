@@ -1568,10 +1568,13 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
   };
 
   /** The state at the first Tick from a state on at which Agent 1 makes a Tactical action of a kind. */
-  const doing = (state: TacticalCombatState, kind: 'step' | 'aim'): TacticalCombatState => {
+  const doing = (
+    state: TacticalCombatState,
+    kind: 'step' | 'aim' | 'fire' | 'recover',
+  ): TacticalCombatState => {
     let now = state;
     for (let tick = 0; tick < 600 && combatant(now, A1).action?.kind !== kind; tick += 1) {
-      now = after(now, TICK);
+      now = after(now, TICK, MISSES);
     }
     expect(combatant(now, A1).action).toMatchObject({ kind });
     return now;
@@ -1636,7 +1639,7 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     expect(bodyOf(stepping, A2).unsteadiness).toBe(1);
   });
 
-  it('Aim point: that of the Aim it makes, and none while it makes no Aim or its target is not Able to fight', () => {
+  it('Aim point: from the start of an Aim to the end of the Recover after it, while its target is Able to fight', () => {
     const state = stood();
     expect(bodiesOf(state).every((body) => body.aimPoint === null)).toBe(true);
     const aiming = doing(ordered(state, A1, shootAt(E1)), 'aim');
@@ -1651,6 +1654,14 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     expect(bodyOf(aiming, E1).aimPoint).toBeNull();
     expect(bodyOf(withValues(aiming, E1, { healthHundredths: 0 })).aimPoint).toBeNull();
     expect(bodyOf(withValues(aiming, E1, { healthHundredths: 0 })).spread).toBeNull();
+    // The Fire after the Aim is made at that target too, and its Kick leaves the Recover a wider Spread.
+    const firing = doing(aiming, 'fire');
+    expect(bodyOf(firing).aimPoint).not.toBeNull();
+    const recovering = doing(firing, 'recover');
+    expect(bodyOf(recovering).aimPoint).not.toBeNull();
+    expect(bodyOf(recovering).spread!).toBeGreaterThan(bodyOf(firing).spread!);
+    const recovered = after(recovering, combatant(recovering, A1).action!.ends - recovering.time, MISSES);
+    expect(bodyOf(recovered)).toMatchObject({ aimPoint: null, spread: null });
     // What is not the state of a Tactical combat is rejected.
     expect(reasonOf(tacticalBodies(CONTENT, {}))).toBe('malformed_input');
   });

@@ -251,6 +251,7 @@ export {
   type TacticalActionKind,
   type TacticalAiRules,
   UNNERVED_NAMES,
+  aimTargetOf,
   isDucking,
   type ContactSense,
   type TacticalBlastPiece,

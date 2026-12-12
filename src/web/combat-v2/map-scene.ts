@@ -53,7 +53,7 @@ import {
   type TileTint,
   type TintColour,
 } from './combat-view.ts';
-import { FIGURE_MATERIALS, figureMesh, type FigureMeshKey } from './figure-parts.ts';
+import { FIGURE_MATERIALS, figureMesh, weaponMeshKey, type FigureMeshKey } from './figure-parts.ts';
 import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
 import { mountLook } from './look-scene.ts';
 import type { Cover } from './map-editor.ts';
@@ -109,6 +109,8 @@ import {
 export interface MapPointerEvent {
   readonly kind: 'move' | 'press' | 'release' | 'cancel' | 'leave' | 'click' | 'box';
   readonly point: { readonly x: number; readonly z: number } | null;
+  /** Where the pointer is in the window, in pixels from its left and its top edge; null where `point` is. */
+  readonly inWindow: { readonly x: number; readonly y: number } | null;
   /** How far, on the floor, a point 1 metre over the floor is seen from where it stands, as the camera looks. */
   readonly lean: { readonly x: number; readonly z: number };
   /** Of a click: the mouse button. Null for every other kind. */
@@ -1461,16 +1463,22 @@ export async function mountMapScene(
    * CSIM2, Blasts on the Map view: no frame waits for the graphics card to be made ready for what the frame shows
    * first, e.g. the fireball, the chunks, and the flames of the first Blast. So once the scene is first drawn, all
    * that it holds is drawn once more, whether it is shown or not, onto one point of the Map view, since what is
-   * drawn elsewhere than on the Map view makes the graphics card ready for another output. The frame as it is shown
-   * is drawn over it at once.
+   * drawn elsewhere than on the Map view makes the graphics card ready for another output. What is empty still, e.g.
+   * the glow of the shots before the first one, has one solid for that draw, since the graphics card is made ready only
+   * for what is drawn. The frame as it is shown is drawn over it at once.
    */
   let warmed = false;
   const warmUp = (): void => {
     if (disposed) {
       return;
     }
+    // The figure of a Contact and the flash of a hit are made when a figure first needs them, which is too late here.
+    ghostPoolsOf(weaponMeshKey('blade'), 'agents');
+    flashPool(weaponMeshKey('blade'), 0);
     const hidden: Three.Object3D[] = [];
     const culled: Three.Object3D[] = [];
+    const emptyPools: Three.InstancedMesh[] = [];
+    const emptyRanges: Three.BufferGeometry[] = [];
     scene.traverse((object) => {
       if (!object.visible) {
         hidden.push(object);
@@ -1479,6 +1487,17 @@ export async function mountMapScene(
       if (object.frustumCulled) {
         culled.push(object);
         object.frustumCulled = false;
+      }
+      // A pool counts its solids, and whatever else is empty draws none of its geometry.
+      const { count, geometry } = object as Partial<Three.InstancedMesh>;
+      if (count === 0) {
+        const pool = object as Three.InstancedMesh;
+        pool.count = 1;
+        emptyPools.push(pool);
+      }
+      if (geometry?.drawRange.count === 0) {
+        geometry.setDrawRange(0, 6);
+        emptyRanges.push(geometry);
       }
     });
     renderer.setScissor(0, 0, 1, 1);
@@ -1490,6 +1509,12 @@ export async function mountMapScene(
     }
     for (const object of culled) {
       object.frustumCulled = true;
+    }
+    for (const pool of emptyPools) {
+      pool.count = 0;
+    }
+    for (const geometry of emptyRanges) {
+      geometry.setDrawRange(0, 0);
     }
     renderer.render(scene, shownCamera());
   };
@@ -2071,6 +2096,12 @@ export async function mountMapScene(
   };
 
   /**
+   * The pen of a picture that is drawn while a Tactical combat runs, e.g. a name. Such a picture is kept in memory: on
+   * the graphics card a small one can hold up several frames before it is drawn and copied into its texture.
+   */
+  const penOf = (picture: HTMLCanvasElement): CanvasRenderingContext2D | null =>
+    picture.getContext('2d', { willReadFrequently: true });
+  /**
    * CSIM2, Symbols: the picture of a symbol, in white, so that each use gives it its colour. The symbol of a Task
    * stands on a dark disc, and the triangle of the Exposure has a dark rim, so that both read over any ground.
    */
@@ -2081,7 +2112,7 @@ export async function mountMapScene(
       const picture = document.createElement('canvas');
       picture.width = SYMBOL_PIXELS;
       picture.height = SYMBOL_PIXELS;
-      const pen = picture.getContext('2d');
+      const pen = penOf(picture);
       if (pen !== null) {
         const shape = SYMBOLS[id];
         const onDisc = id !== 'triangle';
@@ -2267,7 +2298,7 @@ export async function mountMapScene(
     let made = nameTextures.get(name);
     if (made === undefined) {
       const picture = document.createElement('canvas');
-      const pen = picture.getContext('2d');
+      const pen = penOf(picture);
       const font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
       let width = NAME_PIXELS * 3;
       if (pen !== null) {
@@ -2359,7 +2390,7 @@ export async function mountMapScene(
       put(at: FloorPoint, text: string): void {
         if (text !== shown) {
           shown = text;
-          const pen = picture.getContext('2d');
+          const pen = penOf(picture);
           const font = `600 ${Math.round(NAME_PIXELS * 0.6)}px ${getComputedStyle(host).fontFamily || 'sans-serif'}`;
           let width = NAME_PIXELS * 3;
           if (pen !== null) {
@@ -2410,7 +2441,7 @@ export async function mountMapScene(
       const picture = document.createElement('canvas');
       picture.width = SYMBOL_PIXELS * 2;
       picture.height = SYMBOL_PIXELS * 2;
-      const pen = picture.getContext('2d');
+      const pen = penOf(picture);
       if (pen !== null) {
         const size = picture.width;
         const inset = 10;
@@ -3178,7 +3209,10 @@ export async function mountMapScene(
     const eye = cameraPosition(view, 1);
     const lean = { x: (view.targetX - eye.x) / eye.y, z: (view.targetZ - eye.z) / eye.y };
     if (event === null) {
-      return options.onPointer?.({ kind, point: null, lean, button, shift, ctrl, alt, inBox }) ?? false;
+      return (
+        options.onPointer?.({ kind, point: null, inWindow: null, lean, button, shift, ctrl, alt, inBox }) ??
+        false
+      );
     }
     const box = canvas.getBoundingClientRect();
     const point = floorPointAt(
@@ -3187,7 +3221,8 @@ export async function mountMapScene(
       event.clientY - box.top - box.height / 2,
       Math.max(1, box.height),
     );
-    return options.onPointer?.({ kind, point, lean, button, shift, ctrl, alt, inBox }) ?? false;
+    const inWindow = { x: event.clientX, y: event.clientY };
+    return options.onPointer?.({ kind, point, inWindow, lean, button, shift, ctrl, alt, inBox }) ?? false;
   };
 
   // CSIM2, Orders by pointer, Selection box: a thin outline in Accent over a faint Accent fill, from where the drag

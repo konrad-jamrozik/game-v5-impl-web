@@ -194,6 +194,7 @@ export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
 export const AIM_LINES_KEY = 'A';
 export const SPREAD_CONE_KEY = 'S';
+export const POV_KEY = 'Z';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Time
@@ -1274,6 +1275,10 @@ export const SIGHT_HELP_LINE =
 export const KNOWLEDGE_HELP_LINE =
   'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while it is Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of it. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact, and while everything is shown a purple bar shows how far the other side is from Spotting a Combatant.';
 
+/** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
+export const POV_HELP_LINE =
+  'Right-click a Combatant, or its row, and press PoV to see the fight over its weapon, with walls and roofs as they stand and the other side as its own side knows it. From the start of its Aim to the end of its Recover a circle shows the Spread of its shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as it aims and widen with each Fire. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and its row opens the menu.';
+
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
   'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
@@ -1284,7 +1289,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Layout, Help: the keys of the view, which the note lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -1294,6 +1299,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Blasts', text: BLAST_HELP_LINE },
   { heading: 'Line of sight', text: SIGHT_HELP_LINE },
   { heading: 'What each side knows', text: KNOWLEDGE_HELP_LINE },
+  { heading: 'PoV', text: POV_HELP_LINE },
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
@@ -2138,6 +2144,27 @@ export function gatherInputs(
     inputs.push(goTo(pair.combatant.id, pair.to));
   }
   return inputs.length === 0 ? [goTo(first.id, tile)] : inputs;
+}
+
+/**
+ * CSIM2, Combatant menu: the Combatant whose menu a click of the secondary mouse button on a Tile opens, in the fight
+ * and at its end: the one that stands there, unless the click is a Shoot or a Strike, i.e. while the Orders by pointer
+ * checkbox is on, the fight goes on, and that one is an opponent of the Selection that is Able to fight.
+ */
+export function menuCombatant(
+  state: TacticalCombatState,
+  selection: Selection,
+  tile: TilePosition | null,
+  ordersByPointer: boolean,
+): TacticalCombatant | null {
+  const on = state.stage === 'placement' ? null : combatantOn(state, tile);
+  const ordered =
+    on !== null &&
+    ordersByPointer &&
+    state.stage === 'fight' &&
+    ableToFight(on) &&
+    selectionCombatants(state, selection).some((combatant) => combatant.side !== on.side);
+  return ordered ? null : on;
 }
 
 /**
@@ -3640,10 +3667,13 @@ export function tileScoreLine(
 
 /**
  * CSIM2, Tile scores, Bounding: why the Combatant weighs the Tiles it does, with their number: "Bounding: 4 Candidate
- * Tiles" for one that has not made its move of the Bound, "Keeps its Tile until the Bound ends" for one that keeps its Tile, and e.g. "86 Candidate
- * Tiles" for any other.
+ * Tiles" for one that has not made its move of the Bound, "Keeps its Tile to shoot" for one in a Firing position, "Keeps
+ * its Tile until the Bound ends" for any other that keeps its Tile, and e.g. "86 Candidate Tiles" for every other one.
  */
 export function boundingLine(scores: TileScores): string {
+  if (scores.bound === 'firingPosition') {
+    return 'Keeps its Tile to shoot';
+  }
   if (scores.bound === 'keepsTile') {
     return 'Keeps its Tile until the Bound ends';
   }

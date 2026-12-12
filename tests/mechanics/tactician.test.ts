@@ -50,6 +50,7 @@ import {
   open,
   withArea,
   withObject,
+  type Placed,
 } from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
@@ -632,6 +633,101 @@ describe('TAI: Bounding overwatch', () => {
     expect(next.tacticians.agents).toMatchObject({ bounding: 1, boundSince: AI.boundPause });
     expect([combatant(next, A1).task, combatant(next, A2).task]).toEqual(['holding', 'bounding']);
     expect(combatant(next, A2).boundFrom).toEqual(COVERING);
+  });
+});
+
+describe('TAI: Firing positions', () => {
+  const FROM = at(5, 3);
+  const ENEMY = at(18, 3);
+  /** Kneeling, so that it has the body of a Tile in the open, with its weapon raised. */
+  const READY = { kneeling: true, raised: true } as const;
+  const fight = (map: CombatMap, agents: readonly Placed[], content = CONTENT): TacticalCombatState =>
+    applied(begun(scene(map, agents, [{ tile: ENEMY }], SEED, content), content), ENEMIES_BY_HAND);
+  // A state holds the values of the fight.
+  const withLeast = (state: TacticalCombatState, firingPositionOffence: number): TacticalCombatState => ({
+    ...state,
+    ai: { ...state.ai, firingPositionOffence },
+  });
+
+  it('a Combatant that goes forward keeps a Tile on which it has an Offence of at least firing_position_offence', () => {
+    // In Bounding overwatch, in place of its move of the Bound, and while its side is not in it yet.
+    for (const [content, otherwise] of [
+      [CONTENT, 'moveToMake'],
+      [UNBOUND, null],
+    ] as const) {
+      const state = fight(field(24), [{ tile: FROM }], content);
+      const { offence } = scoresOf(state, A1).tiles.find((item) => sameTile(item.tile, FROM))!;
+      const scores = scoresOf(withLeast(state, offence), A1);
+      expect(scores.bound).toBe('firingPosition');
+      expect(scores.tiles.map((item) => item.tile)).toEqual([FROM]);
+      expect(scoresOf(withLeast(state, offence + 1), A1).bound).toBe(otherwise);
+    }
+    // One that holds its position goes nowhere, so it has no Firing position to stop in.
+    const holding = withStance(fight(field(24), [{ tile: FROM }]), A1, 'holdPosition');
+    expect(scoresOf(withLeast(holding, 0), A1).bound).toBeNull();
+  });
+
+  it('one that has the body of its Tile and no shot is in none, and goes to another Tile from which it would see an opponent', () => {
+    // Another Agent stands between it and the Enemy. A Wall on the east side of a Tile south of it hides the Enemy
+    // from that Tile.
+    const HIDDEN = at(5, 5);
+    const map = withPiece(field(24), HIDDEN, 'east', 'wall');
+    const barred = (values: NonNullable<Placed['values']>): TileScores =>
+      scoresOf(withLeast(fight(map, [{ tile: FROM, values }, { tile: at(7, 3) }]), 1), A1);
+    // It takes the body of the Tile before it finds out.
+    expect(barred({}).bound).toBe('firingPosition');
+    const scores = barred(READY);
+    expect(scores.bound).toBe('moveToMake');
+    expect(isCandidate(scores, FROM)).toBe(false);
+    expect(isCandidate(scores, at(5, 4))).toBe(true);
+    expect(isCandidate(scores, HIDDEN)).toBe(false);
+  });
+});
+
+describe('TAI: Harm of a way', () => {
+  /**
+   * An Agent on a Tile with a Wall on its east side, which hides it from the Enemy that stands east of it in the open.
+   * With these values its Travel is the harm of the way where nothing sees it, in hundredths of health.
+   */
+  const FROM = at(8, 3);
+  // The worked example: a current health of 30, a bound_harm_share of 0.05, and a bound_patience of 100.
+  const SHARE = 5;
+  const BORNE_AT_ONCE = 150;
+  const BORNE_AFTER_170 = 405;
+  const fight = (map: CombatMap, enemy: TilePosition): TacticalCombatState => {
+    const state = applied(begun(scene(map, [{ tile: FROM }], [{ tile: enemy }])), ENEMIES_BY_HAND);
+    return {
+      ...state,
+      ai: { ...state.ai, travelWeight: 0, routeExposureWeight: 100, caution: 100, advanceCaution: 100 },
+    };
+  };
+  const tilesWith = (state: TacticalCombatState, boundHarmShare: number) => {
+    const scores = scoresOf({ ...state, ai: { ...state.ai, boundHarmShare } }, A1);
+    expect(scores.bound).toBe('moveToMake');
+    return scores.tiles;
+  };
+
+  it('a move of the Bound bears a harm of 1.5 as the Combatant comes to stand, and one of 4 once it has stood for 170 Ticks', () => {
+    const state = fight(withPiece(field(32), FROM, 'east', 'wall'), at(24, 3));
+    expect(combatant(state, A1).healthHundredths).toBe(3000);
+    expect(AI.boundPatience).toBe(100);
+    const any = tilesWith(state, 10_000);
+    const within = (harm: number): TilePosition[] =>
+      any.filter((item) => item.travel <= harm).map((item) => item.tile);
+    const atOnce = tilesWith(state, SHARE).map((item) => item.tile);
+    expect(atOnce).toEqual(within(BORNE_AT_ONCE));
+    const inTime = tilesWith({ ...state, time: state.time + 170 }, SHARE).map((item) => item.tile);
+    expect(inTime).toEqual(within(BORNE_AFTER_170));
+    // Each of the two ends somewhere: some way is borne at once, some only in time, and some at neither.
+    expect(atOnce.length).toBeGreaterThan(0);
+    expect(inTime.length).toBeGreaterThan(atOnce.length);
+    expect(any.length).toBeGreaterThan(inTime.length);
+  });
+
+  it('what it would take in that time on the Tile it stands on is no harm of the way', () => {
+    // In the open, beyond the range of the Test rifle, it stands in view of the Enemy as every Tile around it does.
+    const state = fight(field(40), at(FROM.x + TEST_RIFLE.range + 4, 3));
+    expect(tilesWith(state, SHARE).some((item) => item.travel > BORNE_AT_ONCE)).toBe(true);
   });
 });
 

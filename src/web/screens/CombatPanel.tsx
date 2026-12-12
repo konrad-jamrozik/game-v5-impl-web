@@ -31,6 +31,7 @@ import {
   SCORE_TERMS,
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
+  POV_KEY,
   SPREAD_CONE_KEY,
   STANCE_BUTTONS,
   STEP_TYPE_BUTTONS,
@@ -153,6 +154,8 @@ function Combatants(props: {
   inSelection: readonly string[];
   /** Pressing a row selects its Combatant; with the Shift key held it adds it to the Selection or takes it out. */
   onSelect: (id: string, shift: boolean) => void;
+  /** CSIM2, Combatant menu: a click of the secondary mouse button on a row opens it; left out where it opens none. */
+  onMenu?: (id: string, at: { readonly x: number; readonly y: number }) => void;
 }) {
   const { state } = props;
   return (
@@ -192,6 +195,12 @@ function Combatants(props: {
                 aria-pressed={chosen}
                 onClick={(event) => {
                   props.onSelect(combatant.id, event.shiftKey);
+                }}
+                onContextMenu={(event) => {
+                  if (props.onMenu !== undefined) {
+                    event.preventDefault();
+                    props.onMenu(combatant.id, { x: event.clientX, y: event.clientY });
+                  }
                 }}
               >
                 <span className="combat-row-name" title={combatant.name}>
@@ -481,6 +490,9 @@ export interface SightControls {
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
+  /** CSIM2, PoV view: the checkbox. */
+  readonly povOn: boolean;
+  readonly onPov: (on: boolean) => void;
   /** CSIM2, Tile scores, Bars: the rows under the readout; null where there is no readout. */
   readonly scoreBars: readonly ScoreBar[] | null;
   /** CSIM2, Orders by pointer: the checkbox. */
@@ -768,6 +780,22 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             <span>Spread cone</span>
             <kbd>{SPREAD_CONE_KEY}</kbd>
           </label>
+          <label
+            className="inline"
+            title={`Show the fight over the weapon of the selected Combatant, with the Spread of its shot as it aims (${POV_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-pov"
+              checked={sight.povOn}
+              onChange={(event) => {
+                sight.onPov(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>PoV</span>
+            <kbd>{POV_KEY}</kbd>
+          </label>
           {sight.moreSight ?? null}
         </div>
       </section>
@@ -970,6 +998,8 @@ export function CombatPanel(props: {
   narrow: boolean;
   sight: SightControls;
   onSelect: (id: string, shift: boolean) => void;
+  /** CSIM2, Combatant menu: opens the menu of a Combatant where the pointer is in the window. */
+  onMenu: (id: string, at: { readonly x: number; readonly y: number }) => void;
   onRotate: (side: RotateSide) => void;
   onBegin: () => void;
   /** CSIM2, Placement, Randomize. */
@@ -1141,6 +1171,7 @@ export function CombatPanel(props: {
             onFold={props.sight.onFold}
             inSelection={props.selection.combatants}
             onSelect={props.onSelect}
+            onMenu={props.onMenu}
           />
           <section
             className="combat-panel-part"
@@ -1405,6 +1436,7 @@ export function CombatPanel(props: {
             onFold={props.sight.onFold}
             inSelection={props.selection.combatants}
             onSelect={props.onSelect}
+            onMenu={props.onMenu}
           />
           <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} />
           <TileScoresAndSight sight={props.sight} combatant={combatant} />

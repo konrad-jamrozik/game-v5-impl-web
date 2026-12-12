@@ -6,7 +6,7 @@
  * `getAutosaveStatus()` reports. What the screen shows, e.g. sizes, colours, and wording, is checked by looking, and
  * the logic behind each view by the Vitest tests of `tests/web/`.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AUTOPILOT_AIS } from '../src/ai/index.ts';
 import { createCli } from '../src/cli/cli.ts';
 import { MemoryStorage, createEngine, type Engine } from '../src/engine/index.ts';
@@ -1991,7 +1991,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     );
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(12);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(13);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -2594,6 +2594,54 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   // The heading of the part folds the buttons away with it.
   await id(page, 'combat-fold-selected').click();
   await expect(id(page, 'combat-body')).toHaveCount(0);
+});
+
+test('CSIM2, PoV view: the Combatant menu opens it on a Combatant and closes it, and it shows the selected one', async ({
+  page,
+}) => {
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-begin').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  const menu = id(page, 'combatant-menu');
+  const view = id(page, 'pov-view');
+  const first = id(page, 'combat-row-agents-1');
+  const second = id(page, 'combat-row-agents-2');
+  const opponent = id(page, 'combat-row-enemies-1');
+  const nameOf = (row: Locator): Promise<string> => row.locator('.combat-row-name').innerText();
+  // The menu closes on a press anywhere else, and on the Escape key, which then leaves the Selection as it is.
+  await first.click();
+  await second.click({ button: 'right' });
+  await expect(menu).toContainText(await nameOf(second));
+  await id(page, 'combat-time').click();
+  await expect(menu).toHaveCount(0);
+  await second.click({ button: 'right' });
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  // Its entry PoV selects its Combatant and opens the PoV view on that one.
+  await second.click({ button: 'right' });
+  await id(page, 'combatant-menu-pov').click();
+  await expect(menu).toHaveCount(0);
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(view).toContainText(await nameOf(second));
+  await expect(id(page, 'combat-pov')).toBeChecked();
+  // Selecting another Combatant shows that one, and the entry then closes the PoV view.
+  await opponent.click();
+  await expect(view).toContainText(await nameOf(opponent));
+  await opponent.click({ button: 'right' });
+  await id(page, 'combatant-menu-pov').click();
+  await expect(view).toHaveCount(0);
+  await expect(id(page, 'combat-pov')).not.toBeChecked();
+  // The Z key opens it as well. With no Combatant selected it says why it shows none.
+  await page.keyboard.press('z');
+  await expect(view).toContainText(await nameOf(opponent));
+  await page.keyboard.press('Escape');
+  await expect(opponent).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'pov-view-message')).toBeVisible();
+  await id(page, 'pov-view-close').click();
+  await expect(view).toHaveCount(0);
 });
 
 test('CSCR, Globe devastation controls: the developer tools show them at the top left of the Globe stage', async ({

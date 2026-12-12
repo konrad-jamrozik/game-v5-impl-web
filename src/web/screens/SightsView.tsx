@@ -24,9 +24,7 @@ import {
 } from '../shooting/shot.ts';
 import { Button } from '../ui.tsx';
 import { MapView, type MapViewShown } from './MapView.tsx';
-
-/** The half-length of each arm of the cross at the Aim point, in pixels. */
-const CROSS = 7;
+import { SpreadCircles } from './SpreadCircles.tsx';
 
 const NO_POINTER = { current: (_event: MapPointerEvent): boolean => false };
 const NO_MARKS: readonly TilePosition[] = [];
@@ -195,21 +193,11 @@ export function SightsView(props: {
             drag.current = null;
           }}
         >
-          <circle
-            className="ssim-spread-circle"
-            cx={centre.x}
-            cy={centre.y}
-            r={sightsRadius(fitted, size.height, spread) * zoom.scale}
-          />
-          <circle
-            className="ssim-spread-half"
-            cx={centre.x}
-            cy={centre.y}
-            r={sightsRadius(fitted, size.height, spread / 2) * zoom.scale}
-          />
-          <path
-            className="ssim-aim-cross"
-            d={`M ${centre.x - CROSS} ${centre.y} H ${centre.x + CROSS} M ${centre.x} ${centre.y - CROSS} V ${centre.y + CROSS}`}
+          <SpreadCircles
+            x={centre.x}
+            y={centre.y}
+            spread={sightsRadius(fitted, size.height, spread) * zoom.scale}
+            half={sightsRadius(fitted, size.height, spread / 2) * zoom.scale}
           />
         </svg>
       ) : null}

@@ -70,7 +70,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 16;
+export const TACTICAL_COMBAT_FORMAT = 17;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -141,6 +141,12 @@ export interface TacticalAiRules {
   readonly boundingOverwatchDistance: number;
   readonly boundReach: number;
   readonly boundPause: number;
+  /** TAI, Harm of a way: the harm a move of the Bound may take right after a Step, a share of the current health. */
+  readonly boundHarmShare: number;
+  /** TAI, Harm of a way: the time without a Step after which that share is twice as great. */
+  readonly boundPatience: number;
+  /** TAI, Firing positions: the least Offence of a Firing position. */
+  readonly firingPositionOffence: number;
   readonly commitmentMargin: number;
   readonly fallBackHealthFraction: number;
   readonly caution: number;
@@ -1198,6 +1204,9 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     boundingOverwatchDistance: parameters.boundingOverwatchDistance,
     boundReach: parameters.boundReach,
     boundPause: parameters.boundPause,
+    boundHarmShare: parameters.boundHarmShare,
+    boundPatience: parameters.boundPatience,
+    firingPositionOffence: parameters.firingPositionOffence,
     commitmentMargin: parameters.commitmentMargin,
     fallBackHealthFraction: parameters.fallBackHealthFraction,
     caution: parameters.caution,
@@ -1736,6 +1745,8 @@ function underWayOfValue(
 }
 
 const AI_WEIGHTS = [
+  'boundHarmShare',
+  'firingPositionOffence',
   'commitmentMargin',
   'caution',
   'woundedCaution',
@@ -1767,6 +1778,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { flankAngle, flankReach, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
   const { combatantsPerTilesPerTick, duckingThreat, unspottedWeight, flankHaltDistance } = value;
+  const { boundPatience } = value;
   if (
     !isWhole(combatantsPerTilesPerTick, 1, 1000) ||
     !isWhole(duckingThreat, 0, 100) ||
@@ -1804,6 +1816,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(boundReach, TICK, 100_000) ||
     // With no pause a side would have a Fire team start its Bound in every Tick.
     !isTime(boundPause, TICK, 100_000) ||
+    !isTime(boundPatience, TICK, 100_000) ||
     !isWhole(spacingDistance, 1, 1000) ||
     !isTime(shelterReach, TICK, 100_000) ||
     !isWhole(fallBackHealthFraction, 0, 100) ||
@@ -1827,6 +1840,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     boundingOverwatchDistance,
     boundReach,
     boundPause,
+    boundPatience,
     spacingDistance,
     shelterReach,
     shelterFieldOfFire,
@@ -2696,6 +2710,26 @@ export function damageRateBound(rules: ShotRules, handling: WeaponHandling, weap
  */
 export const isDucking = (combatant: Pick<TacticalCombatant, 'ducking' | 'unnerved'>): boolean =>
   combatant.ducking || combatant.unnerved?.kind === 'freezing';
+
+/**
+ * TCOMBAT, Volley: the Combatant that a Combatant aims at from the start of an Aim to the end of the Recover after it:
+ * the target of the Aim or the Fire it is making, or the one on which its weapon is settled while it makes a Recover;
+ * null at every other time.
+ */
+export function aimTargetOf({
+  action,
+  settled,
+}: Pick<TacticalCombatant, 'action' | 'settled'>): string | null {
+  switch (action?.kind) {
+    case 'aim':
+    case 'fire':
+      return action.target;
+    case 'recover':
+      return settled?.target ?? null;
+    default:
+      return null;
+  }
+}
 
 /** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */
 export function timeUnitsOf(time: number): number {

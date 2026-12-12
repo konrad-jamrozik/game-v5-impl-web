@@ -101,6 +101,7 @@ import {
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  aimTargetOf,
   attributesOfValue,
   brokenOfValue,
   carriedOfValue,
@@ -1447,22 +1448,23 @@ export interface TacticalBody {
   /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
   readonly unsteadiness: number;
   /**
-   * TCOMBAT, What a shot hits, Aim point: the Aim point, in Voxels, of a shot with the Spread of `spread` at the target
-   * of the Aim it is making; null while it makes none, and where it sees nothing of its target.
+   * TCOMBAT, What a shot hits, Aim point: the Aim point, in Voxels, of a shot with the Spread of `spread` at the
+   * Combatant it aims at, as `aimTargetOf` gives it, i.e. from the start of an Aim to the end of the Recover after it;
+   * null at every other time, and where it sees nothing of that Combatant.
    */
   readonly aimPoint: VoxelPoint | null;
   /**
-   * TCOMBAT, Spread, Spread of a shot: the Spread, in degrees, that a Fire at the target of the Aim it is making would
-   * give a shot in the Tick that starts at the time of the state; null wherever `aimPoint` is null.
+   * TCOMBAT, Spread, Spread of a shot: the Spread, in degrees, that a Fire at the Combatant it aims at would give a shot
+   * in the Tick that starts at the time of the state; null wherever `aimPoint` is null.
    */
   readonly spread: number | null;
 }
 
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
- * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, of the Aim it is making, the Spread that a
- * Fire would give a shot in this Tick and the Aim point of such a shot, at its target as its side knows it. It draws no
- * random outcome.
+ * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, from the start of an Aim to the end of the
+ * Recover after it, the Spread that a Fire would give a shot in this Tick and the Aim point of such a shot, at its target
+ * as its side knows it. It draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1476,7 +1478,8 @@ export function tacticalBodies(
   return sim.units.map((unit): TacticalBody => {
     const { c } = unit;
     const known = pictureOf(sim, c.side);
-    const target = c.action !== null && c.action.kind === 'aim' ? known.byId.get(c.action.target) : undefined;
+    const aimedAt = aimTargetOf(c);
+    const target = aimedAt === null ? undefined : known.byId.get(aimedAt);
     const kneelsUp = !isDucking(c) && kneelsUpAt(sim.ground, c.tile);
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const spread =

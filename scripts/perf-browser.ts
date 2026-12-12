@@ -3,14 +3,15 @@
  * simulator V2, in Chromium on the graphics card, as it opens with Place and Begin, and prints the spread of its frame
  * times, its long tasks, and the frames slower than 50 ms that the page writes with the address parameter `profile`.
  *
- * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--replay [--from <n>]] [--profile]
- * [--trace] [--no-build] [--plain] [--headed] [--out <dir>]
+ * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--replay [--from <n>]] [--pov]
+ * [--profile] [--trace] [--no-build] [--plain] [--headed] [--out <dir>]
  *
  * - `--map` is the CombatMap, by default `depot`; `--speed` the Speed, by default 1; `--seconds` how long the fight is
  *   played at most, by default 120, and it stops sooner where the Tactical combat ends. It also prints how many Time
  *   Units passed in a second, against the 10 × Speed that the Speed asks for.
  * - `--replay` plays the fight to its end at the Speed 4× first, unmeasured, and then measures its replay from the
  *   start, or from `--from` Time Units on, e.g. `--from 3000`, played at `--speed` for `--seconds`, by default 30.
+ * - `--pov` opens the PoV view on the first Combatant of the Agents' side, so that the fight is drawn twice.
  * - `--profile` takes a profile of the JavaScript of the page while the fight runs, writes it to `--out` as a
  *   `.cpuprofile`, and prints each stretch of 30 ms or more in which it ran without a pause, with the functions it ran.
  * - `--trace` takes a Chrome trace while the fight runs, writes it to `--out`, and prints the tasks of the graphics card
@@ -139,6 +140,10 @@ async function begin(page: Page): Promise<void> {
   await page.getByTestId('combat-place').click();
   await page.getByTestId('combat-begin').click();
   await page.getByTestId('combat-speed').selectOption(replaying ? FASTEST : speed);
+  if (flag('--pov')) {
+    await page.getByTestId('combat-row-agents-1').click();
+    await page.getByTestId('combat-pov').check();
+  }
   // The scene is drawn and made ready on the graphics card before the frames are measured.
   await page.waitForTimeout(1500);
   await forgetFrames(page);

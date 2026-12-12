@@ -292,17 +292,21 @@ export interface Seen {
   readonly rise: number;
   /** For each slice: the slopes at which the body is seen, the bit `j` for the slope `j` from the lowest. */
   readonly masks: Int32Array;
+  /**
+   * Whether no line would reach the body with no other body in the way either, e.g. since the Pieces hide it whole, so
+   * that nothing of it is seen until the ground changes or one of the two moves.
+   */
+  readonly hiddenByGround: boolean;
 }
 
 const NO_SLICES = new Int32Array(0);
 
 const NOWHERE: PlanePoint = { a: 0, b: 0, ahead: 0 };
 
-/** What a shooter sees of a body that nothing of it reaches. */
-/** TCOMBAT, Line of fire: what a shooter sees of a body that no line reaches: nothing. */
-export const seenNothing = (weapon: VoxelPoint): Seen => hidden(weapon, 1, 0);
+/** TCOMBAT, Line of fire: what a shooter sees of a body that no line reaches, wherever the other bodies stand. */
+export const seenNothing = (weapon: VoxelPoint): Seen => hidden(weapon, 1, 0, true);
 
-function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
+function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number, hiddenByGround: boolean): Seen {
   return {
     visible: false,
     share: 0,
@@ -317,6 +321,7 @@ function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number): Seen {
     low: 0,
     rise: 0,
     masks: NO_SLICES,
+    hiddenByGround,
   };
 }
 
@@ -734,7 +739,7 @@ export function sightOf(
   const forwardY = forward?.y ?? toward.y;
   const { x: wx, y: wy, z: wz } = weapon;
   if (holdsWeapon(body, weapon) || !spanOf(weapon, forwardX, forwardY, body)) {
-    return hidden(weapon, forwardX, forwardY);
+    return hidden(weapon, forwardX, forwardY, true);
   }
   const from = spanMin;
   const step = (spanMax - spanMin) / slices;
@@ -743,7 +748,7 @@ export function sightOf(
   const least = Math.max(Math.min(-wz / spanNear, -wz / spanFar), -WIDEST_ASIDE);
   const most = Math.min(Math.max(top / spanNear, top / spanFar), WIDEST_ASIDE);
   if (!(most > least)) {
-    return hidden(weapon, forwardX, forwardY);
+    return hidden(weapon, forwardX, forwardY, true);
   }
   const rise = (most - least) / SLOPES;
   viewZ = wz;
@@ -770,6 +775,8 @@ export function sightOf(
   let shown = 0;
   let sumA = 0;
   let sumB = 0;
+  /** Some slopes at which the body would be seen past the Pieces, were it not for the bodies in front. */
+  let pastPieces = 0;
   /** Looks along one slice, past the Pieces of `pieces`. */
   const lookAlong = (slice: number, pieces: VoxelGround | null): void => {
     const a = from + (slice + 0.5) * step;
@@ -795,6 +802,9 @@ export function sightOf(
       }
     }
     if (inFront !== null) {
+      for (let place = 0; place < count && pastPieces === 0; place += 1) {
+        pastPieces = (looked.slopes[place] as number) & ~(looked.stopped[place] as number);
+      }
       for (const other of inFront) {
         columnsOf(other, wx, wy, dx, dy, keyWidth, inWay);
         let stopped = 0;
@@ -834,7 +844,7 @@ export function sightOf(
     lookAlong(slice, ground);
   }
   if (shown === 0) {
-    return hidden(weapon, forwardX, forwardY);
+    return hidden(weapon, forwardX, forwardY, pastPieces === 0);
   }
   // TCOMBAT, What a shot hits, Aim point: the middle of what the shooter sees of its target, as that part appears
   // from its Weapon voxel, of which `aimOf` chooses the Aim point.
@@ -856,6 +866,7 @@ export function sightOf(
     low: least,
     rise,
     masks,
+    hiddenByGround: false,
   };
 }
 

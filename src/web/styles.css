@@ -6220,6 +6220,136 @@ label:has(> input[type='checkbox']:disabled) {
   text-align: center;
 }
 
+/* CSIM2, PoV view: it stands in the bottom right corner of the Map view, above the Music control, and over the whole of
+   the Map view while it is enlarged. Its head says whose view it is, what that Combatant does, and its shot. */
+.pov-view {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 52px;
+  display: flex;
+  flex-direction: column;
+  width: min(46%, 520px);
+  min-width: 260px;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--border);
+  background: var(--background);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+}
+
+.pov-view-enlarged {
+  inset: 0;
+  width: auto;
+  aspect-ratio: auto;
+  border: 0;
+  box-shadow: none;
+}
+
+.pov-view-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 3px 4px 3px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.pov-view-head .btn {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.pov-view-head .close-control {
+  position: static;
+  width: 26px;
+  padding: 0;
+}
+
+.pov-view-title {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.pov-view-doing {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+}
+
+.pov-view-shot {
+  margin-left: auto;
+  color: var(--accent-text);
+}
+
+.pov-view-picture {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.pov-view-overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.pov-view-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 12px;
+  background: var(--background);
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* CSIM2, Combatant menu: it opens at the pointer, over the screen. */
+.combatant-menu {
+  position: fixed;
+  z-index: 21;
+  display: grid;
+  min-width: 140px;
+  padding: 4px 0;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  font-size: 14px;
+}
+
+.combatant-menu-name {
+  padding: 4px 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.combatant-menu-entry {
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combatant-menu-entry:hover,
+.combatant-menu-entry:focus-visible {
+  outline: none;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 /* CSIM2, Layout: the legend stands at the left edge of the Map view, over it. It is as high as the Map view at most,
    and one that names more than fits, e.g. with every switch of the Sight part and the Symbols part on, scrolls, so it
    takes the pointer over itself. */
@@ -7885,18 +8015,19 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 12px;
 }
 
-.ssim-spread-circle,
-.ssim-spread-half {
+/* SSIM, Sights view, and CSIM2, PoV view: the circle of the Spread, that of half of it, and the cross. */
+.spread-circle,
+.spread-half {
   fill: none;
   stroke: var(--accent);
   stroke-width: 1.5;
 }
 
-.ssim-spread-half {
+.spread-half {
   stroke-dasharray: 5 4;
 }
 
-.ssim-aim-cross {
+.aim-cross {
   stroke: var(--accent);
   stroke-width: 1.5;
 }

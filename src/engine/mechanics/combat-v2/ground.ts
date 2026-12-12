@@ -12,7 +12,17 @@
  *
  * A Tile is named by its index, row × width + column, and a time is a whole number of Ticks.
  */
-import { bodyOf, mayKneelUp, weaponPoint, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import {
+  BODY_COUNT,
+  bodyIndex,
+  bodyOf,
+  mayKneelUp,
+  stanceOf,
+  weaponPoint,
+  type Body,
+  type Posture,
+  type VoxelPoint,
+} from './bodies.ts';
 import { brokenColumnsOf, brokenKey, standingLayout, type BrokenPiece } from './explosives.ts';
 import {
   FACINGS,
@@ -828,6 +838,18 @@ export const kneelsUpAt = (ground: Ground, tile: TilePosition): boolean =>
 export function bodyOn(ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): Body {
   return bodyOf(tile, posture, facing, mayKneelUp(posture) && kneelsUpAt(ground, tile));
 }
+
+/** A whole number for such a body, which no other Tile and no other way to hold a body has on the same ground. */
+export const bodyNumber = (ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): number =>
+  tileIndex(ground, tile) * BODY_COUNT +
+  bodyIndex(
+    stanceOf(posture.kneeling, mayKneelUp(posture) && kneelsUpAt(ground, tile)),
+    facing,
+    posture.lean,
+  );
+
+/** One more than the greatest `bodyNumber` of a ground. */
+export const bodyNumbers = (ground: Ground): number => ground.size * BODY_COUNT;
 
 /** TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of such a Combatant. */
 export function weaponOn(ground: Ground, tile: TilePosition, posture: Posture, facing: Facing): VoxelPoint {

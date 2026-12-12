@@ -29,6 +29,7 @@ export type SymbolId =
   | 'line'
   | 'aim'
   | 'spread'
+  | 'sights'
   | 'bar'
   | 'bars'
   | 'name';
@@ -112,6 +113,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
       'M3 12L21 4.5M3 12L21 19.5M11.1 10.4L14.7 9.7M17.4 9.2L21 8.5M11.1 13.6L14.7 14.3M17.4 14.8L21 15.5',
     fill: 'M3 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   },
+  // PoV: a view with the circle of a Spread in it.
+  sights: { stroke: 'M2.5 4.5H21.5V19.5H2.5ZM12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0', fill: '' },
   // Sight lines: a line between two Combatants.
   line: {
     stroke: 'M6.5 17.5L17.5 6.5',

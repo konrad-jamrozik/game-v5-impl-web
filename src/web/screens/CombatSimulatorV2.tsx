@@ -22,6 +22,7 @@ import {
   SHOT_PICTURE_SPREAD_MOST,
   TICK,
   TIME_UNIT,
+  aimTargetOf,
   mapScoreOf,
   regenerateRectangle,
   resizedCombatMap,
@@ -72,6 +73,7 @@ import {
   sightLegendEntries,
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
+import { povMessage, povOf } from '../combat-v2/pov.ts';
 import {
   BAR_LOOKS,
   HELD_BACK_LOOKS,
@@ -90,6 +92,10 @@ import {
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
   SPREAD_CONE_KEY,
+  POV_KEY,
+  doingLine,
+  menuCombatant,
+  spreadConeLabel,
   spreadConeTarget,
   type SpreadConeShot,
   EXPOSURE_SYMBOLS_KEY,
@@ -332,7 +338,9 @@ import {
   type TacticsOptions,
 } from '../tactics/options.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
+import { CombatantMenu } from './CombatantMenu.tsx';
 import { HelpNote } from './HelpNote.tsx';
+import { PovView } from './PovView.tsx';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
@@ -517,7 +525,7 @@ export function CombatSimulatorV2({
   };
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
-  const { spreadConeOn, knowledge, contactsOn } = options;
+  const { spreadConeOn, povOn, knowledge, contactsOn } = options;
   const { look, roofsShown, crownsShown, gridShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
@@ -632,6 +640,12 @@ export function CombatSimulatorV2({
     [setupContent, options.teams],
   );
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
+  /** CSIM2, Combatant menu: whose menu is open, of which Tactical combat, and where the pointer opened it. */
+  const [menu, setMenu] = useState<{
+    readonly number: number;
+    readonly combatant: string;
+    readonly at: { readonly x: number; readonly y: number };
+  } | null>(null);
   const [fight, setFight] = useState<Fight | null>(null);
   /** The Tactical combat as it stands now, which a frame reads before the screen has drawn the one before. */
   const fightNow = useRef<Fight | null>(null);
@@ -1245,17 +1259,25 @@ export function CombatSimulatorV2({
   );
   // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
   const framed = useMemo(() => candidateFrames(scores), [scores]);
+  const drawnState = preview ?? shownState;
+  // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the body of each Combatant
+  // of the state drawn: how high it is while Kneeling, its Unsteadiness, and the Aim point of its Aim.
+  const bodies = useMemo((): readonly TacticalBody[] => {
+    if (!showing || drawnState === null) {
+      return NO_BODIES;
+    }
+    const result = tools.getTacticalBodies(drawnState);
+    return result.ok ? result.value : NO_BODIES;
+  }, [tools, showing, drawnState]);
+  const actorBody = bodies.find((body) => body.combatant === actorId) ?? null;
   // CSIM2, Sight, Spread cone: the shot of the selected Combatant whose cone is drawn, worked out for the planned state,
-  // so that a running fight asks for it a few times a second, and only while the cone is on.
-  const coneState = spreadConeOn && actorAble ? plannedState : null;
+  // so that a running fight asks for it a few times a second, and only while the cone or the PoV view is on.
+  const coneState = (spreadConeOn || povOn) && actorAble ? plannedState : null;
   const coneActor =
     coneState === null || actorId === null
       ? null
       : (coneState.combatants.find((item) => item.id === actorId) ?? null);
-  const coneAimsAt =
-    coneActor !== null && coneActor.action !== null && coneActor.action.kind === 'aim'
-      ? coneActor.action.target
-      : null;
+  const coneAimsAt = coneActor === null ? null : aimTargetOf(coneActor);
   // Aiming: the Combatant it aims at, the Aim point of that Aim, and the Spread that a Fire would give a shot in this
   // Tick, from `getTacticalBodies`, with the Hit chance of that Spread at that Aim point.
   const aimingCone = useMemo((): SpreadConeShot | null => {
@@ -1317,7 +1339,14 @@ export function CombatSimulatorV2({
           hitChance: coneFire.hitChance,
         };
   }, [tools, coneState, actorId, coneTarget, coneFire]);
-  const cone = coneAimsAt === null ? notAimingCone : aimingCone;
+  // Aiming: the Aim point and the Spread follow every state drawn, so that the cone narrows as the Aim does, and the Hit
+  // chance the planned state.
+  const cone =
+    coneAimsAt === null
+      ? notAimingCone
+      : aimingCone === null || actorBody === null || actorBody.aimPoint === null || actorBody.spread === null
+        ? null
+        : { ...aimingCone, aimPoint: actorBody.aimPoint, spread: actorBody.spread };
   // Sight: each Tile in sight is shaded, whatever else the Map view shows.
   const shadeKept = useRef<readonly ShadedTile[]>([]);
   shadeKept.current = keptShade(shadeKept.current, sightShade(sightTiles));
@@ -1367,16 +1396,6 @@ export function CombatSimulatorV2({
   const pressed = fight !== null && pressedLine?.number === fight.number ? pressedLine.index : null;
   const markedCombatants =
     pressed === null ? NO_COMBATANTS : (logKept.current?.lines[pressed]?.combatants ?? NO_COMBATANTS);
-  const drawnState = preview ?? shownState;
-  // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the body of each Combatant
-  // of the state drawn: how high it is while Kneeling, its Unsteadiness, and the Aim point of its Aim.
-  const bodies = useMemo((): readonly TacticalBody[] => {
-    if (!showing || drawnState === null) {
-      return NO_BODIES;
-    }
-    const result = tools.getTacticalBodies(drawnState);
-    return result.ok ? result.value : NO_BODIES;
-  }, [tools, showing, drawnState]);
   // CSIM2, Combatants on the Map view, Step: the legs of a figure follow the ground it has covered since it stood,
   // which is kept from each state drawn to the next, for one Tactical combat.
   const coveredKept = useRef<{ number: number; covered: GroundCovered } | null>(null);
@@ -1424,6 +1443,29 @@ export function CombatSimulatorV2({
             decision,
           }),
         };
+  // CSIM2, PoV view: the fight as the side of the selected Combatant knows it, seen over the weapon of that Combatant.
+  const povText = !reading || !povOn ? null : povMessage(shownState, actor, knowledge);
+  const pov =
+    !reading || !povOn || povText !== null || actor === null || fight === null
+      ? null
+      : povOf(
+          combatViewAt({
+            state: shownState,
+            pieces,
+            time: shownState.time + fight.extra,
+            selection: NO_SELECTION,
+            shotOf,
+            readings: NO_READINGS,
+            aimLines: false,
+            knowledge: actor.side,
+            covered: coveredKept.current?.covered ?? null,
+            bodies,
+            blasts: blastsOf(fight.number, shownState),
+            scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
+          }),
+          actor.id,
+          actorBody,
+        );
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Piece of the kind
   // its Door opens as and a Piece stands only where its Voxel columns do. The ground is built again only when another
   // Door is open or another Voxel column is broken: the Doors of one Tactical combat open, and its Voxel columns break,
@@ -2022,6 +2064,19 @@ export function CombatSimulatorV2({
     });
   };
 
+  /** CSIM2, Combatant menu: opens the menu of a Combatant where the pointer is. */
+  const openMenu = (combatant: string, at: { readonly x: number; readonly y: number }) => {
+    if (fight !== null) {
+      playSound(SOUND.select);
+      setMenu({ number: fight.number, combatant, at });
+    }
+  };
+  /** CSIM2, Combatant menu: the Combatant whose menu is open, while the fight or its end shows; null for none. */
+  const menuOf =
+    menu === null || !reading || menu.number !== fight?.number
+      ? null
+      : (shownState.combatants.find((item) => item.id === menu.combatant) ?? null);
+
   /**
    * CSIM2, Combatants on the Map view: a click on the Map view acts, and a drag moves the camera. The answer is whether
    * a press is taken, which only the press that drags a Combatant during Placement is.
@@ -2137,7 +2192,13 @@ export function CombatSimulatorV2({
           playSound(SOUND.main);
         }
       }
-    } else if (event.kind === 'click' && event.button === 'secondary' && state.stage !== 'ended') {
+    } else if (event.kind === 'click' && event.button === 'secondary') {
+      // Combatant menu: a click on a Combatant opens its menu, unless the click is a Tactical order.
+      const on = menuCombatant(found, selection, tile, ordersByPointerOn);
+      if (on !== null && event.inWindow !== null) {
+        openMenu(on.id, event.inWindow);
+        return false;
+      }
       // Placement, Turn, and Orders by pointer, Shoot or Strike, and Face: a Tactical input the rules reject shows its
       // message.
       const who = state.combatants.find((item) => item.id === selected) ?? null;
@@ -2149,6 +2210,7 @@ export function CombatSimulatorV2({
       } else if (
         // Orders by pointer: while the checkbox is off, a click in the fight gives no Tactical order. Each Combatant of
         // the Selection is given the Shoot, the Strike, or the Face.
+        state.stage === 'fight' &&
         ordersByPointerOn &&
         actAll(
           secondaryClicks(
@@ -2699,6 +2761,10 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ spreadConeOn: !spreadConeOn });
+    } else if (reading && key === POV_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ povOn: !povOn });
     } else if (reading && key === KNOWLEDGE_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -2852,6 +2918,15 @@ export function CombatSimulatorV2({
       title: `Spread cone: ${onOrOff(spreadConeOn)} (${SPREAD_CONE_KEY})`,
       press: () => {
         setOptions({ spreadConeOn: !spreadConeOn });
+      },
+    },
+    {
+      id: 'pov',
+      symbol: 'sights',
+      on: povOn,
+      title: `PoV: ${onOrOff(povOn)} (${POV_KEY})`,
+      press: () => {
+        setOptions({ povOn: !povOn });
       },
     },
     {
@@ -3419,6 +3494,29 @@ export function CombatSimulatorV2({
                 onPointer={onPointer}
               />
             )}
+            {/* CSIM2, PoV view: in the bottom right corner of the Map view, or over the whole of it. */}
+            {reading && povOn && map !== null && shownMap !== null ? (
+              <PovView
+                ground={{ id: map.id, map: shownMap, look, grid: gridShown }}
+                shown={pov}
+                message={povText}
+                heading={
+                  actor === null
+                    ? null
+                    : { name: actor.name, side: actor.side, doing: doingLine(shownState, actor) }
+                }
+                shot={
+                  coneAimsAt === null || cone === null ? null : spreadConeLabel(cone.spread, cone.hitChance)
+                }
+                enlarged={options.povEnlarged}
+                onEnlarge={() => {
+                  setOptions({ povEnlarged: !options.povEnlarged });
+                }}
+                onClose={() => {
+                  setOptions({ povOn: false });
+                }}
+              />
+            ) : null}
             {/* CSIM2, Layout: the Music control at the bottom right corner of the Map view. */}
             {musicShown ? <MusicControl snapshot={snapshot} over="map-view" testIdPrefix="sim2-" /> : null}
             {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
@@ -3735,6 +3833,10 @@ export function CombatSimulatorV2({
               onSpreadCone: (on) => {
                 setOptions({ spreadConeOn: on });
               },
+              povOn,
+              onPov: (on) => {
+                setOptions({ povOn: on });
+              },
               scoreBars: shownBars,
               ordersByPointerOn,
               onOrdersByPointer: (on) => {
@@ -3756,7 +3858,7 @@ export function CombatSimulatorV2({
               onExplosiveMark: (explosive) => {
                 setPressedExplosive(explosiveWith === explosive ? null : explosive);
               },
-              unsteadiness: bodies.find((body) => body.combatant === actorId)?.unsteadiness ?? null,
+              unsteadiness: actorBody?.unsteadiness ?? null,
               ownOutlook,
               folded: {
                 agents: options.agentsFolded,
@@ -3913,6 +4015,7 @@ export function CombatSimulatorV2({
                   }
             }
             onSelect={selectWith}
+            onMenu={openMenu}
             onRotate={rotate}
             onBegin={begin}
             onRandomize={place}
@@ -3930,6 +4033,37 @@ export function CombatSimulatorV2({
         ) : null}
       </div>
 
+      {/* CSIM2, Combatant menu: PoV selects the Combatant and opens the PoV view on it, or closes it. */}
+      {menu === null || menuOf === null ? null : (
+        <CombatantMenu
+          at={menu.at}
+          name={menuOf.name}
+          entries={[
+            povOn && selected === menuOf.id
+              ? {
+                  id: 'pov',
+                  label: 'Close PoV',
+                  tooltip: `Close the PoV view (${POV_KEY})`,
+                  press: () => {
+                    setOptions({ povOn: false });
+                  },
+                }
+              : {
+                  id: 'pov',
+                  label: 'PoV',
+                  tooltip:
+                    'Show the fight over the weapon of this Combatant, with the Spread of its shot as it aims',
+                  press: () => {
+                    select(menuOf.id);
+                    setOptions({ povOn: true });
+                  },
+                },
+          ]}
+          onClose={() => {
+            setMenu(null);
+          }}
+        />
+      )}
       {dialog === 'export' && map !== null ? (
         <ExportMapDialog
           text={combatMapText(map)}

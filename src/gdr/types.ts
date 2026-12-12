@@ -1073,6 +1073,12 @@ export interface TacticalAiParametersGdr {
   readonly boundReach: number;
   /** The least time from when one Fire team of a side starts its Bound to when the next does. */
   readonly boundPause: number;
+  /** The harm that the way of a move of the Bound may do right after a Step, as a share of the current health. */
+  readonly boundHarmShare: number;
+  /** The time without a Step after which that share is twice as great. */
+  readonly boundPatience: number;
+  /** The least Offence of a Firing position. */
+  readonly firingPositionOffence: number;
   /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
   readonly commitmentMargin: number;
   /** At or below this share of its `health` a Combatant whose Stance is left to the AI has Fall back. */

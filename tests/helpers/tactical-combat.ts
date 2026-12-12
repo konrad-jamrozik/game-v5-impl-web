@@ -143,6 +143,11 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   boundingOverwatchDistance: 25,
   boundReach: 320,
   boundPause: 100,
+  // With so great a bound_harm_share a move of the Bound takes any way, and with so great a firing_position_offence
+  // no Tile is a Firing position, unless a test sets them.
+  boundHarmShare: 10_000,
+  boundPatience: 100,
+  firingPositionOffence: 10_000,
   commitmentMargin: 20,
   fallBackHealthFraction: 35,
   caution: 100,

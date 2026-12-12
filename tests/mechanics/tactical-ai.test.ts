@@ -819,9 +819,12 @@ describe('TAI: Tile score', () => {
   });
 
   it('Exposure: an opponent that has several of the side in view counts for each by its share', () => {
-    // Two Agents stand in view of one Enemy, and the Tactical AI decides for none of them.
-    const state = begunByHand(started(field(), 2, 1));
-    const alone = begunByHand(started(field(), 1, 1));
+    // Two Agents stand in view of one Enemy, neither in the way of the other, and the Tactical AI decides for none of
+    // them.
+    const state = begunByHand(
+      scene(field(), [{ tile: at(0, 0) }, { tile: at(0, 1) }], [{ tile: at(10, 0) }]),
+    );
+    const alone = begunByHand(scene(field(), [{ tile: at(0, 0) }], [{ tile: at(10, 0) }]));
     expect(scoresOf(state, A1).tiles[0]!.exposure).toBe(
       Math.floor(scoresOf(alone, A1).tiles[0]!.exposure / 2),
     );
@@ -917,15 +920,18 @@ describe('TAI: Tile score', () => {
     expect(isCandidate(scoresOf(ordered(state, A1, goTo(at(7, 1))), A1, content), at(7, 1))).toBe(true);
   });
 
+  const besideEachOther = (): TacticalCombatState =>
+    scene(field(), [{ tile: at(0, 0) }, { tile: at(0, 1) }], [{ tile: at(10, 0) }]);
+
   it('Spacing: with a spacing_distance of 1, spacing_penalty for each of the others of its side that stands around the Tile or goes there', () => {
-    // The second Agent stands at (1,0), beside the first.
-    const state = begun(started(field(), 2, 1));
+    // The second Agent stands at (0,1), beside the first and not between it and the Enemy.
+    const state = begun(besideEachOther());
     const scores = scoresOf(state, A1);
     expect(scoreAt(scores, at(0, 0)).spacing).toBe(AI.spacingPenalty);
-    expect(scoreAt(scores, at(2, 1)).spacing).toBe(AI.spacingPenalty);
-    expect(scoreAt(scores, at(3, 0)).spacing).toBe(0);
+    expect(scoreAt(scores, at(1, 2)).spacing).toBe(AI.spacingPenalty);
+    expect(scoreAt(scores, at(0, 3)).spacing).toBe(0);
     // No Tile on which another Combatant stands is a Candidate Tile.
-    expect(isCandidate(scores, at(1, 0))).toBe(false);
+    expect(isCandidate(scores, at(0, 1))).toBe(false);
     // The Tiles around the Tile that its Go to names count as well, and that Tile is no Candidate Tile.
     const going = scoresOf(ordered(state, A2, goTo(at(5, 5))), A1);
     expect(scoreAt(going, at(4, 4)).spacing).toBe(AI.spacingPenalty);
@@ -934,20 +940,20 @@ describe('TAI: Tile score', () => {
   });
 
   it('Spacing: each of the others of its side takes the more the nearer it is, out to spacing_distance', () => {
-    // The second Agent stands at (1,0), beside the first.
-    const begin = begun(started(field(), 2, 1));
+    // The second Agent stands at (0,1), beside the first and not between it and the Enemy.
+    const begin = begun(besideEachOther());
     // A state holds the values of the fight.
     const state = { ...begin, ai: { ...begin.ai, spacingPenalty: 30, spacingDistance: 4 } };
     const scores = scoresOf(state, A1);
     expect(scoreAt(scores, at(0, 0)).spacing).toBe(30);
     // At a distance of 2 it takes 0.3 × (1 − 1 / 4), rounded down, and at one of 4 it takes 0.3 × (1 − 3 / 4).
-    expect(scoreAt(scores, at(3, 0)).spacing).toBe(22);
-    expect(scoreAt(scores, at(5, 0)).spacing).toBe(7);
-    expect(scoreAt(scores, at(6, 0)).spacing).toBe(0);
+    expect(scoreAt(scores, at(0, 3)).spacing).toBe(22);
+    expect(scoreAt(scores, at(0, 5)).spacing).toBe(7);
+    expect(scoreAt(scores, at(0, 6)).spacing).toBe(0);
     // The distance to the Tile that its Go to names counts when that is less.
     const going = scoresOf(ordered(state, A2, goTo(at(5, 5))), A1);
     expect(scoreAt(going, at(4, 4)).spacing).toBe(30);
-    expect(scoreAt(going, at(3, 0)).spacing).toBe(22);
+    expect(scoreAt(going, at(0, 3)).spacing).toBe(22);
   });
 
   it('Shelter: shelter_bonus × the share of the opponents that count against which the Tile shelters the Combatant', () => {

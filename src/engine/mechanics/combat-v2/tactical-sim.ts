@@ -11,7 +11,17 @@ import { directionStep, type Body, type Posture, type VoxelPoint } from './bodie
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { seenNothing, sightOf, type Seen } from './fire.ts';
 import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
-import { bodyOn, groundOf, hasSight, tileAt, tileIndex, weaponOn, type Ground } from './ground.ts';
+import {
+  bodyNumber,
+  bodyNumbers,
+  bodyOn,
+  groundOf,
+  hasSight,
+  tileAt,
+  tileIndex,
+  weaponOn,
+  type Ground,
+} from './ground.ts';
 import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf, withinRange } from './shots.ts';
 import {
@@ -476,24 +486,55 @@ export function weaponOfUnit(sim: Sim, unit: Unit, toward: TilePosition): VoxelP
 export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   const key = shooter.place * sim.units.length + target.place;
   let seen = sim.lines.get(key);
-  if (seen === undefined && !inSightRange(sim, shooter.c.tile, target.c.tile)) {
-    seen = seenNothing(weaponOfUnit(sim, shooter, target.c.tile));
+  if (seen === undefined) {
+    seen = lineAnew(sim, shooter, target);
     sim.lines.set(key, seen);
   }
-  if (seen === undefined) {
-    const others: Body[] = [];
-    for (const other of sim.units) {
-      if (other.able && !other.standIn && other !== shooter && other !== target) {
-        others.push(bodyOfUnit(sim, other));
-      }
+  return seen;
+}
+
+/**
+ * For each state of the ground: the pairs of a shooter and a body between which there is no Line of fire wherever the
+ * others stand, e.g. past a Wall, each body by its `bodyNumber`. In a fight of many Combatants a body moves in most
+ * Ticks, after which `lines` holds nothing, while the ground changes only as a Door opens or a Voxel column breaks.
+ */
+const hiddenKept = new WeakMap<Ground, Set<number>>();
+/** How many such pairs are kept for a ground; they are let go once there are more. */
+const HIDDEN_KEPT = 100_000;
+
+/** What `lineOfFire` gives, worked out anew. */
+function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
+  const { ground } = sim;
+  const from = shooter.c.tile;
+  const to = target.c.tile;
+  const weapon = weaponOfUnit(sim, shooter, to);
+  if (!inSightRange(sim, from, to)) {
+    return seenNothing(weapon);
+  }
+  let hidden = hiddenKept.get(ground);
+  if (hidden === undefined) {
+    hidden = new Set();
+    hiddenKept.set(ground, hidden);
+  }
+  const pair =
+    bodyNumber(ground, from, postureOf(shooter), facingNearest(to.x - from.x, to.y - from.y)) *
+      bodyNumbers(ground) +
+    bodyNumber(ground, to, postureOf(target), target.c.facing);
+  if (hidden.has(pair)) {
+    return seenNothing(weapon);
+  }
+  const others: Body[] = [];
+  for (const other of sim.units) {
+    if (other.able && !other.standIn && other !== shooter && other !== target) {
+      others.push(bodyOfUnit(sim, other));
     }
-    seen = sightOf(
-      sim.ground.fire,
-      weaponOfUnit(sim, shooter, target.c.tile),
-      bodyOfUnit(sim, target),
-      others,
-    );
-    sim.lines.set(key, seen);
+  }
+  const seen = sightOf(ground.fire, weapon, bodyOfUnit(sim, target), others);
+  if (seen.hiddenByGround) {
+    if (hidden.size >= HIDDEN_KEPT) {
+      hidden.clear();
+    }
+    hidden.add(pair);
   }
   return seen;
 }

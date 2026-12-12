@@ -227,11 +227,15 @@ const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 };
 
 const FALL_BACK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
-  // Two of the Agents are wounded below `fall_back_health_fraction`, 0.35 of their `health`.
-  agents: squad(RIFLE, 'north', [at(9, 32), at(14, 32), at(9, 34), at(14, 34)], (index) =>
-    index < 2 ? { health: 25 } : {},
+  // Each Agent starts so near `fall_back_health_fraction`, 0.35 of its `health`, that one hit mostly brings it below that
+  // or down. The Stance of the last is set, so that it stays in the fight once it is hit.
+  agents: squad(
+    RIFLE,
+    'north',
+    [at(9, 41), at(12, 41), at(15, 41), at(9, 43), at(12, 43), at(15, 43)],
+    (index) => ({ health: 75, ...(index === 5 ? { stance: 'advance' } : {}) }),
   ),
-  enemies: squad(MACHINE_GUN, 'south', [at(6, 6), at(10, 6), at(14, 6), at(18, 6)]),
+  enemies: squad(RIFLE, 'south', [at(8, 7), at(12, 7), at(16, 7)], () => ({ stance: 'holdPosition' })),
 };
 
 const COVERING_FIRE_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
@@ -322,7 +326,8 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'open_ground',
     name: 'Open ground',
-    shows: 'Advancing, the start of Bounding overwatch, Bounds with no cover, Fire teams, and Spacing.',
+    shows:
+      'Advancing, the start of Bounding overwatch, Firing positions, Bounds with no cover, Fire teams, and Spacing.',
     plainView: true,
     map: built('open_ground', 'Open ground', OPEN_SIZE, OPEN_SIDES),
     ...OPEN_SIDES,
@@ -405,7 +410,8 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'doorway',
     name: 'Doorway',
-    shows: 'The way of the Pathfinder, Pull through one opening, and Spacing at it.',
+    shows:
+      'The way of the Pathfinder, Pull through one opening, the harm of a way across it, and Spacing at it.',
     plainView: true,
     map: built('doorway', 'Doorway', OPEN_SIZE, OPEN_SIDES, (ground) =>
       ground.edges(WALL, at(0, 23), at(23, 23), 'north').edges(DOORWAY, at(12, 23), at(12, 23), 'north'),
@@ -418,11 +424,13 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     shows:
       'Falling back to the Starting area, the Caution of the wounded, and a set Stance that keeps a wounded Combatant in the fight.',
     plainView: true,
-    map: built('fall_back', 'Fall back', { width: 24, height: 40 }, FALL_BACK_SIDES, (ground) =>
+    map: built('fall_back', 'Fall back', OPEN_SIZE, FALL_BACK_SIDES, (ground) =>
       ground
-        .edges(HALF_WALL, at(5, 20), at(6, 20), 'north')
-        .edges(HALF_WALL, at(16, 18), at(17, 18), 'north')
-        .edges(HALF_WALL, at(10, 27), at(12, 27), 'north'),
+        // The Wall round whose ends the Agents go, so that they are far ahead when they are first shot at, and the
+        // Half-walls past both ends.
+        .edges(WALL, at(4, 28), at(19, 28), 'north')
+        .edges(HALF_WALL, at(1, 24), at(3, 24), 'north')
+        .edges(HALF_WALL, at(20, 24), at(22, 24), 'north'),
     ),
     ...FALL_BACK_SIDES,
   },

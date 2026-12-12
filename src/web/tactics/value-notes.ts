@@ -28,6 +28,12 @@ const AI_NOTES: Readonly<Record<string, string>> = {
     'a side starts Bounding overwatch once one of its Combatants is this near an opponent, in Tiles, and cover counts against the nearest opponent only this near',
   bound_reach: 'how far one move of a Bound may go, as the way from where the move started: 8 straight Steps',
   bound_pause: 'the least time of a Bound',
+  bound_harm_share:
+    'the share of its current health that the way of a move of the Bound may cost a Combatant right after a Step: at 0.05 and a health of 30, 1.5',
+  bound_patience:
+    'after this long without a Step a Combatant takes a way that costs twice that share, after twice as long three times, and so on',
+  firing_position_offence:
+    'a Combatant that goes forward keeps its Tile and shoots where it would deal at least this much health in each Time Unit from it',
   bound_detour:
     'how much further from what the Task draws toward a move of the Bound may end, on a Sheltered Tile: 1.5 straight Steps',
   commitment_margin: 'by how much another Candidate Tile must beat the one a Combatant is on or going to',
