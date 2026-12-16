@@ -11,6 +11,7 @@ import {
   HEALTH_BARS_KEY,
   LINE_OF_SIGHT_KEY,
   NAMES_KEY,
+  OUTLINES_KEY,
   POV_KEY,
   SIGHT_CHOICES,
   SIGHT_LINES_KEY,
@@ -45,6 +46,7 @@ const VIEW_SWITCHES = {
   strainBarsOn: { symbol: 'bars', name: 'Strain bars', key: STRAIN_BARS_KEY },
   namesOn: { symbol: 'name', name: 'Names', key: NAMES_KEY },
   goToMarksOn: { symbol: 'goTo', name: 'Go to marks', key: GO_TO_MARKS_KEY },
+  outlinesOn: { symbol: 'person', name: 'Combatant outlines', key: OUTLINES_KEY },
 } as const satisfies Partial<Record<keyof ViewOptions, SwitchLook>>;
 
 /** TSIM, Layout, View switches: the two more of the Tactics simulator, which stand after the others. */

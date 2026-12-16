@@ -193,6 +193,8 @@ export const SIGHT_LINES_KEY = 'G';
 export const AIM_LINES_KEY = 'A';
 export const SPREAD_CONE_KEY = 'S';
 export const POV_KEY = 'Z';
+/** CSIM2, Symbols: the 0 key presses the Combatant outlines checkbox. */
+export const OUTLINES_KEY = '0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Time
@@ -1140,7 +1142,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -3685,6 +3687,8 @@ export interface ViewReadings {
   readonly strain?: readonly TacticalStrain[] | null;
   /** Symbols, Names: whether the name of every Combatant Able to fight stands under it. */
   readonly names: boolean;
+  /** Symbols, Combatant outlines: whether an outline runs around the figure of every Combatant Able to fight. */
+  readonly outlines: boolean;
   /** Symbols, Go to marks: whether the floor shows the Go to of every Combatant. */
   readonly goToMarks: boolean;
   /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while they are shown. */
@@ -3984,6 +3988,7 @@ export const NO_READINGS: ViewReadings = {
   healthBars: false,
   strain: null,
   names: false,
+  outlines: false,
   goToMarks: false,
   goToPaths: new Map(),
   blast: null,
@@ -4074,6 +4079,15 @@ export function combatViewAt(input: {
   return {
     time: time / TIME_UNIT,
     figures,
+    outlined: new Set(
+      readings.outlines
+        ? figures.flatMap((pose) => {
+            const combatant = byId.get(pose.id);
+            const stands = pose.ghost === true || (combatant !== undefined && ableToFight(combatant));
+            return stands ? [pose.id] : [];
+          })
+        : [],
+    ),
     shots: shotEffectsAt(state, time, input.shotOf, harms),
     tints: told ? readings.tints : [],
     shade: readings.shade,

@@ -681,6 +681,8 @@ export interface CombatView {
   /** The time of the Tactical combat, in Time Units, at which each shot of `shots` is drawn. */
   readonly time: number;
   readonly figures: readonly FigurePose[];
+  /** Symbols, Combatant outlines: the Combatants around whose figure an outline runs; none where left out. */
+  readonly outlined?: ReadonlySet<string>;
   /** Fire: the shots whose flash, round or beam, sparks, and smoke are drawn as far as they have come at `time`. */
   readonly shots: readonly ShotEffect[];
   /** The tinted Tiles. The scene writes them anew only when given another list, so a list that changes is replaced. */

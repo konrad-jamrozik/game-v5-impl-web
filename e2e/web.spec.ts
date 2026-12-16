@@ -1982,7 +1982,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
     );
   }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(14);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(15);
   await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'sim2-switch-tile-scores').click();
   await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
@@ -2050,9 +2050,9 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Show all turns every other button on, and then every one off.
   const others = id(page, 'sim2-switches').locator('button:not([data-testid="sim2-switch-all"])');
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(13);
+  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(14);
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(13);
+  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(14);
   await id(page, 'sim2-switch-all').click();
   await id(page, 'sim2-switch-pov').click();
   await id(page, 'sim2-switch-spread-cone').click();
@@ -2125,6 +2125,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-go-to-marks')).not.toBeChecked();
   await id(page, 'sim2-switch-go-to-marks').click();
   await expect(id(page, 'combat-go-to-marks')).toBeChecked();
+  await page.keyboard.press('0');
+  await expect(id(page, 'combat-outlines')).not.toBeChecked();
+  await id(page, 'sim2-switch-outlines').click();
+  await expect(id(page, 'combat-outlines')).toBeChecked();
   // Symbols: the line above the Map view tells the Stance of each side, which is left to the Tactical AI.
   await expect(id(page, 'sim2-side-stance-agents')).toHaveText('Advance AI');
   await expect(id(page, 'sim2-side-stance-agents').locator('svg')).toHaveAttribute('data-symbol', 'arrow');

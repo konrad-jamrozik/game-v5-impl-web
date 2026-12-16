@@ -33,7 +33,8 @@ export type SymbolId =
   | 'bar'
   | 'bars'
   | 'name'
-  | 'goTo';
+  | 'goTo'
+  | 'person';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
 export interface SymbolShape {
@@ -69,6 +70,12 @@ export const STRIP_RIM = 0.035;
 export const GO_TO_PATH_WIDTH = 0.05;
 /** CSIM2, Symbols, Go to marks: the black outline of each bar of a Go to mark is this wide, in metres. */
 export const GO_TO_OUTLINE = 0.035;
+/**
+ * CSIM2, Symbols, Combatant outlines: how wide the outline around a figure is on the screen at every zoom, and how much
+ * wider its black rim reaches, in pixels of the page.
+ */
+export const FIGURE_OUTLINE_PIXELS = 2.5;
+export const FIGURE_OUTLINE_RIM_PIXELS = 1.25;
 /** CSIM2, Orders by pointer, Selection: the inner and the outer radius of the ring of the selected Combatant. */
 export const SELECTED_RING = [0.34, 0.46] as const;
 /** The inner and the outer radius of the ring of another Combatant of the Selection, and of that of a Contact. */
@@ -133,6 +140,12 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   bars: { stroke: '', fill: 'M3 4.5H18V8H3ZM3 10.2H13V13.8H3ZM3 16H21V19.5H3Z' },
   // Names: a letter over a line.
   name: { stroke: 'M7 16L12 4L17 16M9 11.5H15M4 20.5H20', fill: '' },
+  // Combatant outlines: the outline of a person.
+  person: {
+    stroke:
+      'M12 6.8m-3.8 0a3.8 3.8 0 1 0 7.6 0a3.8 3.8 0 1 0 -7.6 0M4.5 21V18.5C4.5 15.8 6.4 14.2 9 14.2H15C17.6 14.2 19.5 15.8 19.5 18.5V21Z',
+    fill: '',
+  },
   // Go to marks: a Path that bends on its way to a Tile, which is marked.
   goTo: { stroke: 'M3 20.5H9L13 13M10.5 3H21V13H10.5Z', fill: '' },
   // Aim lines: the sight of a weapon, a ring with four marks.

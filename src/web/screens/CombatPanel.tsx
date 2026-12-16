@@ -72,6 +72,7 @@ import {
   HEALTH_BARS_KEY,
   GO_TO_MARKS_KEY,
   NAMES_KEY,
+  OUTLINES_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
   type ScoreBar,
@@ -542,6 +543,7 @@ export interface SightControls {
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly goToMarksOn: boolean;
+  readonly outlinesOn: boolean;
   readonly onTaskSymbols: (on: boolean) => void;
   readonly onExposureSymbols: (on: boolean) => void;
   readonly healthBarsOn: boolean;
@@ -552,6 +554,7 @@ export interface SightControls {
   readonly logExpanded: boolean;
   readonly onLogExpanded: (expanded: boolean) => void;
   readonly onGoToMarks: (on: boolean) => void;
+  readonly onOutlines: (on: boolean) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
   readonly onSightOf: (choice: SightChoice) => void;
@@ -891,6 +894,22 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
             />
             <span>Go to marks</span>
             <kbd>{GO_TO_MARKS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Outline every Combatant in a colour of its side, seen through walls and trees (${OUTLINES_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-outlines"
+              checked={sight.outlinesOn}
+              onChange={(event) => {
+                sight.onOutlines(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Combatant outlines</span>
+            <kbd>{OUTLINES_KEY}</kbd>
           </label>
         </div>
       </section>

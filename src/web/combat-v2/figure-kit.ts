@@ -134,6 +134,30 @@ export interface PartMesh {
   readonly shapes: Uint32Array;
 }
 
+/**
+ * CSIM2, Symbols, Combatant outlines: for each corner of a part, the mean of the normals of all the corners at its
+ * point, so that a part grown along them stays whole where two of its faces meet at an edge.
+ */
+export function outwardNormals(mesh: Pick<PartMesh, 'positions' | 'normals'>): Float32Array {
+  const { positions, normals } = mesh;
+  const places = Array.from({ length: positions.length / 3 }, (_, corner) =>
+    [0, 1, 2].map((axis) => Math.round((positions[corner * 3 + axis] ?? 0) * 1e5)).join(','),
+  );
+  const sums = new Map<string, [number, number, number]>();
+  places.forEach((place, corner) => {
+    const sum = sums.get(place) ?? [0, 0, 0];
+    for (const axis of [0, 1, 2] as const) {
+      sum[axis] += normals[corner * 3 + axis] ?? 0;
+    }
+    sums.set(place, sum);
+  });
+  const outward = new Float32Array(normals.length);
+  places.forEach((place, corner) => {
+    outward.set(unit(sums.get(place) ?? ORIGIN), corner * 3);
+  });
+  return outward;
+}
+
 /** One cross-section of a skin: its middle, its two axes, and how far it reaches along each. */
 export interface Station {
   readonly c: Vec3;

@@ -49,6 +49,8 @@ export interface HelpSceneContent {
     readonly pose?: HelpPose;
     /** The figure of a Contact is half see-through. */
     readonly ghost?: boolean;
+    /** Combatant outlines: whether the outline of its side runs around it. */
+    readonly outlined?: boolean;
     readonly strips?: readonly HelpStrip[];
   }[];
   readonly symbols?: readonly {
@@ -167,6 +169,22 @@ const goToPicture = (
     goTos: [{ tile: tile(3, 1), colour: markColour }],
   },
 });
+
+const AROUND_GROUP: HelpGroup = {
+  heading: 'Around a Combatant',
+  entries: [
+    {
+      heading: 'Combatant outlines',
+      shownBy: 'outlinesOn',
+      text: 'where every Combatant Able to fight is, and whose side it is on. The outline is seen through walls, roofs, and trees, and is as wide however far out the camera is.',
+      pictures: (['agents', 'enemies'] as const).map((side) => ({
+        key: side,
+        caption: `${side === 'agents' ? 'Cyan' : 'Magenta'}: ${SIDE_NAMES[side]}.`,
+        shows: { wide: 2, deep: 1, figures: [{ at: { x: 1, z: 0.5 }, side, outlined: true }] },
+      })),
+    },
+  ],
+};
 
 const FLOOR_GROUP: HelpGroup = {
   heading: 'Marks on the floor',
@@ -460,7 +478,13 @@ const LINE_GROUP: HelpGroup = {
 };
 
 /** CSIM2, Help dialog: the groups of Symbols and marks, in their order. */
-export const HELP_GROUPS: readonly HelpGroup[] = [FLOOR_GROUP, SYMBOL_GROUP, BAR_GROUP, LINE_GROUP];
+export const HELP_GROUPS: readonly HelpGroup[] = [
+  AROUND_GROUP,
+  FLOOR_GROUP,
+  SYMBOL_GROUP,
+  BAR_GROUP,
+  LINE_GROUP,
+];
 
 /** TSIM, Map view marks: a Fire team whose Combatants each have a line to its Team leader. */
 const fireTeamPicture = (side: Side, dashed: boolean, caption: string): HelpPicture => ({

@@ -77,8 +77,8 @@ export interface ViewOptions {
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
   /**
-   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, the Names, and the Go to marks
-   * checkboxes.
+   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, the Names, the Go to marks,
+   * and the Combatant outlines checkboxes.
    */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
@@ -86,6 +86,7 @@ export interface ViewOptions {
   readonly strainBarsOn: boolean;
   readonly namesOn: boolean;
   readonly goToMarksOn: boolean;
+  readonly outlinesOn: boolean;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
   readonly ordersByPointerOn: boolean;
   /** Fight, Combatants: whether the rows of each side are folded away. */
@@ -139,6 +140,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   strainBarsOn: true,
   namesOn: false,
   goToMarksOn: true,
+  outlinesOn: true,
   ordersByPointerOn: false,
   agentsFolded: false,
   enemiesFolded: false,
@@ -229,6 +231,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
     namesOn: onOff(held['namesOn'], opening.namesOn),
     goToMarksOn: onOff(held['goToMarksOn'], goToMarksOpening(held)),
+    outlinesOn: onOff(held['outlinesOn'], opening.outlinesOn),
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),

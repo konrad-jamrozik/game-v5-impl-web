@@ -84,6 +84,25 @@ describe('CSIM2: What each side knows', () => {
     expect(shownOn(state, 'everything')).toEqual(tilesOf(state));
   });
 
+  it('outlines each Combatant shown that is Able to fight, and the figure of a Contact, while the outlines are on', () => {
+    const outlined = (knowledge: KnowledgeChoice, outlines: boolean): readonly string[] => {
+      const state = fight();
+      const view = combatViewAt({
+        state,
+        pieces: PIECES,
+        time: state.time,
+        selection: NO_SELECTION,
+        shotOf: () => null,
+        readings: { ...NO_READINGS, outlines },
+        knowledge,
+      });
+      return [...(view.outlined ?? [])].sort();
+    };
+    expect(outlined('everything', true)).toEqual([A1, SPOTTED, MOVED, UNKNOWN]);
+    expect(outlined('agents', true)).toEqual([A1, SPOTTED, MOVED]);
+    expect(outlined('everything', false)).toEqual([]);
+  });
+
   it('shows everything during Placement', () => {
     const state = withValues(placing(), UNKNOWN, { spotted: false, contact: null });
     expect(shownOn(state, 'agents')).toEqual(tilesOf(state));

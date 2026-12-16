@@ -58,6 +58,7 @@ import {
   ROOFS_KEY,
   WALLS_KEY,
   blastLegendEntries,
+  figureOutlineLegendEntries,
   catalogueButtonLabel,
   crownsButtonLabel,
   editMapButtonLabel,
@@ -85,6 +86,7 @@ import {
   SPEEDS,
   SYMBOL_LOOKS,
   NO_READINGS,
+  OUTLINES_KEY,
   PLAY_KEY,
   PLAY_ON_TIME,
   AIM_LINES_KEY,
@@ -368,6 +370,8 @@ const sameRegion = (a: Region | null, b: Region | null): boolean =>
 const BLAST_LEGEND = blastLegendEntries(MAP_PALETTE);
 /** PCAT, Panel, Voxel outlines: what the legend names while the outlines are drawn. */
 const OUTLINE_LEGEND = outlineLegendEntries(MAP_PALETTE);
+/** CSIM2, Layout: what the legend names while the Combatant outlines checkbox is on. */
+const FIGURE_OUTLINE_LEGEND = figureOutlineLegendEntries(MAP_PALETTE);
 /** CSIM2, Layout: a legend that names more things than this lists them in columns of this many. */
 const LEGEND_ROWS = 14;
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
@@ -531,7 +535,7 @@ export function CombatSimulatorV2({
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, strainBarsOn } = options;
-  const { namesOn, goToMarksOn, ordersByPointerOn } = options;
+  const { namesOn, goToMarksOn, outlinesOn, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -1369,6 +1373,7 @@ export function CombatSimulatorV2({
         strain: strainBarsOn ? strain : null,
         names: namesOn,
         exposures,
+        outlines: outlinesOn,
         goToMarks: goToMarksOn,
         goToPaths,
         blast: blast?.preview ?? null,
@@ -2817,6 +2822,10 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ goToMarksOn: !goToMarksOn });
+    } else if (reading && key === OUTLINES_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ outlinesOn: !outlinesOn });
     }
   };
   useEffect(() => {
@@ -2857,6 +2866,7 @@ export function CombatSimulatorV2({
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
+    ...(reading && outlinesOn ? FIGURE_OUTLINE_LEGEND : []),
   ];
   // CSIM2 and TSIM, Layout, View switches: "Show all", which turns all the others on or off, and the others.
   const switchedOptions = { view: options, tactics: tacticsOn ? tacticsOptions : null };
@@ -3763,6 +3773,7 @@ export function CombatSimulatorV2({
               taskSymbolsOn,
               exposureSymbolsOn,
               goToMarksOn,
+              outlinesOn,
               onTaskSymbols: (on) => {
                 setOptions({ taskSymbolsOn: on });
               },
@@ -3783,6 +3794,9 @@ export function CombatSimulatorV2({
               },
               onGoToMarks: (on) => {
                 setOptions({ goToMarksOn: on });
+              },
+              onOutlines: (on) => {
+                setOptions({ outlinesOn: on });
               },
               // TSIM, Tactics panel, Fight: the Sight part also holds the Fire teams and the Tactician marks checkboxes.
               moreSight: tacticsOn ? (

@@ -20,6 +20,11 @@ export interface MapPalette {
   readonly grid: string;
   /** CSIM2, Glossary: the Side colour of each side. */
   readonly areas: Readonly<Record<Side, string>>;
+  /**
+   * CSIM2, Symbols, Combatant outlines: the outline around the figures of each side: Agents' outline and Enemies'
+   * outline, which nothing else on the Map view has.
+   */
+  readonly figureOutlines: Readonly<Record<Side, string>>;
   /** The stripes on the floor of each Starting area: a grey slightly tinted with the Side colour of its side. */
   readonly startingAreas: Readonly<Record<Side, string>>;
   /** MAPED, Strokes: the highlight of what a Stroke covers: Text. */
@@ -111,6 +116,10 @@ export const MAP_PALETTE: MapPalette = {
   areas: {
     agents: '#b7c77a',
     enemies: '#ff7f78',
+  },
+  figureOutlines: {
+    agents: '#00e5ff',
+    enemies: '#ff2bd0',
   },
   startingAreas: {
     agents: '#a3a996',

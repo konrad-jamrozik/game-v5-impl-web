@@ -17,6 +17,8 @@ import {
 import type { HelpPose, HelpSceneContent, HelpStrip } from '../combat-v2/help-marks.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import {
+  FIGURE_OUTLINE_PIXELS,
+  FIGURE_OUTLINE_RIM_PIXELS,
   GHOST_OPACITY,
   GO_TO_OUTLINE,
   GO_TO_PATH_WIDTH,
@@ -165,6 +167,21 @@ function Figure(props: { side: Side; pose: HelpPose }) {
   );
 }
 
+/** Combatant outlines: what draws the outline of a side around a figure, and its black rim around that. */
+const outlineFilter = (side: Side): string =>
+  (
+    [
+      [FIGURE_OUTLINE_PIXELS, MAP_PALETTE.figureOutlines[side]],
+      [FIGURE_OUTLINE_RIM_PIXELS, '#000000'],
+    ] as const
+  )
+    .flatMap(([wide, colour]) =>
+      [`${wide}px 0`, `-${wide}px 0`, `0 ${wide}px`, `0 -${wide}px`].map(
+        (aside) => `drop-shadow(${aside} 0 ${colour})`,
+      ),
+    )
+    .join(' ');
+
 /** A symbol over a Combatant: on its dark disc, or, for the triangle of the Exposure, with its dark rim. */
 function Over(props: { symbol: SymbolId; x: number; y: number; colour: string; opacity: number }) {
   const shape = SYMBOLS[props.symbol];
@@ -293,12 +310,13 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
         )),
       )}
       {figures.map((figure, index) => (
-        <g
-          key={index}
-          transform={`translate(${figure.at.x * METRE} ${figure.at.z * METRE * FLOOR}) scale(${METRE} ${METRE * UPRIGHT})`}
-          opacity={figure.ghost === true ? GHOST_OPACITY : 1}
-        >
-          <Figure side={figure.side} pose={figure.pose ?? 'standing'} />
+        <g key={index} style={figure.outlined === true ? { filter: outlineFilter(figure.side) } : undefined}>
+          <g
+            transform={`translate(${figure.at.x * METRE} ${figure.at.z * METRE * FLOOR}) scale(${METRE} ${METRE * UPRIGHT})`}
+            opacity={figure.ghost === true ? GHOST_OPACITY : 1}
+          >
+            <Figure side={figure.side} pose={figure.pose ?? 'standing'} />
+          </g>
         </g>
       ))}
       {figures.map((figure, index) =>

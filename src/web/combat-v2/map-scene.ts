@@ -54,7 +54,8 @@ import {
   type TintColour,
 } from './combat-view.ts';
 import { FIGURE_MATERIALS, figureMesh, weaponMeshKey, type FigureMeshKey } from './figure-parts.ts';
-import { SHOULDER_HEIGHT, figureParts, heldShapes } from './figure-rig.ts';
+import { SHOULDER_HEIGHT, figureParts, heldShapes, type PlacedPart } from './figure-rig.ts';
+import { outwardNormals } from './figure-kit.ts';
 import { mountLook } from './look-scene.ts';
 import type { Cover } from './map-editor.ts';
 import type { Region } from './map-regions.ts';
@@ -80,6 +81,8 @@ import {
   GHOST_OPACITY,
   GO_TO_OUTLINE,
   GO_TO_PATH_WIDTH,
+  FIGURE_OUTLINE_PIXELS,
+  FIGURE_OUTLINE_RIM_PIXELS,
   SELECTED_RING,
   STRIP_RIM,
   STRIP_THICK,
@@ -389,6 +392,33 @@ void main() {
   #include <colorspace_fragment>
 }
 `;
+/**
+ * CSIM2, Symbols, Combatant outlines: a figure is drawn grown by some pixels of the screen at every zoom: each corner
+ * goes outward along its normal as the screen shows it. The pixels of the figures themselves are left out by the
+ * stencil, so that the outline alone is seen, and nothing in front hides it.
+ */
+const FIGURE_OUTLINE_VERTEX = `
+uniform vec2 resolution;
+uniform float wide;
+varying vec3 vColour;
+void main() {
+  mat4 placed = projectionMatrix * modelViewMatrix * instanceMatrix;
+  vColour = instanceColor;
+  gl_Position = placed * vec4(position, 1.0);
+  vec2 away = (placed * vec4(normal, 0.0)).xy * resolution;
+  float far = length(away);
+  if (far > 0.0) {
+    gl_Position.xy += (away / far) * wide * 2.0 / resolution * gl_Position.w;
+  }
+}
+`;
+const FIGURE_OUTLINE_FRAGMENT = `
+varying vec3 vColour;
+void main() {
+  gl_FragColor = vec4(vColour, 1.0);
+  #include <colorspace_fragment>
+}
+`;
 const SHADE_VERTEX = `
 varying vec2 vUv;
 void main() {
@@ -607,7 +637,7 @@ export async function mountMapScene(
   let bursts: readonly Burst[] = [];
   let burstsKey = '';
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(palette.background);
   renderer.shadowMap.enabled = true;
@@ -1231,6 +1261,81 @@ export async function mountMapScene(
     }
     return pool;
   };
+  /**
+   * CSIM2, Symbols, Combatant outlines: each part of a figure that is outlined is drawn three times more, over
+   * everything: first only into the stencil, which marks the pixels of all the figures; then grown by the width of the
+   * outline in the colour of its side, where nothing is marked, which marks those pixels too; and then grown by its rim
+   * as well, in black, where still nothing is marked.
+   */
+  const outlineResolution = new THREE.Vector2(1, 1);
+  const grownBy = (pixels: number): Three.ShaderMaterial =>
+    new THREE.ShaderMaterial({
+      vertexShader: FIGURE_OUTLINE_VERTEX,
+      fragmentShader: FIGURE_OUTLINE_FRAGMENT,
+      uniforms: {
+        resolution: { value: outlineResolution },
+        wide: { value: pixels * renderer.getPixelRatio() },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      stencilWrite: true,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilRef: 0,
+      stencilZPass: THREE.IncrementStencilOp,
+    });
+  const figureOutlineMaterials = {
+    mask: new THREE.MeshBasicMaterial({
+      transparent: true,
+      colorWrite: false,
+      depthTest: false,
+      depthWrite: false,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilZPass: THREE.ReplaceStencilOp,
+    }),
+    line: grownBy(FIGURE_OUTLINE_PIXELS),
+    rim: grownBy(FIGURE_OUTLINE_PIXELS + FIGURE_OUTLINE_RIM_PIXELS),
+  };
+  const figureOutlineColours = {
+    agents: colourOf(palette.figureOutlines.agents),
+    enemies: colourOf(palette.figureOutlines.enemies),
+  };
+  interface FigureOutlinePools {
+    readonly mask: Pool;
+    readonly line: Pool;
+    readonly rim: Pool;
+    readonly geometry: Three.BufferGeometry;
+  }
+  const figureOutlinePools = new Map<FigureMeshKey, FigureOutlinePools>();
+  const figureOutlinePoolsOf = (key: FigureMeshKey): FigureOutlinePools => {
+    let made = figureOutlinePools.get(key);
+    if (made === undefined) {
+      const mesh = figureMesh(key);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+      geometry.setAttribute('normal', new THREE.BufferAttribute(outwardNormals(mesh), 3));
+      geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
+      made = {
+        mask: poolOf(geometry, figureOutlineMaterials.mask, { order: 8.1 }),
+        line: poolOf(geometry, figureOutlineMaterials.line, { order: 8.2 }),
+        rim: poolOf(geometry, figureOutlineMaterials.rim, { order: 8.3 }),
+        geometry,
+      };
+      figureOutlinePools.set(key, made);
+    }
+    return made;
+  };
+  const putFigureOutline = (parts: readonly PlacedPart[], side: Side): void => {
+    for (const part of parts) {
+      const { mask, line, rim } = figureOutlinePoolsOf(part.mesh);
+      drawn.matrix.fromArray(part.matrix);
+      mask.put(drawn.matrix, markOutline);
+      line.put(drawn.matrix, figureOutlineColours[side]);
+      rim.put(drawn.matrix, markOutline);
+    }
+  };
   const pools = {
     // Over everything, so that no wall hides it: the bars of the outlook, the marks of Tiles, the Path, and the lines.
     over: poolOf(unitBox, combatMaterials.over, { order: 9 }),
@@ -1477,6 +1582,7 @@ export async function mountMapScene(
     // The figure of a Contact and the flash of a hit are made when a figure first needs them, which is too late here.
     ghostPoolsOf(weaponMeshKey('blade'), 'agents');
     flashPool(weaponMeshKey('blade'), 0);
+    figureOutlinePoolsOf(weaponMeshKey('blade'));
     const hidden: Three.Object3D[] = [];
     const culled: Three.Object3D[] = [];
     const emptyPools: Three.InstancedMesh[] = [];
@@ -2529,6 +2635,11 @@ export async function mountMapScene(
     for (const pool of flashPools.values()) {
       pool.begin();
     }
+    for (const { mask, line, rim } of figureOutlinePools.values()) {
+      mask.begin();
+      line.begin();
+      rim.begin();
+    }
     for (const pool of [...smokePools, bubblePool]) {
       pool.begin();
     }
@@ -2571,7 +2682,11 @@ export async function mountMapScene(
         // What each side knows: the figure of a Contact tells nothing of what becomes of its Combatant.
         if (figure.ghost === true) {
           const shade = drawn.colour.setScalar(figureShade(figure));
-          for (const part of figureParts(figure)) {
+          const parts = figureParts(figure);
+          if (view.outlined?.has(figure.id) === true) {
+            putFigureOutline(parts, figure.side);
+          }
+          for (const part of parts) {
             drawn.matrix.fromArray(part.matrix);
             for (const pool of ghostPoolsOf(part.mesh, figure.side)) {
               pool.put(drawn.matrix, shade);
@@ -2590,7 +2705,11 @@ export async function mountMapScene(
         const flash = harmed !== null && (hit === null || harmed.strength > hit.strength) ? harmed : hit;
         const flashStep =
           flash === null ? -1 : Math.min(FLASH_STEPS, Math.round(flash.strength * FLASH_STEPS)) - 1;
-        for (const part of figureParts(pose)) {
+        const parts = figureParts(pose);
+        if (view.outlined?.has(figure.id) === true) {
+          putFigureOutline(parts, pose.side);
+        }
+        for (const part of parts) {
           figurePool(part.mesh, pose.side).put(drawn.matrix.fromArray(part.matrix), shade);
           if (flash !== null && flashStep >= 0) {
             flashPool(part.mesh, flashStep).put(drawn.matrix, combatColours.flash[flash.took]);
@@ -3094,6 +3213,11 @@ export async function mountMapScene(
     for (const pool of flashPools.values()) {
       pool.end();
     }
+    for (const { mask, line, rim } of figureOutlinePools.values()) {
+      mask.end();
+      line.end();
+      rim.end();
+    }
   };
 
   const placeCamera = (): void => {
@@ -3111,6 +3235,7 @@ export async function mountMapScene(
     // The flash of a Blast covers the whole of what the camera shows, and a puff is as wide on the screen as it is.
     flashSheet.scale.set(half * ratio, half, 1);
     puffScale.value = canvas.height / view.viewHeight;
+    outlineResolution.set(canvas.width, canvas.height);
     // CSIM2, Symbols: the symbols keep their least size on the screen as the camera zooms.
     for (const sprite of symbolSprites) {
       sprite.scale.setScalar(symbolSize());
@@ -3647,6 +3772,16 @@ export async function mountMapScene(
         geometry.dispose();
       }
       flashGeometries.clear();
+      for (const { mask, line, rim, geometry } of figureOutlinePools.values()) {
+        mask.dispose();
+        line.dispose();
+        rim.dispose();
+        geometry.dispose();
+      }
+      figureOutlinePools.clear();
+      for (const material of Object.values(figureOutlineMaterials)) {
+        material.dispose();
+      }
       for (const material of flashMaterials) {
         material.dispose();
       }

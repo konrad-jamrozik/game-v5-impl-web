@@ -258,6 +258,17 @@ export function sightLegendEntries(palette: MapPalette, side: Side): LegendEntry
   });
 }
 
+/** CSIM2, Layout: while the Combatant outlines checkbox is on, the legend names the outline of each side. */
+export function figureOutlineLegendEntries(palette: MapPalette): LegendEntry[] {
+  return SIDES.map((side) => ({
+    key: `figure-outline-${side}`,
+    name: `Combatant of the ${SIDE_NAMES[side]}`,
+    colour: palette.figureOutlines[side],
+    opacity: 1,
+    line: null,
+  }));
+}
+
 const SIGHT_LINE_NAMES: Readonly<Record<LineLook, string>> = {
   each: 'Sight line: each has the other in sight',
   selectedOnly: 'Sight line: only the selected Combatant has it in sight',
