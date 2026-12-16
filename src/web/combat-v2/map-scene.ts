@@ -1433,7 +1433,14 @@ export async function mountMapScene(
   let disposed = false;
   let frame = 0;
 
-  const aspect = (): number => (host.clientHeight > 0 ? host.clientWidth / host.clientHeight : 1);
+  /**
+   * How large the Map view is, in pixels of the page, as `fitHost` found it last. Asking the page for it has the browser
+   * lay the page out anew wherever something on it changed, so it is asked only when the Map view is resized, and not
+   * for each symbol of each frame.
+   */
+  let hostWidth = host.clientWidth;
+  let hostHeight = host.clientHeight;
+  const aspect = (): number => (hostHeight > 0 ? hostWidth / hostHeight : 1);
 
   /** Whether the Pieces drawn may differ from what is to be shown, so that they are looked at before the next frame. */
   let piecesStale = true;
@@ -2152,10 +2159,7 @@ export async function mountMapScene(
   let symbolsPut = 0;
   /** How large a symbol is, in metres: its size, or what its least size on the screen comes to as the camera stands. */
   const symbolSize = (): number =>
-    Math.max(
-      SYMBOL_SIZE,
-      host.clientHeight > 0 ? (SYMBOL_LEAST_POINTS * view.viewHeight) / host.clientHeight : 0,
-    );
+    Math.max(SYMBOL_SIZE, hostHeight > 0 ? (SYMBOL_LEAST_POINTS * view.viewHeight) / hostHeight : 0);
   /** `centre` says which point of the picture stands over the Combatant, from 0 at its left edge to 1 at its right. */
   const putSymbol = (
     id: SymbolId,
@@ -3130,10 +3134,14 @@ export async function mountMapScene(
     placeCamera();
   };
 
+  /** Reads how large the Map view is, and draws it so large. */
+  const sizeToHost = (): void => {
+    hostWidth = host.clientWidth;
+    hostHeight = host.clientHeight;
+    renderer.setSize(Math.max(1, hostWidth), Math.max(1, hostHeight), false);
+  };
   const fitHost = (): void => {
-    const width = Math.max(1, host.clientWidth);
-    const height = Math.max(1, host.clientHeight);
-    renderer.setSize(width, height, false);
+    sizeToHost();
     // The zoom stays within its limits in the new shape of the Map view.
     setView(zoomed(view, 0, extent, aspect()));
     placeSights();
@@ -3156,8 +3164,8 @@ export async function mountMapScene(
     if (zoom === undefined || zoom.scale <= 1) {
       sightsCamera.clearViewOffset();
     } else {
-      const width = Math.max(1, host.clientWidth);
-      const height = Math.max(1, host.clientHeight);
+      const width = Math.max(1, hostWidth);
+      const height = Math.max(1, hostHeight);
       sightsCamera.setViewOffset(
         width * zoom.scale,
         height * zoom.scale,
@@ -3338,7 +3346,7 @@ export async function mountMapScene(
     setView(
       cameraDragOf(press.button) === 'turn'
         ? turned(view, dx * TURN_PER_PIXEL)
-        : moved(view, dx, dy, Math.max(1, host.clientHeight), extent),
+        : moved(view, dx, dy, Math.max(1, hostHeight), extent),
     );
   };
   const onPointerUp = (event: PointerEvent): void => {
@@ -3437,7 +3445,7 @@ export async function mountMapScene(
   const showMap = (): void => {
     showGround();
     quarter = '';
-    renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
+    sizeToHost();
     setView(openingView(extent, aspect()));
   };
   showMap();

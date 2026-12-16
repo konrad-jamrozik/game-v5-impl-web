@@ -1005,8 +1005,7 @@ function search(
         continue;
       }
       // As `stepTimeAt` gives it.
-      const arrival =
-        time + (place % 2 === 1 ? diagonal : straight + (stepOpens[place] === 1 ? door : 0));
+      const arrival = time + (place % 2 === 1 ? diagonal : straight + (stepOpens[place] === 1 ? door : 0));
       if (
         arrival > limit ||
         arrival >= (times[next] as number) ||

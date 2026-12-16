@@ -2500,7 +2500,13 @@ let mapKept: { readonly map: CombatMap; readonly pieces: PieceCatalog } | null =
  * where the value holds again what the last one held, that Combat map itself is handed back: what the engine keeps
  * for a Combat map, e.g. where its Pieces stand, is then formed once for a Tactical combat and not for each operation.
  */
-function mapInOrder(read: CombatMap | null, pieces: PieceCatalog): CombatMap | null {
+function mapInOrder(value: unknown, pieces: PieceCatalog): CombatMap | null {
+  if (mapKept !== null && mapKept.map === value && mapKept.pieces === pieces && Object.isFrozen(value)) {
+    // It is that Combat map itself, e.g. in a state made of the changes the Worker sent and the state before, and was
+    // handed out with a state, which is frozen whole, so nobody changed it since.
+    return mapKept.map;
+  }
+  const read = combatMapOfValue(value);
   if (read === null) {
     return null;
   }
@@ -2535,7 +2541,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     return null;
   }
   // The Combat map names only kinds of Piece of the Game build, and no two of its Tile objects fill one Tile.
-  const map = mapInOrder(combatMapOfValue(value['map']), build.pieces);
+  const map = mapInOrder(value['map'], build.pieces);
   const rules = rulesOf(value['rules']);
   const ai = aiRulesOf(value['ai']);
   const detection = detectionRulesOfValue(value['detection']);

@@ -1531,16 +1531,39 @@ function noticeSightChanges(
   before: Readonly<Record<Side, Known>>,
   groundBefore: Ground,
 ): void {
+  const sightBefore = groundBefore === sim.ground;
+  const opponentsOf = (side: Side, changedOnly: boolean): number[] => {
+    const { units } = pictureOf(sim, side);
+    return sim.units
+      .map(({ place }) => place)
+      .filter((place) => {
+        const other = units[place];
+        const was = before[side][place];
+        return (
+          other !== undefined &&
+          was !== undefined &&
+          other.c.side !== side &&
+          (!changedOnly ||
+            other.at !== was.at ||
+            other.able !== was.able ||
+            isSpotted(sim, other) !== was.spotted)
+        );
+      });
+  };
+  const opponents = { agents: opponentsOf('agents', false), enemies: opponentsOf('enemies', false) };
+  const changed = { agents: opponentsOf('agents', true), enemies: opponentsOf('enemies', true) };
   for (const unit of sim.units) {
     const unitBefore = found[unit.place];
     if (!unit.able || unitBefore === undefined) {
       continue;
     }
     const { units } = pictureOf(sim, unit.c.side);
-    for (const { place } of sim.units) {
+    // What a Combatant that stands where it stood has in sight changes only by an opponent of which something changed.
+    const stands = sightBefore && unitBefore.at === unit.at;
+    for (const place of (stands ? changed : opponents)[unit.c.side]) {
       const other = units[place];
       const otherBefore = before[unit.c.side][place];
-      if (other === undefined || other.c.side === unit.c.side || otherBefore === undefined) {
+      if (other === undefined || otherBefore === undefined) {
         continue;
       }
       const was = otherBefore.able && hasSight(groundBefore, otherBefore.at, unitBefore.at);
