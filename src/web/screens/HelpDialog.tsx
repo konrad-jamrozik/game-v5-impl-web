@@ -6,13 +6,15 @@
  */
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { HelpGroup } from '../combat-v2/help-marks.ts';
+import type { HelpEntry, HelpGroup } from '../combat-v2/help-marks.ts';
+import { SWITCH_LOOKS } from '../combat-v2/view-switches.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
 import { CloseControl } from '../ui.tsx';
 import type { HelpPart } from './HelpNote.tsx';
 import { HelpScene } from './HelpScene.tsx';
 import { SideLine } from './SideLine.tsx';
+import { SymbolIcon } from './SymbolIcon.tsx';
 
 interface HelpDialogProps {
   readonly partsTitle: string;
@@ -140,9 +142,12 @@ function OpenHelpDialog(props: HelpDialogProps & { readonly onClose: () => void 
                           </figure>
                         ))}
                       </div>
-                      <p>
-                        <strong>{entry.heading}:</strong> {entry.text}
-                      </p>
+                      <div className="help-entry-text">
+                        <p>
+                          <strong>{entry.heading}:</strong> {entry.text}
+                        </p>
+                        <ShownBy by={entry.shownBy} />
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -152,5 +157,22 @@ function OpenHelpDialog(props: HelpDialogProps & { readonly onClose: () => void 
         </div>
       </div>
     </div>
+  );
+}
+
+/** CSIM2, Help dialog: what shows a mark: the View switch as its button looks, with its name and its key. */
+function ShownBy(props: { by: HelpEntry['shownBy'] }) {
+  if (typeof props.by !== 'string') {
+    return <p className="help-shown-by">{props.by.text}</p>;
+  }
+  const { symbol, name, key } = SWITCH_LOOKS[props.by];
+  return (
+    <p className="help-shown-by">
+      Shown by the button
+      <span className="help-shown-by-symbol">
+        <SymbolIcon symbol={symbol} />
+      </span>
+      <strong>{name}</strong> above the Map view, or the <strong>{key}</strong> key.
+    </p>
   );
 }

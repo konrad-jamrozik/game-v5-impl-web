@@ -12,7 +12,13 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
-import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
+import {
+  GO_TO_MARKS_KEY,
+  BAR_LOOKS,
+  HELD_BACK_LOOKS,
+  SYMBOL_LOOKS,
+  type SideCommand,
+} from './combat-model.ts';
 import type { FloorPoint } from './combat-view.ts';
 import { MAP_PALETTE } from './palette.ts';
 import {
@@ -27,6 +33,7 @@ import {
   type HeldBack,
   type SymbolId,
 } from './symbols.ts';
+import type { SwitchId } from './view-switches.ts';
 
 /** How the figure of a Combatant holds itself in a picture. */
 export type HelpPose = 'standing' | 'raised' | 'down' | 'lying';
@@ -86,6 +93,8 @@ export interface HelpPicture {
 
 export interface HelpEntry {
   readonly heading: string;
+  /** What shows the mark: a View switch, or, for a mark that has none, a sentence that says what does. */
+  readonly shownBy: SwitchId | { readonly text: string };
   readonly text: string;
   readonly pictures: readonly HelpPicture[];
 }
@@ -170,6 +179,7 @@ const FLOOR_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Contact',
+      shownBy: 'contactsOn',
       text: 'a guess. One side has not Spotted an opponent, but thinks that the opponent is here. The question mark has the colour of the opponent, not of the side that guesses.',
       pictures: [
         contactPicture(
@@ -197,11 +207,15 @@ const FLOOR_GROUP: HelpGroup = {
     },
     {
       heading: 'Detection',
+      shownBy: 'contactsOn',
       text: 'the thin purple bar under a Combatant that is not Spotted: how near the other side is to Spotting it. Once the bar is full, the Combatant is Spotted.',
       pictures: [0.25, 0.75, 1].map(detectionPicture),
     },
     {
       heading: 'Go to marks',
+      shownBy: {
+        text: `Shown by the Go to marks select in the Symbols part, or the ${GO_TO_MARKS_KEY} key.`,
+      },
       text: 'the Tile a Combatant goes to. The thin line along its Path is drawn while the Go to marks select is at Tiles and Paths.',
       pictures: [
         goToPicture(
@@ -229,6 +243,7 @@ const FLOOR_GROUP: HelpGroup = {
     },
     {
       heading: 'Selection',
+      shownBy: { text: 'Always shown.' },
       text: 'a ring on the floor under each Combatant of the Selection, which an order by pointer goes to.',
       pictures: [
         {
@@ -297,6 +312,7 @@ const SYMBOL_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Colour of a Task symbol',
+      shownBy: 'taskSymbolsOn',
       text: 'what the Combatant does with its weapon, whatever its Task.',
       pictures: SYMBOL_LOOKS.slice(0, LOOK_TEXTS.length).map((look, index) => ({
         key: look.key,
@@ -309,6 +325,7 @@ const SYMBOL_GROUP: HelpGroup = {
       const colour = task === 'overwatching' ? combat.warning : TEXT;
       return {
         heading: TASK_NAMES[task],
+        shownBy: 'taskSymbolsOn',
         text: TASK_TEXTS[task],
         pictures:
           task === 'bounding'
@@ -331,6 +348,7 @@ const SYMBOL_GROUP: HelpGroup = {
       const held = look.key as HeldBack;
       return {
         heading: HELD_BACK_NAMES[held],
+        shownBy: 'taskSymbolsOn',
         text: HELD_BACK_TEXTS[held],
         pictures: [
           { key: held, caption: '', shows: oneSymbol(look.symbol, look.colour, 1, HELD_BACK_POSES[held]) },
@@ -339,6 +357,7 @@ const SYMBOL_GROUP: HelpGroup = {
     }),
     {
       heading: 'Exposure',
+      shownBy: 'exposureSymbolsOn',
       text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent that its side knows of and that has a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them, and one that is Ducking counts for less. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
       pictures: HELP_VALUES.map((severity) => ({
         key: String(severity),
@@ -366,6 +385,7 @@ const BAR_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Health bar',
+      shownBy: 'healthBarsOn',
       text: 'how much of its health the Combatant has left. The thin white bar over it is how much of its armor is left.',
       pictures: HELP_VALUES.map((health) => ({
         key: String(health),
@@ -378,6 +398,7 @@ const BAR_GROUP: HelpGroup = {
     },
     {
       heading: 'Strain bars',
+      shownBy: 'strainBarsOn',
       text: 'thin bars below the Health bar, each only while it tells something.',
       pictures: BAR_LOOKS.filter((bar) => bar.shownBy === 'strainBars').map((bar) => ({
         key: bar.key,
@@ -412,6 +433,7 @@ const LINE_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Line above the Map view',
+      shownBy: { text: 'Always shown in the fight and at its end.' },
       text: 'what each side as a whole is commanded to do: the name of the side in its colour, and the Stance of its Combatants.',
       pictures: [
         {
@@ -473,6 +495,7 @@ export const TACTICS_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Fire teams',
+      shownBy: 'fireTeamsOn',
       text: 'a line from each Combatant to the Team leader of its Fire team, in the colour of its side.',
       pictures: [
         fireTeamPicture('agents', false, 'Solid: an odd Fire team.'),
@@ -482,6 +505,7 @@ export const TACTICS_GROUP: HelpGroup = {
     },
     {
       heading: 'Tactician marks',
+      shownBy: 'tacticianMarksOn',
       text: 'what the Tactician of each side settled.',
       pictures: [
         ...(['agents', 'enemies'] as const).map((side) => ({
@@ -504,6 +528,7 @@ export const TACTICS_GROUP: HelpGroup = {
     },
     {
       heading: 'Decision marks',
+      shownBy: { text: 'Shown while a decision is pressed on the Decisions tab.' },
       text: 'the decision pressed on the Decisions tab: its five Tiles, tinted by their Tile scores, green above 0 and red below.',
       pictures: [
         {

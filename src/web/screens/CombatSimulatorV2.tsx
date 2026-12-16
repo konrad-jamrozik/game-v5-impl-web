@@ -110,7 +110,6 @@ import {
   STEP_KEY,
   STEP_TICKS,
   TILE_SCORES_KEY,
-  SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
   blastsRead,
@@ -189,14 +188,14 @@ import type { ShadedTile, TileTint } from '../combat-v2/combat-view.ts';
 import { STRAIN_BARS_KEY } from '../combat-v2/held-back.ts';
 import {
   CONTACTS_KEY,
-  KNOWLEDGE_CHOICES,
   KNOWLEDGE_KEY,
   isOpponentShown,
   nextKnowledgeChoice,
   stateShown,
 } from '../combat-v2/known-view.ts';
 import { HELP_GROUPS, HELP_MARKS_TITLE, TACTICS_GROUP } from '../combat-v2/help-marks.ts';
-import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
+import { shownSwitches, showAllSwitch, type SwitchChange } from '../combat-v2/view-switches.ts';
+import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
 import {
   keptTeams,
   openingTeams,
@@ -2860,159 +2859,30 @@ export function CombatSimulatorV2({
     ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
   ];
-  // CSIM2, Layout, View switches: what each button switches, what that is set to, and its key.
-  const onOrOff = (on: boolean): string => (on ? 'on' : 'off');
-  const viewSwitches: readonly {
-    readonly id: string;
-    readonly symbol: SymbolId;
-    readonly on: boolean;
-    readonly title: string;
-    readonly press: () => void;
-  }[] = [
+  // CSIM2 and TSIM, Layout, View switches: "Show all", which turns all the others on or off, and the others.
+  const switchedOptions = { view: options, tactics: tacticsOn ? tacticsOptions : null };
+  const showAll = showAllSwitch(switchedOptions);
+  const pressSwitch = (change: SwitchChange) => {
+    setOptions(change.view);
+    if (tacticsOn) {
+      setTacticsOptions(change.tactics);
+    }
+  };
+  const switchesShown = [
     {
-      id: 'tile-scores',
-      symbol: 'grid',
-      on: tileScoresOn,
-      title: `Tile scores: ${onOrOff(tileScoresOn)} (${TILE_SCORES_KEY})`,
-      // It also sets the select to Tile score when it turns the Tile scores on, so that the whole of it shows first.
-      press: () => {
-        setOptions(tileScoresOn ? { tileScoresOn: false } : { tileScoresOn: true, scoreTerm: 'score' });
-      },
+      id: 'all',
+      symbol: showAll.on ? ('eyeClosed' as const) : ('eye' as const),
+      on: showAll.on,
+      title: showAll.on
+        ? 'Hide all: turn all the buttons beside this one off'
+        : 'Show all: turn all the buttons beside this one on',
+      pressed: showAll.pressed,
     },
-    {
-      id: 'knowledge',
-      symbol: 'eyeClosed',
-      on: knowledge !== 'everything',
-      title: `Show: ${KNOWLEDGE_CHOICES.find((item) => item.choice === knowledge)?.label ?? ''} (${KNOWLEDGE_KEY})`,
-      press: () => {
-        setOptions({ knowledge: nextKnowledgeChoice(knowledge) });
-      },
-    },
-    {
-      id: 'contacts',
-      symbol: 'question',
-      on: contactsOn,
-      title: `Contacts: ${onOrOff(contactsOn)} (${CONTACTS_KEY})`,
-      press: () => {
-        setOptions({ contactsOn: !contactsOn });
-      },
-    },
-    {
-      id: 'sightOf',
-      symbol: 'cone',
-      on: sightOf !== 'off',
-      title: `Line of sight: ${SIGHT_CHOICES.find((item) => item.choice === sightOf)?.label ?? ''} (${LINE_OF_SIGHT_KEY})`,
-      press: () => {
-        setOptions({ sightOf: nextSightChoice(sightOf) });
-      },
-    },
-    {
-      id: 'sight-lines',
-      symbol: 'line',
-      on: sightLinesOn,
-      title: `Sight lines: ${onOrOff(sightLinesOn)} (${SIGHT_LINES_KEY})`,
-      press: () => {
-        setOptions({ sightLinesOn: !sightLinesOn });
-      },
-    },
-    {
-      id: 'aim-lines',
-      symbol: 'aim',
-      on: aimLinesOn,
-      title: `Aim lines: ${onOrOff(aimLinesOn)} (${AIM_LINES_KEY})`,
-      press: () => {
-        setOptions({ aimLinesOn: !aimLinesOn });
-      },
-    },
-    {
-      id: 'spread-cone',
-      symbol: 'spread',
-      on: spreadConeOn,
-      title: `Spread cone: ${onOrOff(spreadConeOn)} (${SPREAD_CONE_KEY})`,
-      press: () => {
-        setOptions({ spreadConeOn: !spreadConeOn });
-      },
-    },
-    {
-      id: 'pov',
-      symbol: 'sights',
-      on: povOn,
-      title: `PoV: ${onOrOff(povOn)} (${POV_KEY})`,
-      press: () => {
-        setOptions({ povOn: !povOn });
-      },
-    },
-    {
-      id: 'task-symbols',
-      symbol: TASK_SYMBOLS.bounding,
-      on: taskSymbolsOn,
-      title: `Task symbols: ${onOrOff(taskSymbolsOn)} (${TASK_SYMBOLS_KEY})`,
-      press: () => {
-        setOptions({ taskSymbolsOn: !taskSymbolsOn });
-      },
-    },
-    {
-      id: 'exposure-symbols',
-      symbol: 'triangle',
-      on: exposureSymbolsOn,
-      title: `Exposure symbols: ${onOrOff(exposureSymbolsOn)} (${EXPOSURE_SYMBOLS_KEY})`,
-      press: () => {
-        setOptions({ exposureSymbolsOn: !exposureSymbolsOn });
-      },
-    },
-    {
-      id: 'health-bars',
-      symbol: 'bar',
-      on: healthBarsOn,
-      title: `Health bars: ${onOrOff(healthBarsOn)} (${HEALTH_BARS_KEY})`,
-      press: () => {
-        setOptions({ healthBarsOn: !healthBarsOn });
-      },
-    },
-    {
-      id: 'strain-bars',
-      symbol: 'bars',
-      on: strainBarsOn,
-      title: `Strain bars: ${onOrOff(strainBarsOn)} (${STRAIN_BARS_KEY})`,
-      press: () => {
-        setOptions({ strainBarsOn: !strainBarsOn });
-      },
-    },
-    {
-      id: 'names',
-      symbol: 'name',
-      on: namesOn,
-      title: `Names: ${onOrOff(namesOn)} (${NAMES_KEY})`,
-      press: () => {
-        setOptions({ namesOn: !namesOn });
-      },
-    },
+    ...shownSwitches(switchedOptions).map((item) => ({
+      ...item,
+      title: `${item.name}: ${item.value} (${item.key})`,
+    })),
   ];
-  // TSIM, Layout, View switches: the Fire teams and the Tactician marks checkboxes, after those of the Combat
-  // simulator V2.
-  const switchesShown = tacticsOn
-    ? [
-        ...viewSwitches,
-        {
-          id: 'fire-teams',
-          symbol: 'shield' as const,
-          on: tacticsOptions.fireTeamsOn,
-          title: `Fire teams: ${onOrOff(tacticsOptions.fireTeamsOn)} (${FIRE_TEAMS_KEY})`,
-          press: () => {
-            setTacticsOptions({ fireTeamsOn: !tacticsOptions.fireTeamsOn });
-          },
-        },
-        {
-          id: 'tactician-marks',
-          symbol: 'arrowBend' as const,
-          on: tacticsOptions.tacticianMarksOn,
-          title: `Tactician marks: ${onOrOff(tacticsOptions.tacticianMarksOn)} (${TACTICIAN_MARKS_KEY})`,
-          press: () => {
-            setTacticsOptions({ tacticianMarksOn: !tacticsOptions.tacticianMarksOn });
-          },
-        },
-      ]
-    : viewSwitches;
   const scoreReadout = (() => {
     const score = shownTileScore(scores, hover);
     // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
@@ -3396,13 +3266,13 @@ export function CombatSimulatorV2({
                     key={item.id}
                     type="button"
                     className={`btn btn-plain sim2-switch${item.on ? ' combat-marked' : ''}`}
-                    data-testid={`sim2-switch-${item.id}`}
+                    data-testid={`sim2-switch-${item.id.replace(/On$/, '').replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`}
                     data-sound="select"
                     aria-pressed={item.on}
                     aria-label={item.title}
                     title={item.title}
                     onClick={(event) => {
-                      item.press();
+                      pressSwitch(item.pressed);
                       event.currentTarget.blur();
                     }}
                   >

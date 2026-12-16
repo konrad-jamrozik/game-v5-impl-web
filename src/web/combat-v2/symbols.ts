@@ -120,7 +120,7 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
     stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
     fill: 'M4 12m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0',
   },
-  // Knowledge: an eye that is struck out.
+  // Show all, while all is shown and a press hides it: an eye that is struck out.
   eyeClosed: {
     stroke:
       'M2.5 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21.5 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 2.5 12ZM4.5 20.5L19.5 3.5',

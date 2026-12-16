@@ -6234,6 +6234,27 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* What shows the mark: the symbol of the View switch, framed as its button is. */
+.help-dialog-columns .help-entry .help-shown-by {
+  margin-top: 4px;
+  color: var(--text);
+}
+
+.help-shown-by-symbol {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 6px;
+  border: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.help-shown-by-symbol .symbol-icon {
+  width: 16px;
+  height: 16px;
+}
+
 .help-pictures {
   display: flex;
   flex-wrap: wrap;

@@ -2026,10 +2026,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-strain-bars')).not.toBeChecked();
   await page.keyboard.press('d');
   await expect(id(page, 'combat-strain-bars')).toBeChecked();
-  // Sight, Show: its button and the I key step through its choices, of which only the first shows everything; and
+  // Sight, Show: the I key steps through its choices, of which only the first shows everything; and
   // Contacts: the checkbox opens on, and its button and the U key press it.
   await expect(id(page, 'combat-knowledge')).toHaveValue('everything');
-  await id(page, 'sim2-switch-knowledge').click();
+  await page.keyboard.press('i');
   await expect(id(page, 'combat-knowledge')).toHaveValue('agents');
   await page.keyboard.press('i');
   await expect(id(page, 'combat-knowledge')).toHaveValue('enemies');
@@ -2047,6 +2047,16 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-switch-names')).toHaveAttribute('title', 'Names: on (N)');
   await page.keyboard.press('n');
   await expect(id(page, 'combat-names')).not.toBeChecked();
+  // Show all turns every other button on, and then every one off.
+  const others = id(page, 'sim2-switches').locator('button:not([data-testid="sim2-switch-all"])');
+  await id(page, 'sim2-switch-all').click();
+  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(12);
+  await id(page, 'sim2-switch-all').click();
+  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(12);
+  await id(page, 'sim2-switch-all').click();
+  await id(page, 'sim2-switch-pov').click();
+  await id(page, 'sim2-switch-spread-cone').click();
+  await id(page, 'sim2-switch-names').click();
   await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
