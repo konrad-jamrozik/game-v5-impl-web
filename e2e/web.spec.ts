@@ -2179,7 +2179,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-shots-of-agents')).toHaveText(/^Agents' side: \d+ shots?, \d+ hits?$/);
   const end = Number(await id(page, 'combat-replay-slider').getAttribute('max'));
   await slide(page, 'combat-replay-slider', 0);
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\.0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
   // The time before the Set Stance input: Regular 1 has the Stance it had then, and the one it was set at the end.
   await slide(page, 'combat-replay-slider', paused * 10);
@@ -2196,19 +2196,26 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await stanceLine.click();
   await expect(stanceLine).toHaveAttribute('aria-pressed', 'false');
   await id(page, 'combat-log-line-0').click();
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\//);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\.0\//);
   // The Tactical log reads the latest first, and at the start of the replay every later line is faded.
   await expect(id(page, 'combat-log').locator('li').first()).toHaveClass(/future/);
   await expect(id(page, 'combat-log').locator('li').last()).toHaveClass(/marked/);
   await expect(id(page, 'combat-replay-step-back-1')).toBeDisabled();
   await page.keyboard.press('ArrowRight');
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\//);
-  // Run controls: the six buttons move the slider of the replay.
-  await expect(id(page, 'combat-replay-steps').locator('button')).toHaveCount(6);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\.0\//);
+  // Run controls: the ten buttons move the slider of the replay, by Time Units and by Ticks.
+  await expect(id(page, 'combat-replay-steps').locator('button')).toHaveCount(10);
+  await id(page, 'combat-replay-step-on-5-tick').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\.5\//);
+  await id(page, 'combat-replay-step-back-1-tick').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\.4\//);
+  await id(page, 'combat-replay-step-back-5-tick').click();
+  await id(page, 'combat-replay-step-on-1-tick').click();
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\.0\//);
   await id(page, 'combat-replay-step-on-1').click();
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^2\//);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^2\.0\//);
   await id(page, 'combat-replay-step-back-1').click();
-  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\//);
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^1\.0\//);
   // Log lines, Expand: the Tactical log part takes the whole Combat panel, and Collapse brings the others back.
   await id(page, 'combat-log-expand').click();
   await expect(id(page, 'combat-replay-slider')).toBeHidden();
@@ -2218,7 +2225,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Play plays the Tactical combat again from the time of the slider.
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
-  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^1\//);
+  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^1\.0\//);
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number after the

@@ -632,6 +632,11 @@ export class Fall {
     this.frames.push(Float32Array.from(this.#at));
   }
 
+  /** How fast the figure went over the floor as it fell, in metres a second. */
+  get going(): FallSetup['going'] {
+    return this.#setup.going;
+  }
+
   /** The time from the start of the fall at which the body rests, in seconds, once it does. */
   get rests(): number {
     return (this.frames.length - 1) * FRAME_TIME;
@@ -1005,7 +1010,8 @@ const restingLimps = new WeakMap<Fall, FigureLimp>();
 
 /**
  * CSIM2, Combatants on the Map view, Fallen: the rag doll of a fall this many seconds after it started, and how far
- * the figure has fallen, from 0 as it starts to 1 once it lies, by which it darkens.
+ * the figure has fallen, from 0 as it starts to 1 once it lies, by which it darkens. Before the fall starts, at
+ * seconds below 0, the figure is as the fall starts, as far back along the way it was going as it is from there.
  */
 export function limpAt(fall: Fall, seconds: number): { readonly limp: FigureLimp; readonly fallen: number } {
   fall.advance(seconds + FRAME_TIME);
@@ -1019,7 +1025,15 @@ export function limpAt(fall: Fall, seconds: number): { readonly limp: FigureLimp
     }
     return { limp: rests, fallen };
   }
-  const place = Math.max(0, seconds) / FRAME_TIME;
+  if (seconds < 0) {
+    const points = Float32Array.from(fall.frames[0] as Float32Array);
+    for (let index = 0; index < points.length; index += 3) {
+      points[index] = (points[index] as number) + fall.going.x * seconds;
+      points[index + 2] = (points[index + 2] as number) + fall.going.z * seconds;
+    }
+    return { limp: { points, weaponTurn: fall.weaponTurn, roll: 0 }, fallen };
+  }
+  const place = seconds / FRAME_TIME;
   const first = fall.frames[Math.min(last, Math.floor(place))] as Float32Array;
   const second = fall.frames[Math.min(last, Math.floor(place) + 1)] as Float32Array;
   const share = place - Math.floor(place);

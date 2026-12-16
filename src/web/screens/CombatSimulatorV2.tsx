@@ -121,6 +121,7 @@ import {
   explosiveMarked,
   nextPanelChoice,
   panelButtonLabel,
+  replayStepTicks,
   replayTimeLine,
   speedLabel,
   speedOfKey,
@@ -2743,7 +2744,8 @@ export function CombatSimulatorV2({
     } else if (showing && ended && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
       playSound(SOUND.select);
-      seekByHand(replayMoved(shownState.time, tactical.time, event.key === 'ArrowLeft' ? -1 : 1));
+      const ticks = replayStepTicks({ by: event.key === 'ArrowLeft' ? -1 : 1, unit: 'timeUnit' });
+      seekByHand(replayMoved(shownState.time, tactical.time, ticks));
     } else if (reading && event.key === PLAY_KEY) {
       event.preventDefault();
       if (!event.repeat) {
@@ -3063,26 +3065,26 @@ export function CombatSimulatorV2({
               </Button>
             </div>
             <div className="sim2-stack-row">
-              {/* Run controls: at the end, six buttons move the slider of the replay. */}
+              {/* Run controls: at the end, a button for each step moves the slider of the replay. */}
               {ended ? (
                 <div className="sim2-steps" data-testid="combat-replay-steps">
-                  {REPLAY_STEPS.map((by) => (
+                  {REPLAY_STEPS.map((step) => (
                     <Button
-                      key={by}
-                      testId={`combat-replay-step-${by < 0 ? 'back' : 'on'}-${Math.abs(by)}`}
+                      key={replayStepLabel(step)}
+                      testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
                       sound="select"
                       disabledReason={
-                        by < 0 && shownState.time <= 0
+                        step.by < 0 && shownState.time <= 0
                           ? 'The replay is at its start'
-                          : by > 0 && shownState.time >= tactical.time
+                          : step.by > 0 && shownState.time >= tactical.time
                             ? 'The replay is at its end'
                             : null
                       }
                       onClick={() => {
-                        seekByHand(replayMoved(shownState.time, tactical.time, by));
+                        seekByHand(replayMoved(shownState.time, tactical.time, replayStepTicks(step)));
                       }}
                     >
-                      {replayStepLabel(by)}
+                      {replayStepLabel(step)}
                     </Button>
                   ))}
                 </div>

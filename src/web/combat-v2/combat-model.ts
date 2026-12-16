@@ -138,7 +138,7 @@ import {
 } from './symbols.ts';
 import { dollStart, muzzlePoint, setDown } from './figure-rig.ts';
 import { NO_SOLIDS, fallOf, limpAt, numberOf, solidsOf, type FallCause, type Solids } from './rag-doll.ts';
-import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
+import { SHOT_EFFECT_TIME, landsAfter, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -1519,9 +1519,13 @@ export function sideShotsLine(state: TacticalCombatState, side: Side): string {
   return `${SIDE_NAMES[side]}: ${counted(shots.length, 'shot')}, ${counted(hits.length, 'hit')}`;
 }
 
-/** CSIM2, Layout, Run controls, Time line: the time of the replay over the time of the end, e.g. "123/412 TU". */
+/**
+ * CSIM2, Layout, Run controls, Time line: the time of the replay over the time of the end, both to the Tick, e.g.
+ * "123.4/412.7 TU".
+ */
 export function replayTimeLine(time: number, end: number): string {
-  return `${wholeTimeUnits(time)}/${wholeTimeUnits(end)} TU`;
+  const toTheTick = (ticks: number): string => `${wholeTimeUnits(ticks)}.${Math.floor(ticks) % TIME_UNIT}`;
+  return `${toTheTick(time)}/${toTheTick(end)} TU`;
 }
 
 /**
@@ -1540,19 +1544,40 @@ export function markedLine(lines: readonly Pick<LogLine, 'index' | 'time'>[], ti
 }
 
 /**
- * CSIM2, End and replay, Replay: the slider moved by a number of Time Units, no further than its start or its end.
- * The Left arrow key and the Right arrow key move it by 1 Time Unit.
+ * CSIM2, End and replay, Replay: the slider moved by a number of Ticks, no further than its start or its end. The Left
+ * arrow key and the Right arrow key move it by 1 Time Unit.
  */
-export function replayMoved(time: number, end: number, by: number): number {
-  return Math.min(end, Math.max(0, time + by * TIME_UNIT));
+export function replayMoved(time: number, end: number, ticks: number): number {
+  return Math.min(end, Math.max(0, time + ticks));
 }
 
-/** CSIM2, Layout, Run controls: at the end, six buttons move the slider of the replay by these Time Units. */
-export const REPLAY_STEPS: readonly number[] = [-100, -10, -1, 1, 10, 100];
+/** A step of the slider of the replay: by this many Time Units or Ticks, on or, below 0, back. */
+export interface ReplayStep {
+  readonly by: number;
+  readonly unit: 'timeUnit' | 'tick';
+}
 
-/** CSIM2, Layout, Run controls: what the button of a step of the replay reads, e.g. "−10 TU" or "+100 TU". */
-export function replayStepLabel(by: number): string {
-  return `${by < 0 ? MINUS : '+'}${Math.abs(by)} TU`;
+/** CSIM2, Layout, Run controls: at the end, a button for each of these steps moves the slider of the replay. */
+export const REPLAY_STEPS: readonly ReplayStep[] = [
+  { by: -100, unit: 'timeUnit' },
+  { by: -10, unit: 'timeUnit' },
+  { by: -1, unit: 'timeUnit' },
+  { by: -5, unit: 'tick' },
+  { by: -1, unit: 'tick' },
+  { by: 1, unit: 'tick' },
+  { by: 5, unit: 'tick' },
+  { by: 1, unit: 'timeUnit' },
+  { by: 10, unit: 'timeUnit' },
+  { by: 100, unit: 'timeUnit' },
+];
+
+/** How many Ticks a step of the replay moves its slider by. */
+export const replayStepTicks = ({ by, unit }: ReplayStep): number => (unit === 'tick' ? by : by * TIME_UNIT);
+
+/** CSIM2, Layout, Run controls: what the button of a step of the replay reads, e.g. "−10 TU" or "+1 Tick". */
+export function replayStepLabel({ by, unit }: ReplayStep): string {
+  const many = Math.abs(by);
+  return `${by < 0 ? MINUS : '+'}${many} ${unit === 'timeUnit' ? 'TU' : many === 1 ? 'Tick' : 'Ticks'}`;
 }
 
 /** The operations of `session.combatSimulator` that the replay shows a Tactical combat by. */
@@ -2212,11 +2237,13 @@ const UNKNOWN_SHOT: ShotKind = 'rifle';
  * what threw it then: the shot of the Fire, the Blow, or the Blast that felled it, by the share of its effective max
  * health that it took, or the burn or its own exhaustion, which throw it nowhere. One that fell Unconscious was thrown
  * by the Blow or the Blast of that time that stunned it. Null where no entry of the Tactical log felled it.
+ * `strikes` is when that is seen to strike it, at which its fall starts: a shot strikes once its round has crossed.
  */
 function felledBy(
   state: TacticalCombatState,
   combatant: TacticalCombatant,
-): { readonly time: number; readonly cause: FallCause } | null {
+  shotOf: ShotOf,
+): { readonly time: number; readonly strikes: number; readonly cause: FallCause } | null {
   const { id } = combatant;
   // What throws it is as strong as what it took of it, of its health or as Stun.
   const took = (record: { readonly healthRemovedHundredths: number; readonly stun?: number }): number =>
@@ -2243,7 +2270,13 @@ function felledBy(
           entry.muzzle === null
             ? { x: entry.from.x + 0.5, y: at.y, z: entry.from.y + 0.5 }
             : scenePointOfVoxels(entry.muzzle);
-        return { time: entry.time, cause: { kind: 'shot', from, at, took: took(shot) } };
+        const weapon = state.combatants.find((item) => item.id === entry.shooter)?.weapon ?? '';
+        const crosses = landsAfter(shotOf(weapon) ?? UNKNOWN_SHOT) * TIME_UNIT;
+        return {
+          time: entry.time,
+          strikes: entry.time + crosses,
+          cause: { kind: 'shot', from, at, took: took(shot) },
+        };
       }
     } else if (entry.kind === 'blast') {
       const harm = entry.harmed.find(felled);
@@ -2251,6 +2284,7 @@ function felledBy(
         const explosive = state.explosives.find((item) => item.id === entry.explosive);
         return {
           time: entry.time,
+          strikes: entry.time,
           cause: {
             kind: 'blast',
             point: scenePointOfVoxels(entry.point),
@@ -2264,6 +2298,7 @@ function felledBy(
         const over = (tile: TilePosition) => ({ x: tile.x + 0.5, y: BLOW_HEIGHT, z: tile.y + 0.5 });
         return {
           time: entry.time,
+          strikes: entry.time,
           cause: { kind: 'shot', from: over(entry.from), at: over(entry.to), took: took(entry.harm) },
         };
       }
@@ -2271,12 +2306,12 @@ function felledBy(
       (entry.kind === 'burn' && entry.combatant === id && entry.fell) ||
       (entry.kind === 'collapsed' && entry.combatant === id)
     ) {
-      return { time: entry.time, cause: { kind: 'slump' } };
+      return { time: entry.time, strikes: entry.time, cause: { kind: 'slump' } };
     } else if (entry.kind === 'unconscious' && entry.combatant === id) {
       stunnedAt = entry.time;
     }
   }
-  return stunnedAt === null ? null : { time: stunnedAt, cause: { kind: 'slump' } };
+  return stunnedAt === null ? null : { time: stunnedAt, strikes: stunnedAt, cause: { kind: 'slump' } };
 }
 
 /** What the Map view shows of the Combat map of a state, by that Combat map, without a Door open or a Piece broken. */
@@ -2393,7 +2428,8 @@ function goingOf(combatant: TacticalCombatant): { readonly x: number; readonly z
 /**
  * CSIM2, Combatants on the Map view, Fallen: the figure of a Combatant that is not Able to fight, at a time: its rag
  * doll as its fall has it then, and how dark it is. The fall starts from how the figure was last drawn while it stood,
- * where that was about the time it fell, and from `standing` otherwise.
+ * where that was about the time it fell, and from `standing` otherwise. Until what felled it is seen to strike it, e.g.
+ * while the round still crosses, the figure stands so, and one that was in a Step goes on.
  */
 function fallenPose(
   state: TacticalCombatState,
@@ -2401,26 +2437,36 @@ function fallenPose(
   standing: FigurePose,
   time: number,
   pieces: PieceCatalog | null,
+  shotOf: ShotOf,
 ): FigurePose {
-  const felled = felledBy(state, combatant);
+  const felled = felledBy(state, combatant, shotOf);
   const at = felled?.time ?? null;
+  const inSeconds = (ticks: number): number => ticks / TIME_UNIT / TIME_UNITS_A_SECOND;
   const key = `${state.seed}|${state.map.id}|${combatant.id}|${at ?? 'none'}|${combatant.tile.x},${combatant.tile.y}|${combatant.facing}`;
   const fall = fallOf(key, () => {
     const last = lastStanding.get(`${state.seed}|${combatant.id}`);
     const fresh =
       last !== undefined && at !== null && last.time <= at + TIME_UNIT && last.time >= at - 3 * TIME_UNIT;
     const from = fresh ? last.pose : standing;
+    const going = fresh ? last.going : { x: 0, z: 0 };
+    // How long it goes on in its Step before it is struck.
+    const goesOn = felled === null ? 0 : inSeconds(felled.strikes - felled.time);
     return {
       build: from.build,
-      start: dollStart({ ...from, shot: standing.shot }),
-      going: fresh ? last.going : { x: 0, z: 0 },
+      start: dollStart({
+        ...from,
+        x: from.x + going.x * goesOn,
+        y: from.y + going.z * goesOn,
+        shot: standing.shot,
+      }),
+      going,
       cause: felled?.cause ?? { kind: 'slump' },
       seed: numberOf(combatant.id) + (at ?? 0) * 0.37,
       solids: pieces === null ? NO_SOLIDS : solidsAt(state, pieces, at ?? state.time),
       bounds: { width: state.map.width, height: state.map.height },
     };
   });
-  const seconds = at === null ? Infinity : (time - at) / TIME_UNIT / TIME_UNITS_A_SECOND;
+  const seconds = felled === null ? Infinity : inSeconds(time - felled.strikes);
   const { limp, fallen } = limpAt(fall, seconds);
   return { ...standing, fallen, limp, aim: null, release: null };
 }
@@ -2667,7 +2713,7 @@ export function figurePoses(
     };
     if (!ableToFight(combatant)) {
       // Fallen: it falls as a rag doll from the pose it had.
-      return fallenPose(state, combatant, pose, time, pieces);
+      return fallenPose(state, combatant, pose, time, pieces, shotOf);
     }
     if (state.stage === 'fight') {
       if (lastStanding.size >= LAST_STANDING_KEPT) {
