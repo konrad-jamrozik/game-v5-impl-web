@@ -3,8 +3,8 @@
  * plays, and when. An Explosive is heard at the moments the Map view shows it (CSIM2, Blasts on the Map view): as its
  * Release takes effect, as it bursts, as the Pieces its Blast made fall come down, and while the Tiles its Blast set
  * burning burn. The limits on Combat replay Sounds hold here as well, and by the same code: one Sound of a Sound name
- * at one moment, at most 6 at the same time, and the shift in pitch, which follows from the place of the Release in
- * the Tactical log.
+ * at one moment, at most 6 at the same time, which holds back no Sound of a Blast itself, and the shift in pitch, which
+ * follows from the place of the Release in the Tactical log.
  */
 import type { BlastLook, Delivery, PieceRubble } from '../../engine/index.ts';
 import { playReplaySound } from '../sound-player.ts';
@@ -107,8 +107,8 @@ export function blastSoundsBetween(
 
 /**
  * SOUNDS, Tactical combat Sounds: plays the Sounds of the Explosives of a Tactical combat as its time moves on from
- * `from` to `to` while it runs or its replay plays. Each is played as a Combat replay Sound is, so that at most 6 of
- * them and of those play at the same time, each at the pitch of its Release.
+ * `from` to `to` while it runs or its replay plays. Each is played as a Combat replay Sound is, at the pitch of its
+ * Release, so that at most 6 of them and of those play at the same time, beside the `blast-` Sounds, which all play.
  */
 export function playBlastSounds(
   explosives: readonly HeardExplosive[],

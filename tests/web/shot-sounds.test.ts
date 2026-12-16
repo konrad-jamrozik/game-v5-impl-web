@@ -12,13 +12,7 @@ import {
   shotSoundsBetween,
   type HeardShot,
 } from '../../src/web/combat-v2/shot-sounds.ts';
-import {
-  KINETIC_MISS,
-  REPLAY_SOUNDS,
-  REPLAY_SOUND_LIMIT,
-  replaySoundName,
-  replaySoundRate,
-} from '../../src/web/sounds.ts';
+import { REPLAY_SOUNDS, REPLAY_SOUND_LIMIT, replaySoundRate } from '../../src/web/sounds.ts';
 
 const SHOTS: readonly ShotKind[] = SHOT_KINDS;
 const KINETIC = SHOTS.filter((shot) => shotFamily(shot) === 'kinetic');
@@ -58,11 +52,8 @@ describe('SOUNDS: Tactical combat Sounds, the Sounds of a Fire', () => {
     }
   });
 
-  it('plays a kinetic miss as a kinetic shot passes the target, and nothing more for an energy shot that misses', () => {
-    for (const shot of KINETIC) {
-      expect(fireMoments(shot, false).slice(1)).toEqual([{ after: landsAfter(shot), sound: KINETIC_MISS }]);
-    }
-    for (const shot of ENERGY) {
+  it('plays nothing more than the shot Sound for a shot that hits no Combatant', () => {
+    for (const shot of SHOTS) {
       expect(fireMoments(shot, false)).toHaveLength(1);
     }
   });
@@ -122,22 +113,10 @@ describe('SOUNDS: Tactical combat Sounds, as the Tactical combat plays', () => {
       { sound: 'shot-laser-rifle', attack: 10 },
       { sound: 'hit-energy', attack: 10 },
     ]);
-    // Their rounds land together: one hit, and of the two misses the one of the first Fire that missed.
+    // Their rounds land together, and only the one that hits is heard.
     expect(shotSoundsBetween(volley, 5, 5 + landsAfter('rifle'))).toEqual([
       { sound: 'hit-kinetic', attack: 7 },
-      { sound: replaySoundName(KINETIC_MISS, 8), attack: 8 },
     ]);
-  });
-
-  it('chooses among the three Sounds of a kinetic miss by the place of the Fire in the Tactical log', () => {
-    const lands = landsAfter('rifle');
-    const heard = Array.from({ length: 30 }, (_, index) => {
-      const missed = heardShot({ hit: false, index });
-      const sounds = shotSoundsBetween([missed], missed.firedAt, missed.firedAt + lands);
-      expect(sounds).toEqual([{ sound: replaySoundName(KINETIC_MISS, index), attack: index }]);
-      return sounds[0]!.sound;
-    });
-    expect(new Set(heard)).toEqual(new Set(['miss-kinetic-1', 'miss-kinetic-2', 'miss-kinetic-3']));
   });
 
   it('plays each Sound it hears with the place of its Fire, which shifts its pitch', () => {

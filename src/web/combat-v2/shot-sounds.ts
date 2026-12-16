@@ -1,12 +1,12 @@
 /**
  * SOUNDS, Tactical combat Sounds: which Sounds the shots of a Tactical combat play as it runs, or as its replay plays,
  * and when. A Fire is heard at the moments the Map view shows it (CSIM2, Combatants on the Map view): as the weapon
- * fires, and as the shot lands on the Combatant it hits, or ends where it hits none. The limits on Combat replay Sounds hold here as well, and
- * by the same code: one Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch.
+ * fires, and as the shot lands on the Combatant it hits. The limits on Combat replay Sounds hold here as well, and by
+ * the same code: one Sound of a Sound name at one moment, at most 6 at the same time, and the shift in pitch.
  */
 import { shotFamily, type ShotKind } from '../combat-replay.ts';
 import { playReplaySound } from '../sound-player.ts';
-import { HIT_SOUNDS, KINETIC_MISS, heardTogether, shotSoundName, type SoundMoment } from '../sounds.ts';
+import { HIT_SOUNDS, heardTogether, shotSoundName, type SoundMoment } from '../sounds.ts';
 import { landsAfter } from './shot-effects.ts';
 
 /** What is heard of one Fire: when it was, with what, whether it hit a Combatant, and its place in the Tactical log. */
@@ -17,7 +17,7 @@ export interface HeardShot {
   readonly shot: ShotKind;
   /** Whether the shot hit a Combatant, its target or another one. */
   readonly hit: boolean;
-  /** The place of the Fire in the Tactical log, which chooses among the Sounds of a kinetic miss and shifts the pitch. */
+  /** The place of the Fire in the Tactical log, which shifts the pitch. */
   readonly index: number;
 }
 
@@ -29,27 +29,22 @@ export interface FireMoment {
 
 /**
  * SOUNDS, Tactical combat Sounds: the moments of one Fire and the Sound of each: the `shot-` Sound of the Weapon once,
- * at the Fire; for a kinetic shot or an energy shot that hits a Combatant, its hit Sound as the shot lands on it; and
- * for a kinetic shot that hits no Combatant, a kinetic miss, which stands for its three Sounds, as it ends, e.g. on
- * the Piece that stops it.
+ * at the Fire; and for a kinetic shot or an energy shot that hits a Combatant, its hit Sound as the shot lands on it. A
+ * shot that hits no Combatant plays no further Sound, unlike one in the Combat replay.
  */
 export function fireMoments(shot: ShotKind, hit: boolean): readonly FireMoment[] {
   const fired = { after: 0, sound: shotSoundName(shot) };
   const family = shotFamily(shot);
-  if (family === 'blade') {
+  if (family === 'blade' || !hit) {
     return [fired];
   }
-  if (hit) {
-    return [fired, { after: landsAfter(shot), sound: HIT_SOUNDS[family] }];
-  }
-  return family === 'kinetic' ? [fired, { after: landsAfter(shot), sound: KINETIC_MISS }] : [fired];
+  return [fired, { after: landsAfter(shot), sound: HIT_SOUNDS[family] }];
 }
 
 /**
  * SOUNDS, Tactical combat Sounds: the Sounds heard as the time of a Tactical combat that is played moves on from `from`
  * to `to`, in Time Units, with the place of the Fire each belongs to: each moment after `from` and no later than `to`.
- * Of the Sounds of one Sound name that start together only one is heard, and the Fire that is heard chooses among the
- * three Sounds of a kinetic miss.
+ * Of the Sounds of one Sound name that start together only one is heard.
  *
  * A Fire that is shown without being played plays no Sound: whoever shows a paused Tactical combat, or one whose
  * slider is dragged, asks for nothing.

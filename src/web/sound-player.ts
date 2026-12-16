@@ -6,6 +6,7 @@
  */
 import {
   buttonSound,
+  isBlastSound,
   REPLAY_SOUND_LIMIT,
   REPLAY_SOUNDS,
   replaySoundRate,
@@ -103,21 +104,23 @@ export function keepSoundOutputOpen(open: boolean): void {
   });
 }
 
-/** The Combat replay Sounds that are playing. */
+/** The Combat replay Sounds that are playing and count among those that may play at the same time. */
 const replaySounds = new Set<HTMLAudioElement>();
 
 /**
  * SOUNDS, Combat replay Sounds: plays one Sound of an attack that the Combat replay plays, at the pitch of that
  * attack, unless as many Combat replay Sounds as may play at the same time are playing already. Tactical combat
- * Sounds: each is played the same way, e.g. that of an Explosive at the pitch of its Release, and counts among them.
+ * Sounds: each is played the same way, e.g. that of an Explosive at the pitch of its Release, and counts among them, but
+ * for that of a Blast, which is always played and does not count.
  */
 export function playReplaySound(name: string, attack: number): void {
   const url = REPLAY_SOUNDS.has(name) || TACTICAL_SOUNDS.has(name) ? URLS.get(name) : undefined;
+  const counts = !isBlastSound(name);
   if (
     !soundsOn ||
     url === undefined ||
     typeof Audio === 'undefined' ||
-    replaySounds.size >= REPLAY_SOUND_LIMIT
+    (counts && replaySounds.size >= REPLAY_SOUND_LIMIT)
   ) {
     return;
   }
@@ -131,7 +134,9 @@ export function playReplaySound(name: string, attack: number): void {
   };
   audio.addEventListener('ended', done);
   audio.addEventListener('error', done);
-  replaySounds.add(audio);
+  if (counts) {
+    replaySounds.add(audio);
+  }
   audio.play().catch(done);
 }
 

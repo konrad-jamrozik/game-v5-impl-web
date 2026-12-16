@@ -247,32 +247,45 @@ describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Combat 
     delete browser.Audio;
   });
 
-  it('plays at most 6 Sounds at the same time, those of Explosives and of Fires together', () => {
+  it('plays each Blast, which counts for no limit, and at most 6 other Sounds at the same time', () => {
     browser.Audio = FakeAudio;
     expect(REPLAY_SOUND_LIMIT).toBe(6);
-    // Four Explosives of four kinds burst at the same moment: four Sounds, each of a Sound name of its own.
     const blasts = (['frag', 'incendiary', 'rocket', 'charge'] as const).map((look, place) =>
       heard({ look, index: 40 + place }),
     );
     playBlastSounds(blasts, 18, 19);
     expect(FakeAudio.made).toHaveLength(4);
-    // Two Fires are heard beside them, and no Sound more: neither a third Fire nor the rubble of a Blast.
+    // Six Fires are heard beside the four Blasts, and no Sound more: neither a seventh Fire nor the rubble of a Blast.
+    const shots = [
+      'laser_rifle',
+      'laser_pistol',
+      'rifle',
+      'shotgun',
+      'heavy_pistol',
+      'light_pistol',
+    ] as const;
     playShotSounds(
-      [
-        { firedAt: 19, shot: 'laser_rifle', hit: false, index: 50 },
-        { firedAt: 19, shot: 'laser_pistol', hit: false, index: 51 },
-        { firedAt: 19, shot: 'rifle', hit: false, index: 52 },
-      ],
+      [...shots, 'machine_gun' as const].map((shot, place) => ({
+        firedAt: 19,
+        shot,
+        hit: false,
+        index: 50 + place,
+      })),
       18,
       19,
     );
-    expect(FakeAudio.made).toHaveLength(REPLAY_SOUND_LIMIT);
+    expect(FakeAudio.made).toHaveLength(4 + REPLAY_SOUND_LIMIT);
+    const fire = FakeAudio.made.at(-1)!;
     playBlastSounds([heard({ index: 44, fell: true })], 20, 21);
-    expect(FakeAudio.made).toHaveLength(REPLAY_SOUND_LIMIT);
-    // Once one of them has ended, the next Sound starts.
-    FakeAudio.made[0]!.end();
+    expect(FakeAudio.made).toHaveLength(4 + REPLAY_SOUND_LIMIT);
+    // A Blast is heard also while six Sounds are playing.
+    playBlastSounds([heard({ index: 45 })], 18, 19);
+    expect(FakeAudio.made).toHaveLength(5 + REPLAY_SOUND_LIMIT);
+    expect(FakeAudio.made.at(-1)!.url).toContain('blast-frag');
+    // Once one of the six has ended, the next Sound starts.
+    fire.end();
     playBlastSounds([heard({ index: 44, fell: true })], 20, 21);
-    expect(FakeAudio.made).toHaveLength(REPLAY_SOUND_LIMIT + 1);
+    expect(FakeAudio.made).toHaveLength(6 + REPLAY_SOUND_LIMIT);
     expect(FakeAudio.made.at(-1)!.url).toContain('rubble');
   });
 });

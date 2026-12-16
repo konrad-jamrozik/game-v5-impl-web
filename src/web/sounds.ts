@@ -40,7 +40,7 @@ export const REPLAY_SOUNDS: ReadonlySet<string> = new Set([
 /**
  * SOUNDS, Sound set: the Sounds of an Explosive in a Tactical combat: `release-` followed by a `delivery`, `blast-`
  * followed by a `blast`, `rubble`, and `flames`. They are played as the Combat replay Sounds are, under the same
- * limits.
+ * limits, but for `isBlastSound`.
  */
 export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
   'release-thrown',
@@ -57,6 +57,12 @@ export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
   'rubble',
   'flames',
 ]);
+
+/**
+ * SOUNDS, Tactical combat Sounds: whether a Sound is that of a Blast as it bursts, which is played however many Sounds
+ * are playing and does not count among the `REPLAY_SOUND_LIMIT`, so that the shots of a fight never drown a Blast.
+ */
+export const isBlastSound = (sound: string): boolean => sound.startsWith('blast-');
 
 /** SOUNDS, Tactical combat Sounds: the Sound of a Blow as it takes effect: where it hits, and where it hits nobody. */
 export const BLOW_SOUND = { hit: 'hit-blow', miss: 'miss-blow' } as const;
