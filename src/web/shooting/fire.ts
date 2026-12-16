@@ -39,8 +39,10 @@ export interface FireOrder {
   readonly seed: string;
 }
 
-/** One shot of a Volley fired: where it ended, and what it hit there. */
+/** One shot of a Volley fired: when its Fire was, where it ended, and what it hit there. */
 export interface FiredShot {
+  /** The time of its Fire in its Tactical combat, in Ticks. */
+  readonly firedAt: number;
   readonly at: VoxelPoint;
   readonly hit: TacticalShotRecord['hit'];
 }
@@ -134,7 +136,7 @@ export function fireVolleys(
       for (const entry of state.log.slice(from)) {
         if (entry.kind === 'fire' && entry.shooter === order.shooter && entry.hitChance !== null) {
           for (const shot of entry.shots) {
-            shots.push({ at: shot.at, hit: shot.hit });
+            shots.push({ firedAt: entry.time, at: shot.at, hit: shot.hit });
             hitChances.push(entry.hitChance);
           }
         }

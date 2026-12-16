@@ -203,4 +203,12 @@ test('SSIM, Fire mode: Fire ×10 fires ten Volleys and shows what was observed',
   // Clear marks removes them, and what was observed with them.
   await id(page, 'ssim-clear-marks').click();
   await expect(id(page, 'ssim-observed')).toHaveCount(0);
+  // Marks: a change of the Combatants clears them, and taking the change back does not bring them back.
+  await id(page, 'ssim-fire-10').click();
+  await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
+  await id(page, 'ssim-target-kneeling').check();
+  await expect(id(page, 'ssim-observed')).toHaveCount(0);
+  await id(page, 'ssim-target-kneeling').uncheck();
+  await expect(id(page, 'ssim-target-kneeling')).not.toBeChecked();
+  await expect(id(page, 'ssim-observed')).toHaveCount(0);
 });

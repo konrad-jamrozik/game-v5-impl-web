@@ -67,8 +67,10 @@ import {
   type TileTint,
 } from '../combat-v2/combat-view.ts';
 import { TacticalRunner } from '../combat-v2/tactical-runner.ts';
-import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
+import { fireVolleys, type FireOrder, type FiredShot, type FiredVolley } from '../shooting/fire.ts';
 import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-model.ts';
+import { seenFrom } from '../combat-v2/pov.ts';
+import { landsAfter } from '../combat-v2/shot-effects.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { bodyOutlineBoxes, type OutlineBox } from '../combat-v2/piece-catalogue.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
@@ -187,6 +189,7 @@ const NO_MARKS: readonly { x: number; y: number }[] = [];
 const NO_TINTS: readonly TileTint[] = [];
 const NO_BODIES: readonly TacticalBody[] = [];
 const NO_VOLLEYS: readonly FiredVolley[] = [];
+const NO_SHOTS: readonly FiredShot[] = [];
 
 /**
  * SSIM, Fire mode, Marks: the Volleys fired since the marks were last cleared, with the key of the ground, the
@@ -195,7 +198,10 @@ const NO_VOLLEYS: readonly FiredVolley[] = [];
 interface FiredSet {
   readonly key: string;
   readonly volleys: readonly FiredVolley[];
+  /** How many of them, at their end, the last press fired. */
+  readonly last: number;
 }
+const NOTHING_FIRED: FiredSet = { key: '', volleys: NO_VOLLEYS, last: 0 };
 
 /** SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view, Tick by Tick, at the Speed 1×. */
 interface Playback {
@@ -205,8 +211,13 @@ interface Playback {
 }
 
 /** SSIM, Fire mode, Marks: the colour of the mark of a shot, by what it hit where it ended. */
-const toneOf = (hit: FiredVolley['shots'][number]['hit']): ShotMark['tone'] =>
+const toneOf = (hit: FiredShot['hit']): ShotMark['tone'] =>
   hit === 'target' ? 'positive' : hit === 'piece' ? 'secondary' : 'danger';
+const markOf = (shot: FiredShot, faint: boolean): ShotMark => ({
+  point: scenePointOfVoxels(shot.at),
+  tone: toneOf(shot.hit),
+  faint,
+});
 
 /** How far beside the middle of its Tile the Sights view keeps the target's body in sight, in metres, for a Lean. */
 const TARGET_REACH = 0.7;
@@ -216,6 +227,12 @@ const DRAG_TINT_STRENGTH = 0.8;
 
 /** How many Ticks of a Tactical combat pass in a second at the Speed 1×. */
 const TICKS_A_SECOND = TIME_UNITS_A_SECOND * TIME_UNIT;
+
+/**
+ * The most seconds a playback moves on by between two frames: a shot is seen for less than a tenth of a second at the
+ * Speed 1×, so a frame that the browser was late with, e.g. the first one, must not skip it.
+ */
+const FRAME_MOST = 0.05;
 
 /** The property of the TacticalCombatParameters that holds the times of each Step type. */
 const STEP_TIMES = {
@@ -505,6 +522,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const shownPlay = played !== null && played.key === playKey && volleyPlay !== null ? played : null;
   const playTime = shownPlay?.time ?? (volleyPlay === null ? 0 : firstFireTime(volleyPlay));
   const volleyPlaying = shownPlay?.playing === true;
+  // A playback that a change ended stays ended when the change is taken back.
+  useEffect(() => {
+    setPlayed((was) => (was === null || was.key === playKey ? was : null));
+  }, [playKey]);
   const playSpeed = useRef(controls.playbackSpeed);
   playSpeed.current = controls.playbackSpeed;
   const playTimeNow = useRef(playTime);
@@ -521,7 +542,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     let last: number | null = null;
     const step = (now: number) => {
       const from = playTimeNow.current;
-      const elapsed = last === null ? 0 : (now - last) / 1000;
+      const elapsed = last === null ? 0 : Math.min(FRAME_MOST, (now - last) / 1000);
       last = now;
       const to = Math.min(volleyPlay.end, from + elapsed * TICKS_A_SECOND * playSpeed.current);
       const shot = shooterShot.current;
@@ -629,23 +650,20 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   });
   const firingKeyNow = useRef(firingKey);
   firingKeyNow.current = firingKey;
-  const [fired, setFired] = useState<FiredSet>({ key: '', volleys: NO_VOLLEYS });
+  const [fired, setFired] = useState<FiredSet>(NOTHING_FIRED);
   const volleys = fired.key === firingKey ? fired.volleys : NO_VOLLEYS;
   const addFired = (key: string, added: readonly FiredVolley[]) => {
     if (key !== firingKeyNow.current) {
       return;
     }
-    setFired((was) => ({ key, volleys: was.key === key ? [...was.volleys, ...added] : added }));
+    setFired((was) => ({
+      key,
+      volleys: was.key === key ? [...was.volleys, ...added] : added,
+      last: added.length,
+    }));
   };
   const addFiredNow = useRef(addFired);
   addFiredNow.current = addFired;
-  const shotMarks = useMemo<readonly ShotMark[]>(
-    () =>
-      volleys.flatMap((volley) =>
-        volley.shots.map((shot) => ({ point: scenePointOfVoxels(shot.at), tone: toneOf(shot.hit) })),
-      ),
-    [volleys],
-  );
   const observed = useMemo(() => observedOf(tools, volleys), [tools, volleys]);
 
   // SSIM, Fire mode: the Seed field opens at a seed chosen at random, and is kept by no setting; each press is counted
@@ -658,6 +676,11 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const [playback, setPlayback] = useState<Playback | null>(null);
   const playing = playback !== null && playback.key === firingKey ? playback : null;
   const [frame, setFrame] = useState(0);
+  // What a change cleared or broke off stays so when the change is taken back.
+  useEffect(() => {
+    setFired((was) => (was === NOTHING_FIRED || was.key === firingKey ? was : NOTHING_FIRED));
+    setPlayback((was) => (was === null || was.key === firingKey ? was : null));
+  }, [firingKey]);
   const runner = useRef<TacticalRunner | null>(null);
   useEffect(() => {
     const made = new TacticalRunner(tools);
@@ -667,8 +690,8 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       runner.current = null;
     };
   }, [tools]);
-  // SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view at the Speed 1×, and its marks stand once it is
-  // played. SOUNDS, Tactical combat Sounds: its shots are heard as the time moves on.
+  // SSIM, Fire mode, Firing: "Fire ×1" plays its Volley on the Map view at the Speed 1×, and its Volley counts as fired
+  // once it is played. SOUNDS, Tactical combat Sounds: its shots are heard as the time moves on.
   const shotOfNow = useRef(shotOf);
   shotOfNow.current = shotOf;
   useEffect(() => {
@@ -676,11 +699,13 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       return undefined;
     }
     let request = 0;
-    let started: number | null = null;
+    let last: number | null = null;
+    let passed = 0;
     let heardAt = playing.states[0]?.time ?? 0;
     const step = (now: number) => {
-      started ??= now;
-      const tick = Math.floor(((now - started) / 1000) * TICKS_A_SECOND);
+      passed += last === null ? 0 : Math.min(FRAME_MOST, (now - last) / 1000);
+      last = now;
+      const tick = Math.floor(passed * TICKS_A_SECOND);
       if (tick >= playing.states.length) {
         addFiredNow.current(playing.key, playing.volleys);
         setPlayback(null);
@@ -706,6 +731,26 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   }, [playing]);
   const playedState =
     playing === null ? null : (playing.states[Math.min(frame, playing.states.length - 1)] ?? null);
+  // SSIM, Fire mode, Marks: while "Fire ×1" is played, each of its shots has its mark from the moment it lands. The marks
+  // of the last press stand out: those of the presses before it are faint, and so is every mark while the Volley playback
+  // is shown, since it made none of them.
+  const flying = useMemo(
+    () => (playing === null ? NO_SHOTS : playing.volleys.flatMap((fired) => fired.shots)),
+    [playing],
+  );
+  const flight = shooterShot.current === null ? 0 : landsAfter(shooterShot.current) * TIME_UNIT;
+  const landed =
+    playedState === null ? 0 : flying.filter((shot) => shot.firedAt + flight <= playedState.time).length;
+  const standingOut = playing !== null || playShown ? 0 : fired.last;
+  const shotMarks = useMemo<readonly ShotMark[]>(
+    () => [
+      ...volleys.flatMap((made, place) =>
+        made.shots.map((shot) => markOf(shot, place < volleys.length - standingOut)),
+      ),
+      ...flying.slice(0, landed).map((shot) => markOf(shot, false)),
+    ],
+    [volleys, standingOut, flying, landed],
+  );
   // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the bodies at the time played.
   const playedBodies = useMemo(() => {
     if (playedState === null) {
@@ -923,17 +968,6 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     spread,
   ]);
 
-  // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
-  const sightsCombat = useMemo<CombatView | null>(() => {
-    if (mapCombat === null || combat === null || !combat.ok) {
-      return null;
-    }
-    return {
-      ...mapCombat,
-      tints: NO_TINTS,
-      figures: mapCombat.figures.filter((pose) => pose.id !== combat.shooter),
-    };
-  }, [mapCombat, combat]);
   const eye = useMemo<ScenePoint | null>(() => {
     if (combat === null || !combat.ok) {
       return null;
@@ -951,6 +985,14 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           ),
         );
   }, [combat, bodies]);
+  // SSIM, Sights view: the same Tactical combat without the shooter, from whose Weapon voxel it is seen.
+  const sightsCombat = useMemo<CombatView | null>(
+    () =>
+      mapCombat === null || eye === null || combat === null || !combat.ok
+        ? null
+        : { ...seenFrom(mapCombat, combat.shooter, eye), tints: NO_TINTS },
+    [mapCombat, combat, eye],
+  );
   const targetHeight = heightOfVoxels(
     bodies.find((item) => combat?.ok === true && item.combatant === combat.target)?.height ?? 0,
   );
@@ -1298,7 +1340,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                     setSeed(seedFrom(Math.random()));
                   }}
                   onClear={() => {
-                    setFired({ key: '', volleys: NO_VOLLEYS });
+                    setFired(NOTHING_FIRED);
                   }}
                   marked={volleys.length > 0}
                   lastPress={lastPress}

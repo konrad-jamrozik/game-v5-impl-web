@@ -4,13 +4,15 @@
  * the Spread, a dashed circle of half of it, within which half the shots fall, and a cross at the Aim point. A click in
  * it makes the point under the pointer the Aim point. The wheel zooms it in toward the pointer, up to 16 times, and out
  * again to the fit, and a drag with the right mouse button moves it while it is zoomed in; the circles, the cross, and
- * the marks of the shots follow. SSIM, Layout, Enlarge sights: a neutral button on it swaps its place with the Map
+ * the marks of the shots follow. Each Fire flashes at its lower edge, where the muzzle would be seen. SSIM, Layout, Enlarge sights: a neutral button on it swaps its place with the Map
  * view's.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { TilePosition, VoxelPoint } from '../../engine/index.ts';
 import type { CombatView, ScenePoint, ShotMark } from '../combat-v2/combat-view.ts';
+import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
+import { muzzleGlow } from '../combat-v2/shot-effects.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import {
   SIGHTS_FIT,
@@ -31,6 +33,10 @@ const NO_MARKS: readonly TilePosition[] = [];
 
 /** The right mouse button, whose drag moves the view while it is zoomed in. */
 const SECONDARY_BUTTON = 2;
+
+/** SSIM, Sights view: how far the flash of a Fire reaches, as shares of the width and of the height of the view. */
+const FLASH_WIDE = 0.3;
+const FLASH_HIGH = 0.22;
 
 export function SightsView(props: {
   /** What the Map view shows of the ground, which the Sights view shows too. */
@@ -108,6 +114,8 @@ export function SightsView(props: {
     shotMarks: props.shotMarks,
     startingAreas: false,
   };
+  const glow = props.combat === null ? 0 : muzzleGlow(props.combat.shots, props.combat.time);
+  const flashId = useId();
   const middle = { x: size.width / 2, y: size.height / 2 };
   /** Where a point of the fitted view, in pixels from its middle, stands in the view. */
   const onScreen = (x: number, y: number) => ({
@@ -193,6 +201,24 @@ export function SightsView(props: {
             drag.current = null;
           }}
         >
+          {glow > 0 ? (
+            <>
+              <radialGradient id={flashId}>
+                <stop offset="0" stopColor={MAP_PALETTE.combat.shots.muzzle} />
+                <stop offset="0.35" stopColor={MAP_PALETTE.combat.shots.tracer} stopOpacity={0.6} />
+                <stop offset="1" stopColor={MAP_PALETTE.combat.shots.tracer} stopOpacity={0} />
+              </radialGradient>
+              <ellipse
+                cx={middle.x}
+                cy={size.height}
+                rx={size.width * FLASH_WIDE}
+                ry={size.height * FLASH_HIGH}
+                fill={`url(#${flashId})`}
+                opacity={glow}
+                data-testid="ssim-muzzle-flash"
+              />
+            </>
+          ) : null}
           <SpreadCircles
             x={centre.x}
             y={centre.y}

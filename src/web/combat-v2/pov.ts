@@ -97,10 +97,22 @@ export interface PovShown {
 }
 
 /**
+ * CSIM2, PoV view, and SSIM, Sights view: what is seen of a Tactical combat from `eye`, the Weapon voxel of a
+ * Combatant: everything but the figure of the Combatant. Its own shots are seen to leave its Weapon voxel, as the rules
+ * have them leave it, and not the muzzle of a figure that is not drawn.
+ */
+export function seenFrom(view: CombatView, combatant: string, eye: ScenePoint): CombatView {
+  return {
+    ...view,
+    figures: view.figures.filter((figure) => figure.id !== combatant),
+    shots: view.shots.map((shot) => (shot.shooterId === combatant ? { ...shot, muzzle: eye } : shot)),
+    eye,
+  };
+}
+
+/**
  * CSIM2, PoV view: what it shows of the Tactical combat `known`, i.e. of what `combatViewAt` draws of it by what the
- * side of the Combatant knows, without the figure of the Combatant. Its own shots are seen to leave its Weapon voxel,
- * as the rules have them leave it, and not the muzzle of a figure that is not drawn. Null where the figure of the
- * Combatant is not among those of `known`.
+ * side of the Combatant knows. Null where the figure of the Combatant is not among those of `known`.
  */
 export function povOf(known: CombatView, combatant: string, body: TacticalBody | null): PovShown | null {
   const pose = known.figures.find((figure) => figure.id === combatant);
@@ -110,12 +122,7 @@ export function povOf(known: CombatView, combatant: string, body: TacticalBody |
   const eye = povEye(pose);
   return {
     combatant,
-    combat: {
-      ...known,
-      figures: known.figures.filter((figure) => figure !== pose),
-      shots: known.shots.map((shot) => (shot.shooterId === combatant ? { ...shot, muzzle: eye } : shot)),
-      eye,
-    },
+    combat: seenFrom(known, combatant, eye),
     eye,
     look: povLook(pose, body),
   };

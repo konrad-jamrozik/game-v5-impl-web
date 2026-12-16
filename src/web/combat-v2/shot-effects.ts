@@ -559,6 +559,19 @@ export function shotEffects(
   };
 }
 
+/**
+ * SSIM, Sights view: how strongly the muzzle of the weapon through whose sights the view is seen flashes, from 0 to 1.
+ * Nothing of a shot is drawn right before the camera, so the Sights view shows this at its lower edge.
+ */
+export function muzzleGlow(shots: readonly ShotEffect[], time: number): number {
+  return shots.reduce((glow, shot) => {
+    const age = time - shot.firedAt;
+    return !shot.first || age < 0 || age >= SHOT_TIMES.light
+      ? glow
+      : Math.max(glow, (1 - age / SHOT_TIMES.light) ** 2);
+  }, 0);
+}
+
 /** Fire: the flash of a hit that took next to nothing is this strong, so that it is still seen. */
 export const FLASH_LEAST = 0.2;
 

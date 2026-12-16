@@ -209,12 +209,10 @@ export function playedPose(
   };
 }
 
-/** How far ahead of the muzzle the shot of a Fire of the playback is drawn, in metres: only its flash is seen. */
-const FLASH_REACH = 0.3;
-
 /**
- * SSIM, Volley playback, Views: the Fires made by a time of the playback, as the Combat simulator V2 draws a shot,
- * with its flash and its smoke at the muzzle. No shot of the playback flies to where it would end, which no rule says.
+ * SSIM, Volley playback, Views: the Fires made by a time of the playback, as the Combat simulator V2 draws a shot. No
+ * rule says where a shot of the playback would end, so each flies to the Aim point, the middle of its Spread, and is
+ * gone there, with no hit and no mark.
  */
 export function playedShots(
   pose: FigurePose,
@@ -230,24 +228,17 @@ export function playedShots(
   return play.fires
     .filter((fire) => fire.time <= time)
     .map((fire, index): ShotEffect => {
-      const muzzle = muzzlePoint(playedPose(pose, play, fire.time, aim, fire.spread));
-      const way = { x: aim.x - muzzle.x, y: aim.y - muzzle.y, z: aim.z - muzzle.z };
-      const length = Math.hypot(way.x, way.y, way.z) || 1;
       return {
         firedAt: fire.time / TIME_UNIT,
-        muzzle,
-        target: {
-          x: muzzle.x + (way.x / length) * FLASH_REACH,
-          y: muzzle.y + (way.y / length) * FLASH_REACH,
-          z: muzzle.z + (way.z / length) * FLASH_REACH,
-        },
+        muzzle: muzzlePoint(playedPose(pose, play, fire.time, aim, fire.spread)),
+        target: aim,
         shot,
         hit: false,
         stopped: false,
         first: true,
         damage,
         index,
-        shooterId: null,
+        shooterId: pose.id,
         targetId: null,
         harm: null,
       };

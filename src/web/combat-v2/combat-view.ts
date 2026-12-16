@@ -508,6 +508,8 @@ export type ShotMarkTone = 'positive' | 'secondary' | 'danger';
 export interface ShotMark {
   readonly point: ScenePoint;
   readonly tone: ShotMarkTone;
+  /** Whether it is drawn faint, as the mark of a shot other than those fired last, so that these stand out. */
+  readonly faint: boolean;
 }
 
 export interface MapLine {

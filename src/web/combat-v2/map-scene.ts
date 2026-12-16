@@ -228,6 +228,8 @@ export function webgl2Offered(): boolean {
 /** SSIM, Fire mode, Marks: each dot is this many pixels across, drawn from a round picture this many pixels a side. */
 const SHOT_MARK_PIXELS = 7;
 const SHOT_MARK_TEXTURE = 32;
+/** How opaque the mark of a shot is that is drawn faint. */
+const SHOT_MARK_FAINT = 0.35;
 
 /** How high above the floor the tints and the grid lie, so that they do not flicker against it. */
 const TINT_LIFT = 0.004;
@@ -795,7 +797,7 @@ export async function mountMapScene(
     sizeAttenuation: false,
     vertexColors: true,
     map: shotMarkTexture,
-    alphaTest: 0.5,
+    alphaTest: SHOT_MARK_FAINT / 2,
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -814,15 +816,15 @@ export async function mountMapScene(
       return;
     }
     const positions = new Float32Array(list.length * 3);
-    const colours = new Float32Array(list.length * 3);
+    const colours = new Float32Array(list.length * 4);
     list.forEach((mark, index) => {
       positions.set([mark.point.x, mark.point.y, mark.point.z], index * 3);
       const colour = shotMarkColours[mark.tone];
-      colours.set([colour.r, colour.g, colour.b], index * 3);
+      colours.set([colour.r, colour.g, colour.b, mark.faint ? SHOT_MARK_FAINT : 1], index * 4);
     });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 4));
     const points = new THREE.Points(geometry, shotMarkMaterial);
     points.renderOrder = 12;
     points.frustumCulled = false;
