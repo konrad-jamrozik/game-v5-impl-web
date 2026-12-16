@@ -189,6 +189,19 @@
       .good {
         color: var(--good);
       }
+      .notes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+        gap: 6px 44px;
+        margin-top: 22px;
+      }
+      .notes p {
+        margin: 0;
+      }
+      .notes h3 {
+        margin: 16px 0 4px;
+        font-size: 18px;
+      }
       .rows {
         display: grid;
         gap: 2px;
@@ -319,6 +332,7 @@
       ></svg>
       <div class="key" id="key"></div>
       <div class="facts" id="facts"></div>
+      <div class="notes" id="notes"></div>
     </header>
     <main>
       <section class="band card">
@@ -353,10 +367,12 @@
           <div>
             <h3>Frames</h3>
             <div class="scroll"><table id="frames"></table></div>
+            <div id="threads"></div>
           </div>
           <div>
-            <h3>How busy each thread is</h3>
-            <div id="threads"></div>
+            <h3>What the page spends its time on</h3>
+            <p class="soft" id="pagetext"></p>
+            <table id="pagefns"></table>
           </div>
         </div>
       </section>
@@ -495,6 +511,9 @@
         ]
           .map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`)
           .join('');
+        $('notes').innerHTML = D.notes
+          .map((n) => `<div><h3>${esc(n.heading)}</h3><p>${esc(n.text)}</p></div>`)
+          .join('');
         function drawFight() {
           const f = fight;
           $('pick').innerHTML = D.fights
@@ -607,7 +626,7 @@
           if (!D.browser.length) $('web').hidden = true;
           else {
             $('webtext').textContent =
-              `The Combat simulator V2 at the Speed 1× on the CombatMap ${D.browser[0].map}, in Chromium on the graphics card. The rules run in a Worker, so the page goes on drawing while they are worked out.`;
+              `The Combat simulator V2 at the Speed 1× on the CombatMap ${D.browser[0].map}, in Chromium on the graphics card. The rules run in a Worker, so the page goes on drawing while they are worked out. The threads and the functions come from runs that were traced, which makes the page look somewhat busier than it is.`;
             if (!clean.length) $('frames').closest('.two>div').hidden = true;
             $('frames').innerHTML =
               `<tr><th></th><th class="n">Frames</th><th class="n">Middle</th><th class="n">99th percentile</th><th class="n">Slowest, target 50 ms</th><th class="n">Over 50 ms</th></tr>` +
@@ -617,21 +636,34 @@
                     `<tr><td>${b.replay ? 'The replay' : 'The fight'}, ${b.seconds.toFixed(0)} s</td><td class="n">${n0(b.frames.count)}</td><td class="n">${ms(b.frames.median)}</td><td class="n">${ms(b.frames.p99)}</td><td class="n ${b.frames.slowest > 50 ? 'bad' : 'good'}">${ms(b.frames.slowest)}, ${b.frames.slowest > 50 ? 'missed' : 'met'}</td><td class="n">${b.frames.over50}</td></tr>`,
                 )
                 .join('');
-            $('threads').innerHTML =
-              traced
-                .map(
-                  (b) =>
-                    `<p class="soft" style="margin:8px 0 0">${b.replay ? 'The replay' : 'The fight'}, traced for ${b.seconds.toFixed(0)} s</p><div class="rows" style="margin-top:4px">` +
-                    b.threads
-                      .slice(0, 7)
-                      .map(
-                        (t) =>
-                          `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 52px"><span>${esc(t.name)}</span><span class="bar" style="--c:${t.name.startsWith('The Worker') ? k(0) : k(5)};width:${Math.max(0.5, t.share * 100)}%"><i style="width:100%"></i></span><span>${pc(t.share)}</span></div>`,
-                      )
-                      .join('') +
-                    '</div>',
-                )
-                .join('') || '<p class="soft">No traced run of this commit.</p>';
+            const paged = traced.find((b) => b.functions.length);
+            if (!paged) $('pagefns').closest('.two>div').hidden = true;
+            else {
+              $('pagetext').textContent =
+                `The JavaScript of the page during ${paged.replay ? 'the replay' : 'the fight'}, by how long each function and what it calls took. The functions that call one another overlap.`;
+              $('pagefns').innerHTML =
+                `<tr><th>Function</th><th class="n">By itself</th><th class="n">With what it calls</th></tr>` +
+                paged.functions
+                  .map(
+                    (r) =>
+                      `<tr><td><code>${esc(r.name)}</code></td><td class="n">${pc(r.self)}</td><td class="n">${pc(r.total)}</td></tr>`,
+                  )
+                  .join('');
+            }
+            $('threads').innerHTML = traced
+              .map(
+                (b) =>
+                  `<h3>How busy each thread is, ${b.replay ? 'the replay' : 'the fight'}</h3><div class="rows" style="margin-top:4px">` +
+                  b.threads
+                    .slice(0, 7)
+                    .map(
+                      (t) =>
+                        `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 52px"><span>${esc(t.name)}</span><span class="bar" style="--c:${t.name.startsWith('The Worker') ? k(0) : k(5)};width:${Math.max(0.5, t.share * 100)}%"><i style="width:100%"></i></span><span>${pc(t.share)}</span></div>`,
+                    )
+                    .join('') +
+                  '</div>',
+              )
+              .join('');
           }
         }
         $('targets').innerHTML =

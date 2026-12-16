@@ -7,8 +7,11 @@
  *
  * `--run` names the run by its id or a part of it, by default the newest that was profiled. The page is written to the
  * folder `reports` of the store, or to `--out`. Its form is `perf-report.html`; this script fills in the numbers.
+ *
+ * What whoever ran the benchmark found in it goes into a file `notes.txt` in the folder of the run, one finding a line,
+ * as its heading, a colon, and its text, and the page then shows the findings at its top.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { selfTimeOf, type ProbeSpan } from '../src/engine/index.ts';
 import type { BrowserRecord } from './perf-browser.ts';
@@ -95,6 +98,7 @@ const COLUMNS = 360;
 /** A span below this share of the time is left out of the breakdown. */
 const LEAST_SHARE = 0.003;
 const FUNCTIONS_SHOWN = 20;
+const PAGE_FUNCTIONS_SHOWN = 16;
 
 const kindOf = (path: string): number =>
   KIND_OF.find(([span]) =>
@@ -244,6 +248,12 @@ function fightOf(fight: FightNumbers, details: readonly TimeUnitsDetail[]) {
 }
 
 function browserOf(record: BrowserRecord) {
+  // Threads that do the same work, e.g. the helpers of the browser, count together.
+  const threads = new Map<string, number>();
+  for (const { process: of, thread, share } of record.threads ?? []) {
+    const name = THREAD_TEXT[`${of} ${thread}`] ?? `${of}, ${thread}`;
+    threads.set(name, (threads.get(name) ?? 0) + share);
+  }
   return {
     id: record.id,
     map: record.play.map,
@@ -257,11 +267,19 @@ function browserOf(record: BrowserRecord) {
     clean: record.threads === null && record.functions === null,
     frames: record.frames,
     longTasks: record.longTasks,
-    threads: (record.threads ?? [])
-      .filter((thread) => thread.share >= 0.01)
-      .map((thread) => ({
-        name: THREAD_TEXT[`${thread.process} ${thread.thread}`] ?? `${thread.process}, ${thread.thread}`,
-        share: thread.share,
+    threads: [...threads]
+      .map(([name, share]) => ({ name, share }))
+      .filter(({ share }) => share >= 0.01)
+      .sort((a, b) => b.share - a.share),
+    // The functions of a minified build have no names worth showing, and one without a name says nothing either.
+    functions: (record.play.plain ? (record.functions?.times ?? []) : [])
+      .filter(({ name }) => name !== '(anonymous)')
+      .sort((a, b) => b.total - a.total)
+      .slice(0, PAGE_FUNCTIONS_SHOWN)
+      .map(({ name, self, total }) => ({
+        name: name === '(program)' ? 'The browser itself' : name,
+        self: self / (record.functions?.time ?? 1),
+        total: total / (record.functions?.time ?? 1),
       })),
   };
 }
@@ -283,9 +301,18 @@ const browsers = recordsOf<BrowserRecord>(store, 'browser').filter(
 /** The newest run of a browser benchmark of the same commit that passes `test`. */
 const newest = (test: (record: BrowserRecord) => boolean): BrowserRecord[] => browsers.filter(test).slice(-1);
 const details = readDetail(store, run.id, 'time-units.json.gz') as TimeUnitsDetail[];
+const notesFile = join(store, 'records', run.id, 'notes.txt');
+const notes = (existsSync(notesFile) ? readFileSync(notesFile, 'utf8') : '')
+  .split(/\r?\n/)
+  .filter((line) => line.includes(':'))
+  .map((line) => ({
+    heading: line.slice(0, line.indexOf(':')).trim(),
+    text: line.slice(line.indexOf(':') + 1).trim(),
+  }));
 
 const numbers = {
   kinds: KINDS,
+  notes,
   run: {
     id: run.id,
     label: run.label,
