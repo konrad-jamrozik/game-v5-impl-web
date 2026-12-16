@@ -283,7 +283,7 @@ function pickFlankTile(
   let picked = -1;
   let least = UNREACHED;
   for (const tile of tilesWithinReach(ground, [flanked.at], leader.c.handling.range)) {
-    const way = ways[tile] as number;
+    const way = ways.at(tile);
     if (
       tile === flanked.at ||
       way === UNREACHED ||

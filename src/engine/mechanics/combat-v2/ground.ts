@@ -130,7 +130,9 @@ export interface Ground {
   readonly shelterFrom: number[];
   /** TAI, Body on a Tile: at `4 × tile + direction`: 0 while unknown, 1 for a Lean past a corner, 2 for none. */
   readonly cornerLean: Uint8Array;
-  /** The least times kept by `distanceField`, by their Step type and their sources. */
+  /** The ways kept by `waysFrom` and `concealedWaysBy`, by what they were worked out for. */
+  readonly ways: Map<string, Ways>;
+  /** TAI, Concealed way: the counts kept by `seenByField`, by their seers. */
   readonly fields: Map<string, Int32Array>;
   /** TAI, Concealed way: for each Tile asked about, the Tiles of `seenFrom`. */
   readonly seen: Map<number, Int32Array>;
@@ -319,6 +321,7 @@ function build(
     shelter: [],
     shelterFrom: [],
     cornerLean: new Uint8Array(size * 4),
+    ways: new Map(),
     fields: new Map(),
     seen: new Map(),
     seenBefore: new Map(),
@@ -610,7 +613,8 @@ function derived(
     shelter,
     shelterFrom,
     cornerLean,
-    fields: stepsChanged || sightChanged ? new Map<string, Int32Array>() : base.fields,
+    ways: stepsChanged || sightChanged ? new Map<string, Ways>() : base.ways,
+    fields: sightChanged ? new Map<string, Int32Array>() : base.fields,
     seen,
     seenBefore,
     seenBy: sightChanged ? [] : base.seenBy,
@@ -982,7 +986,8 @@ function search(
       push(heap, start);
     }
   }
-  const { stepTo } = ground;
+  const { stepTo, stepOpens } = ground;
+  const { straight, diagonal, door } = steps;
   while (heap.length > 0) {
     const key = pop(heap);
     const tile = key % KEY;
@@ -995,12 +1000,13 @@ function search(
       break;
     }
     for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTimeAt(ground, steps, place);
-      if (step === 0) {
+      const next = stepTo[place] as number;
+      if (next < 0) {
         continue;
       }
-      const next = stepTo[place] as number;
-      const arrival = time + step;
+      // As `stepTimeAt` gives it.
+      const arrival =
+        time + (place % 2 === 1 ? diagonal : straight + (stepOpens[place] === 1 ? door : 0));
       if (
         arrival > limit ||
         arrival >= (times[next] as number) ||
@@ -1063,33 +1069,104 @@ export function pastDoors(ground: Ground, field: PathField): Uint8Array {
   return past;
 }
 
-/**
- * The way between each Tile and the nearest of `sources`, whoever stands where: the least time of a Path of a Step type
- * by the times of `steps`. A Step lasts as long one way as the other, so the times from the sources are the times to
- * them.
- */
-export function distanceField(ground: Ground, stepType: StepType, sources: readonly number[]): Int32Array {
-  return distanceFieldOf(ground, stepType, sources.join(','), () => sources);
+/** For each place of `stepTo` of a ground: how long a Standard step there lasts, or 0 where the ground allows none. */
+const standardSteps = new WeakMap<Ground, Uint16Array>();
+
+function standardStepsOf(ground: Ground): Uint16Array {
+  let steps = standardSteps.get(ground);
+  if (steps === undefined) {
+    steps = Uint16Array.from(ground.stepTo, (_to, place) => stepTimeAt(ground, ground.steps.standard, place));
+    standardSteps.set(ground, steps);
+  }
+  return steps;
 }
 
 /**
- * The field of `distanceField` for sources that are costly to list: `key` names them, and `sources` lists them only
- * when the field for that Step type and that key is not kept. Two lists of sources must never share a key.
+ * TAI, Pull: the least ways by Standard steps between each Tile and the nearest of some Tiles, whoever stands where,
+ * each a way or, where `seenBy` is given, a Concealed way: from those Tiles to each Tile where `toward` is false, and
+ * from each Tile to them where it is true. In a Concealed way each Step counts its time × (100 + `weight` × the number
+ * `seenBy` gives for the Tile it goes to) / 100, rounded down, with `weight` in hundredths. It reads Steps as going
+ * either way in the same time, as every way of TAI does.
+ *
+ * A way is worked out when it is first asked for, and with it every shorter one and no longer one, since most
+ * questions are about Tiles near a Combatant or near those Tiles, and few about the whole Combat map.
  */
-export function distanceFieldOf(
-  ground: Ground,
-  stepType: StepType,
-  key: string,
-  sources: () => readonly number[],
-): Int32Array {
-  const kept = `${stepType} ${key}`;
-  return remember(
-    ground.fields,
-    kept,
-    ground.fields.get(kept) ??
-      search(ground, ground.steps[stepType], sources(), null, UNREACHED - 1, -1).time,
-    FIELDS_KEPT,
-  );
+export class Ways {
+  private readonly stepTo: Int32Array;
+  private readonly steps: Uint16Array;
+  private readonly seenBy: Int32Array | null;
+  private readonly weight: number;
+  private readonly toward: boolean;
+  private readonly times: Int32Array;
+  private readonly heap: number[] = [];
+  /** Every way up to this one is worked out. */
+  private known = 0;
+
+  constructor(
+    ground: Ground,
+    sources: readonly number[],
+    seenBy: Int32Array | null = null,
+    weight = 0,
+    toward = false,
+  ) {
+    this.stepTo = ground.stepTo;
+    this.steps = standardStepsOf(ground);
+    this.seenBy = seenBy;
+    this.weight = weight;
+    this.toward = toward;
+    this.times = new Int32Array(ground.size).fill(UNREACHED);
+    for (const source of sources) {
+      if ((this.times[source] as number) !== 0) {
+        this.times[source] = 0;
+        push(this.heap, source);
+      }
+    }
+  }
+
+  /** The way between a Tile and the nearest of those Tiles; `UNREACHED` where there is none. */
+  at(tile: number): number {
+    const { times } = this;
+    if ((times[tile] as number) > this.known && this.heap.length > 0) {
+      this.workOut(tile);
+    }
+    return times[tile] as number;
+  }
+
+  /** Goes on until the way of `wanted` is worked out, or every way is. */
+  private workOut(wanted: number): void {
+    const { heap, times, stepTo, steps, seenBy, weight, toward } = this;
+    while (heap.length > 0 && (times[wanted] as number) > this.known) {
+      const key = pop(heap);
+      const tile = key % KEY;
+      const time = (key - tile) / KEY;
+      if (time > (times[tile] as number)) {
+        continue;
+      }
+      this.known = time;
+      // A way to those Tiles goes the other way: its Step from `next` goes to `tile`.
+      const here = seenBy !== null && toward ? 100 + weight * (seenBy[tile] as number) : 100;
+      for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
+        const step = steps[place] as number;
+        if (step === 0) {
+          continue;
+        }
+        const next = stepTo[place] as number;
+        const factor = seenBy === null || toward ? here : 100 + weight * (seenBy[next] as number);
+        const arrival = time + (factor === 100 ? step : Math.floor((step * factor) / 100));
+        if (arrival >= (times[next] as number)) {
+          continue;
+        }
+        times[next] = arrival;
+        push(heap, arrival * KEY + next);
+      }
+    }
+  }
+}
+
+/** The ways between each Tile and the nearest of `sources`, which last as long one way as the other. */
+export function waysFrom(ground: Ground, sources: readonly number[]): Ways {
+  const key = sources.join(',');
+  return remember(ground.ways, key, ground.ways.get(key) ?? new Ways(ground, sources), FIELDS_KEPT);
 }
 
 /** The most lists `seenFrom` keeps for one ground, and the most counts `seenByField` keeps to work from. */
@@ -1182,8 +1259,8 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
 }
 
 /**
- * TAI, Concealed way: for each Tile, how many of the Tiles `seers` would have it in sight. The list is kept as a field
- * of `distanceFieldOf` is, by the Tiles of `seers`, which must be in the order of their indices. It is worked out
+ * TAI, Concealed way: for each Tile, how many of the Tiles `seers` would have it in sight. The counts are kept
+ * by the Tiles of `seers`, which must be in the order of their indices. It is worked out
  * from the counts of the last seers that differ least from these, by the Tiles of the seers that left or came, so that
  * one opponent that makes a Step costs two lists of `seenFrom`.
  */
@@ -1243,23 +1320,23 @@ export function seenByField(ground: Ground, seers: readonly number[]): Int32Arra
 }
 
 /**
- * TAI, Concealed way: of the Tiles marked in `targets`, the one at the least Concealed way from the Tile `from`, of
- * several at that way the one of the least index, with that way; -1 and `UNREACHED` where none is reached. With no
- * `seenBy` it reads the way. The search stops at that Tile, since it takes the Tiles in the order of their ways and
- * then of their indices.
+ * TAI, Concealed way: of the Tiles for which `isTarget` holds, the one at the least Concealed way from the Tile
+ * `from`, of several at that way the one of the least index; -1 where none is reached. With no `seenBy` it reads the
+ * way. The search stops at that Tile, since it takes the Tiles in the order of their ways and then of their indices,
+ * so it asks about no Tile further away.
  */
 export function nearestByWay(
   ground: Ground,
   from: number,
   seenBy: Int32Array | null,
   weight: number,
-  targets: Uint8Array,
-): { readonly tile: number; readonly way: number } {
+  isTarget: (tile: number) => boolean,
+): number {
   const times = new Int32Array(ground.size).fill(UNREACHED);
   const heap: number[] = [];
   times[from] = 0;
   push(heap, from);
-  const steps = ground.steps.standard;
+  const steps = standardStepsOf(ground);
   const { stepTo } = ground;
   while (heap.length > 0) {
     const key = pop(heap);
@@ -1268,18 +1345,17 @@ export function nearestByWay(
     if (time > (times[tile] as number)) {
       continue;
     }
-    if (targets[tile] === 1) {
-      return { tile, way: time };
+    if (isTarget(tile)) {
+      return tile;
     }
     for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTimeAt(ground, steps, place);
+      const step = steps[place] as number;
       if (step === 0) {
         continue;
       }
       const next = stepTo[place] as number;
-      const arrival =
-        time +
-        (seenBy === null ? step : Math.floor((step * (100 + weight * (seenBy[next] as number))) / 100));
+      const factor = seenBy === null ? 100 : 100 + weight * (seenBy[next] as number);
+      const arrival = time + (factor === 100 ? step : Math.floor((step * factor) / 100));
       if (arrival >= (times[next] as number)) {
         continue;
       }
@@ -1287,72 +1363,28 @@ export function nearestByWay(
       push(heap, arrival * KEY + next);
     }
   }
-  return { tile: -1, way: UNREACHED };
+  return -1;
 }
 
 /**
- * TAI, Concealed way: the least Concealed way, by Standard steps, between each Tile and the nearest of `sources`: from
- * the sources to each Tile where `toward` is false, and from each Tile to the sources where it is true. Each Step
- * counts its time × (100 + `weight` × the number `seenBy` gives for the Tile it goes to) / 100, rounded down, with
- * `weight` in hundredths. It reads Steps as going either way in the same time, as every way of TAI does. Kept as a
- * field of `distanceFieldOf` is, by `key`, which must name the sources, the seers, and the weight.
+ * TAI, Concealed way: the least Concealed ways between each Tile and the nearest of `sources`, as `Ways` says. They
+ * are kept by `key`, which must name the sources, the seers of `seenBy`, and the weight.
  */
-export function concealedField(
+export function concealedWaysBy(
   ground: Ground,
   key: string,
   sources: readonly number[],
   seenBy: Int32Array,
   weight: number,
   toward: boolean,
-): Int32Array {
+): Ways {
   const name = `concealed ${toward ? 'to' : 'from'} ${key}`;
-  const kept = ground.fields.get(name);
-  if (kept !== undefined) {
-    return kept;
-  }
-  const times = new Int32Array(ground.size).fill(UNREACHED);
-  const heap: number[] = [];
-  for (const start of sources) {
-    if ((times[start] as number) !== 0) {
-      times[start] = 0;
-      push(heap, start);
-    }
-  }
-  const steps = ground.steps.standard;
-  const { stepTo } = ground;
-  while (heap.length > 0) {
-    const key = pop(heap);
-    const tile = key % KEY;
-    const time = (key - tile) / KEY;
-    if (time > (times[tile] as number)) {
-      continue;
-    }
-    // A way to the sources goes the other way: its Step from `next` goes to `tile`.
-    const here = toward ? 100 + weight * (seenBy[tile] as number) : 0;
-    for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
-      const step = stepTimeAt(ground, steps, place);
-      if (step === 0) {
-        continue;
-      }
-      const next = stepTo[place] as number;
-      const factor = toward ? here : 100 + weight * (seenBy[next] as number);
-      const arrival = time + Math.floor((step * factor) / 100);
-      if (arrival >= (times[next] as number)) {
-        continue;
-      }
-      times[next] = arrival;
-      push(heap, arrival * KEY + next);
-    }
-  }
-  return remember(ground.fields, name, times, FIELDS_KEPT);
-}
-
-/**
- * A list of Tiles that is costly to make, kept as a field of `distanceFieldOf` is: `key` names it, and `tiles` lists
- * them only when the list for that key is not kept. No list shares a key with another list or with a field.
- */
-export function tilesOf(ground: Ground, key: string, tiles: () => readonly number[]): Int32Array {
-  return remember(ground.fields, key, ground.fields.get(key) ?? Int32Array.from(tiles()), FIELDS_KEPT);
+  return remember(
+    ground.ways,
+    name,
+    ground.ways.get(name) ?? new Ways(ground, sources, seenBy, weight, toward),
+    FIELDS_KEPT,
+  );
 }
 
 /** The Tiles of the Starting area of a side, in the order of their indices. */

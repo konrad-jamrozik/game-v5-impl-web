@@ -3,7 +3,7 @@
  * Search Tile, and the side acts as if one opponent stood there (`setStandIn`), so that whatever its Combatants weigh
  * draws them to where they would see that Tile.
  */
-import { UNREACHED, areaTiles, distanceField, seenFrom, tileAt, tileIndex, type Ground } from './ground.ts';
+import { areaTiles, nearestByWay, seenFrom, tileAt, tileIndex, type Ground } from './ground.ts';
 import { farFromMiddle, otherSide, type Side } from './map.ts';
 import { endsTimeUnit } from './strain.ts';
 import { inFrontOf, leanTileOf, opponentsOf, setStandIn, type Sim, type Unit } from './tactical-sim.ts';
@@ -59,19 +59,8 @@ function middleOfArea(ground: Ground, side: Side): number {
  * TAI, Search, Search Tile: of the Tiles not marked in `seen`, the one at the least way from where the search started,
  * the northernmost of several, and the westernmost of those; -1 where no Tile is left.
  */
-function unseenNearest(ground: Ground, from: number, seen: Uint8Array): number {
-  const ways = distanceField(ground, 'standard', [from]);
-  let nearest = -1;
-  let least = UNREACHED;
-  for (let tile = 0; tile < ground.size; tile += 1) {
-    const way = ways[tile] as number;
-    if (way < least && seen[tile] === 0) {
-      nearest = tile;
-      least = way;
-    }
-  }
-  return nearest;
-}
+const unseenNearest = (ground: Ground, from: number, seen: Uint8Array): number =>
+  nearestByWay(ground, from, null, 0, (tile) => seen[tile] === 0);
 
 /** TAI, Search: a side searches no more: it has a Contact, or its Tactical AI is turned off. */
 export function endSearch(sim: Sim, side: Side): void {

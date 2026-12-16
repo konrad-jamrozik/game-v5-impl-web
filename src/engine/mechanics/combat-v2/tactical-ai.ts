@@ -46,8 +46,7 @@ import {
   POSTURES,
   UNREACHED,
   areaTiles,
-  concealedField,
-  distanceField,
+  concealedWaysBy,
   hasCornerLean,
   hasSight,
   kneelingLeanIndex,
@@ -61,8 +60,9 @@ import {
   stepTimeAt,
   tileAt,
   tileIndex,
-  tilesOf,
+  waysFrom,
   type Ground,
+  type Ways,
 } from './ground.ts';
 import { DIRECTIONS, SIDES, type Direction, type Side, type TilePosition } from './map.ts';
 import type { StepType } from './movement.ts';
@@ -927,11 +927,16 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
   return { opponents, exposureAt };
 }
 
+/** What `drawnToward` settled on a ground, by what it was asked for. */
+const drawnKept = new WeakMap<Ground, Map<string, number>>();
+const DRAWN_KEPT = 64;
+
 /**
- * TAI, Pull: for a Combatant whose Weapon handling has the `range`, the Tiles from which it would see an opponent in
- * range, i.e. that would have the Tile of an opponent in sight at a distance of at most that range, and of them the
- * one at the least way from the Tile `from`, of several at that way the northernmost, and of those the westernmost,
- * i.e. the one of the least index; -1 where none is reached.
+ * TAI, Pull: for a Combatant whose Weapon handling has the `range`: whether it would see an opponent in range from a
+ * Tile, i.e. whether a Combatant can stand there and the Tile would have the Tile of an opponent in sight at a distance
+ * of at most that range; and of the Tiles from which it would, the one at the least way from the Tile `from`, of
+ * several at that way the northernmost, and of those the westernmost, i.e. the one of the least index; -1 where none is
+ * reached.
  */
 export function drawnToward(
   ground: Ground,
@@ -939,24 +944,39 @@ export function drawnToward(
   foes: readonly Unit[],
   from: number,
   seenStepWeight: number,
-): { readonly seeing: Int32Array; readonly drawnTo: number } {
+): { readonly seesFrom: (tile: number) => boolean; readonly drawnTo: number } {
+  const { width, open } = ground;
   const foeTiles = tilesOfUnits(foes);
-  const seeing = tilesOf(ground, `in range ${range} of ${foeTiles.join(',')}`, () =>
-    tilesWithinReach(ground, foeTiles, range),
-  );
-  const targets = new Uint8Array(ground.size);
-  for (const tile of seeing) {
-    targets[tile] = 1;
+  const seenBy = foeTiles.length > 0 ? seenByField(ground, foeTiles) : null;
+  // The distance between two Tiles is rounded down, so it is at most the range below the square of range + 1.
+  const beyond = (range + 1) * (range + 1);
+  const places = foeTiles.map((at) => ({ at, x: at % width, y: Math.floor(at / width) }));
+  const seesFrom = (tile: number): boolean => {
+    if (seenBy === null || seenBy[tile] === 0 || open[tile] !== 1) {
+      return false;
+    }
+    const x = tile % width;
+    const y = (tile - x) / width;
+    return places.some(
+      (foe) =>
+        (x - foe.x) * (x - foe.x) + (y - foe.y) * (y - foe.y) < beyond && hasSight(ground, foe.at, tile),
+    );
+  };
+  let kept = drawnKept.get(ground);
+  if (kept === undefined) {
+    kept = new Map();
+    drawnKept.set(ground, kept);
   }
-  const concealed = seenStepWeight !== 0 && foeTiles.length > 0;
-  const { tile: drawnTo } = nearestByWay(
-    ground,
-    from,
-    concealed ? seenByField(ground, foeTiles) : null,
-    seenStepWeight,
-    targets,
-  );
-  return { seeing, drawnTo };
+  const key = `${range} ${from} ${seenStepWeight} ${foeTiles.join(',')}`;
+  let drawnTo = kept.get(key);
+  if (drawnTo === undefined) {
+    drawnTo = nearestByWay(ground, from, seenStepWeight === 0 ? null : seenBy, seenStepWeight, seesFrom);
+    if (kept.size >= DRAWN_KEPT) {
+      kept.clear();
+    }
+    kept.set(key, drawnTo);
+  }
+  return { seesFrom, drawnTo };
 }
 
 /** The Tiles on which `units` stand, in the order of their indices. */
@@ -966,7 +986,7 @@ export const tilesOfUnits = (units: readonly Unit[]): number[] =>
 /**
  * TAI, Concealed way: the least Concealed way between each Tile and the nearest of `sources`, with the opponents on
  * `foeTiles`, in the order of their indices: from the sources to each Tile, or, where `toward` is true, from each
- * Tile to the sources. With a seen_step_weight of 0 it is the way, and is read from the same field.
+ * Tile to the sources. With a seen_step_weight of 0 it is the way.
  */
 export function concealedWays(
   ground: Ground,
@@ -974,12 +994,12 @@ export function concealedWays(
   seenStepWeight: number,
   sources: readonly number[],
   toward: boolean,
-): Int32Array {
+): Ways {
   const started = probing.on ? probeStart('tai.concealedWays') : 0;
   const ways =
     seenStepWeight === 0 || foeTiles.length === 0
-      ? distanceField(ground, STEP_TYPE, sources)
-      : concealedField(
+      ? waysFrom(ground, sources)
+      : concealedWaysBy(
           ground,
           `${sources.join(',')} seen by ${foeTiles.join(',')} at ${seenStepWeight}`,
           sources,
@@ -1138,10 +1158,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const tactician = sim.tacticians[c.side];
   const foeTiles = tilesOfUnits(foes);
   const forward = c.task === 'advancing' || c.task === 'bounding' || c.task === 'overwatching';
-  let ways: Int32Array | null = null;
+  let ways: Ways | null = null;
   let goal = -1;
-  /** Advancing, Bounding, and Overwatching: 1 for each Tile from which the Combatant would see an opponent in range. */
-  let inRange: Uint8Array | null = null;
+  /** Advancing, Bounding, and Overwatching: whether the Combatant would see an opponent in range from a Tile. */
+  let inRange: ((tile: number) => boolean) | null = null;
   if (forward && foes.length > 0) {
     // Advancing, Bounding, and Overwatching: 0 from a Tile from which the Combatant would see an opponent in range,
     // i.e. one that would have the Tile of an opponent in sight at a distance of at most the range of its Weapon
@@ -1151,7 +1171,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     // of that of the Pathfinder.
     const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
     const drawing = probing.on ? probeStart('tai.drawnToward') : 0;
-    const { seeing, drawnTo } = drawnToward(
+    const { seesFrom, drawnTo } = drawnToward(
       ground,
       c.handling.range,
       foes,
@@ -1164,10 +1184,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     if (drawnTo >= 0) {
       goal = drawnTo;
       ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [drawnTo], true);
-      inRange = new Uint8Array(size);
-      for (const tile of seeing) {
-        inRange[tile] = 1;
-      }
+      inRange = seesFrom;
     }
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
@@ -1179,10 +1196,10 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [goal], true);
   }
   const wayLeft = (tile: number): number => {
-    if (inRange !== null && inRange[tile] === 1) {
+    if (inRange !== null && inRange(tile)) {
       return 0;
     }
-    const way = ways === null ? UNREACHED : (ways[tile] as number);
+    const way = ways === null ? UNREACHED : ways.at(tile);
     return way === UNREACHED ? -1 : way;
   };
   const wayLeftHere = wayLeft(unit.at);
@@ -1234,7 +1251,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   // at most bound_reach, and, when the way left from the Tile it stands on is more than 0, the way left from the Tile
   // is less than that, or, for a Sheltered Tile, at most bound_detour more than that, and in either case less than the
   // way left from the Tile from which its move of the Bound before this one started.
-  const boundWays = bound === 'moveToMake' ? distanceField(ground, STEP_TYPE, [boundFrom]) : null;
+  const boundWays = bound === 'moveToMake' ? waysFrom(ground, [boundFrom]) : null;
   const comingNearer = bound === 'moveToMake' && wayLeftHere > 0;
   // Candidate Tiles, move of the Bound: one at the end of its way that has no shot goes to another Tile at the end of
   // its way.
@@ -1451,7 +1468,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     if (takesCover && !isSheltered(tile)) {
       return false;
     }
-    if (boundWays !== null && (boundWays[tile] as number) > ai.boundReach) {
+    if (boundWays !== null && boundWays.at(tile) > ai.boundReach) {
       return false;
     }
     if (seekingShot && wayLeft(tile) !== 0) {
@@ -1737,8 +1754,9 @@ export function tileScoresOf(real: Sim, unit: Unit, whole = false): TileScores {
     );
     let least = UNREACHED;
     for (const tile of areaTiles(sim.ground, unit.c.side)) {
-      if ((ways[tile] as number) < least) {
-        least = ways[tile] as number;
+      const way = ways.at(tile);
+      if (way < least) {
+        least = way;
         goal = tile;
       }
     }
@@ -2513,13 +2531,13 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   const turn = nearest.unit.standIn ? watchTurnOf(sim, unit) : 0;
   const facing = rotatedFacing(facingNearest(nearest.x - x, nearest.y - y), turn);
   // The first Step of the way: the Step after which the least way is left, and of several the first Facing.
-  const ways = distanceField(ground, STEP_TYPE, [nearest.at]);
+  const ways = waysFrom(ground, [nearest.at]);
   const stepTimes = ground.steps[STEP_TYPE];
   let first = -1;
   let shortest = UNREACHED;
   for (let place = 0; turn === 0 && place < FACINGS.length; place += 1) {
     const time = stepTimeAt(ground, stepTimes, unit.at * 8 + place);
-    const left = time === 0 ? UNREACHED : (ways[ground.stepTo[unit.at * 8 + place] as number] as number);
+    const left = time === 0 ? UNREACHED : ways.at(ground.stepTo[unit.at * 8 + place] as number);
     if (left !== UNREACHED && time + left < shortest) {
       shortest = time + left;
       first = place;
