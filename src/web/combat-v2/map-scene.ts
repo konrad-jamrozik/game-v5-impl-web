@@ -75,8 +75,19 @@ import { rgbOf, type MapPalette } from './palette.ts';
 import type { OutlineBox } from './piece-catalogue.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
+  AIM_FILL_OPACITY,
+  AIM_SPREAD_WIDTH,
+  AIM_WIDTH,
+  CANDIDATE_FRAME_OPACITY,
+  CANDIDATE_FRAME_WIDTH,
+  CONE_WIDTH,
   CONTACT_HEIGHT,
   FADED_SYMBOL,
+  FAINTER_OPACITY,
+  FAINT_OPACITY,
+  NAME_SHARE,
+  NAME_UNDER,
+  NAME_UNDER_STRIPS,
   GHOST_OPACITY,
   GO_TO_OUTLINE,
   GO_TO_PATH_WIDTH,
@@ -342,9 +353,6 @@ void main() {
 const SMOKE_STEPS = 6;
 const SMOKE_OPACITY_MOST = 0.62;
 const BLAST_SMOKE_MOST = 420;
-/** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
-const FRAME_WIDTH = 0.06;
-const FRAME_OPACITY = 0.5;
 /**
  * PCAT, Panel, Voxel outlines: the outlines are drawn this far toward the camera, in metres, so that they lie over the
  * look of a Piece, which follows its Voxels to within a Voxel; and a name on the floor is this high, in metres.
@@ -463,7 +471,7 @@ void main() {
   float level = floor(point.r * 255.0 + 0.5);
   float fill = level / 255.0;
   float edge = min(min(within.x, 1.0 - within.x), min(within.y, 1.0 - within.y));
-  float frame = point.g > 0.5 && edge < ${String(FRAME_WIDTH)} ? ${String(FRAME_OPACITY)} : 0.0;
+  float frame = point.g > 0.5 && edge < ${String(CANDIDATE_FRAME_WIDTH)} ? ${String(CANDIDATE_FRAME_OPACITY)} : 0.0;
   float line = max(
     max(rimOf(level, levelOf(tile + vec2(-1.0, 0.0)), within.x, pixel.x),
       rimOf(level, levelOf(tile + vec2(1.0, 0.0)), 1.0 - within.x, pixel.x)),
@@ -494,35 +502,17 @@ const SYMBOL_LEAST_POINTS = 22;
 const SYMBOL_PIXELS = 96;
 /** CSIM2, Symbols: the picture of a name is this many pixels high. */
 const NAME_PIXELS = 56;
-/**
- * CSIM2, Symbols: a name, in shares of the size of a symbol: how high it is, and how far it stands under the feet of
- * its Combatant, or under the strips where some are drawn.
- */
-const NAME_SHARE = 0.7;
-const NAME_UNDER = 0.21;
-const NAME_UNDER_STRIPS = 0.135;
 /** CSIM2, Log lines: the frame around a marked Combatant is this large, in metres, and its middle this high. */
 const FRAME_SIZE = 2.5;
 const FRAME_HEIGHT = 0.9;
 /** CSIM2, Log lines: one pulse of the frame takes this long, in milliseconds. */
 const FRAME_PULSE = 1100;
-/** Aim: the line from a weapon to the Aim point is this wide, and each of the two lines beside it this wide. */
-const AIM_WIDTH = 0.03;
-const AIM_SPREAD_WIDTH = 0.02;
-/**
- * SSIM, Spread and Hit chance, On the Map view: the faint fill between the two lines beside the line of an Aim is this
- * opaque, and at most this many Aims are filled at once.
- */
-const AIM_FILL_OPACITY = 0.12;
+/** SSIM, Spread and Hit chance, On the Map view: at most this many Aims are filled at once. */
 const AIM_FILLS = 8;
 /** SSIM, On the Map view: the dashes of the lines at half the Spread, and the gaps between them, are this long. */
 const AIM_DASH = 0.35;
 const AIM_GAP = 0.25;
-/**
- * CSIM2, Sight, Spread cone: the lines of the cone are this wide, as those of an Aim are, and what stands beside the
- * figure stands this high above the floor, in metres.
- */
-const CONE_WIDTH = 0.035;
+/** CSIM2, Sight, Spread cone: what stands beside the figure stands this high above the floor, in metres. */
 const CONE_LABEL_HEIGHT = 0.8;
 /** The picture of what stands there is this wide, in its heights: enough for its widest text, e.g. "45.0° · 100.0%". */
 const CONE_LABEL_WIDTH = 5;
@@ -544,13 +534,8 @@ export interface SightsCamera {
    */
   readonly zoom?: { readonly scale: number; readonly x: number; readonly y: number };
 }
-/**
- * What is read over everything is this opaque, what is faint, e.g. the line of an Aim, this opaque, and what is
- * fainter, e.g. the two lines beside it, this opaque.
- */
+/** What is read over everything is this opaque. */
 const OVER_OPACITY = 0.92;
-const FAINT_OPACITY = 0.5;
-const FAINTER_OPACITY = 0.22;
 /**
  * Fire: at most this many shots light what is around them at once, and at most this many puffs of smoke and of dust
  * are drawn.

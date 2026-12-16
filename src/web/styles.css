@@ -5922,6 +5922,11 @@ label:has(> input[type='checkbox']:disabled) {
   padding: 0;
 }
 
+/* While the Alt key is held, a click opens the help of a button. */
+.sim2-switches-help .btn.sim2-switch {
+  cursor: help;
+}
+
 .sim2-switch .symbol-icon {
   width: 18px;
   height: 18px;
@@ -6182,12 +6187,12 @@ label:has(> input[type='checkbox']:disabled) {
   border-right: 1px solid var(--divider);
 }
 
-.help-dialog-columns h3 {
+.help-dialog h3 {
   margin: 0 0 10px;
   font-size: 22px;
 }
 
-.help-dialog-columns h4 {
+.help-dialog h4 {
   margin: 18px 0 8px;
   padding-bottom: 4px;
   color: var(--tutorial);
@@ -6198,29 +6203,34 @@ label:has(> input[type='checkbox']:disabled) {
   text-transform: uppercase;
 }
 
-.help-dialog-columns p {
+.help-dialog p {
   margin: 0 0 10px;
   color: var(--text-secondary);
   font-size: 14.5px;
 }
 
-.help-dialog-columns p strong {
+.help-dialog p strong {
   color: var(--text);
 }
 
 .help-dialog-entries {
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-auto-flow: dense;
   gap: 14px 24px;
 }
 
-/* An entry of one or two pictures has them beside its text, in half of the width; one of more, or of wider ones, has
-   them below it. */
+/* An entry of one small picture has it beside its text, in half of the width; one of two, or of a wider one, takes the
+   whole width; and one of more has them below its text. */
 .help-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
   align-items: center;
+}
+
+.help-entry-row {
+  grid-column: 1 / -1;
 }
 
 .help-entry-wide {
@@ -6231,12 +6241,12 @@ label:has(> input[type='checkbox']:disabled) {
   align-items: stretch;
 }
 
-.help-dialog-columns .help-entry p {
+.help-dialog .help-entry p {
   margin: 0;
 }
 
 /* What shows the mark: the symbol of the View switch, framed as its button is. */
-.help-dialog-columns .help-entry .help-shown-by {
+.help-dialog .help-entry .help-shown-by {
   margin-top: 4px;
   color: var(--text);
 }
@@ -6254,6 +6264,63 @@ label:has(> input[type='checkbox']:disabled) {
 .help-shown-by-symbol .symbol-icon {
   width: 16px;
   height: 16px;
+}
+
+/* CSIM2, Help of one View switch: a dialog only as large as what it holds, in one column that scrolls. */
+.help-dialog-switch {
+  max-width: 900px;
+  height: auto;
+}
+
+.help-dialog-head .help-dialog-symbol {
+  margin: 0;
+}
+
+.help-dialog-body {
+  min-height: 0;
+  padding: 16px 24px 24px;
+  overflow-y: auto;
+  outline: none;
+}
+
+.help-dialog-body .help-dialog-entries {
+  grid-template-columns: 1fr;
+}
+
+.help-dialog-body .help-entry:not(.help-entry-wide) {
+  grid-template-columns: minmax(230px, auto) minmax(0, 1fr);
+}
+
+.help-dialog-body .help-entry:not(.help-entry-wide) .help-pictures {
+  justify-content: center;
+}
+
+/* The sum of a Tile score: a row for each term with its bar, and under a line that of the Tile score. */
+.help-sum {
+  display: grid;
+  grid-template-columns: auto auto minmax(80px, 200px) minmax(0, 1fr);
+  gap: 6px 14px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+}
+
+.help-sum > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.help-sum > .help-sum-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+
+.help-sum strong,
+.help-sum .score-bar-value {
+  color: var(--text);
+  cursor: auto;
 }
 
 .help-pictures {
@@ -6292,6 +6359,29 @@ label:has(> input[type='checkbox']:disabled) {
 
 .help-entry-wide .help-scene {
   align-self: end;
+}
+
+/* One picture with what each mark in it is beside it. */
+.help-entry-wide .help-pictures-marks {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+.help-marks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-marks li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.35;
 }
 
 .help-pictures figcaption {

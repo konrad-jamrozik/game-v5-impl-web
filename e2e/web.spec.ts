@@ -1991,12 +1991,24 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-sight-lines')).not.toBeChecked();
   await id(page, 'sim2-switch-sight-lines').click();
   await expect(id(page, 'combat-sight-lines')).toBeChecked();
-  await expect(id(page, 'sim2-switch-sight-lines')).toHaveAttribute('title', 'Sight lines: on (G)');
+  await expect(id(page, 'sim2-switch-sight-lines')).toHaveAttribute(
+    'title',
+    'Sight lines: on (G) · Alt+click: help',
+  );
+  // Help of one View switch: a click with the Alt key held opens it and presses nothing, and on "Show all" the whole.
+  await id(page, 'sim2-switch-sight-lines').click({ modifiers: ['Alt'] });
+  await expect(page.getByRole('dialog', { name: 'Help: Sight lines' })).toBeVisible();
+  await expect(id(page, 'combat-sight-lines')).toBeChecked();
+  await page.keyboard.press('Escape');
+  await id(page, 'sim2-switch-all').click({ modifiers: ['Alt'] });
+  await expect(id(page, 'sim2-help-marks')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'sim2-help-dialog')).toHaveCount(0);
   // The button of the Aim lines and the A key press their checkbox, which opens on.
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
   await id(page, 'sim2-switch-aim-lines').click();
   await expect(id(page, 'combat-aim-lines')).not.toBeChecked();
-  await expect(id(page, 'sim2-switch-aim-lines')).toHaveAttribute('title', 'Aim lines: off (A)');
+  await expect(id(page, 'sim2-switch-aim-lines')).toHaveAttribute('title', /^Aim lines: off \(A\)/);
   await page.keyboard.press('a');
   await expect(id(page, 'combat-aim-lines')).toBeChecked();
   // Sight, Spread cone: the checkbox opens off, and its button and the S key press it.
@@ -2044,7 +2056,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-names')).not.toBeChecked();
   await id(page, 'sim2-switch-names').click();
   await expect(id(page, 'combat-names')).toBeChecked();
-  await expect(id(page, 'sim2-switch-names')).toHaveAttribute('title', 'Names: on (N)');
+  await expect(id(page, 'sim2-switch-names')).toHaveAttribute('title', /^Names: on \(N\)/);
   await page.keyboard.press('n');
   await expect(id(page, 'combat-names')).not.toBeChecked();
   // Show all turns every other button on, and then every one off.

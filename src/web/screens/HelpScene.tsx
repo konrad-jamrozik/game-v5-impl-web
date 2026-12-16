@@ -6,7 +6,9 @@
 import type { ReactNode } from 'react';
 import type { Side } from '../../engine/index.ts';
 import {
+  LINE_LOOKS,
   destinationMark,
+  lineStretches,
   tacticsLineStretches,
   tileOutline,
   tintOpacity,
@@ -14,14 +16,26 @@ import {
   type FloorPoint,
   type Segment,
 } from '../combat-v2/combat-view.ts';
-import type { HelpPose, HelpSceneContent, HelpStrip } from '../combat-v2/help-marks.ts';
+import { SHOULDER_HEIGHT } from '../combat-v2/figure-rig.ts';
+import type { HelpPose, HelpPovContent, HelpSceneContent, HelpStrip } from '../combat-v2/help-marks.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import {
+  AIM_FILL_OPACITY,
+  AIM_SPREAD_WIDTH,
+  AIM_WIDTH,
+  CANDIDATE_FRAME_OPACITY,
+  CANDIDATE_FRAME_WIDTH,
+  CONE_WIDTH,
+  FAINTER_OPACITY,
+  FAINT_OPACITY,
   FIGURE_OUTLINE_PIXELS,
   FIGURE_OUTLINE_RIM_PIXELS,
   GHOST_OPACITY,
   GO_TO_OUTLINE,
   GO_TO_PATH_WIDTH,
+  NAME_SHARE,
+  NAME_UNDER,
+  NAME_UNDER_STRIPS,
   SELECTED_RING,
   STRIP_RIM,
   STRIP_THICK,
@@ -35,6 +49,7 @@ import {
   THIN_RING,
   type SymbolId,
 } from '../combat-v2/symbols.ts';
+import { SpreadCircles } from './SpreadCircles.tsx';
 
 /** A Tile is this many px wide, and what lies on the floor and what stands on it are foreshortened by these shares. */
 const METRE = 48;
@@ -207,6 +222,137 @@ function Over(props: { symbol: SymbolId; x: number; y: number; colour: string; o
   );
 }
 
+/** Tile scores, Candidate Tiles: the frame of a Tile, along its rim. */
+function Frame(props: { x: number; y: number }) {
+  const left = props.x * METRE;
+  const top = props.y * METRE * FLOOR;
+  const aside = CANDIDATE_FRAME_WIDTH * METRE;
+  const inside = METRE - aside * 2;
+  const high = METRE * FLOOR;
+  return (
+    <path
+      d={`M${left} ${top}h${METRE}v${high}h${-METRE}ZM${left + aside} ${top + aside * FLOOR}v${high - aside * 2 * FLOOR}h${inside}v${-(high - aside * 2 * FLOOR)}Z`}
+      fill={MAP_PALETTE.highlight}
+      fillOpacity={CANDIDATE_FRAME_OPACITY}
+    />
+  );
+}
+
+/** The point of the picture over a point of the floor, so many metres above it. */
+const over = (at: FloorPoint, height: number): { readonly x: number; readonly y: number } => ({
+  x: at.x * METRE,
+  y: at.z * METRE * FLOOR - height * METRE * UPRIGHT,
+});
+
+/** Sight lines: the line between two figures, at the height of their shoulders. */
+function SightLine(props: NonNullable<HelpSceneContent['sightLines']>[number]) {
+  return (
+    <g stroke={MAP_PALETTE.combat.lines[props.look]} strokeWidth={LINE_LOOKS[props.look].width * METRE}>
+      {lineStretches(props).map((stretch, index) => {
+        const along = [
+          (Math.sin(stretch.turn) * stretch.length) / 2,
+          (Math.cos(stretch.turn) * stretch.length) / 2,
+        ] as const;
+        const start = over({ x: stretch.x - along[0], z: stretch.z - along[1] }, SHOULDER_HEIGHT);
+        const end = over({ x: stretch.x + along[0], z: stretch.z + along[1] }, SHOULDER_HEIGHT);
+        return <line key={index} x1={start.x} y1={start.y} x2={end.x} y2={end.y} />;
+      })}
+    </g>
+  );
+}
+
+/** The muzzle of the raised weapon of a figure, in metres from between its feet, and the height of an Aim point. */
+const MUZZLE = { aside: 0.74, height: 1.46 } as const;
+const AIM_HEIGHT = 1.2;
+
+/** The lines of an Aim, in Warning, or the Spread cone, in Accent, with a faint fill and dashed lines at half of it. */
+function Aim(props: NonNullable<HelpSceneContent['aims']>[number]) {
+  const { cone, spread } = props;
+  const colour = cone ? MAP_PALETTE.combat.ring : MAP_PALETTE.combat.aim;
+  const from = over({ x: props.from.x + MUZZLE.aside, z: props.from.z }, MUZZLE.height);
+  const end = (aside: number) => over({ x: props.to.x, z: props.to.z + aside }, AIM_HEIGHT);
+  const ray = (aside: number, width: number, opacity: number, dashed = false) => {
+    const to = end(aside);
+    return (
+      <line
+        key={`${aside}`}
+        x1={from.x}
+        y1={from.y}
+        x2={to.x}
+        y2={to.y}
+        stroke={colour}
+        strokeWidth={width * METRE}
+        strokeOpacity={opacity}
+        strokeDasharray={dashed ? `${0.35 * METRE} ${0.25 * METRE}` : undefined}
+      />
+    );
+  };
+  const left = end(-spread);
+  const right = end(spread);
+  return cone ? (
+    <>
+      <polygon
+        points={`${from.x},${from.y} ${left.x},${left.y} ${right.x},${right.y}`}
+        fill={colour}
+        fillOpacity={AIM_FILL_OPACITY}
+      />
+      {[0, -spread, spread].map((aside) => ray(aside, CONE_WIDTH, FAINT_OPACITY))}
+      {[-spread / 2, spread / 2].map((aside) => ray(aside, CONE_WIDTH, FAINT_OPACITY, true))}
+      {props.label === undefined ? null : (
+        <Plate
+          x={props.from.x * METRE + SYMBOL_SIZE * METRE * 0.75}
+          y={props.from.z * METRE * FLOOR - METRE * UPRIGHT * 0.45}
+          text={props.label}
+          colour={colour}
+          start
+        />
+      )}
+    </>
+  ) : (
+    <>
+      {ray(0, AIM_WIDTH, FAINT_OPACITY)}
+      {[-spread, spread].map((aside) => ray(aside, AIM_SPREAD_WIDTH, FAINTER_OPACITY))}
+    </>
+  );
+}
+
+/** A text on a dark ground, e.g. the name under a Combatant: its middle, or its left edge, at `x`, its top at `y`. */
+function Plate(props: { x: number; y: number; text: string; colour: string; start?: boolean }) {
+  const high = SYMBOL_SIZE * METRE * NAME_SHARE;
+  const size = high * 0.6;
+  // Half of the size of its letters is about how wide one is, as is what stands at either end.
+  const wide = (props.text.length + 1) * size * 0.56;
+  const left = props.start === true ? props.x : props.x - wide / 2;
+  return (
+    <>
+      <rect x={left} y={props.y} width={wide} height={high} rx={high / 4} fill={DISC} />
+      <text
+        x={left + wide / 2}
+        y={props.y + high / 2}
+        fontSize={size}
+        fontWeight={600}
+        fill={props.colour}
+        textAnchor="middle"
+        dominantBaseline="central"
+      >
+        {props.text}
+      </text>
+    </>
+  );
+}
+
+/** How far under the feet of a Combatant its strips end, in px of the picture; 0 where it has none. */
+const stripsDown = (strips: readonly HelpStrip[]): number => {
+  const size = SYMBOL_SIZE * METRE;
+  return strips.length === 0
+    ? 0
+    : size * STRIP_TOP +
+        strips.reduce(
+          (sum, strip) => sum + size * (strip.thick ? STRIP_THICK : STRIP_THIN) + size * STRIP_RIM,
+          0,
+        );
+};
+
 /** The strips under the feet of a Combatant, one under the other on a dark ground. */
 function Strips(props: { x: number; y: number; strips: readonly HelpStrip[] }) {
   const size = SYMBOL_SIZE * METRE;
@@ -256,6 +402,21 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
   const width = wide * METRE;
   const height = deep * METRE * FLOOR;
   const left = 4;
+  // And as low as its lowest name does.
+  const nameTop = (figure: (typeof figures)[number]): number => {
+    const strips = stripsDown(figure.strips ?? []);
+    return (
+      figure.at.z * METRE * FLOOR +
+      strips +
+      SYMBOL_SIZE * METRE * (strips > 0 ? NAME_UNDER_STRIPS : NAME_UNDER)
+    );
+  };
+  const below = Math.max(
+    left,
+    ...figures.map((figure) =>
+      figure.name === undefined ? 0 : nameTop(figure) + SYMBOL_SIZE * METRE * NAME_SHARE - height + 2,
+    ),
+  );
   const tiles: ReactNode[] = [];
   for (let x = 0; x <= wide; x += 1) {
     tiles.push(<line key={`x${x}`} x1={x * METRE} x2={x * METRE} y1={0} y2={height} />);
@@ -267,8 +428,8 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
     <svg
       className="help-scene"
       width={width + left * 2}
-      height={height + above + left}
-      viewBox={`${-left} ${-above} ${width + left * 2} ${height + above + left}`}
+      height={height + above + below}
+      viewBox={`${-left} ${-above} ${width + left * 2} ${height + above + below}`}
       aria-hidden="true"
     >
       <rect width={width} height={height} fill={MAP_PALETTE.floor} />
@@ -297,6 +458,9 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       <g stroke={MAP_PALETTE.grid} strokeWidth={1}>
         {tiles}
       </g>
+      {(content.frames ?? []).map((frame) => (
+        <Frame key={`${frame.x},${frame.y}`} x={frame.x} y={frame.y} />
+      ))}
       {(content.rings ?? []).map((ring, index) => (
         <Ring key={index} {...ring} />
       ))}
@@ -323,7 +487,7 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       {figures.map((figure, index) => (
         <g key={index} style={figure.outlined === true ? { filter: outlineFilter(figure.side) } : undefined}>
           <g
-            transform={`translate(${figure.at.x * METRE} ${figure.at.z * METRE * FLOOR}) scale(${METRE} ${METRE * UPRIGHT})`}
+            transform={`translate(${figure.at.x * METRE} ${figure.at.z * METRE * FLOOR}) scale(${figure.turned === true ? -METRE : METRE} ${METRE * UPRIGHT})`}
             opacity={figure.ghost === true ? GHOST_OPACITY : 1}
           >
             <Figure side={figure.side} pose={figure.pose ?? 'standing'} />
@@ -340,6 +504,23 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
           />
         ),
       )}
+      {(content.sightLines ?? []).map((line, index) => (
+        <SightLine key={index} {...line} />
+      ))}
+      {(content.aims ?? []).map((aim, index) => (
+        <Aim key={index} {...aim} />
+      ))}
+      {figures.map((figure, index) =>
+        figure.name === undefined ? null : (
+          <Plate
+            key={index}
+            x={figure.at.x * METRE}
+            y={nameTop(figure)}
+            text={figure.name}
+            colour={MAP_PALETTE.highlight}
+          />
+        ),
+      )}
       {symbols.map((item, index) => (
         <Over
           key={index}
@@ -350,6 +531,50 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
           opacity={item.opacity ?? 1}
         />
       ))}
+    </svg>
+  );
+}
+
+/** The picture of the PoV view: how large it is, where its ground begins, and how large a figure in it is, in px. */
+const POV = { wide: 216, high: 132, horizon: 62, metre: 62 } as const;
+
+/**
+ * The PoV view: the ground ahead of a Combatant, and while it aims, an opponent behind a Half-wall, with the circles of
+ * the Spread and the cross at the Aim point.
+ */
+export function HelpPov({ content }: { content: HelpPovContent }) {
+  const { wide, high, horizon, metre } = POV;
+  const wall = { top: 84, left: content.aiming ? 46 : 120, right: content.aiming ? 170 : 176 };
+  return (
+    <svg
+      className="help-scene help-pov"
+      width={wide}
+      height={high}
+      viewBox={`0 0 ${wide} ${high}`}
+      aria-hidden="true"
+    >
+      <rect width={wide} height={horizon} fill={MAP_PALETTE.background} />
+      <rect y={horizon} width={wide} height={high - horizon} fill={MAP_PALETTE.floor} />
+      {content.aiming ? (
+        <g transform={`translate(${wide / 2} 128) scale(${-metre} ${metre})`}>
+          <Figure side="enemies" pose="raised" />
+        </g>
+      ) : null}
+      <rect
+        x={wall.left}
+        y={wall.top}
+        width={wall.right - wall.left}
+        height={content.aiming ? high - wall.top : 14}
+        fill={MAP_PALETTE.mono.piece}
+      />
+      <rect
+        x={wall.left}
+        y={wall.top}
+        width={wall.right - wall.left}
+        height={3}
+        fill={MAP_PALETTE.highlight}
+      />
+      {content.aiming ? <SpreadCircles x={wide / 2 + 3} y={54} spread={38} half={19} /> : null}
     </svg>
   );
 }

@@ -1,12 +1,18 @@
 /**
- * GUI, Ctrl: whether the Player holds Ctrl now, for controls whose step changes while it is held, e.g. CSCR, Undo and
- * redo. Leaving the window counts as releasing it, since the key-up then never reaches the page.
+ * Whether the Player holds Ctrl or Alt now, for controls that do something else while it is held, e.g. CSCR, Undo and
+ * redo, whose step changes with Ctrl, and CSIM2, View switches, which open their help with Alt. Leaving the window counts
+ * as releasing the key, since the key-up then never reaches the page.
  */
 import { useEffect, useRef, useState } from 'react';
 
-export function useCtrlHeld(): boolean {
+type HeldKey = 'ctrlKey' | 'altKey';
+
+export const useCtrlHeld = (): boolean => useHeld('ctrlKey');
+export const useAltHeld = (): boolean => useHeld('altKey');
+
+function useHeld(key: HeldKey): boolean {
   const [held, setHeld] = useState(false);
-  // Only a change of Ctrl renders again: a render on every key or pointer move would race the keys' own handlers,
+  // Only a change of the key renders again: a render on every key or pointer move would race the keys' own handlers,
   // e.g. the U key pressed right after the H key.
   const current = useRef(false);
   useEffect(() => {
@@ -17,10 +23,10 @@ export function useCtrlHeld(): boolean {
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      update(event.ctrlKey);
+      update(event[key]);
     };
     const onPointer = (event: PointerEvent) => {
-      update(event.ctrlKey);
+      update(event[key]);
     };
     const release = () => {
       update(false);
@@ -35,6 +41,6 @@ export function useCtrlHeld(): boolean {
       window.removeEventListener('pointermove', onPointer);
       window.removeEventListener('blur', release);
     };
-  }, []);
+  }, [key]);
   return held;
 }

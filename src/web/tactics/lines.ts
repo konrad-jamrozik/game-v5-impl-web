@@ -5,7 +5,6 @@
 import {
   STANCE_NAMES,
   TASK_NAMES,
-  TIME_UNIT,
   type DueReason,
   type FireTeam,
   type FireTeamHalf,
@@ -18,7 +17,14 @@ import {
   type TracedTactician,
   type TracedTile,
 } from '../../engine/index.ts';
-import { hundredthsText, nameOf, orderText, tileName, wholeTimeUnits } from '../combat-v2/combat-model.ts';
+import {
+  hundredthsText,
+  nameOf,
+  orderText,
+  tileName,
+  timeUnitsText,
+  wholeTimeUnits,
+} from '../combat-v2/combat-model.ts';
 
 /** TSIM, Decisions, List: why a decision fell due, as its line names it. */
 export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
@@ -55,12 +61,6 @@ export const halfName = (half: FireTeamHalf): string => (half === 0 ? 'Odd Fire 
 
 /** A distance held in hundredths of a Tile, with one decimal place, e.g. "31.0 Tiles". */
 const tilesText = (hundredths: number): string => `${(hundredths / 100).toFixed(1)} Tiles`;
-
-/** A time held in Ticks, in Time Units with one decimal place where it has one, e.g. "8 of 10 TU". */
-const timeUnitsText = (ticks: number): string => {
-  const units = ticks / TIME_UNIT;
-  return Number.isInteger(units) ? String(units) : units.toFixed(1);
-};
 
 const nameOrNone = (state: TacticalCombatState, id: string | null): string =>
   id === null ? 'none' : nameOf(state, id);

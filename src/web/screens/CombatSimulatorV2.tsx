@@ -195,8 +195,9 @@ import {
   nextKnowledgeChoice,
   stateShown,
 } from '../combat-v2/known-view.ts';
-import { HELP_GROUPS, HELP_MARKS_TITLE, TACTICS_GROUP } from '../combat-v2/help-marks.ts';
-import { shownSwitches, showAllSwitch, type SwitchChange } from '../combat-v2/view-switches.ts';
+import { HELP_MARKS_TITLE, helpGroups } from '../combat-v2/help-marks.ts';
+import { switchHelp } from '../combat-v2/switch-help.ts';
+import type { SwitchChange } from '../combat-v2/view-switches.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
 import {
   keptTeams,
@@ -339,13 +340,14 @@ import {
 } from '../tactics/options.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
 import { CombatantMenu } from './CombatantMenu.tsx';
-import { HelpDialog } from './HelpDialog.tsx';
+import { HelpDialog, type HelpShown } from './HelpDialog.tsx';
 import { SideLine } from './SideLine.tsx';
 import { PovView } from './PovView.tsx';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
 import { SymbolIcon } from './SymbolIcon.tsx';
+import { ViewSwitches } from './ViewSwitches.tsx';
 
 /** MAPED, Strokes: what the pointer is on, as the Map view reported it last, and whether the Ctrl key was held. */
 interface PointedAt {
@@ -359,9 +361,6 @@ interface PointedAt {
  * the keys of the view.
  */
 const EDITOR_HELP_PARTS = [...MAP_EDITOR_HELP_PARTS, VIEW_HELP_PART];
-
-/** TSIM, Help: the Help dialog of the Tactics simulator has a group for that screen, before the others. */
-const TACTICS_HELP_GROUPS = [TACTICS_GROUP, ...HELP_GROUPS];
 
 /** MAPED, Regions: whether two Regions are the same rectangle of Tiles. */
 const sameRegion = (a: Region | null, b: Region | null): boolean =>
@@ -741,6 +740,8 @@ export function CombatSimulatorV2({
   const fights = useRef(0);
   /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
   const [running, setRunning] = useState(false);
+  /** CSIM2, Help dialog: what of it is open, or null while it is closed. */
+  const [helpShown, setHelpShown] = useState<HelpShown | null>(null);
   /**
    * CSIM2, Fight: what the Worker was asked and has not answered yet, with the Tactical combat and the state it was
    * asked about; null when nothing is awaited. One thing is asked at a time. An answer is shown only where nothing
@@ -2870,30 +2871,21 @@ export function CombatSimulatorV2({
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
     ...(reading && outlinesOn ? FIGURE_OUTLINE_LEGEND : []),
   ];
-  // CSIM2 and TSIM, Layout, View switches: "Show all", which turns all the others on or off, and the others.
-  const switchedOptions = { view: options, tactics: tacticsOn ? tacticsOptions : null };
-  const showAll = showAllSwitch(switchedOptions);
+  /** Help dialog: a Tactical combat or a replay that runs is paused as it opens, since nobody sees it. */
+  const showHelp = (shown: HelpShown | null) => {
+    if (shown !== null) {
+      setRun(false);
+    }
+    setHelpShown(shown);
+  };
+  /** Help dialog: the values of the Tactical AI it tells of: those of the Tactical combat shown, or of the Game build. */
+  const helpAi = shownState?.ai ?? valuesBase?.ai ?? null;
   const pressSwitch = (change: SwitchChange) => {
     setOptions(change.view);
     if (tacticsOn) {
       setTacticsOptions(change.tactics);
     }
   };
-  const switchesShown = [
-    {
-      id: 'all',
-      symbol: showAll.on ? ('eyeClosed' as const) : ('eye' as const),
-      on: showAll.on,
-      title: showAll.on
-        ? 'Hide all: turn all the buttons beside this one off'
-        : 'Show all: turn all the buttons beside this one on',
-      pressed: showAll.pressed,
-    },
-    ...shownSwitches(switchedOptions).map((item) => ({
-      ...item,
-      title: `${item.name}: ${item.value} (${item.key})`,
-    })),
-  ];
   const scoreReadout = (() => {
     const score = shownTileScore(scores, hover);
     // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
@@ -3249,15 +3241,14 @@ export function CombatSimulatorV2({
                 the first line of the stack, so that the Panel button below ends where the close control does. */}
             <div className="sim2-help">
               <HelpDialog
+                shown={helpShown}
+                onShow={showHelp}
                 partsTitle={HELP_TITLE}
                 parts={tacticsOn ? TACTICS_HELP_PARTS : editing ? EDITOR_HELP_PARTS : HELP_PARTS}
                 groupsTitle={HELP_MARKS_TITLE}
-                groups={tacticsOn ? TACTICS_HELP_GROUPS : HELP_GROUPS}
+                groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi, tacticsOn)}
+                sectionsOf={(id) => (helpAi === null ? [] : switchHelp(id, helpAi))}
                 testId="sim2-help"
-                onOpen={() => {
-                  // Help dialog: a Tactical combat or a replay that runs is paused, since nobody sees it.
-                  setRun(false);
-                }}
               />
             </div>
             <CloseControl
@@ -3268,29 +3259,12 @@ export function CombatSimulatorV2({
             />
           </div>
           <div className="sim2-stack-row">
-            {/* CSIM2, Layout, View switches: small buttons, each one symbol, that press what the Combat panel holds,
-                so that what the Map view shows is switched while the Combat panel is hidden. */}
             {reading ? (
-              <div className="sim2-switches" data-testid="sim2-switches">
-                {switchesShown.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`btn btn-plain sim2-switch${item.on ? ' combat-marked' : ''}`}
-                    data-testid={`sim2-switch-${item.id.replace(/On$/, '').replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`}
-                    data-sound="select"
-                    aria-pressed={item.on}
-                    aria-label={item.title}
-                    title={item.title}
-                    onClick={(event) => {
-                      pressSwitch(item.pressed);
-                      event.currentTarget.blur();
-                    }}
-                  >
-                    <SymbolIcon symbol={item.symbol} />
-                  </button>
-                ))}
-              </div>
+              <ViewSwitches
+                options={{ view: options, tactics: tacticsOn ? tacticsOptions : null }}
+                onPress={pressSwitch}
+                onHelp={showHelp}
+              />
             ) : null}
             {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
             <Button

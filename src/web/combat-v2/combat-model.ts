@@ -342,6 +342,9 @@ const RELEASE_VERBS: Readonly<Record<Delivery, { readonly done: string; readonly
 /** A time in whole Time Units, rounded down, e.g. "123" for 1,234 Ticks. */
 export const wholeTimeUnits = (time: number): string => groupDigits(timeUnitsOf(time));
 
+/** A time held in Ticks, in Time Units with one decimal place where it has one, e.g. "10" or "8.5". */
+export const timeUnitsText = (ticks: number): string => pointsText(ticks * 10);
+
 /** CSIM2, Layout, Run controls, Time line: the time of the Tactical combat in whole Time Units, e.g. "123 TU". */
 export function timeLine(time: number): string {
   return `${wholeTimeUnits(time)} TU`;

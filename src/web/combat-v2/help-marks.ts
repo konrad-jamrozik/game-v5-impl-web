@@ -8,12 +8,19 @@ import {
   STANCE_NAMES,
   TASK_NAMES,
   type Side,
+  type TacticalAiRules,
   type Task,
   type TilePosition,
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
-import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
-import { chanceOpacity, shadeOpacity, type FloorPoint, type ShadedTile } from './combat-view.ts';
+import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, timeUnitsText, type SideCommand } from './combat-model.ts';
+import {
+  chanceOpacity,
+  shadeOpacity,
+  type FloorPoint,
+  type LineLook,
+  type ShadedTile,
+} from './combat-view.ts';
 import { MAP_PALETTE } from './palette.ts';
 import {
   FADED_SYMBOL,
@@ -51,6 +58,9 @@ export interface HelpSceneContent {
     readonly ghost?: boolean;
     /** Combatant outlines: whether the outline of its side runs around it. */
     readonly outlined?: boolean;
+    /** Whether it is turned the other way, to the left of the picture. */
+    readonly turned?: boolean;
+    readonly name?: string;
     readonly strips?: readonly HelpStrip[];
   }[];
   readonly symbols?: readonly {
@@ -78,15 +88,40 @@ export interface HelpSceneContent {
     readonly colour: string;
     readonly strength: number;
   }[];
+  /** Tile scores: the frames of the Candidate Tiles. */
+  readonly frames?: readonly TilePosition[];
+  /** Sight lines, at the height of the shoulders. */
+  readonly sightLines?: readonly {
+    readonly from: FloorPoint;
+    readonly to: FloorPoint;
+    readonly look: LineLook;
+  }[];
+  /**
+   * The lines of an Aim, or the Spread cone: from the weapon of the figure at `from`, which is raised, to `to`, and to
+   * either side of it as far as `spread` there, in metres.
+   */
+  readonly aims?: readonly {
+    readonly from: FloorPoint;
+    readonly to: FloorPoint;
+    readonly spread: number;
+    readonly cone: boolean;
+    /** What stands beside the figure. */
+    readonly label?: string;
+  }[];
   /** The shade of the Line of sight. */
   readonly shade?: readonly ShadedTile[];
+}
+
+/** The PoV view: what it shows while its Combatant aims, or while it does not. */
+export interface HelpPovContent {
+  readonly aiming: boolean;
 }
 
 export interface HelpPicture {
   readonly key: string;
   readonly caption: string;
-  /** A piece of the Map view, or what the line above the Map view reads of one side. */
-  readonly shows: HelpSceneContent | SideCommand;
+  /** A piece of the Map view, the PoV view, or what the line above the Map view reads of one side. */
+  readonly shows: HelpSceneContent | HelpPovContent | SideCommand;
 }
 
 export interface HelpEntry {
@@ -95,6 +130,12 @@ export interface HelpEntry {
   readonly shownBy: SwitchId | { readonly text: string };
   readonly text: string;
   readonly pictures: readonly HelpPicture[];
+  /** What each mark in the one picture is, beside it: the mark on a Tile of its own, with what it tells. */
+  readonly marks?: readonly {
+    readonly key: string;
+    readonly shows: HelpSceneContent;
+    readonly text: string;
+  }[];
 }
 
 export interface HelpGroup {
@@ -196,9 +237,87 @@ const AROUND_GROUP: HelpGroup = {
   ],
 };
 
+/** The Tile score of each Tile in reach in the picture of the Tile scores; null for a Tile out of reach. */
+const SHOWN_SCORES: readonly (readonly (number | null)[])[] = [
+  [null, -0.3, -0.2, 0.3, 0.5, 0.9, null],
+  [-0.4, -0.2, 0.2, 0.6, 1, 0.4, null],
+  [-0.2, 0.1, 0.3, 0.4, 0.7, 0.3, -0.6],
+  [0.1, 0.2, 0.5, 0.2, -0.2, -0.7, null],
+  [null, 0.1, 0.1, -0.1, -0.5, null, null],
+];
+const STANDS_ON = tile(1, 3);
+const TAKEN = tile(4, 1);
+
+const tintOf = (score: number): { readonly colour: string; readonly strength: number } => ({
+  colour: score > 0 ? combat.tints.positive : combat.tints.danger,
+  strength: Math.abs(score),
+});
+
+/** One Tile with a tint, and a frame or an outline on it where `more` says so. */
+const oneTile = (
+  score: number,
+  more: Pick<HelpSceneContent, 'frames' | 'outlines'> = {},
+): HelpSceneContent => ({
+  wide: 1,
+  deep: 1,
+  tints: score === 0 ? [] : [{ tile: tile(0, 0), ...tintOf(score) }],
+  ...more,
+});
+
+const TILE_SCORES_ENTRY: HelpEntry = {
+  heading: 'Tile scores',
+  shownBy: 'tileScoresOn',
+  text: 'how good each Tile in its reach is for the selected Combatant to stand on, and which of them it weighs. The Tactical AI compares Tiles by this number. The select of the Tile scores part shows one term of it in its place, e.g. Exposure.',
+  pictures: [
+    {
+      key: 'reach',
+      caption: '',
+      shows: {
+        wide: 7,
+        deep: 5,
+        figures: [{ at: at(STANDS_ON.x, STANDS_ON.y), side: 'agents' }],
+        rings: [{ at: at(STANDS_ON.x, STANDS_ON.y), colour: combat.ring, thick: true }],
+        tints: SHOWN_SCORES.flatMap((row, y) =>
+          row.flatMap((score, x) => (score === null ? [] : [{ tile: tile(x, y), ...tintOf(score) }])),
+        ),
+        frames: [STANDS_ON, TAKEN, tile(3, 1), tile(4, 2), tile(2, 3), tile(4, 0)],
+        outlines: [{ tile: TAKEN, colour: TEXT }],
+      },
+    },
+  ],
+  marks: [
+    {
+      key: 'candidate',
+      shows: oneTile(0.5, { frames: [tile(0, 0)] }),
+      text: 'Thin, faint white frame: a Candidate Tile, i.e. one of the few Tiles that the Combatant weighs.',
+    },
+    {
+      key: 'taken',
+      shows: oneTile(1, { frames: [tile(0, 0)], outlines: [{ tile: tile(0, 0), colour: TEXT }] }),
+      text: 'Thick, bright white outline: the Candidate Tile that the Combatant would take, or keep, if it decided now.',
+    },
+    {
+      key: 'other',
+      shows: oneTile(0.9),
+      text: 'No frame: the Combatant does not weigh this Tile, however green it is. Its colour is worked out for you alone.',
+    },
+    {
+      key: 'positive',
+      shows: oneTile(0.6),
+      text: 'Green: the Tile score is above 0. The stronger the green, the better the Tile.',
+    },
+    {
+      key: 'danger',
+      shows: oneTile(-0.6),
+      text: 'Red: the Tile score is below 0. The stronger the red, the worse the Tile.',
+    },
+  ],
+};
+
 const FLOOR_GROUP: HelpGroup = {
   heading: 'Marks on the floor',
   entries: [
+    TILE_SCORES_ENTRY,
     {
       heading: 'Contact',
       shownBy: 'contactsOn',
@@ -321,16 +440,106 @@ const FLOOR_GROUP: HelpGroup = {
   ],
 };
 
-const TASK_TEXTS: Readonly<Record<Task, string>> = {
-  advancing: 'the Combatant goes toward the other side, before its side is in Bounding overwatch.',
-  bounding:
-    'the Fire team of the Combatant makes the Bound. Each of its Combatants makes one move to a Tile and then keeps that Tile until the Bound ends.',
-  overwatching:
-    'the Combatant keeps its Tile, with its weapon raised, while the other half of the Fire teams of its side makes its Bound.',
-  flanking:
-    'the Combatant goes round the side of an opponent toward a Flank Tile, from which the cover of that opponent does not shelter it.',
-  holding: 'the Combatant stays near the Tile on which it came to have this Task.',
-  fallingBack: 'the Combatant goes toward the Starting area of its side.',
+/** A picture of the selected Combatant and one of the other side, with the Sight line between them. */
+const sightPicture = (look: LineLook, caption: string): HelpPicture => ({
+  key: look,
+  caption,
+  shows: {
+    wide: 4,
+    deep: 1,
+    figures: [
+      { at: at(0, 0), side: 'agents', pose: 'raised', turned: look === 'otherOnly' },
+      { at: at(3, 0), side: 'enemies', pose: 'raised', turned: look !== 'selectedOnly' },
+    ],
+    rings: [{ at: at(0, 0), colour: combat.ring, thick: true }],
+    sightLines: [{ from: at(0, 0), to: at(3, 0), look }],
+  },
+});
+
+const aimPicture = (key: string, spread: number, caption: string): HelpPicture => ({
+  key,
+  caption,
+  shows: {
+    wide: 5,
+    deep: 2,
+    figures: [
+      { at: { x: 0.5, z: 1 }, side: 'agents', pose: 'raised' },
+      { at: { x: 4.4, z: 1 }, side: 'enemies', pose: 'raised', turned: true },
+    ],
+    aims: [{ from: { x: 0.5, z: 1 }, to: { x: 4.4, z: 1 }, spread, cone: false }],
+  },
+});
+
+const LINES_GROUP: HelpGroup = {
+  heading: 'Lines from a Combatant',
+  entries: [
+    {
+      heading: 'Sight lines',
+      shownBy: 'sightLinesOn',
+      text: 'who has whom in sight: a line from the selected Combatant to each Combatant of the other side that it has in sight, or that has it in sight.',
+      pictures: [
+        sightPicture('each', 'Thick white: each has the other in sight.'),
+        sightPicture('selectedOnly', 'Thin green: only the selected Combatant has the other in sight.'),
+        sightPicture(
+          'otherOnly',
+          'Thin dashed red: only the other has the selected Combatant in sight, so it may be shot at from where it does not look.',
+        ),
+      ],
+    },
+    {
+      heading: 'Aim lines',
+      shownBy: 'aimLinesOn',
+      text: 'at what each Combatant aims: a line from its weapon to its Aim point, for as long as it aims. The line to either side of it shows the Spread of its weapon, i.e. how far the shot may go astray.',
+      pictures: [
+        aimPicture('start', 0.95, 'As the Aim starts: the Spread is wide.'),
+        aimPicture('end', 0.3, 'As the Aim ends: aiming has narrowed the Spread.'),
+      ],
+    },
+    {
+      heading: 'Spread cone',
+      shownBy: 'spreadConeOn',
+      text: 'where the next shot of the selected Combatant may go. While it aims, that is the shot it aims. Otherwise it is a shot at the Combatant under the pointer, at the target of its Tactical order, or at the nearest one to which it has a Line of fire.',
+      pictures: [
+        {
+          key: 'cone',
+          caption:
+            'The outer lines stand at the Spread, and the dashed ones at half of it, within which half the shots fall. Beside the figure stand the Spread and the Hit chance.',
+          shows: {
+            wide: 5,
+            deep: 2,
+            figures: [
+              { at: { x: 0.5, z: 1 }, side: 'agents', pose: 'raised' },
+              { at: { x: 4.4, z: 1 }, side: 'enemies', pose: 'raised', turned: true },
+            ],
+            rings: [{ at: { x: 0.5, z: 1 }, colour: combat.ring, thick: true }],
+            aims: [
+              {
+                from: { x: 0.5, z: 1 },
+                to: { x: 4.4, z: 1 },
+                spread: 0.6,
+                cone: true,
+                label: '7.8° · 26.6%',
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+};
+
+/** What each Task is and when a Combatant has it, by the values of the Tactical AI in force. */
+const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => {
+  const near = `within ${ai.boundingOverwatchDistance} Tiles`;
+  return {
+    advancing: `the Combatant goes toward the other side, together with the others of its side. When: from the start of the fight, until one of its side comes ${near} of an opponent that the side knows of. From then on the side goes forward in Bounding overwatch, in which its Combatants are Bounding and Overwatching by turns.`,
+    bounding: `the Combatant makes one move toward the other side, to cover where it can, and then keeps that Tile until the Bound ends. When: its side is in Bounding overwatch, and its half of the Fire teams makes the Bound. The odd Fire teams and the even ones take turns, and swap once each of the Bounding Combatants has made its move and raised its weapon, but no sooner than after ${timeUnitsText(ai.boundPause)} Time Units. A Combatant that has nothing to overwatch, e.g. with no opponent ${near} of it, is Bounding in either turn.`,
+    overwatching:
+      'the Combatant keeps its Tile with its weapon raised, and shoots at whom it can. When: its side is in Bounding overwatch, and the other half of the Fire teams makes the Bound.',
+    flanking: `the Combatant goes round the side of an opponent toward a Flank Tile, from which the cover of that opponent does not shelter it. When: another Fire team has that opponent Under fire, i.e. would see it in range, its own Fire team has no opponent Under fire, and there is a way round. At least as many Fire teams stay and shoot as go round. It ends once one of the Fire team stands on the Flank Tile, once they meet another opponent on the way, or after ${timeUnitsText(ai.flankTime)} Time Units. A Combatant that was given the Stance Flank goes round by itself, whatever the Fire teams do.`,
+    holding: `the Combatant stays within ${ai.holdRadius} Tiles of the Tile on which it came to have this Task. When: it was given the Stance Hold position.`,
+    fallingBack: `the Combatant goes toward the Starting area of its side. When: it was given the Stance Fall back, the Agents' side is retreating, or it was given no Stance and its current health is at most ${ai.fallBackHealthFraction}% of its health, while another of its side is above that share.`,
+  };
 };
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
@@ -360,7 +569,7 @@ const LOOK_TEXTS: readonly { readonly pose: HelpPose; readonly caption: string }
   },
 ];
 
-const SYMBOL_GROUP: HelpGroup = {
+const symbolGroup = (ai: TacticalAiRules): HelpGroup => ({
   heading: 'Symbols over a Combatant',
   entries: [
     {
@@ -373,13 +582,14 @@ const SYMBOL_GROUP: HelpGroup = {
         shows: oneSymbol(look.symbol, look.colour, look.opacity, LOOK_TEXTS[index]?.pose ?? 'standing'),
       })),
     },
-    ...(Object.keys(TASK_TEXTS) as Task[]).map((task): HelpEntry => {
+    ...Object.entries(taskTexts(ai)).map(([name, text]): HelpEntry => {
+      const task = name as Task;
       const pose = task === 'overwatching' ? 'raised' : 'standing';
       const colour = task === 'overwatching' ? combat.warning : TEXT;
       return {
         heading: TASK_NAMES[task],
         shownBy: 'taskSymbolsOn',
-        text: TASK_TEXTS[task],
+        text,
         pictures:
           task === 'bounding'
             ? [
@@ -419,7 +629,7 @@ const SYMBOL_GROUP: HelpGroup = {
       })),
     },
   ],
-};
+});
 
 /** What each Strain bar is the share of, by the key of its look, and how full its picture shows it. */
 const STRAIN_TEXTS: Readonly<Record<string, { readonly share: number; readonly caption: string }>> = {
@@ -433,8 +643,8 @@ const STRAIN_TEXTS: Readonly<Record<string, { readonly share: number; readonly c
   },
 };
 
-const BAR_GROUP: HelpGroup = {
-  heading: 'Bars under a Combatant',
+const UNDER_GROUP: HelpGroup = {
+  heading: 'Under a Combatant',
   entries: [
     {
       heading: 'Health bar',
@@ -461,6 +671,53 @@ const BAR_GROUP: HelpGroup = {
           { share: STRAIN_TEXTS[bar.key]?.share ?? 0.5, colour: bar.colour, thick: false },
         ]),
       })),
+    },
+    {
+      heading: 'Names',
+      shownBy: 'namesOn',
+      text: 'who each Combatant Able to fight is. While the button is off, only the selected Combatant, the one under the pointer, and those that a pressed line of the Tactical log names have their names.',
+      pictures: [
+        {
+          key: 'name',
+          caption: '',
+          shows: {
+            wide: 2,
+            deep: 1,
+            figures: [
+              {
+                at: { x: 1, z: 0.5 },
+                side: 'agents',
+                strips: [{ share: 0.8, colour: healthBarHex(0.8), thick: true }],
+                name: 'Agent 3',
+              },
+            ],
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const CORNER_GROUP: HelpGroup = {
+  heading: 'Over a corner of the Map view',
+  entries: [
+    {
+      heading: 'PoV view',
+      shownBy: 'povOn',
+      text: 'the fight as the selected Combatant sees it over its weapon: how much of its target stands out of cover, and how much of that its Spread covers.',
+      pictures: [
+        {
+          key: 'aiming',
+          caption:
+            'While it aims: the circle is the Spread of its shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
+          shows: { aiming: true },
+        },
+        {
+          key: 'turned',
+          caption: 'While it does not aim: what lies ahead of it, with no circle.',
+          shows: { aiming: false },
+        },
+      ],
     },
   ],
 };
@@ -520,15 +777,6 @@ const LINE_GROUP: HelpGroup = {
   ],
 };
 
-/** CSIM2, Help dialog: the groups of Symbols and marks, in their order. */
-export const HELP_GROUPS: readonly HelpGroup[] = [
-  AROUND_GROUP,
-  FLOOR_GROUP,
-  SYMBOL_GROUP,
-  BAR_GROUP,
-  LINE_GROUP,
-];
-
 /** TSIM, Map view marks: a Fire team whose Combatants each have a line to its Team leader. */
 const fireTeamPicture = (side: Side, dashed: boolean, caption: string): HelpPicture => ({
   key: `${side}-${dashed ? 'even' : 'odd'}`,
@@ -549,13 +797,13 @@ const fireTeamPicture = (side: Side, dashed: boolean, caption: string): HelpPict
 });
 
 /** TSIM, Help: the group of the Tactics simulator. */
-export const TACTICS_GROUP: HelpGroup = {
+const tacticsGroup = (ai: TacticalAiRules): HelpGroup => ({
   heading: 'Marks of the Tactics simulator',
   entries: [
     {
       heading: 'Fire teams',
       shownBy: 'fireTeamsOn',
-      text: 'a line from each Combatant to the Team leader of its Fire team, in the colour of its side.',
+      text: `a line from each Combatant to the Team leader of its Fire team, in the colour of its side. The Tactician divides a side into Fire teams of at most ${ai.fireTeamSize} Combatants, which keep near their Team leader. In Bounding overwatch the odd Fire teams and the even ones make the Bound by turns, and a Fire team that has no opponent Under fire may go round one that another has.`,
       pictures: [
         fireTeamPicture('agents', false, 'Solid: an odd Fire team.'),
         fireTeamPicture('agents', true, 'Dashed: an even Fire team.'),
@@ -565,7 +813,7 @@ export const TACTICS_GROUP: HelpGroup = {
     {
       heading: 'Tactician marks',
       shownBy: 'tacticianMarksOn',
-      text: 'what the Tactician of each side settled.',
+      text: 'what the Tactician of each side settled: where the side goes forward to, and to which Tile a Fire team goes round an opponent.',
       pictures: [
         ...(['agents', 'enemies'] as const).map((side) => ({
           key: side,
@@ -613,4 +861,19 @@ export const TACTICS_GROUP: HelpGroup = {
       ],
     },
   ],
-};
+});
+
+/**
+ * CSIM2 and TSIM, Help dialog: the groups of Symbols and marks, in their order, that of the Tactics simulator first
+ * where that is the screen. What they say of the Tactical AI is by the values in force.
+ */
+export const helpGroups = (ai: TacticalAiRules, tactics: boolean): readonly HelpGroup[] => [
+  ...(tactics ? [tacticsGroup(ai)] : []),
+  AROUND_GROUP,
+  FLOOR_GROUP,
+  LINES_GROUP,
+  symbolGroup(ai),
+  UNDER_GROUP,
+  CORNER_GROUP,
+  LINE_GROUP,
+];

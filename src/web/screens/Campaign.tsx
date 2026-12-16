@@ -28,7 +28,7 @@ import {
   useHeldDevastation,
 } from '../globe-devastation.ts';
 import { setSidePanelHidden, useSidePanelHidden } from '../side-panel.ts';
-import { useCtrlHeld } from '../ctrl-held.ts';
+import { useCtrlHeld } from '../key-held.ts';
 import { STEP_LABELS, stepButtonKind, undoRedoStep, type UndoRedoForm } from '../undo-redo.ts';
 import { activeInvestigationRows, leadsToInvestigate, lostMissionSites } from '../situation.ts';
 import { act, leaveCampaign, resetSetting, run, setSetting, theEngine, type Snapshot } from '../store.ts';

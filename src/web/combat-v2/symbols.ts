@@ -76,6 +76,32 @@ export const GO_TO_OUTLINE = 0.035;
  */
 export const FIGURE_OUTLINE_PIXELS = 2.5;
 export const FIGURE_OUTLINE_RIM_PIXELS = 1.25;
+/**
+ * CSIM2, Symbols: a name, in shares of the size of a symbol: how high it is, and how far it stands under the feet of
+ * its Combatant, or under the strips where some are drawn.
+ */
+export const NAME_SHARE = 0.7;
+export const NAME_UNDER = 0.21;
+export const NAME_UNDER_STRIPS = 0.135;
+/** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
+export const CANDIDATE_FRAME_WIDTH = 0.06;
+export const CANDIDATE_FRAME_OPACITY = 0.5;
+/** Aim: the line from a weapon to the Aim point is this wide, and each of the two lines beside it this wide. */
+export const AIM_WIDTH = 0.03;
+export const AIM_SPREAD_WIDTH = 0.02;
+/**
+ * What is faint, e.g. the line of an Aim and the lines of the Spread cone, is this opaque, and what is fainter, e.g. the
+ * two lines beside that of an Aim, this opaque.
+ */
+export const FAINT_OPACITY = 0.5;
+export const FAINTER_OPACITY = 0.22;
+/**
+ * SSIM, Spread and Hit chance, On the Map view, and CSIM2, Spread cone: the faint fill between the two lines beside the
+ * line of an Aim, and that of the Spread cone, is this opaque.
+ */
+export const AIM_FILL_OPACITY = 0.12;
+/** CSIM2, Sight, Spread cone: the lines of the cone are this wide. */
+export const CONE_WIDTH = 0.035;
 /** CSIM2, Orders by pointer, Selection: the inner and the outer radius of the ring of the selected Combatant. */
 export const SELECTED_RING = [0.34, 0.46] as const;
 /** The inner and the outer radius of the ring of another Combatant of the Selection, and of that of a Contact. */
