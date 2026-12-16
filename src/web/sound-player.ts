@@ -5,6 +5,7 @@
  * played, and a Sound the browser withholds before the first interaction, which is never played later.
  */
 import {
+  BLAST_SOUND_LIMIT,
   buttonSound,
   isBlastSound,
   REPLAY_SOUND_LIMIT,
@@ -107,22 +108,33 @@ export function keepSoundOutputOpen(open: boolean): void {
 /** The Combat replay Sounds that are playing and count among those that may play at the same time. */
 const replaySounds = new Set<HTMLAudioElement>();
 
+/** The `blast-` Sounds that are playing, in the order in which they started. */
+const blastSounds = new Set<HTMLAudioElement>();
+
 /**
  * SOUNDS, Combat replay Sounds: plays one Sound of an attack that the Combat replay plays, at the pitch of that
  * attack, unless as many Combat replay Sounds as may play at the same time are playing already. Tactical combat
  * Sounds: each is played the same way, e.g. that of an Explosive at the pitch of its Release, and counts among them, but
- * for that of a Blast, which is always played and does not count.
+ * for that of a Blast, which is always played, does not count, and where too many Blasts are playing stops the first.
  */
 export function playReplaySound(name: string, attack: number): void {
   const url = REPLAY_SOUNDS.has(name) || TACTICAL_SOUNDS.has(name) ? URLS.get(name) : undefined;
-  const counts = !isBlastSound(name);
+  const blast = isBlastSound(name);
   if (
     !soundsOn ||
     url === undefined ||
     typeof Audio === 'undefined' ||
-    (counts && replaySounds.size >= REPLAY_SOUND_LIMIT)
+    (!blast && replaySounds.size >= REPLAY_SOUND_LIMIT)
   ) {
     return;
+  }
+  const playing = blast ? blastSounds : replaySounds;
+  if (blast && blastSounds.size >= BLAST_SOUND_LIMIT) {
+    const [first] = blastSounds;
+    if (first !== undefined) {
+      first.pause();
+      blastSounds.delete(first);
+    }
   }
   const audio = new Audio(url);
   audio.volume = soundGain(soundsVolume);
@@ -130,13 +142,11 @@ export function playReplaySound(name: string, attack: number): void {
   audio.preservesPitch = false;
   audio.playbackRate = replaySoundRate(attack);
   const done = () => {
-    replaySounds.delete(audio);
+    playing.delete(audio);
   };
   audio.addEventListener('ended', done);
   audio.addEventListener('error', done);
-  if (counts) {
-    replaySounds.add(audio);
-  }
+  playing.add(audio);
   audio.play().catch(done);
 }
 

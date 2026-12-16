@@ -64,6 +64,12 @@ export const EXPLOSIVE_SOUNDS: ReadonlySet<string> = new Set([
  */
 export const isBlastSound = (sound: string): boolean => sound.startsWith('blast-');
 
+/**
+ * SOUNDS, Tactical combat Sounds: at most this many `blast-` Sounds play at the same time; one more stops the one of
+ * them that started first.
+ */
+export const BLAST_SOUND_LIMIT = 3;
+
 /** SOUNDS, Tactical combat Sounds: the Sound of a Blow as it takes effect: where it hits, and where it hits nobody. */
 export const BLOW_SOUND = { hit: 'hit-blow', miss: 'miss-blow' } as const;
 

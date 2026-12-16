@@ -13,7 +13,12 @@ import {
   type HeardExplosive,
 } from '../../src/web/combat-v2/blast-sounds.ts';
 import { playShotSounds } from '../../src/web/combat-v2/shot-sounds.ts';
-import { EXPLOSIVE_SOUNDS, REPLAY_SOUNDS, REPLAY_SOUND_LIMIT } from '../../src/web/sounds.ts';
+import {
+  BLAST_SOUND_LIMIT,
+  EXPLOSIVE_SOUNDS,
+  REPLAY_SOUNDS,
+  REPLAY_SOUND_LIMIT,
+} from '../../src/web/sounds.ts';
 
 /** A Frag grenade that was thrown at 5 Time Units and burst at 19, and did nothing unless `values` say otherwise. */
 const heard = (values: Partial<HeardExplosive> = {}): HeardExplosive => ({
@@ -214,6 +219,7 @@ class FakeAudio {
   volume = 1;
   preservesPitch = true;
   playbackRate = 1;
+  stopped = false;
   readonly url: string;
   private readonly listeners = new Map<string, () => void>();
 
@@ -228,6 +234,10 @@ class FakeAudio {
 
   play(): Promise<void> {
     return Promise.resolve();
+  }
+
+  pause(): void {
+    this.stopped = true;
   }
 
   /** The Sound has played to its end. */
@@ -247,7 +257,26 @@ describe('SOUNDS: Tactical combat Sounds, Explosives under the limits on Combat 
     delete browser.Audio;
   });
 
-  it('plays each Blast, which counts for no limit, and at most 6 other Sounds at the same time', () => {
+  it('plays at most 3 Blasts at the same time, and stops the one that started first for a new one', () => {
+    browser.Audio = FakeAudio;
+    expect(BLAST_SOUND_LIMIT).toBe(3);
+    const stopped = (): boolean[] => FakeAudio.made.map((audio) => audio.stopped);
+    const burstAt = (burstsAt: number) =>
+      playBlastSounds([heard({ index: burstsAt, burstsAt })], burstsAt - 1, burstsAt);
+    burstAt(20);
+    burstAt(21);
+    burstAt(22);
+    expect(stopped()).toEqual([false, false, false]);
+    burstAt(23);
+    burstAt(24);
+    expect(stopped()).toEqual([true, true, false, false, false]);
+    // Once one has ended by itself, a new one stops none.
+    FakeAudio.made[3]!.end();
+    burstAt(25);
+    expect(stopped()).toEqual([true, true, false, false, false, false]);
+  });
+
+  it('plays each Blast beside at most 6 other Sounds at the same time', () => {
     browser.Audio = FakeAudio;
     expect(REPLAY_SOUND_LIMIT).toBe(6);
     const blasts = (['frag', 'incendiary', 'rocket', 'charge'] as const).map((look, place) =>
