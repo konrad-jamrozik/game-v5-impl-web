@@ -145,18 +145,15 @@ export const attributeValues = (combatant: TacticalCombatant): StrainValue[] =>
 
 /**
  * CSIM2, Fight, Strain and Attributes, Known: what the other side knows of a Combatant, e.g. "Spotted by the Enemies'
- * side", "Contact of the Enemies' side: seen at (12, 7), 14 TU ago", or "The Enemies' side has no Contact of it", with
- * its Detection while that is above 0 and it is not Spotted. Null for one that is not Able to fight and of which the
- * other side has no Contact.
+ * side", "Contact of the Enemies' side: seen at (12, 7), 14 TU ago", or "The Enemies' side has no Contact of it". Null
+ * for one that is not Able to fight and of which the other side has no Contact.
  */
 export function knownLine(state: TacticalCombatState, combatant: TacticalCombatant): string | null {
   const other = SIDE_NAMES[otherSide(combatant.side)];
   const { contact } = combatant;
-  const detection =
-    combatant.detectionHundredths > 0 ? ` · Detection ${tenthsText(combatant.detectionHundredths)}` : '';
   if (contact !== null) {
     const ago = wholeTimeUnits(Math.max(0, state.time - contact.at));
-    return `Contact of the ${other}: ${contact.by === 'saw' ? 'seen' : 'heard'} at ${tileName(contact.tile)}, ${ago} TU ago${detection}`;
+    return `Contact of the ${other}: ${contact.by === 'saw' ? 'seen' : 'heard'} at ${tileName(contact.tile)}, ${ago} TU ago`;
   }
   if (!ableToFight(combatant)) {
     return null;
@@ -165,5 +162,5 @@ export function knownLine(state: TacticalCombatState, combatant: TacticalCombata
     ? state.plainView
       ? `Spotted by the ${other}, in Plain view`
       : `Spotted by the ${other}`
-    : `The ${other} has no Contact of it${detection}`;
+    : `The ${other} has no Contact of it`;
 }

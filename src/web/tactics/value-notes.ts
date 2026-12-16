@@ -90,15 +90,20 @@ const AI_NOTES: Readonly<Record<string, string>> = {
 };
 
 const DETECTION_NOTES: Readonly<Record<string, string>> = {
-  detection_rate:
-    'the Detection that a Combatant which keeps still in the open gains in each Time Unit from one opponent as far off as sight goes: it is Spotted at 100, so after 34 Time Units, and at half that distance after 17',
-  cautious_detection: 'what a Cautious step multiplies the Detection gained by',
-  standard_detection: 'what a Standard step multiplies the Detection gained by',
-  sprint_detection: 'what a Sprint step multiplies the Detection gained by',
-  kneeling_detection: 'what Kneeling multiplies the Detection gained by',
-  cover_detection: 'what cover multiplies the Detection gained by while Kneeling behind it',
-  detection_fade:
-    'the Detection that a Combatant which no opponent has in sight loses in each Time Unit: all of it in 50',
+  certain_distance:
+    'up to how many Tiles straight ahead a Combatant notices for certain an opponent of its own measure that makes a Standard step in the open',
+  distance_fade: 'over how many Tiles past that the chance falls to 0: 10% less with each Tile, so 0 at 30',
+  certain_angle: 'up to how many degrees to either side it notices that opponent for certain',
+  angle_fade: 'over how many degrees past that the chance falls to 0: at 60, where its Line of sight ends',
+  cautious_detection:
+    'what a Cautious step, or none, multiplies both certain_distance and certain_angle by: 16 Tiles and 36 degrees',
+  standard_detection: 'what a Standard step, or a throw, multiplies them by',
+  sprint_detection: 'what a Sprint step multiplies them by: 25 Tiles and 56 degrees',
+  close_distance: 'up to how many Tiles away neither the side nor cover hides anyone',
+  far_distance: 'from how many Tiles away both hide in full, and evenly more from close_distance on',
+  close_distance_per_perception:
+    'by how many Tiles each point of perception above 100 takes close_distance farther out for cover: at a perception of 180, to 7.8',
+  far_distance_per_perception: 'the same for far_distance: at a perception of 180, to 33',
   fire_noise: 'how far off, in Tiles, a Fire is heard',
   sprint_noise: 'how far off, in Tiles, a Sprint step is heard',
   standard_noise: 'how far off, in Tiles, a Standard step is heard',

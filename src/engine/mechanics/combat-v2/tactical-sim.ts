@@ -6,7 +6,7 @@
  * It also holds the Tactical combat as each side knows it (TCOMBAT, Contacts): `pictureOf` gives it, and every rule of
  * what a side or one of its Combatants decides, aims at, or plans reads that in place of the Tactical combat itself.
  */
-import { attributeFactorsOf, type AttributeFactors } from './attributes.ts';
+import { attributeFactor, attributeFactorsOf, type AttributeFactors } from './attributes.ts';
 import {
   bodyBuildOf,
   bodyHoldOf,
@@ -18,21 +18,22 @@ import {
 } from './bodies.ts';
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { seenNothing, sightOf, type Seen } from './fire.ts';
-import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
+import { facingNearest, inFront, inFrontScoped, type Facing } from './geometry.ts';
 import {
   bodyNumber,
   bodyNumbers,
   bodyOn,
   groundOf,
-  hasSight,
+  isOpenTo,
   tileAt,
   tileIndex,
   weaponOn,
   type Ground,
+  type GroundRules,
 } from './ground.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
-import { unsteadinessOf, withinRange } from './shots.ts';
+import { floorDiv, unsteadinessOf, withinRange } from './shots.ts';
 import {
   conditionOf,
   isDucking,
@@ -67,6 +68,8 @@ export interface Unit {
   able: boolean;
   /** TCOMBAT, Attribute factors: its Attribute factors with the health it has, in hundredths. */
   factors: AttributeFactors;
+  /** TCOMBAT, Line of sight: its Sight range, in Tiles, which nothing in a fight changes. */
+  readonly sightRange: number;
   /**
    * TCOMBAT, Bodies, Bodies of a Game build: the place of its figure with its weapon lowered, by what it wears and by
    * as what it holds its weapon, neither of which changes; `figureOfUnit` gives that of the figure it is.
@@ -149,15 +152,59 @@ function loweredFigureOf(build: TacticalBuild, { weapon, effectiveArmor }: Tacti
   });
 }
 
+/**
+ * TCOMBAT, Line of sight: the Sight range, in Tiles, of a Combatant with a `perception`:
+ *
+ *     Sight range = Round down(sight_range × max(1, perception factor))
+ */
+export const sightRangeOf = (rules: TacticalRules, perception: number): number =>
+  floorDiv(rules.sightRange * Math.max(100, attributeFactor(rules, perception)), 100);
+
+/** What `groundRulesOf` gave for some rules, by how far the ground is to be asked about sight. */
+const groundRulesKept = new WeakMap<TacticalRules, Map<number, GroundRules>>();
+
+/**
+ * The rules that the ground of a fight between `combatants` is built by: it is asked about sight as far as the one of
+ * them with the greatest Sight range sees, and a Tile further, since a Combatant that leans looks from the Tile beside
+ * its own at what lies within its Sight range from its own.
+ */
+export function groundRulesOf(
+  rules: TacticalRules,
+  combatants: readonly Pick<TacticalCombatant, 'attributes'>[],
+): GroundRules {
+  let sightRange = rules.sightRange;
+  for (const { attributes } of combatants) {
+    sightRange = Math.max(sightRange, sightRangeOf(rules, attributes.perception));
+  }
+  let kept = groundRulesKept.get(rules);
+  if (kept === undefined) {
+    kept = new Map();
+    groundRulesKept.set(rules, kept);
+  }
+  let found = kept.get(sightRange);
+  if (found === undefined) {
+    found = { ...rules, sightRange: sightRange + 1 };
+    kept.set(sightRange, found);
+  }
+  return found;
+}
+
 /** Opens a state that `tacticalCombatStateOf` passed. */
 export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
-  const ground = groundOf(state.map, state.openDoors, state.rules, state.broken, build.pieces);
+  const ground = groundOf(
+    state.map,
+    state.openDoors,
+    groundRulesOf(state.rules, state.combatants),
+    state.broken,
+    build.pieces,
+  );
   const units = state.combatants.map((combatant, place): Unit => ({
     place,
     c: { ...combatant },
     at: tileIndex(ground, combatant.tile),
     able: combatant.condition === 'ableToFight',
     factors: attributeFactorsOf(state.rules, combatant),
+    sightRange: sightRangeOf(state.rules, combatant.attributes.perception),
     figure: loweredFigureOf(build, combatant),
     standIn: false,
   }));
@@ -373,6 +420,7 @@ function knownAs(sim: Sim, unit: Unit): Unit {
     at: tileIndex(sim.ground, c.tile),
     able: contact !== null,
     factors: attributeFactorsOf(sim.rules, c),
+    sightRange: unit.sightRange,
     figure: unit.figure,
     standIn: false,
   };
@@ -431,6 +479,7 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
     at: tileIndex(sim.ground, tile),
     able: true,
     factors: attributeFactorsOf(sim.rules, like),
+    sightRange: sightRangeOf(sim.rules, like.attributes.perception),
     figure: loweredFigureOf(sim.build, like),
     standIn: true,
   };
@@ -451,7 +500,13 @@ export function refresh(sim: Sim, unit: Unit): void {
 
 /** The ground as it stands after a Door opened or a Voxel column broke. */
 export function regrounded(sim: Sim): void {
-  sim.ground = groundOf(sim.from.map, sim.openDoors, sim.rules, sim.broken, sim.build.pieces);
+  sim.ground = groundOf(
+    sim.from.map,
+    sim.openDoors,
+    groundRulesOf(sim.rules, sim.from.combatants),
+    sim.broken,
+    sim.build.pieces,
+  );
   bodiesChanged(sim);
 }
 
@@ -505,18 +560,20 @@ export function leanTileOf(sim: Sim, unit: Unit): number {
  * TCOMBAT, Line of sight: whether a Tile is not hidden from a Combatant, i.e. the line to it from a Tile it looks from
  * is blocked nowhere: from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans.
  */
-export function notHidden(sim: Sim, unit: Unit, tile: number): boolean {
+function notHidden(sim: Sim, unit: Unit, tile: number): boolean {
   const leansOver = leanTileOf(sim, unit);
-  return hasSight(sim.ground, unit.at, tile) || (leansOver >= 0 && hasSight(sim.ground, leansOver, tile));
+  return isOpenTo(sim.ground, unit.at, tile) || (leansOver >= 0 && isOpenTo(sim.ground, leansOver, tile));
 }
 
 /**
- * TCOMBAT, Line of sight: a Combatant has in sight each Tile that lies in front of it and is not hidden from it, i.e.
- * the line to it from the Tile it stands on or, while it has a Lean, from the Tile toward which it leans is blocked
- * nowhere.
+ * TCOMBAT, Line of sight: a Combatant has in sight each Tile that lies in front of it, at a distance of at most its
+ * Sight range from the Tile it stands on, and is not hidden from it, i.e. the line to it from the Tile it stands on or,
+ * while it has a Lean, from the Tile toward which it leans is blocked nowhere.
  */
-export const hasTileInSight = (sim: Sim, unit: Unit, tile: number): boolean =>
-  inFrontOf(sim, unit, tileAt(sim.ground, tile)) && notHidden(sim, unit, tile);
+export function hasTileInSight(sim: Sim, unit: Unit, tile: number): boolean {
+  const to = tileAt(sim.ground, tile);
+  return inSightRange(unit, unit.c.tile, to) && inFrontOf(sim, unit, to) && notHidden(sim, unit, tile);
+}
 
 /**
  * TCOMBAT, Line of sight: a Combatant has another in sight when it has in sight the Tile on which that Combatant
@@ -587,13 +644,54 @@ const hiddenKept = new WeakMap<Ground, Set<number>>();
 /** How many such pairs are kept for a ground; they are let go once there are more. */
 const HIDDEN_KEPT = 100_000;
 
+/** For each state of the ground, by the same pairs: what `clearShareOf` gives. */
+const clearKept = new WeakMap<Ground, Map<number, number>>();
+
+/**
+ * TCOMBAT, Line of fire: the share, from 0 to 1, of a body on the Tile `to` that a Combatant would see from its Weapon
+ * voxel if no other Combatant stood in the way, so the most of it that it can see wherever the others stand.
+ */
+export function clearShareOf(
+  sim: Sim,
+  shooter: Unit,
+  to: TilePosition,
+  posture: Posture,
+  facing: Facing,
+): number {
+  const { ground } = sim;
+  let kept = clearKept.get(ground);
+  if (kept === undefined) {
+    kept = new Map();
+    clearKept.set(ground, kept);
+  }
+  const from = shooter.c.tile;
+  const pair =
+    bodyNumber(ground, from, postureOf(shooter), facingNearest(to.x - from.x, to.y - from.y)) *
+      bodyNumbers(ground) +
+    bodyNumber(ground, to, posture, facing);
+  let share = kept.get(pair);
+  if (share === undefined) {
+    ({ share } = sightOf(
+      ground.fire,
+      weaponOfUnit(sim, shooter, to),
+      bodyOn(ground, to, posture, facing),
+      [],
+    ));
+    if (kept.size >= HIDDEN_KEPT) {
+      kept.clear();
+    }
+    kept.set(pair, share);
+  }
+  return share;
+}
+
 /** What `lineOfFire` gives, worked out anew. */
 function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
   const { ground } = sim;
   const from = shooter.c.tile;
   const to = target.c.tile;
   const weapon = weaponOfUnit(sim, shooter, to);
-  if (!inSightRange(sim, from, to)) {
+  if (!inSightRange(shooter, from, to)) {
     return seenNothing(weapon);
   }
   let hidden = hiddenKept.get(ground);
@@ -624,9 +722,12 @@ function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
   return seen;
 }
 
-/** TCOMBAT, Line of fire: whether the Tile `to` lies at a distance of at most `sight_range` from the Tile `from`. */
-export const inSightRange = (sim: Sim, from: TilePosition, to: TilePosition): boolean =>
-  withinRange(to.x - from.x, to.y - from.y, sim.rules.sightRange);
+/**
+ * TCOMBAT, Line of sight and Line of fire: whether the Tile `to` lies at a distance of at most the Sight range of a
+ * Combatant from the Tile `from`.
+ */
+export const inSightRange = (unit: Unit, from: TilePosition, to: TilePosition): boolean =>
+  withinRange(to.x - from.x, to.y - from.y, unit.sightRange);
 
 /**
  * TCOMBAT, Line of sight: whether a Tile lies in front of a Combatant: its own Tile and every Tile in a

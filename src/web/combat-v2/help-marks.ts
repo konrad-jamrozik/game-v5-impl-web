@@ -13,7 +13,7 @@ import {
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
 import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
-import type { FloorPoint } from './combat-view.ts';
+import { chanceOpacity, shadeOpacity, type FloorPoint, type ShadedTile } from './combat-view.ts';
 import { MAP_PALETTE } from './palette.ts';
 import {
   FADED_SYMBOL,
@@ -78,6 +78,8 @@ export interface HelpSceneContent {
     readonly colour: string;
     readonly strength: number;
   }[];
+  /** The shade of the Line of sight. */
+  readonly shade?: readonly ShadedTile[];
 }
 
 export interface HelpPicture {
@@ -142,11 +144,19 @@ const contactPicture = (side: Side, caption: string): HelpPicture => ({
   },
 });
 
-const detectionPicture = (share: number): HelpPicture => ({
-  key: String(share),
-  caption: share === 1 ? 'Spotted: no bar' : `Detection ${Math.round(share * 100)}%`,
-  shows: oneBar(share === 1 ? [] : [{ share, colour: combat.sight, thick: false }], 'enemies'),
-});
+/** The Detection chance on each Tile of the picture of the Line of sight of one Combatant; null where it sees none. */
+const SHOWN_CHANCES: readonly (readonly (number | null)[])[] = [
+  [null, null, 100, 50, 10, 0],
+  [100, 100, 100, 100, 60, 20],
+  [null, null, 100, 50, 10, 0],
+];
+
+/** How many Combatants have each Tile of the picture of the Line of sight of a side in sight. */
+const SHOWN_COUNTS: readonly (readonly number[])[] = [
+  [1, 1, 1, 1, 1, 1],
+  [0, 1, 2, 2, 2, 2],
+  [1, 1, 1, 1, 1, 1],
+];
 
 const goToPicture = (
   key: string,
@@ -218,10 +228,43 @@ const FLOOR_GROUP: HelpGroup = {
       ],
     },
     {
-      heading: 'Detection',
-      shownBy: 'contactsOn',
-      text: 'the thin purple bar under a Combatant that is not Spotted: how near the other side is to Spotting it. Once the bar is full, the Combatant is Spotted.',
-      pictures: [0.25, 0.75, 1].map(detectionPicture),
+      heading: 'Line of sight',
+      shownBy: 'sightOf',
+      text: 'the Tiles that a Combatant sees, from where it stands and the way it faces.',
+      pictures: [
+        {
+          key: 'one',
+          caption:
+            'The selected Combatant, or the one under the pointer: the stronger the purple, the likelier it notices an opponent that steps there in the open. On the strongest it always does, and on the palest never.',
+          shows: {
+            wide: 6,
+            deep: 3,
+            figures: [{ at: at(0, 1), side: 'agents' }],
+            shade: SHOWN_CHANCES.flatMap((row, y) =>
+              row.flatMap((chance, x) =>
+                chance === null ? [] : [{ tile: tile(x, y), opacity: chanceOpacity(chance) }],
+              ),
+            ),
+          },
+        },
+        {
+          key: 'side',
+          caption: 'A whole side: the stronger the purple, the more of its Combatants see the Tile.',
+          shows: {
+            wide: 6,
+            deep: 3,
+            figures: [
+              { at: at(0, 0), side: 'agents' },
+              { at: at(0, 2), side: 'agents' },
+            ],
+            shade: SHOWN_COUNTS.flatMap((row, y) =>
+              row.flatMap((count, x) =>
+                count === 0 ? [] : [{ tile: tile(x, y), opacity: shadeOpacity(count) }],
+              ),
+            ),
+          },
+        },
+      ],
     },
     {
       heading: 'Go to marks',
@@ -410,7 +453,7 @@ const BAR_GROUP: HelpGroup = {
       heading: 'Strain bars',
       shownBy: 'strainBarsOn',
       text: 'thin bars below the Health bar, each only while it tells something.',
-      pictures: BAR_LOOKS.filter((bar) => bar.shownBy === 'strainBars').map((bar) => ({
+      pictures: BAR_LOOKS.map((bar) => ({
         key: bar.key,
         caption: STRAIN_TEXTS[bar.key]?.caption ?? bar.name,
         shows: oneBar([

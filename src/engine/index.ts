@@ -286,6 +286,7 @@ export {
   type TacticalInput,
   type TacticalInputRecord,
   type TacticalLogEntry,
+  type TacticalLook,
   type TacticalShotRecord,
   type TacticalOrder,
   type TacticalOrderRequest,

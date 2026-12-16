@@ -3,10 +3,18 @@
  * Search Tile, and the side acts as if one opponent stood there (`setStandIn`), so that whatever its Combatants weigh
  * draws them to where they would see that Tile.
  */
-import { areaTiles, nearestByWay, seenFrom, tileAt, tileIndex, type Ground } from './ground.ts';
+import { areaTiles, nearestByWay, seenFrom, seerOn, tileAt, tileIndex, type Ground } from './ground.ts';
 import { farFromMiddle, otherSide, type Side } from './map.ts';
 import { endsTimeUnit } from './strain.ts';
-import { inFrontOf, leanTileOf, opponentsOf, setStandIn, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  inFrontOf,
+  inSightRange,
+  leanTileOf,
+  opponentsOf,
+  setStandIn,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
 
 /** The Tiles that a side has had in sight, 1 for each, as the state holds them: a hexadecimal digit for four Tiles. */
 const marksOf = (seen: string, size: number): Uint8Array =>
@@ -30,9 +38,18 @@ function seenOf(marks: Uint8Array): string {
 /** TCOMBAT, Line of sight: marks the Tiles that a Combatant has in sight. */
 function markInSight(sim: Sim, unit: Unit, marks: Uint8Array): void {
   const leansOver = leanTileOf(sim, unit);
-  for (const from of leansOver < 0 ? [unit.at] : [unit.at, leansOver]) {
-    for (const tile of seenFrom(sim.ground, from)) {
-      if (marks[tile] === 0 && inFrontOf(sim, unit, tileAt(sim.ground, tile))) {
+  // From the Tile toward which it leans it sees what lies within its Sight range from its own, so a Tile further.
+  const seers = [seerOn(sim.ground, unit.at, unit.sightRange)];
+  if (leansOver >= 0) {
+    seers.push(seerOn(sim.ground, leansOver, unit.sightRange + 1));
+  }
+  for (const seer of seers) {
+    for (const tile of seenFrom(sim.ground, seer)) {
+      if (marks[tile] !== 0) {
+        continue;
+      }
+      const to = tileAt(sim.ground, tile);
+      if (inSightRange(unit, unit.c.tile, to) && inFrontOf(sim, unit, to)) {
         marks[tile] = 1;
       }
     }

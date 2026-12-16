@@ -283,6 +283,17 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
           opacity={tintOpacity(tint.strength)}
         />
       ))}
+      {(content.shade ?? []).map((item) => (
+        <rect
+          key={`${item.tile.x},${item.tile.y}`}
+          x={item.tile.x * METRE}
+          y={item.tile.y * METRE * FLOOR}
+          width={METRE}
+          height={METRE * FLOOR}
+          fill={MAP_PALETTE.combat.sight}
+          opacity={item.opacity}
+        />
+      ))}
       <g stroke={MAP_PALETTE.grid} strokeWidth={1}>
         {tiles}
       </g>

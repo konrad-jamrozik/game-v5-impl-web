@@ -2177,14 +2177,14 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // CSIM2, End and replay: the Outcome line, and the replay at the time of its slider.
   await expect(id(page, 'combat-outcome')).toHaveText(/^Retreated after [\d,]+ TU$/);
   await expect(id(page, 'combat-shots-of-agents')).toHaveText(/^Agents' side: \d+ shots?, \d+ hits?$/);
-  const end = Number(await id(page, 'combat-replay-slider').getAttribute('max'));
   await slide(page, 'combat-replay-slider', 0);
   await expect(id(page, 'combat-replay-time')).toHaveText(/^0\.0\//);
   await expect(id(page, 'combat-doing-agents-1')).toHaveText('Waits');
-  // The time before the Set Stance input: Regular 1 has the Stance it had then, and the one it was set at the end.
+  // The time before the Set Stance input: Regular 1 has the Stance it had then, and the one it was set soon after it,
+  // when it is still Able to fight.
   await slide(page, 'combat-replay-slider', paused * 10);
   await expect(id(page, 'combat-stance-agents-1')).not.toHaveText('Hold position set');
-  await slide(page, 'combat-replay-slider', end);
+  await slide(page, 'combat-replay-slider', (paused + 2) * 10);
   await expect(id(page, 'combat-stance-agents-1')).toHaveText(/ set$/);
   // Pressing a line of the Tactical log moves the slider to its time, and the arrow keys move it by 1 Time Unit.
   // Log lines: pressing a line that names a Combatant marks it, and pressing it again takes the mark away.

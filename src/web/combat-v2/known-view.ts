@@ -12,7 +12,7 @@ import {
   type TacticalContact,
 } from '../../engine/index.ts';
 import type { FloorPoint } from './combat-view.ts';
-import type { ContactMark, FigureStrip } from './symbols.ts';
+import type { ContactMark } from './symbols.ts';
 
 /** CSIM2, What each side knows: everything, or what one side knows. */
 export type KnowledgeChoice = 'everything' | Side;
@@ -135,22 +135,4 @@ export function contactMarks(
       },
     ];
   });
-}
-
-/**
- * CSIM2, What each side knows: the bar of the Detection of a Combatant that the other side has not Spotted, which only
- * the Map view that shows everything has.
- */
-export function detectionStrip(
-  state: Pick<TacticalCombatState, 'stage'>,
-  combatant: TacticalCombatant,
-  choice: KnowledgeChoice,
-): FigureStrip | null {
-  return choice === 'everything' &&
-    state.stage === 'fight' &&
-    combatant.condition === 'ableToFight' &&
-    !combatant.spotted &&
-    combatant.detectionHundredths > 0
-    ? { share: Math.min(1, combatant.detectionHundredths / 10_000), colour: 'sight' }
-    : null;
 }

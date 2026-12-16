@@ -56,6 +56,7 @@ import {
   postureIndex,
   seenByField,
   seenFrom,
+  seerOn,
   sheltered,
   stepTimeAt,
   tileAt,
@@ -304,7 +305,8 @@ export function damageRateOf(
 /**
  * TAI, Damage rate, in hundredths, by Estimated Hit chances, of a shooter that makes the Shot types `plans` with the
  * effective weapon damage `damage` from a Tile with a body at a target on another Tile with a body, each body a place
- * in `POSTURES`. `fixed` says which of the two stays put while the Tactical AI weighs many Tiles of the other.
+ * in `POSTURES`. `fixed` says which of the two stays put while the Tactical AI weighs many Tiles of the other, and
+ * `range` is the Sight range of the shooter.
  */
 function estimatedRate(
   ground: Ground,
@@ -315,12 +317,13 @@ function estimatedRate(
   to: number,
   toPosture: number,
   fixed: 'shooter' | 'target',
+  range: number,
 ): number {
   if (from === to) {
     // A Tile that an opponent is leaving by a Step: no two bodies stand on one Tile, so none shoots at the other.
     return 0;
   }
-  const { table, length, shown } = estimateOf(ground, from, fromPosture, to, toPosture, fixed);
+  const { table, length, shown } = estimateOf(ground, from, fromPosture, to, toPosture, fixed, range);
   return damageRateOf(plans, damage, table, length, shown);
 }
 
@@ -346,6 +349,7 @@ export function damageRate(
     to,
     toPosture,
     'shooter',
+    shooter.sightRange,
   );
 }
 
@@ -379,37 +383,24 @@ export function cautionOf(ai: TacticalAiRules, unit: Unit): number {
 }
 
 /**
- * TAI, Pull: the Tiles a Combatant can stand on that would have one of the Tiles `foes` in sight at a distance of at
- * most `range`, i.e. those from which a Combatant with that range would see an opponent in range.
+ * TAI, Pull: how far, in Tiles, a Combatant sees an opponent in range: as far as the range of its Weapon handling, and
+ * no further than its Sight range.
  */
-export function tilesWithinReach(ground: Ground, foes: readonly number[], range: number): number[] {
-  const { width, open } = ground;
-  const marked = new Uint8Array(ground.size);
-  const tiles: number[] = [];
-  // The distance between two Tiles is rounded down, so it is at most the range below the square of range + 1.
-  const beyond = (range + 1) * (range + 1);
-  for (const foe of foes) {
-    const fx = foe % width;
-    const fy = (foe - fx) / width;
-    // Every Tile that a Tile would have in sight lies within the sight range, so the list of those is read.
-    for (const tile of seenFrom(ground, foe)) {
-      const x = tile % width;
-      const y = (tile - x) / width;
-      if (marked[tile] === 0 && open[tile] === 1 && (x - fx) * (x - fx) + (y - fy) * (y - fy) < beyond) {
-        marked[tile] = 1;
-        tiles.push(tile);
-      }
-    }
-  }
-  return tiles;
-}
+export const reachOf = (unit: Unit): number => Math.min(unit.c.handling.range, unit.sightRange);
+
+/**
+ * TAI, Pull: the Tiles a Combatant can stand on that would have the Tile `foe` in sight at a distance of at most
+ * `reach`, i.e. those from which a Combatant with that reach would see the opponent there in range.
+ */
+export const tilesWithinReach = (ground: Ground, foe: number, reach: number): Int32Array =>
+  seenFrom(ground, seerOn(ground, foe, reach)).filter((tile) => ground.open[tile] === 1);
 
 /**
  * TAI, Pull: whether a Combatant would see an opponent in range from the Tile it stands on: that Tile would have the
  * Tile of the opponent in sight and lies at a distance of at most the range of its Weapon handling from it.
  */
 export const seesInRange = (sim: Sim, unit: Unit, foe: Unit): boolean =>
-  tileDistance(unit.c.tile, foe.c.tile) <= unit.c.handling.range && hasSight(sim.ground, unit.at, foe.at);
+  hasSight(sim.ground, unit.at, foe.at, reachOf(unit));
 
 /** TAI, Fire teams: whether a Combatant goes forward: its Task is Advancing, Bounding, Overwatching, or Flanking. */
 export const isForward = (unit: Unit): boolean => unit.c.task !== 'holding' && unit.c.task !== 'fallingBack';
@@ -462,16 +453,24 @@ const fieldsOfFireKept = new WeakMap<Ground, Map<number, Int16Array>>();
  *
  * The Approach Tiles are the Tiles a Combatant can stand on, at a distance of at most `reach` from the Tile, nearer than
  * it to `nearest`, whose column and row are both even. One is in Line of sight where the Tile, or the Tile toward which
- * a Lean past a corner of the Tile goes, would have it in sight. It is 0 where the Tile has no Approach Tile. It depends
- * on the ground and the two Tiles alone, so a ground keeps it.
+ * a Lean past a corner of the Tile goes, would have it in sight for a Combatant with the Sight range `range`. It is 0
+ * where the Tile has no Approach Tile. It depends on the ground, the two Tiles, and the two distances alone, so a ground
+ * keeps it.
  */
-export function fieldOfFire(ground: Ground, tile: number, nearest: number, reach: number): number {
+export function fieldOfFire(
+  ground: Ground,
+  tile: number,
+  nearest: number,
+  reach: number,
+  range: number,
+): number {
   let kept = fieldsOfFireKept.get(ground);
   if (kept === undefined) {
     kept = new Map();
     fieldsOfFireKept.set(ground, kept);
   }
-  const key = nearest * 1024 + reach;
+  // An Approach Tile lies at most `reach` + 1 from a Tile that is looked from, so no Sight range past that matters.
+  const key = (nearest * 1024 + reach) * 1024 + Math.min(range, reach + 1);
   let known = kept.get(key);
   if (known === undefined) {
     known = new Int16Array(ground.size).fill(-1);
@@ -481,13 +480,19 @@ export function fieldOfFire(ground: Ground, tile: number, nearest: number, reach
   if (value >= 0) {
     return value;
   }
-  const found = fieldOfFireOf(ground, tile, nearest, reach);
+  const found = fieldOfFireOf(ground, tile, nearest, reach, range);
   known[tile] = found;
   return found;
 }
 
 /** TAI, Field of fire: as `fieldOfFire`, worked out anew rather than kept by the ground. */
-export function fieldOfFireOf(ground: Ground, tile: number, nearest: number, reach: number): number {
+export function fieldOfFireOf(
+  ground: Ground,
+  tile: number,
+  nearest: number,
+  reach: number,
+  range: number,
+): number {
   const { width, height, open } = ground;
   const x = tile % width;
   const y = (tile - x) / width;
@@ -517,7 +522,7 @@ export function fieldOfFireOf(ground: Ground, tile: number, nearest: number, rea
       }
       count += 1;
       // The sight of an Approach Tile is asked from it, since there are fewer Approach Tiles than Tiles weighed.
-      if (looks.some((look) => hasSight(ground, approach, look))) {
+      if (looks.some((look) => hasSight(ground, approach, look, range))) {
         seen += 1;
       }
     }
@@ -586,11 +591,12 @@ export function foresightTile(ground: Ground, from: number, to: number, distance
 /**
  * TAI, Offence and Exposure, Damage rate a few Tiles on: for one opponent as it stands, the Tile from which it would
  * shoot at each Tile a few Tiles on, and its Damage rate from there, standing and with no Lean, against a Combatant on
- * each Tile with each body. It holds while the opponent keeps its Tile, its Weapon handling, its accuracy, and its
- * effective weapon damage, and while the ground keeps its Pieces.
+ * each Tile with each body. It holds while the opponent keeps its Tile, its Weapon handling, its accuracy, its Sight
+ * range, and its effective weapon damage, and while the ground keeps its Pieces.
  */
 interface Foresight {
   readonly at: number;
+  readonly sightRange: number;
   readonly handling: WeaponHandling;
   readonly accuracy: number;
   readonly damage: number;
@@ -647,6 +653,7 @@ function foresightOf(sim: Sim, foe: Unit, plans: ShooterPlans): Foresight {
   if (
     known !== undefined &&
     known.at === foe.at &&
+    known.sightRange === foe.sightRange &&
     known.handling === c.handling &&
     known.accuracy === plans.accuracy &&
     known.damage === plans.damage &&
@@ -656,6 +663,7 @@ function foresightOf(sim: Sim, foe: Unit, plans: ShooterPlans): Foresight {
   }
   const foresight: Foresight = {
     at: foe.at,
+    sightRange: foe.sightRange,
     handling: c.handling,
     accuracy: plans.accuracy,
     damage: plans.damage,
@@ -690,6 +698,7 @@ function foreseenRate(ground: Ground, foresight: Foresight, tile: number, postur
     tile,
     posture,
     'target',
+    foresight.sightRange,
   );
   setPaged(foresight.rates, place, rate);
   return rate;
@@ -699,11 +708,12 @@ function foreseenRate(ground: Ground, foresight: Foresight, tile: number, postur
  * TAI, Offence and Exposure: the threat map of a side, for one opponent of it as that opponent stands: the Damage rate
  * of the opponent against a Combatant of the side on each Tile with each body. The body of every Combatant is the
  * same, so it does not depend on which Combatant of the side stands there, and every decision of the side reads it.
- * It holds while the opponent keeps its Tile, its body, its Weapon handling, its accuracy, and its effective weapon
- * damage, and while the ground keeps its Pieces, which a Voxel column that breaks or a Door that opens changes.
+ * It holds while the opponent keeps its Tile, its body, its Weapon handling, its accuracy, its Sight range, and its
+ * effective weapon damage, and while the ground keeps its Pieces, which a Voxel column that breaks or a Door that opens changes.
  */
 interface Threat {
   readonly at: number;
+  readonly sightRange: number;
   readonly posture: number;
   readonly handling: WeaponHandling;
   readonly accuracy: number;
@@ -728,6 +738,7 @@ function threatOf(sim: Sim, foe: Unit, posture: number, plans: ShooterPlans): Th
   if (
     known !== undefined &&
     known.at === foe.at &&
+    known.sightRange === foe.sightRange &&
     known.posture === posture &&
     known.handling === c.handling &&
     known.accuracy === plans.accuracy &&
@@ -737,6 +748,7 @@ function threatOf(sim: Sim, foe: Unit, posture: number, plans: ShooterPlans): Th
   }
   const threat: Threat = {
     at: foe.at,
+    sightRange: foe.sightRange,
     posture,
     handling: c.handling,
     accuracy: plans.accuracy,
@@ -819,7 +831,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
     // Only the others seen are worked out for each Combatant; the rest is read from the threat map of its side.
     let seen = 0;
     for (const other of others) {
-      if (hasSight(ground, foe.at, other.at)) {
+      if (hasSight(ground, foe.at, other.at, foe.sightRange)) {
         seen += 1;
       }
     }
@@ -881,6 +893,7 @@ function exposing(sim: Sim, foes: readonly Unit[], others: readonly Unit[]): Exp
         tile,
         posture,
         'shooter',
+        opponent.unit.sightRange,
       );
       setPaged(opponent.rates, place, rate);
     }
@@ -929,42 +942,35 @@ const drawnKept = new WeakMap<Ground, Map<string, number>>();
 const DRAWN_KEPT = 64;
 
 /**
- * TAI, Pull: for a Combatant whose Weapon handling has the `range`: whether it would see an opponent in range from a
+ * TAI, Pull: for a Combatant with the reach `reach` of `reachOf`: whether it would see an opponent in range from a
  * Tile, i.e. whether a Combatant can stand there and the Tile would have the Tile of an opponent in sight at a distance
- * of at most that range; and of the Tiles from which it would, the one at the least way from the Tile `from`, of
+ * of at most that reach; and of the Tiles from which it would, the one at the least way from the Tile `from`, of
  * several at that way the northernmost, and of those the westernmost, i.e. the one of the least index; -1 where none is
  * reached.
  */
 export function drawnToward(
   ground: Ground,
-  range: number,
+  reach: number,
   foes: readonly Unit[],
   from: number,
   seenStepWeight: number,
 ): { readonly seesFrom: (tile: number) => boolean; readonly drawnTo: number } {
-  const { width, open } = ground;
-  const foeTiles = tilesOfUnits(foes);
-  const seenBy = foeTiles.length > 0 ? seenByField(ground, foeTiles) : null;
-  // The distance between two Tiles is rounded down, so it is at most the range below the square of range + 1.
-  const beyond = (range + 1) * (range + 1);
-  const places = foeTiles.map((at) => ({ at, x: at % width, y: Math.floor(at / width) }));
-  const seesFrom = (tile: number): boolean => {
-    if (seenBy === null || seenBy[tile] === 0 || open[tile] !== 1) {
-      return false;
-    }
-    const x = tile % width;
-    const y = (tile - x) / width;
-    return places.some(
-      (foe) =>
-        (x - foe.x) * (x - foe.x) + (y - foe.y) * (y - foe.y) < beyond && hasSight(ground, foe.at, tile),
-    );
-  };
+  const seers = seersOf(ground, foes);
+  const seenBy = seers.length > 0 ? seenByField(ground, seers) : null;
+  // Where every opponent sees as far as the Combatant reaches, a Tile that none of them would have in sight is none
+  // from which the Combatant would see one, which spares asking of each.
+  const bothWays = foes.every((foe) => foe.sightRange >= reach);
+  const seesFrom = (tile: number): boolean =>
+    seenBy !== null &&
+    (!bothWays || seenBy[tile] !== 0) &&
+    ground.open[tile] === 1 &&
+    foes.some((foe) => hasSight(ground, foe.at, tile, reach));
   let kept = drawnKept.get(ground);
   if (kept === undefined) {
     kept = new Map();
     drawnKept.set(ground, kept);
   }
-  const key = `${range} ${from} ${seenStepWeight} ${foeTiles.join(',')}`;
+  const key = `${reach} ${from} ${seenStepWeight} ${seers.join(',')}`;
   let drawnTo = kept.get(key);
   if (drawnTo === undefined) {
     drawnTo = nearestByWay(ground, from, seenStepWeight === 0 ? null : seenBy, seenStepWeight, seesFrom);
@@ -976,31 +982,31 @@ export function drawnToward(
   return { seesFrom, drawnTo };
 }
 
-/** The Tiles on which `units` stand, in the order of their indices. */
-export const tilesOfUnits = (units: readonly Unit[]): number[] =>
-  units.map((unit) => unit.at).sort((a, b) => a - b);
+/** Where `units` stand and how far each sees, as `seerOn` names them, in the order of those numbers. */
+export const seersOf = (ground: Ground, units: readonly Unit[]): number[] =>
+  units.map((unit) => seerOn(ground, unit.at, unit.sightRange)).sort((a, b) => a - b);
 
 /**
  * TAI, Concealed way: the least Concealed way between each Tile and the nearest of `sources`, with the opponents on
- * `foeTiles`, in the order of their indices: from the sources to each Tile, or, where `toward` is true, from each
+ * `seers`, as `seersOf` gives them: from the sources to each Tile, or, where `toward` is true, from each
  * Tile to the sources. With a seen_step_weight of 0 it is the way.
  */
 export function concealedWays(
   ground: Ground,
-  foeTiles: readonly number[],
+  seers: readonly number[],
   seenStepWeight: number,
   sources: readonly number[],
   toward: boolean,
 ): Ways {
   const started = probing.on ? probeStart('tai.concealedWays') : 0;
   const ways =
-    seenStepWeight === 0 || foeTiles.length === 0
+    seenStepWeight === 0 || seers.length === 0
       ? waysFrom(ground, sources)
       : concealedWaysBy(
           ground,
-          `${sources.join(',')} seen by ${foeTiles.join(',')} at ${seenStepWeight}`,
+          `${sources.join(',')} seen by ${seers.join(',')} at ${seenStepWeight}`,
           sources,
-          seenByField(ground, foeTiles),
+          seenByField(ground, seers),
           seenStepWeight,
           toward,
         );
@@ -1084,6 +1090,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
       opponent.at,
       opponent.posture,
       'target',
+      unit.sightRange,
     );
     return opponent.certainty === 100 ? rate : floorDiv(rate * opponent.certainty, 100);
   };
@@ -1146,7 +1153,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Combatant as something in the way, so it is read from the times over the ground and from what the opponents see.
   const tactician = sim.tacticians[c.side];
   const flank = flankOf(sim, unit);
-  const foeTiles = tilesOfUnits(foes);
+  const seers = seersOf(ground, foes);
   const forward = c.task === 'advancing' || c.task === 'bounding' || c.task === 'overwatching';
   let ways: Ways | null = null;
   let goal = -1;
@@ -1163,7 +1170,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     const drawing = probing.on ? probeStart('tai.drawnToward') : 0;
     const { seesFrom, drawnTo } = drawnToward(
       ground,
-      c.handling.range,
+      reachOf(unit),
       foes,
       pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
       ai.seenStepWeight,
@@ -1173,17 +1180,17 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     }
     if (drawnTo >= 0) {
       goal = drawnTo;
-      ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [drawnTo], true);
+      ways = concealedWays(ground, seers, ai.seenStepWeight, [drawnTo], true);
       inRange = seesFrom;
     }
   } else if (c.task === 'fallingBack') {
     // Falling back: the least way to a Tile of the Starting area of its side.
     goal = -2;
-    ways = concealedWays(ground, foeTiles, ai.seenStepWeight, areaTiles(ground, c.side), true);
+    ways = concealedWays(ground, seers, ai.seenStepWeight, areaTiles(ground, c.side), true);
   } else if (c.task === 'flanking' && flank !== null) {
     // Flanking: the way to the Flank Tile of its flank.
     goal = tileIndex(ground, flank.tile);
-    ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [goal], true);
+    ways = concealedWays(ground, seers, ai.seenStepWeight, [goal], true);
   }
   const wayLeft = (tile: number): number => {
     if (inRange !== null && inRange(tile)) {
@@ -1280,7 +1287,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     for (const opponent of opponents) {
       if (
         (nearestCounts && distanceOf(x - opponent.x, y - opponent.y) === least) ||
-        hasSight(ground, opponent.at, tile)
+        hasSight(ground, opponent.at, tile, opponent.unit.sightRange)
       ) {
         counted += 1;
         if (sheltered(ground, tile, opponent.at)) {
@@ -1308,7 +1315,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
         nearest = opponent;
       }
     }
-    return nearest === null ? 0 : fieldOfFire(ground, tile, nearest.at, ai.approachDistance);
+    return nearest === null ? 0 : fieldOfFire(ground, tile, nearest.at, ai.approachDistance, unit.sightRange);
   };
   // Cover that hides everything serves nobody: whether the Field of fire of a Tile is at least shelter_field_of_fire.
   const seesEnough = (tile: number): boolean =>
@@ -1702,7 +1709,7 @@ export function tileScoresOf(real: Sim, unit: Unit, whole = false): TileScores {
     // Falling back: the Tile of the Starting area of its side at the least way left from the Tile it stands on.
     const ways = concealedWays(
       sim.ground,
-      tilesOfUnits(sidesOf(sim, unit).foes),
+      seersOf(sim.ground, sidesOf(sim, unit).foes),
       sim.ai.seenStepWeight,
       [unit.at],
       false,
@@ -1793,8 +1800,7 @@ export function tacticiansOf(real: Sim): TacticianOutlook[] {
     const drawnTo =
       pathfinder === undefined || !pathfinder.able || foes.length === 0
         ? -1
-        : drawnToward(sim.ground, pathfinder.c.handling.range, foes, pathfinder.at, sim.ai.seenStepWeight)
-            .drawnTo;
+        : drawnToward(sim.ground, reachOf(pathfinder), foes, pathfinder.at, sim.ai.seenStepWeight).drawnTo;
     let nearest: number | null = null;
     for (const unit of own) {
       for (const foe of known) {
@@ -2020,7 +2026,8 @@ function useExplosiveOf(
         if (
           own.some(
             ({ at, c: { tile: from } }) =>
-              Math.hypot(from.x - tile.x, from.y - tile.y) <= unsafe && hasSight(ground, target, at),
+              Math.hypot(from.x - tile.x, from.y - tile.y) <= unsafe &&
+              hasSight(ground, target, at, sim.rules.sightRange),
           )
         ) {
           continue;
@@ -2358,7 +2365,7 @@ export function reactionOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
     }
   }
   for (const foe of foes) {
-    if (hasSight(ground, unit.at, foe.at)) {
+    if (hasSight(ground, unit.at, foe.at, unit.sightRange)) {
       // Use explosive: the Use explosive with the greatest Blast value above 0 at the Tile of the nearest opponent it sees and at the
       // Tiles beside it, weighed as a decision weighs a Use explosive.
       if (mayUseExplosive(sim, unit)) {
@@ -2524,7 +2531,7 @@ function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring): StepType {
   if (
     steps <= sim.ai.cautiousReach &&
     task !== 'fallingBack' &&
-    !named.some((foe) => hasSight(sim.ground, unit.at, foe.at))
+    !named.some((foe) => hasSight(sim.ground, unit.at, foe.at, unit.sightRange))
   ) {
     return 'cautious';
   }

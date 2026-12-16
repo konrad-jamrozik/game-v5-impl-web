@@ -1207,17 +1207,22 @@ export interface TacticalCombatTeamGdr {
 export interface TacticalDetectionParametersGdr {
   readonly type: 'TacticalDetectionParameters';
   readonly id: string;
-  /** The Detection gained in a Time Unit by one that keeps still in the open at a distance of the sight range. */
-  readonly detectionRate: number;
-  /** What a Step of each Step type multiplies it by. */
+  /** How far, in Tiles, a Cone size of 1 notices for certain, and over how many more the distance chance falls to 0. */
+  readonly certainDistance: number;
+  readonly distanceFade: number;
+  /** How far to the side, in degrees, it does, and over how many more the angle chance falls to 0. */
+  readonly certainAngle: number;
+  readonly angleFade: number;
+  /** The motion of a Step of each Step type, the first of them that of a Combatant that makes none as well. */
   readonly cautiousDetection: number;
   readonly standardDetection: number;
   readonly sprintDetection: number;
-  /** What Kneeling, and cover besides, multiply it by: from 0 to 1. */
-  readonly kneelingDetection: number;
-  readonly coverDetection: number;
-  /** The Detection lost in a Time Unit by one that no opponent has in sight. */
-  readonly detectionFade: number;
+  /** The distances, in Tiles, from which the side and cover begin to hide, and from which they do in full. */
+  readonly closeDistance: number;
+  readonly farDistance: number;
+  /** How many Tiles further out each is for cover with each point of `perception` above `reference_attribute`. */
+  readonly closeDistancePerPerception: number;
+  readonly farDistancePerPerception: number;
   /** How far off, in Tiles, each of these is heard. */
   readonly fireNoise: number;
   readonly sprintNoise: number;

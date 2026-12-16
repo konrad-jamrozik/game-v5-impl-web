@@ -42,7 +42,6 @@ import {
   tileOutline,
   tintTexels,
   shadeTexels,
-  SHADE_OPACITIES,
   type ShadedTile,
   type CombatView,
   type FloorBar,
@@ -434,10 +433,7 @@ void main() {
 const SIGHT_RIM = 0.05;
 const SIGHT_RIM_PIXELS = 1.1;
 const RIM_OPACITY = 0.9;
-/** The shade of a Tile in Sight at its step, read from the first value of its point, as `shadeTexels` writes it. */
-const SHADE_FILL = SHADE_OPACITIES.map(
-  (opacity, index) => `if (level > ${String(index)}.5) { fill = ${opacity.toFixed(3)}; }`,
-).join('\n  ');
+/** The shade of a Tile in Sight is as opaque as the first value of its point says, as `shadeTexels` writes it. */
 const SHADE_FRAGMENT = `
 uniform sampler2D strengths;
 uniform vec2 tiles;
@@ -445,7 +441,7 @@ uniform vec3 colour;
 uniform vec3 rim;
 uniform vec3 frameColour;
 varying vec2 vUv;
-float stepOf(vec2 tile) {
+float levelOf(vec2 tile) {
   if (tile.x < 0.0 || tile.y < 0.0 || tile.x >= tiles.x || tile.y >= tiles.y) {
     return 0.0;
   }
@@ -465,15 +461,14 @@ void main() {
   vec2 pixel = fwidth(place);
   vec4 point = texture2D(strengths, (tile + 0.5) / tiles);
   float level = floor(point.r * 255.0 + 0.5);
-  float fill = 0.0;
-  ${SHADE_FILL}
+  float fill = level / 255.0;
   float edge = min(min(within.x, 1.0 - within.x), min(within.y, 1.0 - within.y));
   float frame = point.g > 0.5 && edge < ${String(FRAME_WIDTH)} ? ${String(FRAME_OPACITY)} : 0.0;
   float line = max(
-    max(rimOf(level, stepOf(tile + vec2(-1.0, 0.0)), within.x, pixel.x),
-      rimOf(level, stepOf(tile + vec2(1.0, 0.0)), 1.0 - within.x, pixel.x)),
-    max(rimOf(level, stepOf(tile + vec2(0.0, -1.0)), within.y, pixel.y),
-      rimOf(level, stepOf(tile + vec2(0.0, 1.0)), 1.0 - within.y, pixel.y)));
+    max(rimOf(level, levelOf(tile + vec2(-1.0, 0.0)), within.x, pixel.x),
+      rimOf(level, levelOf(tile + vec2(1.0, 0.0)), 1.0 - within.x, pixel.x)),
+    max(rimOf(level, levelOf(tile + vec2(0.0, -1.0)), within.y, pixel.y),
+      rimOf(level, levelOf(tile + vec2(0.0, 1.0)), 1.0 - within.y, pixel.y)));
   if (line > 0.5) {
     gl_FragColor = vec4(rim, ${RIM_OPACITY.toFixed(2)});
   } else if (frame > 0.0) {
@@ -1991,8 +1986,8 @@ export async function mountMapScene(
     shadeTexture.magFilter = THREE.NearestFilter;
     shadeTexture.minFilter = THREE.NearestFilter;
     shadeTexture.needsUpdate = true;
-    // Sight: each Tile in sight of a Combatant is covered in Sight, the more opaque the higher the step of its shade,
-    // with a black line at the rim. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
+    // Sight: each Tile in sight of a Combatant is covered in Sight, as opaque as its shade, with a black line at the
+    // rim. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
     const shadeMesh = new THREE.Mesh(
       geometry.clone(),
       new THREE.ShaderMaterial({
@@ -2344,13 +2339,12 @@ export async function mountMapScene(
     warning: combatColours.warning,
     accent: combatColours.ring,
     danger: combatColours.danger,
-    sight: shadeColour,
     beam: combatColours.shots.beam,
   };
   /**
-   * The strips under a Combatant, one under the other on a dark ground: the thin one of its Detection, the thin one of
-   * its armor, the thicker one of its health, and the thin ones of its strain, each only where it has it. Gives how far
-   * down they reach, as a share of the size of a symbol: 0 where it has none.
+   * The strips under a Combatant, one under the other on a dark ground: the thin one of its armor, the thicker one of
+   * its health, and the thin ones of its strain, each only where it has it. Gives how far down they reach, as a share of
+   * the size of a symbol: 0 where it has none.
    */
   const putStrips = (item: FigureSymbols): number => {
     const strips: { readonly share: number; readonly high: number; readonly colour: Three.Color | string }[] =
@@ -2358,9 +2352,6 @@ export async function mountMapScene(
     const thin = (strip: FigureStrip): void => {
       strips.push({ share: strip.share, high: STRIP_THIN, colour: stripColourOf[strip.colour] });
     };
-    if (item.detection !== null) {
-      thin(item.detection);
-    }
     if (item.health !== null) {
       if (item.health.armor !== null) {
         strips.push({ share: item.health.armor, high: STRIP_THIN, colour: combatColours.flash.armor });

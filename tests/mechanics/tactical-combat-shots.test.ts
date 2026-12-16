@@ -56,6 +56,7 @@ import {
   tacticalOutlook,
   tacticalShots,
   sightTiles,
+  type SightTile,
   type SightLine,
   type TacticalBody,
   type TacticalContent,
@@ -319,18 +320,26 @@ describe('TCOMBAT: Shots', () => {
     expect(firesOf(after(failed, 10 * SNAP_AIM, MISSES))).toEqual([]);
   });
 
-  it('Shoot fails, too, at a Combatant whose Tile lies farther than sight_range, 30 here', () => {
-    // Over open ground: 30 columns east lies in reach; 31 columns east does not, nor 22 columns east and 22 rows
-    // south, at a distance of 31.
-    const fires = (target: TilePosition): number => {
+  it('Shoot fails, too, at a Combatant whose Tile lies farther than the Sight range of the shooter', () => {
+    // Over open ground, with a sight_range of 30: 30 columns east lies in reach; 31 columns east does not, nor 22
+    // columns east and 22 rows south, at a distance of 31. A perception above 100 reaches further, and one below it
+    // no less far.
+    const fires = (target: TilePosition, perception = 100): number => {
       const facing = begunByHand(
-        scene(field(32, 23), [{ tile: at(0, 0), values: { facing: 'east' } }], [{ tile: target }]),
+        scene(
+          field(50, 23),
+          [{ tile: at(0, 0), setup: { attributes: { perception } }, values: { facing: 'east' } }],
+          [{ tile: target }],
+        ),
       );
       return firesOf(after(ordered(facing, A1, shootAt(E1)), FIRST_FIRE, MISSES)).length;
     };
     expect(fires(at(30, 0))).toBe(1);
     expect(fires(at(31, 0))).toBe(0);
     expect(fires(at(22, 22))).toBe(0);
+    expect(fires(at(30, 0), 50)).toBe(1);
+    expect(fires(at(48, 0), 260)).toBe(1);
+    expect(fires(at(49, 0), 260)).toBe(0);
   });
 
   it('a Line of fire is a question about bodies: a shot reaches a Combatant whose Tile has no Line of sight', () => {
@@ -1261,7 +1270,7 @@ describe('TCOMBAT: the Line of sight of a Combatant', () => {
   };
   /** What `getSightTiles` returns: each Tile in sight, with how many of those asked about have it in sight. */
   const tilesOf = (who: unknown, of: TacticalCombatState = state): { tile: TilePosition; count: number }[] =>
-    sightTiles(CONTENT, of, who) as { tile: TilePosition; count: number }[];
+    (sightTiles(CONTENT, of, who) as readonly SightTile[]).map(({ tile, count }) => ({ tile, count }));
   const has = (tiles: readonly { tile: TilePosition }[], x: number, y: number): boolean =>
     tiles.some((item) => item.tile.x === x && item.tile.y === y);
 

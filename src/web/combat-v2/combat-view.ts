@@ -357,31 +357,33 @@ export function tintTexels(
   return texels;
 }
 
-/**
- * CSIM2, Sight: one Tile that the Line of sight select shades, at a step of its shade: 1 for a Tile in sight of one
- * Combatant, and one step more for each further Combatant that has it in sight, up to the last step.
- */
+/** CSIM2, Sight: one Tile that the Line of sight select shades, and how opaque its shade in Sight is, from 0 to 1. */
 export interface ShadedTile {
   readonly tile: TilePosition;
-  readonly step: number;
+  readonly opacity: number;
 }
 
 /**
- * CSIM2, Sight: how opaque the shade in Sight is at each step, from the step 1 on: 40%, 50%, 60%, and 70% for a Tile
- * in sight of one, two, three, and four or more Combatants.
+ * CSIM2, Sight: how opaque the shade of the Line of sight of a side is at each step, from the step 1 on: 40%, 50%, 60%,
+ * and 70% for a Tile in sight of one, two, three, and four or more Combatants.
  */
-export const SHADE_OPACITIES: readonly number[] = [0.4, 0.5, 0.6, 0.7];
-export const SHADE_STEPS = SHADE_OPACITIES.length;
+const SHADE_OPACITIES: readonly number[] = [0.4, 0.5, 0.6, 0.7];
 
-/** CSIM2, Sight: how opaque the shade is at a step, from 1 on; 0 below. */
+/** CSIM2, Sight: how opaque the shade of the Line of sight of a side is at a step, from 1 on; 0 below. */
 export function shadeOpacity(step: number): number {
-  return step < 1 ? 0 : (SHADE_OPACITIES[Math.min(SHADE_STEPS, Math.round(step)) - 1] ?? 0);
+  return step < 1 ? 0 : (SHADE_OPACITIES[Math.min(SHADE_OPACITIES.length, Math.round(step)) - 1] ?? 0);
 }
+
+/**
+ * CSIM2, Sight: how opaque the shade of the Line of sight of one Combatant is on a Tile on which it has a Detection
+ * chance, in percent: from 12% at a chance of 0% evenly to 50% at 100%.
+ */
+export const chanceOpacity = (chance: number): number => 0.12 + 0.0038 * chance;
 
 /**
  * CSIM2, Sight: the shade of the Tiles of a Combat map `width` Tiles wide and `height` high as one picture, one point
- * for each Tile in the order of `tintTexels`: the first value of the point of a Tile is the step of its shade, and 0
- * for a Tile without one. A Tile that is not on the Combat map is left out.
+ * for each Tile in the order of `tintTexels`: the first value of the point of a Tile is how opaque its shade is, from 1
+ * to 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
  */
 export function shadeTexels(
   width: number,
@@ -403,7 +405,7 @@ export function shadeTexels(
       continue;
     }
     const at = (y * width + x) * 4;
-    texels[at] = Math.min(SHADE_STEPS, Math.max(0, Math.round(mark.step)));
+    texels[at] = Math.min(255, Math.max(1, Math.round(255 * mark.opacity)));
     texels[at + 3] = 255;
   }
   return texels;

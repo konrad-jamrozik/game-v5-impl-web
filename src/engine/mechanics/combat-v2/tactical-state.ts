@@ -72,7 +72,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 19;
+export const TACTICAL_COMBAT_FORMAT = 20;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -386,6 +386,15 @@ export const UNNERVED_NAMES: Readonly<Record<UnnervedKind, string>> = {
 export type ContactSense = 'saw' | 'heard';
 
 /**
+ * TDETECT, When a Detection roll is made: a Combatant whose Detection roll for a Combatant, or for the Tile of a Contact,
+ * failed, with the greatest Detection chance it has had for it since, in percent.
+ */
+export interface TacticalLook {
+  readonly combatant: string;
+  readonly chance: number;
+}
+
+/**
  * TCOMBAT, Contacts: what a side knows of a Combatant of the other side that is not Spotted: what its Contact shows,
  * and how old it is. The Contact of a Combatant that is Spotted shows what is so, so the state holds none of it.
  */
@@ -400,11 +409,8 @@ export interface TacticalContact {
   /** When the side last saw or heard the Combatant, and by which of the two. */
   readonly at: number;
   readonly by: ContactSense;
-  /**
-   * TDETECT, How a Contact ends, Found gone: how far the side has looked at the Tile since, in hundredths of a
-   * Detection.
-   */
-  readonly lookedHundredths: number;
+  /** TDETECT, How a Contact ends, Found gone: those of the side that have looked at the Tile since. */
+  readonly lookedBy: readonly TacticalLook[];
 }
 
 /**
@@ -550,8 +556,12 @@ export interface TacticalCombatant {
   readonly unconscious: boolean;
   /** TSTRAIN, Losing one's nerve: what it does while it is Unnerved, and until when; null while it is not. */
   readonly unnerved: { readonly kind: UnnervedKind; readonly until: number } | null;
-  /** TDETECT, Noticing: how far the other side has come to noticing it, in hundredths, and whether it is Spotted. */
-  readonly detectionHundredths: number;
+  /**
+   * TDETECT, When a Detection roll is made: the opponents that have failed to notice it since a Step of it last took
+   * effect; none while it is Spotted.
+   */
+  readonly overlookedBy: readonly TacticalLook[];
+  /** TDETECT, Noticing: whether it is Spotted. */
   readonly spotted: boolean;
   /** TSTRAIN, Morale: whether it has been Spotted before. */
   readonly spottedBefore: boolean;
@@ -805,6 +815,11 @@ export type TacticalLogEntry =
       readonly side: Side;
       readonly combatant: string;
       readonly by: ContactSense;
+      /**
+       * Where a Detection roll brought it: the first Combatant of `side` whose roll succeeded, with its Detection
+       * chance in percent; null otherwise.
+       */
+      readonly noticed: { readonly combatant: string; readonly chance: number } | null;
       readonly tile: TilePosition;
     }
   /** TSTRAIN: a Nerve check, its Probability in thousandths, and what the Combatant does; null where nothing. */
@@ -2031,11 +2046,26 @@ export function attributesOfValue(value: unknown, missing: number | null): Attri
 /** A `terror` a value names: a whole number from 0 to TERROR_MAX. */
 export const isTerror = (value: unknown): value is number => isWhole(value, 0, TERROR_MAX);
 
-/** The greatest share a state holds in hundredths of 100, e.g. of a Detection, a Suppression, or a Morale. */
+/** The greatest share a state holds in hundredths of 100, e.g. of a Suppression or a Morale. */
 const FULL = 10_000;
 
 /** The greatest Energy and the greatest Stun a state holds, in hundredths. */
 const STRAIN_MAX = 1_000_000_000;
+
+/** TDETECT, When a Detection roll is made: the failed looks a value holds, each of another Combatant, or null. */
+function looksOfValue(value: unknown): readonly TacticalLook[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const looks: TacticalLook[] = [];
+  for (const each of value as unknown[]) {
+    if (!isRecord(each) || typeof each['combatant'] !== 'string' || !isWhole(each['chance'], 0, 100)) {
+      return null;
+    }
+    looks.push({ combatant: each['combatant'], chance: each['chance'] });
+  }
+  return new Set(looks.map((each) => each.combatant)).size === looks.length ? looks : null;
+}
 
 /** TCOMBAT, Contacts: the Contact a value holds, or null. */
 function contactOfValue(value: unknown, map: CombatMap): TacticalContact | null {
@@ -2043,7 +2073,8 @@ function contactOfValue(value: unknown, map: CombatMap): TacticalContact | null 
   if (!isRecord(value) || tile === null) {
     return null;
   }
-  const { facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by, lookedHundredths } = value;
+  const { facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by } = value;
+  const lookedBy = looksOfValue(value['lookedBy']);
   return isFacing(facing) &&
     typeof kneeling === 'boolean' &&
     isLean(lean) &&
@@ -2052,8 +2083,8 @@ function contactOfValue(value: unknown, map: CombatMap): TacticalContact | null 
     isWhole(currentArmor, 0) &&
     isTime(at, 0) &&
     (by === 'saw' || by === 'heard') &&
-    isWhole(lookedHundredths, 0, FULL)
-    ? { tile, facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by, lookedHundredths }
+    lookedBy !== null
+    ? { tile, facing, kneeling, lean, ducking, healthHundredths, currentArmor, at, by, lookedBy }
     : null;
 }
 
@@ -2103,7 +2134,8 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
   const { currentArmor, fireTeam, invincible, terror } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
-  const { winded, ducking, unconscious, detectionHundredths, spotted, spottedBefore } = entry;
+  const { winded, ducking, unconscious, spotted, spottedBefore } = entry;
+  const overlookedBy = looksOfValue(entry['overlookedBy']);
   const attributes = attributesOfValue(entry['attributes'], null);
   const contact = contactOfValue(entry['contact'], map);
   const unnerved = unnervedOfValue(entry['unnerved']);
@@ -2134,7 +2166,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     !isWhole(suppressionHundredths, 0, FULL) ||
     !isWhole(moraleHundredths, 0, FULL) ||
     !isWhole(stunHundredths, 0, STRAIN_MAX) ||
-    !isWhole(detectionHundredths, 0, FULL) ||
+    overlookedBy === null ||
     typeof winded !== 'boolean' ||
     typeof ducking !== 'boolean' ||
     typeof unconscious !== 'boolean' ||
@@ -2185,7 +2217,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   }
   const values = { attributes, healthHundredths, exhaustionHundredths, unconscious };
   const condition = conditionOf(values, reading);
-  // TDETECT, Noticing: only a Combatant Able to fight is Spotted and has Detection.
+  // TDETECT, Noticing: only a Combatant Able to fight is Spotted, and only one that is not is overlooked.
   const able = condition === 'ableToFight';
   return {
     id,
@@ -2206,7 +2238,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     winded,
     ducking,
     unnerved,
-    detectionHundredths: able ? detectionHundredths : 0,
+    overlookedBy: able && !spotted ? overlookedBy : [],
     spotted: able && spotted,
     spottedBefore,
     contact,

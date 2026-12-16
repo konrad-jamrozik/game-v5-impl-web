@@ -194,7 +194,8 @@ describe('TCOMBAT: Line of sight', () => {
   it('reaches no farther than sight_range, 30 here', () => {
     const ground = groundOf(open(32, 23), [], RULES, [], PIECES);
     const from = tileIndex(ground, at(0, 0));
-    const reaches = (tile: TilePosition): boolean => hasSight(ground, from, tileIndex(ground, tile));
+    const reaches = (tile: TilePosition): boolean =>
+      hasSight(ground, from, tileIndex(ground, tile), RULES.sightRange);
     expect(reaches(at(30, 0))).toBe(true);
     // At a distance of 29.
     expect(reaches(at(21, 21))).toBe(true);
@@ -1197,8 +1198,8 @@ describe('TCOMBAT: the ground as it stands', () => {
     const closed = groundOf(map, [], RULES, [], PIECES);
     const opened = groundOf(map, [edgeOf(at(1, 0), 'east')], RULES, [], PIECES);
     const [west, east] = [tileIndex(closed, at(0, 0)), tileIndex(closed, at(3, 0))];
-    expect(hasSight(closed, west, east)).toBe(false);
-    expect(hasSight(opened, west, east)).toBe(true);
+    expect(hasSight(closed, west, east, RULES.sightRange)).toBe(false);
+    expect(hasSight(opened, west, east, RULES.sightRange)).toBe(true);
     const seenThrough = (ground: typeof closed): Seen =>
       sightOf(
         ground.fire,

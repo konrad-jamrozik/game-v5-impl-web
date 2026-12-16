@@ -124,7 +124,7 @@ function OpenHelpDialog(props: HelpDialogProps & { readonly onClose: () => void 
                   {group.entries.map((entry) => (
                     <article
                       key={entry.heading}
-                      className={entry.pictures.length > 2 ? 'help-entry help-entry-wide' : 'help-entry'}
+                      className={needsWidth(entry) ? 'help-entry help-entry-wide' : 'help-entry'}
                     >
                       <div
                         className={`help-pictures${entry.pictures.some((picture) => 'wide' in picture.shows) ? '' : ' help-pictures-lines'}`}
@@ -159,6 +159,13 @@ function OpenHelpDialog(props: HelpDialogProps & { readonly onClose: () => void 
     </div>
   );
 }
+
+/** The most Tiles side by side in a picture that leaves room for the text beside it in half of the width. */
+const NARROW = 5;
+
+/** Whether the pictures of an entry take the whole width, with its text above them. */
+const needsWidth = ({ pictures }: HelpEntry): boolean =>
+  pictures.length > 2 || pictures.some(({ shows }) => 'wide' in shows && shows.wide > NARROW);
 
 /** CSIM2, Help dialog: what shows a mark: the View switch as its button looks, with its name and its key. */
 function ShownBy(props: { by: HelpEntry['shownBy'] }) {

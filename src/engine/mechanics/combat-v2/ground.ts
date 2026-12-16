@@ -109,7 +109,10 @@ export interface Ground {
    * every ground of the same width and sight range.
    */
   readonly lines: readonly (KeptLine | undefined)[];
-  /** TCOMBAT, Line of sight: the greatest distance, in Tiles, at which one Tile would have another in sight. */
+  /**
+   * TCOMBAT, Line of sight: how far, in Tiles, the ground can be asked what a Tile would have in sight, which no
+   * Combatant sees past; see `groundRulesOf`.
+   */
   readonly sightRange: number;
   /**
    * For each Tile asked about, and each other Tile: 0 while unknown, 1 where it would have it in sight, 2 where not.
@@ -134,10 +137,10 @@ export interface Ground {
   readonly ways: Map<string, Ways>;
   /** TAI, Concealed way: the counts kept by `seenByField`, by their seers. */
   readonly fields: Map<string, Int32Array>;
-  /** TAI, Concealed way: for each Tile asked about, the Tiles of `seenFrom`. */
+  /** TAI, Concealed way: for each seer asked about, as `seerOn` names it, the Tiles of `seenFrom`. */
   readonly seen: Map<number, Int32Array>;
   /**
-   * TAI, Concealed way: for a Tile whose list of `seenFrom` an earlier ground kept but that lies within the sight range
+   * TAI, Concealed way: for a seer whose list of `seenFrom` an earlier ground kept but that lies within the sight range
    * of where Sight is Blocked otherwise, that list, with the rectangles that hold those places, each as its first and
    * last column and row: the line to a Tile that crosses none of them reads the same as on that ground.
    */
@@ -563,7 +566,7 @@ function derived(
     const before = new Map<number, { readonly tiles: Int32Array; readonly boxes: readonly number[] }>();
     seen = new Map();
     for (const [seer, tiles] of base.seen) {
-      if (far(seer)) {
+      if (far(seer % size)) {
         seen.set(seer, tiles);
       } else {
         before.set(seer, { tiles, boxes: box });
@@ -576,7 +579,7 @@ function derived(
       if (seen.has(seer) || before.has(seer)) {
         continue;
       }
-      if (far(seer)) {
+      if (far(seer % size)) {
         before.set(seer, stale);
       } else if (stale.boxes.length < 4 * BOXES_KEPT) {
         before.set(seer, { tiles: stale.tiles, boxes: [...stale.boxes, ...box] });
@@ -753,10 +756,27 @@ export const tileAt = (ground: Ground, index: number): TilePosition => ({
 });
 
 /**
- * TCOMBAT, Line of sight: whether one Tile would have another in sight, by their indices. Ask with the Tile a
- * Combatant stands on first.
+ * TCOMBAT, Line of sight: whether one Tile would have another in sight, by their indices, for a Combatant with the
+ * Sight range `range`. Ask with the Tile a Combatant stands on first.
  */
-export function hasSight(ground: Ground, from: number, to: number): boolean {
+export function hasSight(ground: Ground, from: number, to: number, range: number): boolean {
+  if (!isOpenTo(ground, from, to)) {
+    return false;
+  }
+  if (range >= ground.sightRange) {
+    return true;
+  }
+  const { width } = ground;
+  const fromX = from % width;
+  const toX = to % width;
+  return withinRange(toX - fromX, (to - toX) / width - (from - fromX) / width, range);
+}
+
+/**
+ * TCOMBAT, Line of sight: whether the line between two Tiles is blocked nowhere, by their indices, where they lie no
+ * further apart than the sight range of the ground.
+ */
+export function isOpenTo(ground: Ground, from: number, to: number): boolean {
   const row = sightRowOf(ground, from);
   let known = row[to] as number;
   if (known === 0) {
@@ -771,7 +791,7 @@ export function hasSight(ground: Ground, from: number, to: number): boolean {
   return known === 1;
 }
 
-/** TCOMBAT, Line of sight: what `hasSight` keeps of the Tile `from`: for each Tile, 0 while unknown, 1 seen, 2 not. */
+/** TCOMBAT, Line of sight: what `isOpenTo` keeps of the Tile `from`: for each Tile, 0 while unknown, 1 seen, 2 not. */
 function sightRowOf(ground: Ground, from: number): Uint8Array {
   let row = ground.sight[from];
   if (row === undefined) {
@@ -1207,23 +1227,30 @@ function crossesBoxes(boxes: readonly number[], sx: number, sy: number, tx: numb
   return false;
 }
 
+/** A Tile from which is looked as far as `range`, as one whole number, by which `seenFrom` and `seenByField` name it. */
+export const seerOn = (ground: Ground, tile: number, range: number): number =>
+  Math.min(range, ground.sightRange) * ground.size + tile;
+
 /**
- * TCOMBAT, Line of sight: the Tiles that the Tile `seer` would have in sight, i.e. those at a distance of at most
- * `sight_range` from it to which the line is blocked nowhere, in the order of their indices. Kept by the Tile.
+ * TCOMBAT, Line of sight: the Tiles that the Tile of `seer`, as `seerOn` names it, would have in sight for a Combatant
+ * with the Sight range it names, i.e. those at a distance of at most that range from it to which the line is blocked
+ * nowhere, in the order of their indices. Kept by the seer.
  */
 export function seenFrom(ground: Ground, seer: number): Int32Array {
   const kept = ground.seen.get(seer);
   if (kept !== undefined) {
     return kept;
   }
-  const { width, height, sightRange } = ground;
+  const { width, height } = ground;
   const tiles: number[] = [];
+  const from = seer % ground.size;
+  const sightRange = (seer - from) / ground.size;
   const beyond = (sightRange + 1) * (sightRange + 1);
-  const sx = seer % width;
-  const sy = (seer - sx) / width;
-  // As `hasSight` asks it of each Tile within the sight range, with what it keeps, and from the list of an earlier
+  const sx = from % width;
+  const sy = (from - sx) / width;
+  // As `isOpenTo` asks it of each Tile within the Sight range, with what it keeps, and from the list of an earlier
   // ground for each line that crosses no place where Sight is Blocked otherwise.
-  const row = sightRowOf(ground, seer);
+  const row = sightRowOf(ground, from);
   const before = ground.seenBefore.get(seer);
   /** The place in the earlier list of the first Tile not before the one asked about, which only grows. */
   let next = 0;
@@ -1241,7 +1268,7 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
           }
           known = before.tiles[next] === tile ? 1 : 2;
         } else {
-          known = lineOpen(ground, seer, x - sx, y - sy) ? 1 : 2;
+          known = lineOpen(ground, from, x - sx, y - sy) ? 1 : 2;
         }
         row[tile] = known;
       }
@@ -1259,8 +1286,8 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
 }
 
 /**
- * TAI, Concealed way: for each Tile, how many of the Tiles `seers` would have it in sight. The counts are kept
- * by the Tiles of `seers`, which must be in the order of their indices. It is worked out
+ * TAI, Concealed way: for each Tile, how many of `seers`, as `seerOn` names them, would have it in sight. The counts
+ * are kept by `seers`, which must be in the order of their numbers. It is worked out
  * from the counts of the last seers that differ least from these, by the Tiles of the seers that left or came, so that
  * one opponent that makes a Step costs two lists of `seenFrom`.
  */

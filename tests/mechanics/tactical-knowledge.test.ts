@@ -117,6 +117,9 @@ const withAi = (state: TacticalCombatState, values: Partial<TacticalAiRules>): T
   ai: { ...state.ai, ...values },
 });
 
+/** Values with which no Detection roll at more than 3 Tiles succeeds. */
+const BLIND = { ...DETECTION, certainDistance: 1, distanceFade: 100 };
+
 /** A Contact as a side keeps it once it has lost sight of a Combatant. */
 const contactAt = (item: TacticalCombatant, values: Partial<TacticalContact> = {}): TacticalContact => ({
   tile: item.tile,
@@ -128,7 +131,7 @@ const contactAt = (item: TacticalCombatant, values: Partial<TacticalContact> = {
   currentArmor: item.currentArmor,
   at: 0,
   by: 'saw',
-  lookedHundredths: 0,
+  lookedBy: [],
   ...values,
 });
 
@@ -136,7 +139,7 @@ const contactAt = (item: TacticalCombatant, values: Partial<TacticalContact> = {
 const known = (state: TacticalCombatState, id: string, values: Partial<TacticalContact> = {}) =>
   withValues(state, id, { spottedBefore: true, contact: contactAt(combatant(state, id), values) });
 const spotted = (state: TacticalCombatState, id: string) =>
-  withValues(state, id, { spotted: true, spottedBefore: true, detectionHundredths: 10_000, contact: null });
+  withValues(state, id, { spotted: true, spottedBefore: true, contact: null });
 
 describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes nothing that it decides', () => {
   /** The same state, in which everything that a side does not know of the Combatants of the other is something else. */
@@ -164,7 +167,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
               action: null,
               order: null,
               explosives: {},
-              detectionHundredths: 0,
+              overlookedBy: [],
               energyHundredths: 0,
               winded: true,
               suppressionHundredths: 9000,
@@ -281,7 +284,10 @@ describe('TAI: Search', () => {
   it('starts at the Tile of the Starting area of the other side nearest to its middle, and goes on to the nearest Tile not yet in sight', () => {
     // The Walls hide the Enemies' Starting area, and the only way to it is the Doorway in row 1.
     const state = begun(
-      scene(walled(5), [{ tile: at(1, 3) }], [{ tile: at(11, 7) }], SEED, content, HIDING),
+      scene(walled(5), [{ tile: at(1, 3) }], [{ tile: at(11, 7) }], SEED, content, {
+        ...HIDING,
+        detectionParameters: BLIND,
+      }),
       content,
     );
     // The middle of columns 10 and 11 of rows 0 to 3: of the four Tiles around it the northernmost and westernmost.
@@ -318,7 +324,7 @@ describe('TAI: Search', () => {
         content,
         {
           ...HIDING,
-          detectionParameters: { ...DETECTION, contactTime: 100, detectionRate: 1 },
+          detectionParameters: { ...BLIND, contactTime: 100 },
         },
       ),
       content,
@@ -350,7 +356,7 @@ describe('TAI: Search', () => {
         content,
         {
           ...HIDING,
-          detectionParameters: { ...DETECTION, detectionRate: 1 },
+          detectionParameters: BLIND,
         },
       ),
       content,
@@ -594,7 +600,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         [{ tile: at(9, 3), values: { facing: 'west', raised: true } }],
       );
       const mine = applied(
-        withValues(state, E1, {}),
+        spotted(state, E1),
         { kind: 'setTacticalAi', side: 'agents', on: true },
         contentWith(),
       );

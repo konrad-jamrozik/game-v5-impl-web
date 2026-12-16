@@ -134,6 +134,7 @@ export const throwScatterOf = (sim: Sim, unit: Unit, tile: TilePosition): number
  */
 export function landingOf(
   ground: Ground,
+  sightRange: number,
   tile: TilePosition,
   reach: number,
   turn: number,
@@ -148,7 +149,7 @@ export function landingOf(
     return tile;
   }
   const to = tileIndex(ground, landing);
-  return ground.open[to] === 1 && hasSight(ground, tileIndex(ground, tile), to) ? landing : tile;
+  return ground.open[to] === 1 && hasSight(ground, tileIndex(ground, tile), to, sightRange) ? landing : tile;
 }
 
 /** TCOMBAT, Release: where an Explosive leaves a Combatant, and where it bursts. */

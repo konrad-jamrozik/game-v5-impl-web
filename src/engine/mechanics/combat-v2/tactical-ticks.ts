@@ -42,6 +42,7 @@ import {
   shotNoise,
   showInPlainView,
   stepNoise,
+  stoodOf,
   type Noise,
 } from './detection.ts';
 import {
@@ -314,7 +315,14 @@ function releasesOf(sim: Sim): ReleaseOfTick[] {
         const roll = seededRandom(seedRng(`${sim.from.seed}#throw#${sim.time}#${unit.c.id}`), []);
         const turn = roll.uniform('tcombat.throw.bearing', 0, 359_999) / 360_000;
         const share = roll.uniform('tcombat.throw.distance', 0, 999_999) / 1_000_000;
-        landing = landingOf(sim.ground, action.tile, throwScatterOf(sim, unit, action.tile), turn, share);
+        landing = landingOf(
+          sim.ground,
+          sim.rules.sightRange,
+          action.tile,
+          throwScatterOf(sim, unit, action.tile),
+          turn,
+          share,
+        );
       }
       const place = blastPlaceOf(sim, unit, explosive, landing ?? action.tile, unit.c.facing);
       releases.push({ unit, explosive, landing, place });
@@ -363,7 +371,7 @@ function blowsOf(sim: Sim, found: readonly Standing[]): BlowOfTick[] {
 }
 
 /**
- * TDETECT, Given away: the Combatants that show themselves in this Tick, whatever their Detection: those that make a
+ * TDETECT, Given away: the Combatants that show themselves in this Tick, whatever the Detection chance: those that make a
  * Fire which makes a shot, or whose Release of a `launched` Explosive takes effect, while an opponent has them in
  * sight; those that make a Blow, and those at which one is made; and those into which an opponent would walk.
  */
@@ -1526,8 +1534,8 @@ function noticeSightChanges(
       if (other === undefined || otherBefore === undefined) {
         continue;
       }
-      const was = otherBefore.able && hasSight(groundBefore, otherBefore.at, unitBefore.at);
-      const is = other.able && hasSight(sim.ground, other.at, unit.at);
+      const was = otherBefore.able && hasSight(groundBefore, otherBefore.at, unitBefore.at, unit.sightRange);
+      const is = other.able && hasSight(sim.ground, other.at, unit.at, unit.sightRange);
       const noticed = is && !otherBefore.spotted && isSpotted(sim, other);
       if (was !== is || noticed) {
         // An opponent whose Contact ended is looked for where it was.
@@ -1560,7 +1568,7 @@ function moraleOfTick(
     changes.set(unit, (changes.get(unit) ?? 0) + by);
   };
   const sees = (unit: Unit, other: Unit): boolean =>
-    unit.able && unit !== other && hasSight(sim.ground, unit.at, other.at);
+    unit.able && unit !== other && hasSight(sim.ground, unit.at, other.at, unit.sightRange);
   for (const { unit, spotted } of fallen) {
     const of = sim.units.filter((each) => each.c.side === unit.c.side).length;
     for (const other of sim.units) {
@@ -1666,6 +1674,8 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   const ticked = probing.on ? probeStart('tick') : 0;
   const found = sim.time;
   let started = probing.on ? probeStart('tick.start') : 0;
+  // TDETECT, A better look: an Aim that follows its target turns the Combatant in this Tick already.
+  const stood = sim.units.map(stoodOf);
   followTargets(sim);
   const before = sim.units.map((unit) => standingOf(sim, unit));
   const known = { agents: knownTo(sim, 'agents'), enemies: knownTo(sim, 'enemies') };
@@ -1743,7 +1753,10 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     fallFromSight(sim, unit);
   }
   const detecting = probing.on ? probeStart('tick.detection') : 0;
-  const first = detect(sim, shown, done.noises);
+  const throwers = new Set(
+    releases.filter((release) => release.explosive.delivery === 'thrown').map((release) => release.unit),
+  );
+  const first = detect(sim, stood, shown, throwers, done.noises);
   if (probing.on) {
     probeEnd('tick.detection', detecting);
   }

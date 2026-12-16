@@ -46,7 +46,7 @@ function fight(): TacticalCombatState {
     currentArmor: 0,
     at: 0,
     by: 'saw',
-    lookedHundredths: 0,
+    lookedBy: [],
   };
   const told = [
     [SPOTTED, { spotted: true, contact: null }],

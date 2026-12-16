@@ -1448,13 +1448,17 @@ const schemas = {
     .strictObject({
       id,
       type: z.literal('TacticalDetectionParameters'),
-      detection_rate: hundredths(1),
-      cautious_detection: hundredths(100),
-      standard_detection: hundredths(100),
-      sprint_detection: hundredths(100),
-      kneeling_detection: hundredths(0),
-      cover_detection: hundredths(0),
-      detection_fade: hundredths(0),
+      certain_distance: hundredths(1),
+      distance_fade: hundredths(1),
+      certain_angle: hundredths(1),
+      angle_fade: hundredths(1),
+      cautious_detection: hundredths(1),
+      standard_detection: hundredths(1),
+      sprint_detection: hundredths(1),
+      close_distance: hundredths(0),
+      far_distance: hundredths(1),
+      close_distance_per_perception: hundredths(0),
+      far_distance_per_perception: hundredths(0),
       fire_noise: hundredths(0),
       sprint_noise: hundredths(0),
       standard_noise: hundredths(0),
@@ -1466,13 +1470,17 @@ const schemas = {
     .transform((g) => ({
       type: g.type,
       id: g.id,
-      detectionRate: g.detection_rate,
+      certainDistance: g.certain_distance,
+      distanceFade: g.distance_fade,
+      certainAngle: g.certain_angle,
+      angleFade: g.angle_fade,
       cautiousDetection: g.cautious_detection,
       standardDetection: g.standard_detection,
       sprintDetection: g.sprint_detection,
-      kneelingDetection: g.kneeling_detection,
-      coverDetection: g.cover_detection,
-      detectionFade: g.detection_fade,
+      closeDistance: g.close_distance,
+      farDistance: g.far_distance,
+      closeDistancePerPerception: g.close_distance_per_perception,
+      farDistancePerPerception: g.far_distance_per_perception,
       fireNoise: g.fire_noise,
       sprintNoise: g.sprint_noise,
       standardNoise: g.standard_noise,
@@ -1987,8 +1995,8 @@ const orderProblems = (owner: string, values: readonly (readonly [string, number
   });
 
 /**
- * TDETECT, TacticalDetectionParameters: a faster Step shows and sounds no less than a slower one, and Kneeling and
- * cover hide. No number is greater than a Detection can be worked out with exactly.
+ * TDETECT, TacticalDetectionParameters: a faster Step shows and sounds no less than a slower one, and the side and
+ * cover hide no less from further off. No number is greater than a Detection chance can be worked out with exactly.
  */
 function tacticalDetectionParametersProblems(parameters: TacticalDetectionParametersGdr): string[] {
   const owner = 'TacticalDetectionParameters';
@@ -2005,23 +2013,26 @@ function tacticalDetectionParametersProblems(parameters: TacticalDetectionParame
   return [
     ...orderProblems(owner, detections),
     ...orderProblems(owner, noises),
+    ...orderProblems(owner, [
+      ['close_distance_per_perception', parameters.closeDistancePerPerception],
+      ['far_distance_per_perception', parameters.farDistancePerPerception],
+    ]),
+    ...(parameters.farDistance > parameters.closeDistance
+      ? []
+      : [`${owner}: far_distance must be more than close_distance`]),
     ...aboveProblems(
       owner,
       [
-        ['kneeling_detection', parameters.kneelingDetection],
-        ['cover_detection', parameters.coverDetection],
+        ['certain_distance', parameters.certainDistance],
+        ['distance_fade', parameters.distanceFade],
+        ['certain_angle', parameters.certainAngle],
+        ['angle_fade', parameters.angleFade],
+        ['far_distance', parameters.farDistance],
+        ['far_distance_per_perception', parameters.farDistancePerPerception],
       ],
-      100,
+      100_000,
     ),
-    ...aboveProblems(
-      owner,
-      [
-        ['detection_rate', parameters.detectionRate],
-        ...detections,
-        ['detection_fade', parameters.detectionFade],
-      ],
-      10_000,
-    ),
+    ...aboveProblems(owner, detections, 10_000),
     ...aboveProblems(
       owner,
       [
@@ -2619,13 +2630,17 @@ export function tacticalAiParametersGdrFile(
 
 /** TDETECT, TacticalDetectionParameters: each property, authored and as a Tactical combat holds it. */
 const TACTICAL_DETECTION_PARAMETERS_PROPERTIES: PropertyTable = [
-  ['detectionRate', 'detection_rate', 'hundredths'],
+  ['certainDistance', 'certain_distance', 'hundredths'],
+  ['distanceFade', 'distance_fade', 'hundredths'],
+  ['certainAngle', 'certain_angle', 'hundredths'],
+  ['angleFade', 'angle_fade', 'hundredths'],
   ['cautiousDetection', 'cautious_detection', 'hundredths'],
   ['standardDetection', 'standard_detection', 'hundredths'],
   ['sprintDetection', 'sprint_detection', 'hundredths'],
-  ['kneelingDetection', 'kneeling_detection', 'hundredths'],
-  ['coverDetection', 'cover_detection', 'hundredths'],
-  ['detectionFade', 'detection_fade', 'hundredths'],
+  ['closeDistance', 'close_distance', 'hundredths'],
+  ['farDistance', 'far_distance', 'hundredths'],
+  ['closeDistancePerPerception', 'close_distance_per_perception', 'hundredths'],
+  ['farDistancePerPerception', 'far_distance_per_perception', 'hundredths'],
   ['fireNoise', 'fire_noise', 'hundredths'],
   ['sprintNoise', 'sprint_noise', 'hundredths'],
   ['standardNoise', 'standard_noise', 'hundredths'],

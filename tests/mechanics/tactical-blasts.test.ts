@@ -578,7 +578,7 @@ describe('TCOMBAT: Release, Throw scatter', () => {
   it('where the Tile over which the point lies holds a Tile object, is none of the Combat map, or is out of sight, it comes down on the Tile it is thrown at', () => {
     const tile = at(5, 3);
     const landing = (map: CombatMap, turn: number, thrownAt = tile): TilePosition =>
-      landingOf(groundOf(map, [], RULES, [], PIECES), thrownAt, 1, turn, 1);
+      landingOf(groundOf(map, [], RULES, [], PIECES), RULES.sightRange, thrownAt, 1, turn, 1);
     // A quarter of a turn points south, and none points east.
     expect(landing(field(), 0)).toEqual(at(6, 3));
     expect(landing(field(), 0.25)).toEqual(at(5, 4));

@@ -37,7 +37,7 @@ import {
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
-import { showInPlainView } from './detection.ts';
+import { openDetectionChance, showInPlainView } from './detection.ts';
 import { EXPLOSIVES_CARRIED_MAX, explosiveOf, type Explosive } from './explosives.ts';
 import { aimPointOf, hitChanceOf, sightOf } from './fire.ts';
 import { facingNearest, type Facing } from './geometry.ts';
@@ -86,6 +86,7 @@ import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts'
 import {
   bodyOfUnit,
   figureOfUnit,
+  groundRulesOf,
   handOut,
   hasTileInSight,
   hasUnitInSight,
@@ -547,7 +548,7 @@ function combatantsAtStart(
         ducking: false,
         unconscious: false,
         unnerved: null,
-        detectionHundredths: 0,
+        overlookedBy: [],
         spotted: false,
         spottedBefore: false,
         contact: null,
@@ -735,7 +736,13 @@ function place(
   }
   // Kneeling and Lean: the Lean is one that the one rule of a Lean out allows on that Tile.
   if (lean !== null) {
-    const ground = groundOf(state.map, state.openDoors, state.rules, state.broken, build.pieces);
+    const ground = groundOf(
+      state.map,
+      state.openDoors,
+      groundRulesOf(state.rules, state.combatants),
+      state.broken,
+      build.pieces,
+    );
     if (!leanOutAllowed(ground, tileIndex(ground, tile), lean)) {
       return reject('lean_out_not_allowed', `A Lean out toward ${lean} is not allowed on that Tile.`);
     }
@@ -1324,7 +1331,7 @@ export function tacticalShots(
       !target.able ||
       target.standIn ||
       target.at === from ||
-      !inSightRange(sim, tile, target.c.tile)
+      !inSightRange(shooter, tile, target.c.tile)
     ) {
       continue;
     }
@@ -1415,7 +1422,7 @@ export function tacticalOutlook(
       other.c.side === unit.c.side ||
       !other.able ||
       other.at === at ||
-      !inSightRange(sim, other.c.tile, tile)
+      !inSightRange(other, other.c.tile, tile)
     ) {
       continue;
     }
@@ -1495,12 +1502,17 @@ export function tacticalBodies(
 
 /**
  * TCOMBAT, Tactical combat in the Session API: one Tile in sight of a Combatant asked about, with how many of them
- * have it in sight.
+ * have it in sight, and how likely one of them is to notice somebody there.
  */
 export interface SightTile {
   readonly tile: TilePosition;
   /** How many of the Combatants asked about have the Tile in sight, at least 1. */
   readonly count: number;
+  /**
+   * The greatest Detection chance, in percent, that one of those has for a Combatant with a `stealth` of 100 that makes
+   * a Standard step onto the Tile, in the open.
+   */
+  readonly chance: number;
 }
 
 /** Whose Line of sight is asked for: that of one Combatant, or that of every Combatant of a side. */
@@ -1520,8 +1532,9 @@ export interface SightLine {
 
 /**
  * TCOMBAT, Tactical combat in the Session API: the Line of sight of one Combatant or of a side: every Tile in sight of
- * the Combatant, or of at least one Combatant Able to fight of the side, each with how many of them have it in sight,
- * row by row from the north and each row from the west. A Combatant that is not Able to fight has none in sight.
+ * the Combatant, or of at least one Combatant Able to fight of the side, each with how many of them have it in sight
+ * and the greatest Detection chance of one of them there, row by row from the north and each row from the west. A
+ * Combatant that is not Able to fight has none in sight.
  */
 export function sightTiles(
   build: TacticalBuild,
@@ -1552,14 +1565,17 @@ export function sightTiles(
   }
   const tiles: SightTile[] = [];
   for (let tile = 0; tile < sim.ground.size; tile += 1) {
+    const at = tileAt(sim.ground, tile);
     let count = 0;
+    let chance = 0;
     for (const unit of units) {
       if (hasTileInSight(sim, unit, tile)) {
         count += 1;
+        chance = Math.max(chance, openDetectionChance(sim, unit, at));
       }
     }
     if (count > 0) {
-      tiles.push({ tile: tileAt(sim.ground, tile), count });
+      tiles.push({ tile: at, count, chance });
     }
   }
   return tiles;

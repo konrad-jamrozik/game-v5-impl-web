@@ -21,8 +21,9 @@ import {
   fieldOfFireOf,
   flankOf,
   isForward,
+  reachOf,
+  seersOf,
   seesInRange,
-  tilesOfUnits,
   tilesWithinReach,
   underFireOf,
 } from './tactical-ai.ts';
@@ -143,7 +144,7 @@ export function overwatches(sim: Sim, unit: Unit): boolean {
     known.at !== unit.at ||
     known.nearest !== nearest.at
   ) {
-    const value = fieldOfFireOf(ground, unit.at, nearest.at, sim.ai.approachDistance);
+    const value = fieldOfFireOf(ground, unit.at, nearest.at, sim.ai.approachDistance, unit.sightRange);
     known = { ground, at: unit.at, nearest: nearest.at, value };
     fieldsOfFireKnown.set(unit, known);
   }
@@ -273,10 +274,10 @@ function flankTileAgainst(
   const cosine = COSINES[sim.ai.flankAngle] as number;
   // The Flank Tile at the least Concealed way, which is measured in Standard steps as every way of these rules is.
   const foes = opponentsOf(sim, leader.c.side);
-  const ways = concealedWays(ground, tilesOfUnits(foes), sim.ai.seenStepWeight, [leader.at], false);
+  const ways = concealedWays(ground, seersOf(ground, foes), sim.ai.seenStepWeight, [leader.at], false);
   let picked = -1;
   let least = UNREACHED;
-  for (const tile of tilesWithinReach(ground, [flanked.at], leader.c.handling.range)) {
+  for (const tile of tilesWithinReach(ground, flanked.at, reachOf(leader))) {
     const tx = tile % width;
     const ty = (tile - tx) / width;
     const ax = tx - fx;
@@ -320,7 +321,9 @@ function metOther(sim: Sim, side: Side, flankers: readonly Unit[], flanked: Unit
     return foes.some((foe) => {
       const distance = tileDistance(unit.c.tile, foe.c.tile);
       return (
-        distance <= sim.ai.flankHaltDistance && distance < toFlanked && hasSight(sim.ground, unit.at, foe.at)
+        distance <= sim.ai.flankHaltDistance &&
+        distance < toFlanked &&
+        hasSight(sim.ground, unit.at, foe.at, unit.sightRange)
       );
     });
   });

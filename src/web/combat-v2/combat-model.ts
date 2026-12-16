@@ -76,10 +76,12 @@ import {
 } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import {
+  chanceOpacity,
   facingTurn,
   outlookBars,
   pathSegments,
   scenePointOfVoxels,
+  shadeOpacity,
   standingPoint,
   turnBetween,
   type BlastPreview,
@@ -114,7 +116,6 @@ import {
   KNOWLEDGE_KEY,
   OPENING_KNOWLEDGE_CHOICE,
   contactMarks,
-  detectionStrip,
   isOpponentShown,
   shownAs,
   type KnowledgeChoice,
@@ -561,17 +562,13 @@ export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
   name: HELD_BACK_NAMES[held],
 }));
 
-/** CSIM2, Layout: the legend and the Help dialog show what each Strain bar, and the bar of the Detection, tells. */
-export const BAR_LOOKS: readonly (Pick<SymbolLook, 'key' | 'colour' | 'name'> & {
-  /** The checkbox with which the bar is shown. */
-  readonly shownBy: 'strainBars' | 'contacts';
-})[] = [
-  { key: 'energy', colour: 'var(--beam)', name: 'Energy', shownBy: 'strainBars' },
-  { key: 'winded', colour: 'var(--danger)', name: 'Energy while Winded', shownBy: 'strainBars' },
-  { key: 'morale', colour: 'var(--text)', name: 'Morale', shownBy: 'strainBars' },
-  { key: 'suppression', colour: 'var(--warning)', name: 'Suppression', shownBy: 'strainBars' },
-  { key: 'stun', colour: 'var(--accent)', name: 'Stun', shownBy: 'strainBars' },
-  { key: 'detection', colour: 'var(--sight)', name: 'Detection', shownBy: 'contacts' },
+/** CSIM2, Layout: the legend and the Help dialog show what each Strain bar tells. */
+export const BAR_LOOKS: readonly Pick<SymbolLook, 'key' | 'colour' | 'name'>[] = [
+  { key: 'energy', colour: 'var(--beam)', name: 'Energy' },
+  { key: 'winded', colour: 'var(--danger)', name: 'Energy while Winded' },
+  { key: 'morale', colour: 'var(--text)', name: 'Morale' },
+  { key: 'suppression', colour: 'var(--warning)', name: 'Suppression' },
+  { key: 'stun', colour: 'var(--accent)', name: 'Stun' },
 ];
 
 /** CSIM2, Fight, Sides and Selected Combatant: the five buttons of a Stance, AI leaving it to the Tactical AI. */
@@ -1122,11 +1119,11 @@ export const BLAST_HELP_LINE =
 
 /** CSIM2, Sight: the help line of the shade of the Line of sight select. */
 export const SIGHT_HELP_LINE =
-  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of it that no Piece hides from it. What lies behind it has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
+  'The Line of sight select shades in purple each Tile in sight of the selected Combatant, or of the Combatant under the pointer: the Tiles in front of it, as far as its Sight range, that no Piece hides from it. The stronger the purple, the likelier it notices an opponent with a stealth of 100 that makes a Standard step there in the open. What lies behind it has no shade. For a side, a Tile is the more strongly shaded the more of its Combatants have it in sight. A black line runs along the rim of the shaded Tiles.';
 
 /** CSIM2, What each side knows: the help line of the Show select and of the Contacts checkbox. */
 export const KNOWLEDGE_HELP_LINE =
-  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while it is Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of it. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact, and while everything is shown a purple bar shows how far the other side is from Spotting a Combatant.';
+  'Each side knows only what its Combatants have noticed and heard. The Show select has the Map view show everything, or only what one side knows: then an opponent of that side stands there while it is Spotted, stands half see-through where the Contact of the side shows it, and is not drawn while the side knows nothing of it. The Combat panel and the Tactical log always tell everything. With Contacts on, a question mark stands over the Tile of each Contact. Whether a Combatant notices an opponent that it has in sight is a Detection roll: one for each Tile that the opponent enters, and while the opponent stays there another only from a better place, or after a throw. The Detection chance falls with the distance, toward the side, and with how much of the body is hidden, and it is greater the faster the opponent moves.';
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
@@ -1364,7 +1361,9 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
     case 'blow':
       return blowText(state, entry);
     case 'contact':
-      return `The ${SIDE_NAMES[entry.side]} ${entry.by === 'saw' ? 'sees' : 'hears'} ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}`;
+      return entry.noticed === null
+        ? `The ${SIDE_NAMES[entry.side]} ${entry.by === 'saw' ? 'sees' : 'hears'} ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}`
+        : `${nameOf(state, entry.noticed.combatant)} notices ${nameOf(state, entry.combatant)} at ${tileName(entry.tile)}, ${entry.noticed.chance}%`;
     case 'nerve':
       return `${nameOf(state, entry.combatant)} ${entry.outcome === null ? 'keeps' : 'loses'} its nerve, ${thousandthsText(entry.probability)}${entry.outcome === null ? '' : `: ${UNNERVED_NAMES[entry.outcome]}`}`;
     case 'unconscious':
@@ -1438,12 +1437,13 @@ export function logCombatants(entry: TacticalLogEntry): readonly string[] {
     case 'task':
     case 'release':
     case 'burn':
-    case 'contact':
     case 'nerve':
     case 'unconscious':
     case 'cameTo':
     case 'collapsed':
       return [entry.combatant];
+    case 'contact':
+      return entry.noticed === null ? [entry.combatant] : [entry.noticed.combatant, entry.combatant];
     case 'blast':
       return [...new Set([entry.by, ...entry.harmed.map((harm) => harm.combatant)])];
     case 'input':
@@ -3650,10 +3650,14 @@ export function sightStep(count: number): number {
 
 /**
  * CSIM2, Sight: a Tile is never tinted for Line of sight. It is shaded, and looks the same whatever else the Map view
- * shows: the shade of each Tile that `getSightTiles` gave for whom the select names.
+ * shows: the shade of each Tile that `getSightTiles` gave for whom the select names: for one Combatant by its Detection
+ * chance there, and for a side by how many of its Combatants have the Tile in sight.
  */
-export function sightShade(tiles: readonly SightTile[] | null): ShadedTile[] {
-  return tiles === null ? [] : tiles.map((item) => ({ tile: item.tile, step: sightStep(item.count) }));
+export function sightShade(tiles: readonly SightTile[] | null, ofOne: boolean): ShadedTile[] {
+  return (tiles ?? []).map(({ tile, count, chance }) => ({
+    tile,
+    opacity: ofOne ? chanceOpacity(chance) : shadeOpacity(sightStep(count)),
+  }));
 }
 
 /** CSIM2, Tile scores, Tint: the tints of the floor, which are those of the Tile scores shown. */
@@ -3669,7 +3673,7 @@ export function keptShade(kept: readonly ShadedTile[], next: readonly ShadedTile
     kept.length === next.length &&
     kept.every((item, index) => {
       const other = next[index];
-      return other !== undefined && sameTile(item.tile, other.tile) && item.step === other.step;
+      return other !== undefined && sameTile(item.tile, other.tile) && item.opacity === other.opacity;
     });
   return same ? kept : next;
 }
@@ -4019,7 +4023,6 @@ function figureSymbols(
                 armor: combatant.effectiveArmor > 0 ? clamp01(currentArmor / combatant.effectiveArmor) : null,
               }
             : null,
-        detection: shown.contacts ? detectionStrip(state, real, shown.knowledge) : null,
         strain: strain === null || opponent ? [] : strainStrips(combatant, strainOf.get(combatant.id)),
       },
     ];

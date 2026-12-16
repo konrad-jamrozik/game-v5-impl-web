@@ -830,9 +830,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(19);
+    expect(state.format).toBe(20);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [18, 17, 20]) {
+    for (const format of [19, 18, 21]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -1102,7 +1102,11 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
       state.combatants.map((item) => item.id),
     );
     expect(ok(simulator.getTacticalStateAt(state, state.time))).toEqual(state);
-    expect(ok(simulator.getSightTiles(state, { combatant: A1 }))).toContainEqual({ tile, count: 1 });
+    expect(ok(simulator.getSightTiles(state, { combatant: A1 }))).toContainEqual({
+      tile,
+      count: 1,
+      chance: 100,
+    });
     expect(ok(simulator.getSightLines(state, A1))).toBeInstanceOf(Array);
     // What the rules do not allow comes back as an error that names its reason.
     const refused = simulator.applyTacticalInput(state, { kind: 'begin' });

@@ -1355,7 +1355,7 @@ export function CombatSimulatorV2({
         : { ...aimingCone, aimPoint: actorBody.aimPoint, spread: actorBody.spread };
   // Sight: each Tile in sight is shaded, whatever else the Map view shows.
   const shadeKept = useRef<readonly ShadedTile[]>([]);
-  shadeKept.current = keptShade(shadeKept.current, sightShade(sightTiles));
+  shadeKept.current = keptShade(shadeKept.current, sightShade(sightTiles, sightOne !== null));
   const readings: ViewReadings = !reading
     ? NO_READINGS
     : {
@@ -3477,9 +3477,7 @@ export function CombatSimulatorV2({
                     {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
                     {strainBarsOn || contactsOn ? (
                       <ul data-testid="map-legend-bars" aria-label="Strain bars and Contacts">
-                        {BAR_LOOKS.filter((bar) =>
-                          bar.shownBy === 'contacts' ? contactsOn : strainBarsOn,
-                        ).map((bar) => (
+                        {(strainBarsOn ? BAR_LOOKS : []).map((bar) => (
                           <li key={bar.key}>
                             <span
                               className="map-legend-colour map-legend-bar"

@@ -590,7 +590,8 @@ const estimate: { table: Uint16Array; length: number; shown: number } = {
  * direction is that from the Tile of the target to the Tile from which the shooter looks, i.e. the Tile toward which
  * its Lean goes, or its own Tile where it has no Lean. The clear weapon is 0, and so is what is handed back as the
  * shown share, where the Weapon voxel of the shooter stands at a cover height of the Tile from which it looks, toward
- * the opposite direction, i.e. that from that Tile to the Tile of the target.
+ * the opposite direction, i.e. that from that Tile to the Tile of the target. `range` is the Sight range of the
+ * shooter.
  *
  * Whether one Tile would have another in sight is asked from `fixed`'s side first, i.e. from the Tile of the shooter
  * where `fixed` is `shooter` and from that of the target otherwise, so that the rows of sight a ground keeps are
@@ -603,6 +604,7 @@ export function estimateOf(
   to: number,
   toPosture: number,
   fixed: 'shooter' | 'target',
+  range: number,
 ): Estimate {
   const { width } = ground;
   const fromX = from % width;
@@ -644,7 +646,7 @@ export function estimateOf(
     }
   }
   const sees = (a: number, b: number): boolean =>
-    fixed === 'shooter' ? hasSight(ground, a, b) : hasSight(ground, b, a);
+    fixed === 'shooter' ? hasSight(ground, a, b, range) : hasSight(ground, b, a, range);
   const seen =
     sees(from, to) ||
     (leans && sees(from, leanTo)) ||

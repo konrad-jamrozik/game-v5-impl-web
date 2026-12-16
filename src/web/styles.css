@@ -6214,7 +6214,8 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 14px 24px;
 }
 
-/* An entry of one or two pictures has them beside its text, in half of the width; one of more has them above it. */
+/* An entry of one or two pictures has them beside its text, in half of the width; one of more, or of wider ones, has
+   them below it. */
 .help-entry {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

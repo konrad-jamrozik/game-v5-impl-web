@@ -208180,7 +208180,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "aim_half_time": 35,
         "kick": 3,
         "tracking": 1,
-        "range": 30,
+        "range": 48,
         "shot_types": [
           "hip_shot",
           "snap_shot",
@@ -208276,21 +208276,25 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
       {
         "id": "tactical_detection_parameters",
         "type": "TacticalDetectionParameters",
-        "detection_rate": 3,
+        "certain_distance": 20,
+        "distance_fade": 10,
+        "certain_angle": 45,
+        "angle_fade": 15,
         "cautious_detection": {
-          "$decimal": "1.5"
+          "$decimal": "0.8"
         },
-        "standard_detection": {
-          "$decimal": "2.5"
+        "standard_detection": 1,
+        "sprint_detection": {
+          "$decimal": "1.25"
         },
-        "sprint_detection": 4,
-        "kneeling_detection": {
-          "$decimal": "0.6"
+        "close_distance": 3,
+        "far_distance": 13,
+        "close_distance_per_perception": {
+          "$decimal": "0.06"
         },
-        "cover_detection": {
-          "$decimal": "0.5"
+        "far_distance_per_perception": {
+          "$decimal": "0.25"
         },
-        "detection_fade": 2,
         "fire_noise": 40,
         "sprint_noise": 8,
         "standard_noise": 5,

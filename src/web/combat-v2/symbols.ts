@@ -290,10 +290,10 @@ export interface HealthBar {
   readonly armor: number | null;
 }
 
-/** CSIM2: the colour of a strip: Sight, Beam, Text, Warning, Accent, or Danger. */
-export type StripColour = SymbolColour | 'sight' | 'beam';
+/** CSIM2: the colour of a strip: Beam, Text, Warning, Accent, or Danger. */
+export type StripColour = SymbolColour | 'beam';
 
-/** CSIM2: one thin strip under the feet of a Combatant, i.e. a Strain bar or the bar of its Detection. */
+/** CSIM2: one thin strip under the feet of a Combatant, i.e. a Strain bar. */
 export interface FigureStrip {
   /** How full it is, from 0 to 1. */
   readonly share: number;
@@ -314,8 +314,6 @@ export interface FigureSymbols {
   readonly severity: number | null;
   /** Its Health bar; null while Health bars are off. */
   readonly health: HealthBar | null;
-  /** What each side knows: the bar of its Detection, over its Health bar; null where none is drawn. */
-  readonly detection: FigureStrip | null;
   /** Its Strain bars, from the top down, under its Health bar; none while Strain bars are off. */
   readonly strain: readonly FigureStrip[];
 }

@@ -196,7 +196,15 @@ const undisturbed = (unit: Unit, shotType: ShotType, kneeling: boolean): number[
  * its Fires, Round down(Open Hit chance × shown share).
  */
 function rateOf(sim: Sim, shooter: Unit, from: number, fromBody: number, to: number, toBody: number): number {
-  const { table, length, shown } = estimateOf(sim.ground, from, fromBody, to, toBody, 'shooter');
+  const { table, length, shown } = estimateOf(
+    sim.ground,
+    from,
+    fromBody,
+    to,
+    toBody,
+    'shooter',
+    shooter.sightRange,
+  );
   const { handling, weaponDamage } = shooter.c;
   return Math.max(
     ...handling.shotTypes.map((shotType) => {
@@ -726,7 +734,9 @@ function exposureOf(sim: Sim, unit: Unit): number {
   let over = 0n;
   let under = 1n;
   for (const foe of able.filter((other) => other.c.side !== unit.c.side)) {
-    const shared = BigInt(1 + others.filter((other) => hasSight(sim.ground, foe.at, other.at)).length);
+    const shared = BigInt(
+      1 + others.filter((other) => hasSight(sim.ground, foe.at, other.at, foe.sightRange)).length,
+    );
     const rate = BigInt(damageRate(sim, foe, foe.at, bodyOf(foe), unit.at, bodyOf(unit)));
     over = over * shared + rate * under;
     under *= shared;
