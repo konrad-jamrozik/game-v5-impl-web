@@ -82,6 +82,7 @@ import {
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
+  handOut,
   hasTileInSight,
   hasUnitInSight,
   inFrontOf,
@@ -92,6 +93,7 @@ import {
   simOf,
   stateOf,
   stopThinking,
+  takeUp,
   tilesInUse,
   unsteadinessAt,
   weaponOfUnit,
@@ -1059,7 +1061,7 @@ export function advanceTacticalCombat(
     return state;
   }
   const read = probing.on ? probeStart('state.read') : 0;
-  const sim = simOf(state, build);
+  const sim = takeUp(state, build);
   if (probing.on) {
     probeEnd('state.read', read);
   }
@@ -1072,7 +1074,7 @@ export function advanceTacticalCombat(
     }
   }
   const written = probing.on ? probeStart('state.write') : 0;
-  const next = stateOf(sim);
+  const next = handOut(sim, state);
   if (probing.on) {
     probeEnd('state.write', written);
   }

@@ -222,6 +222,70 @@ export function stateOf(sim: Sim): TacticalCombatState {
 }
 
 /**
+ * The working state behind each state that `handOut` wrote, until the Tactical combat goes on from that state: the
+ * next call that takes the same state on goes on with it, so that what it keeps, e.g. its Lines of fire and what each
+ * side knows, is not worked out again at each call.
+ */
+const working = new WeakMap<TacticalCombatState, Sim>();
+
+/**
+ * The working state to take a state that `tacticalCombatStateOf` passed on with: the one that state was written from,
+ * where there is one for the same Game build, and one opened anew otherwise. A state gives its working state once,
+ * since that then goes on to another time.
+ */
+export function takeUp(state: TacticalCombatState, build: TacticalBuild): Sim {
+  const kept = working.get(state);
+  if (kept === undefined || kept.build !== build) {
+    return simOf(state, build);
+  }
+  working.delete(state);
+  return kept;
+}
+
+/** Whether two objects hold the same fields, each the same. */
+function holdsSame(a: object, b: object): boolean {
+  const was = Object.values(a) as unknown[];
+  const now = Object.values(b) as unknown[];
+  return was.length === now.length && was.every((value, place) => value === now[place]);
+}
+
+/** A copy of an object that the work goes on changing, or `before` where that holds the same. */
+const copied = <T extends object>(now: T, before: T | undefined): T =>
+  before !== undefined && holdsSame(before, now) ? before : { ...now };
+
+/** A copy of a list that the work only adds to, or `before`, the list as it was earlier, where nothing was added. */
+const copiedList = <T>(now: readonly T[], before: readonly T[]): readonly T[] =>
+  now.length === before.length ? before : [...now];
+
+/**
+ * The state the work has come to, as one that the work going on no longer changes, where `before` is the state it was
+ * taken up from: whatever holds the same as in that state is shared with it. `takeUp` goes on from the state handed out
+ * with this same work.
+ */
+export function handOut(sim: Sim, before: TacticalCombatState): TacticalCombatState {
+  const { tacticians: was } = before;
+  const state: TacticalCombatState = {
+    ...stateOf(sim),
+    openDoors: copiedList(sim.openDoors, before.openDoors),
+    underWay: holdsSame(before.underWay, sim.underWay) ? before.underWay : [...sim.underWay],
+    combatants: sim.units.map((unit, place) => copied<TacticalCombatant>(unit.c, before.combatants[place])),
+    aiOn: copied(sim.aiOn, before.aiOn),
+    tacticians: {
+      agents: copied<TacticalTactician>(sim.tacticians.agents, was.agents),
+      enemies: copied<TacticalTactician>(sim.tacticians.enemies, was.enemies),
+    },
+    lastDecision: copied(sim.lastDecision, before.lastDecision),
+    thinking: copied(sim.thinking, before.thinking),
+    inputs: copiedList(sim.inputs, before.inputs),
+    log: copiedList(sim.log, before.log),
+    trace: sim.trace === null ? null : copiedList(sim.trace, before.trace ?? []),
+    traceDue: sim.traceDue === null ? null : { ...sim.traceDue },
+  };
+  working.set(state, sim);
+  return state;
+}
+
+/**
  * TAI, Decisions: ends the decision under way for a Combatant with no Tactical order, where it has one: when it ceases
  * to be Able to fight, or an Order input gives it a Tactical order.
  */
