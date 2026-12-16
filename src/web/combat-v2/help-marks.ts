@@ -170,20 +170,20 @@ const FLOOR_GROUP: HelpGroup = {
   entries: [
     {
       heading: 'Contact',
-      text: 'where one side takes a Combatant of the other side to stand that it has not Spotted. The colour of the question mark is the colour of the side of that Combatant, not of the side that looks for it.',
+      text: 'a guess. One side has not Spotted an opponent, but thinks that the opponent is here. The question mark has the colour of the opponent, not of the side that guesses.',
       pictures: [
         contactPicture(
           'enemies',
-          "Red: the Agents' side takes a Combatant of the Enemies' side to stand here. The dashed line leads to where it really is.",
+          "Red: the Agents' side thinks that this Combatant is at the question mark. The dashed line leads to where it really is.",
         ),
         contactPicture(
           'agents',
-          "Green: the Enemies' side takes a Combatant of the Agents' side to stand here. The dashed line leads to where it really is.",
+          "Green: the Enemies' side thinks that this Combatant is at the question mark. The dashed line leads to where it really is.",
         ),
         {
           key: 'known',
           caption:
-            'While the Map view shows only what one side knows: the figure stands half see-through at the Contact, and no line tells where the Combatant really is.',
+            'When the Map view shows only what one side knows, a half see-through figure stands where that side thinks the opponent is. Where it really is stays hidden.',
           shows: {
             wide: 4,
             deep: 2,
