@@ -1905,29 +1905,20 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim2-run')).toHaveCount(0);
   await expect(id(page, 'sim2-edit-map')).toBeEnabled();
-  // Layout, Help: the "?" opens a note with what the pointer and the keys do, and the Escape key closes it alone.
+  // Help dialog: the "?" opens it. No other key reaches the screen while it is open, e.g. the L key, which would
+  // collapse the legend, and the Escape key, the close control, and a click on the Scrim each close it.
   await id(page, 'sim2-help').click();
-  await expect(id(page, 'sim2-help-note')).toContainText('Right-click a Tile to face it');
-  await expect(id(page, 'sim2-help-note')).toContainText('Backquote: Pause');
-  // Its second column explains every symbol, and stands beside the first, not under it.
-  await expect(id(page, 'sim2-help-symbols')).toContainText('Overwatching: the Combatant keeps its Tile');
-  // The Exposure symbol is shown at 5 severities beside the 14 symbols of the entries, Flanking among them.
-  await expect(id(page, 'sim2-help-symbols').locator('svg')).toHaveCount(26);
-  await expect(id(page, 'sim2-help-symbols')).toContainText('Yellow: its weapon is raised');
-  // Help stands beside the close control, at the right end of the row, and never on a line of its own.
-  const helpBox = (await id(page, 'sim2-help').boundingBox())!;
-  const closeBox = (await id(page, 'simulator-v2-close').boundingBox())!;
-  expect(closeBox.x - (helpBox.x + helpBox.width)).toBeGreaterThanOrEqual(0);
-  expect(closeBox.x - (helpBox.x + helpBox.width)).toBeLessThan(24);
-  expect(Math.abs(helpBox.y + helpBox.height / 2 - (closeBox.y + closeBox.height / 2))).toBeLessThan(8);
-  const columns = await id(page, 'sim2-help-note')
-    .locator('.help-note-column')
-    .evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
-  expect(columns).toHaveLength(2);
-  expect(columns[1]!.left).toBeGreaterThanOrEqual(columns[0]!.right);
-  expect(Math.abs(columns[1]!.top - columns[0]!.top)).toBeLessThan(2);
+  await expect(id(page, 'sim2-help-dialog')).toBeVisible();
+  await page.keyboard.press('l');
   await page.keyboard.press('Escape');
-  await expect(id(page, 'sim2-help-note')).toHaveCount(0);
+  await expect(id(page, 'sim2-help-dialog')).toHaveCount(0);
+  await expect(id(page, 'map-legend-entries')).toBeVisible();
+  await id(page, 'sim2-help').click();
+  await id(page, 'sim2-help-close').click();
+  await expect(id(page, 'sim2-help-dialog')).toHaveCount(0);
+  await id(page, 'sim2-help').click();
+  await id(page, 'sim2-help-scrim').click({ position: { x: 4, y: 4 } });
+  await expect(id(page, 'sim2-help-dialog')).toHaveCount(0);
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-setup-enemies-1-archetype')).toBeVisible();

@@ -127,8 +127,6 @@ import {
   HELD_BACK_SYMBOLS,
   STANCE_SYMBOLS,
   TASK_SYMBOLS,
-  dangerScaleHex,
-  exposureOpacity,
   exposureSeverity,
   type FigureLabel,
   type FigureSymbols,
@@ -492,12 +490,6 @@ export function steadinessLine(combatant: TacticalCombatant, unsteadiness: numbe
 }
 
 /**
- * CSIM2, Layout, Help: the second column of the note explains every symbol of the Symbols part: each Task symbol with
- * what its Task is, the Exposure symbol, the Go to marks, and what the line above the Map view tells.
- */
-export const HELP_SYMBOLS_TITLE = 'Symbols';
-
-/**
  * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with its
  * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant attacks no one, and Accent
  * while it shoots or strikes, i.e. over its Aim, its Fire, its Recover, and its Blow. The symbol of a Bounding
@@ -515,7 +507,7 @@ export function taskSymbolLook(combatant: TacticalCombatant): {
   };
 }
 
-/** What the legend or the Help note shows of a symbol in one of its looks. */
+/** What the legend or the Help dialog shows of a symbol in one of its looks. */
 export interface SymbolLook {
   readonly key: string;
   readonly symbol: SymbolId;
@@ -524,7 +516,7 @@ export interface SymbolLook {
   readonly name: string;
 }
 
-/** CSIM2, Layout: the legend and the Help note show a Task symbol in each of its looks, and say what each tells. */
+/** CSIM2, Layout: the legend and the Help dialog show a Task symbol in each of its looks, and say what each tells. */
 export const SYMBOL_LOOKS: readonly SymbolLook[] = [
   {
     key: 'lowered',
@@ -556,7 +548,7 @@ export const SYMBOL_LOOKS: readonly SymbolLook[] = [
   },
 ];
 
-/** CSIM2, Layout: the legend and the Help note show the symbol of each way in which a Combatant is held back. */
+/** CSIM2, Layout: the legend and the Help dialog show the symbol of each way in which a Combatant is held back. */
 export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
   ['ducking', 'freezing', 'fleeing', 'firingWildly', 'unconscious'] as const satisfies readonly HeldBack[]
 ).map((held) => ({
@@ -567,7 +559,7 @@ export const HELD_BACK_LOOKS: readonly SymbolLook[] = (
   name: HELD_BACK_NAMES[held],
 }));
 
-/** CSIM2, Layout: the legend and the Help note show what each Strain bar, and the bar of the Detection, tells. */
+/** CSIM2, Layout: the legend and the Help dialog show what each Strain bar, and the bar of the Detection, tells. */
 export const BAR_LOOKS: readonly (Pick<SymbolLook, 'key' | 'colour' | 'name'> & {
   /** The checkbox with which the bar is shown. */
   readonly shownBy: 'strainBars' | 'contacts';
@@ -578,147 +570,6 @@ export const BAR_LOOKS: readonly (Pick<SymbolLook, 'key' | 'colour' | 'name'> & 
   { key: 'suppression', colour: 'var(--warning)', name: 'Suppression', shownBy: 'strainBars' },
   { key: 'stun', colour: 'var(--accent)', name: 'Stun', shownBy: 'strainBars' },
   { key: 'detection', colour: 'var(--sight)', name: 'Detection', shownBy: 'contacts' },
-];
-
-/** CSIM2, Layout, Help: a symbol that changes its colour with a value is shown at 5 values, evenly spaced. */
-const HELP_SEVERITIES = [0, 25, 50, 75, 100] as const;
-
-export const HELP_SYMBOLS: readonly {
-  readonly symbol: SymbolId | null;
-  readonly accent: boolean;
-  readonly heading: string;
-  readonly text: string;
-  /** The symbol at each of some values, with the value at which it looks so. */
-  readonly steps?: readonly { readonly label: string; readonly colour: string; readonly opacity: number }[];
-}[] = [
-  {
-    symbol: TASK_SYMBOLS.advancing,
-    accent: false,
-    heading: TASK_NAMES.advancing,
-    text: 'the Combatant goes toward the other side, before its side is in Bounding overwatch.',
-  },
-  {
-    symbol: TASK_SYMBOLS.bounding,
-    accent: false,
-    heading: TASK_NAMES.bounding,
-    text: 'the Fire team of the Combatant makes the Bound. Each of its Combatants makes one move to a Tile and then keeps that Tile until the Bound ends; the symbol is faded once the Combatant has made its move.',
-    steps: [
-      { label: 'Move not made', colour: 'var(--text)', opacity: 1 },
-      { label: 'Move made', colour: 'var(--text)', opacity: FADED_SYMBOL },
-    ],
-  },
-  {
-    symbol: TASK_SYMBOLS.overwatching,
-    accent: false,
-    heading: TASK_NAMES.overwatching,
-    text: 'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound or is Flanking.',
-  },
-  {
-    symbol: TASK_SYMBOLS.flanking,
-    accent: false,
-    heading: TASK_NAMES.flanking,
-    text: 'the Combatant goes round the side of the opponents toward the Flank Tile of its side, from which the cover of an opponent does not shelter that opponent.',
-  },
-  {
-    symbol: TASK_SYMBOLS.holding,
-    accent: false,
-    heading: TASK_NAMES.holding,
-    text: 'the Combatant stays near the Tile on which it came to have this Task.',
-  },
-  {
-    symbol: TASK_SYMBOLS.fallingBack,
-    accent: false,
-    heading: TASK_NAMES.fallingBack,
-    text: 'the Combatant goes toward the Starting area of its side.',
-  },
-  {
-    symbol: TASK_SYMBOLS.advancing,
-    accent: false,
-    heading: 'Colour of a Task symbol',
-    text: 'what the Combatant does with its weapon. White: its weapon is lowered. Yellow: its weapon is raised, and it attacks no one. Orange: it shoots, i.e. it aims at a target, fires, or recovers from the shot, or it strikes an opponent beside it.',
-    steps: SYMBOL_LOOKS.slice(0, 3).map((look) => ({
-      label: look.name,
-      colour: look.colour,
-      opacity: look.opacity,
-    })),
-  },
-  {
-    symbol: HELD_BACK_SYMBOLS.ducking,
-    accent: false,
-    heading: HELD_BACK_NAMES.ducking,
-    text: 'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. This symbol and the four below stand in place of the Task symbol.',
-  },
-  {
-    symbol: HELD_BACK_SYMBOLS.freezing,
-    accent: false,
-    heading: HELD_BACK_NAMES.freezing,
-    text: 'the Combatant lost its nerve: it stays where it is with its head down.',
-  },
-  {
-    symbol: HELD_BACK_SYMBOLS.fleeing,
-    accent: false,
-    heading: HELD_BACK_NAMES.fleeing,
-    text: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
-  },
-  {
-    symbol: HELD_BACK_SYMBOLS.firingWildly,
-    accent: false,
-    heading: HELD_BACK_NAMES.firingWildly,
-    text: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
-  },
-  {
-    symbol: HELD_BACK_SYMBOLS.unconscious,
-    accent: false,
-    heading: HELD_BACK_NAMES.unconscious,
-    text: 'its Stun reached its current health: the Combatant lies there, out of the fight, until it comes to.',
-  },
-  {
-    symbol: 'triangle',
-    accent: false,
-    heading: 'Exposure',
-    text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent that its side knows of and that has a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them, and one that is Ducking counts for less. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
-    steps: HELP_SEVERITIES.map((severity) => ({
-      label: `${severity}%`,
-      colour: dangerScaleHex(severity),
-      opacity: exposureOpacity(severity),
-    })),
-  },
-  {
-    symbol: 'bar',
-    accent: false,
-    heading: 'Health bar',
-    text: 'how much of its health the Combatant has left, from green at full health to red near none. The thin white bar over it is how much of its armor is left.',
-  },
-  {
-    symbol: 'bars',
-    accent: false,
-    heading: 'Strain bars',
-    text: 'thin bars under the Health bar, each only while it tells something. Blue: the Energy of the Combatant, while it is below 90% of its Energy capacity, and red while the Combatant is Winded. White: its Morale, while that is below its Maximum Morale. Yellow: its Suppression. Orange: its Stun, which is full where it equals the current health of the Combatant and knocks it out.',
-  },
-  {
-    symbol: 'question',
-    accent: false,
-    heading: 'Contact',
-    text: 'where the other side takes a Combatant to stand that it has not Spotted, in the colour of the side of that Combatant. While everything is shown, a dashed line leads from there to where the Combatant really is, and a thin purple bar over each Combatant that is not Spotted shows its Detection: once the bar is full, the Combatant is Spotted.',
-  },
-  {
-    symbol: null,
-    accent: false,
-    heading: 'Go to marks',
-    text: 'corner marks outlined in black on the Tile a Combatant goes to, in the colour of its side, or in orange for each Combatant of the Selection, and a thin line along its Path.',
-  },
-  {
-    symbol: null,
-    accent: false,
-    heading: 'Selection',
-    text: 'a ring in orange on the floor under each Combatant of the Selection, and a thicker one under the selected Combatant.',
-  },
-  {
-    symbol: null,
-    accent: false,
-    heading: 'Line above the Map view',
-    text: 'the Stance of each side: the arrow for Advance, the arrow that bends round for Flank, the shield for Hold position, the arrow back for Fall back. The chevrons name the Fire team that makes the Bound.',
-  },
 ];
 
 /** CSIM2, Fight, Sides and Selected Combatant: the five buttons of a Stance, AI leaving it to the Tactical AI. */
@@ -1283,10 +1134,10 @@ export const POV_HELP_LINE =
 export const STRAIN_HELP_LINE =
   'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
 
-/** CSIM2, Layout, Help: the note tells what the pointer does, and lists the keys of the screen. */
+/** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
-/** CSIM2, Layout, Help: the keys of the view, which the note lists also while the Map editor is open. */
+/** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
   text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,

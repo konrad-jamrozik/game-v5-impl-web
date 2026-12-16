@@ -43,6 +43,36 @@ export interface SymbolShape {
 /** A symbol is stroked with a line this wide, in units of the box, with round ends and joins. */
 export const SYMBOL_STROKE = 2.6;
 
+// ---------------------------------------------------------------------------------------------------------------
+// The sizes of the marks, in metres, by which the Map view draws them and the Help dialog draws its pictures of them
+
+/**
+ * CSIM2, Symbols: a symbol over a Combatant is this many metres on a side and stands this high over the floor, clear
+ * of the head of the figure.
+ */
+export const SYMBOL_SIZE = 0.62;
+export const SYMBOL_HEIGHT = 2.35;
+/** CSIM2, What each side knows: the mark of a Contact on whose Tile no figure stands for its Combatant is this high. */
+export const CONTACT_HEIGHT = 1.1;
+/** CSIM2, What each side knows: the figure of a Contact is this opaque. */
+export const GHOST_OPACITY = 0.5;
+/**
+ * CSIM2, Symbols: the strips under a Combatant, in shares of the size of a symbol: how far under its feet the first one
+ * starts, how high a thin one and the thicker one of its health are, and how far apart two of them are.
+ */
+export const STRIP_TOP = 0.14;
+export const STRIP_THIN = 0.09;
+export const STRIP_THICK = 0.16;
+export const STRIP_RIM = 0.035;
+/** CSIM2, Symbols, Go to marks: the line of the Path of a Go to is thinner than that of the Path under the pointer. */
+export const GO_TO_PATH_WIDTH = 0.05;
+/** CSIM2, Symbols, Go to marks: the black outline of each bar of a Go to mark is this wide, in metres. */
+export const GO_TO_OUTLINE = 0.035;
+/** CSIM2, Orders by pointer, Selection: the inner and the outer radius of the ring of the selected Combatant. */
+export const SELECTED_RING = [0.34, 0.46] as const;
+/** The inner and the outer radius of the ring of another Combatant of the Selection, and of that of a Contact. */
+export const THIN_RING = [0.375, 0.425] as const;
+
 export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   // Advancing, and the Stance Advance: an arrow.
   arrow: { stroke: 'M4 12H20M13.5 5.5L20 12L13.5 18.5', fill: '' },

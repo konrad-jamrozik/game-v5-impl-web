@@ -6135,6 +6135,166 @@ label:has(> input[type='checkbox']:disabled) {
   height: 20px;
 }
 
+/* CSIM2, Help dialog: it covers almost the whole screen; its two parts stand side by side, each scrolling on its own. */
+.help-dialog {
+  max-width: 1800px;
+  height: 100%;
+  border-top-color: var(--tutorial);
+}
+
+.help-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 70px 12px 24px;
+  color: var(--tutorial);
+  border-bottom: 1px solid var(--divider);
+}
+
+.help-dialog-head h2 {
+  margin: 0;
+  line-height: 36px;
+}
+
+.help-dialog-head .tutorial-eyebrow-mark {
+  width: 24px;
+  height: 24px;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.help-dialog-columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  min-height: 0;
+}
+
+.help-dialog-parts,
+.help-dialog-marks {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 24px 24px;
+  outline: none;
+}
+
+.help-dialog-parts {
+  border-right: 1px solid var(--divider);
+}
+
+.help-dialog-columns h3 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+
+.help-dialog-columns h4 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  color: var(--tutorial);
+  border-bottom: 1px solid var(--divider);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.help-dialog-columns p {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 14.5px;
+}
+
+.help-dialog-columns p strong {
+  color: var(--text);
+}
+
+.help-dialog-entries {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 24px;
+}
+
+/* An entry of one or two pictures has them beside its text, in half of the width; one of more has them above it. */
+.help-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+}
+
+.help-entry-wide {
+  display: flex;
+  flex-direction: column-reverse;
+  grid-column: 1 / -1;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.help-dialog-columns .help-entry p {
+  margin: 0;
+}
+
+.help-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.help-pictures figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+}
+
+/* The floors of the pictures in one row are level, and so are the first lines under them. */
+.help-entry-wide .help-pictures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0 20px;
+}
+
+/* The line above the Map view is wider than a picture of the Map view, so fewer stand in one row. */
+.help-entry-wide .help-pictures-lines {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.help-entry-wide .help-pictures figure {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  align-items: start;
+  justify-items: center;
+  margin-bottom: 8px;
+}
+
+.help-entry-wide .help-scene {
+  align-self: end;
+}
+
+.help-pictures figcaption {
+  max-width: 260px;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+}
+
+.help-scene {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.help-side-line {
+  padding: 6px 12px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
 /* MAPED, Opening the Map editor: the panel of the Map editor stands at the right side of the Map view. */
 .simulator-v2-body {
   display: flex;

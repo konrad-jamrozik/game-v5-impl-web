@@ -78,8 +78,6 @@ import {
   BAR_LOOKS,
   HELD_BACK_LOOKS,
   HELP_PARTS,
-  HELP_SYMBOLS,
-  HELP_SYMBOLS_TITLE,
   HELP_TITLE,
   VIEW_HELP_PART,
   PANEL_KEY,
@@ -197,6 +195,7 @@ import {
   nextKnowledgeChoice,
   stateShown,
 } from '../combat-v2/known-view.ts';
+import { HELP_GROUPS, HELP_MARKS_TITLE, TACTICS_GROUP } from '../combat-v2/help-marks.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity, type SymbolId } from '../combat-v2/symbols.ts';
 import {
   keptTeams,
@@ -339,7 +338,8 @@ import {
 } from '../tactics/options.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
 import { CombatantMenu } from './CombatantMenu.tsx';
-import { HelpNote } from './HelpNote.tsx';
+import { HelpDialog } from './HelpDialog.tsx';
+import { SideLine } from './SideLine.tsx';
 import { PovView } from './PovView.tsx';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
@@ -354,10 +354,13 @@ interface PointedAt {
 }
 
 /**
- * MAPED, Opening the Map editor: while it is open, the Help note lists the keys and the clicks of the Map editor, and
+ * MAPED, Opening the Map editor: while it is open, the Help dialog lists the keys and the clicks of the Map editor, and
  * the keys of the view.
  */
 const EDITOR_HELP_PARTS = [...MAP_EDITOR_HELP_PARTS, VIEW_HELP_PART];
+
+/** TSIM, Help: the Help dialog of the Tactics simulator has a group for that screen, before the others. */
+const TACTICS_HELP_GROUPS = [TACTICS_GROUP, ...HELP_GROUPS];
 
 /** MAPED, Regions: whether two Regions are the same rectangle of Tiles. */
 const sameRegion = (a: Region | null, b: Region | null): boolean =>
@@ -3364,12 +3367,16 @@ export function CombatSimulatorV2({
             {/* CSIM2, Layout, Help: at the right end of the row of controls, beside the close control. Both stand in
                 the first line of the stack, so that the Panel button below ends where the close control does. */}
             <div className="sim2-help">
-              <HelpNote
-                title={HELP_TITLE}
+              <HelpDialog
+                partsTitle={HELP_TITLE}
                 parts={tacticsOn ? TACTICS_HELP_PARTS : editing ? EDITOR_HELP_PARTS : HELP_PARTS}
-                symbolsTitle={HELP_SYMBOLS_TITLE}
-                symbols={HELP_SYMBOLS}
+                groupsTitle={HELP_MARKS_TITLE}
+                groups={tacticsOn ? TACTICS_HELP_GROUPS : HELP_GROUPS}
                 testId="sim2-help"
+                onOpen={() => {
+                  // Help dialog: a Tactical combat or a replay that runs is paused, since nobody sees it.
+                  setRun(false);
+                }}
               />
             </div>
             <CloseControl
@@ -3429,27 +3436,7 @@ export function CombatSimulatorV2({
             <div className="sim2-sides" data-testid="sim2-sides">
               {SIDES.map((side) => {
                 const command = sideCommand(shownState, side);
-                return (
-                  <span key={side} className="sim2-side" data-testid={`sim2-side-${side}`}>
-                    <strong style={{ color: MAP_PALETTE.areas[side] }}>{command.name}</strong>
-                    {command.stanceText === null ? null : (
-                      <span className="sim2-side-part" data-testid={`sim2-side-stance-${side}`}>
-                        {command.stanceSymbol === null ? null : <SymbolIcon symbol={command.stanceSymbol} />}
-                        {command.stanceText}
-                        {command.ai ? <span className="muted"> AI</span> : null}
-                      </span>
-                    )}
-                    {command.fireTeam === null ? null : (
-                      <span className="sim2-side-part" data-testid={`sim2-side-bound-${side}`}>
-                        <SymbolIcon symbol={TASK_SYMBOLS.bounding} />
-                        {command.fireTeam}
-                      </span>
-                    )}
-                    {command.retreating ? (
-                      <span className="sim2-side-part tone-warning">Retreating</span>
-                    ) : null}
-                  </span>
-                );
+                return <SideLine key={side} command={command} testId="sim2-side" />;
               })}
             </div>
           ) : null}

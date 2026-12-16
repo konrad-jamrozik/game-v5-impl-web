@@ -919,7 +919,7 @@ export function checkLine(check: MapCheck): string {
 }
 
 /**
- * MAPED, Opening the Map editor: while it is open, the Help note of the screen lists the keys and the clicks of the
+ * MAPED, Opening the Map editor: while it is open, the Help dialog of the screen lists the keys and the clicks of the
  * Map editor.
  */
 export const MAP_EDITOR_HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [

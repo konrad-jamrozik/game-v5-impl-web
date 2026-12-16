@@ -75,10 +75,22 @@ import { rgbOf, type MapPalette } from './palette.ts';
 import type { OutlineBox } from './piece-catalogue.ts';
 import { hitFlash, hitShake, shotEffects, type EffectColour } from './shot-effects.ts';
 import {
+  CONTACT_HEIGHT,
   FADED_SYMBOL,
+  GHOST_OPACITY,
+  GO_TO_OUTLINE,
+  GO_TO_PATH_WIDTH,
+  SELECTED_RING,
+  STRIP_RIM,
+  STRIP_THICK,
+  STRIP_THIN,
+  STRIP_TOP,
   SYMBOLS,
   SYMBOL_BOX,
+  SYMBOL_HEIGHT,
+  SYMBOL_SIZE,
   SYMBOL_STROKE,
+  THIN_RING,
   dangerScaleHex,
   exposureOpacity,
   healthBarHex,
@@ -449,31 +461,10 @@ const PATH_LIFT = 0.05;
 /** The line of a Path is a strip this wide and this high, and the marks of Tiles are as high. */
 const PATH_WIDTH = 0.12;
 const PATH_HEIGHT = 0.03;
-/** CSIM2, Symbols, Go to marks: the line of the Path of a Go to is thinner than that of the Path under the pointer. */
-const GO_TO_PATH_WIDTH = 0.05;
-/** CSIM2, Symbols, Go to marks: the black outline of each bar of a Go to mark is this wide, in metres. */
-const GO_TO_OUTLINE = 0.035;
-/**
- * CSIM2, Symbols: a symbol over a Combatant is this many metres on a side and stands this high over the floor, clear
- * of the head of the figure, and its picture is this many points on a side.
- */
-const SYMBOL_SIZE = 0.62;
-/** A symbol is never smaller on the screen than this many points, however far the camera is zoomed out. */
+/** CSIM2, Symbols: a symbol is never smaller on the screen than this many points, however far the camera is zoomed out. */
 const SYMBOL_LEAST_POINTS = 22;
-const SYMBOL_HEIGHT = 2.35;
+/** CSIM2, Symbols: the picture of a symbol is this many points on a side. */
 const SYMBOL_PIXELS = 96;
-/** CSIM2, What each side knows: the mark of a Contact on whose Tile no figure stands for its Combatant is this high. */
-const CONTACT_HEIGHT = 1.1;
-/** CSIM2, What each side knows: the figure of a Contact is this opaque. */
-const GHOST_OPACITY = 0.5;
-/**
- * CSIM2, Symbols: the strips under a Combatant, in shares of the size of a symbol: how far under its feet the first one
- * starts, how high a thin one and the thicker one of its health are, and how far apart two of them are.
- */
-const STRIP_TOP = 0.14;
-const STRIP_THIN = 0.09;
-const STRIP_THICK = 0.16;
-const STRIP_RIM = 0.035;
 /** CSIM2, Symbols: the picture of a name is this many pixels high. */
 const NAME_PIXELS = 56;
 /**
@@ -962,8 +953,8 @@ export async function mountMapScene(
     danger: rgbOf(palette.combat.tints.danger),
   };
   // Orders by pointer: the ring of the selected Combatant, and the thinner one of each other Combatant of the Selection.
-  const ringGeometry = new THREE.RingGeometry(0.34, 0.46, 40).rotateX(-Math.PI / 2);
-  const thinRingGeometry = new THREE.RingGeometry(0.375, 0.425, 40).rotateX(-Math.PI / 2);
+  const ringGeometry = new THREE.RingGeometry(...SELECTED_RING, 40).rotateX(-Math.PI / 2);
+  const thinRingGeometry = new THREE.RingGeometry(...THIN_RING, 40).rotateX(-Math.PI / 2);
   const ballGeometry = new THREE.IcosahedronGeometry(1, 2);
   // Blasts on the Map view: a cylinder and a cone, each 1 long along +z and 1 wide, the cone with its point ahead; the
   // ring of a Blast, 1 in radius; and the picture of a mark of soot, which fades toward its ragged rim.

@@ -1,0 +1,532 @@
+/**
+ * CSIM2, Help dialog: what its part Symbols and marks shows: the entries under their groups, each with pictures of the
+ * mark as the Map view draws it. Nothing here draws: `HelpScene.tsx` draws a scene, by the sizes of `symbols.ts` and the
+ * shapes of `combat-view.ts`, from which the Map view draws too.
+ */
+import {
+  SIDE_NAMES,
+  STANCE_NAMES,
+  TASK_NAMES,
+  type Side,
+  type Task,
+  type TilePosition,
+} from '../../engine/index.ts';
+import { HELD_BACK_NAMES } from './held-back.ts';
+import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
+import type { FloorPoint } from './combat-view.ts';
+import { MAP_PALETTE } from './palette.ts';
+import {
+  FADED_SYMBOL,
+  STANCE_SYMBOLS,
+  SYMBOL_HEIGHT,
+  CONTACT_HEIGHT,
+  TASK_SYMBOLS,
+  dangerScaleHex,
+  exposureOpacity,
+  healthBarHex,
+  type HeldBack,
+  type SymbolId,
+} from './symbols.ts';
+
+/** How the figure of a Combatant holds itself in a picture. */
+export type HelpPose = 'standing' | 'raised' | 'down' | 'lying';
+
+/** One strip under the feet of a Combatant: how full it is, its colour, and whether it is the thicker one of health. */
+export interface HelpStrip {
+  readonly share: number;
+  readonly colour: string;
+  readonly thick: boolean;
+}
+
+/** A piece of the Map view: some Tiles of floor, and what stands and lies on them, in Tiles from its back left corner. */
+export interface HelpSceneContent {
+  readonly wide: number;
+  readonly deep: number;
+  readonly figures?: readonly {
+    readonly at: FloorPoint;
+    readonly side: Side;
+    readonly pose?: HelpPose;
+    /** The figure of a Contact is half see-through. */
+    readonly ghost?: boolean;
+    readonly strips?: readonly HelpStrip[];
+  }[];
+  readonly symbols?: readonly {
+    readonly symbol: SymbolId;
+    readonly at: FloorPoint;
+    readonly colour: string;
+    readonly opacity?: number;
+    readonly height?: number;
+  }[];
+  readonly rings?: readonly {
+    readonly at: FloorPoint;
+    readonly colour: string;
+    readonly thick: boolean;
+  }[];
+  readonly lines?: readonly {
+    readonly from: FloorPoint;
+    readonly to: FloorPoint;
+    readonly colour: string;
+    readonly dashed: boolean;
+  }[];
+  readonly goTos?: readonly { readonly tile: TilePosition; readonly colour: string }[];
+  readonly outlines?: readonly { readonly tile: TilePosition; readonly colour: string }[];
+  readonly tints?: readonly {
+    readonly tile: TilePosition;
+    readonly colour: string;
+    readonly strength: number;
+  }[];
+}
+
+export interface HelpPicture {
+  readonly key: string;
+  readonly caption: string;
+  /** A piece of the Map view, or what the line above the Map view reads of one side. */
+  readonly shows: HelpSceneContent | SideCommand;
+}
+
+export interface HelpEntry {
+  readonly heading: string;
+  readonly text: string;
+  readonly pictures: readonly HelpPicture[];
+}
+
+export interface HelpGroup {
+  readonly heading: string;
+  readonly entries: readonly HelpEntry[];
+}
+
+/** CSIM2, Help dialog: the heading of the part at the right. */
+export const HELP_MARKS_TITLE = 'Symbols and marks';
+
+const { areas, combat } = MAP_PALETTE;
+const ACCENT = combat.destination;
+const TEXT = MAP_PALETTE.highlight;
+
+/** The middle of a Tile. */
+const at = (x: number, y: number): FloorPoint => ({ x: x + 0.5, z: y + 0.5 });
+const tile = (x: number, y: number): TilePosition => ({ x, y });
+
+/** A picture of one Combatant of the Agents' side on a Tile, with one symbol over its head. */
+const oneSymbol = (symbol: SymbolId, colour: string, opacity: number, pose: HelpPose): HelpSceneContent => ({
+  wide: 2,
+  deep: 1,
+  figures: [{ at: { x: 1, z: 0.5 }, side: 'agents', pose }],
+  symbols: [{ symbol, at: { x: 1, z: 0.5 }, colour, opacity }],
+});
+
+/** A picture of one Combatant of the Agents' side on a Tile, with strips under its feet. */
+const oneBar = (strips: readonly HelpStrip[], side: Side = 'agents'): HelpSceneContent => ({
+  wide: 2,
+  deep: 1,
+  figures: [{ at: { x: 1, z: 0.5 }, side, strips }],
+});
+
+/** CSIM2, Help dialog, Every value: a symbol or a bar that changes its colour with a value is shown at 5 values. */
+const HELP_VALUES = [0, 25, 50, 75, 100] as const;
+
+const contactPicture = (side: Side, caption: string): HelpPicture => ({
+  key: side,
+  caption,
+  shows: {
+    wide: 4,
+    deep: 2,
+    figures: [{ at: at(3, 1), side }],
+    symbols: [{ symbol: 'question', at: at(0, 0), colour: areas[side], height: CONTACT_HEIGHT }],
+    rings: [{ at: at(0, 0), colour: areas[side], thick: false }],
+    lines: [{ from: at(0, 0), to: at(3, 1), colour: areas[side], dashed: true }],
+  },
+});
+
+const detectionPicture = (share: number): HelpPicture => ({
+  key: String(share),
+  caption: share === 1 ? 'Spotted: no bar' : `Detection ${Math.round(share * 100)}%`,
+  shows: oneBar(share === 1 ? [] : [{ share, colour: combat.sight, thick: false }], 'enemies'),
+});
+
+const goToPicture = (
+  key: string,
+  side: Side,
+  markColour: string,
+  selected: boolean,
+  caption: string,
+): HelpPicture => ({
+  key,
+  caption,
+  shows: {
+    wide: 4,
+    deep: 2,
+    figures: [{ at: at(0, 0), side }],
+    rings: selected ? [{ at: at(0, 0), colour: combat.ring, thick: true }] : [],
+    lines: [
+      { from: at(0, 0), to: at(1, 1), colour: areas[side], dashed: false },
+      { from: at(1, 1), to: at(3, 1), colour: areas[side], dashed: false },
+    ],
+    goTos: [{ tile: tile(3, 1), colour: markColour }],
+  },
+});
+
+const FLOOR_GROUP: HelpGroup = {
+  heading: 'Marks on the floor',
+  entries: [
+    {
+      heading: 'Contact',
+      text: 'where one side takes a Combatant of the other side to stand that it has not Spotted. The colour of the question mark is the colour of the side of that Combatant, not of the side that looks for it.',
+      pictures: [
+        contactPicture(
+          'enemies',
+          "Red: the Agents' side takes a Combatant of the Enemies' side to stand here. The dashed line leads to where it really is.",
+        ),
+        contactPicture(
+          'agents',
+          "Green: the Enemies' side takes a Combatant of the Agents' side to stand here. The dashed line leads to where it really is.",
+        ),
+        {
+          key: 'known',
+          caption:
+            'While the Map view shows only what one side knows: the figure stands half see-through at the Contact, and no line tells where the Combatant really is.',
+          shows: {
+            wide: 4,
+            deep: 2,
+            figures: [{ at: { x: 2, z: 1 }, side: 'enemies', ghost: true }],
+            symbols: [
+              { symbol: 'question', at: { x: 2, z: 1 }, colour: areas.enemies, height: SYMBOL_HEIGHT },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      heading: 'Detection',
+      text: 'the thin purple bar under a Combatant that is not Spotted: how near the other side is to Spotting it. Once the bar is full, the Combatant is Spotted.',
+      pictures: [0.25, 0.75, 1].map(detectionPicture),
+    },
+    {
+      heading: 'Go to marks',
+      text: 'the Tile a Combatant goes to. The thin line along its Path is drawn while the Go to marks select is at Tiles and Paths.',
+      pictures: [
+        goToPicture(
+          'agents',
+          'agents',
+          areas.agents,
+          false,
+          "Green: the Go to of a Combatant of the Agents' side.",
+        ),
+        goToPicture(
+          'enemies',
+          'enemies',
+          areas.enemies,
+          false,
+          "Red: the Go to of a Combatant of the Enemies' side.",
+        ),
+        goToPicture(
+          'selection',
+          'agents',
+          ACCENT,
+          true,
+          'Orange: the Go to of a Combatant of the Selection, whichever its side.',
+        ),
+      ],
+    },
+    {
+      heading: 'Selection',
+      text: 'a ring on the floor under each Combatant of the Selection, which an order by pointer goes to.',
+      pictures: [
+        {
+          key: 'selected',
+          caption: 'The selected Combatant',
+          shows: {
+            ...oneBar([]),
+            rings: [{ at: { x: 1, z: 0.5 }, colour: combat.ring, thick: true }],
+          },
+        },
+        {
+          key: 'other',
+          caption: 'Another Combatant of the Selection',
+          shows: {
+            ...oneBar([]),
+            rings: [{ at: { x: 1, z: 0.5 }, colour: combat.ring, thick: false }],
+          },
+        },
+        { key: 'none', caption: 'Not in the Selection', shows: oneBar([]) },
+      ],
+    },
+  ],
+};
+
+const TASK_TEXTS: Readonly<Record<Task, string>> = {
+  advancing: 'the Combatant goes toward the other side, before its side is in Bounding overwatch.',
+  bounding:
+    'the Fire team of the Combatant makes the Bound. Each of its Combatants makes one move to a Tile and then keeps that Tile until the Bound ends.',
+  overwatching:
+    'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound or is Flanking.',
+  flanking:
+    'the Combatant goes round the side of the opponents toward the Flank Tile of its side, from which the cover of an opponent does not shelter that opponent.',
+  holding: 'the Combatant stays near the Tile on which it came to have this Task.',
+  fallingBack: 'the Combatant goes toward the Starting area of its side.',
+};
+
+const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
+  ducking:
+    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. This symbol and the four after it stand in place of the Task symbol.',
+  freezing: 'the Combatant lost its nerve: it stays where it is with its head down.',
+  fleeing: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
+  firingWildly: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
+  unconscious:
+    'its Stun reached its current health: the Combatant lies there, out of the fight, until it comes to.',
+};
+
+const HELD_BACK_POSES: Readonly<Record<HeldBack, HelpPose>> = {
+  ducking: 'down',
+  freezing: 'down',
+  fleeing: 'standing',
+  firingWildly: 'raised',
+  unconscious: 'lying',
+};
+
+const LOOK_TEXTS: readonly { readonly pose: HelpPose; readonly caption: string }[] = [
+  { pose: 'standing', caption: 'White: its weapon is lowered.' },
+  { pose: 'raised', caption: 'Yellow: its weapon is raised, and it attacks no one.' },
+  {
+    pose: 'raised',
+    caption: 'Orange: it aims at a target, fires, recovers from the shot, or strikes an opponent beside it.',
+  },
+];
+
+const SYMBOL_GROUP: HelpGroup = {
+  heading: 'Symbols over a Combatant',
+  entries: [
+    {
+      heading: 'Colour of a Task symbol',
+      text: 'what the Combatant does with its weapon, whatever its Task.',
+      pictures: SYMBOL_LOOKS.slice(0, LOOK_TEXTS.length).map((look, index) => ({
+        key: look.key,
+        caption: LOOK_TEXTS[index]?.caption ?? look.name,
+        shows: oneSymbol(look.symbol, look.colour, look.opacity, LOOK_TEXTS[index]?.pose ?? 'standing'),
+      })),
+    },
+    ...(Object.keys(TASK_TEXTS) as Task[]).map((task): HelpEntry => {
+      const pose = task === 'overwatching' ? 'raised' : 'standing';
+      const colour = task === 'overwatching' ? combat.warning : TEXT;
+      return {
+        heading: TASK_NAMES[task],
+        text: TASK_TEXTS[task],
+        pictures:
+          task === 'bounding'
+            ? [
+                {
+                  key: 'toMove',
+                  caption: 'Move not made',
+                  shows: oneSymbol(TASK_SYMBOLS[task], colour, 1, pose),
+                },
+                {
+                  key: 'moved',
+                  caption: 'Move made',
+                  shows: oneSymbol(TASK_SYMBOLS[task], colour, FADED_SYMBOL, pose),
+                },
+              ]
+            : [{ key: task, caption: '', shows: oneSymbol(TASK_SYMBOLS[task], colour, 1, pose) }],
+      };
+    }),
+    ...HELD_BACK_LOOKS.map((look): HelpEntry => {
+      const held = look.key as HeldBack;
+      return {
+        heading: HELD_BACK_NAMES[held],
+        text: HELD_BACK_TEXTS[held],
+        pictures: [
+          { key: held, caption: '', shows: oneSymbol(look.symbol, look.colour, 1, HELD_BACK_POSES[held]) },
+        ],
+      };
+    }),
+    {
+      heading: 'Exposure',
+      text: 'the share of its current health that the Combatant would lose in 20 Time Units on its Tile, on average. It is counted as if every opponent that its side knows of and that has a Line of fire to it shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little. An opponent that sees several Combatants of its side counts as dividing its shots among them, and one that is Ducking counts for less. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted, so the Exposure is what the Combatant has to fear and no forecast. No triangle at an Exposure of 0.',
+      pictures: HELP_VALUES.map((severity) => ({
+        key: String(severity),
+        caption: `${severity}%`,
+        shows: oneSymbol('triangle', dangerScaleHex(severity), exposureOpacity(severity), 'standing'),
+      })),
+    },
+  ],
+};
+
+/** What each Strain bar is the share of, by the key of its look, and how full its picture shows it. */
+const STRAIN_TEXTS: Readonly<Record<string, { readonly share: number; readonly caption: string }>> = {
+  energy: { share: 0.6, caption: 'Blue: its Energy, while below 90% of its Energy capacity.' },
+  winded: { share: 0.12, caption: 'Red: its Energy, while it is Winded.' },
+  morale: { share: 0.5, caption: 'White: its Morale, while below its Maximum Morale.' },
+  suppression: { share: 0.7, caption: 'Yellow: its Suppression.' },
+  stun: {
+    share: 0.4,
+    caption: 'Orange: its Stun, which knocks it out once the bar is full.',
+  },
+};
+
+const BAR_GROUP: HelpGroup = {
+  heading: 'Bars under a Combatant',
+  entries: [
+    {
+      heading: 'Health bar',
+      text: 'how much of its health the Combatant has left. The thin white bar over it is how much of its armor is left.',
+      pictures: HELP_VALUES.map((health) => ({
+        key: String(health),
+        caption: `${health}%`,
+        shows: oneBar([
+          { share: health / 100, colour: combat.flash.armor, thick: false },
+          { share: health / 100, colour: healthBarHex(health / 100), thick: true },
+        ]),
+      })),
+    },
+    {
+      heading: 'Strain bars',
+      text: 'thin bars below the Health bar, each only while it tells something.',
+      pictures: BAR_LOOKS.filter((bar) => bar.shownBy === 'strainBars').map((bar) => ({
+        key: bar.key,
+        caption: STRAIN_TEXTS[bar.key]?.caption ?? bar.name,
+        shows: oneBar([
+          { share: 1, colour: healthBarHex(1), thick: true },
+          { share: STRAIN_TEXTS[bar.key]?.share ?? 0.5, colour: bar.colour, thick: false },
+        ]),
+      })),
+    },
+  ],
+};
+
+/** What the line above the Map view reads of a side in a picture. */
+const command = (
+  side: Side,
+  stance: SideCommand['stance'],
+  more: Partial<Pick<SideCommand, 'ai' | 'fireTeam' | 'retreating'>> = {},
+): SideCommand => ({
+  side,
+  name: SIDE_NAMES[side],
+  stance,
+  stanceSymbol: stance === null || stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
+  stanceText: stance === null ? null : stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
+  ai: more.ai ?? false,
+  fireTeam: more.fireTeam ?? null,
+  retreating: more.retreating ?? false,
+});
+
+const LINE_GROUP: HelpGroup = {
+  heading: 'Above the Map view',
+  entries: [
+    {
+      heading: 'Line above the Map view',
+      text: 'what each side as a whole is commanded to do: the name of the side in its colour, and the Stance of its Combatants.',
+      pictures: [
+        {
+          key: 'advance',
+          caption: 'AI: the Tactical AI chooses the Stance.',
+          shows: command('agents', 'advance', { ai: true }),
+        },
+        {
+          key: 'bound',
+          caption: 'The chevrons name the Fire teams that make the Bound.',
+          shows: command('enemies', 'advance', { fireTeam: 'Odd Fire teams' }),
+        },
+        { key: 'flank', caption: 'The side is Flanking.', shows: command('enemies', 'flank') },
+        {
+          key: 'hold',
+          caption: 'Each Combatant stays near its Tile.',
+          shows: command('enemies', 'holdPosition'),
+        },
+        {
+          key: 'fallBack',
+          caption: "The Agents' side is retreating.",
+          shows: command('agents', 'fallBack', { retreating: true }),
+        },
+        {
+          key: 'mixed',
+          caption: 'Its Combatants have different Stances.',
+          shows: command('agents', 'mixed'),
+        },
+      ],
+    },
+  ],
+};
+
+/** CSIM2, Help dialog: the groups of Symbols and marks, in their order. */
+export const HELP_GROUPS: readonly HelpGroup[] = [FLOOR_GROUP, SYMBOL_GROUP, BAR_GROUP, LINE_GROUP];
+
+/** TSIM, Map view marks: a Fire team whose Combatants each have a line to its Team leader. */
+const fireTeamPicture = (side: Side, dashed: boolean, caption: string): HelpPicture => ({
+  key: `${side}-${dashed ? 'even' : 'odd'}`,
+  caption,
+  shows: {
+    wide: 4,
+    deep: 2,
+    figures: [
+      { at: at(1, 0), side },
+      { at: at(3, 0), side },
+      { at: at(0, 1), side },
+    ],
+    lines: [
+      { from: at(3, 0), to: at(1, 0), colour: areas[side], dashed },
+      { from: at(0, 1), to: at(1, 0), colour: areas[side], dashed },
+    ],
+  },
+});
+
+/** TSIM, Help: the group of the Tactics simulator. */
+export const TACTICS_GROUP: HelpGroup = {
+  heading: 'Marks of the Tactics simulator',
+  entries: [
+    {
+      heading: 'Fire teams',
+      text: 'a line from each Combatant to the Team leader of its Fire team, in the colour of its side.',
+      pictures: [
+        fireTeamPicture('agents', false, 'Solid: an odd Fire team.'),
+        fireTeamPicture('agents', true, 'Dashed: an even Fire team.'),
+        fireTeamPicture('enemies', false, "Red: a Fire team of the Enemies' side."),
+      ],
+    },
+    {
+      heading: 'Tactician marks',
+      text: 'what the Tactician of each side settled.',
+      pictures: [
+        ...(['agents', 'enemies'] as const).map((side) => ({
+          key: side,
+          caption: `${side === 'agents' ? 'Green' : 'Red'}: the Tile the way left of the ${SIDE_NAMES[side]} leads to.`,
+          shows: { wide: 4, deep: 2, outlines: [{ tile: tile(2, 0), colour: areas[side] }] },
+        })),
+        {
+          key: 'flank',
+          caption: 'Yellow: the Flank Tile of a side, with a dashed line from the flanked opponent.',
+          shows: {
+            wide: 4,
+            deep: 2,
+            figures: [{ at: at(0, 0), side: 'enemies' }],
+            lines: [{ from: at(0, 0), to: at(3, 1), colour: combat.warning, dashed: true }],
+            goTos: [{ tile: tile(3, 1), colour: combat.warning }],
+          },
+        },
+      ],
+    },
+    {
+      heading: 'Decision marks',
+      text: 'the decision pressed on the Decisions tab: its five Tiles, tinted by their Tile scores, green above 0 and red below.',
+      pictures: [
+        {
+          key: 'decision',
+          caption:
+            'Orange marks: its present Tile. White outline: the Tile it settled on, with a line from where its Combatant stood.',
+          shows: {
+            wide: 5,
+            deep: 3,
+            tints: [
+              { tile: tile(3, 0), colour: combat.tints.positive, strength: 1 },
+              { tile: tile(2, 0), colour: combat.tints.positive, strength: 0.7 },
+              { tile: tile(4, 1), colour: combat.tints.positive, strength: 0.4 },
+              { tile: tile(1, 1), colour: combat.tints.positive, strength: 0.2 },
+              { tile: tile(2, 2), colour: combat.tints.danger, strength: 0.5 },
+            ],
+            lines: [{ from: at(0, 2), to: at(3, 0), colour: TEXT, dashed: false }],
+            outlines: [{ tile: tile(3, 0), colour: TEXT }],
+            goTos: [{ tile: tile(1, 1), colour: ACCENT }],
+            figures: [{ at: at(0, 2), side: 'agents' }],
+          },
+        },
+      ],
+    },
+  ],
+};
