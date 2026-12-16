@@ -1646,7 +1646,7 @@ export class EngineCore<S extends ShellState> {
       return fail('invalid_input', 'There is no such operation.');
     }
     try {
-      const detaching = probing.on ? probeStart() : 0;
+      const detaching = probing.on ? probeStart('state.detach') : 0;
       const detached = detach(args);
       if (probing.on) {
         probeEnd('state.detach', detaching);

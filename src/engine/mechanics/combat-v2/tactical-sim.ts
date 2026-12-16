@@ -22,6 +22,7 @@ import {
   weaponOn,
   type Ground,
 } from './ground.ts';
+import { probeEnd, probeStart, probing } from './probes.ts';
 import { SIDES, hasTile, otherSide, type EdgePosition, type Side, type TilePosition } from './map.ts';
 import { unsteadinessOf, withinRange } from './shots.ts';
 import {
@@ -487,7 +488,11 @@ export function lineOfFire(sim: Sim, shooter: Unit, target: Unit): Seen {
   const key = shooter.place * sim.units.length + target.place;
   let seen = sim.lines.get(key);
   if (seen === undefined) {
+    const started = probing.on ? probeStart('sight.lineOfFire') : 0;
     seen = lineAnew(sim, shooter, target);
+    if (probing.on) {
+      probeEnd('sight.lineOfFire', started);
+    }
     sim.lines.set(key, seen);
   }
   return seen;

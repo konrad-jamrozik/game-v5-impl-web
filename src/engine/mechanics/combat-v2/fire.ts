@@ -1382,7 +1382,7 @@ function chosenAim(seen: Seen, spread: number): ChosenAim {
   if (kept !== undefined) {
     return kept;
   }
-  const started = probing.on ? probeStart() : 0;
+  const started = probing.on ? probeStart('aim.chosen') : 0;
   const radius = spreadRadius(spread);
   const { count, a, b, counts, columnStarts, members } = choice;
   let best = 0;

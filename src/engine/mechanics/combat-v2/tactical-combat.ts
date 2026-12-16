@@ -1041,7 +1041,7 @@ export function advanceTacticalCombat(
   randomOf: ShotRandom = seededShotRandom,
   each?: (state: TacticalCombatState) => void,
 ): TacticalCombatState | Rejection {
-  const checked = probing.on ? probeStart() : 0;
+  const checked = probing.on ? probeStart('state.check') : 0;
   const state = tacticalCombatStateOf(stateValue, build);
   if (probing.on) {
     probeEnd('state.check', checked);
@@ -1058,7 +1058,7 @@ export function advanceTacticalCombat(
   if (state.stage === 'ended' || ticks === 0) {
     return state;
   }
-  const read = probing.on ? probeStart() : 0;
+  const read = probing.on ? probeStart('state.read') : 0;
   const sim = simOf(state, build);
   if (probing.on) {
     probeEnd('state.read', read);
@@ -1071,7 +1071,7 @@ export function advanceTacticalCombat(
       each(stateOf(sim));
     }
   }
-  const written = probing.on ? probeStart() : 0;
+  const written = probing.on ? probeStart('state.write') : 0;
   const next = stateOf(sim);
   if (probing.on) {
     probeEnd('state.write', written);

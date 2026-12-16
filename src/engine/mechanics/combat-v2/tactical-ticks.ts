@@ -572,7 +572,7 @@ function decideAll(sim: Sim): void {
         sim.thinking[side] = null;
         continue;
       }
-      const deciding = probing.on ? probeStart() : 0;
+      const deciding = probing.on ? probeStart('tai.decide') : 0;
       const thought = think(picture, unit, under);
       if (probing.on) {
         probeEnd('tai.decide', deciding);
@@ -607,7 +607,7 @@ function decideAll(sim: Sim): void {
       }
     }
     if (first !== null) {
-      const deciding = probing.on ? probeStart() : 0;
+      const deciding = probing.on ? probeStart('tai.decide') : 0;
       const thought = think(picture, first, null);
       if (probing.on) {
         probeEnd('tai.decide', deciding);
@@ -645,7 +645,7 @@ function decideAll(sim: Sim): void {
     if (action !== null && (neverBrokenOff(action) || action.kind === 'release')) {
       continue;
     }
-    const reacting = probing.on ? probeStart() : 0;
+    const reacting = probing.on ? probeStart('tai.react') : 0;
     const reaction = reactionOf(pictureOf(sim, side), unit);
     reactions.push([unit, reaction]);
     spend(unit, reaction);
@@ -1680,25 +1680,29 @@ function agentsAiTurnedOnAt(sim: Sim, time: number): boolean {
 
 /** TCOMBAT, Time: takes a Tactical combat in the fight on by one Tick. */
 export function tick(sim: Sim, randomOf: ShotRandom): void {
-  const ticked = probing.on ? probeStart() : 0;
+  const ticked = probing.on ? probeStart('tick') : 0;
   const found = sim.time;
+  let started = probing.on ? probeStart('tick.start') : 0;
   followTargets(sim);
   const before = sim.units.map((unit) => standingOf(sim, unit));
   const known = { agents: knownTo(sim, 'agents'), enemies: knownTo(sim, 'enemies') };
   const learned = { ...sim.learned };
   const groundBefore = sim.ground;
+  if (probing.on) {
+    probeEnd('tick.start', started);
+    started = probeStart('tick.decisions');
+  }
 
-  let started = probing.on ? probeStart() : 0;
   decideAll(sim);
   if (probing.on) {
     probeEnd('tick.decisions', started);
-    started = probeStart();
+    started = probeStart('tick.actions');
   }
   actOnNerve(sim);
   const { facings, bumped } = startActions(sim);
   if (probing.on) {
     probeEnd('tick.actions', started);
-    started = probeStart();
+    started = probeStart('tick.progress');
   }
   const fires = firesOf(sim, before);
   const releases = releasesOf(sim);
@@ -1708,13 +1712,13 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   const done = progress(sim, before, fires, releases);
   if (probing.on) {
     probeEnd('tick.progress', started);
-    started = probeStart();
+    started = probeStart('tick.shots');
   }
   resolveShots(sim, before, fires, groundBefore, randomOf);
   resolveBlows(sim, blows);
   if (probing.on) {
     probeEnd('tick.shots', started, fires.length);
-    started = probeStart();
+    started = probeStart('tick.blasts');
   }
   if (done.doorOpened) {
     regrounded(sim);
@@ -1723,7 +1727,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   const broke = burst(sim);
   if (probing.on) {
     probeEnd('tick.blasts', started);
-    started = probeStart();
+    started = probeStart('tick.strain');
   }
 
   // From here on the time is that after the Tick, and what follows is what the effects of the Tick lead to.
@@ -1755,7 +1759,11 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     fallen.push({ unit, spotted: unit.c.spotted });
     fallFromSight(sim, unit);
   }
+  const detecting = probing.on ? probeStart('tick.detection') : 0;
   const first = detect(sim, shown, done.noises);
+  if (probing.on) {
+    probeEnd('tick.detection', detecting);
+  }
   const shaken = moraleOfTick(sim, before, fallen, first);
   for (const unit of sim.units) {
     if (unit.able || unit.c.unconscious) {
@@ -1773,7 +1781,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   }
   if (probing.on) {
     probeEnd('tick.strain', started);
-    started = probeStart();
+    started = probeStart('tick.afterEffects');
   }
   // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends, so that it takes
   // the body that its Tile asks for before it shoots.
@@ -1817,14 +1825,22 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
       sim.log.push({ time: sim.time, kind: 'retreat' });
     }
   }
+  const tasking = probing.on ? probeStart('tick.tasks') : 0;
   updateTasks(sim);
+  if (probing.on) {
+    probeEnd('tick.tasks', tasking);
+  }
   if (done.moved || done.doorOpened || broke || SIDES.some((side) => sim.learned[side] !== learned[side])) {
+    const noticing = probing.on ? probeStart('tick.sightChanges') : 0;
     noticeSightChanges(sim, before, known, groundBefore);
+    if (probing.on) {
+      probeEnd('tick.sightChanges', noticing);
+    }
   }
   checkEnd(sim);
   if (probing.on) {
     probeEnd('tick.afterEffects', started);
-    started = probeStart();
+    started = probeStart('tick.tactician');
   }
   // TAI, Tactician of a side: it acts after every Tick, by the state as it then stands.
   command(sim);

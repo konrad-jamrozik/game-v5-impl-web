@@ -728,7 +728,7 @@ export function groundOf(
     remember(latest, fixed, kept, LATEST_KEPT);
     return remember(grounds, key, kept, GROUNDS_KEPT);
   }
-  const started = probing.on ? probeStart() : 0;
+  const started = probing.on ? probeStart('ground.build') : 0;
   const layout = standingLayout(layoutOf(map, pieces), openDoors, broken, pieces);
   const base = latest.get(fixed);
   const built =

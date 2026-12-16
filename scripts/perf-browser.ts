@@ -1,33 +1,47 @@
 /**
  * PERF, Profiling a Tactical combat, Frames in a browser: plays a Tactical combat of one CombatMap in the Combat
- * simulator V2, in Chromium on the graphics card, as it opens with Place and Begin, and prints the spread of its frame
- * times, its long tasks, and the frames slower than 50 ms that the page writes with the address parameter `profile`.
+ * simulator V2, in Chromium on the graphics card, as it opens with Place and Begin, saves what it measured as a
+ * Benchmark record, and prints the spread of its frame times, its long tasks, and the frames slower than 50 ms that the
+ * page writes with the address parameter `profile`.
  *
- * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--replay [--from <n>]] [--pov]
- * [--profile] [--trace] [--no-build] [--plain] [--headed] [--out <dir>]
+ * Usage: npm run perf:browser [-- --map <id>] [--speed <speed>] [--seconds <n>] [--after <n>] [--replay [--from <n>]]
+ * [--pov] [--profile] [--trace] [--no-build] [--plain] [--headed] [--label <text>] [--store <folder>] [--no-record]
  *
  * - `--map` is the CombatMap, by default `depot`; `--speed` the Speed, by default 1; `--seconds` how long the fight is
  *   played at most, by default 120, and it stops sooner where the Tactical combat ends. It also prints how many Time
- *   Units passed in a second, against the 10 × Speed that the Speed asks for.
+ *   Units passed in a second, against the 10 × Speed that the Speed asks for. `--after` plays the fight that many
+ *   seconds first, unmeasured, e.g. so that a trace begins where the two sides meet.
  * - `--replay` plays the fight to its end at the Speed 4× first, unmeasured, and then measures its replay from the
  *   start, or from `--from` Time Units on, e.g. `--from 3000`, played at `--speed` for `--seconds`, by default 30.
  * - `--pov` opens the PoV view on the first Combatant of the Agents' side, so that the fight is drawn twice.
- * - `--profile` takes a profile of the JavaScript of the page while the fight runs, writes it to `--out` as a
- *   `.cpuprofile`, and prints each stretch of 30 ms or more in which it ran without a pause, with the functions it ran.
- * - `--trace` takes a Chrome trace while the fight runs, writes it to `--out`, and prints the tasks of the graphics card
- *   and of drawing, e.g. the uploads of textures, by their total and longest time.
+ * - `--profile` takes a profile of the JavaScript of the page while the fight runs, saves it as a `.cpuprofile`, and
+ *   prints each stretch of 30 ms or more in which it ran without a pause, with the functions it ran.
+ * - `--trace` takes a Chrome trace while the fight runs, saves it, and prints how busy each thread of the browser was,
+ *   the Worker of the rules among them, and the tasks of the graphics card and of drawing, e.g. the uploads of textures,
+ *   by their total and longest time. A trace grows by megabytes a second and slows what it traces, so it is taken over
+ *   few seconds, e.g. `--after 20 --seconds 15`, and the frame times are read from a run without one.
  * - `--no-build` serves the build already made; `--plain` builds without minifying, so that a profile names the
  *   functions; `--headed` shows the browser.
+ * - `--label`, `--store`, and `--no-record` are those of `perf-tactical.ts`.
  *
  * It serves the build on its own port, 5199, so that it never measures a server of another checkout. The browser is
  * headless but draws on the graphics card, whose name it prints first: where it names SwiftShader, the frames measured
  * are those of drawing on the CPU.
  */
 import { spawn, spawnSync, execFileSync, type ChildProcess } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { chromium, type Browser, type CDPSession, type Page } from '@playwright/test';
+import { callersOf, functionTimesOf, type CpuProfile, type FunctionTime } from './cpu-profile.ts';
+import {
+  machineSpeed,
+  openRecord,
+  spreadOf,
+  startLoad,
+  type OpenRecord,
+  type RecordBase,
+  type Spread,
+} from './perf-records.ts';
+import { threadTimesOf, type ThreadTime, type TraceEvent } from './thread-times.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const PORT = 5199;
@@ -49,8 +63,43 @@ const seconds = Number(option('--seconds', replaying ? '30' : '120'));
 const FASTEST = '4';
 /** How long `--replay` waits at most for the fight to end, in seconds. */
 const LONGEST_FIGHT_SECONDS = 1200;
-const outDir = resolve(option('--out', tmpdir()));
-mkdirSync(outDir, { recursive: true });
+/** How long the fight plays before the measuring begins, in seconds. */
+const after = Number(option('--after', '0'));
+if (replaying && after > 0) {
+  throw new Error('--after is of the fight; a replay starts at --from.');
+}
+
+/** The `run.json` of a run of this script. Times are in milliseconds. */
+export interface BrowserRecord extends RecordBase {
+  readonly kind: 'browser';
+  readonly play: {
+    readonly map: string;
+    readonly speed: number;
+    readonly replay: boolean;
+    readonly pov: boolean;
+    /** Whether the build named its functions as the code does. */
+    readonly plain: boolean;
+    readonly graphics: string;
+    /** How long was measured, in seconds, and the Time Units it went from and to. */
+    readonly seconds: number;
+    readonly ended: boolean;
+    readonly from: number | null;
+    readonly to: number | null;
+  };
+  readonly machineSpeed: number;
+  readonly busyThreads: number;
+  readonly frames: Spread & { readonly over20: number; readonly over33: number; readonly over50: number };
+  readonly longTasks: { readonly count: number; readonly total: number; readonly longest: number };
+  /** What the page wrote of each frame slower than 50 ms. */
+  readonly slowFrames: readonly string[];
+  /** The functions of the page by self time, with `--profile`. */
+  readonly functions: { readonly time: number; readonly times: readonly FunctionTime[] } | null;
+  /** The threads of the browser, the busiest first, with `--trace`. */
+  readonly threads: readonly ThreadTime[] | null;
+}
+
+/** How many functions of the page `run.json` keeps; the `.cpuprofile` holds them all. */
+const FUNCTIONS_KEPT = 60;
 
 /** What the page keeps of its frames from the start, read by the script. */
 interface FramesKept {
@@ -97,8 +146,11 @@ function stopServer(child: ChildProcess): void {
   }
 }
 
-/** Opens the Combat simulator V2 with the profiling on, places and begins a Tactical combat, and sets the Speed. */
-async function begin(page: Page): Promise<void> {
+/**
+ * Opens the Combat simulator V2 with the profiling on, places and begins a Tactical combat, sets the Speed, and returns
+ * the name of the graphics card.
+ */
+async function begin(page: Page): Promise<string> {
   await page.addInitScript(() => {
     const kept = window as unknown as FramesKept;
     kept.__frames = [];
@@ -147,6 +199,7 @@ async function begin(page: Page): Promise<void> {
   // The scene is drawn and made ready on the graphics card before the frames are measured.
   await page.waitForTimeout(1500);
   await forgetFrames(page);
+  return renderer;
 }
 
 /** Drops the frames and the long tasks the page kept so far. */
@@ -193,11 +246,23 @@ async function checkRunning(page: Page): Promise<void> {
   }
 }
 
+/** Plays the Tactical combat on, unmeasured, for the seconds of `--after`. */
+async function playFirst(page: Page): Promise<void> {
+  await page.getByTestId('combat-play').click();
+  for (let second = 0; second < after; second += 1) {
+    await page.waitForTimeout(1000);
+    await checkRunning(page);
+  }
+  await forgetFrames(page);
+}
+
 /** Plays the Tactical combat until it ends or `seconds` pass. */
 async function play(page: Page): Promise<Played> {
   const from = await timeUnitsShown(page);
   const started = Date.now();
-  await page.getByTestId('combat-play').click();
+  if (after === 0) {
+    await page.getByTestId('combat-play').click();
+  }
   while (Date.now() < started + seconds * 1000) {
     await page.waitForTimeout(1000);
     if (await hasEnded(page)) {
@@ -265,29 +330,11 @@ async function playReplay(page: Page): Promise<Played> {
   };
 }
 
-interface ProfileNode {
-  readonly id: number;
-  readonly callFrame: { readonly functionName: string; readonly lineNumber: number };
-  readonly children?: readonly number[];
-}
-
-interface Profile {
-  readonly nodes: readonly ProfileNode[];
-  readonly startTime: number;
-  readonly samples: readonly number[];
-  readonly timeDeltas: readonly number[];
-}
-
 /** Prints each stretch of a profile in which the page ran JavaScript without a pause, with what ran in it. */
-function printStretches(profile: Profile): void {
+function printStretches(profile: CpuProfile): void {
   const nodes = new Map(profile.nodes.map((node) => [node.id, node]));
-  const parents = new Map<number, number>();
-  for (const node of profile.nodes) {
-    for (const child of node.children ?? []) {
-      parents.set(child, node.id);
-    }
-  }
-  const label = (node: ProfileNode): string =>
+  const parents = callersOf(profile);
+  const label = (node: CpuProfile['nodes'][number]): string =>
     `${node.callFrame.functionName || '(anonymous)'}:${node.callFrame.lineNumber + 1}`;
   const idle = (id: number): boolean =>
     ['(idle)', '(program)'].includes(nodes.get(id)?.callFrame.functionName ?? '(idle)');
@@ -347,19 +394,11 @@ function printStretches(profile: Profile): void {
   }
 }
 
-interface TraceEvent {
-  readonly name: string;
-  readonly ph: string;
-  readonly dur?: number;
-}
-
 /** The tasks of a Chrome trace that tell of the graphics card and of drawing. */
 const DRAWING_TASKS =
   /Tex(Sub)?Image|BufferData|BufferSubData|Upload|GPUTask|CommandBufferStub|SwapBuffers|Paint|FireAnimationFrame|FunctionCall/i;
 
-function printTrace(trace: Buffer, file: string): void {
-  writeFileSync(file, trace);
-  const events = (JSON.parse(trace.toString('utf8')) as { traceEvents?: TraceEvent[] }).traceEvents ?? [];
+function printTrace(events: readonly TraceEvent[], threads: readonly ThreadTime[]): void {
   const byName = new Map<string, { count: number; total: number; most: number }>();
   for (const event of events) {
     if (event.ph !== 'X' || event.dur === undefined || !DRAWING_TASKS.test(event.name)) {
@@ -371,7 +410,19 @@ function printTrace(trace: Buffer, file: string): void {
     totals.most = Math.max(totals.most, event.dur / 1000);
     byName.set(event.name, totals);
   }
-  console.log(`Trace: ${events.length} events, written to ${file}`);
+  console.log(
+    `Trace: ${events.length} events; the threads of the browser that were busy for 1% of the time or more:`,
+  );
+  for (const thread of threads.filter((each) => each.share >= 0.01)) {
+    console.log(
+      `  ${`${thread.process}, ${thread.thread}`.slice(0, 60).padEnd(60)} ${(100 * thread.share).toFixed(1).padStart(5)}%  ` +
+        thread.work
+          .slice(0, 4)
+          .map((each) => `${each.name} ${each.self.toFixed(0)} ms`)
+          .join('; '),
+    );
+  }
+  console.log('The tasks of the graphics card and of drawing:');
   for (const [name, totals] of [...byName].sort((a, b) => b[1].total - a[1].total).slice(0, 20)) {
     console.log(
       `  ${name.slice(0, 50).padEnd(50)} ${String(totals.count).padStart(7)}  total ${totals.total.toFixed(0).padStart(6)} ms  longest ${totals.most.toFixed(1)} ms`,
@@ -379,7 +430,7 @@ function printTrace(trace: Buffer, file: string): void {
   }
 }
 
-async function measure(browser: Browser): Promise<void> {
+async function measure(browser: Browser, record: OpenRecord | null): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 1500, height: 950 } });
   const slow: string[] = [];
   page.on('console', (message) => {
@@ -390,11 +441,14 @@ async function measure(browser: Browser): Promise<void> {
       console.log(`Console error: ${text.slice(0, 300)}`);
     }
   });
-  await begin(page);
+  const graphics = await begin(page);
+  const speedBefore = machineSpeed();
   if (replaying) {
     await playToTheEnd(page);
-    slow.length = 0;
+  } else if (after > 0) {
+    await playFirst(page);
   }
+  slow.length = 0;
   if (flag('--trace')) {
     await browser.startTracing(page, {
       categories: [
@@ -414,7 +468,12 @@ async function measure(browser: Browser): Promise<void> {
     await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
     await cdp.send('Profiler.start');
   }
+  // What starting the trace and the profile held up is not of the fight.
+  await forgetFrames(page);
+  slow.length = 0;
+  const load = startLoad();
   const { played, ended, from, to } = replaying ? await playReplay(page) : await play(page);
+  const busyThreads = load();
   const time = await page
     .getByTestId(ended || replaying ? 'combat-replay-time' : 'combat-time')
     .textContent({ timeout: 2000 })
@@ -424,10 +483,20 @@ async function measure(browser: Browser): Promise<void> {
     return { frames: kept.__frames, long: kept.__long };
   });
   const trace = flag('--trace') ? await browser.stopTracing() : null;
-  const sorted = [...frames].sort((a, b) => a - b);
-  const at = (share: number): string =>
-    (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0).toFixed(1);
+  const speeds = (speedBefore + machineSpeed()) / 2;
+  const spread = spreadOf(frames);
   const over = (ms: number): number => frames.filter((frame) => frame > ms).length;
+  const measured: BrowserRecord['frames'] = {
+    ...spread,
+    over20: over(20),
+    over33: over(33),
+    over50: over(50),
+  };
+  const longTasks = {
+    count: long.length,
+    total: long.reduce((sum, ms) => sum + ms, 0),
+    longest: Math.max(0, ...long),
+  };
   const pace =
     from === null || to === null
       ? 'pace not read'
@@ -435,29 +504,76 @@ async function measure(browser: Browser): Promise<void> {
   console.log(
     `${mapId} ${replaying ? 'replay ' : ''}at Speed ${speed}: played ${played.toFixed(0)} s${ended ? ' to the end' : ''}, ` +
       `${time ?? 'time not read'}, ${pace}; ` +
-      `${frames.length} frames, median ${at(0.5)} ms, 95th percentile ${at(0.95)} ms, 99th ${at(0.99)} ms, ` +
-      `slowest ${at(1)} ms; over 20 ms ${over(20)}, over 33 ms ${over(33)}, over 50 ms ${over(50)}`,
+      `${spread.count} frames, median ${spread.median.toFixed(1)} ms, 90th percentile ${spread.p90.toFixed(1)} ms, ` +
+      `99th ${spread.p99.toFixed(1)} ms, slowest ${spread.slowest.toFixed(1)} ms; over 20 ms ${measured.over20}, ` +
+      `over 33 ms ${measured.over33}, over 50 ms ${measured.over50}`,
   );
   console.log(
-    `Long tasks: ${long.length}, total ${long.reduce((sum, ms) => sum + ms, 0).toFixed(0)} ms, ` +
-      `longest ${Math.max(0, ...long).toFixed(0)} ms`,
+    `Long tasks: ${longTasks.count}, total ${longTasks.total.toFixed(0)} ms, longest ${longTasks.longest.toFixed(0)} ms; ` +
+      `Machine speed ${speeds.toFixed(2)}, ${busyThreads.toFixed(1)} threads of the machine busy`,
   );
   console.log(`Slow frames the page wrote: ${slow.length}`);
   for (const text of slow.slice(0, 12)) {
     console.log(text.split('\n').slice(0, 8).join('\n'));
   }
+  let functions: BrowserRecord['functions'] = null;
   if (cdp !== null) {
-    const { profile } = (await cdp.send('Profiler.stop')) as unknown as { profile: Profile };
-    const file = join(outDir, `perf-browser-${mapId}.cpuprofile`);
-    writeFileSync(file, JSON.stringify(profile));
-    console.log(`Profile written to ${file}`);
+    const { profile } = (await cdp.send('Profiler.stop')) as unknown as { profile: CpuProfile };
+    const times = functionTimesOf(profile);
+    functions = {
+      time: times.reduce((sum, each) => sum + each.self, 0),
+      times: times.slice(0, FUNCTIONS_KEPT),
+    };
+    record?.write(
+      'page.cpuprofile',
+      'The sampled profile of the JavaScript of the page; open it in the DevTools of Chrome, under Performance.',
+      JSON.stringify(profile),
+    );
     printStretches(profile);
   }
+  let threads: BrowserRecord['threads'] = null;
   if (trace !== null) {
-    printTrace(trace, join(outDir, `perf-browser-${mapId}-trace.json`));
+    const events = (JSON.parse(trace.toString('utf8')) as { traceEvents?: TraceEvent[] }).traceEvents ?? [];
+    threads = threadTimesOf(events);
+    record?.write(
+      'browser.trace.json.gz',
+      'A Chrome trace of the browser; open it at ui.perfetto.dev.',
+      trace,
+    );
+    printTrace(events, threads);
+  }
+  if (record !== null) {
+    record.write(
+      'frames.json.gz',
+      'The time of every frame and of every long task of the page, in milliseconds, in order.',
+      JSON.stringify({ frames, longTasks: long }),
+    );
+    const numbers: Omit<BrowserRecord, keyof RecordBase> = {
+      play: {
+        map: mapId,
+        speed: Number(speed),
+        replay: replaying,
+        pov: flag('--pov'),
+        plain: flag('--plain'),
+        graphics,
+        seconds: played,
+        ended,
+        from,
+        to,
+      },
+      machineSpeed: speeds,
+      busyThreads,
+      frames: measured,
+      longTasks,
+      slowFrames: slow,
+      functions,
+      threads,
+    };
+    console.log(`Saved as ${record.finish(numbers)}`);
   }
 }
 
+const record = openRecord('browser');
 if (!flag('--no-build')) {
   const built = spawnSync(flag('--plain') ? 'npx vp build --minify false' : 'npm run web:build', {
     cwd: root,
@@ -480,7 +596,7 @@ try {
     ],
   });
   try {
-    await measure(browser);
+    await measure(browser, record);
   } finally {
     await browser.close();
   }

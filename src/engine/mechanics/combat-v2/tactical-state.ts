@@ -56,6 +56,7 @@ import {
 } from './map.ts';
 import { STEP_TYPES, type StepType, type StepTypeTimes } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
+import { probeEnd, probeStart, probing } from './probes.ts';
 import {
   EXACT,
   SHOT_TYPES,
@@ -2481,7 +2482,11 @@ const issued = new WeakMap<object, TacticalBuild>();
  * frame for 20 to 60 ms every few seconds. A value within a state that is handed back on its own is copied.
  */
 export function issue(state: TacticalCombatState, build: TacticalBuild): TacticalCombatState {
+  const freezing = probing.on ? probeStart('state.freeze') : 0;
   deepFreezeWhole(state);
+  if (probing.on) {
+    probeEnd('state.freeze', freezing);
+  }
   issued.set(state, build);
   return state;
 }

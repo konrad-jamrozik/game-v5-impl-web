@@ -140,7 +140,7 @@ export function openTable(body: number, direction: number): Uint16Array {
   if (kept !== undefined) {
     return kept;
   }
-  const started = probing.on ? probeStart() : 0;
+  const started = probing.on ? probeStart('tai.openTable') : 0;
   const shape = bodyShapes()[body];
   if (shape === undefined) {
     throw new Error(`The Game build has no body ${body}.`);
@@ -478,7 +478,7 @@ export function shownShare(ground: Ground, tile: number, direction: number, post
   const place = direction * BODIES + posture;
   let share = row[place] as number;
   if (share === UNKNOWN) {
-    const started = probing.on ? probeStart() : 0;
+    const started = probing.on ? probeStart('tai.coverTable') : 0;
     share = shareOf(ground, tables.beside[tile] as Beside, tile, direction, posture);
     row[place] = share;
     if (probing.on) {
@@ -503,7 +503,7 @@ export function coveredStances(ground: Ground, tile: number, direction: number):
   const place = HEIGHTS + direction;
   let covered = row[place] as number;
   if (covered === UNKNOWN) {
-    const started = probing.on ? probeStart() : 0;
+    const started = probing.on ? probeStart('tai.coverTable') : 0;
     const { width } = ground;
     const x = tile % width;
     const y = (tile - x) / width;

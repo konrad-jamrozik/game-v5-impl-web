@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Combat simulator V2 profile</title>
+    <meta
+      name="claude:search"
+      content="A performance profile of a game's combat simulator, drawn from one saved benchmark run: the time of a Time Unit against its targets, where that time goes by kind of work, each fight from start to end, the functions that take the time, the frames and threads of the browser, and the earlier runs. The reader picks a fight and a seed."
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: light-dark(#e9eaec, #141517);
+        --card: light-dark(#fff, #1e2023);
+        --ink: light-dark(#101113, #f1f2f3);
+        --soft: light-dark(#53565c, #a5a9b0);
+        --line: light-dark(#cfd1d5, #34373c);
+        --k0: light-dark(#257de0, #338ced);
+        --k1: light-dark(#f47230, #e76624);
+        --k2: light-dark(#00b894, #00a888);
+        --k3: light-dark(#f2a600, #d28e05);
+        --k4: light-dark(#ee7fac, #e24d8b);
+        --k5: light-dark(#9a9da3, #6d7178);
+        --bad: light-dark(#b3261e, #ff8a80);
+        --good: light-dark(#006c10, #53c556);
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          400 16px/1.5 Geist,
+          system-ui,
+          sans-serif;
+        overflow-x: clip;
+      }
+      .band {
+        padding: clamp(28px, 4vw, 56px) max(5vw, 16px);
+      }
+      .band > * {
+        max-width: 1240px;
+        margin-inline: auto;
+      }
+      .card {
+        background: var(--card);
+      }
+      h1 {
+        font:
+          500 clamp(32px, 4.6vw, 52px)/1.05 Geist,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.02em;
+        margin: 0 auto 14px;
+        text-wrap: balance;
+      }
+      h2 {
+        font:
+          500 clamp(24px, 2.6vw, 32px)/1.15 Geist,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.01em;
+        margin: 0 auto 8px;
+        text-wrap: balance;
+      }
+      h3 {
+        font:
+          600 16px/1.3 Geist,
+          system-ui,
+          sans-serif;
+        margin: 24px 0 8px;
+      }
+      p {
+        max-width: 72ch;
+        margin: 0 0 12px;
+      }
+      .soft {
+        color: var(--soft);
+      }
+      .lead {
+        max-width: 1240px;
+      }
+      .lead p {
+        margin: 0 0 20px;
+        font-size: 17px;
+      }
+      .pick {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-block: 18px;
+      }
+      button {
+        font:
+          500 16px/1.2 Geist,
+          system-ui,
+          sans-serif;
+        min-height: 44px;
+        padding: 8px 16px;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: var(--card);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        color: var(--bg);
+        border-color: var(--ink);
+      }
+      button:focus-visible {
+        outline: 3px solid var(--k0);
+        outline-offset: 2px;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        overflow: visible;
+      }
+      svg text {
+        fill: var(--soft);
+        font:
+          400 13px Geist,
+          system-ui,
+          sans-serif;
+      }
+      svg .strong {
+        fill: var(--ink);
+        font-weight: 500;
+        font-size: 15px;
+      }
+      .halo {
+        paint-order: stroke;
+        stroke: var(--bg);
+        stroke-width: 5px;
+        stroke-linejoin: round;
+      }
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 20px;
+        margin: 14px auto 0;
+        font-size: 14px;
+      }
+      .key i,
+      .dot {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        margin-right: 7px;
+        vertical-align: -1px;
+      }
+      .facts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+        gap: 20px 28px;
+        margin-top: 26px;
+      }
+      .facts b {
+        display: block;
+        font:
+          500 30px/1.1 Geist,
+          system-ui,
+          sans-serif;
+        letter-spacing: -0.01em;
+      }
+      .facts span {
+        font-size: 14px;
+        color: var(--soft);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      .good {
+        color: var(--good);
+      }
+      .rows {
+        display: grid;
+        gap: 2px;
+        margin-top: 16px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) 56px 92px;
+        gap: 14px;
+        align-items: center;
+        padding: 5px 0;
+        border-top: 1px solid var(--line);
+        font-size: 15px;
+      }
+      .row small {
+        display: block;
+        color: var(--soft);
+        font:
+          400 13px/1.3 'Geist Mono',
+          ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .row.head {
+        color: var(--soft);
+        font-size: 13px;
+        border: 0;
+      }
+      .row > :nth-child(n + 3) {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .bar {
+        height: 14px;
+        border-radius: 2px;
+        background: color-mix(in srgb, var(--c) 38%, transparent);
+        position: relative;
+      }
+      .bar i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        background: var(--c);
+        border-radius: 2px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 15px;
+        margin-top: 14px;
+      }
+      th {
+        font-weight: 500;
+        color: var(--soft);
+        font-size: 13px;
+        text-align: left;
+        vertical-align: bottom;
+      }
+      th,
+      td {
+        padding: 7px 12px 7px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      td.n,
+      th.n {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      code {
+        font:
+          400 13px 'Geist Mono',
+          ui-monospace,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .scroll {
+        overflow-x: auto;
+      }
+      #tip {
+        position: fixed;
+        z-index: 9;
+        pointer-events: none;
+        background: var(--ink);
+        color: var(--bg);
+        padding: 10px 12px;
+        border-radius: 4px;
+        font-size: 13px;
+        line-height: 1.45;
+        max-width: 290px;
+        display: none;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+        gap: 12px 48px;
+      }
+      @media (max-width: 640px) {
+        .row {
+          grid-template-columns: minmax(0, 1fr) 52px;
+        }
+        .row .bar {
+          grid-column: 1/-1;
+          grid-row: 2;
+        }
+        .row > :nth-child(4) {
+          display: none;
+        }
+        .row.head {
+          display: none;
+        }
+        table {
+          font-size: 14px;
+        }
+        .wide {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="band">
+      <h1 id="title"></h1>
+      <div class="lead"><p id="lead"></p></div>
+      <svg
+        id="scale"
+        role="img"
+        aria-label="The time of a Time Unit of the large fight by kind of work, against its targets"
+      ></svg>
+      <div class="key" id="key"></div>
+      <div class="facts" id="facts"></div>
+    </header>
+    <main>
+      <section class="band card">
+        <h2>Where the time goes</h2>
+        <p class="soft">
+          Each row is a part of the one above it that it is set in under. The dark part of a bar is the work
+          of that row itself; the pale part is in the rows under it.
+        </p>
+        <div class="pick" id="pick"></div>
+        <div id="tiles"></div>
+        <div class="rows" id="breakdown"></div>
+      </section>
+      <section class="band">
+        <h2 id="playtitle"></h2>
+        <p class="soft" id="playtext"></p>
+        <div class="pick" id="seeds"></div>
+        <svg
+          id="play"
+          role="img"
+          aria-label="The time of each Time Unit of the fight, from its start to its end, by kind of work"
+        ></svg>
+      </section>
+      <section class="band card">
+        <h2>The functions that take the time</h2>
+        <p class="soft" id="fntext"></p>
+        <table id="fns"></table>
+      </section>
+      <section class="band" id="web">
+        <h2>In the browser</h2>
+        <p class="soft" id="webtext"></p>
+        <div class="two">
+          <div>
+            <h3>Frames</h3>
+            <div class="scroll"><table id="frames"></table></div>
+          </div>
+          <div>
+            <h3>How busy each thread is</h3>
+            <div id="threads"></div>
+          </div>
+        </div>
+      </section>
+      <section class="band card">
+        <h2>Every fight against its targets</h2>
+        <div class="scroll"><table id="targets"></table></div>
+      </section>
+      <section class="band">
+        <h2>Saved runs</h2>
+        <p class="soft">
+          All times are of a Time Unit of the large fight. Compare the times at full speed: they take out how
+          fast the machine was during the run.
+        </p>
+        <div class="scroll"><table id="runs"></table></div>
+        <h3>This run</h3>
+        <p class="soft" id="how"></p>
+      </section>
+    </main>
+    <div id="tip"></div>
+    <script>
+      {
+        const D = /*NUMBERS*/ null;
+        const $ = (id) => document.getElementById(id),
+          esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+        const sum = (a) => a.reduce((s, x) => s + x, 0),
+          ms = (x) => (x < 10 ? x.toFixed(1) : x.toFixed(0)) + ' ms',
+          pc = (x) => (100 * x).toFixed(x < 0.0995 ? 1 : 0) + '%',
+          n0 = (x) => Math.round(x).toLocaleString('en-US');
+        const k = (i) => `var(--k${i})`,
+          large = D.fights[0];
+        let fight = large,
+          seed = null;
+        const date = new Date(D.run.startedAt).toLocaleString('en-US', {
+          dateStyle: 'long',
+          timeStyle: 'short',
+        });
+        const target = (f, m) => f.targets.find((t) => t.of === 'timeUnit' && t.measure === m);
+        const mean = target(large, 'mean'),
+          most = target(large, 'slowest');
+        $('title').textContent =
+          mean && most
+            ? (mean.met
+                ? `The large fight keeps its pace at ${ms(mean.measured)} a Time Unit`
+                : `The large fight takes ${ms(mean.measured)} a Time Unit, over its ${mean.limit} ms`) +
+              (most.met
+                ? `, and no Time Unit passes ${most.limit} ms`
+                : `, but ${n0(large.over100)} of ${n0(large.timeUnit.count)} Time Units pass ${most.limit} ms`)
+            : `${large.title} takes ${ms(large.timeUnit.mean)} a Time Unit`;
+        const shares = large.scale[0].parts.map((p) => p / sum(large.scale[0].parts)),
+          top = shares.indexOf(Math.max(...shares)),
+          burst = large.scale[2].parts.map((p) => p / sum(large.scale[2].parts)),
+          btop = burst.indexOf(Math.max(...burst));
+        $('lead').textContent =
+          `${D.kinds[top]} takes ${pc(shares[top])} of the time on average. In the slowest Time Unit ${btop === top ? 'it takes' : `the most goes to ${D.kinds[btop].toLowerCase()}:`} ${pc(burst[btop])}. Measured ${date}, ${large.agents} Agents against ${large.enemies} Enemies, over ${large.seeds.length} seeds.`;
+        $('key').innerHTML = D.kinds
+          .map((t, i) => `<span><i style="background:${k(i)}"></i>${esc(t)}</span>`)
+          .join('');
+        const tip = $('tip'),
+          say = (e, html) => {
+            tip.innerHTML = html;
+            tip.style.display = 'block';
+            const r = tip.getBoundingClientRect();
+            tip.style.left = Math.max(8, Math.min(innerWidth - r.width - 8, e.clientX + 14)) + 'px';
+            tip.style.top = Math.max(8, e.clientY - r.height - 12) + 'px';
+          },
+          hush = () => (tip.style.display = 'none');
+        const partsTip = (head, parts) =>
+          `<b>${head}</b><br>` +
+          parts
+            .map((p, i) => [p, i])
+            .filter(([p]) => p > 0.05)
+            .sort((a, b) => b[0] - a[0])
+            .map(([p, i]) => `${esc(D.kinds[i])}: ${ms(p)}`)
+            .join('<br>');
+        const step = (m) => {
+          const r = m / 6,
+            p = 10 ** Math.floor(Math.log10(r));
+          return [1, 2, 5, 10].map((x) => x * p).find((x) => x >= r);
+        };
+        function drawScale() {
+          const svg = $('scale'),
+            w = svg.clientWidth || 320,
+            rows = large.scale,
+            max = Math.max(...rows.map((r) => sum(r.parts)), most ? most.limit : 0) * 1.04,
+            x = (v) => (v / max) * w,
+            rh = 84,
+            h = rows.length * rh + 52;
+          svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+          svg.style.height = h + 'px';
+          let s = '';
+          const st = step(max) * (w < 520 ? 2 : 1);
+          for (let v = 0; v <= max; v += st)
+            s += `<path d="M${x(v)} ${h - 32}v8" stroke="var(--soft)"/><text x="${x(v)}" y="${h - 8}" text-anchor="${v === 0 ? 'start' : 'middle'}">${v}${v === 0 ? ' ms' : ''}</text>`;
+          for (let v = 0; v <= max; v += st / 5) s += `<path d="M${x(v)} ${h - 32}v4" stroke="var(--soft)"/>`;
+          s += `<path d="M0 ${h - 32}H${w}" stroke="var(--ink)"/>`;
+          const goals = [
+            [mean, 'average'],
+            [most, 'slowest'],
+          ].filter(([t]) => t);
+          for (const [t] of goals)
+            s += `<path d="M${x(t.limit)} 8V${h - 32}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="2 4"/>`;
+          rows.forEach((r, i) => {
+            const t = sum(r.parts),
+              y = i * rh + 46;
+            let at = 0;
+            s += `<g data-r="${i}"><rect x="0" y="${y - 26}" width="${w}" height="${rh - 6}" fill="transparent"/><text class="strong halo" x="0" y="${y - 8}">${r.name}: ${ms(t)}</text>`;
+            r.parts.forEach((p, j) => {
+              if (p <= 0) return;
+              s += `<rect x="${x(at)}" y="${y}" width="${Math.max(0.5, x(p) - 1.5)}" height="38" fill="${k(j)}"/>`;
+              at += p;
+            });
+            s += '</g>';
+          });
+          const far = goals.at(-1)?.[0].limit,
+            left = far / max > 0.5;
+          if (goals.length)
+            s += `<text class="halo" x="${x(left ? goals[0][0].limit : far) + (left ? -6 : 6)}" y="12" text-anchor="${left ? 'end' : 'start'}" style="fill:var(--ink)">Targets: ${goals.map(([t, name]) => `${t.limit} ms ${name === 'average' ? 'on average' : 'at the slowest'}`).join(', ')}</text>`;
+          svg.innerHTML = s;
+          svg.querySelectorAll('g').forEach((g) => {
+            g.onpointermove = (e) => say(e, partsTip(rows[g.dataset.r].name, rows[g.dataset.r].parts));
+            g.onpointerleave = hush;
+          });
+        }
+        $('facts').innerHTML = [
+          [ms(large.timeUnit.p99), 'the 99th percentile of the Time Units'],
+          [ms(large.timeUnit.slowest), 'the slowest Time Unit'],
+          [ms(large.tick.slowest), 'the slowest Tick'],
+          [
+            pc(large.collected),
+            `of the time is garbage collection, the longest ${ms(large.longestCollection)}`,
+          ],
+          [
+            ms(large.atFullSpeed),
+            `a Time Unit at full speed; the machine ran at ${pc(large.machineSpeed)} of it`,
+          ],
+        ]
+          .map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`)
+          .join('');
+        function drawFight() {
+          const f = fight;
+          $('pick').innerHTML = D.fights
+            .map(
+              (g) =>
+                `<button aria-pressed="${g === f}" data-f="${g.id}">${g.title}, ${g.agents} against ${g.enemies}</button>`,
+            )
+            .join('');
+          $('pick')
+            .querySelectorAll('button')
+            .forEach(
+              (b) =>
+                (b.onclick = () => {
+                  fight = D.fights.find((g) => g.id === b.dataset.f);
+                  seed = null;
+                  drawFight();
+                  document.querySelector(`[data-f="${fight.id}"]`).focus({ preventScroll: true });
+                }),
+            );
+          $('tiles').innerHTML = f.tiles
+            ? `<p>A Combatant chooses a Tile ${f.tiles.choicesOfTimeUnit.toFixed(1)} times in a Time Unit. Each time it finds the Paths to <b>${n0(f.tiles.reached)}</b> Tiles, picks <b>${n0(f.tiles.candidates)}</b> Candidate Tiles of them, and works out the Tile score of <b>${f.tiles.weighed.toFixed(1)}</b>.</p>`
+            : '';
+          $('breakdown').innerHTML =
+            `<div class="row head"><span>Work</span><span></span><span>Share</span><span>Times in a Time Unit</span></div>` +
+            f.breakdown
+              .map(
+                (r) =>
+                  `<div class="row"><span style="padding-left:${r.depth * Math.min(18, innerWidth / 45)}px">${esc(r.text)}<small>${esc(r.name)}</small></span><span class="bar" style="--c:${k(r.kind)};width:${Math.max(0.4, r.share * 100)}%"><i style="width:${(r.self / r.share) * 100}%"></i></span><span>${pc(r.share)}</span><span>${r.count < 0.095 ? r.count.toFixed(2) : r.count < 10 ? r.count.toFixed(1) : n0(r.count)}</span></div>`,
+              )
+              .join('');
+          $('fntext').textContent =
+            `${f.title}, sampled twice in a millisecond over the first seeds. “By itself” leaves out what the function calls.`;
+          $('fns').innerHTML =
+            `<tr><th>Function</th><th class="wide">Where</th><th class="n">By itself</th><th class="n">With what it calls</th></tr>` +
+            f.functions
+              .map(
+                (r) =>
+                  `<tr><td><code>${esc(r.name)}</code></td><td class="wide"><code>${esc(r.at)}</code></td><td class="n">${pc(r.self)}</td><td class="n">${pc(r.total)}</td></tr>`,
+              )
+              .join('');
+          seed ??= f.seeds.reduce((a, b) =>
+            Math.max(...b.columns.map(sum)) > Math.max(...a.columns.map(sum)) ? b : a,
+          );
+          drawSeed();
+        }
+        function drawSeed() {
+          const f = fight,
+            o = seed,
+            t = f.targets.filter((x) => x.of === 'timeUnit');
+          $('seeds').innerHTML = f.seeds
+            .map((x) => `<button aria-pressed="${x === o}" data-s="${x.seed}">Seed ${x.seed}</button>`)
+            .join('');
+          $('seeds')
+            .querySelectorAll('button')
+            .forEach(
+              (b) =>
+                (b.onclick = () => {
+                  seed = f.seeds.find((x) => x.seed === b.dataset.s);
+                  drawSeed();
+                  document.querySelector(`[data-s="${seed.seed}"]`).focus({ preventScroll: true });
+                }),
+            );
+          $('playtitle').textContent = `${f.title} from start to end`;
+          $('playtext').textContent =
+            `Seed ${o.seed}, ${n0(o.timeUnits)} Time Units, ${o.outcome}. ${o.step > 1 ? `Each column is the slowest of ${o.step} Time Units in a row.` : 'Each column is a Time Unit.'}`;
+          const svg = $('play'),
+            w = svg.clientWidth || 320,
+            h = 340,
+            b = h - 30,
+            l = 34,
+            max = Math.max(...o.columns.map(sum), ...t.map((x) => x.limit)) * 1.05,
+            y = (v) => b - (v / max) * (b - 12),
+            cw = (w - l) / o.columns.length;
+          let s = '';
+          svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+          svg.style.height = h + 'px';
+          const st = step(max);
+          for (let v = 0; v <= max; v += st)
+            s += `<path d="M${l} ${y(v)}H${w}" stroke="var(--line)"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${+v.toFixed(2)}</text>`;
+          o.columns.forEach((c, i) => {
+            let at = 0;
+            c.forEach((p, j) => {
+              if (p > 0)
+                s += `<rect x="${l + i * cw}" y="${y(at + p)}" width="${Math.max(0.6, cw - (cw > 4 ? 1 : 0))}" height="${Math.max(0, y(at) - y(at + p))}" fill="${k(j)}"/>`;
+              at += p;
+            });
+          });
+          for (const x of t)
+            s += `<path d="M${l} ${y(x.limit)}H${w}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 4"/><text x="${w}" y="${y(x.limit) - 6}" text-anchor="end" class="halo" style="fill:var(--ink)">${x.limit} ms, target of the ${x.measure === 'mean' ? 'average' : 'slowest'}</text>`;
+          s += `<text x="${l}" y="${h - 6}">Time Unit 0</text><text x="${w}" y="${h - 6}" text-anchor="end">${n0(o.timeUnits)}</text>`;
+          svg.innerHTML = s;
+          svg.onpointermove = (e) => {
+            const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - l) / cw),
+              c = o.columns[i];
+            c
+              ? say(
+                  e,
+                  partsTip(
+                    `${o.step > 1 ? `The slowest from Time Unit ${i * o.step}` : `Time Unit ${i}`}: ${ms(sum(c))}`,
+                    c,
+                  ),
+                )
+              : hush();
+          };
+          svg.onpointerleave = hush;
+        }
+        {
+          const clean = D.browser.filter((b) => b.clean),
+            traced = D.browser.filter((b) => b.threads.length);
+          if (!D.browser.length) $('web').hidden = true;
+          else {
+            $('webtext').textContent =
+              `The Combat simulator V2 at the Speed 1× on the CombatMap ${D.browser[0].map}, in Chromium on the graphics card. The rules run in a Worker, so the page goes on drawing while they are worked out.`;
+            if (!clean.length) $('frames').closest('.two>div').hidden = true;
+            $('frames').innerHTML =
+              `<tr><th></th><th class="n">Frames</th><th class="n">Middle</th><th class="n">99th percentile</th><th class="n">Slowest, target 50 ms</th><th class="n">Over 50 ms</th></tr>` +
+              clean
+                .map(
+                  (b) =>
+                    `<tr><td>${b.replay ? 'The replay' : 'The fight'}, ${b.seconds.toFixed(0)} s</td><td class="n">${n0(b.frames.count)}</td><td class="n">${ms(b.frames.median)}</td><td class="n">${ms(b.frames.p99)}</td><td class="n ${b.frames.slowest > 50 ? 'bad' : 'good'}">${ms(b.frames.slowest)}, ${b.frames.slowest > 50 ? 'missed' : 'met'}</td><td class="n">${b.frames.over50}</td></tr>`,
+                )
+                .join('');
+            $('threads').innerHTML =
+              traced
+                .map(
+                  (b) =>
+                    `<p class="soft" style="margin:8px 0 0">${b.replay ? 'The replay' : 'The fight'}, traced for ${b.seconds.toFixed(0)} s</p><div class="rows" style="margin-top:4px">` +
+                    b.threads
+                      .slice(0, 7)
+                      .map(
+                        (t) =>
+                          `<div class="row" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 52px"><span>${esc(t.name)}</span><span class="bar" style="--c:${t.name.startsWith('The Worker') ? k(0) : k(5)};width:${Math.max(0.5, t.share * 100)}%"><i style="width:100%"></i></span><span>${pc(t.share)}</span></div>`,
+                      )
+                      .join('') +
+                    '</div>',
+                )
+                .join('') || '<p class="soft">No traced run of this commit.</p>';
+          }
+        }
+        $('targets').innerHTML =
+          `<tr><th>Fight</th><th>Target</th><th class="n">Limit</th><th class="n">Measured</th><th></th></tr>` +
+          D.fights
+            .flatMap((f) =>
+              f.targets.map(
+                (t) =>
+                  `<tr><td>${f.title}, ${f.agents} against ${f.enemies}</td><td>${t.measure === 'mean' ? 'The average' : 'The slowest'} ${t.of === 'tick' ? 'Tick' : 'Time Unit'}</td><td class="n">${t.limit} ms</td><td class="n">${ms(t.measured)}</td><td class="${t.met ? 'good' : 'bad'}">${t.met ? 'met' : 'missed'}</td></tr>`,
+              ),
+            )
+            .join('');
+        $('runs').innerHTML =
+          `<tr><th>When</th><th>What</th><th>Commit</th><th class="n">Average</th><th class="n">At full speed</th><th class="n">Slowest</th><th class="n">Machine speed</th></tr>` +
+          [...D.runs]
+            .reverse()
+            .map(
+              (r) =>
+                `<tr><td>${new Date(r.startedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${esc(r.label ?? '')}${r.full ? '' : ' <span class="soft">(a part of the benchmark)</span>'}</td><td><code>${esc(r.commit)}</code></td>${r.mean === null ? '<td class="n" colspan="4">not played</td>' : `<td class="n">${ms(r.mean)}</td><td class="n">${ms(r.atFullSpeed)}</td><td class="n">${ms(r.slowest)}</td><td class="n">${r.machineSpeed.toFixed(2)}</td>`}</tr>`,
+            )
+            .join('');
+        $('how').textContent =
+          `${D.run.id}${D.run.label ? `, ${D.run.label}` : ''}. Commit ${D.run.commit}${D.run.changed ? ' with uncommitted changes' : ''}; ${D.run.cpu}, ${D.run.threads} threads; Node ${D.run.node}. ${D.run.rounds > 1 ? `Each Tick counts with the median of ${D.run.rounds} rounds. ` : ''}The times come from a pass with the probes off, and the shares from a pass with them on${large.overhead === null ? '' : `, which took ${pc(Math.abs(large.overhead))} ${large.overhead < 0 ? 'less' : 'more'} in the large fight`}. About ${large.busyThreads.toFixed(0)} threads of the machine were busy, with every program counted.`;
+        drawFight();
+        drawScale();
+        let wide = innerWidth;
+        new ResizeObserver(() => {
+          if (innerWidth !== wide) {
+            wide = innerWidth;
+            drawScale();
+            drawSeed();
+          }
+        }).observe(document.body);
+      }
+    </script>
+  </body>
+</html>

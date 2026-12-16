@@ -975,17 +975,22 @@ export function concealedWays(
   sources: readonly number[],
   toward: boolean,
 ): Int32Array {
-  if (seenStepWeight === 0 || foeTiles.length === 0) {
-    return distanceField(ground, STEP_TYPE, sources);
+  const started = probing.on ? probeStart('tai.concealedWays') : 0;
+  const ways =
+    seenStepWeight === 0 || foeTiles.length === 0
+      ? distanceField(ground, STEP_TYPE, sources)
+      : concealedField(
+          ground,
+          `${sources.join(',')} seen by ${foeTiles.join(',')} at ${seenStepWeight}`,
+          sources,
+          seenByField(ground, foeTiles),
+          seenStepWeight,
+          toward,
+        );
+  if (probing.on) {
+    probeEnd('tai.concealedWays', started);
   }
-  return concealedField(
-    ground,
-    `${sources.join(',')} seen by ${foeTiles.join(',')} at ${seenStepWeight}`,
-    sources,
-    seenByField(ground, foeTiles),
-    seenStepWeight,
-    toward,
-  );
+  return ways;
 }
 
 /** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
@@ -1046,8 +1051,8 @@ const EVERY_TILE: Weigh = { first: Infinity };
  * decides by it, so what is shown is what the Tactical AI decides with.
  */
 function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE): Scoring {
-  const scored = probing.on ? probeStart() : 0;
-  let started = scored;
+  const scored = probing.on ? probeStart('tai.scoreTiles') : 0;
+  let started = probing.on ? probeStart('tai.opponents') : 0;
   const { ground, ai, rules } = sim;
   const { size, width } = ground;
   const c = unit.c;
@@ -1126,7 +1131,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
 
   if (probing.on) {
     probeEnd('tai.opponents', started);
-    started = probeStart();
+    started = probeStart('tai.ways');
   }
   // Pull: the way left from each Tile, which follows from the Task. It is a Concealed way, which ignores every
   // Combatant as something in the way, so it is read from the times over the ground and from what the opponents see.
@@ -1145,6 +1150,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     // i.e. the one of the least index. A Combatant whose side has no Pathfinder takes the Tile it stands on in place
     // of that of the Pathfinder.
     const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
+    const drawing = probing.on ? probeStart('tai.drawnToward') : 0;
     const { seeing, drawnTo } = drawnToward(
       ground,
       c.handling.range,
@@ -1152,6 +1158,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       pathfinder !== undefined && pathfinder.able ? pathfinder.at : unit.at,
       ai.seenStepWeight,
     );
+    if (probing.on) {
+      probeEnd('tai.drawnToward', drawing);
+    }
     if (drawnTo >= 0) {
       goal = drawnTo;
       ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [drawnTo], true);
@@ -1235,7 +1244,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     comingNearer && startedBefore !== null ? wayLeft(tileIndex(ground, startedBefore)) : -1;
   if (probing.on) {
     probeEnd('tai.ways', started);
-    started = probeStart();
+    started = probeStart('tai.paths');
   }
 
   /**
@@ -1373,7 +1382,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   if (probing.on) {
     probeEnd('tai.paths', started);
     probeCount('tai.reachedTiles', field.reached.length);
-    started = probeStart();
+    started = probeStart('tai.candidates');
   }
   const goingTo = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : -1;
   const doorsShut = anchor === null || inFlames ? null : pastDoors(ground, field);
@@ -1539,7 +1548,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   }
   if (probing.on) {
     probeEnd('tai.candidates', started);
-    started = probeStart();
+    started = probeStart('tai.weigh');
   }
 
   // The Tiles that are weighed: every Candidate Tile and the Tile it stands on, or only the first so many Candidate
@@ -1589,6 +1598,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       continue;
     }
     if (tile !== unit.at) {
+      const travelling = probing.on ? probeStart('tai.travel') : 0;
       const time = field.time[tile] as number;
       // Travel: Round down to hundredths((travel_weight × time + route_exposure_weight × Caution × Σ over each Step
       // of (Exposure × time of the Step)) / 10). Each weight, Caution, and Exposure is in hundredths and each time in
@@ -1601,11 +1611,22 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
       const left = wayLeft(tile);
       pull[tile] =
         wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
+      if (probing.on) {
+        probeEnd('tai.travel', travelling);
+      }
     }
+    let part = probing.on ? probeStart('tai.offence') : 0;
     const { held, dealt } = bodyOn(tile);
+    if (probing.on) {
+      probeEnd('tai.offence', part);
+      part = probeStart('tai.exposure');
+    }
     body[tile] = held;
     offence[tile] = dealt;
     const exposed = exposureAt(tile, held);
+    if (probing.on) {
+      probeEnd('tai.exposure', part);
+    }
     exposure[tile] = exposed;
     spacing[tile] = spacingAt(tile);
     shelter[tile] = shelterAt(tile);
@@ -2249,7 +2270,7 @@ function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
   if (!mayUseExplosive(sim, unit)) {
     return { order: null, value: 0 };
   }
-  const weighing = probing.on ? probeStart() : 0;
+  const weighing = probing.on ? probeStart('tai.useExplosive') : 0;
   const useExplosive = useExplosiveOf(sim, unit, foes, explosiveTargets(sim.ground, foes));
   if (probing.on) {
     probeEnd('tai.useExplosive', weighing);
@@ -2576,7 +2597,7 @@ function decisionOf(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): Dec
       keepsTile: false,
     };
   }
-  const started = probing.on ? probeStart() : 0;
+  const started = probing.on ? probeStart('tai.stayingOrder') : 0;
   const order = stayingOrder(sim, unit, scoring);
   if (probing.on) {
     probeEnd('tai.stayingOrder', started);

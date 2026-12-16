@@ -208,7 +208,17 @@ export {
 } from '../gdr/index.ts';
 export type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 // PERF, Profiling a Tactical combat: the probes, off unless turned on; see `probes.ts`.
-export { setTacticalProbes, takeTacticalProbes, type ProbeTotal } from './mechanics/combat-v2/probes.ts';
+export {
+  probeTotalsOf,
+  selfTimeOf,
+  setTacticalProbes,
+  takeTacticalOccurrences,
+  takeTacticalProbes,
+  takeTacticalSpans,
+  type ProbeOccurrence,
+  type ProbeSpan,
+  type ProbeTotal,
+} from './mechanics/combat-v2/probes.ts';
 export {
   BODY_COUNT,
   BODY_HEIGHT,

@@ -35,6 +35,21 @@ npm run test:browser   # Playwright tests of the web UI; first run: npx playwrig
 node scripts/measure.ts        # Campaign save size and Advance turn time
 ```
 
+## Benchmarks
+
+Each run of a benchmark of a Tactical combat is saved as a Benchmark record, as PERF describes, outside this repository:
+in `~/OneDrive/personal/projects/ufo_game/performance_traces`, or in the folder that `--store` or the environment
+variable `GAME_V5_PERF_STORE` names. `scripts/perf-records.ts` says what a record holds.
+
+```sh
+npm run perf:tactical                              # the times of the Tactical combat benchmark
+npm run perf:tactical -- --profile --rounds 3      # also where the time goes: spans, functions, slowest Time Units
+npm run perf:tactical -- --parallel                # only the hash of each end state, in seconds; saves no record
+npm run perf:browser -- --map large_100_suburb     # the frames of the Combat simulator V2 in a browser
+npm run perf:runs                                  # the saved runs; --compare <run> <run> compares two
+npm run perf:report                                # the newest profiled run as a page of HTML
+```
+
 ## Deployment
 
 Each push to `main` runs `.github/workflows/deploy-pages.yml`, which runs `npm run web:build` and deploys `dist/` to
