@@ -848,8 +848,9 @@ export type TacticalLogEntry =
  * TAI, Tactical AI in the Session API, Decision trace: what set the time at which a decision fell due: the fight began,
  * the Tactical AI of its side was turned on, Bounding overwatch said so, an Order input took its Tactical order, its
  * Use explosive ended or failed, its Go to failed, its Go to ended, it ceased to be Ducking, Unnerved, or Unconscious,
- * an opponent came into sight, it was the target of a Fire, its Tile came to be a Burning Tile, its Task changed, or
- * its side came to have another Flank Tile; or else rethink_time passed.
+ * an opponent came into sight, it was the target of a Fire, its Tile came to be a Burning Tile, its Task changed, its
+ * side came to have another Flank Tile, or a Reaction found no shot while an opponent was Masked; or else rethink_time
+ * passed.
  */
 export type DueReason =
   | 'begin'
@@ -865,6 +866,7 @@ export type DueReason =
   | 'burning'
   | 'taskChanged'
   | 'flankTile'
+  | 'masked'
   | 'rethink';
 
 export const DUE_REASONS: readonly DueReason[] = [
@@ -881,6 +883,7 @@ export const DUE_REASONS: readonly DueReason[] = [
   'burning',
   'taskChanged',
   'flankTile',
+  'masked',
   'rethink',
 ];
 

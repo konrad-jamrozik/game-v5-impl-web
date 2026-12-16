@@ -115,6 +115,7 @@ import {
   observedOf,
   permittedEdits,
   placedCombat,
+  secondMayStand,
   shooterMayStand,
   shotPictureOf,
   volleyHitCounts,
@@ -152,7 +153,11 @@ const HELP_TITLE = 'Pointer and keys';
 const HELP_PARTS: readonly HelpPart[] = [
   {
     heading: 'Shooter',
-    text: 'Click a Tile of the Map view to place the shooter there, facing the target.',
+    text: 'Click a Tile of the Map view to place the shooter there, facing the target, or drag the shooter to a Tile.',
+  },
+  {
+    heading: 'Second Agent',
+    text: 'Turn it on in the Shot tab to see how its body stands in the way of the shot. It stays next to the shooter, toward the target, until you drag it to another Tile. The Voxels checkbox outlines its body, and the readout says how many shots hit it.',
   },
   {
     heading: 'Target',
@@ -365,8 +370,11 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   );
   const groundShown = useMemo(() => mapShown(ground, pieces), [ground, pieces]);
 
-  // SSIM, Shooter and target: the Tactical combat in Placement, with both Combatants placed.
+  // SSIM, Shooter and target: the Tactical combat in Placement, with the Combatants placed.
   const { shootingAccuracy, shooterKneeling, shooterLean } = controls;
+  const { secondAgent, secondKneeling } = controls;
+  // The Tile it was dragged to is read by its text, so that a change of another control keeps the same Tactical combat.
+  const secondTileText = JSON.stringify(controls.secondTile);
   const { targetKneeling, targetLean, targetFacing } = controls;
   const { lastStep, targetCrossing, spreadByHand, handSpread } = controls;
   // The Tile is read by its column and row, so that a change of another control keeps the same Tactical combat.
@@ -385,6 +393,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       targetKneeling,
       targetLean,
       targetCrossing,
+      secondAgent,
+      secondKneeling,
+      secondTile: JSON.parse(secondTileText) as TilePosition | null,
     });
   }, [
     tools,
@@ -402,6 +413,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     targetKneeling,
     targetLean,
     targetCrossing,
+    secondAgent,
+    secondKneeling,
+    secondTileText,
   ]);
   const placedTile = combat?.ok === true ? combat.shooterTile : controls.shooterTile;
   const distance = distanceToTarget(placedTile, targetTile);
@@ -415,6 +429,14 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       setControlsNow.current({ shooterTile: { x: placedX, y: placedY } });
     }
   }, [placedX, placedY]);
+  // SSIM, Shooter and target, Second Agent: where it may no longer stand on the Tile it was dragged to, it stays next to
+  // the shooter again, and the setting keeps no Tile for it.
+  const secondLost = combat?.ok === true && combat.second?.follows === true && secondTileText !== 'null';
+  useEffect(() => {
+    if (secondLost) {
+      setControlsNow.current({ secondTile: null });
+    }
+  }, [secondLost]);
 
   // SSIM, Spread and Hit chance: the Spread of the first Fire of a Volley of the Shot type, or the one set by hand.
   // The Aim point is read by its text, so that a change of another control keeps the same one.
@@ -761,7 +783,15 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     const pressSeed = `${seed}#${presses.current.count}`;
     setLastPress(pressSeed);
     return {
-      setup: shootingSetup(content, ground, values, handling.weapon, shootingAccuracy, PLACEMENT_SEED),
+      setup: shootingSetup(
+        content,
+        ground,
+        values,
+        handling.weapon,
+        shootingAccuracy,
+        secondAgent,
+        PLACEMENT_SEED,
+      ),
       places: combat.places,
       shooter: combat.shooter,
       target: combat.target,
@@ -835,9 +865,9 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
             ? 'Volleys are being fired'
             : null;
 
-  // SSIM, Shooter and target, Target: the Tile a drag of the target would move it to, tinted while it is dragged.
-  const [dragTo, setDragTo] = useState<TilePosition | null>(null);
-  const dragging = useRef(false);
+  // SSIM, Shooter and target: the Tile a drag of a Combatant would move it to, tinted while it is dragged.
+  const [dragTo, setDragTo] = useState<{ readonly tile: TilePosition; readonly side: Side } | null>(null);
+  const dragging = useRef<'shooter' | 'second' | 'target' | null>(null);
 
   // SSIM, Shooter and target, Distance ring: the Tiles as far from the target as the shooter, or as "Ring here" kept.
   const { ringShown, ringDistance } = controls;
@@ -850,7 +880,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     () =>
       dragTo === null
         ? ring
-        : [...ring, { tile: dragTo, colour: 'enemies' as const, strength: DRAG_TINT_STRENGTH }],
+        : [...ring, { tile: dragTo.tile, colour: dragTo.side, strength: DRAG_TINT_STRENGTH }],
     [ring, dragTo],
   );
 
@@ -1077,10 +1107,31 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   );
 
   // SSIM, Shooter and target: a click on a Tile of the Map view that the shooter may stand on places it there, and
-  // dragging the target to a Tile moves it there.
+  // dragging the shooter, the Second Agent, or the target to a Tile moves it there.
   const scene = useRef<MapSceneHandle | null>(null);
   const combatNow = useRef(combat);
   combatNow.current = combat;
+  /** Moves a Combatant to a Tile where it stands on another and may stand there. */
+  const moveTo = (
+    now: PlacedCombat & { readonly ok: true },
+    who: 'shooter' | 'second' | 'target',
+    tile: TilePosition,
+  ) => {
+    if (who === 'target' && !sameTile(tile, now.targetTile)) {
+      playSound(SOUND.select);
+      // The Aim point a click set lies on the target where it stood, so the rules choose it again.
+      setControls({ targetTile: tile, aimPoint: null, chartDistance: null });
+    } else if (who === 'shooter' && !sameTile(tile, now.shooterTile) && shooterMayStand(tools, now, tile)) {
+      playSound(SOUND.select);
+      // SSIM, Charts: the Distance slider follows the shooter.
+      setControls({ shooterTile: tile, chartDistance: null });
+    } else if (who === 'second' && now.second !== null && !sameTile(tile, now.second.tile)) {
+      if (secondMayStand(tools, now, tile)) {
+        playSound(SOUND.select);
+        setControls({ secondTile: tile });
+      }
+    }
+  };
   const onPointer = useRef<(event: MapPointerEvent) => boolean>(() => false);
   onPointer.current = (event) => {
     const now = combatNow.current;
@@ -1089,27 +1140,36 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     }
     const map = now.state.map;
     if (event.kind === 'press') {
-      // The press is taken where it is on the target's figure, and the camera stays where it stands.
+      // The press is taken where it is on the figure of a Combatant, and the camera stays where it stands.
       const on = pointedTile(now.state, event.point, event.lean);
-      if (on === null || !sameTile(on, now.targetTile)) {
+      const who =
+        on === null
+          ? null
+          : sameTile(on, now.targetTile)
+            ? 'target'
+            : sameTile(on, now.shooterTile)
+              ? 'shooter'
+              : now.second !== null && sameTile(on, now.second.tile)
+                ? 'second'
+                : null;
+      if (on === null || who === null) {
         return false;
       }
       playSound(SOUND.select);
-      dragging.current = true;
-      setDragTo(now.targetTile);
+      dragging.current = who;
+      setDragTo({ tile: on, side: who === 'target' ? 'enemies' : 'agents' });
       return true;
     }
-    if (dragging.current) {
+    const dragged = dragging.current;
+    if (dragged !== null) {
       const tile = tileUnder(map, event.point);
       if (event.kind === 'move') {
-        setDragTo(tile);
+        setDragTo(tile === null ? null : { tile, side: dragged === 'target' ? 'enemies' : 'agents' });
       } else if (event.kind === 'release' || event.kind === 'cancel') {
-        dragging.current = false;
+        dragging.current = null;
         setDragTo(null);
-        if (event.kind === 'release' && tile !== null && !sameTile(tile, now.targetTile)) {
-          playSound(SOUND.select);
-          // The Aim point a click set lies on the target where it stood, so the rules choose it again.
-          setControls({ targetTile: tile, aimPoint: null, chartDistance: null });
+        if (event.kind === 'release' && tile !== null) {
+          moveTo(now, dragged, tile);
         }
       }
       return false;
@@ -1117,12 +1177,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
     if (event.kind !== 'click' || event.button !== 'primary' || event.point === null) {
       return false;
     }
-    const tile = { x: Math.floor(event.point.x), y: Math.floor(event.point.z) };
-    if (!sameTile(tile, now.shooterTile) && shooterMayStand(tools, now, tile)) {
-      playSound(SOUND.select);
-      // SSIM, Charts: the Distance slider follows the shooter.
-      setControls({ shooterTile: tile, chartDistance: null });
-    }
+    moveTo(now, 'shooter', { x: Math.floor(event.point.x), y: Math.floor(event.point.z) });
     return false;
   };
 
@@ -1316,6 +1371,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           failure={message ?? (pictured?.ok === false ? pictured.message : null)}
           spread={spreadShown}
           distance={distance}
+          secondAgent={secondAgent}
           aimedByHand={aimPoint !== null}
           onAimAutomatically={() => {
             setControls({ aimPoint: null });
@@ -1443,10 +1499,10 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
 }
 
 /** A share of the readout: its name, a bar of it, and it as a percentage. */
-function Share(props: { name: string; thousandths: number; tone: string; testId: string }) {
+function Share(props: { name: string; title?: string; thousandths: number; tone: string; testId: string }) {
   return (
     <div className="ssim-share">
-      <span>{props.name}</span>
+      <span title={props.title}>{props.name}</span>
       <span className="ssim-share-bar" aria-hidden="true">
         <span
           className={`ssim-share-fill ${props.tone}`}
@@ -1461,8 +1517,8 @@ function Share(props: { name: string; thousandths: number; tone: string; testId:
 }
 
 /**
- * SSIM, Spread and Hit chance, Readout: from `getShotPicture`, the Hit chance, the share stopped by a Piece, and the
- * share that goes past, each as a percentage beside a bar; the Spread in degrees; and the distance in Tiles. Where the
+ * SSIM, Spread and Hit chance, Readout: from `getShotPicture`, the Hit chance, the share that hits the Second Agent
+ * while there is one, the share stopped by a Piece, and the share that goes past, each as a percentage beside a bar; the Spread in degrees; and the distance in Tiles. Where the
  * shooter sees nothing of the target, the Hit chance reads "None" and the readout says that the shooter has no shot.
  */
 function Readout(props: {
@@ -1470,6 +1526,7 @@ function Readout(props: {
   failure: string | null;
   spread: number | null;
   distance: number;
+  secondAgent: boolean;
   aimedByHand: boolean;
   onAimAutomatically: () => void;
 }) {
@@ -1513,6 +1570,15 @@ function Readout(props: {
             tone="ssim-fill-positive"
             testId="ssim-hit-chance"
           />
+          {props.secondAgent ? (
+            <Share
+              name="Second Agent"
+              title="Hits the Second Agent"
+              thousandths={ends.combatant}
+              tone="ssim-fill-danger"
+              testId="ssim-second-agent-hit"
+            />
+          ) : null}
           <Share
             name="Stopped by a Piece"
             thousandths={ends.piece}
@@ -1520,7 +1586,8 @@ function Readout(props: {
             testId="ssim-piece"
           />
           <Share
-            name="Past, to the ground or the rim"
+            name="Past the target"
+            title="Ends at the ground or at the rim"
             thousandths={ends.groundOrRim}
             tone="ssim-fill-danger"
             testId="ssim-past"
@@ -1803,7 +1870,7 @@ function ShotTab(props: {
         </div>
 
         <div className="ssim-shot-column">
-          {/* SSIM, Ground: the Pieces round the target. */}
+          {/* SSIM, Ground: the Pieces round the target, and the Second Agent. */}
           <div className="ssim-part">
             <label className="inline">
               <input
@@ -1847,6 +1914,35 @@ function ShotTab(props: {
                 ))}
               </select>
             </Field>
+            {/* SSIM, Shooter and target, Second Agent. */}
+            <div className="ssim-second-agent">
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  data-testid="ssim-second-agent"
+                  checked={controls.secondAgent}
+                  onChange={(event) => {
+                    // Each time it comes on it stands next to the shooter again.
+                    setControls({ secondAgent: event.target.checked, secondTile: null });
+                    blurred(event);
+                  }}
+                />
+                <span title={CONDITION_TOOLTIPS.secondAgent}>Second Agent</span>
+              </label>
+              <label className="inline">
+                <input
+                  type="checkbox"
+                  data-testid="ssim-second-agent-kneeling"
+                  checked={controls.secondKneeling}
+                  disabled={!controls.secondAgent}
+                  onChange={(event) => {
+                    setControls({ secondKneeling: event.target.checked });
+                    blurred(event);
+                  }}
+                />
+                <span title={CONDITION_TOOLTIPS.secondKneeling}>Kneeling</span>
+              </label>
+            </div>
           </div>
 
           {/* SSIM, Spread and Hit chance: "Set Spread by hand" enables a slider and a field whose Spread stands in place. */}

@@ -45026,7 +45026,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.6"
         },
         "focus_bonus": 15,
-        "friendly_fire_weight": 1,
+        "friendly_fire_weight": 3,
         "cautious_reach": 2,
         "body_offence_share": {
           "$decimal": "0.7"

@@ -87,6 +87,13 @@ export interface ShootingControls {
   readonly shooterLean: Direction | null;
   readonly targetKneeling: boolean;
   readonly targetLean: Direction | null;
+  /**
+   * Shooter and target, Second Agent: its checkbox, its Kneeling, and the Tile it was dragged to, or null while it stays
+   * next to the shooter.
+   */
+  readonly secondAgent: boolean;
+  readonly secondKneeling: boolean;
+  readonly secondTile: TilePosition | null;
   /** Shooter and target, Distance ring: the checkbox, and the distance "Ring here" keeps, or null to follow the shooter. */
   readonly ringShown: boolean;
   readonly ringDistance: number | null;
@@ -158,6 +165,9 @@ export function openingShootingOptions(): ShootingOptions {
       shooterLean: null,
       targetKneeling: false,
       targetLean: null,
+      secondAgent: false,
+      secondKneeling: true,
+      secondTile: null,
       ringShown: false,
       ringDistance: null,
       spreadByHand: false,
@@ -182,7 +192,7 @@ const orNone = <T>(choices: readonly T[], value: unknown): T | null =>
   choices.find((choice) => choice === value) ?? null;
 
 /** A Tile of the ground that the value holds, or `opening` where it holds none. */
-function tileOf(value: unknown, opening: TilePosition): TilePosition {
+function tileOf<T>(value: unknown, opening: T): TilePosition | T {
   if (!isRecord(value)) {
     return opening;
   }
@@ -276,6 +286,9 @@ export function shootingOptionsOf(value: unknown): ShootingOptions {
       shooterLean: orNone(DIRECTIONS, given['shooterLean']),
       targetKneeling: onOff(given['targetKneeling'], opening.targetKneeling),
       targetLean: orNone(DIRECTIONS, given['targetLean']),
+      secondAgent: onOff(given['secondAgent'], opening.secondAgent),
+      secondKneeling: onOff(given['secondKneeling'], opening.secondKneeling),
+      secondTile: tileOf(given['secondTile'], null),
       ringShown: onOff(given['ringShown'], opening.ringShown),
       ringDistance: isWhole(ringDistance) && ringDistance >= 0 ? ringDistance : null,
       spreadByHand: onOff(given['spreadByHand'], opening.spreadByHand),

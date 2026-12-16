@@ -51,7 +51,8 @@ const AI_NOTES: Readonly<Record<string, string>> = {
   spacing_distance: 'beyond this distance, in Tiles, another Combatant of its side takes nothing',
   shelter_bonus:
     'what a Sheltered Tile gains: far more than the commitment_margin and the Travel of a few Steps',
-  shelter_reach: 'how long a Path to cover a Combatant that keeps its Tile may take: 10 straight Steps',
+  shelter_reach:
+    'how long a Path to cover a Combatant that keeps its Tile may take, and one to go aside from behind its own side: 10 straight Steps',
   shelter_field_of_fire:
     'a Tile is a Sheltered Tile, and has a Shelter, only where a Combatant on it sees at least this share of its Approach Tiles',
   approach_distance: 'how far, in Tiles, the Approach Tiles of a Tile lie from it at most',

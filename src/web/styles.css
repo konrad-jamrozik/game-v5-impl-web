@@ -8332,27 +8332,15 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 13px;
 }
 
-/* SSIM, Readout: each share as a percentage beside a bar of it; its name above them where the readout is narrow. */
+/* SSIM, Readout: each share in one line: its name, a bar of it, and it as a percentage. */
 .ssim-share {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 52px;
-  grid-template-areas:
-    'name name'
-    'bar figure';
+  grid-template-columns: 122px minmax(0, 1fr) 48px;
   align-items: center;
   gap: 0 8px;
 }
 
-.ssim-share > span:first-child {
-  grid-area: name;
-}
-
-.ssim-share-bar {
-  grid-area: bar;
-}
-
 .ssim-share > .figure {
-  grid-area: figure;
   text-align: right;
 }
 
@@ -8450,6 +8438,13 @@ label:has(> input[type='checkbox']:disabled) {
 
 .ssim-posture .label {
   margin: 0;
+}
+
+/* SSIM, Shooter and target, Second Agent: its checkbox and its Kneeling in one row. */
+.ssim-second-agent {
+  display: flex;
+  align-items: center;
+  gap: 18px;
 }
 
 .ssim-lean {

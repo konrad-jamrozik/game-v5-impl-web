@@ -72,7 +72,7 @@ const tileScoresHelp = (ai: TacticalAiRules): readonly HelpSection[] => [
       },
       {
         heading: '4. The greatest Tile score',
-        text: `it works out the whole Tile score of the Candidate Tiles alone, and takes the one with the greatest. But it keeps the Tile that it is on, or is going to, unless another has a Tile score at least ${hundredthsText(ai.commitmentMargin)} greater, so that it does not go back and forth between two Tiles that are nearly as good. One that keeps its Tile in the open does not compare: it goes to cover from which it has a good shot, if there is any.`,
+        text: `it works out the whole Tile score of the Candidate Tiles alone, and takes the one with the greatest. But it keeps the Tile that it is on, or is going to, unless another has a Tile score at least ${hundredthsText(ai.commitmentMargin)} greater, so that it does not go back and forth between two Tiles that are nearly as good. One that keeps its Tile in the open does not compare: it goes to cover from which it has a good shot, if there is any. Neither does one that cannot shoot past the others of its side in front of it: it goes to a Tile close by from which it can, if there is any.`,
       },
       {
         heading: 'Is any of it random?',

@@ -41,6 +41,7 @@ export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
   taskChanged: 'Task changed',
   flankTile: 'Another Flank Tile',
   recovered: 'No longer held back',
+  masked: 'Opponent Masked',
   rethink: 'rethink_time passed',
 };
 

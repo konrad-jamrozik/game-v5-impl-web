@@ -96,6 +96,25 @@ test('SSIM, Shooter and target, Target: the Q and E keys turn the target by 45°
   await expect(facing).toHaveValue('east');
 });
 
+test('SSIM, Shooter and target, Second Agent: its checkbox opens off and enables its Kneeling, and the readout gives its share while it is on', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  const second = id(page, 'ssim-second-agent');
+  const kneeling = id(page, 'ssim-second-agent-kneeling');
+  await expect(second).not.toBeChecked();
+  await expect(kneeling).toBeDisabled();
+  await expect(id(page, 'ssim-second-agent-hit')).toHaveCount(0);
+  const alone = (await id(page, 'ssim-hit-chance').textContent()) ?? '';
+  await second.check();
+  // Kneeling right in front of a shooter that is not, it takes nothing from the shot; and Standing it leaves none.
+  await expect(kneeling).toBeChecked();
+  await expect(id(page, 'ssim-second-agent-hit')).toHaveText('0.0%');
+  await expect(id(page, 'ssim-hit-chance')).toHaveText(alone);
+  await kneeling.uncheck();
+  await expect(id(page, 'ssim-hit-chance')).not.toHaveText(alone);
+});
+
 test('SSIM, Layout, Voxels: the Voxels checkbox opens off, and the screen keeps it', async ({ page }) => {
   await page.goto('/?shooting-simulator');
   const voxels = id(page, 'ssim-voxels');

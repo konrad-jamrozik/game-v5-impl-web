@@ -68,9 +68,11 @@ export const LEAN_OPTION_NAMES: Readonly<Record<Direction, string>> = {
   west: 'West',
 };
 
-/** The names of the two Combatants. */
+/** The names of the Combatants. */
 export const SHOOTER_NAME = 'Shooter';
 export const TARGET_NAME = 'Target';
+/** SSIM, Glossary, Second Agent. */
+export const SECOND_AGENT_NAME = 'Second Agent';
 
 /** SSIM, Shooter and target: the seed of the Tactical combat the screen measures in, in which no time passes. */
 export const PLACEMENT_SEED = '1';
@@ -79,11 +81,11 @@ export const PLACEMENT_SEED = '1';
 const SOLDIER_HEALTH = 30;
 
 /**
- * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter alone on the Agents' side
- * and the target alone on the Enemies' side, both with full health and no armor, the target invincible, neither with
- * an Explosive, and the Shooting values in place of those of the Game build. The `shooting_accuracy` of the shooter is
- * that of its control; every other Attribute of both is that of a trained soldier. It is in Plain view, so that the
- * shooter shoots at whatever it sees.
+ * SSIM, Shooter and target: the setup of the Tactical combat on the ground `map`: the shooter on the Agents' side, with
+ * the Second Agent after it where `secondAgent` is true, and the target alone on the Enemies' side, each with full
+ * health, no armor, and no Explosive, the target and the Second Agent invincible, and the Shooting values in place of
+ * those of the Game build. The `shooting_accuracy` of the shooter is that of its control; every other Attribute of both
+ * is that of a trained soldier. It is in Plain view, so that the shooter shoots at whatever it sees.
  */
 export function shootingSetup(
   content: CombatSimulatorContent,
@@ -91,13 +93,18 @@ export function shootingSetup(
   values: ShootingValues,
   weapon: string,
   shootingAccuracy: number,
+  secondAgent: boolean,
   seed: string,
 ): TacticalCombatSetup {
   const combatant = { weapon, armor: content.armors[0]?.id ?? '', effectiveArmor: 0 };
+  const bystander = { ...combatant, attributes: { health: SOLDIER_HEALTH }, invincible: true };
   return {
     map,
-    agents: [{ ...combatant, name: SHOOTER_NAME, attributes: { health: SOLDIER_HEALTH, shootingAccuracy } }],
-    enemies: [{ ...combatant, name: TARGET_NAME, attributes: { health: SOLDIER_HEALTH }, invincible: true }],
+    agents: [
+      { ...combatant, name: SHOOTER_NAME, attributes: { health: SOLDIER_HEALTH, shootingAccuracy } },
+      ...(secondAgent ? [{ ...bystander, name: SECOND_AGENT_NAME }] : []),
+    ],
+    enemies: [{ ...bystander, name: TARGET_NAME }],
     seed,
     weaponHandlings: values.handlings,
     parameters: values.parameters,
@@ -297,5 +304,9 @@ export const CONDITION_TOOLTIPS = {
     'A Kneeling shooter aims kneeling_aim_factor times as fast, so the Aim narrows the Spread sooner, and each Fire widens the Spread by the kick of the Weapon handling times kneeling_kick_factor.',
   targetKneeling:
     'A Kneeling target has a lower body. It does not change the Spread, only what a shot reaches.',
+  secondAgent:
+    'Puts a second Agent on the ground, whose body stands in the way of the shot. It stays next to the shooter, toward the target, until it is dragged to another Tile of the Map view. It does not change the Spread.',
+  secondKneeling:
+    'While the Second Agent is Kneeling its body is lower, so that a shooter who is not Kneeling shoots over it.',
   lean: 'A Lean bends the Combatant out past one Edge of its Tile, so that it sees and shoots past a Piece beside it. It does not change the Spread, only where a shot leaves the weapon or what it reaches.',
 } as const;

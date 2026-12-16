@@ -36,6 +36,8 @@ import {
   hitChanceOf,
   shotLine,
   sightOf,
+  spreadRadius,
+  strayOf,
   traceShot,
   type Seen,
   type ShotEnd,
@@ -1075,6 +1077,39 @@ describe('TCOMBAT: Line of fire', () => {
 });
 
 describe('TCOMBAT: What a shot hits, as far as the ground decides it', () => {
+  it('the Probability that a shot hits a body right in front of the weapon is the share of its lines that end there', () => {
+    // A shooter that stands aims past the body on the next Tile, at targets whose lines touch it at its edge or its top.
+    const ground = groundOf(open(12, 8), [], RULES, [], PIECES);
+    const weapon = weaponOn(ground, at(1, 1), UPRIGHT, 'east');
+    const SPREAD = 1;
+    const radius = spreadRadius(SPREAD);
+    const PARTS = 24;
+    for (const [kneels, target] of [
+      [true, at(3, 1)],
+      [false, at(4, 2)],
+      [false, at(7, 3)],
+    ] as const) {
+      const beside = bodyOn(ground, at(2, 1), { kneeling: kneels, lean: null }, 'east');
+      const seen = sightOf(ground.fire, weapon, bodyOn(ground, target, UPRIGHT, 'west'), []);
+      const aimed: Seen = { ...seen, given: seen.middle };
+      let hits = 0;
+      for (const inner of [true, false]) {
+        for (let part = 0; part < PARTS; part += 1) {
+          for (let bearing = 0; bearing < PARTS; bearing += 1) {
+            const stray = strayOf(inner, (part + 0.5) / PARTS);
+            const line = shotLine(aimed, SPREAD, stray, (2 * Math.PI * (bearing + 0.5)) / PARTS);
+            hits += traceShot(ground.fire, weapon, line, [beside]).stop.kind === 'body' ? 1 : 0;
+          }
+        }
+      }
+      const { a, b } = seen.middle;
+      const forward = { x: seen.forwardX, y: seen.forwardY };
+      const met = sightOf(ground.fire, weapon, beside, [], forward, undefined, { a, b, radius });
+      const traced = hits / (2 * PARTS * PARTS);
+      expect(Math.abs(chanceToReach(met, a, b, SPREAD) - traced)).toBeLessThan(0.03);
+    }
+  });
+
   it('Aim point: of the middle of what the shooter sees and the middle of each Voxel it sees, the one with the greatest Hit chance, nearest the middle among equals', () => {
     // A Fixture body seen with its arms and legs apart: one wall of Voxels across the line of the shooter, 27 Voxels
     // high, with legs up to the height 10 over the rows 3, 4, 10, and 11 of its Tile, a body from the height 10 up to

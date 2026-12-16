@@ -690,27 +690,19 @@ describe('TAI: Firing positions', () => {
   });
 
   it('one that has the body of its Tile and no shot is in none, and goes to another Tile from which it would see an opponent', () => {
-    // Another Agent stands between it and the Enemy, in a vest and with its weapon raised. A Wall on the east side of a Tile south of it hides the Enemy
-    // from that Tile.
+    // A Half-wall two Tiles ahead stops every shot of a Kneeling Agent at the Kneeling Enemy, and no Offence counts a
+    // Piece so far off. A Wall on the east side of a Tile south of it hides the Enemy from that Tile.
     const HIDDEN = at(5, 5);
-    const map = withPiece(field(24), HIDDEN, 'east', 'wall');
+    const map = withPiece(withPiece(field(24), HIDDEN, 'east', 'wall'), at(7, 3), 'east', 'half_wall');
     const barred = (values: NonNullable<Placed['values']>): TileScores =>
-      scoresOf(
-        withLeast(
-          fight(map, [
-            { tile: FROM, values },
-            { tile: at(7, 3), values: { raised: true, effectiveArmor: 20 } },
-          ]),
-          1,
-        ),
-        A1,
-      );
+      scoresOf(withLeast(withValues(fight(map, [{ tile: FROM, values }]), E1, { kneeling: true }), 1), A1);
     // It takes the body of the Tile before it finds out.
     expect(barred({}).bound).toBe('firingPosition');
     const scores = barred(READY);
     expect(scores.bound).toBe('moveToMake');
     expect(isCandidate(scores, FROM)).toBe(false);
-    expect(isCandidate(scores, at(5, 4))).toBe(true);
+    // Right behind the Half-wall it shoots over it.
+    expect(isCandidate(scores, at(7, 3))).toBe(true);
     expect(isCandidate(scores, HIDDEN)).toBe(false);
   });
 });

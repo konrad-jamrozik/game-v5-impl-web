@@ -12,7 +12,9 @@ import {
   SHOT_PICTURE_SPREADS_MAX,
   VOLLEYS_SPAN_MAX,
   aimTime,
+  FACINGS,
   facingNearest,
+  facingStep,
   tileDistance,
   type CombatMap,
   type CombatSimulatorContent,
@@ -37,11 +39,11 @@ import {
   type ShootingEdits,
   type ShootingValues,
 } from './options.ts';
-import { PLACEMENT_SEED, shootingSetup } from './shot.ts';
+import { PLACEMENT_SEED, sameTile, shootingSetup } from './shot.ts';
 
 export type CombatSimulatorTools = Engine['session']['combatSimulator'];
 
-/** The controls by which the two Combatants are placed. */
+/** The controls by which the Combatants are placed. */
 export type PlacementControls = Pick<
   ShootingControls,
   | 'shootingAccuracy'
@@ -53,6 +55,9 @@ export type PlacementControls = Pick<
   | 'targetKneeling'
   | 'targetLean'
   | 'targetCrossing'
+  | 'secondAgent'
+  | 'secondKneeling'
+  | 'secondTile'
 >;
 
 /** The controls by which the Spread of the shooter is measured. */
@@ -62,7 +67,7 @@ export type AimControls = Pick<
 >;
 
 /**
- * SSIM, Shooter and target: the Tactical combat in Placement with both Combatants placed as the controls say, the
+ * SSIM, Shooter and target: the Tactical combat in Placement with the Combatants placed as the controls say, the
  * Leans the Place input allows each on its Tile, and the Lean each was placed with, which is "None" where the Lean
  * the controls name is not allowed there; or the engine's message where it refuses.
  */
@@ -80,7 +85,12 @@ export type PlacedCombat =
       readonly targetLeans: readonly Direction[];
       readonly shooterLean: Direction | null;
       readonly targetLean: Direction | null;
-      /** The Place inputs that placed the target and then the shooter, for Fire mode to make again. */
+      /**
+       * The Second Agent, the Tile it stands on, and whether it stays next to the shooter rather than where it was
+       * dragged; null while there is none.
+       */
+      readonly second: { readonly id: string; readonly tile: TilePosition; readonly follows: boolean } | null;
+      /** The Place inputs that placed the Combatants, in their order, for Fire mode to make again. */
       readonly places: readonly TacticalInput[];
     }
   | { readonly ok: false; readonly message: string };
@@ -147,10 +157,31 @@ function placed(
 }
 
 /**
+ * SSIM, Shooter and target, Second Agent: the Tiles next to the shooter on `shooter`, the one toward the target on
+ * `target` first, and the others by how far they turn from it.
+ */
+export function tilesNextTo(shooter: TilePosition, target: TilePosition): readonly TilePosition[] {
+  const toward = FACINGS.indexOf(facingTarget(shooter, target));
+  return [0, 1, -1, 2, -2, 3, -3, 4].map((turn) => {
+    const step = facingStep(FACINGS[(toward + turn + FACINGS.length) % FACINGS.length] as Facing);
+    return { x: shooter.x + step.x, y: shooter.y + step.y };
+  });
+}
+
+/** The corners of the ground, on one of which the Second Agent stands until the shooter has its Tile. */
+const CORNERS: readonly TilePosition[] = [
+  { x: SHOOTING_GROUND_SIZE - 1, y: SHOOTING_GROUND_SIZE - 1 },
+  { x: 0, y: SHOOTING_GROUND_SIZE - 1 },
+  { x: SHOOTING_GROUND_SIZE - 1, y: 0 },
+  { x: 0, y: 0 },
+];
+
+/**
  * SSIM, Shooter and target: starts the Tactical combat on `map`, which the ground built round the target's Tile of the
  * controls, with the Shooting values `values`, and places the target on its Tile and the shooter on the Tile of the
- * controls, or on its fallback Tile where the Place input refuses that one, each with its Kneeling and Lean. No time
- * passes: the Tactical combat stays in Placement.
+ * controls, or on its fallback Tile where the Place input refuses that one, each with its Kneeling and Lean, and the
+ * Second Agent, where there is one, on the Tile it was dragged to, or next to the shooter where it was dragged to none
+ * or the Place input refuses that one. No time passes: the Tactical combat stays in Placement.
  */
 export function placedCombat(
   tools: CombatSimulatorTools,
@@ -162,16 +193,37 @@ export function placedCombat(
   seed: string = PLACEMENT_SEED,
 ): PlacedCombat {
   const started = tools.startTacticalCombat(
-    shootingSetup(content, map, values, handling.weapon, controls.shootingAccuracy, seed),
+    shootingSetup(
+      content,
+      map,
+      values,
+      handling.weapon,
+      controls.shootingAccuracy,
+      controls.secondAgent,
+      seed,
+    ),
   );
   if (!started.ok) {
     return { ok: false, message: started.error.message };
   }
   let state = started.value;
-  const shooter = state.combatants.find((item) => item.side === 'agents');
+  const [shooter, secondAgent] = state.combatants.filter((item) => item.side === 'agents');
   const target = state.combatants.find((item) => item.side === 'enemies');
   if (shooter === undefined || target === undefined) {
     return { ok: false, message: 'The Tactical combat has no shooter or no target.' };
+  }
+  const places: TacticalInput[] = [];
+  if (secondAgent !== undefined) {
+    // No two Combatants stand on one Tile, so the Second Agent first makes way for the shooter.
+    for (const corner of CORNERS) {
+      const aside = placeInput(secondAgent.id, corner, secondAgent.facing, false, null);
+      const parked = sameTile(corner, controls.shooterTile) ? null : tools.applyTacticalInput(state, aside);
+      if (parked?.ok === true) {
+        state = parked.value;
+        places.push(aside);
+        break;
+      }
+    }
   }
   const leansOf = (id: string, tile: TilePosition, facing: Facing, kneeling: boolean): Direction[] =>
     DIRECTIONS.filter((lean) => placed(tools, state, id, tile, facing, kneeling, lean).ok);
@@ -224,9 +276,35 @@ export function placedCombat(
   if (!shooterPlaced.ok) {
     return { ok: false, message: shooterPlaced.error.message };
   }
+  state = shooterPlaced.value;
+  places.push(
+    placeInput(target.id, targetTile, targetFacing, controls.targetKneeling, targetLean),
+    placeInput(shooter.id, shooterTile, facing, controls.shooterKneeling, shooterLean),
+  );
+  let second: { id: string; tile: TilePosition; follows: boolean } | null = null;
+  if (secondAgent !== undefined) {
+    const dragged = controls.secondTile;
+    const tiles = [...(dragged === null ? [] : [dragged]), ...tilesNextTo(shooterTile, targetTile)];
+    for (const tile of tiles) {
+      const input = placeInput(
+        secondAgent.id,
+        tile,
+        facingTarget(tile, targetTile),
+        controls.secondKneeling,
+        null,
+      );
+      const stands = tools.applyTacticalInput(state, input);
+      if (stands.ok) {
+        state = stands.value;
+        places.push(input);
+        second = { id: secondAgent.id, tile, follows: tile !== dragged };
+        break;
+      }
+    }
+  }
   return {
     ok: true,
-    state: shooterPlaced.value,
+    state,
     shooter: shooter.id,
     target: target.id,
     shooterTile,
@@ -236,10 +314,8 @@ export function placedCombat(
     targetLeans,
     shooterLean,
     targetLean,
-    places: [
-      placeInput(target.id, targetTile, targetFacing, controls.targetKneeling, targetLean),
-      placeInput(shooter.id, shooterTile, facing, controls.shooterKneeling, shooterLean),
-    ],
+    second,
+    places,
   };
 }
 
@@ -268,17 +344,35 @@ export function shooterPlacedAt(
   return upright.ok ? upright.value : null;
 }
 
-/** Whether the Place input puts the shooter on `tile`, i.e. whether the shooter may stand there. */
-export function shooterMayStand(
+/** Whether the Place input puts an Agent of the screen on `tile`, i.e. whether it may stand there. */
+function mayStand(
   tools: CombatSimulatorTools,
   combat: PlacedCombat,
+  agent: string,
   tile: TilePosition,
 ): boolean {
   return (
     combat.ok &&
-    placed(tools, combat.state, combat.shooter, tile, facingTarget(tile, combat.targetTile), false, null).ok
+    placed(tools, combat.state, agent, tile, facingTarget(tile, combat.targetTile), false, null).ok
   );
 }
+
+/** Whether the shooter may stand on `tile`. A Second Agent that stays next to the shooter makes way for it. */
+export const shooterMayStand = (
+  tools: CombatSimulatorTools,
+  combat: PlacedCombat,
+  tile: TilePosition,
+): boolean =>
+  combat.ok &&
+  ((combat.second?.follows === true && sameTile(tile, combat.second.tile)) ||
+    mayStand(tools, combat, combat.shooter, tile));
+
+/** Whether the Second Agent may stand on `tile`. */
+export const secondMayStand = (
+  tools: CombatSimulatorTools,
+  combat: PlacedCombat,
+  tile: TilePosition,
+): boolean => combat.ok && combat.second !== null && mayStand(tools, combat, combat.second.id, tile);
 
 /** The shooter of `getAimSpreads` and `getVolleys` that the controls describe, with its target `distance` Tiles away. */
 export const aimShooterOf = (controls: AimControls, distance: number): AimShooter => ({

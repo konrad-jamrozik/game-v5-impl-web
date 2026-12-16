@@ -721,7 +721,9 @@ function runMet(
  * TCOMBAT, Bodies: a body in which the Weapon voxel lies stops no line from it: of the others it hides nothing, and
  * the body looked at is reached by no line, so the shooter sees nothing of it.
  *
- * The body is looked at along `slices` upright slices.
+ * The body is looked at along `slices` upright slices. Where `within` is given, only the part of it that lies no
+ * farther than `radius` to either side of, above, and below that point of the plane is looked at, so that what a narrow
+ * Spread meets of a body right in front of the weapon is read as finely as what it meets of one far off.
  */
 export function sightOf(
   ground: VoxelGround | null,
@@ -730,6 +732,7 @@ export function sightOf(
   others: readonly Body[],
   forward?: { readonly x: number; readonly y: number },
   slices = SLICES,
+  within: { readonly a: number; readonly b: number; readonly radius: number } | null = null,
 ): Seen {
   if (probing.on) {
     probeCount('sight.body');
@@ -741,13 +744,20 @@ export function sightOf(
   if (holdsWeapon(body, weapon) || !spanOf(weapon, forwardX, forwardY, body)) {
     return hidden(weapon, forwardX, forwardY, true);
   }
-  const from = spanMin;
-  const step = (spanMax - spanMin) / slices;
+  const from = within === null ? spanMin : Math.max(spanMin, within.a - within.radius);
+  const to = within === null ? spanMax : Math.min(spanMax, within.a + within.radius);
+  const step = (to - from) / slices;
   // The slopes between which the body lies: those to its foot and to its top, where it is nearest and farthest.
   const top = body.shape.top - wz;
-  const least = Math.max(Math.min(-wz / spanNear, -wz / spanFar), -WIDEST_ASIDE);
-  const most = Math.min(Math.max(top / spanNear, top / spanFar), WIDEST_ASIDE);
-  if (!(most > least)) {
+  const least = Math.max(
+    Math.min(-wz / spanNear, -wz / spanFar),
+    within === null ? -WIDEST_ASIDE : within.b - within.radius,
+  );
+  const most = Math.min(
+    Math.max(top / spanNear, top / spanFar),
+    within === null ? WIDEST_ASIDE : within.b + within.radius,
+  );
+  if (!(most > least) || !(to > from)) {
     return hidden(weapon, forwardX, forwardY, true);
   }
   const rise = (most - least) / SLOPES;

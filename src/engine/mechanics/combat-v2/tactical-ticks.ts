@@ -100,7 +100,17 @@ import {
   suppress,
 } from './strain.ts';
 import { strikeChance, strikeReaches } from './strikes.ts';
-import { reactionOf, think, type Decision, type Thought } from './tactical-ai.ts';
+import {
+  facesMasked,
+  hasClearedWay,
+  holdsFire,
+  inTheWayOf,
+  reactionOf,
+  think,
+  type Decision,
+  type InTheWay,
+  type Thought,
+} from './tactical-ai.ts';
 import { command, overwatches, updateTasks } from './tactician.ts';
 import {
   breakOff,
@@ -164,6 +174,7 @@ interface Standing {
   /** Whether the other side saw it, so that it knew what the Combatant was making. */
   readonly spotted: boolean;
   readonly facing: Facing;
+  readonly kneeling: boolean;
   readonly action: TacticalAction | null;
   /** Its current health, in hundredths, and its exhaustion in whole points, rounded up, as a Combat rating reads it. */
   readonly health: number;
@@ -175,6 +186,7 @@ const standingOf = (sim: Sim, unit: Unit): Standing => ({
   able: unit.able,
   spotted: isSpotted(sim, unit),
   facing: unit.c.facing,
+  kneeling: unit.c.kneeling,
   action: unit.c.action,
   health: unit.c.healthHundredths,
   exhaustion: Math.ceil(unit.c.exhaustionHundredths / 100),
@@ -202,8 +214,10 @@ interface FireOfTick {
   readonly from: TilePosition;
   /** The Tile on which the side of the shooter took the target to stand. */
   readonly to: TilePosition;
-  /** What its shots are made with; null for a Fire with nothing to shoot at. */
+  /** What its shots are made with; null for a Fire with nothing to shoot at and for one that its shooter holds. */
   readonly sighted: Sighted | null;
+  /** TAI, Held Fire: whether its shooter holds it, so that nobody notices a Fire. */
+  readonly held: boolean;
 }
 
 /**
@@ -265,21 +279,25 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     }
     const seen = known.able ? lineOfFire(picture, shooter, known) : null;
     let sighted: Sighted | null = null;
+    let held = false;
     if (seen !== null && seen.visible) {
       const standing = found[target.place];
       const spread = fireSpreadOf(picture, shooter, known, standing?.spotted === true ? standing : known.c);
+      held = decidesFor(sim, shooter) && holdsFire(picture, shooter, known, seen, spread);
       const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
-      sighted = {
-        seen,
-        muzzle: weaponOfUnit(sim, shooter, known.c.tile),
-        spread,
-        hitChance: hitChanceOf(seen, spread),
-        bodies: owners.map((unit) => bodyOfUnit(sim, unit)),
-        owners,
-      };
+      sighted = held
+        ? null
+        : {
+            seen,
+            muzzle: weaponOfUnit(sim, shooter, known.c.tile),
+            spread,
+            hitChance: hitChanceOf(seen, spread),
+            bodies: owners.map((unit) => bodyOfUnit(sim, unit)),
+            owners,
+          };
     }
     const to = known.able ? known.c.tile : target.c.tile;
-    fires.push({ shooter, target, action, from: shooter.c.tile, to, sighted });
+    fires.push({ shooter, target, action, from: shooter.c.tile, to, sighted, held });
   }
   return fires;
 }
@@ -612,8 +630,14 @@ function decideAll(sim: Sim): void {
       continue;
     }
     const reacting = probing.on ? probeStart('tai.react') : 0;
-    const reaction = reactionOf(pictureOf(sim, side), unit);
+    const picture = pictureOf(sim, side);
+    const reaction = reactionOf(picture, unit);
     reactions.push([unit, reaction]);
+    if ((reaction === null || reaction.kind === 'face') && facesMasked(picture, unit)) {
+      // Masked: a Reaction that finds nothing to shoot, strike, or throw at while an opponent is Masked brings a
+      // decision after a further reaction_delay, unless the one in its way only passes by meanwhile.
+      decideBy(sim, unit, sim.time + delayOf(sim, unit), 'masked');
+    }
     spend(unit, reaction);
     if (probing.on) {
       probeEnd('tai.react', reacting);
@@ -1206,6 +1230,9 @@ function resolveShots(
   const after = sim.time + TICK;
   for (const fire of fires) {
     const { shooter, target, action, sighted } = fire;
+    if (fire.held) {
+      continue;
+    }
     const shots: TacticalShotRecord[] = [];
     if (sighted !== null) {
       const random = randomOf(sim.from.seed, sim.shots);
@@ -1552,6 +1579,59 @@ function noticeSightChanges(
 }
 
 /**
+ * TAI, Reactions: after its reaction delay, a Reaction falls due for a Combatant that neither goes nor shoots, strikes,
+ * or throws once an opponent that was Masked for it is so no more, e.g. since the one in its way fell, went on, or came
+ * to be Kneeling. `before` is what each side knew as the Tick found it, and `found` the Tactical combat then.
+ */
+function noticeClearedWays(
+  sim: Sim,
+  found: readonly Standing[],
+  before: Readonly<Record<Side, Known>>,
+): void {
+  for (const side of SIDES) {
+    if (!sim.aiOn[side]) {
+      continue;
+    }
+    const own = sim.units.filter((unit) => unit.c.side === side && found[unit.place]?.able === true);
+    const waiting = own.filter((unit) => {
+      const { order } = unit.c;
+      const was = found[unit.place] as Standing;
+      return (
+        unit.able &&
+        unit.at === was.at &&
+        unit.c.kneeling === was.kneeling &&
+        decidesFor(sim, unit) &&
+        (order === null || order.kind === 'face')
+      );
+    });
+    if (waiting.length === 0) {
+      continue;
+    }
+    const picture = pictureOf(sim, side);
+    const stoodAt = (foe: Unit): number => {
+      const was = before[side][foe.place];
+      return was === undefined || !was.able ? -1 : was.at;
+    };
+    for (const unit of waiting) {
+      const stood: InTheWay[] = [];
+      const stand: InTheWay[] = [];
+      for (const other of own) {
+        if (other !== unit) {
+          const was = found[other.place] as Standing;
+          stood.push(inTheWayOf(sim, other, was.at, was.kneeling));
+          if (other.able) {
+            stand.push(inTheWayOf(sim, other, other.at, other.c.kneeling));
+          }
+        }
+      }
+      if (hasClearedWay(picture, unit, stood, stand, stoodAt)) {
+        reactBy(unit, sim.time + delayOf(sim, unit));
+      }
+    }
+  }
+}
+
+/**
  * TSTRAIN, Morale: what happened in a Tick changes the Morale of each Combatant Able to fight that is there to see it,
  * i.e. whose Tile would have in sight the Tile of the Combatant it happened to. `fallen` are those that ceased to be
  * Able to fight, each with whether it was Spotted, and `first` those that are Spotted for the first time. The changes
@@ -1832,6 +1912,16 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     if (probing.on) {
       probeEnd('tick.sightChanges', noticing);
     }
+  }
+  if (
+    fallen.length > 0 ||
+    SIDES.some((side) => sim.learned[side] !== learned[side]) ||
+    sim.units.some((unit) => {
+      const was = before[unit.place];
+      return was?.at !== unit.at || was.kneeling !== unit.c.kneeling;
+    })
+  ) {
+    noticeClearedWays(sim, before, known);
   }
   checkEnd(sim);
   if (probing.on) {

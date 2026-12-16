@@ -1819,6 +1819,155 @@ describe('TAI: Decisions', () => {
   });
 });
 
+describe('TAI: Masked opponents', () => {
+  const FROM = at(1, 3);
+  const ENEMY = at(21, 3);
+  /**
+   * One of the others of its side on a Tile ahead of the first Agent, in a vest and with its weapon raised, so that one
+   * that stands right in front leaves no Line of fire, and an Enemy in the open 20 Tiles from the first Agent.
+   */
+  const ahead = (tile: TilePosition, kneeling: boolean, enemyKneels = false): TacticalCombatState =>
+    scene(
+      field(40),
+      [
+        { tile: FROM, values: READY },
+        { tile, values: { kneeling, raised: true, effectiveArmor: 20 } },
+      ],
+      [{ tile: ENEMY, values: { kneeling: enemyKneels } }],
+    );
+  const own = (state: TacticalCombatState, content: TacticalContent): TileScore =>
+    scoresOf(state, A1, content).tiles.find((item) => sameTile(item.tile, FROM))!;
+
+  it('the worked example: one that is not Kneeling shoots at a Kneeling opponent 20 Tiles away over one that kneels up to 7 Tiles ahead, and nobody shoots over one that stands', () => {
+    const bodyWith = (tile: TilePosition, kneeling: boolean): TileScore => {
+      const { state, content } = byHandWith(ahead(tile, kneeling, true), { holdRadius: 0 });
+      return own(withStance(state, 'holdPosition'), content);
+    };
+    // Kneeling shoots over nobody, so the Tile has the body that is not Kneeling.
+    const over = bodyWith(at(8, 3), true);
+    expect(over.kneeling).toBe(false);
+    expect(over.offence).toBeGreaterThan(0);
+    expect(bodyWith(at(9, 3), true).offence).toBe(0);
+    expect(bodyWith(at(2, 3), false).offence).toBe(0);
+    // One that stands beside the line of the shot is not in the way.
+    expect(bodyWith(at(2, 4), false)).toMatchObject({ kneeling: true, offence: expect.any(Number) });
+    expect(bodyWith(at(2, 4), false).offence).toBeGreaterThan(0);
+  });
+
+  it('each of the others counts with the body that its Face names, and as Kneeling on the Tile that its Go to names', () => {
+    const { state, content } = byHandWith(ahead(at(2, 3), false), { holdRadius: 0 });
+    const held = withStance(state, 'holdPosition');
+    expect(own(held, content).offence).toBe(0);
+    const kneels = applied(
+      held,
+      { kind: 'order', combatant: A2, order: { kind: 'face', facing: 'east', kneeling: true, lean: null } },
+      content,
+    );
+    expect(own(kneels, content)).toMatchObject({ kneeling: false });
+    expect(own(kneels, content).offence).toBeGreaterThan(0);
+    // It goes to a Tile right in front of the Enemy, over which no shot passes.
+    const aside = byHandWith(ahead(at(2, 5), true), { holdRadius: 0 });
+    const goes = applied(
+      withStance(aside.state, 'holdPosition'),
+      { kind: 'order', combatant: A2, order: goTo(at(19, 3)) },
+      aside.content,
+    );
+    expect(own(withStance(aside.state, 'holdPosition'), aside.content).offence).toBeGreaterThan(0);
+    expect(own(goes, aside.content).offence).toBe(0);
+  });
+
+  it('Candidate Tiles: one behind its own side goes to a Tile within shelter_reach from which it can shoot, and stays where it shoots over it', () => {
+    const behind = (kneeling: boolean): TileScores => {
+      const { state, content } = byHandWith(ahead(at(2, 3), kneeling), {
+        boundingOverwatchDistance: 0,
+        firingPositionOffence: 1,
+        shelterReach: 2 * RULES.standardStep.stepTime,
+      });
+      return scoresOf(state, A1, content);
+    };
+    const aside = behind(false);
+    expect(aside.tiles.length).toBeGreaterThan(0);
+    expect(isCandidate(aside, FROM)).toBe(false);
+    for (const { tile, offence } of aside.tiles) {
+      expect(tileDistance(FROM, tile)).toBeLessThanOrEqual(2);
+      expect(offence).toBeGreaterThanOrEqual(1);
+    }
+    expect(behind(true).chosen).toEqual(FROM);
+  });
+
+  /** Values with which nobody shoots past one right in front of it through a gap beside its body. */
+  const CAREFUL: TacticalContent = { ...CONTENT, ai: { ...AI, friendlyFireWeight: 1000 } };
+  /** The fight by the Tactical AI of the Agents, in which a Reaction alone falls due for the first Agent, at once. */
+  const reacting = (placed: TacticalCombatState): TacticalCombatState => {
+    const fight = applied(begun({ ...placed, ai: CAREFUL.ai }, CAREFUL), ENEMIES_BY_HAND, CAREFUL);
+    return {
+      ...fight,
+      combatants: fight.combatants.map((item) => ({
+        ...item,
+        ai: { decided: 0, decideAt: null, reactAt: item.id === A1 ? 0 : null },
+      })),
+    };
+  };
+
+  it('Decisions: one falls due reaction_delay after a Reaction that gives no shot at a Masked opponent', () => {
+    const { ai } = combatant(after(reacting(ahead(at(2, 3), false)), TICK, MISSES, CAREFUL), A1);
+    expect(ai).toMatchObject({ decided: 0, decideAt: AI.reactionDelay, reactAt: null });
+    // With nobody in the way the Reaction gives a Shoot, and no decision falls due.
+    const clear = combatant(after(reacting(ahead(at(2, 5), false)), TICK, MISSES, CAREFUL), A1);
+    expect(clear.order).toMatchObject({ kind: 'shoot', target: E1 });
+    expect(clear.ai.decideAt).toBeNull();
+  });
+
+  it('Reactions: one falls due reaction_delay after the one in the way has gone on', () => {
+    const fight = reacting(ahead(at(2, 3), false));
+    const quiet = withValues(fight, A1, { ai: { decided: 0, decideAt: null, reactAt: null } });
+    let state = applied(quiet, { kind: 'order', combatant: A2, order: goTo(at(2, 4)) }, CAREFUL);
+    while (sameTile(combatant(state, A2).tile, at(2, 3)) && state.time < AI.rethinkTime) {
+      expect(combatant(state, A1).ai.reactAt).toBeNull();
+      state = after(state, TICK, MISSES, CAREFUL);
+    }
+    expect(combatant(state, A2).tile).toEqual(at(2, 4));
+    expect(combatant(state, A1).ai.reactAt).toBe(state.time + AI.reactionDelay);
+  });
+});
+
+describe('TAI: Held Fire', () => {
+  it('a Fire whose shot may hit one of its side, and that adds nothing to a shot value, makes no shot, and its target does not react', () => {
+    // The second Agent kneels beside the line from the first to the Enemy, close to the Enemy: a shot may hit it.
+    const shooting = (friendlyFireWeight: number, by: 'ai' | 'input'): TacticalCombatState => {
+      const content: TacticalContent = { ...CONTENT, ai: { ...AI, friendlyFireWeight } };
+      const placed = scene(
+        field(32),
+        [
+          { tile: at(1, 3), values: READY },
+          { tile: at(9, 2), values: READY },
+        ],
+        [{ tile: at(10, 3) }],
+      );
+      const fight = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
+      const given = applied(fight, { kind: 'order', combatant: A1, order: shootAt(E1, 'burst') }, content);
+      const { order } = combatant(given, A1);
+      const quiet = { decided: 0, decideAt: null, reactAt: null };
+      const ready = {
+        ...given,
+        combatants: given.combatants.map((item) => ({
+          ...item,
+          order: item.id === A1 && order !== null ? { ...order, by } : item.order,
+          ai: quiet,
+        })),
+      };
+      return after(ready, aimTime(RULES, TEST_RIFLE, 'burst') + TICK, MISSES, content);
+    };
+    expect(firesOf(shooting(0, 'ai')).length).toBeGreaterThan(0);
+    const held = shooting(10_000, 'ai');
+    expect(firesOf(held)).toEqual([]);
+    expect(combatant(held, A1).action?.kind).toBe('recover');
+    expect(combatant(held, E1).ai.reactAt).toBeNull();
+    // A Shoot that an Order input gave holds no Fire.
+    expect(firesOf(shooting(10_000, 'input')).length).toBeGreaterThan(0);
+  });
+});
+
 describe('TAI: Stance Fall back', () => {
   it('takes a Combatant to the Starting area of its side, where it stays', () => {
     // The Agent stands in the open, 6 Tiles from the Starting area of its side, with an Enemy in view.
