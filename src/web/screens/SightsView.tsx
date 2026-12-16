@@ -49,8 +49,8 @@ export function SightsView(props: {
   /** The Spread, in degrees. */
   spread: number;
   /**
-   * The Spread the view is fitted to, in degrees: SSIM, Volley playback: that of the first Fire, so that the view stays
-   * still while the circles show the Spread of each time.
+   * The Spread the view is fitted to, in degrees. While a Volley is played it is the widest of its Spreads, so that
+   * every circle is whole and the view stays still while they narrow.
    */
   fitSpread: number;
   /** SSIM, Layout, Voxels: the outlines of the bodies, or null while no Voxel is outlined. */

@@ -301,7 +301,7 @@ test('the Shooting simulator fits the Reference window', async ({ page }) => {
   await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
   await expectFits(page, 'the Shooting simulator');
   // SSIM, Hit counts and Fire mode: the Shot tab of a Burst, with what Fire ×10 observed.
-  await id(page, 'ssim-shot-type').selectOption('burst');
+  await id(page, 'ssim-shot-type-burst').click();
   await id(page, 'ssim-fire-10').click();
   await expect(id(page, 'ssim-observed-volleys')).toHaveText('10 Volleys', { timeout: 30_000 });
   await expectFits(page, 'the Shot tab of the Shooting simulator with Hit counts');

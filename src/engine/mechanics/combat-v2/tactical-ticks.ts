@@ -947,9 +947,11 @@ function progress(
         break;
       case 'raise':
         c.raised = true;
+        bodies = true;
         break;
       case 'lower':
         c.raised = false;
+        bodies = true;
         break;
       case 'aim':
         // Fire: the first Fire follows a completed Aim at once, and lasts one Tick.

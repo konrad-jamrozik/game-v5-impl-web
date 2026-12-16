@@ -7,7 +7,15 @@
  * what a side or one of its Combatants decides, aims at, or plans reads that in place of the Tactical combat itself.
  */
 import { attributeFactorsOf, type AttributeFactors } from './attributes.ts';
-import { directionStep, type Body, type Posture, type VoxelPoint } from './bodies.ts';
+import {
+  bodyBuildOf,
+  bodyHoldOf,
+  directionStep,
+  figureIndex,
+  type Body,
+  type Posture,
+  type VoxelPoint,
+} from './bodies.ts';
 import type { BrokenPiece, BurningTile, Explosive, ExplosiveUnderWay } from './explosives.ts';
 import { seenNothing, sightOf, type Seen } from './fire.ts';
 import { facingNearest, inFront, inFrontScoped } from './geometry.ts';
@@ -59,6 +67,11 @@ export interface Unit {
   able: boolean;
   /** TCOMBAT, Attribute factors: its Attribute factors with the health it has, in hundredths. */
   factors: AttributeFactors;
+  /**
+   * TCOMBAT, Bodies, Bodies of a Game build: the place of its figure with its weapon lowered, by what it wears and by
+   * as what it holds its weapon, neither of which changes; `figureOfUnit` gives that of the figure it is.
+   */
+  readonly figure: number;
   /**
    * TAI, Search: whether it is the opponent on the Search Tile that a side which knows of none acts as if there were.
    */
@@ -126,6 +139,16 @@ export interface Sim {
   readonly lines: Map<number, Seen>;
 }
 
+/** The place of the figure of a Combatant with its weapon lowered. */
+function loweredFigureOf(build: TacticalBuild, { weapon, effectiveArmor }: TacticalCombatant): number {
+  const shot = build.weapons.get(weapon)?.shot;
+  return figureIndex({
+    build: bodyBuildOf(effectiveArmor),
+    hold: shot === undefined ? 'longWeapon' : bodyHoldOf(shot),
+    raised: false,
+  });
+}
+
 /** Opens a state that `tacticalCombatStateOf` passed. */
 export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
   const ground = groundOf(state.map, state.openDoors, state.rules, state.broken, build.pieces);
@@ -135,6 +158,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     at: tileIndex(ground, combatant.tile),
     able: combatant.condition === 'ableToFight',
     factors: attributeFactorsOf(state.rules, combatant),
+    figure: loweredFigureOf(build, combatant),
     standIn: false,
   }));
   const sim: Mutable<Sim> = {
@@ -349,6 +373,7 @@ function knownAs(sim: Sim, unit: Unit): Unit {
     at: tileIndex(sim.ground, c.tile),
     able: contact !== null,
     factors: attributeFactorsOf(sim.rules, c),
+    figure: unit.figure,
     standIn: false,
   };
 }
@@ -406,6 +431,7 @@ export function setStandIn(sim: Sim, side: Side, tile: TilePosition | null): voi
     at: tileIndex(sim.ground, tile),
     able: true,
     factors: attributeFactorsOf(sim.rules, like),
+    figure: loweredFigureOf(sim.build, like),
     standIn: true,
   };
   picture.units.push(unit);
@@ -505,11 +531,18 @@ export function hasUnitInSight(sim: Sim, unit: Unit, other: Unit): boolean {
 export const isInSight = (sim: Sim, unit: Unit): boolean =>
   sim.units.some((other) => other.able && other.c.side !== unit.c.side && hasUnitInSight(sim, other, unit));
 
-/** How a Combatant holds its body: whether it is Kneeling, its Lean, and whether it is Ducking. */
+/**
+ * TCOMBAT, Bodies, Bodies of a Game build: the place of the figure a Combatant is: the one after that with its weapon
+ * lowered while its weapon is raised.
+ */
+export const figureOfUnit = (unit: Unit): number => unit.figure + (unit.c.raised ? 1 : 0);
+
+/** How a Combatant holds its body: whether it is Kneeling, its Lean, whether it is Ducking, and the figure it is. */
 export const postureOf = (unit: Unit): Posture => ({
   kneeling: unit.c.kneeling,
   lean: unit.c.lean,
   ducking: isDucking(unit.c),
+  figure: figureOfUnit(unit),
 });
 
 /** TCOMBAT, Bodies: the body of a Combatant as it stands. */

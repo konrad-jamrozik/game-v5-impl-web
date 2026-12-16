@@ -12,6 +12,7 @@ import type {
   PieceCatalog,
   PieceKind,
   TacticalBlastBreak,
+  BodyFigure,
   BodyVoxels,
   Direction,
   Facing,
@@ -24,6 +25,7 @@ import { mapShown, type MapShown } from '../combat-v2/map-model.ts';
 import type { MapPointerEvent } from '../combat-v2/map-scene.ts';
 import {
   BREAK_NOTHING,
+  CATALOGUE_FIGURE,
   CLOCK_RUNS_ON,
   CLOCK_TIME_UNITS_A_SECOND,
   SHOW_CHOICES,
@@ -61,6 +63,7 @@ export interface CatalogueTools {
     kneeling: boolean,
     kneelsUp: boolean,
     lean: Direction | null,
+    figure: BodyFigure,
   ): Answer<BodyVoxels>;
   getPieceBreaking(
     combatMap: CombatMap,
@@ -229,7 +232,7 @@ export function usePieceCatalogue(input: {
     }
     const tiles = figureTiles(kind, turns);
     const bodyOn = (kneeling: boolean): OutlineBox[] => {
-      const body = tools.getBodyVoxels(FIGURE_FACING, kneeling, false, null);
+      const body = tools.getBodyVoxels(FIGURE_FACING, kneeling, false, null, CATALOGUE_FIGURE);
       return body.ok ? bodyOutlineBoxes(body.value, kneeling ? tiles.kneeling : tiles.standing) : [];
     };
     return [...bodyOn(false), ...bodyOn(true)];

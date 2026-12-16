@@ -68,7 +68,7 @@ import type {
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
 import type { CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
-import type { VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+import type { BodyFigure, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
 import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
@@ -220,17 +220,23 @@ export {
   type ProbeTotal,
 } from './mechanics/combat-v2/probes.ts';
 export {
-  BODY_COUNT,
+  BODY_BUILDS,
+  BODY_HOLDS,
   BODY_HEIGHT,
   BODY_HEIGHTS,
   BODY_STANCES,
+  DATA_FACINGS,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
-  bodyIndex,
+  bodyBuildOf,
+  bodyHoldOf,
   stanceOf,
   weaponPoint,
   weaponReach,
+  type BodyBuild,
+  type BodyFigure,
+  type BodyHold,
   type BodyStance,
   type Posture,
   type VoxelPoint,
@@ -738,14 +744,15 @@ export interface Engine {
       ): Result<TacticalBlast>;
       /**
        * The Voxels of the body of a Combatant with that Facing that stands, is Kneeling, or kneels up, with that Lean
-       * or none: each Voxel by its place from the middle of the Tile of the Combatant, and the Weapon voxel of that
-       * body.
+       * or none, and is that figure, i.e. wears and holds that: each Voxel by its place from the middle of the Tile of
+       * the Combatant, and the Weapon voxel of that body.
        */
       getBodyVoxels(
         facing: Facing,
         kneeling: boolean,
         kneelsUp: boolean,
         lean: Direction | null,
+        figure: BodyFigure,
       ): Result<BodyVoxels>;
       /**
        * What the first step of a Blast with that `breach_radius`, in hundredths of a Tile, at `point`, in Voxels,
@@ -1284,12 +1291,13 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             explosive,
             tile,
           }) as Result<TacticalBlast>,
-        getBodyVoxels: (facing, kneeling, kneelsUp, lean) =>
+        getBodyVoxels: (facing, kneeling, kneelsUp, lean, figure) =>
           core.combatSimulatorTool(CONTROLLER, 'getBodyVoxels', {
             facing,
             kneeling,
             kneelsUp,
             lean,
+            figure,
           }) as Result<BodyVoxels>,
         getPieceBreaking: (combatMap, broken, point, breachRadius) =>
           core.combatSimulatorTool(CONTROLLER, 'getPieceBreaking', {

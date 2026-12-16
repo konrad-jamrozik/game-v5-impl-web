@@ -6,6 +6,7 @@
  * The bodies of a Game build are data: `generated/bodies.ts` holds them as `npm run bodies:generate` makes them from
  * the figure by which a Combatant is drawn. Nothing here reads the figure.
  */
+import type { WeaponShot } from '../../../gdr/types.ts';
 import { must } from '../../../kernel/index.ts';
 import { BODY_DATA } from './generated/bodies.ts';
 import { FACINGS, type Facing } from './geometry.ts';
@@ -52,10 +53,80 @@ export const KNEELS_UP_OVER = 15;
 export const WEAPON_LEAN_SHIFT = 10;
 export const WEAPON_FRONT_SHIFT = 4;
 
-/** How a Combatant holds its body: whether it is Kneeling, its Lean, if any, and whether it is Ducking. */
+/**
+ * TCOMBAT, Bodies, Bodies of a Game build: what a Combatant wears, from the least effective armor to the most: plain
+ * clothes and a bare head; a vest and a helmet; plates on its limbs; and a closed helmet.
+ */
+export const BODY_BUILDS = ['uniform', 'vest', 'plates', 'full'] as const;
+export type BodyBuild = (typeof BODY_BUILDS)[number];
+
+/** The least effective armor a Combatant of each build has. */
+export const BUILD_ARMOR: Readonly<Record<BodyBuild, number>> = {
+  uniform: 0,
+  vest: 20,
+  plates: 40,
+  full: 60,
+};
+
+export function bodyBuildOf(effectiveArmor: number): BodyBuild {
+  let build: BodyBuild = 'uniform';
+  for (const candidate of BODY_BUILDS) {
+    if (effectiveArmor >= BUILD_ARMOR[candidate]) {
+      build = candidate;
+    }
+  }
+  return build;
+}
+
+/** TCOMBAT, Bodies, Bodies of a Game build: as what a Combatant holds its weapon, which sets where its arms are. */
+export const BODY_HOLDS = ['pistol', 'submachineGun', 'longWeapon'] as const;
+export type BodyHold = (typeof BODY_HOLDS)[number];
+
+/** As what a Weapon is held, by its `shot`. No Weapon with a blade has a Weapon handling; it would be held as a pistol. */
+const HOLD_OF_SHOT: Readonly<Record<WeaponShot, BodyHold>> = {
+  blade: 'pistol',
+  light_pistol: 'pistol',
+  heavy_pistol: 'pistol',
+  laser_pistol: 'pistol',
+  submachine_gun: 'submachineGun',
+  rifle: 'longWeapon',
+  sighted_rifle: 'longWeapon',
+  machine_gun: 'longWeapon',
+  shotgun: 'longWeapon',
+  laser_rifle: 'longWeapon',
+  focused_laser_rifle: 'longWeapon',
+};
+export const bodyHoldOf = (shot: WeaponShot): BodyHold => HOLD_OF_SHOT[shot];
+
+/** TCOMBAT, Bodies, Bodies of a Game build: the figure a body is made of: what it wears and how it holds its weapon. */
+export interface BodyFigure {
+  readonly build: BodyBuild;
+  readonly hold: BodyHold;
+  readonly raised: boolean;
+}
+
+/** How many figures there are. */
+export const FIGURE_COUNT = BODY_BUILDS.length * BODY_HOLDS.length * 2;
+
+/** The place of a figure among all of them: of each build and hold first the lowered weapon, then the raised one. */
+export const figureIndex = ({ build, hold, raised }: BodyFigure): number =>
+  (BODY_BUILDS.indexOf(build) * BODY_HOLDS.length + BODY_HOLDS.indexOf(hold)) * 2 + (raised ? 1 : 0);
+
+/**
+ * TAI, Estimated Hit chance: the figure by whose bodies the Tactical AI estimates, whatever a Combatant wears and
+ * holds: with a vest and a helmet and a long weapon raised. A `Posture` that names no figure is of this one.
+ */
+export const ESTIMATE_FIGURE = figureIndex({ build: 'vest', hold: 'longWeapon', raised: true });
+
+/**
+ * How a Combatant holds its body: whether it is Kneeling, its Lean, if any, whether it is Ducking, and the figure it
+ * is.
+ */
 export interface Posture {
   readonly kneeling: boolean;
   readonly lean: Direction | null;
+  /** The place of its figure, as `figureIndex` gives it; absent for `ESTIMATE_FIGURE`. */
+  readonly figure?: number;
   /** TCOMBAT, Held back: whether it is Ducking, so that it does not kneel up; absent where it is not. */
   readonly ducking?: boolean;
 }
@@ -117,13 +188,27 @@ const digit = (text: string, at: number): number => Number.parseInt(text.charAt(
  * the north, each from the west, separated by commas. A place is its runs one after the other, each as two digits of
  * base 36: the height at which the run starts, and the height at which it ends. E.g. `7,0,1,2:0r,` is a body one Voxel
  * column wide whose north Voxel column stands 27 Voxels high over the middle of the north rim of its Tile.
+ *
+ * `quarters` turns it clockwise around the middle of its Tile by that many quarter turns.
  */
-export function bodyShapeOf(text: string): BodyShape {
+export function bodyShapeOf(text: string, quarters = 0): BodyShape {
   const [frame = '', places = ''] = text.split(':');
-  const [x0 = 0, y0 = 0, width = 0, depth = 0] = frame.split(',').map(Number);
-  const columns = places.split(',');
+  let [x0 = 0, y0 = 0, width = 0, depth = 0] = frame.split(',').map(Number);
+  let columns = places.split(',');
   if (columns.length !== width * depth) {
     throw new Error(`A body of the Game build holds ${columns.length} places for ${width} by ${depth}`);
+  }
+  for (let quarter = 0; quarter < quarters; quarter += 1) {
+    // What lay `y` Voxels south of the north rim of the Tile lies as far west of its east rim, and what lay `x` Voxels
+    // east of its west rim as far south of its north rim.
+    const turned = Array.from({ length: columns.length }, () => '');
+    columns.forEach((column, place) => {
+      const x = place % width;
+      const y = (place - x) / width;
+      turned[x * depth + (depth - 1 - y)] = column;
+    });
+    columns = turned;
+    [x0, y0, width, depth] = [TILE_VOXELS - y0 - depth, x0, depth, width];
   }
   const masks = new Uint32Array(width * depth);
   const runAt = new Uint16Array(width * depth + 1);
@@ -172,32 +257,62 @@ export function bodyShapeOf(text: string): BodyShape {
   };
 }
 
-let shapes: readonly BodyShape[] | null = null;
+/** No Lean, or one of the four. */
+const LEAN_COUNT = 1 + DIRECTIONS.length;
 
-/** How many bodies a Game build holds: for each of 3 ways it is high and each of 8 Facings, no Lean or one of four. */
-export const BODY_COUNT = BODY_STANCES.length * FACINGS.length * (1 + DIRECTIONS.length);
+/** How many bodies one figure has: for each of 3 ways it is high and each of 8 Facings, no Lean or one of four. */
+const BODIES_OF_A_FIGURE = BODY_STANCES.length * FACINGS.length * LEAN_COUNT;
+
+/** How many bodies a Game build holds. */
+export const BODY_COUNT = FIGURE_COUNT * BODIES_OF_A_FIGURE;
+
+/**
+ * The Facings of which `generated/bodies.ts` holds bodies: each other one is a quarter turn or more from one of these,
+ * and so is its body from the body of that one, with its Lean turned as far.
+ */
+export const DATA_FACINGS = ['north', 'northEast'] as const satisfies readonly Facing[];
+
+/** How many bodies `generated/bodies.ts` holds. */
+export const BODY_DATA_COUNT = FIGURE_COUNT * BODY_STANCES.length * DATA_FACINGS.length * LEAN_COUNT;
 
 /** The place of a body among the bodies of a Game build. */
-export const bodyIndex = (stance: BodyStance, facing: Facing, lean: Direction | null): number =>
-  (BODY_STANCES.indexOf(stance) * FACINGS.length + FACINGS.indexOf(facing)) * (1 + DIRECTIONS.length) +
+export const bodyIndex = (
+  stance: BodyStance,
+  facing: Facing,
+  lean: Direction | null,
+  figure: number = ESTIMATE_FIGURE,
+): number =>
+  figure * BODIES_OF_A_FIGURE +
+  (BODY_STANCES.indexOf(stance) * FACINGS.length + FACINGS.indexOf(facing)) * LEAN_COUNT +
   (lean === null ? 0 : 1 + DIRECTIONS.indexOf(lean));
 
-/** TCOMBAT, Bodies, Bodies of a Game build: every body, by its place. */
-export function bodyShapes(): readonly BodyShape[] {
-  if (shapes === null) {
-    if (BODY_DATA.length !== BODY_COUNT) {
-      throw new Error(
-        `The Game build holds ${BODY_DATA.length} bodies, and ${BODY_COUNT} ways to hold a body`,
-      );
-    }
-    shapes = BODY_DATA.map(bodyShapeOf);
+/** The bodies read from the data so far, by their places. */
+const shapes: (BodyShape | undefined)[] = [];
+
+/** TCOMBAT, Bodies, Bodies of a Game build: a body by its place, as `bodyIndex` gives it. It is read once. */
+export function bodyShapeAt(index: number): BodyShape {
+  let shape = shapes[index];
+  if (shape === undefined) {
+    const lean = index % LEAN_COUNT;
+    const facing = Math.floor(index / LEAN_COUNT) % FACINGS.length;
+    const held = Math.floor(index / (LEAN_COUNT * FACINGS.length));
+    const quarters = Math.floor(facing / DATA_FACINGS.length);
+    const four = DIRECTIONS.length;
+    const turnedLean = lean === 0 ? 0 : 1 + ((lean - 1 - quarters + four) % four);
+    const place = (held * DATA_FACINGS.length + (facing % DATA_FACINGS.length)) * LEAN_COUNT + turnedLean;
+    shape = bodyShapeOf(must(BODY_DATA[place], 'a body'), quarters);
+    shapes[index] = shape;
   }
-  return shapes;
+  return shape;
 }
 
 /** TCOMBAT, Bodies, Bodies of a Game build: the body of one way a Combatant holds itself. */
-export const bodyShape = (stance: BodyStance, facing: Facing, lean: Direction | null): BodyShape =>
-  must(bodyShapes()[bodyIndex(stance, facing, lean)], 'a body');
+export const bodyShape = (
+  stance: BodyStance,
+  facing: Facing,
+  lean: Direction | null,
+  figure: number = ESTIMATE_FIGURE,
+): BodyShape => bodyShapeAt(bodyIndex(stance, facing, lean, figure));
 
 /** The body of a Combatant on its Tile: its Voxels, placed on the Combat map. */
 export interface Body {
@@ -227,7 +342,7 @@ export function directionStep(direction: Direction): TilePosition {
  * whether a Kneeling Combatant kneels up on that Tile.
  */
 export function bodyOf(tile: TilePosition, posture: Posture, facing: Facing, kneelsUp: boolean): Body {
-  const shape = bodyShape(stanceOf(posture.kneeling, kneelsUp), facing, posture.lean);
+  const shape = bodyShape(stanceOf(posture.kneeling, kneelsUp), facing, posture.lean, posture.figure);
   return {
     shape,
     x: tile.x * TILE_VOXELS + shape.x0,

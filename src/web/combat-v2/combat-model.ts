@@ -13,6 +13,7 @@ import {
   DIRECTIONS,
   FACING_NAMES,
   SHOT_TYPE_NAMES,
+  bodyBuildOf,
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
@@ -135,7 +136,6 @@ import {
   type SymbolColour,
   type SymbolId,
 } from './symbols.ts';
-import { figureBuildOf } from './figure-parts.ts';
 import { dollStart, muzzlePoint, setDown } from './figure-rig.ts';
 import { NO_SOLIDS, fallOf, limpAt, numberOf, solidsOf, type FallCause, type Solids } from './rag-doll.ts';
 import { SHOT_EFFECT_TIME, type ShotEffect, type ShotHarm } from './shot-effects.ts';
@@ -2647,7 +2647,7 @@ export function figurePoses(
       y: place.y,
       facing: turn,
       ring: combatant.id === selection.selected ? 'selected' : ringed.has(combatant.id) ? 'selection' : null,
-      build: figureBuildOf(combatant.effectiveArmor),
+      build: bodyBuildOf(combatant.effectiveArmor),
       shot: shotOf(combatant.weapon) ?? UNKNOWN_SHOT,
       stride: strideOf(combatant, time, covered),
       raised: striking === null ? held : lerp(held, 1, striking.ready),
@@ -2734,7 +2734,7 @@ export function firingPose(
         ? facingTurn(combatant.facing)
         : Math.atan2(toward.x - from.x, toward.y - from.z),
     ring: null,
-    build: figureBuildOf(combatant.effectiveArmor),
+    build: bodyBuildOf(combatant.effectiveArmor),
     shot,
     stride: null,
     raised: 1,

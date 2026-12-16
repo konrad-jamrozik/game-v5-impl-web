@@ -207937,7 +207937,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
             ]
           ]
         },
-        "burst_interval": 3,
+        "burst_interval": 4,
         "scoped_sight_angle": 15,
         "sight_range": 30,
         "reference_attribute": 100,

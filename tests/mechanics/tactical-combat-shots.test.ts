@@ -13,6 +13,7 @@ import {
   BODY_HEIGHTS,
   TILE_VOXELS,
   UPRIGHT,
+  figureIndex,
   WEAPON_VOXELS,
   bodyOf as bodyAt,
   holdsWeapon,
@@ -826,7 +827,13 @@ describe('TCOMBAT: What a shot hits', () => {
     const seen = sightOf(
       ground.fire,
       weaponOn(ground, at(0, 3), UPRIGHT, combatant(state, A1).facing),
-      bodyOn(ground, at(10, 3), UPRIGHT, combatant(state, E1).facing),
+      // In plain clothes, with its long weapon lowered.
+      bodyOn(
+        ground,
+        at(10, 3),
+        { ...UPRIGHT, figure: figureIndex({ build: 'uniform', hold: 'longWeapon', raised: false }) },
+        combatant(state, E1).facing,
+      ),
       [],
     );
     expect(fire.spread).toBeCloseTo(SNAP_SPREAD, 9);
@@ -879,14 +886,14 @@ describe('TCOMBAT: What a shot hits', () => {
   });
 
   it('Bodies: a Combatant that leans over the Tile on which another stands does not shoot into it, and keeps its Line of fire', () => {
-    // The first Agent leans east, over the Tile on which the second stands and faces it: its Weapon voxel lies in
-    // that body.
+    // The first Agent leans east, over the Tile on which the second stands in a vest, its long weapon raised, and
+    // faces it: its Weapon voxel lies in that body.
     const state = begunByHand(
       scene(
         field(14),
         [
           { tile: at(0, 3), values: { raised: true, lean: 'east', facing: 'east' } },
-          { tile: at(1, 3), values: { facing: 'west' } },
+          { tile: at(1, 3), values: { facing: 'west', raised: true, effectiveArmor: 20 } },
         ],
         [{ tile: at(10, 3) }],
       ),
@@ -1048,7 +1055,8 @@ describe('TCOMBAT: What a shot hits', () => {
       const { hit, chance } = shares(walledFrom(16), leaning, { tile: at(8, 3) });
       expect(chance).toBeGreaterThan(0.05);
       expect(chance).toBeLessThan(0.9);
-      expect(Math.abs(hit - chance)).toBeLessThan(0.02);
+      // So near, and past a corner, the slices by which the Hit chance is worked out give it up to 3 hundredths off.
+      expect(Math.abs(hit - chance)).toBeLessThan(0.04);
       // With no Wall there, the shot hits more often.
       expect(chance).toBeLessThan(shares(field(16), leaning, { tile: at(8, 3) }).chance);
     });
@@ -1567,6 +1575,12 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     );
   };
 
+  /** A state with a helmet on every Combatant. */
+  const withHelmets = (state: TacticalCombatState): TacticalCombatState => ({
+    ...state,
+    combatants: state.combatants.map((item) => ({ ...item, effectiveArmor: 20 })),
+  });
+
   /** The state at the first Tick from a state on at which Agent 1 makes a Tactical action of a kind. */
   const doing = (
     state: TacticalCombatState,
@@ -1581,12 +1595,15 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
   };
 
   it('Bodies: how high its body is, and whether it kneels up, or would while Kneeling on its Tile', () => {
-    const state = stood();
+    const bare = stood();
+    const state = withHelmets(bare);
     // One for each Combatant, in their order.
     expect(bodiesOf(state).map((body) => body.combatant)).toEqual(state.combatants.map((item) => item.id));
     // In the open a body is 27 Voxels high, and a Kneeling Combatant would not kneel up.
     expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20 });
     expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: false });
+    // Without a helmet it is a Voxel lower.
+    expect(bodyOf(bare).height).toBe(BODY_HEIGHTS.standing - 1);
     // Beside a Half-wall, of whose Voxel columns the 12th Voxel from the ground stops a shot and the 15th does not, a
     // Kneeling Combatant kneels up. Beside Sandbags, which are lower than 12 Voxels, it does not.
     expect(HALF_WALL_TOP).toBeGreaterThanOrEqual(12);
@@ -1615,8 +1632,10 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
       'north',
       'wall',
     );
-    const state = begunByHand(
-      scene(map, [{ tile: at(0, 0) }, { tile: at(5, 3) }, { tile: at(5, 6) }], [{ tile: at(10, 0) }]),
+    const state = withHelmets(
+      begunByHand(
+        scene(map, [{ tile: at(0, 0) }, { tile: at(5, 3) }, { tile: at(5, 6) }], [{ tile: at(10, 0) }]),
+      ),
     );
     expect(bodyOf(state, A2).kneelsUp).toBe(true);
     expect(bodyOf(withValues(state, A2, { kneeling: true }), A2).height).toBe(BODY_HEIGHTS.kneelingUp);

@@ -126,6 +126,10 @@ export function spreadAt(play: VolleyPlay, time: number): number {
   return fire?.spread ?? play.spreads[tick] ?? 0;
 }
 
+/** SSIM, Sights view: the widest Spread that the playback shows, in degrees, to which the Sights view is fitted. */
+export const widestSpread = (play: VolleyPlay): number =>
+  Math.max(...play.spreads, ...play.fires.map((fire) => fire.spread));
+
 /** SSIM, Volley playback, Time bar: the time of the first Fire, which the views show while nothing is played. */
 export const firstFireTime = (play: VolleyPlay): number => play.fires[0]?.time ?? play.starts.fires;
 

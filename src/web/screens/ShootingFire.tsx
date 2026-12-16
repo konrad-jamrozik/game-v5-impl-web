@@ -163,8 +163,8 @@ function ObservedCounts(props: { observed: Observed }) {
 export const FIRE_COUNTS = [1, 10, 100] as const;
 
 /**
- * SSIM, Fire mode: "Fire ×1", "Fire ×10", and "Fire ×100", and the "Aim again" checkbox, which stand in the row that
- * opens the Shot tab.
+ * SSIM, Fire mode: "Fire ×1", "Fire ×10", and "Fire ×100", the "Aim again" checkbox, and "Clear marks", which stand in
+ * the row that opens the Shot tab.
  */
 export function FireButtons(props: {
   aimAgain: boolean;
@@ -172,6 +172,9 @@ export function FireButtons(props: {
   onFire: (volleys: number) => void;
   /** Why no Volley can be fired now, e.g. while Volleys are fired; null while they can. */
   busy: string | null;
+  onClear: () => void;
+  /** Whether any mark stands. */
+  marked: boolean;
 }) {
   return (
     <>
@@ -199,21 +202,26 @@ export function FireButtons(props: {
         />
         <span>Aim again</span>
       </label>
+      <Button
+        testId="ssim-clear-marks"
+        sound="select"
+        disabledReason={props.marked ? null : 'No shot has been fired'}
+        onClick={props.onClear}
+      >
+        Clear marks
+      </Button>
     </>
   );
 }
 
 /**
- * SSIM, Fire mode: the Seed field and "New seed", "Clear marks", and what was observed of the Volleys fired, which
- * stand in the second column of the Shot tab.
+ * SSIM, Fire mode: the Seed field and "New seed", and what was observed of the Volleys fired, which stand in the second
+ * column of the Shot tab.
  */
 export function FireResults(props: {
   seed: string;
   onSeed: (seed: string) => void;
   onNewSeed: () => void;
-  onClear: () => void;
-  /** Whether any mark stands. */
-  marked: boolean;
   /** The seed of the last press, e.g. "sim-3f9k2a#2"; null before the first. */
   lastPress: string | null;
   failure: string | null;
@@ -238,14 +246,6 @@ export function FireResults(props: {
         </label>
         <Button testId="ssim-new-seed" sound="select" onClick={props.onNewSeed}>
           New seed
-        </Button>
-        <Button
-          testId="ssim-clear-marks"
-          sound="select"
-          disabledReason={props.marked ? null : 'No shot has been fired'}
-          onClick={props.onClear}
-        >
-          Clear marks
         </Button>
       </div>
       {props.lastPress === null ? null : (

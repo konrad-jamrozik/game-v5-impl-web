@@ -850,6 +850,7 @@ export const bodyNumber = (ground: Ground, tile: TilePosition, posture: Posture,
     stanceOf(posture.kneeling, mayKneelUp(posture) && kneelsUpAt(ground, tile)),
     facing,
     posture.lean,
+    posture.figure,
   );
 
 /** One more than the greatest `bodyNumber` of a ground. */

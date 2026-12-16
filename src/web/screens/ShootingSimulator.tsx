@@ -26,19 +26,21 @@ import {
   FACING_NAMES,
   SHOOTING_EDGES,
   SHOOTING_GROUND_SIZE,
-  SHOT_TYPE_NAMES,
   STEP_TYPES,
   STEP_TYPE_NAMES,
   TIME_UNIT,
+  bodyBuildOf,
+  bodyHoldOf,
   rotatedFacing,
   shootingGround,
   weaponPoint,
+  type BodyFigure,
   type CombatSimulatorContent,
   type Direction,
   type Facing,
   type ShootingEdge,
   type ShotPicture,
-  type ShotType,
+  type Side,
   type StepType,
   type TacticalBody,
   type TacticalCombatState,
@@ -85,6 +87,7 @@ import {
   playedShots,
   spreadAt,
   volleyPlayOf,
+  widestSpread,
 } from '../shooting/playback.ts';
 import { setSetting, settingValue, theEngine, useSnapshot } from '../store.ts';
 import {
@@ -132,6 +135,7 @@ import {
   spreadDegreesText,
 } from '../shooting/shot.ts';
 import { Button, CloseControl, NumberField, typingIn } from '../ui.tsx';
+import { ShotTypeButtons } from './ShotTypeButtons.tsx';
 import { HelpNote, type HelpPart, type HelpSymbol } from './HelpNote.tsx';
 import { MapView } from './MapView.tsx';
 import { ChartsTab } from './ShootingCharts.tsx';
@@ -208,6 +212,18 @@ interface Playback {
   readonly key: string;
   readonly states: readonly TacticalCombatState[];
   readonly volleys: readonly FiredVolley[];
+}
+
+/** SSIM, Layout, Voxels: the body of one Combatant whose Voxels are outlined. */
+interface OutlinedBody {
+  readonly combatant: string;
+  readonly side: Side;
+  readonly tile: TilePosition;
+  readonly facing: Facing;
+  readonly kneeling: boolean;
+  readonly kneelsUp: boolean;
+  readonly lean: Direction | null;
+  readonly figure: BodyFigure;
 }
 
 /** SSIM, Fire mode, Marks: the colour of the mark of a shot, by what it hit where it ended. */
@@ -602,39 +618,6 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       ? null
       : values.parameters[STEP_TIMES[targetCrossing]].stepTime;
 
-  // SSIM, Layout, Voxels: over each Combatant the outline of every Voxel of its body, as the rules hold it, in its Side
-  // colour; the Sights view leaves out the shooter, from whose Weapon voxel it sees.
-  const { voxelsShown } = controls;
-  const bodyOutlines = useMemo(() => {
-    if (!voxelsShown || combat === null || !combat.ok) {
-      return null;
-    }
-    return combat.state.combatants.map((combatant) => {
-      const body = bodies.find((item) => item.combatant === combatant.id);
-      const voxels = tools.getBodyVoxels(
-        combatant.facing,
-        combatant.kneeling,
-        body?.kneelsUp ?? false,
-        combatant.lean,
-      );
-      return {
-        combatant: combatant.id,
-        boxes: voxels.ok ? bodyOutlineBoxes(voxels.value, combatant.tile, combatant.side) : [],
-      };
-    });
-  }, [voxelsShown, combat, bodies, tools]);
-  const mapOutlines = useMemo<readonly OutlineBox[] | null>(
-    () => bodyOutlines?.flatMap((outline) => outline.boxes) ?? null,
-    [bodyOutlines],
-  );
-  const sightsOutlines = useMemo<readonly OutlineBox[] | null>(
-    () =>
-      bodyOutlines
-        ?.filter((outline) => combat?.ok !== true || outline.combatant !== combat.shooter)
-        .flatMap((outline) => outline.boxes) ?? null,
-    [bodyOutlines, combat],
-  );
-
   // SSIM, Fire mode, Marks: any change of the ground, the Combatants, the Shooting values, or the Shot type clears the
   // marks, so they are kept with the key of all of these.
   const firingKey = JSON.stringify({
@@ -876,6 +859,70 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   // Spread shown, which moves as an Aim narrows the Spread.
   const aimShown = pictureShown?.ends[0]?.aimPoint ?? null;
   const aimScene = useMemo(() => (aimShown === null ? null : scenePointOfVoxels(aimShown)), [aimShown]);
+  // SSIM, Layout, Voxels: over each Combatant the outline of every Voxel of its body, as the rules hold it at the time
+  // shown, in its Side colour; the Sights view leaves out the shooter, from whose Weapon voxel it sees. The shooter's
+  // weapon is raised as its figure is drawn: from the end of the Raise on while a Volley is played, and at the first Fire
+  // otherwise.
+  const { voxelsShown } = controls;
+  const volleyRaised =
+    shownPlay === null || volleyPlay === null ? aimShown !== null : shownPlay.time >= volleyPlay.starts.aim;
+  const outlinedText = useMemo(() => {
+    if (!voxelsShown || combat === null || !combat.ok) {
+      return null;
+    }
+    const held = playedState === null ? bodies : playedBodies;
+    return JSON.stringify(
+      (playedState ?? combat.state).combatants.map((combatant): OutlinedBody => {
+        const shot = shotOf(combatant.weapon);
+        return {
+          combatant: combatant.id,
+          side: combatant.side,
+          tile: combatant.tile,
+          facing: combatant.facing,
+          kneeling: combatant.kneeling,
+          kneelsUp: held.find((item) => item.combatant === combatant.id)?.kneelsUp ?? false,
+          lean: combatant.lean,
+          figure: {
+            build: bodyBuildOf(combatant.effectiveArmor),
+            hold: shot === null ? 'longWeapon' : bodyHoldOf(shot),
+            raised: playedState === null && combatant.id === combat.shooter ? volleyRaised : combatant.raised,
+          },
+        };
+      }),
+    );
+  }, [voxelsShown, combat, playedState, bodies, playedBodies, shotOf, volleyRaised]);
+  // The bodies are read by their text, so that a frame that changes none of them forms no outline again.
+  const bodyOutlines = useMemo(
+    () =>
+      outlinedText === null
+        ? null
+        : (JSON.parse(outlinedText) as OutlinedBody[]).map((body) => {
+            const voxels = tools.getBodyVoxels(
+              body.facing,
+              body.kneeling,
+              body.kneelsUp,
+              body.lean,
+              body.figure,
+            );
+            return {
+              combatant: body.combatant,
+              boxes: voxels.ok ? bodyOutlineBoxes(voxels.value, body.tile, body.side) : [],
+            };
+          }),
+    [outlinedText, tools],
+  );
+  const mapOutlines = useMemo<readonly OutlineBox[] | null>(
+    () => bodyOutlines?.flatMap((outline) => outline.boxes) ?? null,
+    [bodyOutlines],
+  );
+  const sightsOutlines = useMemo<readonly OutlineBox[] | null>(
+    () =>
+      bodyOutlines
+        ?.filter((outline) => combat?.ok !== true || outline.combatant !== combat.shooter)
+        .flatMap((outline) => outline.boxes) ?? null,
+    [bodyOutlines, combat],
+  );
+
   const placedView = useMemo<CombatView | null>(() => {
     if (combat === null || !combat.ok) {
       return null;
@@ -1252,7 +1299,7 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
           eye={eye}
           aim={sightsAim}
           spread={spreadShown ?? 0}
-          fitSpread={spread ?? 0}
+          fitSpread={playShown && volleyPlay !== null ? widestSpread(volleyPlay) : (spread ?? 0)}
           outlines={sightsOutlines}
           target={targetPoints}
           onAim={(point: VoxelPoint) => {
@@ -1317,30 +1364,36 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                     }}
                     onFire={fire}
                     busy={fireBusy}
+                    onClear={() => {
+                      setFired(NOTHING_FIRED);
+                    }}
+                    marked={volleys.length > 0}
+                  />
+                }
+                playback={
+                  <VolleyPlayback
+                    play={volleyPlay}
+                    failure={volley?.ok === false ? volley.message : null}
+                    time={playTime}
+                    playing={volleyPlaying}
+                    speed={controls.playbackSpeed}
+                    busy={
+                      combat?.ok !== true
+                        ? 'The shooter has no place to shoot from'
+                        : playing !== null
+                          ? 'A Volley is being fired'
+                          : null
+                    }
+                    onPlay={pressPlay}
+                    onSpeed={(speed) => {
+                      setControls({ playbackSpeed: speed });
+                    }}
+                    onSeek={(time) => {
+                      setPlayed({ key: playKey, time, playing: false });
+                    }}
                   />
                 }
               >
-                <VolleyPlayback
-                  play={volleyPlay}
-                  failure={volley?.ok === false ? volley.message : null}
-                  time={playTime}
-                  playing={volleyPlaying}
-                  speed={controls.playbackSpeed}
-                  busy={
-                    combat?.ok !== true
-                      ? 'The shooter has no place to shoot from'
-                      : playing !== null
-                        ? 'A Volley is being fired'
-                        : null
-                  }
-                  onPlay={pressPlay}
-                  onSpeed={(speed) => {
-                    setControls({ playbackSpeed: speed });
-                  }}
-                  onSeek={(time) => {
-                    setPlayed({ key: playKey, time, playing: false });
-                  }}
-                />
                 {hitCounts === null || controls.panelWhole ? null : <HitCountsTable counts={hitCounts} />}
                 <FireResults
                   seed={seed}
@@ -1348,10 +1401,6 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
                   onNewSeed={() => {
                     setSeed(seedFrom(Math.random()));
                   }}
-                  onClear={() => {
-                    setFired(NOTHING_FIRED);
-                  }}
-                  marked={volleys.length > 0}
                   lastPress={lastPress}
                   failure={fireFailure}
                   observed={observed}
@@ -1508,10 +1557,10 @@ function Field(props: { label: string; children: ReactNode; title?: string }) {
 }
 
 /**
- * SSIM, Shooter and target: the Shot tab. It opens with one row of the Weapon, the Shot type, and the Fire mode
- * buttons. Under it stand two columns: the first holds the shooter's conditions, the target's Facing, the Postures, and
- * the Distance ring; the second the controls of the ground, Set Spread by hand, and then its children: the place of the
- * Volley playback, the Hit counts, and what Fire mode observed.
+ * SSIM, Shooter and target: the Shot tab. It opens with all that makes a shot, one under the other: the row of the
+ * Weapon, the Fire mode buttons, and "Clear marks"; the Shot types; and the Volley playback. Under them stand two
+ * columns: the first holds the shooter's conditions, the target's Facing, the Postures, and the Distance ring; the second
+ * the controls of the ground, Set Spread by hand, and then its children: the Hit counts, and what Fire mode observed.
  */
 function ShotTab(props: {
   controls: ShootingControls;
@@ -1524,7 +1573,9 @@ function ShotTab(props: {
   setControls: (change: Partial<ShootingControls>) => void;
   /** SSIM, Fire mode: the Fire buttons, in the row that opens the tab. */
   fireButtons: ReactNode;
-  /** SSIM, Volley playback, Hit counts, and Fire mode: the end of the second column. */
+  /** SSIM, Volley playback, under the Shot types. */
+  playback: ReactNode;
+  /** SSIM, Hit counts, and Fire mode: the end of the second column. */
   children: ReactNode;
 }) {
   const { controls, values, setControls, combat } = props;
@@ -1561,7 +1612,7 @@ function ShotTab(props: {
   const crossing = controls.targetCrossing !== null;
   return (
     <div className="ssim-shot" data-testid="ssim-shot">
-      {/* SSIM, Shooter and target: the row of the Weapon, the Shot type, and the Fire mode buttons. */}
+      {/* SSIM, Shooter and target: the row of the Weapon, the Fire mode buttons, and "Clear marks", and the Shot types. */}
       <div className="ssim-part ssim-row ssim-shot-row">
         <Field label="Weapon">
           <select
@@ -1580,24 +1631,18 @@ function ShotTab(props: {
             ))}
           </select>
         </Field>
-        <Field label="Shot type" title={CONDITION_TOOLTIPS.shotType}>
-          <select
-            data-testid="ssim-shot-type"
-            value={shotType ?? ''}
-            onChange={(event) => {
-              setControls({ shotType: event.target.value as ShotType, chartAim: null });
-              blurred(event);
-            }}
-          >
-            {(handling?.shotTypes ?? []).map((item) => (
-              <option key={item} value={item}>
-                {SHOT_TYPE_NAMES[item]}
-              </option>
-            ))}
-          </select>
-        </Field>
         {props.fireButtons}
+        <ShotTypeButtons
+          offered={handling?.shotTypes ?? []}
+          selected={shotType}
+          weaponName={handling === null ? 'Weapon' : props.weaponName(handling.weapon)}
+          tooltip={CONDITION_TOOLTIPS.shotType}
+          onSelect={(item) => {
+            setControls({ shotType: item, chartAim: null });
+          }}
+        />
       </div>
+      {props.playback}
 
       <div className="ssim-shot-columns">
         <div className="ssim-shot-column">

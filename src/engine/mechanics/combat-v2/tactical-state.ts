@@ -19,6 +19,7 @@ import {
   type TacticalCombatParametersGdr,
   type TacticalDetectionParametersGdr,
   type TacticalStrainParametersGdr,
+  type WeaponGdr,
 } from '../../../gdr/index.ts';
 import { deepEqual, deepFreezeWhole, isPermittedSeed } from '../../../kernel/index.ts';
 import type { CombatOutcome } from '../../state/types.ts';
@@ -78,6 +79,8 @@ export interface TacticalBuild {
   readonly combatParameters: CombatParametersGdr;
   /** TCOMBAT, PieceKind and PieceMaterial: the kinds of Piece of the Game build, with the Voxels of each. */
   readonly pieces: PieceCatalog;
+  /** The Weapons of the Game build, by their identifiers. */
+  readonly weapons: ReadonlyMap<string, WeaponGdr>;
 }
 
 /**

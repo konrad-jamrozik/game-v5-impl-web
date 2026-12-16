@@ -8367,8 +8367,8 @@ label:has(> input[type='checkbox']:disabled) {
   gap: 8px;
 }
 
-/* SSIM, Shooter and target: the Shot tab opens with one row of the Weapon, the Shot type, and the Fire mode buttons,
-   and under it stand two columns. */
+/* SSIM, Shooter and target: the Shot tab opens with one row of the Weapon, the Fire mode buttons, and "Clear marks",
+   with the Shot types and the Volley playback under it, and under those stand two columns. */
 .ssim-shot-row {
   flex-wrap: wrap;
   gap: 6px;
@@ -8388,6 +8388,31 @@ label:has(> input[type='checkbox']:disabled) {
 .ssim-shot-row .btn {
   flex: none;
   padding: 0 6px;
+}
+
+/* SSIM, Shooter and target, Shot type: the six buttons share the width of the row, each its icon and its name. */
+.ssim-shot-types {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  max-width: 760px;
+}
+
+.ssim-shot-types .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 4px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.ssim-shot-types svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .ssim-shot-columns {
@@ -8761,7 +8786,7 @@ input.ssim-value-refused {
 }
 
 .ssim-playback-row select {
-  width: 72px;
+  width: 84px;
 }
 
 .ssim-playback-time {
@@ -8817,6 +8842,27 @@ input.ssim-value-refused {
   margin-left: -1px;
   background: var(--text);
   pointer-events: none;
+}
+
+/* SSIM, Volley playback, Time bar: a thin line at the time of each Fire. */
+.ssim-time-fire {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--background);
+  pointer-events: none;
+}
+
+.ssim-fire-made {
+  color: var(--accent-text);
+}
+
+.ssim-time-legends {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
 }
 
 .ssim-time-legend {

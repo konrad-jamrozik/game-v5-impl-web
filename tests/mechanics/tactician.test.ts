@@ -668,12 +668,21 @@ describe('TAI: Firing positions', () => {
   });
 
   it('one that has the body of its Tile and no shot is in none, and goes to another Tile from which it would see an opponent', () => {
-    // Another Agent stands between it and the Enemy. A Wall on the east side of a Tile south of it hides the Enemy
+    // Another Agent stands between it and the Enemy, in a vest and with its weapon raised. A Wall on the east side of a Tile south of it hides the Enemy
     // from that Tile.
     const HIDDEN = at(5, 5);
     const map = withPiece(field(24), HIDDEN, 'east', 'wall');
     const barred = (values: NonNullable<Placed['values']>): TileScores =>
-      scoresOf(withLeast(fight(map, [{ tile: FROM, values }, { tile: at(7, 3) }]), 1), A1);
+      scoresOf(
+        withLeast(
+          fight(map, [
+            { tile: FROM, values },
+            { tile: at(7, 3), values: { raised: true, effectiveArmor: 20 } },
+          ]),
+          1,
+        ),
+        A1,
+      );
     // It takes the body of the Tile before it finds out.
     expect(barred({}).bound).toBe('firingPosition');
     const scores = barred(READY);

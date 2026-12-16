@@ -48,7 +48,6 @@ export function VolleyPlayback(props: {
   const end = play?.end ?? 0;
   return (
     <div className="ssim-part ssim-playback" data-testid="ssim-playback">
-      <h4 className="ssim-values-heading">Volley playback</h4>
       <div className="ssim-playback-row">
         <Button
           testId="ssim-play-volley"
@@ -79,7 +78,10 @@ export function VolleyPlayback(props: {
           <span className="figure" data-testid="ssim-playback-time">
             {timeUnitsText(time)}
           </span>
-          {` / ${timeUnitsText(end)} Time Units`}
+          {` / ${timeUnitsText(end)} Time Units · Tick `}
+          <span className="figure" data-testid="ssim-playback-tick">
+            {Math.floor(time)}
+          </span>
         </span>
       </div>
       {play === null ? null : (
@@ -128,21 +130,42 @@ export function VolleyPlayback(props: {
                 style={{ flexGrow: partLength(play, part) }}
               />
             ))}
+            {play.fires.map((fire) => (
+              <span
+                key={fire.time}
+                className="ssim-time-fire"
+                style={{ left: `${end <= 0 ? 0 : (fire.time / end) * 100}%` }}
+              />
+            ))}
             <span
               className="ssim-time-mark"
               style={{ left: `${end <= 0 ? 0 : (Math.min(end, time) / end) * 100}%` }}
             />
           </div>
-          <div className="ssim-time-legend">
-            {VOLLEY_PARTS.map((part) => (
-              <span key={part} className="ssim-time-legend-item">
-                <span className={`ssim-time-swatch ssim-time-${part}`} aria-hidden="true" />
-                {VOLLEY_PART_NAMES[part]}{' '}
-                <span className="figure" data-testid={`ssim-time-${part}`}>
-                  {timeUnitsText(partLength(play, part))}
+          <div className="ssim-time-legends">
+            <div className="ssim-time-legend">
+              {VOLLEY_PARTS.map((part) => (
+                <span key={part} className="ssim-time-legend-item">
+                  <span className={`ssim-time-swatch ssim-time-${part}`} aria-hidden="true" />
+                  {VOLLEY_PART_NAMES[part]}{' '}
+                  <span className="figure" data-testid={`ssim-time-${part}`}>
+                    {timeUnitsText(partLength(play, part))}
+                  </span>
                 </span>
-              </span>
-            ))}
+              ))}
+            </div>
+            {/* SSIM, Volley playback, Time bar: the Tick of each Fire, those made by the time shown in Accent text. */}
+            <div className="ssim-time-legend" data-testid="ssim-fire-ticks">
+              <span>{play.fires.length === 1 ? 'Fire in Tick' : 'Fires in Ticks'}</span>
+              {play.fires.map((fire) => (
+                <span
+                  key={fire.time}
+                  className={`figure${Math.floor(time) >= fire.time ? ' ssim-fire-made' : ''}`}
+                >
+                  {fire.time}
+                </span>
+              ))}
+            </div>
           </div>
         </>
       )}

@@ -30,7 +30,8 @@ import {
   TILE_VOXELS,
   WEAPON_VOXELS,
   bodyOf,
-  bodyShapes,
+  bodyIndex,
+  bodyShapeAt,
   directionStep,
   type Body,
 } from './bodies.ts';
@@ -112,6 +113,9 @@ const STANDING = BODY_STANCES.indexOf('standing');
 const KNEELING = BODY_STANCES.indexOf('kneeling');
 const KNEELING_UP = BODY_STANCES.indexOf('kneelingUp');
 
+/** TAI, Estimated Hit chance: the place of the first body of the one figure by whose bodies it is estimated. */
+const FIRST_BODY = bodyIndex('standing', FACINGS[0] as Facing, null);
+
 /**
  * The place among the bodies of the Game build of a body, a place in `POSTURES`, on a Tile on which a Kneeling one
  * kneels up or not, turned toward a direction of the set; see `bodyIndex`.
@@ -119,6 +123,7 @@ const KNEELING_UP = BODY_STANCES.indexOf('kneelingUp');
 function bodyAt(posture: number, kneelsUp: boolean, direction: number): number {
   const stance = isKneeling(posture) ? (kneelsUp ? KNEELING_UP : KNEELING) : STANDING;
   return (
+    FIRST_BODY +
     (stance * FACINGS.length + (DIRECTION_FACING[direction] as number)) * (1 + DIRECTIONS.length) +
     (posture % (1 + DIRECTIONS.length))
   );
@@ -141,10 +146,7 @@ export function openTable(body: number, direction: number): Uint16Array {
     return kept;
   }
   const started = probing.on ? probeStart('tai.openTable') : 0;
-  const shape = bodyShapes()[body];
-  if (shape === undefined) {
-    throw new Error(`The Game build has no body ${body}.`);
-  }
+  const shape = bodyShapeAt(body);
   const middle = TILE_VOXELS / 2;
   const placed: Body = { shape, x: shape.x0, y: shape.y0, midX: middle, midY: middle };
   const weapon = {

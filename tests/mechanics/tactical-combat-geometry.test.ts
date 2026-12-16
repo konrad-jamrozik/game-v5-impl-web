@@ -8,19 +8,23 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import {
+  BODY_BUILDS,
   BODY_HEIGHTS,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
+  bodyBuildOf,
   bodyHolds,
   bodyOf,
   bodyShapeOf,
   bodyVoxels,
   directionStep,
+  figureIndex,
   frontOf,
   holdsWeapon,
   weaponPoint,
   type Body,
+  type BodyFigure,
   type Posture,
   type VoxelPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
@@ -496,6 +500,7 @@ describe('TCOMBAT: what lies in front of a Combatant', () => {
 describe('TCOMBAT: Bodies', () => {
   const tile = at(4, 2);
   const kneeling: Posture = { kneeling: true, lean: null };
+  const FIGURE: BodyFigure = { build: 'uniform', hold: 'pistol', raised: false };
   /** The middle of the Tile, in Voxels. */
   const middle = { x: tile.x * TILE_VOXELS + TILE_VOXELS / 2, y: tile.y * TILE_VOXELS + TILE_VOXELS / 2 };
   /** Standing, Kneeling, and kneeling up: how a body is held, and whether it kneels up. */
@@ -612,15 +617,49 @@ describe('TCOMBAT: Bodies', () => {
     });
   });
 
+  it('Bodies of a Game build: a shot hits an arm that hangs beside a lowered pistol, and more of who wears more armor', () => {
+    const ground = groundOf(open(8, 5), [], RULES, [], PIECES).fire;
+    const posture = (figure: BodyFigure): Posture => ({ ...UPRIGHT, figure: figureIndex(figure) });
+    /** Beside its hips, at the height of its elbows, where an arm hangs; its legs stand no farther out. */
+    const hitsArm = (figure: BodyFigure): boolean[] =>
+      [-4, 4].map(
+        (aside) =>
+          traceShot(
+            ground,
+            { x: middle.x + aside, y: middle.y + TILE_VOXELS, z: 16.5 },
+            { dx: 0, dy: -1, dz: 0 },
+            [bodyOf(tile, posture(figure), 'south', false)],
+          ).stop.kind === 'body',
+      );
+    expect(hitsArm(FIGURE)).toEqual([true, true]);
+    expect(hitsArm({ ...FIGURE, raised: true })).toEqual([false, false]);
+    const voxels = BODY_BUILDS.map(
+      (build) => bodyOf(tile, posture({ ...FIGURE, build }), 'south', false).shape.voxels,
+    );
+    expect(voxels).toEqual(voxels.toSorted((a, b) => a - b));
+    expect(new Set(voxels).size).toBe(BODY_BUILDS.length);
+    // What a Combatant wears follows from its effective armor.
+    expect([0, 19, 20, 39, 40, 59, 60, 90].map(bodyBuildOf)).toEqual([
+      'uniform',
+      'uniform',
+      'vest',
+      'vest',
+      'plates',
+      'plates',
+      'full',
+      'full',
+    ]);
+  });
+
   it('getBodyVoxels: each Voxel of a body by its place from the middle of its Tile, and its Weapon voxel', () => {
     /** The Voxel column over the middle of a Tile is its 8th from the west and from the north. */
     const over = (TILE_VOXELS - 1) / 2;
     for (const facing of FACINGS) {
       for (const lean of [null, ...DIRECTIONS]) {
         for (const [kneels, kneelsUp] of HELD) {
-          const posture: Posture = { kneeling: kneels, lean };
+          const posture: Posture = { kneeling: kneels, lean, figure: figureIndex(FIGURE) };
           const body = bodyOf(at(0, 0), posture, facing, kneelsUp);
-          const given = bodyVoxelsOf(facing, kneels, kneelsUp, lean);
+          const given = bodyVoxelsOf(facing, kneels, kneelsUp, lean, FIGURE);
           if (isRejection(given)) {
             throw new Error(given.message);
           }
@@ -644,17 +683,20 @@ describe('TCOMBAT: Bodies', () => {
     }
     // The worked example of a Lean: leaning east and facing north-east, the Weapon voxel stands 10 Voxels toward the
     // Lean and 4 toward the front, the 22nd Voxel from the ground.
-    expect(bodyVoxelsOf('northEast', false, false, 'east')).toMatchObject({
+    expect(bodyVoxelsOf('northEast', false, false, 'east', FIGURE)).toMatchObject({
       weaponVoxel: { x: 10, y: -4, z: WEAPON_VOXELS.standing - 1 },
     });
     // A body that is not Kneeling does not kneel up.
-    expect(bodyVoxelsOf('north', false, true, null)).toEqual(bodyVoxelsOf('north', false, false, null));
+    expect(bodyVoxelsOf('north', false, true, null, FIGURE)).toEqual(
+      bodyVoxelsOf('north', false, false, null, FIGURE),
+    );
     // What is no Facing, no Lean, or neither yes nor no is rejected.
     for (const refused of [
-      bodyVoxelsOf('up', false, false, null),
-      bodyVoxelsOf('north', 'no', false, null),
-      bodyVoxelsOf('north', false, 1, null),
-      bodyVoxelsOf('north', false, false, 'up'),
+      bodyVoxelsOf('up', false, false, null, FIGURE),
+      bodyVoxelsOf('north', 'no', false, null, FIGURE),
+      bodyVoxelsOf('north', false, 1, null, FIGURE),
+      bodyVoxelsOf('north', false, false, 'up', FIGURE),
+      bodyVoxelsOf('north', false, false, null, { ...FIGURE, build: 'coat' }),
     ]) {
       expect(isRejection(refused)).toBe(true);
     }

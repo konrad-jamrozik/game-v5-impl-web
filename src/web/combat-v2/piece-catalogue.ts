@@ -12,6 +12,7 @@ import {
   withEdgePiece,
   withTileObject,
   type BlastLook,
+  type BodyFigure,
   type BodyVoxels,
   type BrokenPiece,
   type CombatMap,
@@ -189,14 +190,22 @@ export function figureTiles(
 
 /**
  * PCAT, Panel, Show, One kind: a standing figure and a Kneeling figure of the Agents' side beside the kind, so that
- * its size is read against a person. Each is the figure of which the rules have the body, so that the Voxel outlines
- * of a body lie on its figure.
+ * its size is read against a person. Each wears a vest and a helmet and holds a long weapon raised.
  */
+export const CATALOGUE_FIGURE: BodyFigure = { build: 'vest', hold: 'longWeapon', raised: true };
 export function catalogueFigures(kind: PieceKind, turns: number): FigurePose[] {
   const tiles = figureTiles(kind, turns);
   return [
-    { ...bodyPose('standing', FIGURE_FACING, null), id: 'catalogue-standing', ...tiles.standing },
-    { ...bodyPose('kneeling', FIGURE_FACING, null), id: 'catalogue-kneeling', ...tiles.kneeling },
+    {
+      ...bodyPose(CATALOGUE_FIGURE, 'standing', FIGURE_FACING, null),
+      id: 'catalogue-standing',
+      ...tiles.standing,
+    },
+    {
+      ...bodyPose(CATALOGUE_FIGURE, 'kneeling', FIGURE_FACING, null),
+      id: 'catalogue-kneeling',
+      ...tiles.kneeling,
+    },
   ];
 }
 

@@ -14,7 +14,6 @@ import {
   type CombatantArchetypeGdr,
   type GdrCatalog,
   type TacticalCombatTeamGdr,
-  type WeaponGdr,
 } from '../../../gdr/index.ts';
 import { isPermittedSeed, must, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
@@ -23,14 +22,18 @@ import { hundredthsOf } from '../combat/detached-combat.ts';
 import { ATTRIBUTE_DEFAULT, ATTRIBUTE_MAX, TERROR_MAX } from './attributes.ts';
 import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from './blast.ts';
 import {
-  BODY_HEIGHTS,
+  BODY_BUILDS,
+  BODY_HOLDS,
   TILE_VOXELS,
   bodyOf,
+  bodyShape,
   bodyVoxels,
   directionStep,
+  figureIndex,
   stanceOf as stanceOfBody,
   weaponPoint,
   type Body,
+  type BodyFigure,
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
@@ -82,6 +85,7 @@ import {
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
   bodyOfUnit,
+  figureOfUnit,
   handOut,
   hasTileInSight,
   hasUnitInSight,
@@ -165,11 +169,7 @@ export interface TacticalContent extends TacticalBuild {
   readonly handlings: readonly WeaponHandling[];
   /** TCOMBAT, Explosive: the Explosives, in their authored order. */
   readonly explosives: readonly Explosive[];
-  /**
-   * The Weapons and the Armors of the Game build, by their identifiers: the Combatants carry them, and a Weapon
-   * handling given in a setup may name a Weapon.
-   */
-  readonly weapons: ReadonlyMap<string, WeaponGdr>;
+  /** The Armors of the Game build, by their identifiers: the Combatants wear them. */
   readonly armors: ReadonlyMap<string, ArmorGdr>;
 }
 
@@ -1272,6 +1272,7 @@ function postureOn(sim: Sim, unit: Unit, tile: number): Posture {
     kneeling: unit.c.kneeling,
     lean: lean !== null && (tile === unit.at || leanOutAllowed(sim.ground, tile, lean)) ? lean : null,
     ducking: isDucking(unit.c),
+    figure: figureOfUnit(unit),
   };
 }
 
@@ -1484,7 +1485,7 @@ export function tacticalBodies(
     return {
       combatant: c.id,
       kneelsUp,
-      height: BODY_HEIGHTS[stanceOfBody(c.kneeling, kneelsUp)],
+      height: bodyShape(stanceOfBody(c.kneeling, kneelsUp), c.facing, null, figureOfUnit(unit)).top,
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
       aimPoint: seen === null || spread === null ? null : aimPointOf(seen, spread),
       spread,
@@ -1774,9 +1775,16 @@ export interface BodyVoxels {
   readonly weaponVoxel: BodyVoxel;
 }
 
+/** Whether a value names a figure: a build, a hold, and whether the weapon is raised. */
+const isBodyFigure = (value: unknown): value is BodyFigure =>
+  isRecord(value) &&
+  BODY_BUILDS.some((build) => build === value['build']) &&
+  BODY_HOLDS.some((hold) => hold === value['hold']) &&
+  typeof value['raised'] === 'boolean';
+
 /**
  * TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: the Voxels of the body of a Combatant with a Facing
- * that stands, is Kneeling, or kneels up, with a Lean or none, and the Weapon voxel of that body. They are the Voxels
+ * that stands, is Kneeling, or kneels up, with a Lean or none, and is that figure, and the Weapon voxel of that body. They are the Voxels
  * that a Line of fire and a Blast read, so whoever shows a body forms none of them again. A body that is not Kneeling
  * does not kneel up, whatever `kneelsUp` says.
  */
@@ -1785,19 +1793,21 @@ export function bodyVoxelsOf(
   kneeling: unknown,
   kneelsUp: unknown,
   lean: unknown,
+  figure: unknown,
 ): BodyVoxels | Rejection {
   if (
     !isFacing(facing) ||
     typeof kneeling !== 'boolean' ||
     typeof kneelsUp !== 'boolean' ||
-    (lean !== null && !isDirection(lean))
+    (lean !== null && !isDirection(lean)) ||
+    !isBodyFigure(figure)
   ) {
     return malformed(
-      'A body is asked for with a Facing, whether it is Kneeling, whether it kneels up, and a Lean or none.',
+      'A body is asked for with a Facing, whether it is Kneeling, whether it kneels up, a Lean or none, and a figure.',
     );
   }
   const tile: TilePosition = { x: 0, y: 0 };
-  const posture: Posture = { kneeling, lean };
+  const posture: Posture = { kneeling, lean, figure: figureIndex(figure) };
   const up = kneeling && kneelsUp;
   // The middle of a Voxel lies half a Voxel from its corner, and the Voxel column over the middle of a Tile is its 8th.
   const middle = (TILE_VOXELS - 1) / 2 + 0.5;

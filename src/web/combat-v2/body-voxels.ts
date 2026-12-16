@@ -1,9 +1,10 @@
 /**
  * CSIM2, Combatants on the Map view; TCOMBAT, Bodies, Bodies of a Game build: the bodies of the rules, made from the
- * figure by which a Combatant is drawn, so that a shot hits what is seen. For each way a Combatant holds itself, i.e.
- * standing, Kneeling, or kneeling up, with each of the 8 Facings, with no Lean or with one of the four, a body is the
- * Voxels whose middle lies in the figure as it stands still in that way, with a vest and a helmet and its weapon
- * raised, without the weapon.
+ * figure by which a Combatant is drawn, so that a shot hits what is seen. For each figure, i.e. what it wears, as what
+ * it holds its weapon, and whether the weapon is raised, and for each way it holds itself, i.e. standing, Kneeling, or
+ * kneeling up, with each of the 8 Facings, with no Lean or with one of the four, a body is the Voxels whose middle lies
+ * in the figure as it stands still in that way, without the weapon. The figure is the same from each quarter turn, so
+ * the bodies of two Facings are made, and the engine turns them to the others.
  *
  * `npm run bodies:generate` writes what this makes to `src/engine/mechanics/combat-v2/generated/bodies.ts`, which
  * the engine reads; the engine never reads the figure. The Map view draws a Combatant in the very poses this takes:
@@ -11,31 +12,42 @@
  * there. Nothing here reads the page.
  */
 import {
+  BODY_BUILDS,
+  BODY_HOLDS,
   BODY_STANCES,
+  DATA_FACINGS,
   DIRECTIONS,
-  FACINGS,
   TILE_VOXELS,
+  type BodyFigure,
+  type BodyHold,
   type BodyStance,
   type Direction,
   type Facing,
 } from '../../engine/index.ts';
+import type { ShotKind } from '../combat-replay.ts';
 import { kneelingDrop, leanReach } from './combat-model.ts';
 import { facingTurn, type FigurePose } from './combat-view.ts';
-import { figureMesh, weaponMeshKey, type FigureBuild } from './figure-parts.ts';
+import { figureMesh, weaponMeshKey } from './figure-parts.ts';
 import { figureParts } from './figure-rig.ts';
 import { VOXEL } from './map-model.ts';
 
-/** CSIM2, Combatants on the Map view: a body is made of the figure with a vest and a helmet, whatever a Combatant wears. */
-export const BODY_BUILD: FigureBuild = 'vest';
-
-/** The weapon the figure holds raised while its body is made: a long one, held against its shoulder with both hands. */
-export const BODY_SHOT = 'rifle';
+/** The weapon a figure holds while the bodies of a hold are made. Those of one hold put the arms nearly the same. */
+const SHOT_OF_HOLD: Readonly<Record<BodyHold, ShotKind>> = {
+  pistol: 'light_pistol',
+  submachineGun: 'submachine_gun',
+  longWeapon: 'rifle',
+};
 
 /**
- * CSIM2, Combatants on the Map view: the figure as it stands still in one way a Combatant holds itself, on the Tile in
- * column 0 of row 0: with a vest and a helmet and its weapon raised.
+ * CSIM2, Combatants on the Map view: a figure as it stands still in one way a Combatant holds itself, on the Tile in
+ * column 0 of row 0.
  */
-export function bodyPose(stance: BodyStance, facing: Facing, lean: Direction | null): FigurePose {
+export function bodyPose(
+  figure: BodyFigure,
+  stance: BodyStance,
+  facing: Facing,
+  lean: Direction | null,
+): FigurePose {
   return {
     id: 'body',
     side: 'agents',
@@ -43,10 +55,10 @@ export function bodyPose(stance: BodyStance, facing: Facing, lean: Direction | n
     y: 0,
     facing: facingTurn(facing),
     ring: null,
-    build: BODY_BUILD,
-    shot: BODY_SHOT,
+    build: figure.build,
+    shot: SHOT_OF_HOLD[figure.hold],
     stride: null,
-    raised: 1,
+    raised: figure.raised ? 1 : 0,
     kick: 0,
     fallen: 0,
     kneel: stance === 'standing' ? 0 : kneelingDrop(stance === 'kneelingUp'),
@@ -207,20 +219,22 @@ export function bodyOfPose(pose: FigurePose): string {
 }
 
 /**
- * TCOMBAT, Bodies, Bodies of a Game build: every body, in the order in which the engine finds one: standing, Kneeling,
- * and kneeling up; within each the 8 Facings; and within each of those no Lean, and then a Lean toward north, east,
+ * TCOMBAT, Bodies, Bodies of a Game build: the bodies the engine reads, in the order in which it finds one: each build;
+ * within each, each hold; within each, the weapon lowered and raised; within each, standing, Kneeling, and kneeling up;
+ * within each the Facings of `DATA_FACINGS`; and within each of those no Lean, and then a Lean toward north, east,
  * south, and west.
  */
 export function bodyData(): string[] {
-  const bodies: string[] = [];
-  for (const stance of BODY_STANCES) {
-    for (const facing of FACINGS) {
-      for (const lean of [null, ...DIRECTIONS]) {
-        bodies.push(bodyOfPose(bodyPose(stance, facing, lean)));
-      }
-    }
-  }
-  return bodies;
+  const figures = BODY_BUILDS.flatMap((build) =>
+    BODY_HOLDS.flatMap((hold) => [false, true].map((raised): BodyFigure => ({ build, hold, raised }))),
+  );
+  return figures.flatMap((figure) =>
+    BODY_STANCES.flatMap((stance) =>
+      DATA_FACINGS.flatMap((facing) =>
+        [null, ...DIRECTIONS].map((lean) => bodyOfPose(bodyPose(figure, stance, facing, lean))),
+      ),
+    ),
+  );
 }
 
 /** The text of `src/engine/mechanics/combat-v2/generated/bodies.ts` that holds some bodies. */

@@ -6,6 +6,7 @@
  * Each part is modelled once, as the figure stands at rest, in centimetres: +x is its left, +y is up, and +z is ahead
  * of it. `figure-rig.ts` says where each part is in a pose, and the scene in `map-scene.ts` draws them.
  */
+import type { BodyBuild } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import {
   IDENTITY,
@@ -52,28 +53,10 @@ const made = (material: FigureMaterial): number => FIGURE_MATERIALS.indexOf(mate
 
 /**
  * CSIM2, Combatants on the Map view, Armor: what a figure wears, from the least effective armor to the most: plain
- * clothes and a bare head; a vest and a helmet; plates on its limbs; and a closed helmet.
+ * clothes and a bare head; a vest and a helmet; plates on its limbs; and a closed helmet. The rules make a body of each,
+ * so they are the builds of the bodies.
  */
-export const FIGURE_BUILDS = ['uniform', 'vest', 'plates', 'full'] as const;
-export type FigureBuild = (typeof FIGURE_BUILDS)[number];
-
-/** The least effective armor a figure of each build has. */
-export const BUILD_ARMOR: Readonly<Record<FigureBuild, number>> = {
-  uniform: 0,
-  vest: 20,
-  plates: 40,
-  full: 60,
-};
-
-export function figureBuildOf(armor: number): FigureBuild {
-  let build: FigureBuild = 'uniform';
-  for (const candidate of FIGURE_BUILDS) {
-    if (armor >= BUILD_ARMOR[candidate]) {
-      build = candidate;
-    }
-  }
-  return build;
-}
+export type FigureBuild = BodyBuild;
 
 /** How one build differs from another: how much thicker its limbs are for what covers them, and what it wears. */
 interface Look {

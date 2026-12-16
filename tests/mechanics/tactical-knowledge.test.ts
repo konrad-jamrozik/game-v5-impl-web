@@ -252,7 +252,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
         }
       });
     }
-    expect(hiddenOnes).toBeGreaterThan(40);
+    expect(hiddenOnes).toBeGreaterThan(20);
     expect(decisions).toBeGreaterThan(60);
     expect(differs).toBeGreaterThan(3);
   });

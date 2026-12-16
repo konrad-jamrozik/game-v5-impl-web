@@ -12,6 +12,7 @@ import {
   TILE_VOXELS,
   bodyOf,
   bodyVoxels,
+  figureIndex,
   weaponPoint,
   type VoxelPoint,
 } from '../../src/engine/mechanics/combat-v2/bodies.ts';
@@ -890,7 +891,14 @@ describe('TCOMBAT: Blast, Harm', () => {
     const map = withPiece(field(), at(7, 2), 'west', 'half_wall');
     const ground = groundOf(map, [], RULES, [], PIECES);
     const { before, burst } = played(map, [{ tile: at(7, 2) }, AWAY]);
-    const body = bodyOf(at(7, 2), { kneeling: false, lean: null }, combatant(burst, E1).facing, false);
+    // In plain clothes, with its long weapon lowered.
+    const figure = figureIndex({ build: 'uniform', hold: 'longWeapon', raised: false });
+    const body = bodyOf(
+      at(7, 2),
+      { kneeling: false, lean: null, figure },
+      combatant(burst, E1).facing,
+      false,
+    );
     // The Half-wall fills a box: 2 Voxels thick astride its Edge, from a Voxel before the Edge to a Voxel past it,
     // and from the ground to its top. A Voxel of the body is reached when the straight line from the Blast point to
     // its middle passes outside that box.
