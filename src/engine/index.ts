@@ -303,6 +303,7 @@ export {
   type ExplosiveUnderWay,
 } from './mechanics/combat-v2/explosives.ts';
 export type { ReleaseRefusal } from './mechanics/combat-v2/blast.ts';
+export { prepareTacticalCombats } from './mechanics/combat-v2/estimate.ts';
 export {
   ADVANCE_MAX_TICKS,
   type BodyVoxel,

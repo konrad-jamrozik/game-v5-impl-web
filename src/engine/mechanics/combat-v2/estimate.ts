@@ -165,6 +165,28 @@ export function openTable(body: number, direction: number): Uint16Array {
   return table;
 }
 
+/** How many of the ways to hold a body toward a direction `prepareTacticalCombats` has gone through. */
+let prepared = 0;
+
+/**
+ * Forms up to `most` more of the Open Hit chance tables before a Tactical combat asks for them, and gives whether every
+ * one is formed. There are 480, and each takes about 2 ms, so the Ticks in which the first decisions of the first
+ * Tactical combat are made would otherwise each form several. It changes no result.
+ */
+export function prepareTacticalCombats(most: number): boolean {
+  const ways = COVER_DIRECTIONS * BODIES * 2;
+  for (let left = most; prepared < ways && left > 0; prepared += 1) {
+    const direction = prepared % COVER_DIRECTIONS;
+    const held = Math.floor(prepared / COVER_DIRECTIONS);
+    const body = bodyAt(held % BODIES, held >= BODIES, direction);
+    if (openTables[body * COVER_DIRECTIONS + direction] === undefined) {
+      openTable(body, direction);
+      left -= 1;
+    }
+  }
+  return prepared >= ways;
+}
+
 /**
  * Where the width of a Spread at its target lies in an Open Hit chance table, apart from the length of the line: the
  * part of the place that the Spread gives, `OPEN_STEPS × log2(the radius of the Spread at a length of one Voxel)`,

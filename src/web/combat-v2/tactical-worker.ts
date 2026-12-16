@@ -7,6 +7,7 @@
  */
 import {
   createTacticalTools,
+  prepareTacticalCombats,
   setTacticalProbes,
   takeTacticalProbes,
   type TacticalCombatState,
@@ -31,6 +32,17 @@ const recording = new TacticalRecording();
 const kept = new Map<number, TacticalCombatState>();
 let handedOut = 0;
 let profiling = false;
+
+/**
+ * Forms what every fight reads a little at a time from when the Worker starts, i.e. while the Combatants are placed, so
+ * that the first Ticks of the fight do not wait for it. A request is answered between two such parts of about 8 ms.
+ */
+const prepare = (): void => {
+  if (!prepareTacticalCombats(4)) {
+    setTimeout(prepare, 0);
+  }
+};
+setTimeout(prepare, 0);
 
 const stateOf = (ref: StateRef): TacticalCombatState | null =>
   ref.kind === 'given' ? ref.state : (kept.get(ref.number) ?? null);

@@ -9,7 +9,13 @@
  * picks the two teams. A fight that the time limit ends counts like any other.
  */
 import { createHash } from 'node:crypto';
-import { MemoryStorage, createEngine, type Engine, type TacticalCombatState } from '../src/engine/index.ts';
+import {
+  MemoryStorage,
+  createEngine,
+  prepareTacticalCombats,
+  type Engine,
+  type TacticalCombatState,
+} from '../src/engine/index.ts';
 import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
 
 /** A fight of the benchmark: its CombatMap, and the TacticalCombatTeam of each side. */
@@ -69,6 +75,8 @@ export interface Benchmark {
 
 /** Opens an engine on the Game build, with the setups of the benchmark. */
 export async function openBenchmark(): Promise<Benchmark> {
+  // As the Worker of the Combat simulator V2 does while the Combatants are placed.
+  prepareTacticalCombats(Infinity);
   let id = 0;
   const engine = await createEngine({
     storage: new MemoryStorage(),
