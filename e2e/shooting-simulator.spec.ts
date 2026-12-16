@@ -193,6 +193,25 @@ test('SSIM, Values: an edit its GDR permits changes the Spread at once, and one 
   await expect(id(page, 'ssim-spread')).toHaveText(opening ?? '');
 });
 
+test('SSIM, Fire mode, When it fires: the Fire buttons are disabled while a control is set that a Volley fired does not follow, and name each one set', async ({
+  page,
+}) => {
+  await page.goto('/?shooting-simulator');
+  await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);
+  const fire = id(page, 'ssim-fire-1');
+  await expect(fire).toBeEnabled();
+  await id(page, 'ssim-spread-by-hand').check();
+  await id(page, 'ssim-last-step').selectOption('sprint');
+  await id(page, 'ssim-target-crossing').selectOption('sprint');
+  await expect(fire).toBeDisabled();
+  await expect(fire).toHaveAttribute('title', /Set Spread by hand.*Last Step.*Target crossing/);
+  await id(page, 'ssim-spread-by-hand').uncheck();
+  await id(page, 'ssim-last-step').selectOption('');
+  await expect(fire).toBeDisabled();
+  await id(page, 'ssim-target-crossing').selectOption('');
+  await expect(fire).toBeEnabled();
+});
+
 test('SSIM, Fire mode: Fire ×10 fires ten Volleys and shows what was observed', async ({ page }) => {
   await page.goto('/?shooting-simulator');
   await expect(id(page, 'ssim-hit-chance')).toHaveText(/%$/);

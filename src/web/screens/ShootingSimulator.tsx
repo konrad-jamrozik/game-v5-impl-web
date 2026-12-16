@@ -834,14 +834,23 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
       addFired(key, result.value);
     });
   };
+  // SSIM, Fire mode, When it fires: what a Volley fired would not follow, each with how to undo it.
+  const notFollowed = [
+    aimPoint === null ? null : 'the Aim point you set (press Aim automatically)',
+    spreadByHand ? 'Set Spread by hand (turn it off)' : null,
+    lastStep === null ? null : 'Last Step (set it to None)',
+    targetCrossing === null ? null : 'Target crossing (set it to Stays)',
+  ].filter((item) => item !== null);
   const fireBusy =
     combat?.ok !== true
       ? 'The shooter has no place to shoot from'
-      : playing !== null
-        ? 'A Volley is being played'
-        : firing
-          ? 'Volleys are being fired'
-          : null;
+      : notFollowed.length > 0
+        ? `A Volley fired does not follow ${notFollowed.join(', ')}`
+        : playing !== null
+          ? 'A Volley is being played'
+          : firing
+            ? 'Volleys are being fired'
+            : null;
 
   // SSIM, Shooter and target, Target: the Tile a drag of the target would move it to, tinted while it is dragged.
   const [dragTo, setDragTo] = useState<TilePosition | null>(null);
