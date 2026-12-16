@@ -3685,9 +3685,9 @@ export interface ViewReadings {
   readonly strain?: readonly TacticalStrain[] | null;
   /** Symbols, Names: whether the name of every Combatant Able to fight stands under it. */
   readonly names: boolean;
-  /** Symbols, Go to marks: what of the Go to of every Combatant the floor shows. */
-  readonly goToMarks: GoToChoice;
-  /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while Paths are shown. */
+  /** Symbols, Go to marks: whether the floor shows the Go to of every Combatant. */
+  readonly goToMarks: boolean;
+  /** Symbols, Go to marks: the Tiles of the Path of the Go to of each Combatant, by its id, while they are shown. */
   readonly goToPaths: ReadonlyMap<string, readonly TilePosition[]>;
   /** Orders by pointer, Blast: what the Blast of the marked Explosive would do at the Tile under the pointer. */
   readonly blast: BlastPreview | null;
@@ -3745,32 +3745,15 @@ export function spreadConeLabel(spread: number, hitChance: number): string {
   return `${spread.toFixed(1)}° · ${thousandthsText(hitChance)}`;
 }
 
-/** CSIM2, Symbols: the Go to marks select: Off, Tiles, or Tiles and Paths. */
-export type GoToChoice = 'off' | 'tiles' | 'paths';
-
-export const GO_TO_CHOICES: readonly { readonly choice: GoToChoice; readonly label: string }[] = [
-  { choice: 'off', label: 'Off' },
-  { choice: 'tiles', label: 'Tiles' },
-  { choice: 'paths', label: 'Tiles and Paths' },
-];
-
-/** CSIM2, Symbols: the select opens at Tiles, and the checkboxes open on. */
-export const OPENING_GO_TO_CHOICE: GoToChoice = 'tiles';
-
-/** CSIM2, Symbols: the keys that press the Task symbols and Exposure symbols checkboxes and step the select. */
+/** CSIM2, Symbols: the keys that press the Task symbols and Exposure symbols checkboxes. */
 export const TASK_SYMBOLS_KEY = 'T';
 export const EXPOSURE_SYMBOLS_KEY = 'X';
 /** CSIM2, Symbols: the B key presses the Health bars checkbox. */
 export const HEALTH_BARS_KEY = 'B';
 /** CSIM2, Symbols: the N key presses the Names checkbox. */
 export const NAMES_KEY = 'N';
+/** CSIM2, Symbols: the O key presses the Go to marks checkbox. */
 export const GO_TO_MARKS_KEY = 'O';
-
-/** CSIM2, Symbols: the O key steps through the options of the Go to marks select. */
-export function nextGoToChoice(choice: GoToChoice): GoToChoice {
-  const index = GO_TO_CHOICES.findIndex((item) => item.choice === choice);
-  return GO_TO_CHOICES[(index + 1) % GO_TO_CHOICES.length]?.choice ?? OPENING_GO_TO_CHOICE;
-}
 
 /** CSIM2, Symbols: what the line above the Map view tells of one side. */
 export interface SideCommand {
@@ -3963,7 +3946,7 @@ function goToMarks(
   readings: ViewReadings,
   knowledge: KnowledgeChoice,
 ): GoToMark[] {
-  if (readings.goToMarks === 'off') {
+  if (!readings.goToMarks) {
     return [];
   }
   const accented = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
@@ -3977,7 +3960,7 @@ function goToMarks(
     ) {
       return [];
     }
-    const tiles = readings.goToMarks === 'paths' ? readings.goToPaths.get(combatant.id) : undefined;
+    const tiles = readings.goToPaths.get(combatant.id);
     return [
       {
         side: combatant.side,
@@ -4001,7 +3984,7 @@ export const NO_READINGS: ViewReadings = {
   healthBars: false,
   strain: null,
   names: false,
-  goToMarks: 'off',
+  goToMarks: false,
   goToPaths: new Map(),
   blast: null,
 };

@@ -5,8 +5,6 @@
  */
 import { NO_ARCHETYPE_EDITS, archetypeEditsOf, type ArchetypeEdits } from './archetypes.ts';
 import {
-  GO_TO_CHOICES,
-  OPENING_GO_TO_CHOICE,
   OPENING_PANEL_CHOICE,
   OPENING_SEED,
   OPENING_SPEED,
@@ -15,7 +13,6 @@ import {
   SCORE_TERMS,
   SPEEDS,
   SIGHT_CHOICES,
-  type GoToChoice,
   type PanelChoice,
   type ScoreTerm,
   type SightChoice,
@@ -80,15 +77,15 @@ export interface ViewOptions {
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
   /**
-   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, and the Names checkboxes, and
-   * the Go to marks select.
+   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, the Names, and the Go to marks
+   * checkboxes.
    */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly healthBarsOn: boolean;
   readonly strainBarsOn: boolean;
   readonly namesOn: boolean;
-  readonly goToMarks: GoToChoice;
+  readonly goToMarksOn: boolean;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
   readonly ordersByPointerOn: boolean;
   /** Fight, Combatants: whether the rows of each side are folded away. */
@@ -141,7 +138,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   healthBarsOn: true,
   strainBarsOn: true,
   namesOn: false,
-  goToMarks: OPENING_GO_TO_CHOICE,
+  goToMarksOn: true,
   ordersByPointerOn: false,
   agentsFolded: false,
   enemiesFolded: false,
@@ -168,6 +165,14 @@ function lookOf(held: Record<string, unknown>): MapLook {
   }
   const textured = held['textured'];
   return typeof textured === 'boolean' ? (textured ? 'textured' : 'flat') : OPENING_VIEW_OPTIONS.look;
+}
+
+/**
+ * Symbols, Go to marks: what the checkbox opens at where the setting does not hold it. A setting stored while a select
+ * of three options stood in its place holds that option instead, of which only `off` showed nothing.
+ */
+export function goToMarksOpening(held: Record<string, unknown>): boolean {
+  return held['goToMarks'] === 'off' ? false : OPENING_VIEW_OPTIONS.goToMarksOn;
 }
 
 /**
@@ -223,7 +228,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     healthBarsOn: onOff(held['healthBarsOn'], opening.healthBarsOn),
     strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
     namesOn: onOff(held['namesOn'], opening.namesOn),
-    goToMarks: GO_TO_CHOICES.find((item) => item.choice === held['goToMarks'])?.choice ?? opening.goToMarks,
+    goToMarksOn: onOff(held['goToMarksOn'], goToMarksOpening(held)),
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),
     enemiesFolded: onOff(held['enemiesFolded'], opening.enemiesFolded),

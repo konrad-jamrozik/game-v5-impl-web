@@ -103,7 +103,6 @@ import {
   replayStepLabel,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
-  nextGoToChoice,
   scoreBars,
   shownTileScore,
   sideCommand,
@@ -532,7 +531,7 @@ export function CombatSimulatorV2({
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, strainBarsOn } = options;
-  const { namesOn, goToMarks, ordersByPointerOn } = options;
+  const { namesOn, goToMarksOn, ordersByPointerOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -1114,7 +1113,7 @@ export function CombatSimulatorV2({
       : null;
   const goToPaths = useMemo(() => {
     const paths = new Map<string, readonly TilePosition[]>();
-    if (plannedState === null || goToMarks !== 'paths') {
+    if (plannedState === null || !goToMarksOn) {
       return paths;
     }
     for (const combatant of plannedState.combatants) {
@@ -1127,7 +1126,7 @@ export function CombatSimulatorV2({
       }
     }
     return paths;
-  }, [tools, plannedState, goToMarks]);
+  }, [tools, plannedState, goToMarksOn]);
   // CSIM2, Orders by pointer, Outlook: that of the Tile under the pointer, and of the Tile the selected Combatant
   // stands on while the pointer is over none.
   const outlookX = !reading || actor === null ? null : (hoverX ?? actor.tile.x);
@@ -1370,7 +1369,7 @@ export function CombatSimulatorV2({
         strain: strainBarsOn ? strain : null,
         names: namesOn,
         exposures,
-        goToMarks,
+        goToMarks: goToMarksOn,
         goToPaths,
         blast: blast?.preview ?? null,
         cone,
@@ -2817,7 +2816,7 @@ export function CombatSimulatorV2({
     } else if (reading && key === GO_TO_MARKS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setOptions({ goToMarks: nextGoToChoice(goToMarks) });
+      setOptions({ goToMarksOn: !goToMarksOn });
     }
   };
   useEffect(() => {
@@ -3763,7 +3762,7 @@ export function CombatSimulatorV2({
               },
               taskSymbolsOn,
               exposureSymbolsOn,
-              goToMarks,
+              goToMarksOn,
               onTaskSymbols: (on) => {
                 setOptions({ taskSymbolsOn: on });
               },
@@ -3782,8 +3781,8 @@ export function CombatSimulatorV2({
               onLogExpanded: (expanded) => {
                 setOptions({ logExpanded: expanded });
               },
-              onGoToMarks: (choice) => {
-                setOptions({ goToMarks: choice });
+              onGoToMarks: (on) => {
+                setOptions({ goToMarksOn: on });
               },
               // TSIM, Tactics panel, Fight: the Sight part also holds the Fire teams and the Tactician marks checkboxes.
               moreSight: tacticsOn ? (

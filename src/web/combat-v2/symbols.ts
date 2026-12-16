@@ -32,7 +32,8 @@ export type SymbolId =
   | 'sights'
   | 'bar'
   | 'bars'
-  | 'name';
+  | 'name'
+  | 'goTo';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
 export interface SymbolShape {
@@ -132,6 +133,8 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   bars: { stroke: '', fill: 'M3 4.5H18V8H3ZM3 10.2H13V13.8H3ZM3 16H21V19.5H3Z' },
   // Names: a letter over a line.
   name: { stroke: 'M7 16L12 4L17 16M9 11.5H15M4 20.5H20', fill: '' },
+  // Go to marks: a Path that bends on its way to a Tile, which is marked.
+  goTo: { stroke: 'M3 20.5H9L13 13M10.5 3H21V13H10.5Z', fill: '' },
   // Aim lines: the sight of a weapon, a ring with four marks.
   aim: {
     stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',

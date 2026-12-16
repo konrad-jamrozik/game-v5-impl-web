@@ -70,12 +70,10 @@ import {
   type SightChoice,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
-  GO_TO_CHOICES,
   GO_TO_MARKS_KEY,
   NAMES_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
-  type GoToChoice,
   type ScoreBar,
 } from '../combat-v2/combat-model.ts';
 import { STRAIN_BARS_KEY, heldBackTag } from '../combat-v2/held-back.ts';
@@ -538,12 +536,12 @@ export interface SightControls {
   readonly onKnowledge: (choice: KnowledgeChoice) => void;
   readonly contactsOn: boolean;
   readonly onContacts: (on: boolean) => void;
-  /** CSIM2, Symbols: the checkboxes and the select. */
+  /** CSIM2, Symbols: the checkboxes. */
   readonly strainBarsOn: boolean;
   readonly onStrainBars: (on: boolean) => void;
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
-  readonly goToMarks: GoToChoice;
+  readonly goToMarksOn: boolean;
   readonly onTaskSymbols: (on: boolean) => void;
   readonly onExposureSymbols: (on: boolean) => void;
   readonly healthBarsOn: boolean;
@@ -553,7 +551,7 @@ export interface SightControls {
   /** CSIM2, Log lines: whether the Tactical log part is expanded. */
   readonly logExpanded: boolean;
   readonly onLogExpanded: (expanded: boolean) => void;
-  readonly onGoToMarks: (choice: GoToChoice) => void;
+  readonly onGoToMarks: (on: boolean) => void;
   readonly onTileScores: (on: boolean) => void;
   readonly onScoreTerm: (term: ScoreTerm) => void;
   readonly onSightOf: (choice: SightChoice) => void;
@@ -880,24 +878,19 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
           </label>
           <label
             className="inline"
-            title={`What of the Go to of every Combatant the floor shows (${GO_TO_MARKS_KEY})`}
+            title={`Mark the Tile that every Combatant goes to, and draw its Path to it (${GO_TO_MARKS_KEY})`}
           >
-            <span>Go to marks</span>
-            <kbd>{GO_TO_MARKS_KEY}</kbd>
-            <select
+            <input
+              type="checkbox"
               data-testid="combat-go-to-marks"
-              value={sight.goToMarks}
+              checked={sight.goToMarksOn}
               onChange={(event) => {
-                sight.onGoToMarks(event.target.value as GoToChoice);
+                sight.onGoToMarks(event.target.checked);
                 letGo(event);
               }}
-            >
-              {GO_TO_CHOICES.map(({ choice, label }) => (
-                <option key={choice} value={choice}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            />
+            <span>Go to marks</span>
+            <kbd>{GO_TO_MARKS_KEY}</kbd>
           </label>
         </div>
       </section>

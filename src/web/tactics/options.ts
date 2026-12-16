@@ -6,6 +6,7 @@
  */
 import {
   OPENING_VIEW_OPTIONS,
+  goToMarksOpening,
   viewOptionsOf,
   viewOptionsText,
   type ViewOptions,
@@ -62,10 +63,10 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
 
 /**
  * TSIM, Layout: the Game build defaults of the view options of the Combat simulator V2 that the Tactics simulator opens
- * with otherwise: the mono colours look, the Names checkbox on, and the Go to marks select at Tiles and Paths. The
- * Plain view checkbox opens at what the Drill says.
+ * with otherwise: the mono colours look, and the Names checkbox on. The Plain view checkbox opens at what the Drill
+ * says.
  */
-const TACTICS_OPENING_VIEW: Partial<ViewOptions> = { look: 'mono', namesOn: true, goToMarks: 'paths' };
+const TACTICS_OPENING_VIEW: Partial<ViewOptions> = { look: 'mono', namesOn: true };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -124,6 +125,7 @@ export function tacticsViewOptionsOf(value: unknown): {
     ...OPENING_VIEW_OPTIONS,
     ...TACTICS_OPENING_VIEW,
     plainViewOn: drillOf(tactics.drill).plainView === true,
+    goToMarksOn: goToMarksOpening(held),
   };
   const withDefaults = Object.fromEntries(
     Object.entries(opened).map(([key, otherwise]) => [key, held[key] ?? otherwise]),

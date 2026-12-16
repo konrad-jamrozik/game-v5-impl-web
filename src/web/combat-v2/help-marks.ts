@@ -12,13 +12,7 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
-import {
-  GO_TO_MARKS_KEY,
-  BAR_LOOKS,
-  HELD_BACK_LOOKS,
-  SYMBOL_LOOKS,
-  type SideCommand,
-} from './combat-model.ts';
+import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
 import type { FloorPoint } from './combat-view.ts';
 import { MAP_PALETTE } from './palette.ts';
 import {
@@ -213,10 +207,8 @@ const FLOOR_GROUP: HelpGroup = {
     },
     {
       heading: 'Go to marks',
-      shownBy: {
-        text: `Shown by the Go to marks select in the Symbols part, or the ${GO_TO_MARKS_KEY} key.`,
-      },
-      text: 'the Tile a Combatant goes to. The thin line along its Path is drawn while the Go to marks select is at Tiles and Paths.',
+      shownBy: 'goToMarksOn',
+      text: 'the Tile a Combatant goes to, and a thin line along its Path to that Tile.',
       pictures: [
         goToPicture(
           'agents',
