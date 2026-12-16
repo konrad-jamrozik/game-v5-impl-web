@@ -10,32 +10,23 @@ import type { TilePosition } from './map.ts';
 import { aimTime, floorDiv, type ShotType } from './shots.ts';
 import { maximumMorale, stepTimesOf } from './strain.ts';
 import { breakOff, decideBy, giveOrder, stepTypeNow } from './tactical-orders.ts';
-import {
-  bodiesChanged,
-  lineOfFire,
-  pictureOf,
-  stopThinking,
-  tilesInUse,
-  type Sim,
-  type Unit,
-} from './tactical-sim.ts';
+import { bodiesChanged, lineOfFire, pictureOf, tilesInUse, type Sim, type Unit } from './tactical-sim.ts';
 import type { UnnervedKind } from './tactical-state.ts';
 
 /**
  * TCOMBAT, Combatants out of the fight and Held back: a Combatant has no Tactical order any more, and none of what the
  * Tactical AI had under way or due for it.
  */
-export function dropOrder(sim: Sim, unit: Unit): void {
+export function dropOrder(unit: Unit): void {
   unit.c.order = null;
   unit.c.boundFrom = null;
   unit.c.ai = { decided: unit.c.ai.decided, decideAt: null, reactAt: null };
-  stopThinking(sim, unit);
 }
 
 /** What an Unnerved Combatant does from now on, until the time at which it has its wits again. */
 function unnerve(sim: Sim, unit: Unit, kind: UnnervedKind, until: number): void {
   unit.c.unnerved = { kind, until };
-  dropOrder(sim, unit);
+  dropOrder(unit);
   breakOff(unit);
   // One that is Freezing is Ducking, so it may have another body.
   bodiesChanged(sim);

@@ -115,7 +115,6 @@ import {
   type TacticalAiRules,
   type TacticalOrderRequest,
   type SettledBy,
-  type TacticalThinking,
   type TracedTile,
   type Task,
   type UnderFire,
@@ -1013,36 +1012,37 @@ export function concealedWays(
   return ways;
 }
 
-/** The Tile scores of a Combatant, by the index of each Tile, each in hundredths. */
+/** What a Combatant would find on a Tile: its Tile score there and every term of it, each in hundredths. */
+interface WeighedTile {
+  readonly tile: number;
+  readonly score: number;
+  readonly offence: number;
+  readonly exposure: number;
+  readonly travel: number;
+  readonly pull: number;
+  readonly spacing: number;
+  readonly shelter: number;
+  readonly fieldOfFire: number;
+  /** TAI, Body on a Tile: the body the Tile is weighed with, as a place in `POSTURES`. */
+  readonly body: number;
+}
+
+/** The Tile scores of a Combatant. */
 interface Scoring {
   readonly caution: number;
   readonly bound: BoundState;
   /** The Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each. */
-  readonly candidates: readonly number[];
-  /** For each Tile: 1 where it is a Candidate Tile. */
-  readonly isCandidate: Uint8Array;
-  /** Whether every Candidate Tile is weighed, so that `chosen` is the Tile a decision settles on. */
-  readonly complete: boolean;
-  /** The Tile that the Go to of the Combatant names; -1 where it has none. */
-  readonly goingTo: number;
-  /** Where they are asked for: every other Tile to which a Path of at most reach_time leads, scored all the same. */
-  readonly others: readonly number[];
-  readonly score: Float64Array;
-  readonly offence: Float64Array;
-  readonly exposure: Float64Array;
-  readonly travel: Float64Array;
-  readonly pull: Float64Array;
-  readonly spacing: Float64Array;
-  readonly shelter: Float64Array;
-  readonly fieldsOfFire: Float64Array;
-  /** TAI, Body on a Tile: the body each Tile is weighed with, as a place in `POSTURES`. */
-  readonly body: Uint8Array;
-  /** TAI, Travel, Exposure of a Step: the Exposure of each Tile for the Combatant not Kneeling and with no Lean. */
-  readonly stepExposure: Float64Array;
+  readonly candidates: readonly WeighedTile[];
+  /** Where they are asked for: every other Tile to which a Path of at most reach_time leads, weighed all the same. */
+  readonly others: readonly WeighedTile[];
+  /** The Tile that the Go to of the Combatant names, or the Tile it stands on. */
+  readonly present: number;
+  /** The Candidate Tile that a decision keeps or takes. */
+  readonly chosen: WeighedTile;
+  /** TAI, Travel, Exposure of a Step: that of a Tile for the Combatant not Kneeling and with no Lean. */
+  readonly stepExposure: (tile: number) => number;
   /** For each Tile a Path leads to: the Tile from which its last Step goes; -1 for the Tile the Combatant stands on. */
   readonly from: Int32Array;
-  /** The Tile the Combatant keeps or takes, where every Candidate Tile is weighed. */
-  readonly chosen: number;
   readonly opponents: readonly Opponent[];
   /** The Damage rate of the Combatant on a Tile with a body against an opponent, as its Offence counts it. */
   readonly dealtTo: (opponent: Opponent, tile: number, posture: number) => number;
@@ -1057,24 +1057,15 @@ interface Scoring {
 }
 
 /**
- * Which Candidate Tiles `scoreTiles` weighs: every one where they are at most `first`, and otherwise the first
- * `first` of them in their order; or those of `tiles` that are Candidate Tiles, and the Tile the Combatant stands on
- * where `tiles` holds it.
- */
-type Weigh = { readonly first: number } | { readonly tiles: readonly number[] };
-
-const EVERY_TILE: Weigh = { first: Infinity };
-
-/**
  * TAI, Tile score: the Tile score of each Candidate Tile of a Combatant that is Able to fight, and the Tile a decision
  * settles on. It reads the state as it stands and changes nothing. `getTileScores` shows what it returns and `decide`
  * decides by it, so what is shown is what the Tactical AI decides with.
  */
-function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE): Scoring {
+function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const scored = probing.on ? probeStart('tai.scoreTiles') : 0;
   let started = probing.on ? probeStart('tai.opponents') : 0;
   const { ground, ai, rules } = sim;
-  const { size, width } = ground;
+  const { width } = ground;
   const c = unit.c;
   const { foes, others } = sidesOf(sim, unit);
   const caution = cautionOf(ai, unit);
@@ -1271,11 +1262,11 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
    * of them, and at least one counts.
    */
   // Each Tile is counted once a decision, since several Candidate Tile rules and the Tile score ask about it.
-  const sheltersKnown = new Int32Array(size).fill(-1);
+  const sheltersKnown = new Map<number, { readonly counted: number; readonly against: number }>();
   const shelterCount = (tile: number): { readonly counted: number; readonly against: number } => {
-    const known = sheltersKnown[tile] as number;
-    if (known >= 0) {
-      return { counted: known >> 16, against: known & 0xffff };
+    const known = sheltersKnown.get(tile);
+    if (known !== undefined) {
+      return known;
     }
     const x = tile % width;
     const y = (tile - x) / width;
@@ -1298,8 +1289,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         }
       }
     }
-    sheltersKnown[tile] = (counted << 16) | against;
-    return { counted, against };
+    const count = { counted, against };
+    sheltersKnown.set(tile, count);
+    return count;
   };
   /**
    * TAI, Field of fire: that of a Tile against the opponent at the least distance from it, and of several at that
@@ -1368,13 +1360,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   // Combatant that keeps its Tile has no Candidate Tile but the one it stands on, and, while that is no Sheltered
   // Tile for it, the Sheltered Tiles to which a Path of at most shelter_reach leads.
   const { closed } = tilesInUse(sim, unit);
-  const named = new Uint8Array(size);
-  for (const other of others) {
-    const to = orderedTo(sim, other);
-    if (to >= 0) {
-      named[to] = 1;
-    }
-  }
+  const named = new Set(rooms.map((room) => room.to));
   const anchor = c.task === 'holding' ? c.taskTile : null;
   // It does not go straight back: no Path it weighs enters the Tile its last Step left until rethink_time after it
   // left it, so that Tile is no Candidate Tile either.
@@ -1403,28 +1389,30 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   }
   const goingTo = c.order !== null && c.order.kind === 'goTo' ? tileIndex(ground, c.order.tile) : -1;
   const doorsShut = anchor === null || inFlames ? null : pastDoors(ground, field);
-  const stepExposure = new Float64Array(size);
-  /** For each Tile a Path leads to: what `underFireTo` gives, once it was asked for, and −1 until then. */
-  const underFire = new Float64Array(size).fill(-1);
-  underFire[unit.at] = 0;
+  /** TAI, Travel, Exposure of a Step, by the Tile to which it goes, once it was asked for. */
+  const stepExposures = new Map<number, number>();
+  /** What `underFireTo` gives for each Tile, once it was asked for. */
+  const underFire = new Map([[unit.at, 0]]);
   /**
    * TAI, Travel: the sum, over each Step of the Path to a Tile, of Exposure × the time of the Step. The Exposure of a
    * Step is that of the Tile to which it goes, where the Combatant is not Kneeling and has no Lean.
    */
   const underFireTo = (tile: number): number => {
     const path: number[] = [];
-    for (let at = tile; (underFire[at] as number) < 0; at = field.from[at] as number) {
+    let at = tile;
+    let sum = underFire.get(at);
+    for (; sum === undefined; sum = underFire.get(at)) {
       path.push(at);
+      at = field.from[at] as number;
     }
     for (let place = path.length - 1; place >= 0; place -= 1) {
       const to = path[place] as number;
-      const from = field.from[to] as number;
       const exposed = exposureAt(to, UPRIGHT_BODY);
-      stepExposure[to] = exposed;
-      underFire[to] =
-        (underFire[from] as number) + exposed * ((field.time[to] as number) - (field.time[from] as number));
+      stepExposures.set(to, exposed);
+      sum += exposed * ((field.time[to] as number) - (field.time[field.from[to] as number] as number));
+      underFire.set(to, sum);
     }
-    return underFire[tile] as number;
+    return sum;
   };
   // Harm of a way, for a move of the Bound:
   //
@@ -1436,12 +1424,16 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
   const exposureHere = bound === 'moveToMake' ? exposureAt(unit.at, bodyHeld) : 0;
   const stood = sim.time - (c.lastStep === null ? 0 : c.lastStep.at);
   const bears = TIME_UNIT * ai.boundHarmShare * c.healthHundredths * (ai.boundPatience + stood);
-  const isBorne = (tile: number, time: number): boolean =>
-    100 * ai.boundPatience * (underFireTo(tile) - exposureHere * time) <= bears;
-  /** Whether a Tile other than the one it stands on, reached at a time, is a Candidate Tile by what is said above. */
+  const isBorne = (tile: number): boolean =>
+    bound !== 'moveToMake' ||
+    100 * ai.boundPatience * (underFireTo(tile) - exposureHere * (field.time[tile] as number)) <= bears;
+  /**
+   * Whether the rules above leave a Tile other than the one it stands on, reached at a time, but for the harm of the
+   * way to it, which takes far more work than any other of them.
+   */
   const isOpen = (tile: number, time: number): boolean => {
     // No Burning Tile is a Candidate Tile but the one the Combatant stands on.
-    if (named[tile] === 1 || time > limit || sim.flames[tile] === 1) {
+    if (named.has(tile) || time > limit || sim.flames[tile] === 1) {
       return false;
     }
     if (
@@ -1484,125 +1476,116 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
         return false;
       }
     }
-    // Far Tiles are weighed more coarsely: a Tile to which the Path takes more than fine_reach_time is a Candidate
-    // Tile only when its column and its row are both even, or when it is a Sheltered Tile for the Combatant, or the
-    // Tile that its Go to names.
-    if (time > ai.fineReachTime) {
-      const x = tile % width;
-      if ((x % 2 !== 0 || ((tile - x) / width) % 2 !== 0) && tile !== goingTo && !isSheltered(tile)) {
-        return false;
-      }
-    }
-    return bound !== 'moveToMake' || isBorne(tile, time);
+    return true;
   };
 
-  // Candidate Tiles: the Tile it stands on, then the others in the order of the time of the Path to each, and among
-  // those of the same time, by row and then by column, as the Paths reach them.
-  const isCandidate = new Uint8Array(size);
-  const found = (): number[] =>
-    field.reached.filter((tile) => tile === unit.at || isOpen(tile, field.time[tile] as number));
-  let candidates = found();
+  // Pull: Round down to hundredths(pull_weight × (way left from its Tile − way left from the Candidate Tile) / 10).
+  const pullAt = (tile: number): number => {
+    const left = wayLeft(tile);
+    return wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
+  };
+  /**
+   * TAI, Rough score, the part that takes next to no work: Pull − travel_weight × time of the Path / 10, rounded down
+   * to hundredths. The Rough score of the Tile is this − Spacing + Shelter, so it is at most shelter_bonus more.
+   */
+  const roughlyDrawn = (tile: number): number =>
+    pullAt(tile) + floorDiv(-ai.travelWeight * (field.time[tile] as number), TIME_UNIT);
+
+  // Candidate Tiles, the few that are weighed: a Combatant that is not the Team leader of its Fire team, while the Team
+  // leader has the same Task, weighs only those of the Tiles that lie at a distance of at most team_radius from the Tile
+  // of its Team leader, i.e. the Tile that the Go to of the Team leader names, or the Tile it stands on; all of them
+  // where none does.
+  const leader = teamLeaderOf(sim, unit);
+  const follows = leader !== unit && leader.c.task === c.task;
+  const leaderTo = follows ? orderedTo(sim, leader) : -1;
+  const around = leaderTo >= 0 ? leaderTo : leader.at;
+  const ax = around % width;
+  const ay = (around - ax) / width;
+  const isNear = (tile: number): boolean => {
+    const x = tile % width;
+    return distanceOf(x - ax, (tile - x) / width - ay) <= ai.teamRadius;
+  };
+  // And one that has not made its move of the Bound goes from cover to cover: only to a Sheltered Tile, where one of the
+  // Tiles is one. So the Candidate Tiles come from the first of these kinds of which there is one.
+  const inTeam = follows ? [isNear, null] : [null];
+  const kinds = (bound === 'moveToMake' ? [isSheltered, null] : [null]).flatMap((covered) =>
+    inTeam.map(
+      (near) => (tile: number) => (near === null || near(tile)) && (covered === null || covered(tile)),
+    ),
+  );
+
+  /**
+   * Of the Tiles that the rules above leave, those that are Candidate Tiles besides the Tile it stands on, in the order
+   * of the time of the Path to each, and among those of the same time, by row and then by column: the Tile that its Go
+   * to names, and the most_candidate_tiles others of the greatest Rough score, of several with the same the first in
+   * that order.
+   *
+   * The Tiles are looked at by what their Rough score is at most, the greatest first, so that the Shelter, the Spacing,
+   * and the harm of the way are worked out for no Tile that could not come to be one of them.
+   */
+  const picked = (): number[] => {
+    const drawn = field.reached
+      .filter((tile) => tile !== unit.at && isOpen(tile, field.time[tile] as number))
+      .map((tile, place) => ({ tile, place, drawn: roughlyDrawn(tile) }))
+      .sort((a, b) => b.drawn - a.drawn);
+    for (const isKind of kinds) {
+      const best: { readonly tile: number; readonly place: number; readonly rough: number }[] = [];
+      for (const { tile, place, drawn: most } of drawn) {
+        const last = best.length < ai.mostCandidateTiles ? undefined : best[best.length - 1];
+        if (last !== undefined && most + ai.shelterBonus < last.rough) {
+          break;
+        }
+        if (tile === goingTo || !isKind(tile)) {
+          continue;
+        }
+        const rough = most - spacingAt(tile) + shelterAt(tile);
+        const enters =
+          last === undefined || rough > last.rough || (rough === last.rough && place < last.place);
+        if (!enters || !isBorne(tile)) {
+          continue;
+        }
+        if (last !== undefined) {
+          best.pop();
+        }
+        const after = best.findIndex(
+          (one) => one.rough < rough || (one.rough === rough && one.place > place),
+        );
+        best.splice(after < 0 ? best.length : after, 0, { tile, place, rough });
+      }
+      const ordered = drawn.find(({ tile }) => tile === goingTo);
+      if (ordered !== undefined && isKind(goingTo) && isBorne(goingTo)) {
+        best.push({ ...ordered, rough: 0 });
+      }
+      if (best.length > 0) {
+        return best.sort((a, b) => a.place - b.place).map((one) => one.tile);
+      }
+    }
+    return [];
+  };
+  let candidates = picked();
   // Falling back: where no Path takes it nearer, e.g. since one of the others of its side stands in the only doorway,
-  // it weighs every Tile it reaches instead, so that it makes room.
-  const barred = goingBack && wayLeftHere > 0 && candidates.length === 1;
+  // it weighs the Tiles it reaches instead, so that it makes room.
+  const barred = goingBack && wayLeftHere > 0 && candidates.length === 0;
   if (barred) {
     nearerOnly = false;
-    candidates = found();
-  }
-  for (const tile of candidates) {
-    isCandidate[tile] = 1;
-  }
-  // Candidate Tiles: a Combatant that has not made its move of the Bound goes from cover to cover: when at least one
-  // of the Tiles other than the one it stands on is a Sheltered Tile for it, only the Sheltered Tiles among them are
-  // Candidate Tiles.
-  if (bound === 'moveToMake') {
-    const kept = candidates.filter((tile) => tile === unit.at || isSheltered(tile));
-    if (kept.length > 1) {
-      for (const tile of candidates) {
-        isCandidate[tile] = 0;
-      }
-      for (const tile of kept) {
-        isCandidate[tile] = 1;
-      }
-      candidates = kept;
-    }
-  }
-  // Candidate Tiles: a Combatant that is not the Team leader of its Fire team, while the Team leader has the same
-  // Task, weighs only those of these Tiles that lie at a distance of at most team_radius from the Tile of its Team
-  // leader, i.e. the Tile that the Go to of the Team leader names, or the Tile it stands on, and the Tile the Combatant
-  // stands on. Where none of them but the Tile it stands on is left, it weighs all of these Tiles.
-  const leader = teamLeaderOf(sim, unit);
-  if (leader !== unit && leader.c.task === c.task) {
-    const leaderTo = orderedTo(sim, leader);
-    const around = leaderTo >= 0 ? leaderTo : leader.at;
-    const ax = around % width;
-    const ay = (around - ax) / width;
-    const near = candidates.filter((tile) => {
-      const x = tile % width;
-      return tile === unit.at || distanceOf(x - ax, (tile - x) / width - ay) <= ai.teamRadius;
-    });
-    if (near.some((tile) => tile !== unit.at)) {
-      for (const tile of candidates) {
-        isCandidate[tile] = 0;
-      }
-      for (const tile of near) {
-        isCandidate[tile] = 1;
-      }
-      candidates = near;
-    }
+    candidates = picked();
   }
   const goesBack = barred
     ? others.some(
         (other) => distanceOf((other.at % width) - c.tile.x, Math.floor(other.at / width) - c.tile.y) <= 1,
       )
     : goingBack && wayLeftHere > 0;
-  if ((inFlames || goesBack || goingRound || comingNearer || seekingShot) && candidates.length > 1) {
-    // In flames, Falling back, Flanking, and Move of the Bound: the Tile it stands on is none of them while it has
-    // another, so that it gets out of the flames whatever the ground around it is worth, and goes whatever lies on the
-    // way. One whose way is barred goes only from beside one of the others of its side.
-    candidates.shift();
-    isCandidate[unit.at] = 0;
+  if (!((inFlames || goesBack || goingRound || comingNearer || seekingShot) && candidates.length > 0)) {
+    // In flames, Falling back, Flanking, and Move of the Bound: the Tile it stands on is a Candidate Tile only while
+    // there is no other, so that it gets out of the flames whatever the ground around it is worth, and goes whatever
+    // lies on the way. One whose way is barred goes only from beside one of the others of its side.
+    candidates.unshift(unit.at);
   }
   if (probing.on) {
     probeEnd('tai.candidates', started);
     started = probeStart('tai.weigh');
   }
 
-  // The Tiles that are weighed: every Candidate Tile and the Tile it stands on, or only the first so many Candidate
-  // Tiles, or only the Tiles given that are Candidate Tiles, and the Tile it stands on among them, as `weigh` asks;
-  // where the whole Combat map is asked for, every Tile a Path reaches.
-  const complete = 'first' in weigh && candidates.length <= weigh.first;
-  const weighed = new Uint8Array(size);
-  if (wide >= 0) {
-    for (const tile of field.reached) {
-      weighed[tile] = 1;
-    }
-  } else if (complete) {
-    weighed[unit.at] = 1;
-    for (const tile of candidates) {
-      weighed[tile] = 1;
-    }
-  } else if ('first' in weigh) {
-    for (const tile of candidates.slice(0, weigh.first)) {
-      weighed[tile] = 1;
-    }
-  } else {
-    for (const tile of weigh.tiles) {
-      if (isCandidate[tile] === 1 || tile === unit.at) {
-        weighed[tile] = 1;
-      }
-    }
-  }
-
-  const score = new Float64Array(size);
-  const offence = new Float64Array(size);
-  const exposure = new Float64Array(size);
-  const travel = new Float64Array(size);
-  const pull = new Float64Array(size);
-  const spacing = new Float64Array(size);
-  const shelter = new Float64Array(size);
-  const fieldsOfFire = new Float64Array(size);
-  const body = new Uint8Array(size).fill(KNEELING_BODY);
   // Travel, Time: the time of the Path, the Raise, the Lower when the weapon is raised, the Stand up when the
   // Combatant is Kneeling, and the Lean back when it has a Lean.
   const leadTime =
@@ -1610,110 +1593,85 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1, weigh: Weigh = EVERY_TILE):
     (c.raised ? c.handling.lower : 0) +
     (c.kneeling ? rules.standUpTime : 0) +
     (c.lean === null ? 0 : rules.leanTime);
-  for (const tile of field.reached) {
-    if (weighed[tile] === 0) {
-      continue;
-    }
+  const weighedOn = (tile: number): WeighedTile => {
+    let travel = 0;
+    let pull = 0;
     if (tile !== unit.at) {
       const travelling = probing.on ? probeStart('tai.travel') : 0;
-      const time = field.time[tile] as number;
       // Travel: Round down to hundredths((travel_weight × time + route_exposure_weight × Caution × Σ over each Step
       // of (Exposure × time of the Step)) / 10). Each weight, Caution, and Exposure is in hundredths and each time in
       // Ticks, so the sum is over 10⁴ times the Ticks of a Time Unit.
-      travel[tile] = floorDiv(
-        ai.travelWeight * (time + leadTime) * 10_000 + ai.routeExposureWeight * caution * underFireTo(tile),
+      travel = floorDiv(
+        ai.travelWeight * ((field.time[tile] as number) + leadTime) * 10_000 +
+          ai.routeExposureWeight * caution * underFireTo(tile),
         10_000 * TIME_UNIT,
       );
-      // Pull: Round down to hundredths(pull_weight × (way left from its Tile − way left from the Candidate Tile) / 10).
-      const left = wayLeft(tile);
-      pull[tile] =
-        wayLeftHere < 0 || left < 0 ? 0 : floorDiv(ai.pullWeight * (wayLeftHere - left), TIME_UNIT);
+      pull = pullAt(tile);
       if (probing.on) {
         probeEnd('tai.travel', travelling);
       }
     }
     let part = probing.on ? probeStart('tai.offence') : 0;
-    const { held, dealt } = bodyOn(tile);
+    const { held: body, dealt: offence } = bodyOn(tile);
     if (probing.on) {
       probeEnd('tai.offence', part);
       part = probeStart('tai.exposure');
     }
-    body[tile] = held;
-    offence[tile] = dealt;
-    const exposed = exposureAt(tile, held);
+    const exposure = exposureAt(tile, body);
     if (probing.on) {
       probeEnd('tai.exposure', part);
     }
-    exposure[tile] = exposed;
-    spacing[tile] = spacingAt(tile);
-    shelter[tile] = shelterAt(tile);
-    const seesOver = fieldOfFireAt(tile);
-    fieldsOfFire[tile] = seesOver;
+    const spacing = spacingAt(tile);
+    const shelter = shelterAt(tile);
+    const fieldOfFire = fieldOfFireAt(tile);
     // Tile score: Round down to hundredths(Offence − Caution × Exposure − Travel + Pull − Spacing + Shelter +
     // field_of_fire_weight × Field of fire).
-    score[tile] = floorDiv(
-      100 * (dealt - (travel[tile] as number) + (pull[tile] as number) - spacing[tile] + shelter[tile]) -
-        caution * exposed +
-        ai.fieldOfFireWeight * seesOver,
+    const score = floorDiv(
+      100 * (offence - travel + pull - spacing + shelter) -
+        caution * exposure +
+        ai.fieldOfFireWeight * fieldOfFire,
       100,
     );
-  }
-
+    return { tile, score, offence, exposure, travel, pull, spacing, shelter, fieldOfFire, body };
+  };
+  const weighed = candidates.map(weighedOn);
   if (probing.on) {
-    let count = 0;
-    for (const tile of field.reached) {
-      count += weighed[tile] as number;
-    }
-    probeEnd('tai.weigh', started, count);
+    probeEnd('tai.weigh', started, weighed.length);
   }
 
   // Tactical order of a decision: the Combatant keeps its present Tile, i.e. the Tile that its Go to names, or the
   // Tile it stands on, unless that is no Candidate Tile or the greatest Tile score exceeds its Tile score by at least
   // commitment_margin. Then it takes a Candidate Tile with the greatest Tile score, the first of them in their order.
-  // Where not every Candidate Tile is weighed, no Tile is settled on here.
-  let chosen = unit.at;
-  if (complete) {
-    let best = candidates[0] ?? unit.at;
-    for (const tile of candidates) {
-      if ((score[tile] as number) > (score[best] as number)) {
-        best = tile;
-      }
-    }
-    const present = goingTo >= 0 ? goingTo : unit.at;
-    const keeps =
-      isCandidate[present] === 1 &&
-      (score[best] as number) - (score[present] as number) < ai.commitmentMargin;
-    chosen = keeps ? present : best;
-  }
-  if (probing.on) {
-    probeCount('tai.candidateTiles', candidates.length);
-    probeEnd('tai.scoreTiles', scored);
-  }
-  return {
+  const present = goingTo >= 0 ? goingTo : unit.at;
+  const best = weighed.reduce((most, one) => (one.score > most.score ? one : most));
+  const kept = weighed.find((one) => one.tile === present);
+  const isCandidate = new Set(candidates);
+  const scoring: Scoring = {
     caution,
     bound,
-    candidates,
-    isCandidate,
-    complete,
-    goingTo,
-    others: wide < 0 ? [] : field.reached.filter((tile) => isCandidate[tile] === 0),
-    score,
-    offence,
-    exposure,
-    travel,
-    pull,
-    spacing,
-    shelter,
-    fieldsOfFire,
-    body,
-    stepExposure,
+    candidates: weighed,
+    others: wide < 0 ? [] : field.reached.filter((tile) => !isCandidate.has(tile)).map(weighedOn),
+    present,
+    chosen: kept !== undefined && best.score - kept.score < ai.commitmentMargin ? kept : best,
+    stepExposure: (tile) => stepExposures.get(tile) ?? exposureAt(tile, UPRIGHT_BODY),
     from: field.from,
-    chosen,
     opponents,
     dealtTo,
     isSheltered,
     goal,
   };
+  if (probing.on) {
+    probeCount('tai.candidateTiles', candidates.length);
+    probeEnd('tai.scoreTiles', scored);
+  }
+  return scoring;
+}
+
+/** A Tile as it was weighed, with its position and its body as whoever asks for it reads them. */
+function shownTile(ground: Ground, weighed: WeighedTile): TracedTile {
+  const { tile, body, ...terms } = weighed;
+  const { kneeling, lean } = POSTURES[body] as { kneeling: boolean; lean: Direction | null };
+  return { tile: tileAt(ground, tile), ...terms, kneeling, lean };
 }
 
 /**
@@ -1725,23 +1683,10 @@ export function tileScoresOf(real: Sim, unit: Unit, whole = false): TileScores {
   // The other Tiles returned are those within reach_time, or, where the whole Combat map is asked for, every Tile
   // to which a Path leads at all.
   const scoring = scoreTiles(sim, unit, whole ? UNREACHED - 1 : sim.ai.reachTime);
-  const scoreOf = (tile: number): TileScore => {
-    const held = POSTURES[scoring.body[tile] as number] as { kneeling: boolean; lean: Direction | null };
-    return {
-      tile: tileAt(sim.ground, tile),
-      score: scoring.score[tile] as number,
-      offence: scoring.offence[tile] as number,
-      exposure: scoring.exposure[tile] as number,
-      travel: scoring.travel[tile] as number,
-      pull: scoring.pull[tile] as number,
-      spacing: scoring.spacing[tile] as number,
-      shelter: scoring.shelter[tile] as number,
-      fieldOfFire: scoring.fieldsOfFire[tile] as number,
-      kneeling: held.kneeling,
-      lean: held.lean,
-      sheltered: scoring.isSheltered(tile),
-    };
-  };
+  const scoreOf = (weighed: WeighedTile): TileScore => ({
+    ...shownTile(sim.ground, weighed),
+    sheltered: scoring.isSheltered(weighed.tile),
+  });
   let goal = scoring.goal;
   if (goal === -2) {
     // Falling back: the Tile of the Starting area of its side at the least way left from the Tile it stands on.
@@ -1769,7 +1714,7 @@ export function tileScoresOf(real: Sim, unit: Unit, whole = false): TileScores {
     bound: scoring.bound,
     tiles: scoring.candidates.map(scoreOf),
     others: scoring.others.map(scoreOf),
-    chosen: tileAt(sim.ground, scoring.chosen),
+    chosen: tileAt(sim.ground, scoring.chosen.tile),
     goal: goal < 0 ? null : tileAt(sim.ground, goal),
   };
 }
@@ -2465,9 +2410,9 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   // Kneeling as the body of the Tile is, or has not its Lean, a Face that names that body, with the Facing nearest to
   // the direction to the Tile of the opponent against which its Damage rate is greatest, as the Offence counts it. A
   // Combatant that is Ducking takes no other body.
-  const held = scoring.body[unit.at] as number;
+  const { body: held, offence } = scoring.chosen;
   const ducks = isDucking(c);
-  if (!ducks && (scoring.offence[unit.at] as number) > 0 && held !== postureIndex(postureOf(unit))) {
+  if (!ducks && offence > 0 && held !== postureIndex(postureOf(unit))) {
     let against: Opponent | null = null;
     let most = 0;
     for (const opponent of opponents) {
@@ -2560,14 +2505,14 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
  * Tile would have in sight; the Sprint step where its side has a Contact and its Task is Bounding, Flanking, or Falling
  * back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the Standard step.
  */
-function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): StepType {
+function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring): StepType {
   const task = unit.c.task;
   const named = namedOf(scoring);
   let steps = 0;
   let exposed = false;
-  for (let at = chosen; at !== unit.at && at >= 0; at = scoring.from[at] as number) {
+  for (let at = scoring.chosen.tile; at !== unit.at && at >= 0; at = scoring.from[at] as number) {
     steps += 1;
-    exposed ||= (scoring.stepExposure[at] as number) > 0;
+    exposed ||= scoring.stepExposure(at) > 0;
   }
   if (
     steps <= sim.ai.cautiousReach &&
@@ -2578,6 +2523,21 @@ function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring, chosen: number):
   }
   const rushes = task === 'bounding' || task === 'flanking' || task === 'fallingBack';
   return exposed || (rushes && named.length > 0) ? 'sprint' : 'standard';
+}
+
+/**
+ * TAI, Decision trace: what a decision weighed: how many Candidate Tiles, its present Tile and the Tile score of it, or
+ * null where that was no Candidate Tile, the Tile it settled on and why, and the Candidate Tiles of the greatest Tile
+ * scores, the greatest first.
+ */
+export interface Weighed {
+  readonly caution: number;
+  readonly candidates: number;
+  readonly present: TilePosition;
+  readonly presentScore: number | null;
+  readonly settled: TilePosition;
+  readonly settledBy: SettledBy;
+  readonly best: readonly TracedTile[];
 }
 
 /** TAI, Tactical order of a decision: what a decision comes to. */
@@ -2591,29 +2551,51 @@ export interface Decision {
   readonly keepsTile: boolean;
 }
 
+/** TAI, Decisions: what a decision comes to, and what it weighed where the Tactical combat keeps a Decision trace. */
+export interface Thought {
+  readonly decision: Decision;
+  readonly weighed: Weighed | null;
+}
+
+/** TAI, Decision trace: the most Candidate Tiles that a decision records the terms of. */
+const TRACED_TILES = 5;
+
+/** TAI, Decision trace: what a decision weighed. */
+function weighedOf(sim: Sim, scoring: Scoring): Weighed {
+  const { candidates, present, chosen } = scoring;
+  const presentScore = candidates.find((one) => one.tile === present)?.score ?? null;
+  return {
+    caution: scoring.caution,
+    candidates: candidates.length,
+    present: tileAt(sim.ground, present),
+    presentScore,
+    settled: tileAt(sim.ground, chosen.tile),
+    settledBy: chosen.tile === present ? 'kept' : presentScore === null ? 'tookBest' : 'took',
+    // The greatest first, and of the same Tile score the first in their order.
+    best: [...candidates]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, TRACED_TILES)
+      .map((one) => shownTile(sim.ground, one)),
+  };
+}
+
 /**
- * TAI, Tactical order of a decision: the Tactical order a decision gives a Combatant that is Able to fight once it has
- * settled on `chosen`: a Go to the Tile it takes, with the Step type that suits it, unless a Use explosive comes first, or,
- * when it keeps the Tile it stands on, a Face, a Strike, a Shoot, or a Use explosive, or none. `scoring` has weighed
- * `chosen`, by the state as it stands.
+ * TAI, Tactical order of a decision: what a decision for a Combatant that is Able to fight comes to, by the state as it
+ * stands: a Go to the Tile it takes, with the Step type that suits it, unless a Use explosive comes first, or, when it
+ * keeps the Tile it stands on, a Face, a Strike, a Shoot, or a Use explosive, or none.
  */
-function decisionOf(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): Decision {
+function decisionOf(sim: Sim, unit: Unit, scoring: Scoring): Decision {
+  const chosen = scoring.chosen.tile;
   if (chosen !== unit.at) {
     // Another Tile than it stands on: a Use explosive comes first where its Blast value is above 0 and greater than every
     // shot value the Combatant has from the Tile it stands on, and the next decision falls due once it ends.
     const named = namedOf(scoring);
     const useExplosive = bestExplosiveOf(sim, unit, named);
-    if (useExplosive.value > 0 && useExplosive.value > bestShotOf(sim, unit, named).value) {
-      return { order: useExplosive.order, keepsTile: false };
-    }
-    return {
-      order: {
-        kind: 'goTo',
-        tile: tileAt(sim.ground, chosen),
-        stepType: stepTypeOfGoTo(sim, unit, scoring, chosen),
-      },
-      keepsTile: false,
-    };
+    const throwsFirst = useExplosive.value > 0 && useExplosive.value > bestShotOf(sim, unit, named).value;
+    const order: TacticalOrderRequest | null = throwsFirst
+      ? useExplosive.order
+      : { kind: 'goTo', tile: tileAt(sim.ground, chosen), stepType: stepTypeOfGoTo(sim, unit, scoring) };
+    return { order, keepsTile: false };
   }
   const started = probing.on ? probeStart('tai.stayingOrder') : 0;
   const order = stayingOrder(sim, unit, scoring);
@@ -2623,202 +2605,14 @@ function decisionOf(sim: Sim, unit: Unit, scoring: Scoring, chosen: number): Dec
   return { order, keepsTile: true };
 }
 
-/**
- * TAI, Tactical order of a decision: what a decision that weighs every Candidate Tile of a Combatant that is Able to
- * fight in one Tick comes to, by the state as it stands.
- */
-export function decide(sim: Sim, unit: Unit): Decision {
+/** TAI, Decisions: the decision of a Combatant that is Able to fight, by the state as it stands. */
+export function think(sim: Sim, unit: Unit): Thought {
   const scoring = scoreTiles(sim, unit);
-  return decisionOf(sim, unit, scoring, scoring.chosen);
-}
-
-/** TAI, Decision trace: how many Tiles a decision weighed, the most a decision records the terms of. */
-const TRACED_TILES = 5;
-
-/**
- * TAI, Decision trace: what a decision that ended weighed: how many Candidate Tiles, its present Tile and the Tile
- * score of it, or null where that was no Candidate Tile, why it settled where it did, and the Candidate Tiles of the
- * greatest Tile scores, the greatest first, each with the Tile score by which it weighed it.
- */
-export interface Weighed {
-  readonly candidates: number;
-  readonly present: number;
-  readonly presentScore: number | null;
-  /** The Tile it settled on. */
-  readonly settled: number;
-  readonly settledBy: SettledBy;
-  readonly best: readonly (readonly [tile: number, score: number])[];
-}
-
-/** TAI, Decision trace: what a decision weighed, from its Tiles in their order and the Tile score of each, or null. */
-function weighedOf(
-  tiles: readonly number[],
-  scores: readonly (number | null)[],
-  present: number,
-  chosen: number,
-): Weighed {
-  const scored: (readonly [number, number])[] = [];
-  let presentScore: number | null = null;
-  tiles.forEach((tile, place) => {
-    const score = scores[place];
-    if (score !== null && score !== undefined) {
-      scored.push([tile, score]);
-      if (tile === present) {
-        presentScore = score;
-      }
-    }
-  });
-  // The greatest first, and of the same Tile score the first in their order.
-  const best = scored
-    .map((pair, place) => [pair, place] as const)
-    .sort(([a, placeA], [b, placeB]) => b[1] - a[1] || placeA - placeB)
-    .slice(0, TRACED_TILES)
-    .map(([pair]) => pair);
   return {
-    candidates: scored.length,
-    present,
-    presentScore,
-    settled: chosen,
-    settledBy: chosen === present ? 'kept' : presentScore === null ? 'tookBest' : 'took',
-    best,
+    decision: decisionOf(sim, unit, scoring),
+    weighed: sim.trace === null ? null : weighedOf(sim, scoring),
   };
 }
 
-/**
- * TAI, Decision trace: the Candidate Tiles a decision weighed best, each with every term of its Tile score and its
- * body as the Tick in which the decision ended finds them, and with the Tile score by which the decision weighed it.
- */
-export function tracedTiles(sim: Sim, unit: Unit, weighed: Weighed): TracedTile[] {
-  const tiles = weighed.best.map(([tile]) => tile);
-  const scoring = scoreTiles(sim, unit, -1, { tiles });
-  return weighed.best.map(([tile, score]) => {
-    const held = POSTURES[scoring.body[tile] as number] as { kneeling: boolean; lean: Direction | null };
-    return {
-      tile: tileAt(sim.ground, tile),
-      score,
-      offence: scoring.offence[tile] as number,
-      exposure: scoring.exposure[tile] as number,
-      travel: scoring.travel[tile] as number,
-      pull: scoring.pull[tile] as number,
-      spacing: scoring.spacing[tile] as number,
-      shelter: scoring.shelter[tile] as number,
-      fieldOfFire: scoring.fieldsOfFire[tile] as number,
-      kneeling: held.kneeling,
-      lean: held.lean,
-    };
-  });
-}
-
-/**
- * TAI, Decisions: the most Candidate Tiles that a decision for `unit` weighs in this Tick: tiles_per_tick for each
- * combatants_per_tiles_per_tick of the Combatants of its side that are Able to fight, or part of them, so that a side
- * of many Combatants, which has as many more decisions to make, gets through them about as soon.
- */
-function tilesThisTick(sim: Sim, unit: Unit): number {
-  let able = 0;
-  for (const other of sim.units) {
-    if (other.able && other.c.side === unit.c.side) {
-      able += 1;
-    }
-  }
-  return sim.ai.tilesPerTick * Math.max(1, Math.ceil(able / sim.ai.combatantsPerTilesPerTick));
-}
-
-/** TAI, Decisions: what a decision of a Tick comes to: the decision under way after it, or the decision it ended in. */
-export interface Thought {
-  /** The decision under way after the Tick; null where the decision ended in it. */
-  readonly thinking: TacticalThinking | null;
-  /** What the decision came to, where it ended in the Tick; null while it goes on. */
-  readonly decision: Decision | null;
-  /** TAI, Decision trace: what the decision weighed, where it ended in the Tick and the Tactical combat keeps a trace. */
-  readonly weighed: Weighed | null;
-}
-
-/**
- * TAI, Decisions: one Tick of a decision for a Combatant that is Able to fight, by the state the Tick found: one that
- * starts in it, where `under` is null, or the decision under way. A decision finds its Candidate Tiles in the Tick it
- * starts, and weighs at most those of `tilesThisTick` in each Tick, the nearest first: each Tile by the state of the
- * Tick it is weighed in, and none that is no Candidate Tile then. It ends in the Tick in which it weighs the last of
- * them: among those it weighed that are Candidate Tiles still, it settles on a Tile as a decision that weighs every
- * Tile at once does, with the Tile score each had when it was weighed, and gives the Tactical order by the state of
- * that Tick. A decision that weighs no more Tiles than `tilesThisTick` in the Tick it starts so ends in that Tick.
- */
-export function think(sim: Sim, unit: Unit, under: TacticalThinking | null): Thought {
-  const { ground, ai } = sim;
-  const most = tilesThisTick(sim, unit);
-  if (under === null) {
-    const scoring = scoreTiles(sim, unit, -1, { first: most });
-    if (scoring.complete) {
-      const weighed =
-        sim.trace === null
-          ? null
-          : weighedOf(
-              scoring.candidates,
-              scoring.candidates.map((tile) => scoring.score[tile] as number),
-              scoring.goingTo >= 0 ? scoring.goingTo : unit.at,
-              scoring.chosen,
-            );
-      return { thinking: null, decision: decisionOf(sim, unit, scoring, scoring.chosen), weighed };
-    }
-    const weighed = scoring.candidates.slice(0, most);
-    return {
-      thinking: {
-        combatant: unit.c.id,
-        started: sim.time,
-        tiles: scoring.candidates.map((tile) => tileAt(ground, tile)),
-        scores: weighed.map((tile) => scoring.score[tile] as number),
-      },
-      decision: null,
-      weighed: null,
-    };
-  }
-  const tiles = under.tiles.map((tile) => tileIndex(ground, tile));
-  const batch = tiles.slice(under.scores.length, under.scores.length + most);
-  const scoring = scoreTiles(sim, unit, -1, { tiles: batch });
-  const scores = [
-    ...under.scores,
-    ...batch.map((tile) => (scoring.isCandidate[tile] === 1 ? (scoring.score[tile] as number) : null)),
-  ];
-  if (scores.length < tiles.length) {
-    return { thinking: { ...under, scores }, decision: null, weighed: null };
-  }
-  // It passes over a Tile that is no longer a Candidate Tile, and keeps its present Tile, i.e. the Tile that its Go
-  // to names, or the Tile it stands on, unless that is none of the others or the greatest Tile score exceeds its Tile
-  // score by at least commitment_margin. Then it takes a Tile with the greatest Tile score, the first of them in their
-  // order.
-  const present = scoring.goingTo >= 0 ? scoring.goingTo : unit.at;
-  let best = -1;
-  let bestScore = -Infinity;
-  let presentScore: number | null = null;
-  tiles.forEach((tile, place) => {
-    const score = scores[place];
-    if (score === null || score === undefined || scoring.isCandidate[tile] !== 1) {
-      return;
-    }
-    if (score > bestScore) {
-      best = tile;
-      bestScore = score;
-    }
-    if (tile === present) {
-      presentScore = score;
-    }
-  });
-  const keeps = presentScore !== null && bestScore - presentScore < ai.commitmentMargin;
-  // Where it weighed no Tile that is a Candidate Tile still, it keeps the Tile it stands on.
-  const chosen = keeps ? present : best >= 0 ? best : unit.at;
-  return {
-    thinking: null,
-    decision: decisionOf(sim, unit, scoreTiles(sim, unit, -1, { tiles: [chosen] }), chosen),
-    weighed:
-      sim.trace === null
-        ? null
-        : weighedOf(
-            tiles,
-            scores.map((score, place) =>
-              score !== null && scoring.isCandidate[tiles[place] as number] === 1 ? score : null,
-            ),
-            present,
-            chosen,
-          ),
-  };
-}
+/** TAI, Tactical order of a decision: what a decision of a Combatant that is Able to fight comes to. */
+export const decide = (sim: Sim, unit: Unit): Decision => think(sim, unit).decision;

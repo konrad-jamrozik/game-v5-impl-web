@@ -115,7 +115,6 @@ describe('TAI: Decision trace', () => {
     }
     for (const item of decisions) {
       expect(item.side).toBe('agents');
-      expect(item.time).toBeGreaterThanOrEqual(item.started);
       // The best Tiles in order of Tile score, at most five, the settled Tile among the Candidate Tiles weighed.
       expect(item.best.length).toBeLessThanOrEqual(5);
       expect(item.best.length).toBeLessThanOrEqual(item.candidates);

@@ -872,7 +872,7 @@ describe('TAI: Tile score', () => {
   it('Candidate Tiles: the Tile it stands on, and each other Tile to which a Path of at most reach_time leads', () => {
     const content = {
       ...CONTENT,
-      ai: { ...AI, reachTime: RULES.standardStep.stepTime, fineReachTime: RULES.standardStep.stepTime },
+      ai: { ...AI, reachTime: RULES.standardStep.stepTime },
     };
     const state = begun(startedWith(field(), combatants(1), combatants(1), SEED, content));
     const tiles = scoresOf(state, A1).tiles.map((item) => item.tile);
@@ -882,42 +882,53 @@ describe('TAI: Tile score', () => {
     expect(tiles).toEqual(expect.arrayContaining([at(1, 0), at(0, 1)]));
   });
 
-  it('Candidate Tiles: one to which the Path takes more than fine_reach_time only where its column and row are even, it is a Sheltered Tile, or the Go to names it', () => {
-    // The Agent stands at (0,0), and a Half-wall on the east side of (5,3) shelters that Tile against the Enemy.
-    const content: TacticalContent = {
-      ...UNBOUND,
-      ai: { ...UNBOUND.ai, fineReachTime: 2 * RULES.standardStep.stepTime },
-    };
-    const sheltered = at(5, 3);
+  it('Candidate Tiles: the most_candidate_tiles of the greatest Rough score, and the Tile that the Go to names', () => {
+    // The Agent stands at (0,0), and a Half-wall on the east side of (5,3) shelters that Tile against the Enemy. One of
+    // the others of its side stands at (1,0), so that the Tiles beside it lose Spacing.
+    const weights = { pullWeight: 2, travelWeight: 1, shelterBonus: 100, spacingPenalty: 40 };
     const placed = scene(
-      withPiece(field(), sheltered, 'east', 'half_wall'),
-      [{ tile: at(0, 0) }],
+      withPiece(field(), at(5, 3), 'east', 'half_wall'),
+      [{ tile: at(0, 0) }, { tile: at(1, 0) }],
       [{ tile: at(10, 3) }],
     );
-    const state = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
-    const pathTime = (tile: TilePosition): number =>
-      (tacticalPath(content, state, A1, tile, 'standard') as TacticalPath).time;
-    const scores = scoresOf(state, A1, content);
-    const othersHold = (tile: TilePosition): boolean =>
-      scores.others.some((item) => sameTile(item.tile, tile));
-    // Within fine_reach_time every Tile is weighed wherever it lies.
-    expect(pathTime(at(1, 1))).toBeLessThanOrEqual(content.ai.fineReachTime);
-    expect(isCandidate(scores, at(1, 1))).toBe(true);
-    // Beyond it, a Tile whose column and row are both even is weighed, and one whose column or row is odd is not, though
-    // getTileScores still gives its Tile score.
-    for (const tile of [at(4, 2), at(5, 2), at(4, 5), at(7, 1)]) {
-      expect(pathTime(tile)).toBeGreaterThan(content.ai.fineReachTime);
-    }
-    expect(isCandidate(scores, at(4, 2))).toBe(true);
-    for (const tile of [at(5, 2), at(4, 5), at(7, 1)]) {
-      expect(isCandidate(scores, tile)).toBe(false);
-      expect(othersHold(tile)).toBe(true);
-    }
-    // A Sheltered Tile is weighed wherever it lies.
-    expect(pathTime(sheltered)).toBeGreaterThan(content.ai.fineReachTime);
-    expect(isCandidate(scores, sheltered)).toBe(true);
-    // So is the Tile that its Go to names.
-    expect(isCandidate(scoresOf(ordered(state, A1, goTo(at(7, 1))), A1, content), at(7, 1))).toBe(true);
+    const weighedWith = (
+      mostCandidateTiles: number,
+      going: TilePosition | null = null,
+    ): { readonly scores: TileScores; readonly roughOf: (tile: TileScore) => number } => {
+      const content: TacticalContent = { ...UNBOUND, ai: { ...UNBOUND.ai, ...weights, mostCandidateTiles } };
+      const begunWith = applied(begun({ ...placed, ai: content.ai }, content), ENEMIES_BY_HAND, content);
+      const state = going === null ? begunWith : ordered(begunWith, A1, goTo(going));
+      return {
+        scores: scoresOf(state, A1, content),
+        // Rough score = Round down to hundredths(Pull − travel_weight × time of the Path / 10 − Spacing + Shelter).
+        roughOf: ({ tile, pull, spacing, shelter }) =>
+          pull +
+          Math.floor(
+            (-weights.travelWeight *
+              (tacticalPath(content, state, A1, tile, 'standard') as TacticalPath).time) /
+              10,
+          ) -
+          spacing +
+          shelter,
+      };
+    };
+    const all = weighedWith(100_000);
+    const ranked = all.scores.tiles.slice(1).sort((a, b) => all.roughOf(b) - all.roughOf(a));
+    const few = weighedWith(4);
+    expect(few.scores.tiles).toHaveLength(5);
+    expect(few.scores.tiles[0]?.tile).toEqual(at(0, 0));
+    expect(isCandidate(few.scores, at(5, 3))).toBe(true);
+    expect(
+      few.scores.tiles
+        .slice(1)
+        .map(few.roughOf)
+        .sort((a, b) => b - a),
+    ).toEqual(ranked.slice(0, 4).map(all.roughOf));
+    // The Tile that its Go to names is one besides, however low its Rough score is.
+    const behind = (ranked[ranked.length - 1] as TileScore).tile;
+    expect(isCandidate(few.scores, behind)).toBe(false);
+    expect(isCandidate(weighedWith(4, behind).scores, behind)).toBe(true);
+    expect(weighedWith(4, behind).scores.tiles).toHaveLength(6);
   });
 
   const besideEachOther = (): TacticalCombatState =>
@@ -1101,11 +1112,11 @@ describe('TAI: Tile score', () => {
     expect(tilesOf(narrow, third, at(4, 6))).toEqual(tilesOf(wide, third, at(4, 6)).filter(near(at(4, 6))));
     // The Team leader weighs every Tile.
     expect(tilesOf(narrow, A1)).toEqual(tilesOf(wide, A1));
-    // With a reach_time of 2 Steps no Tile within team_radius of the Team leader is left, so it weighs them all.
-    const short = { ...values, reachTime: 2 * RULES.standardStep.stepTime, fineReachTime: 0 };
+    // With a reach_time of 2 Steps no Tile within a team_radius of 2 of the Team leader is left, so it weighs them all.
+    const short = { ...values, reachTime: 2 * RULES.standardStep.stepTime };
     const all = tilesOf(byHandWith(placed, short), third);
     expect(all.length).toBeGreaterThan(1);
-    expect(tilesOf(byHandWith(placed, { ...short, teamRadius: 3 }), third)).toEqual(all);
+    expect(tilesOf(byHandWith(placed, { ...short, teamRadius: 2 }), third)).toEqual(all);
   });
 
   it('is had by a Combatant Able to fight in the fight', () => {
@@ -1443,7 +1454,6 @@ describe('TAI: Step type of a Go to', () => {
   ): { readonly state: TacticalCombatState; readonly content: TacticalContent } =>
     byHandWith(scene(walled(6), [{ tile: at(1, 4) }], [{ tile: at(10, 6) }]), {
       reachTime: 3 * RULES.standardStep.stepTime,
-      fineReachTime: 3 * RULES.standardStep.stepTime,
       pullWeight: 10,
       ...values,
     });
@@ -1593,60 +1603,6 @@ describe('TAI: Decisions', () => {
     expect(agents.map((id) => combatant(decided, id).ai.decided)).toEqual(
       [12, 10, 11, 13].map((time) => time * TICK),
     );
-  });
-
-  it('a decision that weighs more Candidate Tiles than tiles_per_tick gives its Tactical order in the Tick in which it weighs the last, and one that an Order input ends gives none', () => {
-    // The Agent decides alone, from the time 0, and nothing on the field moves while it thinks, so it gives the
-    // Tactical order that a decision which weighs every Tile in one Tick gives. With a quarter of its Candidate Tiles
-    // in each Tick, rounded up, it weighs the last in the Tick that finds the time 3.
-    const at0 = applied(begun(started(field(), 1, 1)), ENEMIES_BY_HAND);
-    const atOnce = combatant(after(at0, TICK, MISSES), A1).order;
-    expect(atOnce?.by).toBe('ai');
-    const scores = scoresOf(at0, A1);
-    const tilesPerTick = Math.ceil(scores.tiles.length / 4);
-    expect(Math.ceil(scores.tiles.length / tilesPerTick)).toBe(4);
-    const content: TacticalContent = { ...CONTENT, ai: { ...AI, tilesPerTick } };
-    const state = applied(
-      begun(startedWith(field(), combatants(1), combatants(1), SEED, content), content),
-      ENEMIES_BY_HAND,
-      content,
-    );
-    const lastTick = 3 * TICK;
-    expect(combatant(after(state, lastTick, MISSES, content), A1).order).toBeNull();
-    const decided = after(state, lastTick + TICK, MISSES, content);
-    expect(combatant(decided, A1).order).toEqual({ ...atOnce, given: lastTick });
-    // An Order input given while it thinks ends it with no Tactical order: the Agent goes on with the Go to of the input.
-    expect(after(state, TICK, MISSES, content).thinking.agents?.combatant).toBe(A1);
-    const sent = applied(
-      after(state, TICK, MISSES, content),
-      { kind: 'order', combatant: A1, order: goTo(at(3, 3)) },
-      content,
-    );
-    expect(sent.thinking.agents).toBeNull();
-    expect(combatant(after(sent, lastTick, MISSES, content), A1).order).toMatchObject({
-      kind: 'goTo',
-      tile: at(3, 3),
-      by: 'input',
-    });
-  });
-
-  it('a decision weighs tiles_per_tick Candidate Tiles in a Tick for each combatants_per_tiles_per_tick of its side Able to fight, or part of them', () => {
-    // The first of 2 Agents decides first, from the time 0, with a quarter of its Candidate Tiles, rounded up, as
-    // tiles_per_tick. Counted as 1 part of 2 Combatants, its side weighs them in 4 Ticks; counted as 2 of 1, in 2.
-    const scores = scoresOf(applied(begun(started(field(), 2, 1)), ENEMIES_BY_HAND), A1);
-    const tilesPerTick = Math.ceil(scores.tiles.length / 4);
-    expect(Math.ceil(scores.tiles.length / (2 * tilesPerTick))).toBe(2);
-    const givenAt = (combatantsPerTilesPerTick: number): number | undefined => {
-      const content: TacticalContent = { ...CONTENT, ai: { ...AI, tilesPerTick, combatantsPerTilesPerTick } };
-      const state = applied(
-        begun(startedWith(field(), combatants(2), combatants(1), SEED, content), content),
-        ENEMIES_BY_HAND,
-        content,
-      );
-      return combatant(after(state, 4 * TICK, MISSES, content), A1).order?.given;
-    };
-    expect(givenAt(2)).toBe(3 * TICK);
-    expect(givenAt(1)).toBe(TICK);
   });
 
   it('a Tactical order that an Order input gave is carried out to its end before the Tactical AI decides', () => {

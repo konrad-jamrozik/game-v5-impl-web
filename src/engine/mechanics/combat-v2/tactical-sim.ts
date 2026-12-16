@@ -41,7 +41,6 @@ import {
   type TacticalRules,
   type TacticalStrainRules,
   type TacticalTactician,
-  type TacticalThinking,
   type TacticalTraceEntry,
   type DueReason,
 } from './tactical-state.ts';
@@ -101,10 +100,8 @@ export interface Sim {
   readonly aiOn: Record<Side, boolean>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
-  /** TAI, Decisions: the time of the Tick in which the last decision of each side started; null until one starts. */
+  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
   readonly lastDecision: Record<Side, number | null>;
-  /** TAI, Decisions: the decision each side has under way; a change replaces it. */
-  readonly thinking: Record<Side, TacticalThinking | null>;
   /**
    * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions and the
    * Reactions of the Tick under way came to spend before they are given. It lasts only through a Tick, so the state
@@ -163,7 +160,6 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     aiOn: { ...state.aiOn },
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
     lastDecision: { ...state.lastDecision },
-    thinking: { ...state.thinking },
     tokensSpent: { agents: 0, enemies: 0 },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
@@ -208,7 +204,6 @@ export function stateOf(sim: Sim): TacticalCombatState {
     aiOn: sim.aiOn,
     tacticians: sim.tacticians,
     lastDecision: sim.lastDecision,
-    thinking: sim.thinking,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
@@ -275,7 +270,6 @@ export function handOut(sim: Sim, before: TacticalCombatState): TacticalCombatSt
       enemies: copied<TacticalTactician>(sim.tacticians.enemies, was.enemies),
     },
     lastDecision: copied(sim.lastDecision, before.lastDecision),
-    thinking: copied(sim.thinking, before.thinking),
     inputs: copiedList(sim.inputs, before.inputs),
     log: copiedList(sim.log, before.log),
     trace: sim.trace === null ? null : copiedList(sim.trace, before.trace ?? []),
@@ -283,17 +277,6 @@ export function handOut(sim: Sim, before: TacticalCombatState): TacticalCombatSt
   };
   working.set(state, sim);
   return state;
-}
-
-/**
- * TAI, Decisions: ends the decision under way for a Combatant with no Tactical order, where it has one: when it ceases
- * to be Able to fight, or an Order input gives it a Tactical order.
- */
-export function stopThinking(sim: Sim, unit: Unit): void {
-  const side = unit.c.side;
-  if (sim.thinking[side]?.combatant === unit.c.id) {
-    sim.thinking[side] = null;
-  }
 }
 
 /** A picture, with its own list and its own index of the Combatants, which only this file changes. */

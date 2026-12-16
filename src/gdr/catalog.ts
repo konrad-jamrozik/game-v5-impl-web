@@ -1265,10 +1265,8 @@ const schemas = {
       unseen_reaction_delay: whole(1),
       rethink_time: whole(1),
       decision_interval: whole(1),
-      tiles_per_tick: whole(1),
-      combatants_per_tiles_per_tick: whole(1),
       reach_time: whole(1),
-      fine_reach_time: whole(0),
+      most_candidate_tiles: whole(1),
       fire_team_size: whole(1),
       team_radius: whole(0),
       hold_radius: whole(0),
@@ -1325,10 +1323,8 @@ const schemas = {
       unseenReactionDelay: g.unseen_reaction_delay,
       rethinkTime: g.rethink_time,
       decisionInterval: g.decision_interval,
-      tilesPerTick: g.tiles_per_tick,
-      combatantsPerTilesPerTick: g.combatants_per_tiles_per_tick,
       reachTime: g.reach_time,
-      fineReachTime: g.fine_reach_time,
+      mostCandidateTiles: g.most_candidate_tiles,
       fireTeamSize: g.fire_team_size,
       teamRadius: g.team_radius,
       holdRadius: g.hold_radius,
@@ -1807,8 +1803,9 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
 
 /**
  * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent on a
- * Tile that does not lie in front of it than to one in front of it, fine_reach_time is at most reach_time, and the share of health at which a Combatant falls back is at most all of it. No value
- * is greater than a Tile score can be worked out with exactly: 100 for a weight or factor, 100,000 Ticks for a time.
+ * Tile that does not lie in front of it than to one in front of it, and the share of health at which a Combatant falls
+ * back is at most all of it. No value is greater than a Tile score can be worked out with exactly: 100 for a weight or
+ * factor, 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
   const owner = 'TacticalAiParameters';
@@ -1830,9 +1827,6 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
     problems.push(`${owner}: unseen_reaction_delay must be at least reaction_delay`);
-  }
-  if (parameters.fineReachTime > parameters.reachTime) {
-    problems.push(`${owner}: fine_reach_time must be at most reach_time`);
   }
   if (parameters.fallBackHealthFraction > 100) {
     problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);
@@ -1871,11 +1865,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
       `${owner}: flank_halt_distance, least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
     );
   }
-  if (parameters.tilesPerTick > 100_000) {
-    problems.push(`${owner}: tiles_per_tick must be at most 100000`);
-  }
-  if (parameters.combatantsPerTilesPerTick > 1000) {
-    problems.push(`${owner}: combatants_per_tiles_per_tick must be at most 1000`);
+  if (parameters.mostCandidateTiles > 100_000) {
+    problems.push(`${owner}: most_candidate_tiles must be at most 100000`);
   }
   for (const [property, value] of times) {
     if (value > 100_000) {
@@ -2508,10 +2499,8 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['unseen_reaction_delay', 'whole'],
     ['rethink_time', 'whole'],
     ['decision_interval', 'whole'],
-    ['tiles_per_tick', 'whole'],
-    ['combatants_per_tiles_per_tick', 'whole'],
     ['reach_time', 'whole'],
-    ['fine_reach_time', 'whole'],
+    ['most_candidate_tiles', 'whole'],
     ['fire_team_size', 'whole'],
     ['team_radius', 'whole'],
     ['hold_radius', 'whole'],

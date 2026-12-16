@@ -71,7 +71,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 17;
+export const TACTICAL_COMBAT_FORMAT = 18;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -125,15 +125,11 @@ export interface TacticalAiRules {
   readonly reactionDelay: number;
   readonly unseenReactionDelay: number;
   readonly rethinkTime: number;
-  /** TAI, Decisions: the least time from the start of one decision of a side to the start of its next. */
+  /** TAI, Decisions: the least time from one decision of a side to its next. */
   readonly decisionInterval: number;
-  /** TAI, Decisions: the most Candidate Tiles that a decision weighs in one Tick, for each combatantsPerTilesPerTick. */
-  readonly tilesPerTick: number;
-  /** TAI, Decisions: how many Combatants of a side Able to fight, or part of them, give its decisions tilesPerTick. */
-  readonly combatantsPerTilesPerTick: number;
   readonly reachTime: number;
-  /** TAI, Candidate Tiles: the longest time of a Path to a Tile that is weighed wherever it lies. */
-  readonly fineReachTime: number;
+  /** TAI, Candidate Tiles: how many Tiles are Candidate Tiles for their Rough score. */
+  readonly mostCandidateTiles: number;
   /** TAI, Fire teams: the most Combatants of a Fire team. */
   readonly fireTeamSize: number;
   /** TAI, Candidate Tiles: the greatest distance, in Tiles, from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs. */
@@ -364,25 +360,6 @@ export function explosiveTokensHeld(
     }
   }
   return Math.max(0, held);
-}
-
-/**
- * TAI, Decisions: a decision under way, which thinks over several Ticks, weighing at most tiles_per_tick of its
- * Candidate Tiles in each. It holds all it has come to, so that a Tactical combat played again from its state goes the
- * same way.
- */
-export interface TacticalThinking {
-  /** The Combatant it is made for, by its id. */
-  readonly combatant: string;
-  /** The time of the Tick in which it started. */
-  readonly started: number;
-  /** Its Candidate Tiles as that Tick found them, in the order they are weighed: the nearest first. */
-  readonly tiles: readonly TilePosition[];
-  /**
-   * The Tile score of each Tile weighed so far, in hundredths, in that order: as many as are weighed. It is null for a
-   * Tile that was no Candidate Tile by the state of the Tick it was weighed in, which the decision passes over.
-   */
-  readonly scores: readonly (number | null)[];
 }
 
 /** Whether a Combatant is Able to fight, and what it is when it is not. */
@@ -890,7 +867,6 @@ export const DUE_REASONS: readonly DueReason[] = [
 /** TAI, Decision trace: one Candidate Tile of a decision, with its Tile score and each term of it, in hundredths. */
 export interface TracedTile {
   readonly tile: TilePosition;
-  /** The Tile score by which the decision weighed it. */
   readonly score: number;
   readonly offence: number;
   readonly exposure: number;
@@ -910,12 +886,10 @@ export interface TracedTile {
  */
 export type SettledBy = 'kept' | 'took' | 'tookBest';
 
-/** TAI, Decision trace: one decision that ended. */
+/** TAI, Decision trace: one decision. */
 export interface TracedDecision {
   readonly kind: 'decision';
-  /** The time of the Tick in which it ended. */
   readonly time: number;
-  readonly started: number;
   readonly combatant: string;
   readonly side: Side;
   readonly task: Task;
@@ -924,7 +898,7 @@ export interface TracedDecision {
   readonly due: DueReason;
   /** How many Candidate Tiles it weighed. */
   readonly candidates: number;
-  /** The Tile on which the Combatant stood when the decision ended. */
+  /** The Tile on which the Combatant stood. */
   readonly standing: TilePosition;
   /** Its present Tile: the Tile its Go to named, or the Tile it stood on. */
   readonly present: TilePosition;
@@ -1015,10 +989,8 @@ export interface TacticalCombatState {
   readonly aiOn: Readonly<Record<Side, boolean>>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Readonly<Record<Side, TacticalTactician>>;
-  /** TAI, Decisions: the time of the Tick in which the last decision of each side started; null until one starts. */
+  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
   readonly lastDecision: Readonly<Record<Side, number | null>>;
-  /** TAI, Decisions: the decision each side has under way; null where it has none. */
-  readonly thinking: Readonly<Record<Side, TacticalThinking | null>>;
   /** TCOMBAT, End of a Tactical combat: whether the Agents' side is retreating. */
   readonly retreating: boolean;
   /** TAI, Retreat of the Agents' side: whether the Tactical AI may still start a retreat. */
@@ -1195,10 +1167,8 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     unseenReactionDelay: parameters.unseenReactionDelay,
     rethinkTime: parameters.rethinkTime,
     decisionInterval: parameters.decisionInterval,
-    tilesPerTick: parameters.tilesPerTick,
-    combatantsPerTilesPerTick: parameters.combatantsPerTilesPerTick,
     reachTime: parameters.reachTime,
-    fineReachTime: parameters.fineReachTime,
+    mostCandidateTiles: parameters.mostCandidateTiles,
     fireTeamSize: parameters.fireTeamSize,
     teamRadius: parameters.teamRadius,
     holdRadius: parameters.holdRadius,
@@ -1774,14 +1744,13 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
   const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
   const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
-  const { decisionInterval, tilesPerTick, fineReachTime, fireTeamSize, teamRadius } = value;
+  const { decisionInterval, mostCandidateTiles, fireTeamSize, teamRadius } = value;
   const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
   const { flankAngle, flankReach, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
-  const { combatantsPerTilesPerTick, duckingThreat, unspottedWeight, flankHaltDistance } = value;
+  const { duckingThreat, unspottedWeight, flankHaltDistance } = value;
   const { boundPatience } = value;
   if (
-    !isWhole(combatantsPerTilesPerTick, 1, 1000) ||
     !isWhole(duckingThreat, 0, 100) ||
     !isWhole(unspottedWeight, 0, 100) ||
     !isWhole(flankAngle, 0, 180) ||
@@ -1797,12 +1766,10 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isWhole(foresightDistance, 0, 1000) ||
     !isWhole(foresightWeight, 0, 100) ||
     !isTime(boundDetour, 0, 100_000) ||
-    // TAI, TacticalAiParameters: decision_interval and tiles_per_tick are at least 1, and fine_reach_time from 0 to
-    // reach_time.
+    // TAI, TacticalAiParameters: decision_interval and most_candidate_tiles are at least 1.
     !isTime(decisionInterval, TICK, 100_000) ||
-    !isWhole(tilesPerTick, 1, 100_000) ||
     !isTime(reachTime, TICK, 100_000) ||
-    !isTime(fineReachTime, 0, reachTime) ||
+    !isWhole(mostCandidateTiles, 1, 100_000) ||
     !isWhole(cautiousReach, 0, 100_000) ||
     !isWhole(bodyOffenceShare, 0, 100) ||
     !isWhole(expectedBurns, 0, 20) ||
@@ -1831,10 +1798,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     unseenReactionDelay,
     rethinkTime,
     decisionInterval,
-    tilesPerTick,
-    combatantsPerTilesPerTick,
     reachTime,
-    fineReachTime,
+    mostCandidateTiles,
     fireTeamSize,
     teamRadius,
     holdRadius,
@@ -2339,54 +2304,6 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
 }
 
 /**
- * TAI, Decisions: the decision under way of a side that a value holds, or undefined where it is none: one for a
- * Combatant of that side that is Able to fight, started no later than the time, with Tiles of the Combat map, and with
- * fewer Tile scores than Tiles but at least one, since a decision weighs at least one Tile in the Tick it starts and
- * ends in the Tick in which it weighs the last.
- */
-function thinkingOfValue(
-  value: unknown,
-  side: Side,
-  map: CombatMap,
-  combatants: readonly TacticalCombatant[],
-  time: number,
-): TacticalThinking | null | undefined {
-  if (value === null) {
-    return null;
-  }
-  if (!isRecord(value)) {
-    return undefined;
-  }
-  const { combatant, started, tiles, scores } = value;
-  const thinker = combatants.find((item) => item.id === combatant);
-  if (
-    thinker === undefined ||
-    thinker.side !== side ||
-    thinker.condition !== 'ableToFight' ||
-    typeof combatant !== 'string' ||
-    !isTime(started, 0, time) ||
-    !Array.isArray(tiles) ||
-    !Array.isArray(scores) ||
-    scores.length < 1 ||
-    scores.length >= tiles.length ||
-    !scores.every(
-      (score: unknown) => score === null || (typeof score === 'number' && Number.isSafeInteger(score)),
-    )
-  ) {
-    return undefined;
-  }
-  const read: TilePosition[] = [];
-  for (const tile of tiles as unknown[]) {
-    const position = tileOf(tile, map);
-    if (position === null) {
-      return undefined;
-    }
-    read.push(position);
-  }
-  return { combatant, started, tiles: read, scores: scores as (number | null)[] };
-}
-
-/**
  * The lists of the Combatants at Begin that `begunOfValue` read, each with what it was read against. A state that
  * holds such a list again, e.g. one the Combat simulator V2 made of the changes the Worker sent and the state it holds,
  * has it taken as it is: it is frozen, so nobody changed it, and it was read against the same Game build, Combat map,
@@ -2611,12 +2528,6 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   ) {
     return null;
   }
-  const thinking = isRecord(value['thinking']) ? value['thinking'] : {};
-  const agentsThinking = thinkingOfValue(thinking['agents'], 'agents', map, combatants, time);
-  const enemiesThinking = thinkingOfValue(thinking['enemies'], 'enemies', map, combatants, time);
-  if (agentsThinking === undefined || enemiesThinking === undefined) {
-    return null;
-  }
   const placing = stage === 'placement' && time === 0 && begun === null && outcome === null;
   const fighting = stage === 'fight' && begun !== null && outcome === null;
   const ended = stage === 'ended' && begun !== null && OUTCOMES.includes(outcome as CombatOutcome);
@@ -2649,7 +2560,6 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     aiOn: { agents: aiOn['agents'], enemies: aiOn['enemies'] },
     tacticians: { agents: agentsTactician, enemies: enemiesTactician },
     lastDecision: { agents: agentsDecided, enemies: enemiesDecided },
-    thinking: { agents: agentsThinking, enemies: enemiesThinking },
     retreating,
     aiMayRetreat,
     startRating,

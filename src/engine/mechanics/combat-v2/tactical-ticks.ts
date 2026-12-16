@@ -99,7 +99,7 @@ import {
   suppress,
 } from './strain.ts';
 import { strikeChance, strikeReaches } from './strikes.ts';
-import { cautionOf, reactionOf, think, tracedTiles, type Decision, type Thought } from './tactical-ai.ts';
+import { reactionOf, think, type Decision, type Thought } from './tactical-ai.ts';
 import { command, overwatches, updateTasks } from './tactician.ts';
 import {
   breakOff,
@@ -499,13 +499,12 @@ function turn(sim: Sim, facings: readonly (readonly [Unit, Facing])[]): void {
 }
 
 /**
- * TAI, Tactical AI in the Session API, Decision trace: a decision that ended in this Tick, as the trace records it, by
- * the state the Tick found: why it fell due, i.e. what set the time kept for it where that came no later than
+ * TAI, Tactical AI in the Session API, Decision trace: a decision of this Tick, as the trace records it, by the state
+ * the Tick found: why it fell due, i.e. what set the time kept for it where that came no later than
  * rethink_time after its last decision, and rethink_time otherwise; what it weighed; and the Tactical order it gave.
  */
-function traceDecision(sim: Sim, unit: Unit, started: number, thought: Thought): void {
-  const { weighed, decision } = thought;
-  if (sim.trace === null || weighed === null || decision === null) {
+function traceDecision(sim: Sim, unit: Unit, { weighed, decision }: Thought): void {
+  if (sim.trace === null || weighed === null) {
     return;
   }
   const { ai } = unit.c;
@@ -514,33 +513,22 @@ function traceDecision(sim: Sim, unit: Unit, started: number, thought: Thought):
   sim.trace.push({
     kind: 'decision',
     time: sim.time,
-    started,
     combatant: unit.c.id,
     side: unit.c.side,
     task: unit.c.task,
-    caution: cautionOf(sim.ai, unit),
     due,
-    candidates: weighed.candidates,
     standing: unit.c.tile,
-    present: tileAt(sim.ground, weighed.present),
-    presentScore: weighed.presentScore,
-    settled: tileAt(sim.ground, weighed.settled),
-    settledBy: weighed.settledBy,
-    best: tracedTiles(sim, unit, weighed),
+    ...weighed,
     order: decision.order,
   });
 }
 
 /**
- * TAI, Decisions: each side has at most one decision under way, and starts none in a Tick less than decision_interval
- * after the Tick in which its last decision started. In a Tick a side goes on with the decision it has under way, or
- * else may start one: of the decisions of its Combatants that may start, the one that fell due first starts, and among
- * those that fell due in the same Tick, the one of the first Combatant in the order of the Combatants; the others stay
- * due. A decision thinks over several Ticks where it weighs more than tiles_per_tick Candidate Tiles, and ends with no
- * Tactical order when its Combatant ceases to be Able to fight, the Tactical AI of its side is turned off, or an Order
- * input gives its Combatant a Tactical order. The decisions of both sides think by the state the Tick found, and then
- * each Combatant whose decision ended is given its Tactical order; so each decision counts the Tactical orders that the
- * earlier decisions of its side gave. A decision falls due at the time kept for the Combatant, and in any case
+ * TAI, Decisions: each side makes at most one decision in a Tick, and none in a Tick less than decision_interval after
+ * the Tick of its last one: of the decisions that its Combatants are due, the one that fell due first, and among those
+ * that fell due in the same Tick, the one of the first Combatant in the order of the Combatants; the others stay due.
+ * The decisions of both sides are made by the state the Tick found, and then each Combatant is given its Tactical order;
+ * so each decision counts the Tactical orders that the earlier decisions of its side gave. A decision falls due at the time kept for the Combatant, and in any case
  * rethink_time after its last decision; one that falls due while the Combatant makes a Step, a Rotation, a Release, a
  * Fire, a Recover, or a Blow waits until that has taken effect. Once a decision is made, every delay that was running
  * ends.
@@ -563,28 +551,6 @@ function decideAll(sim: Sim): void {
     }
   };
   for (const side of SIDES) {
-    const picture = pictureOf(sim, side);
-    const under = sim.thinking[side];
-    if (under !== null) {
-      const unit = sim.byId.get(under.combatant);
-      if (unit === undefined || !decidesFor(sim, unit)) {
-        // It ends with no Tactical order.
-        sim.thinking[side] = null;
-        continue;
-      }
-      const deciding = probing.on ? probeStart('tai.decide') : 0;
-      const thought = think(picture, unit, under);
-      if (probing.on) {
-        probeEnd('tai.decide', deciding);
-      }
-      sim.thinking[side] = thought.thinking;
-      if (thought.decision !== null) {
-        traceDecision(picture, unit, under.started, thought);
-        decisions.push([unit, thought.decision]);
-        spend(unit, thought.decision.order);
-      }
-      continue;
-    }
     const last = sim.lastDecision[side];
     if (!sim.aiOn[side] || (last !== null && sim.time < last + sim.ai.decisionInterval)) {
       continue;
@@ -608,23 +574,20 @@ function decideAll(sim: Sim): void {
     }
     if (first !== null) {
       const deciding = probing.on ? probeStart('tai.decide') : 0;
-      const thought = think(picture, first, null);
+      const picture = pictureOf(sim, side);
+      const thought = think(picture, first);
       if (probing.on) {
         probeEnd('tai.decide', deciding);
       }
       sim.lastDecision[side] = sim.time;
-      sim.thinking[side] = thought.thinking;
-      if (thought.decision !== null) {
-        traceDecision(picture, first, sim.time, thought);
-        decisions.push([first, thought.decision]);
-        spend(first, thought.decision.order);
-      }
+      traceDecision(picture, first, thought);
+      decisions.push([first, thought.decision]);
+      spend(first, thought.decision.order);
     }
   }
   // TAI, Reactions: a Reaction is made, in the Tick it falls due and whatever decision_interval says, for a Combatant
-  // that the Tactical AI decides for, that has no Go to, and that has no decision under way. It waits while a Step, a
-  // Rotation, a Release, a Fire, a Recover, or a Blow of the Combatant is under way, and a decision made before it ends
-  // it.
+  // that the Tactical AI decides for and that has no Go to. It waits while a Step, a Rotation, a Release, a Fire, a
+  // Recover, or a Blow of the Combatant is under way, and a decision made before it ends it.
   const reactions: (readonly [Unit, TacticalOrderRequest | null])[] = [];
   const decided = new Set(decisions.map(([unit]) => unit));
   for (const unit of sim.units) {
@@ -633,12 +596,7 @@ function decideAll(sim: Sim): void {
       continue;
     }
     const side = unit.c.side;
-    if (
-      !decidesFor(sim, unit) ||
-      (order !== null && order.kind === 'goTo') ||
-      sim.thinking[side]?.combatant === unit.c.id ||
-      decided.has(unit)
-    ) {
+    if (!decidesFor(sim, unit) || (order !== null && order.kind === 'goTo') || decided.has(unit)) {
       unit.c.ai = { ...ai, reactAt: null };
       continue;
     }
@@ -1778,7 +1736,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     // Combatants out of the fight: the Tactical action it was making ends without taking effect, it has no Tactical
     // order, and it holds its Tile no longer. A decision under way for it ends with no Tactical order.
     unit.c.action = null;
-    dropOrder(sim, unit);
+    dropOrder(unit);
     fallen.push({ unit, spotted: unit.c.spotted });
     fallFromSight(sim, unit);
   }

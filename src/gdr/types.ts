@@ -1051,16 +1051,12 @@ export interface TacticalAiParametersGdr {
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;
-  /** The least time from the start of one decision of a side to the start of its next. */
+  /** The least time from one decision of a side to its next. */
   readonly decisionInterval: number;
-  /** The most Candidate Tiles that a decision weighs in one Tick, for each combatantsPerTilesPerTick of its side. */
-  readonly tilesPerTick: number;
-  /** How many Combatants of a side Able to fight, or part of them, have its decisions weigh tilesPerTick in a Tick. */
-  readonly combatantsPerTilesPerTick: number;
   /** The longest time of a Path to a Candidate Tile. */
   readonly reachTime: number;
-  /** The longest time of a Path to a Tile that is weighed wherever it lies. */
-  readonly fineReachTime: number;
+  /** How many Tiles are Candidate Tiles for their Rough score: a whole number of at least 1. */
+  readonly mostCandidateTiles: number;
   /** The most Combatants of a Fire team: a whole number of at least 1. */
   readonly fireTeamSize: number;
   /** The greatest distance from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs: a whole number of Tiles. */

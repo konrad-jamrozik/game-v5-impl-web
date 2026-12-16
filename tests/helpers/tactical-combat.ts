@@ -127,14 +127,11 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   reactionDelay: 20,
   unseenReactionDelay: 80,
   rethinkTime: 200,
-  // With a decision_interval of 1 a side makes one decision in each Tick at most, with so many tiles_per_tick every
-  // decision ends in the Tick it starts, and with a fine_reach_time of reach_time every Tile is weighed wherever it
-  // lies, unless a test sets them.
+  // With a decision_interval of 1 a side makes one decision in each Tick at most, and with so many
+  // most_candidate_tiles every Tile that the rules leave is weighed whatever its Rough score, unless a test sets them.
   decisionInterval: 1,
-  tilesPerTick: 100_000,
-  combatantsPerTilesPerTick: 1000,
   reachTime: 600,
-  fineReachTime: 600,
+  mostCandidateTiles: 100_000,
   // With a fire_team_size of 4 and so wide a team_radius, the others of a Fire team weigh every Tile their Team leader
   // could, unless a test sets it.
   fireTeamSize: 4,

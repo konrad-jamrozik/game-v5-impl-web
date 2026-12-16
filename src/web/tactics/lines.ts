@@ -319,7 +319,7 @@ export function decisionRows(state: TacticalCombatState, decision: TracedDecisio
   }));
 }
 
-/** TSIM, Decisions, Thinking: e.g. "Decided at 552 · next by 752 · weighing 12 of 40". */
+/** TSIM, Decisions, Thinking: e.g. "Decided at 552 · next by 752". */
 export function thinkingLine(state: TacticalCombatState, id: string | null): string | null {
   const combatant = id === null ? undefined : state.combatants.find((item) => item.id === id);
   if (combatant === undefined) {
@@ -329,10 +329,6 @@ export function thinkingLine(state: TacticalCombatState, id: string | null): str
   const parts = [`Decided at ${ai.decided}`];
   const next = Math.min(ai.decided + state.ai.rethinkTime, ai.decideAt ?? Number.POSITIVE_INFINITY);
   parts.push(`next by ${next}`);
-  const thinking = state.thinking[combatant.side];
-  if (thinking !== null && thinking.combatant === combatant.id) {
-    parts.push(`weighing ${thinking.scores.length} of ${thinking.tiles.length}`);
-  }
   if (combatant.stance !== null) {
     parts.push(`Stance ${STANCE_NAMES[combatant.stance]}`);
   }
