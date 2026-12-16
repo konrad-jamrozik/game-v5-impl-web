@@ -1311,6 +1311,7 @@ const schemas = {
       flank_reach: whole(1),
       flank_time: whole(1),
       flank_halt_distance: whole(0),
+      flank_look_time: whole(1),
       least_explosive_tokens: whole(0),
       combatants_per_explosive_token: whole(1),
       explosive_token_time: whole(0),
@@ -1369,6 +1370,7 @@ const schemas = {
       flankReach: g.flank_reach,
       flankTime: g.flank_time,
       flankHaltDistance: g.flank_halt_distance,
+      flankLookTime: g.flank_look_time,
       leastExplosiveTokens: g.least_explosive_tokens,
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
@@ -1822,6 +1824,7 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['bound_detour', parameters.boundDetour],
     ['flank_reach', parameters.flankReach],
     ['flank_time', parameters.flankTime],
+    ['flank_look_time', parameters.flankLookTime],
     ['explosive_token_time', parameters.explosiveTokenTime],
   ];
   const problems: string[] = [];
@@ -2545,6 +2548,7 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['flank_reach', 'whole'],
     ['flank_time', 'whole'],
     ['flank_halt_distance', 'whole'],
+    ['flank_look_time', 'whole'],
     ['least_explosive_tokens', 'whole'],
     ['combatants_per_explosive_token', 'whole'],
     ['explosive_token_time', 'whole'],

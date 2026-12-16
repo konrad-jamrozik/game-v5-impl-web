@@ -51,7 +51,7 @@ const AI_NOTES: Readonly<Record<string, string>> = {
   spacing_distance: 'beyond this distance, in Tiles, another Combatant of its side takes nothing',
   shelter_bonus:
     'what a Sheltered Tile gains: far more than the commitment_margin and the Travel of a few Steps',
-  shelter_reach: 'how long a Path to cover a Combatant that keeps its Tile may take: 5 straight Steps',
+  shelter_reach: 'how long a Path to cover a Combatant that keeps its Tile may take: 10 straight Steps',
   shelter_field_of_fire:
     'a Tile is a Sheltered Tile, and has a Shelter, only where a Combatant on it sees at least this share of its Approach Tiles',
   approach_distance: 'how far, in Tiles, the Approach Tiles of a Tile lie from it at most',
@@ -76,13 +76,13 @@ const AI_NOTES: Readonly<Record<string, string>> = {
   cover_value:
     'what a decision counts, as health, for an opponent whose cover the Blast of an Explosive would bring down',
   flank_angle:
-    'how far round from the rest of its side, in degrees, a Flank Tile lies, as seen from the flanked opponent',
+    'how far round from those that have the flanked opponent Under fire, in degrees, a Flank Tile lies, as seen from that opponent',
   flank_reach:
-    'the longest way round to a Flank Tile that Flanking Fire teams take: 75 straight Steps that no opponent sees, or 25 that one does',
-  flank_time:
-    'the longest a Flank Tile stands before the Flanking Fire teams give up and the other half bounds: 200 Time Units',
+    'the longest way round that a Flanking Fire team takes: 50 straight Steps that no opponent sees, or 16 that one does',
+  flank_time: 'the longest a Flank Tile stands before the Flanking Fire team gives up: 200 Time Units',
   flank_halt_distance:
-    'the Flanking Fire teams give up once one of them sees an opponent other than the flanked one this near, in Tiles, and nearer than the flanked one',
+    'a Flanking Fire team stops and fights once one of it sees an opponent other than the flanked one this near, in Tiles, and nearer than the flanked one',
+  flank_look_time: 'how often the Tactician looks for a way round for each Fire team: every 10 Time Units',
   least_explosive_tokens: 'the fewest Explosive tokens a side holds at Begin',
   combatants_per_explosive_token:
     'beyond least_explosive_tokens, a side holds one Explosive token for each 8 of its Combatants: 4 for a side of 30',

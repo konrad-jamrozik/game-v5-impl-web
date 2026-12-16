@@ -141,9 +141,17 @@ export function TacticianTab(props: {
               <dt>Bounding overwatch</dt>
               <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
               <dt>Under fire</dt>
-              <dd data-testid={`tsim-under-fire-${outlook.side}`}>{block.underFire}</dd>
+              <dd data-testid={`tsim-under-fire-${outlook.side}`}>
+                {block.underFire.map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </dd>
               <dt>Flanking</dt>
-              <dd data-testid={`tsim-flanking-${outlook.side}`}>{block.flanking}</dd>
+              <dd data-testid={`tsim-flanking-${outlook.side}`}>
+                {block.flanking.map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </dd>
               <dt>Pathfinder</dt>
               <dd data-testid={`tsim-pathfinder-${outlook.side}`}>{block.pathfinder}</dd>
             </dl>

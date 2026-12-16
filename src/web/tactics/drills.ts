@@ -390,7 +390,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'flank',
     name: 'Flank',
     shows:
-      'One half of a side that has the opponents Under fire from cover and is Overwatching, while the Flanking Fire team goes round to the Flank Tile.',
+      'One Fire team that has the opponents Under fire from cover and shoots, while the other goes round to the Flank Tile.',
     plainView: true,
     map: built('flank', 'Flank', { width: 34, height: 34 }, FLANK_SIDES, (ground) =>
       ground

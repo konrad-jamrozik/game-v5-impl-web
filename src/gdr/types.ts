@@ -1095,7 +1095,7 @@ export interface TacticalAiParametersGdr {
   /** The distance beyond which one of the others of its side takes nothing: a whole number of Tiles. */
   readonly spacingDistance: number;
   readonly shelterBonus: number;
-  /** The longest time of a Path to a Sheltered Tile that a Combatant which keeps its Tile may take. */
+  /** The longest time of a Path to cover that a Combatant which keeps its Tile may take. */
   readonly shelterReach: number;
   /** The least Field of fire of a Sheltered Tile: from 0 to 1, i.e. at most 100 hundredths. */
   readonly shelterFieldOfFire: number;
@@ -1130,14 +1130,16 @@ export interface TacticalAiParametersGdr {
   readonly bodyOffenceShare: number;
   /** How many burns a Blast value counts for an opponent that the flames of the Blast would catch: a whole number from 0 to 20. */
   readonly expectedBurns: number;
-  /** The least angle, in degrees, at the flanked opponent between a Flank Tile and the rest of its side: from 0 to 180. */
+  /** The least angle, in degrees, at the flanked opponent between a Flank Tile and who has it Under fire: from 0 to 180. */
   readonly flankAngle: number;
-  /** The greatest Concealed way to a Flank Tile of Flanking Fire teams, in Ticks. */
+  /** The greatest Concealed way to the Flank Tile of a Flanking Fire team, in Ticks. */
   readonly flankReach: number;
   /** The longest time for which a Flank Tile stands. */
   readonly flankTime: number;
   /** The distance at or within which an opponent other than the flanked one ends a flank: a whole number of Tiles. */
   readonly flankHaltDistance: number;
+  /** How long after it looked for a way round for a Fire team the Tactician looks for one again. */
+  readonly flankLookTime: number;
   /** The fewest Explosive tokens a side holds at Begin: a whole number. */
   readonly leastExplosiveTokens: number;
   /** How many Combatants of a side give it one Explosive token at Begin, beyond the fewest: a whole number of at least 1. */

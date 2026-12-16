@@ -45001,7 +45001,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "spacing_distance": 6,
         "shelter_bonus": 1,
-        "shelter_reach": 200,
+        "shelter_reach": 400,
         "shelter_field_of_fire": {
           "$decimal": "0.1"
         },
@@ -45034,9 +45034,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "expected_burns": 3,
         "cover_value": 10,
         "flank_angle": 60,
-        "flank_reach": 3000,
+        "flank_reach": 2000,
         "flank_time": 2000,
         "flank_halt_distance": 12,
+        "flank_look_time": 100,
         "least_explosive_tokens": 2,
         "combatants_per_explosive_token": 8,
         "explosive_token_time": 3000

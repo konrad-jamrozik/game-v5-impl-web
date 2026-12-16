@@ -51,17 +51,16 @@ export function tacticsMarksOf(input: {
       }
     }
     if (input.tactician) {
-      // Tactician marks: the Tile the way left of the side leads to, and its Flank Tile with a line from the flanked
-      // opponent.
+      // Tactician marks: the Tile the way left of the side leads to, and each of its Flank Tiles with a line from the
+      // flanked opponent.
       if (outlook.goal !== null) {
         outlines.push({ tile: outlook.goal, colour: outlook.side });
       }
-      const tactician = state.tacticians[outlook.side];
-      if (tactician.flankTile !== null) {
-        goTos.push({ tile: tactician.flankTile, colour: 'warning' });
-        const flanked = tactician.flanked === null ? null : standing(state, tactician.flanked, time);
+      for (const flank of state.tacticians[outlook.side].flanks) {
+        goTos.push({ tile: flank.tile, colour: 'warning' });
+        const flanked = standing(state, flank.flanked, time);
         if (flanked !== null) {
-          lines.push({ from: flanked, to: centreOf(tactician.flankTile), colour: 'warning', dashed: true });
+          lines.push({ from: flanked, to: centreOf(flank.tile), colour: 'warning', dashed: true });
         }
       }
     }

@@ -72,7 +72,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 18;
+export const TACTICAL_COMBAT_FORMAT = 19;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -198,6 +198,8 @@ export interface TacticalAiRules {
   readonly flankTime: number;
   /** TAI, Flanking, End: the distance at or within which another opponent ends a flank, a whole number of Tiles. */
   readonly flankHaltDistance: number;
+  /** TAI, Flanking, Flanking Fire team: how long after a Fire team looked for a way round it looks again. */
+  readonly flankLookTime: number;
   /** TAI, Explosive tokens: the fewest Explosive tokens a side holds at Begin. */
   readonly leastExplosiveTokens: number;
   /** TAI, Explosive tokens: how many Combatants of a side give it one Explosive token at Begin, beyond the fewest. */
@@ -275,6 +277,18 @@ export interface TacticalSearch {
   readonly seen: string;
 }
 
+/** TAI, Flanking: who of a side goes round, against which opponent, and toward which Flank Tile. */
+export interface TacticalFlank {
+  /** The Flanking Fire team; null for the flank of the Combatants of the side with the Stance Flank. */
+  readonly fireTeam: FireTeam | null;
+  /** The flanked opponent, by its id. */
+  readonly flanked: string;
+  /** The Flank Tile. */
+  readonly tile: TilePosition;
+  /** When the Tactician picked that Flank Tile. */
+  readonly since: number;
+}
+
 /** TAI, Tactician of a side: what the Tactician of a side has settled. */
 export interface TacticalTactician {
   /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
@@ -284,19 +298,10 @@ export interface TacticalTactician {
    * Bounding overwatch.
    */
   readonly bounding: FireTeamHalf | null;
-  /**
-   * When that half started its Bound; 0 until the side is in Bounding overwatch. While the side has Flanking Fire
-   * teams, `bounding` is the half that made the last Bound, which starts the next once they cease to be.
-   */
+  /** When that half started its Bound; 0 until the side is in Bounding overwatch. */
   readonly boundSince: number;
-  /** TAI, Flanking: the half of the Fire teams of the side that are its Flanking Fire teams; null while it has none. */
-  readonly flanking: FireTeamHalf | null;
-  /** TAI, Flanking, Flank Tile: the opponent the side flanks, by its id; null while the side has no Flank Tile. */
-  readonly flanked: string | null;
-  /** TAI, Flanking: the Flank Tile of the side; null while it has none. */
-  readonly flankTile: TilePosition | null;
-  /** When the Tactician picked that Flank Tile; 0 while the side has none. */
-  readonly flankSince: number;
+  /** TAI, Flanking: the flanks of the side, in the order they started; at most one of each Fire team. */
+  readonly flanks: readonly TacticalFlank[];
   /**
    * TAI, Explosive tokens: when each Explosive token of the side whose Explosive was released comes back, in the order
    * of the Releases; only those that have not come back yet.
@@ -313,10 +318,7 @@ export const NO_TACTICIAN: TacticalTactician = {
   pathfinder: null,
   bounding: null,
   boundSince: 0,
-  flanking: null,
-  flanked: null,
-  flankTile: null,
-  flankSince: 0,
+  flanks: [],
   tokensBack: [],
   search: null,
   lost: null,
@@ -915,16 +917,8 @@ export interface TracedDecision {
   readonly order: TacticalOrderRequest | null;
 }
 
-/** TAI, Decision trace: why the Flanking Fire teams of a side ceased to be (TAI, Flanking, End). */
-export type FlankEnd = 'reached' | 'flankedDown' | 'timeUp' | 'noneFlanking' | 'otherOpponent';
-
-/** TAI, Flanking, Under fire: what says whether one half of the Fire teams of a side has the opponents Under fire. */
-export interface UnderFire {
-  /** How many of its Combatants go forward. */
-  readonly forward: number;
-  /** How many of those would see an opponent in range. */
-  readonly seeing: number;
-}
+/** TAI, Decision trace: why a flank ended (TAI, Flanking, End). */
+export type FlankEnd = 'noneFlanking' | 'reached' | 'flankedGone' | 'timeUp' | 'otherOpponent';
 
 /** TAI, Decision trace: one thing the Tactician of a side settled, with its time. */
 export type TracedTactician = { readonly time: number; readonly side: Side } & (
@@ -932,27 +926,20 @@ export type TracedTactician = { readonly time: number; readonly side: Side } & (
   | { readonly kind: 'fireTeams'; readonly teams: number }
   | { readonly kind: 'boundingOverwatch' }
   | { readonly kind: 'bound'; readonly half: FireTeamHalf }
-  | {
-      readonly kind: 'boundEnd';
-      readonly half: FireTeamHalf;
-      /** What says whether each half has the opponents Under fire at the end of this Bound, the odd Fire teams first. */
-      readonly underFire: readonly [UnderFire, UnderFire];
-    }
+  | { readonly kind: 'boundEnd'; readonly half: FireTeamHalf }
   | {
       readonly kind: 'flank';
-      /** The half that are its Flanking Fire teams; null for a Flank Tile picked for a Combatant with the Stance Flank. */
-      readonly half: FireTeamHalf | null;
+      /** The Flanking Fire team; null for the flank of the Combatants with the Stance Flank. */
+      readonly fireTeam: FireTeam | null;
       readonly flanked: string;
       readonly tile: TilePosition;
     }
   | {
-      /** The Tactician would have one half go round and finds no Flank Tile for it. */
+      /** The Tactician would have a Fire team go round and finds no Flank Tile for it against any opponent. */
       readonly kind: 'noFlankTile';
-      readonly half: FireTeamHalf;
-      /** The opponent it would flank; null where the cover of none keeps the whole side from it. */
-      readonly flanked: string | null;
+      readonly fireTeam: FireTeam;
     }
-  | { readonly kind: 'flankEnd'; readonly reason: FlankEnd }
+  | { readonly kind: 'flankEnd'; readonly fireTeam: FireTeam | null; readonly reason: FlankEnd }
 );
 
 /** TAI, Tactical AI in the Session API: one entry of a Decision trace. */
@@ -1216,6 +1203,7 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     flankReach: parameters.flankReach,
     flankTime: parameters.flankTime,
     flankHaltDistance: parameters.flankHaltDistance,
+    flankLookTime: parameters.flankLookTime,
     leastExplosiveTokens: parameters.leastExplosiveTokens,
     combatantsPerExplosiveToken: parameters.combatantsPerExplosiveToken,
     explosiveTokenTime: parameters.explosiveTokenTime,
@@ -1751,7 +1739,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
   const { flankAngle, flankReach, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
-  const { duckingThreat, unspottedWeight, flankHaltDistance } = value;
+  const { duckingThreat, unspottedWeight, flankHaltDistance, flankLookTime } = value;
   const { boundPatience } = value;
   if (
     !isWhole(duckingThreat, 0, 100) ||
@@ -1760,6 +1748,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(flankReach, TICK, 100_000) ||
     !isTime(flankTime, TICK, 100_000) ||
     !isWhole(flankHaltDistance, 0, 1000) ||
+    !isTime(flankLookTime, TICK, 100_000) ||
     !isWhole(leastExplosiveTokens, 0, 1000) ||
     !isWhole(combatantsPerExplosiveToken, 1, 1000) ||
     !isTime(explosiveTokenTime, 0, 100_000) ||
@@ -1828,6 +1817,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     flankReach,
     flankTime,
     flankHaltDistance,
+    flankLookTime,
     leastExplosiveTokens,
     combatantsPerExplosiveToken,
     explosiveTokenTime,
@@ -2262,13 +2252,40 @@ function searchOfValue(value: unknown, map: CombatMap): TacticalSearch | null {
     : null;
 }
 
+/** The flanks of a side, as a value holds them, or null. */
+function flanksOfValue(value: unknown, map: CombatMap | null): readonly TacticalFlank[] | null {
+  if (!Array.isArray(value) || value.length > 1000) {
+    return null;
+  }
+  const flanks: TacticalFlank[] = [];
+  for (const one of value as unknown[]) {
+    if (!isRecord(one) || map === null) {
+      return null;
+    }
+    const { fireTeam, flanked, since } = one;
+    const tile = tileOf(one['tile'], map);
+    if (
+      tile === null ||
+      (fireTeam !== null && !isWhole(fireTeam, 0, 1_000_000)) ||
+      // A Fire team goes round against one opponent at a time.
+      flanks.some((other) => other.fireTeam === fireTeam) ||
+      typeof flanked !== 'string' ||
+      !isTime(since, 0)
+    ) {
+      return null;
+    }
+    flanks.push({ fireTeam, flanked, tile, since });
+  }
+  return flanks;
+}
+
 /** What the Tactician of a side has settled, as a value holds it, or null. */
 function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactician | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { pathfinder, bounding, boundSince, flanking, flanked, flankSince, tokensBack } = value;
-  const flankTile = value['flankTile'] === null || map === null ? null : tileOf(value['flankTile'], map);
+  const { pathfinder, bounding, boundSince, tokensBack } = value;
+  const flanks = flanksOfValue(value['flanks'], map);
   const search = value['search'] === null || map === null ? null : searchOfValue(value['search'], map);
   const lost = value['lost'] === null || map === null ? null : tileOf(value['lost'], map);
   if (
@@ -2277,15 +2294,7 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
     (pathfinder !== null && typeof pathfinder !== 'string') ||
     (bounding !== null && bounding !== 0 && bounding !== 1) ||
     !isTime(boundSince, 0) ||
-    (flanking !== null && flanking !== 0 && flanking !== 1) ||
-    (value['flankTile'] !== null && flankTile === null) ||
-    // A side has a flanked opponent and Flanking Fire teams only while it has a Flank Tile, and Flanking Fire teams
-    // only in Bounding overwatch.
-    (flankTile === null
-      ? flanked !== null || flanking !== null || flankSince !== 0
-      : typeof flanked !== 'string') ||
-    (flanking !== null && bounding === null) ||
-    !isTime(flankSince, 0) ||
+    flanks === null ||
     !Array.isArray(tokensBack) ||
     tokensBack.length > 100_000 ||
     !tokensBack.every((at) => isTime(at, 0))
@@ -2296,10 +2305,7 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
     pathfinder,
     bounding,
     boundSince,
-    flanking,
-    flanked: flanked as string | null,
-    flankTile,
-    flankSince,
+    flanks,
     tokensBack: tokensBack,
     search,
     lost,

@@ -63,11 +63,12 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await expect(id(page, 'tsim-decision-reason')).toHaveText(/^(Takes|Keeps) \(/);
   await expect(id(page, 'tsim-thinking')).toContainText('Decided at');
 
-  // Tactician: a block for each side, whose Fire teams rows select their Combatants. The Drill is of a side that
-  // goes round as soon as it starts Bounding overwatch, and meanwhile no half makes a Bound.
+  // Tactician: a block for each side, whose Fire teams rows select their Combatants. The Drill is of a side whose
+  // first Fire team has the Enemies Under fire from the start, so that its second one soon goes round.
   await id(page, 'tsim-tab-tactician').click();
-  await expect(id(page, 'tsim-flanking-agents')).toContainText('Even Fire teams');
-  await expect(id(page, 'tsim-bounding-agents')).toContainText('No Bound');
+  await expect(id(page, 'tsim-under-fire-agents')).toContainText('Fire team 1: ');
+  await expect(id(page, 'tsim-flanking-agents')).toContainText('Fire team 2 · flank ');
+  await expect(id(page, 'tsim-bounding-agents')).toContainText('Odd Fire teams bound');
   await expect(id(page, 'tsim-search-agents')).toHaveText('None');
   await expect(id(page, 'tsim-pathfinder-agents')).not.toHaveText('');
   await id(page, 'tsim-team-agents-1').click();

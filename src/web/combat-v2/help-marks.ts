@@ -283,9 +283,9 @@ const TASK_TEXTS: Readonly<Record<Task, string>> = {
   bounding:
     'the Fire team of the Combatant makes the Bound. Each of its Combatants makes one move to a Tile and then keeps that Tile until the Bound ends.',
   overwatching:
-    'the Combatant keeps its Tile, with its weapon raised, while the other Fire team of its side makes its Bound or is Flanking.',
+    'the Combatant keeps its Tile, with its weapon raised, while the other half of the Fire teams of its side makes its Bound.',
   flanking:
-    'the Combatant goes round the side of the opponents toward the Flank Tile of its side, from which the cover of an opponent does not shelter that opponent.',
+    'the Combatant goes round the side of an opponent toward a Flank Tile, from which the cover of that opponent does not shelter it.',
   holding: 'the Combatant stays near the Tile on which it came to have this Task.',
   fallingBack: 'the Combatant goes toward the Starting area of its side.',
 };
@@ -531,7 +531,7 @@ export const TACTICS_GROUP: HelpGroup = {
         })),
         {
           key: 'flank',
-          caption: 'Yellow: the Flank Tile of a side, with a dashed line from the flanked opponent.',
+          caption: 'Yellow: a Flank Tile, with a dashed line from the flanked opponent.',
           shows: {
             wide: 4,
             deep: 2,

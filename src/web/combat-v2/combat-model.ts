@@ -3834,7 +3834,7 @@ export interface SideCommand {
   readonly ai: boolean;
   /**
    * Bounding overwatch: the half of the Fire teams that makes the Bound, e.g. "Odd Fire teams"; null until the side is
-   * in it, and while it has Flanking Fire teams, since no Fire team then makes a Bound.
+   * in it.
    */
   readonly fireTeam: string | null;
   /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
@@ -3857,7 +3857,7 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     };
   }
   const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
-  const { bounding, flanking } = state.tacticians[side];
+  const { bounding } = state.tacticians[side];
   return {
     side,
     name: SIDE_NAMES[side],
@@ -3865,8 +3865,7 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
     stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
     ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
-    fireTeam:
-      bounding === null || flanking !== null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
+    fireTeam: bounding === null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
     retreating: side === 'agents' && state.retreating,
   };
 }

@@ -7,6 +7,7 @@ import {
   TASK_NAMES,
   TIME_UNIT,
   type DueReason,
+  type FireTeam,
   type FireTeamHalf,
   type FlankEnd,
   type Side,
@@ -16,7 +17,6 @@ import {
   type TracedDecision,
   type TracedTactician,
   type TracedTile,
-  type UnderFire,
 } from '../../engine/index.ts';
 import { hundredthsText, nameOf, orderText, tileName, wholeTimeUnits } from '../combat-v2/combat-model.ts';
 
@@ -39,12 +39,16 @@ export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
 };
 
 const FLANK_END_NAMES: Readonly<Record<FlankEnd, string>> = {
-  reached: 'a Flanking Combatant reached the Flank Tile',
-  flankedDown: 'the side has no Contact of the flanked opponent',
-  timeUp: 'flank_time passed',
+  reached: 'reached the Flank Tile',
   noneFlanking: 'no Combatant is Flanking that is not Unnerved',
-  otherOpponent: 'a Flanking Combatant would see another opponent within flank_halt_distance and nearer',
+  flankedGone: 'the flanked opponent is gone',
+  timeUp: 'flank_time passed',
+  otherOpponent: 'met another opponent within flank_halt_distance',
 };
+
+/** Who goes round, e.g. "Fire team 2", by the place of the Fire team; null is the Stance Flank. */
+const flankName = (team: FireTeam | null): string =>
+  team === null ? 'Stance Flank' : `Fire team ${team + 1}`;
 
 /** The half of the Fire teams, e.g. "Odd Fire teams": the first Fire team is odd, as its number is 1. */
 export const halfName = (half: FireTeamHalf): string => (half === 0 ? 'Odd Fire teams' : 'Even Fire teams');
@@ -66,8 +70,10 @@ export interface TacticianBlock {
   readonly side: Side;
   readonly search: string;
   readonly bounding: string;
-  readonly underFire: string;
-  readonly flanking: string;
+  /** One line for each Fire team that has an opponent Under fire, or "None". */
+  readonly underFire: readonly string[];
+  /** One line for each Flank Tile of the side, or "None". */
+  readonly flanking: readonly string[];
   readonly pathfinder: string;
   readonly fireTeams: readonly FireTeamRow[];
 }
@@ -96,38 +102,35 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
       ? outlook.nearest === null
         ? 'Not yet: no Contact'
         : `Not yet: nearest Contact ${tilesText(outlook.nearest)}, starts at ${ai.boundingOverwatchDistance}`
-      : tactician.flanking !== null
-        ? // TAI, Flanking: while a side has Flanking Fire teams, no Fire team of it makes a Bound.
-          `No Bound while ${halfName(tactician.flanking)} are Flanking`
-        : [
-            `${halfName(tactician.bounding)} bound since ${wholeTimeUnits(tactician.boundSince)} TU`,
-            `${timeUnitsText(Math.min(ai.boundPause, state.time - tactician.boundSince))} of ${timeUnitsText(ai.boundPause)} TU`,
-            outlook.waits.length === 0
-              ? 'waits for none'
-              : `waits for ${outlook.waits
-                  .map(
-                    (wait) =>
-                      `${nameOf(state, wait.combatant)} to ${[
-                        wait.move ? 'move' : null,
-                        wait.raise ? 'raise' : null,
-                      ]
-                        .filter((item) => item !== null)
-                        .join(' and ')}`,
-                  )
-                  .join(', ')}`,
-          ].join(' · ');
-  const underFire =
-    tactician.bounding === null ? 'Not in Bounding overwatch' : underFireText(outlook.underFire);
-  const flanking =
-    tactician.flankTile === null
-      ? tactician.flanking === null
-        ? 'None'
-        : `${halfName(tactician.flanking)}, no Flank Tile`
       : [
-          tactician.flanking === null ? 'Stance Flank' : halfName(tactician.flanking),
-          `flank ${nameOrNone(state, tactician.flanked)} toward ${tileName(tactician.flankTile)}`,
-          `${timeUnitsText(Math.max(0, ai.flankTime - (state.time - tactician.flankSince)))} TU of flank_time left`,
+          `${halfName(tactician.bounding)} bound since ${wholeTimeUnits(tactician.boundSince)} TU`,
+          `${timeUnitsText(Math.min(ai.boundPause, state.time - tactician.boundSince))} of ${timeUnitsText(ai.boundPause)} TU`,
+          outlook.waits.length === 0
+            ? 'waits for none'
+            : `waits for ${outlook.waits
+                .map(
+                  (wait) =>
+                    `${nameOf(state, wait.combatant)} to ${[
+                      wait.move ? 'move' : null,
+                      wait.raise ? 'raise' : null,
+                    ]
+                      .filter((item) => item !== null)
+                      .join(' and ')}`,
+                )
+                .join(', ')}`,
         ].join(' · ');
+  const underFire = outlook.fireTeams.flatMap((team) =>
+    team.underFire.length === 0
+      ? []
+      : [`Fire team ${team.number}: ${team.underFire.map((id) => nameOf(state, id)).join(', ')}`],
+  );
+  const flanking = tactician.flanks.map((flank) =>
+    [
+      flankName(flank.fireTeam),
+      `flank ${nameOf(state, flank.flanked)} toward ${tileName(flank.tile)}`,
+      `${timeUnitsText(Math.max(0, ai.flankTime - (state.time - flank.since)))} TU of flank_time left`,
+    ].join(' · '),
+  );
   const pathfinder =
     tactician.pathfinder === null
       ? 'None'
@@ -146,17 +149,17 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
       };
     }),
   }));
-  return { side, search, bounding, underFire, flanking, pathfinder, fireTeams };
+  const orNone = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? ['None'] : lines);
+  return {
+    side,
+    search,
+    bounding,
+    underFire: orNone(underFire),
+    flanking: orNone(flanking),
+    pathfinder,
+    fireTeams,
+  };
 }
-
-/**
- * TSIM, Tactician, Under fire: of each half of the Fire teams, how many of the Combatants that go forward would see an
- * opponent in range, e.g. "Odd Fire teams 3 of 4 · Even Fire teams 0 of 4".
- */
-const underFireText = (halves: readonly [UnderFire, UnderFire]): string =>
-  halves
-    .map(({ forward, seeing }, half) => `${halfName(half === 0 ? 0 : 1)} ${seeing} of ${forward}`)
-    .join(' · ');
 
 /** TSIM, Tactician, Tactician log: one entry, e.g. "530 · Bound: Even Fire teams". */
 export function tacticianEntryLine(state: TacticalCombatState, entry: TracedTactician): string {
@@ -171,17 +174,13 @@ export function tacticianEntryLine(state: TacticalCombatState, entry: TracedTact
       case 'bound':
         return `Bound: ${halfName(entry.half)}`;
       case 'boundEnd':
-        return `End of Bound: ${halfName(entry.half)} · Under fire: ${underFireText(entry.underFire)}`;
+        return `End of Bound: ${halfName(entry.half)}`;
       case 'flank':
-        return `${entry.half === null ? 'Stance Flank' : `Flanking ${halfName(entry.half)}`}: flank ${nameOf(state, entry.flanked)} toward ${tileName(entry.tile)}`;
+        return `${flankName(entry.fireTeam)}: flank ${nameOf(state, entry.flanked)} toward ${tileName(entry.tile)}`;
       case 'noFlankTile':
-        return `No flank by ${halfName(entry.half)}: ${
-          entry.flanked === null
-            ? 'no opponent to flank'
-            : `no Flank Tile against ${nameOf(state, entry.flanked)}`
-        }`;
+        return `${flankName(entry.fireTeam)}: no Flank Tile`;
       case 'flankEnd':
-        return `Flanking ends: ${FLANK_END_NAMES[entry.reason]}`;
+        return `${flankName(entry.fireTeam)}: flank ends, ${FLANK_END_NAMES[entry.reason]}`;
     }
   })();
   return `${entry.time} · ${what}`;

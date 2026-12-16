@@ -117,7 +117,7 @@ import {
   type SettledBy,
   type TracedTile,
   type Task,
-  type UnderFire,
+  type TacticalFlank,
 } from './tactical-state.ts';
 import { piecesBeside, voxelGroundAfter } from './voxels.ts';
 
@@ -415,25 +415,23 @@ export const seesInRange = (sim: Sim, unit: Unit, foe: Unit): boolean =>
 export const isForward = (unit: Unit): boolean => unit.c.task !== 'holding' && unit.c.task !== 'fallingBack';
 
 /**
- * TAI, Flanking, Under fire: how many of the Combatants `own` of one side, those Able to fight, go forward in one half
- * of its Fire teams, and how many of those would see one of the opponents `foes` in range.
+ * TAI, Flanking, Under fire: the opponents of `foes` that the Combatants `team` of one Fire team, those Able to fight,
+ * have Under fire: each that at least one of them that goes forward would see in range.
  */
-export function underFireOf(
-  sim: Sim,
-  own: readonly Unit[],
-  foes: readonly Unit[],
-  half: FireTeamHalf,
-): UnderFire {
-  const forward = own.filter((unit) => halfOf(unit.c.fireTeam) === half && isForward(unit));
-  const seeing = forward.filter((unit) => foes.some((foe) => seesInRange(sim, unit, foe)));
-  return { forward: forward.length, seeing: seeing.length };
-}
+export const underFireOf = (sim: Sim, team: readonly Unit[], foes: readonly Unit[]): Unit[] =>
+  foes.filter((foe) => team.some((unit) => isForward(unit) && seesInRange(sim, unit, foe)));
 
 /**
- * TAI, Flanking, Under fire: whether one half of the Fire teams of a side has the opponents Under fire: more than half
- * of its Combatants that go forward would see one of them in range.
+ * TAI, Flanking: the flank that a Combatant with a Stance takes part in, i.e. that of the Combatants with the Stance
+ * Flank, or with the Stance Advance that of its Fire team; null where its side has no such flank.
  */
-export const hasUnderFire = ({ forward, seeing }: UnderFire): boolean => 2 * seeing > forward;
+export function flankOf(sim: Sim, unit: Unit, stance: Stance = unit.c.stance): TacticalFlank | null {
+  if (stance !== 'flank' && stance !== 'advance') {
+    return null;
+  }
+  const team = stance === 'flank' ? null : unit.c.fireTeam;
+  return sim.tacticians[unit.c.side].flanks.find((flank) => flank.fireTeam === team) ?? null;
+}
 
 function gcd(a: number, b: number): number {
   let x = a;
@@ -1147,6 +1145,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Pull: the way left from each Tile, which follows from the Task. It is a Concealed way, which ignores every
   // Combatant as something in the way, so it is read from the times over the ground and from what the opponents see.
   const tactician = sim.tacticians[c.side];
+  const flank = flankOf(sim, unit);
   const foeTiles = tilesOfUnits(foes);
   const forward = c.task === 'advancing' || c.task === 'bounding' || c.task === 'overwatching';
   let ways: Ways | null = null;
@@ -1181,9 +1180,9 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     // Falling back: the least way to a Tile of the Starting area of its side.
     goal = -2;
     ways = concealedWays(ground, foeTiles, ai.seenStepWeight, areaTiles(ground, c.side), true);
-  } else if (c.task === 'flanking' && tactician.flankTile !== null) {
-    // Flanking: the way to the Flank Tile of its side.
-    goal = tileIndex(ground, tactician.flankTile);
+  } else if (c.task === 'flanking' && flank !== null) {
+    // Flanking: the way to the Flank Tile of its flank.
+    goal = tileIndex(ground, flank.tile);
     ways = concealedWays(ground, foeTiles, ai.seenStepWeight, [goal], true);
   }
   const wayLeft = (tile: number): number => {
@@ -1358,7 +1357,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Go to of one of the others of its side names, and that, for Holding, lies within hold_radius of the Tile on
   // which it last came to have that Task and is reached through no closed Door, unless it stands in flames. A
   // Combatant that keeps its Tile has no Candidate Tile but the one it stands on, and, while that is no Sheltered
-  // Tile for it, the Sheltered Tiles to which a Path of at most shelter_reach leads.
+  // Tile for it, each Tile with a greater Shelter to which a Path of at most shelter_reach leads.
   const { closed } = tilesInUse(sim, unit);
   const named = new Set(rooms.map((room) => room.to));
   const anchor = c.task === 'holding' ? c.taskTile : null;
@@ -1369,6 +1368,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     closed[behind] = 1;
   }
   const takesCover = keepsTile && !isSheltered(unit.at);
+  const shelterHere = takesCover ? shelterAt(unit.at) : 0;
   const limit = keepsTile ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
   // `wide`, when at least 0, asks for every Tile to which a Path of at most that time leads, which changes no
   // Candidate Tile and no Tile score of one.
@@ -1457,7 +1457,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
         return false;
       }
     }
-    if (takesCover && !isSheltered(tile)) {
+    if (takesCover && shelterAt(tile) <= shelterHere) {
       return false;
     }
     if (boundWays !== null && boundWays.at(tile) > ai.boundReach) {
@@ -1634,7 +1634,17 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
     );
     return { tile, score, offence, exposure, travel, pull, spacing, shelter, fieldOfFire, body };
   };
-  const weighed = candidates.map(weighedOn);
+  let weighed = candidates.map(weighedOn);
+  // Candidate Tiles, In the open: a Combatant that keeps its Tile where nothing shelters it goes to cover from which it
+  // can shoot, where one of the others has an Offence of at least firing_position_offence, rather than weigh whether to.
+  if (takesCover && shelterHere === 0) {
+    const covers = weighed.filter(
+      ({ tile, offence }) => tile !== unit.at && offence >= ai.firingPositionOffence,
+    );
+    if (covers.length > 0) {
+      weighed = covers;
+    }
+  }
   if (probing.on) {
     probeEnd('tai.weigh', started, weighed.length);
   }
@@ -1645,7 +1655,7 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const present = goingTo >= 0 ? goingTo : unit.at;
   const best = weighed.reduce((most, one) => (one.score > most.score ? one : most));
   const kept = weighed.find((one) => one.tile === present);
-  const isCandidate = new Set(candidates);
+  const isCandidate = new Set(weighed.map(({ tile }) => tile));
   const scoring: Scoring = {
     caution,
     bound,
@@ -1728,6 +1738,8 @@ export interface FireTeamOutlook {
   readonly leader: string | null;
   /** Its Combatants Able to fight, by their ids, in the order of the side. */
   readonly combatants: readonly string[];
+  /** TAI, Flanking, Under fire: the opponents it has Under fire, by their ids, in the order of their side. */
+  readonly underFire: readonly string[];
 }
 
 /** TAI, Tactical AI in the Session API, `getTacticians`: what a Bound waits for of one Bounding Combatant. */
@@ -1752,11 +1764,6 @@ export interface TacticianOutlook {
    * has no Contact.
    */
   readonly nearest: number | null;
-  /**
-   * TAI, Flanking, Under fire: what says whether each half of its Fire teams has the opponents Under fire, the odd ones
-   * first.
-   */
-  readonly underFire: readonly [UnderFire, UnderFire];
   /** TAI, Bounding overwatch, End of a Bound: the Bounding Combatants the Bound waits for. */
   readonly waits: readonly BoundWait[];
 }
@@ -1779,6 +1786,7 @@ export function tacticiansOf(real: Sim): TacticianOutlook[] {
         half: halfOf(team),
         leader: members[0]?.c.id ?? null,
         combatants: members.map((unit) => unit.c.id),
+        underFire: underFireOf(sim, members, known).map((foe) => foe.c.id),
       }));
     const tactician = sim.tacticians[side];
     const pathfinder = tactician.pathfinder === null ? undefined : sim.byId.get(tactician.pathfinder);
@@ -1808,7 +1816,6 @@ export function tacticiansOf(real: Sim): TacticianOutlook[] {
       goal: drawnTo < 0 ? null : tileAt(sim.ground, drawnTo),
       search: tactician.search?.tile ?? null,
       nearest,
-      underFire: [underFireOf(sim, own, known, 0), underFireOf(sim, own, known, 1)],
       waits,
     };
   });

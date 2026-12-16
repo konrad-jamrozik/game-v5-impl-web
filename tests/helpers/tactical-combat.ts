@@ -188,6 +188,7 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   flankReach: 1,
   flankTime: 1500,
   flankHaltDistance: 1000,
+  flankLookTime: 100,
   leastExplosiveTokens: 1000,
   combatantsPerExplosiveToken: 1,
   explosiveTokenTime: 0,
