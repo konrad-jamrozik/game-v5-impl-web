@@ -138,7 +138,7 @@ import {
 } from './symbols.ts';
 import { dollStart, muzzlePoint, setDown } from './figure-rig.ts';
 import { NO_SOLIDS, fallOf, limpAt, numberOf, solidsOf, type FallCause, type Solids } from './rag-doll.ts';
-import { SHOT_EFFECT_TIME, landsAfter, type ShotEffect, type ShotHarm } from './shot-effects.ts';
+import { SHOT_EFFECT_TIME, SHOT_TIMES, landsAfter, type ShotEffect, type ShotHarm } from './shot-effects.ts';
 import type { HeardShot } from './shot-sounds.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -2232,6 +2232,16 @@ const BLOW_HEIGHT = 1.2;
 /** The `shot` a weapon is drawn and heard with when the Game build has not the Weapon. */
 const UNKNOWN_SHOT: ShotKind = 'rifle';
 
+/** CSIM2, Combatants on the Map view, Fire: when the shots of a Fire are seen to land: once their rounds have crossed. */
+function landsAt(
+  state: TacticalCombatState,
+  fire: { readonly time: number; readonly shooter: string },
+  shotOf: ShotOf,
+): number {
+  const weapon = state.combatants.find((item) => item.id === fire.shooter)?.weapon ?? '';
+  return fire.time + landsAfter(shotOf(weapon) ?? UNKNOWN_SHOT) * TIME_UNIT;
+}
+
 /**
  * CSIM2, Combatants on the Map view, Fallen: the time at which a Combatant that is not Able to fight ceased to be, and
  * what threw it then: the shot of the Fire, the Blow, or the Blast that felled it, by the share of its effective max
@@ -2270,11 +2280,9 @@ function felledBy(
           entry.muzzle === null
             ? { x: entry.from.x + 0.5, y: at.y, z: entry.from.y + 0.5 }
             : scenePointOfVoxels(entry.muzzle);
-        const weapon = state.combatants.find((item) => item.id === entry.shooter)?.weapon ?? '';
-        const crosses = landsAfter(shotOf(weapon) ?? UNKNOWN_SHOT) * TIME_UNIT;
         return {
           time: entry.time,
-          strikes: entry.time + crosses,
+          strikes: landsAt(state, entry, shotOf),
           cause: { kind: 'shot', from, at, took: took(shot) },
         };
       }
@@ -2409,9 +2417,16 @@ const lastStanding = new Map<
     readonly pose: FigurePose;
     readonly time: number;
     readonly going: { readonly x: number; readonly z: number };
+    readonly action: TacticalCombatant['action'];
   }
 >();
 const LAST_STANDING_KEPT = 2000;
+
+/** How a Combatant was last drawn while it stood, where that was about the time `at` at which it fell; else null. */
+function lastStandingAt(state: TacticalCombatState, id: string, at: number) {
+  const last = lastStanding.get(`${state.seed}|${id}`);
+  return last !== undefined && last.time <= at + TIME_UNIT && last.time >= at - 3 * TIME_UNIT ? last : null;
+}
 
 /** How fast the figure of a Combatant goes over the floor at a time, in metres a second: in a Step, and else not. */
 function goingOf(combatant: TacticalCombatant): { readonly x: number; readonly z: number } {
@@ -2444,11 +2459,9 @@ function fallenPose(
   const inSeconds = (ticks: number): number => ticks / TIME_UNIT / TIME_UNITS_A_SECOND;
   const key = `${state.seed}|${state.map.id}|${combatant.id}|${at ?? 'none'}|${combatant.tile.x},${combatant.tile.y}|${combatant.facing}`;
   const fall = fallOf(key, () => {
-    const last = lastStanding.get(`${state.seed}|${combatant.id}`);
-    const fresh =
-      last !== undefined && at !== null && last.time <= at + TIME_UNIT && last.time >= at - 3 * TIME_UNIT;
-    const from = fresh ? last.pose : standing;
-    const going = fresh ? last.going : { x: 0, z: 0 };
+    const last = at === null ? null : lastStandingAt(state, combatant.id, at);
+    const from = last?.pose ?? standing;
+    const going = last?.going ?? { x: 0, z: 0 };
     // How long it goes on in its Step before it is struck.
     const goesOn = felled === null ? 0 : inSeconds(felled.strikes - felled.time);
     return {
@@ -2719,7 +2732,7 @@ export function figurePoses(
       if (lastStanding.size >= LAST_STANDING_KEPT) {
         lastStanding.clear();
       }
-      lastStanding.set(`${state.seed}|${combatant.id}`, { pose, time, going: goingOf(combatant) });
+      lastStanding.set(`${state.seed}|${combatant.id}`, { pose, time, going: goingOf(combatant), action });
     }
     return pose;
   });
@@ -3899,11 +3912,56 @@ function symbolOver(
 }
 
 /**
+ * CSIM2, Symbols: each Combatant, by its identifier, as its symbols, its bars, and its outline show it at a time: what a
+ * shot took is not taken yet while its round still crosses, so one that the shot felled is Able to fight until then.
+ */
+function combatantsSeen(
+  state: TacticalCombatState,
+  time: number,
+  shotOf: ShotOf,
+): ReadonlyMap<string, TacticalCombatant> {
+  const seen = new Map(state.combatants.map((combatant) => [combatant.id, combatant]));
+  for (let index = state.log.length - 1; index >= 0; index -= 1) {
+    const entry = state.log[index];
+    if (entry === undefined || entry.time <= time - SHOT_TIMES.flight * TIME_UNIT) {
+      break;
+    }
+    if (entry.kind !== 'fire' || landsAt(state, entry, shotOf) <= time) {
+      continue;
+    }
+    for (const shot of entry.shots) {
+      const struck = shot.combatant === null ? undefined : seen.get(shot.combatant);
+      if (struck !== undefined) {
+        seen.set(struck.id, {
+          ...struck,
+          healthHundredths: struck.healthHundredths + shot.healthRemovedHundredths,
+          currentArmor: struck.currentArmor + shot.armorRemoved,
+          // The rules end its Tactical action as it falls, so it is the one it was last drawn with.
+          ...(shot.fell
+            ? {
+                condition: 'ableToFight' as const,
+                unconscious: false,
+                action: lastStandingAt(state, struck.id, entry.time)?.action ?? null,
+              }
+            : {}),
+        });
+      }
+    }
+  }
+  return seen;
+}
+
+/** CSIM2, Symbols: the last Exposure read of each Combatant, by the seed of its Tactical combat and its identifier. */
+const lastExposures = new Map<string, number>();
+
+/**
  * CSIM2, Symbols: what stands over the head of each Combatant Able to fight and under it, and over each one that is
- * Unconscious. A figure that stands for a Contact has the Health bar of what the Contact shows.
+ * Unconscious. A figure that stands for a Contact has the Health bar of what the Contact shows. `seen` holds each
+ * Combatant as `combatantsSeen` gives it.
  */
 function figureSymbols(
   state: TacticalCombatState,
+  seen: ReadonlyMap<string, TacticalCombatant>,
   figures: readonly FigurePose[],
   readings: ViewReadings,
   shown: KnowledgeShown,
@@ -3919,20 +3977,34 @@ function figureSymbols(
     return [];
   }
   const exposureOf = new Map((readings.exposures ?? []).map((item) => [item.combatant, item.exposure]));
+  if (lastExposures.size >= LAST_STANDING_KEPT) {
+    lastExposures.clear();
+  }
+  for (const [id, exposure] of exposureOf) {
+    lastExposures.set(`${state.seed}|${id}`, exposure);
+  }
   const strainOf = new Map((strain ?? []).map((item) => [item.combatant, item]));
   return figures.flatMap((pose) => {
-    const combatant = state.combatants.find((item) => item.id === pose.id);
-    if (combatant === undefined) {
+    const real = state.combatants.find((item) => item.id === pose.id);
+    const combatant = seen.get(pose.id);
+    if (real === undefined || combatant === undefined) {
       return [];
     }
-    const as = shownAs(state, combatant, shown.knowledge);
+    const as = shownAs(state, real, shown.knowledge);
     const opponent = isOpponentShown(state, combatant, shown.knowledge);
     const stands = as.kind === 'contact' || ableToFight(combatant);
     if (!stands && (opponent || heldBackOf(combatant) === null)) {
       return [];
     }
     const symbol = readings.taskSymbols ? symbolOver(combatant, opponent) : null;
-    const exposure = stands && !opponent ? (exposureOf.get(combatant.id) ?? 0) : 0;
+    // No Exposure is read of one that has fallen, so one that a round still crosses to has the last one read of it.
+    const struckSoon = !ableToFight(real) && ableToFight(combatant) && readings.exposures !== null;
+    const exposure =
+      stands && !opponent
+        ? (exposureOf.get(combatant.id) ??
+          (struckSoon ? lastExposures.get(`${state.seed}|${combatant.id}`) : undefined) ??
+          0)
+        : 0;
     const { healthHundredths, currentArmor } = as.kind === 'contact' ? as.contact : combatant;
     return [
       {
@@ -3948,7 +4020,7 @@ function figureSymbols(
                 armor: combatant.effectiveArmor > 0 ? clamp01(currentArmor / combatant.effectiveArmor) : null,
               }
             : null,
-        detection: shown.contacts ? detectionStrip(state, combatant, shown.knowledge) : null,
+        detection: shown.contacts ? detectionStrip(state, real, shown.knowledge) : null,
         strain: strain === null || opponent ? [] : strainStrips(combatant, strainOf.get(combatant.id)),
       },
     ];
@@ -3961,7 +4033,7 @@ function figureSymbols(
  * names, which the frame stands around too; while Names are on, it stands under every Combatant Able to fight.
  */
 function figureLabels(
-  state: TacticalCombatState,
+  seen: ReadonlyMap<string, TacticalCombatant>,
   figures: readonly FigurePose[],
   shown: {
     readonly names: boolean;
@@ -3971,7 +4043,7 @@ function figureLabels(
   },
 ): FigureLabel[] {
   return figures.flatMap((pose) => {
-    const combatant = state.combatants.find((item) => item.id === pose.id);
+    const combatant = seen.get(pose.id);
     if (combatant === undefined) {
       return [];
     }
@@ -4121,6 +4193,7 @@ export function combatViewAt(input: {
     return combatant !== undefined && shownAs(state, combatant, knowledge).kind === 'asItIs';
   };
   const harms = harmsTaken(state, time);
+  const struck = combatantsSeen(state, time, input.shotOf);
   const flames = flamesOf(state);
   return {
     time: time / TIME_UNIT,
@@ -4128,7 +4201,7 @@ export function combatViewAt(input: {
     outlined: new Set(
       readings.outlines
         ? figures.flatMap((pose) => {
-            const combatant = byId.get(pose.id);
+            const combatant = struck.get(pose.id);
             const stands = pose.ghost === true || (combatant !== undefined && ableToFight(combatant));
             return stands ? [pose.id] : [];
           })
@@ -4157,7 +4230,7 @@ export function combatViewAt(input: {
         : pathSegments(placeOf(selected, time), readings.path),
     bars:
       readings.outlook === null || !told ? [] : outlookBars(readings.outlook.tile, readings.outlook.sides),
-    symbols: figureSymbols(state, figures, readings, { knowledge, contacts }),
+    symbols: figureSymbols(state, struck, figures, readings, { knowledge, contacts }),
     contacts: contacts
       ? contactMarks(state, knowledge, (id) => {
           const pose = figures.find((item) => item.id === id);
@@ -4165,7 +4238,7 @@ export function combatViewAt(input: {
         })
       : [],
     goTos: goToMarks(state, time, selection, readings, knowledge),
-    labels: figureLabels(state, figures, {
+    labels: figureLabels(struck, figures, {
       names: readings.names,
       selected: selection.selected,
       hovered: input.hovered ?? null,

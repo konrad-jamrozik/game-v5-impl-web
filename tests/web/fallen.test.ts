@@ -4,10 +4,16 @@
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { damageBounds } from '../../src/engine/mechanics/combat/combat.ts';
-import { NO_SELECTION, figurePoses } from '../../src/web/combat-v2/combat-model.ts';
+import {
+  NO_READINGS,
+  NO_SELECTION,
+  combatViewAt,
+  figurePoses,
+} from '../../src/web/combat-v2/combat-model.ts';
 import { landsAfter } from '../../src/web/combat-v2/shot-effects.ts';
 import { gdrs } from '../helpers/game.ts';
 import {
+  PIECES,
   TEST_DAMAGE,
   after,
   begunByHand,
@@ -42,5 +48,25 @@ describe('CSIM2: Fallen', () => {
     expect(figure(lands - 1)?.limp?.points).toEqual(standing);
     expect(figure(lands + 5)?.fallen).toBeGreaterThan(0);
     expect(figure(lands + 5)?.limp?.points).not.toEqual(standing);
+
+    // Symbols: it keeps its outline, its symbol, its name, and the Health bar it had until then too.
+    const view = (time: number) =>
+      combatViewAt({
+        state,
+        pieces: PIECES,
+        time,
+        selection: NO_SELECTION,
+        shotOf: () => 'rifle',
+        readings: { ...NO_READINGS, outlines: true, healthBars: true, taskSymbols: true, names: true },
+      });
+    const before = view(lands - 1);
+    expect(before.outlined).toEqual(new Set([A1, E1]));
+    expect(before.symbols.map((symbols) => symbols.health?.health)).toEqual([1, 1]);
+    expect(before.symbols.every((symbols) => symbols.task !== null)).toBe(true);
+    expect(before.labels).toHaveLength(2);
+    const landed = view(lands);
+    expect(landed.outlined).toEqual(new Set([A1]));
+    expect(landed.symbols).toHaveLength(1);
+    expect(landed.labels).toHaveLength(1);
   });
 });
