@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { mapChecks } from '../../src/web/combat-v2/map-editor.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
+import { placeInputs, placesOf } from '../../src/web/combat-v2/placing.ts';
 import { setupContentOf } from '../../src/web/combat-v2/team-rows.ts';
 import {
   DRILLS,
@@ -14,7 +15,7 @@ import {
   drillSetup,
 } from '../../src/web/tactics/drills.ts';
 import type { TacticsValues } from '../../src/web/tactics/values.ts';
-import type { Engine } from '../../src/engine/index.ts';
+import type { Engine, TacticalCombatState } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 type Tools = Engine['session']['combatSimulator'];
@@ -68,6 +69,28 @@ describe('TSIM: Drills', () => {
         });
       }
     }
+  });
+
+  it('Restart with new seed: puts each Combatant on the Tile it stood on, though the seed drew another', async () => {
+    const { engine } = await startEngine();
+    const tools = engine.session.combatSimulator;
+    const content = setupContentOf(tools)!;
+    const drill = DRILLS.find((item) => item.id === 'compound')!;
+    const map = drillMap(drill, pieceCatalogOfTools(tools), ok(tools.getCombatMaps()))!;
+    const started = (seed: string) =>
+      ok(
+        tools.startTacticalCombat(
+          drillSetup(content, drill, map, { seed, plainView: false, values: valuesOfTools(tools) }),
+        ),
+      );
+    const tilesOf = (state: TacticalCombatState) => state.combatants.map((item) => item.tile);
+    const first = started('1');
+    let again = started('2');
+    expect(tilesOf(again)).not.toEqual(tilesOf(first));
+    for (const input of placeInputs(placesOf(first), again)) {
+      again = ok(tools.applyTacticalInput(again, input));
+    }
+    expect(tilesOf(again)).toEqual(tilesOf(first));
   });
 
   it('places its Combatants whatever Tiles Start drew for them, e.g. when one stands on the Tile of another', async () => {

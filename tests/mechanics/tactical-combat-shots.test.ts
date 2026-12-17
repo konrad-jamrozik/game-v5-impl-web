@@ -222,6 +222,7 @@ describe('TCOMBAT: Shots', () => {
       ends: aimedAt,
       target: E1,
       shotType: 'snapShot',
+      startSpread: expect.any(Number),
     });
     // The first Fire follows a completed Aim at once, and lasts one Tick.
     const ready = combatant(after(shooting, aimedAt), A1);
@@ -1719,5 +1720,36 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
       },
     });
     expect(firesOf(after(firing, TICK, MISSES)).at(-1)!.spread).toBe(spread);
+  });
+
+  it('Spreads of an Aim: that in the Tick in which it started, and that which its first Fire then has', () => {
+    // Its last Step leaves it unsteady, so that the Spread narrows with the Unsteadiness too.
+    const ready = withValues(stood(), A1, {
+      raised: true,
+      facing: 'east',
+      lastStep: { stepType: 'sprint', at: 0 },
+    });
+    const aiming = after(ordered(ready, A1, shootAt(E1)), TICK);
+    const { action } = combatant(aiming, A1);
+    expect(action).toMatchObject({ kind: 'aim', started: ready.time });
+    const { aim, spread } = bodyOf(aiming);
+    // A Fire in the Tick in which the Aim started would have had the Spread that the Aim started from.
+    const firing = withValues(ready, A1, {
+      action: {
+        kind: 'fire',
+        started: ready.time,
+        ends: ready.time + TICK,
+        target: E1,
+        shotType: 'snapShot',
+        fire: 0,
+      },
+    });
+    expect(aim!.startSpread).toBe(bodyOf(firing).spread);
+    expect(spread!).toBeLessThan(aim!.startSpread!);
+    expect(aim!.fireSpread).toBeLessThan(spread!);
+    const fired = after(aiming, action!.ends - aiming.time, MISSES);
+    expect(combatant(fired, A1).action).toMatchObject({ kind: 'fire', fire: 0 });
+    expect(bodyOf(fired).spread!).toBeCloseTo(aim!.fireSpread, 9);
+    expect(bodyOf(fired).aim).toBeNull();
   });
 });

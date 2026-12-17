@@ -146,6 +146,7 @@ import {
   advance,
   checkEnd,
   fireSpreadOf,
+  firstFireSpreadOf,
   ratingOf,
   seededShotRandom,
   type ShotRandom,
@@ -1461,13 +1462,20 @@ export interface TacticalBody {
    * in the Tick that starts at the time of the state; null wherever `aimPoint` is null.
    */
   readonly spread: number | null;
+  /**
+   * TCOMBAT, Tactical combat in the Session API: during an Aim the Spreads of a shot, in degrees, between which `spread`
+   * narrows: that in the Tick in which the Aim started, or null where the state does not hold it, and that of its first
+   * Fire, were the target to make no Step and nothing else to change until then; null outside an Aim and wherever
+   * `aimPoint` is null.
+   */
+  readonly aim: { readonly startSpread: number | null; readonly fireSpread: number } | null;
 }
 
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
  * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, from the start of an Aim to the end of the
  * Recover after it, the Spread that a Fire would give a shot in this Tick and the Aim point of such a shot, at its target
- * as its side knows it. It draws no random outcome.
+ * as its side knows it, and during the Aim those of its start and of its first Fire. It draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1485,10 +1493,9 @@ export function tacticalBodies(
     const target = aimedAt === null ? undefined : known.byId.get(aimedAt);
     const kneelsUp = !isDucking(c) && kneelsUpAt(sim.ground, c.tile);
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
-    const spread =
-      seen === null || !seen.visible || target === undefined
-        ? null
-        : fireSpreadOf(known, unit, target, { facing: target.c.facing, action: target.c.action });
+    const sighted = seen === null || !seen.visible || target === undefined ? null : target;
+    const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
+    const spread = sighted === null ? null : fireSpreadOf(known, unit, sighted, found);
     return {
       combatant: c.id,
       kneelsUp,
@@ -1496,6 +1503,13 @@ export function tacticalBodies(
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
       aimPoint: seen === null || spread === null ? null : aimPointOf(seen, spread),
       spread,
+      aim:
+        sighted === null || c.action?.kind !== 'aim'
+          ? null
+          : {
+              startSpread: c.action.startSpread,
+              fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends),
+            },
     };
   });
 }

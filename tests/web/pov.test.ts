@@ -3,8 +3,20 @@
  * the PoV view shows, and where it looks.
  */
 import { describe, expect, it } from 'vite-plus/test';
-import { TILE_VOXELS, type TacticalCombatState, type TilePosition } from '../../src/engine/index.ts';
-import { NO_SELECTION, menuCombatant, selectionOf } from '../../src/web/combat-v2/combat-model.ts';
+import {
+  TILE_VOXELS,
+  type TacticalAction,
+  type TacticalCombatState,
+  type TilePosition,
+} from '../../src/engine/index.ts';
+import { outlinedIn } from '../../src/web/combat-v2/body-outlines.ts';
+import {
+  NO_SELECTION,
+  menuCombatant,
+  newSeed,
+  selectionOf,
+  shotProgress,
+} from '../../src/web/combat-v2/combat-model.ts';
 import { facingTurn, type FigurePose } from '../../src/web/combat-v2/combat-view.ts';
 import type { KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
 import { POV_AIMING, POV_LOOKING, povEye, povLook, povMessage } from '../../src/web/combat-v2/pov.ts';
@@ -52,7 +64,42 @@ describe('CSIM2: Combatant menu', () => {
   });
 });
 
+describe('CSIM2: Layout', () => {
+  it('Voxels: outlines each Combatant Able to fight that a view draws on its own Tile', () => {
+    const { combatants } = withValues(begunByHand(placing()), A2, { condition: 'incapacitated' });
+    const figure = (id: string, ghost = false) => ({ id, ghost }) as FigurePose;
+    expect(outlinedIn({ figures: [figure(A1), figure(A2), figure(E1)] }, combatants)).toEqual([A1, E1]);
+    // A side sees an opponent that is not Spotted where its Contact shows it, if it knows of it at all.
+    expect(outlinedIn({ figures: [figure(A1), figure(E1, true)] }, combatants)).toEqual([A1]);
+    expect(outlinedIn({ figures: [figure(A1)] }, combatants)).toEqual([A1]);
+  });
+
+  it('Restart with new seed: draws a whole number other than the seed in force', () => {
+    expect(newSeed(0, 'a seed')).toBe('1');
+    expect(newSeed(0, '1')).toBe('2');
+    expect(newSeed(1 - Number.EPSILON, '999999')).toBe('1');
+  });
+});
+
 describe('CSIM2: PoV view', () => {
+  it('Progress of the shot: the Shot type, with what has passed and what is left of the Aim, or with the Fire', () => {
+    const state = begunByHand(placing());
+    const doing = (action: TacticalAction | null) =>
+      shotProgress({ ...state, time: 107 }, { ...combatant(state, A1), action });
+    const shot = { started: 100, ends: 110, target: E1 };
+    expect(doing({ ...shot, kind: 'aim', shotType: 'aimedShot', startSpread: 4 })).toEqual({
+      text: 'Aimed shot · 7 of 10 Ticks, 70% · 3 left, 30%',
+      aimed: 0.7,
+    });
+    const { fires } = state.rules.shotTypes.burst;
+    expect(doing({ ...shot, kind: 'fire', shotType: 'burst', fire: 1 })).toEqual({
+      text: `Burst · Fire 2 of ${fires}`,
+      aimed: null,
+    });
+    expect(doing({ kind: 'recover', started: 100, ends: 110 })).toBeNull();
+    expect(doing(null)).toBeNull();
+  });
+
   it('shows a Combatant that is Able to fight, and no opponent of the side whose knowledge alone is shown', () => {
     const state = begunByHand(placing());
     const fallen = withValues(state, A1, { condition: 'incapacitated' });

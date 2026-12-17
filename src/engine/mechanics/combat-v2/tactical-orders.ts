@@ -212,7 +212,17 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
             },
             toward,
           )
-        : start({ kind: 'aim', ...times(sim, lasts), target: target.c.id, shotType: order.shotType }, toward);
+        : start(
+            {
+              kind: 'aim',
+              ...times(sim, lasts),
+              target: target.c.id,
+              shotType: order.shotType,
+              // The Tick that starts the Aim sets it, once the weapon is settled on the target.
+              startSpread: null,
+            },
+            toward,
+          );
     }
     case 'strike': {
       // Strike ends after the Blow.

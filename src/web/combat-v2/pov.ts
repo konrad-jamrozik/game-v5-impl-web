@@ -94,6 +94,8 @@ export interface PovShown {
   readonly combat: CombatView;
   readonly eye: ScenePoint;
   readonly look: PovLook;
+  /** Aim circles: during an Aim the Spreads of its start and of its first Fire, in degrees; null outside one. */
+  readonly aim: TacticalBody['aim'];
 }
 
 /**
@@ -125,6 +127,7 @@ export function povOf(known: CombatView, combatant: string, body: TacticalBody |
     combat: seenFrom(known, combatant, eye),
     eye,
     look: povLook(pose, body),
+    aim: body?.aim ?? null,
   };
 }
 

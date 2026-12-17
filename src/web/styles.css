@@ -6562,6 +6562,42 @@ label:has(> input[type='checkbox']:disabled) {
   color: var(--accent-text);
 }
 
+/* The second line of the head: the Shot type and how far the Aim has come, over a bar that fills as the Aim goes on. It
+   is as high while it is empty. */
+.pov-view-progress {
+  position: relative;
+  flex: none;
+  height: 24px;
+  padding: 0 10px 2px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--raised);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The Aim circles button, in a corner of the picture, so that the line above it keeps its whole width. */
+.pov-view-picture .pov-view-circles {
+  position: absolute;
+  z-index: 1;
+  bottom: 6px;
+  left: 6px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.pov-view-aimed {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+}
+
 .pov-view-picture {
   position: relative;
   flex: 1;
@@ -8302,6 +8338,35 @@ label:has(> input[type='checkbox']:disabled) {
 .aim-cross {
   stroke: var(--accent);
   stroke-width: 1.5;
+}
+
+/* CSIM2, PoV view, Aim circles: the Spread as the Aim started, and that of its first Fire. */
+.spread-start,
+.spread-fire {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+
+.spread-fire {
+  stroke: var(--positive);
+}
+
+.spread-label {
+  fill: var(--accent-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 3px;
+}
+
+.spread-label-start {
+  fill: var(--text);
+}
+
+.spread-label-fire {
+  fill: var(--positive);
 }
 
 .ssim-readout {

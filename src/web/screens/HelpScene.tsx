@@ -574,6 +574,12 @@ export function HelpPov({ content }: { content: HelpPovContent }) {
         height={3}
         fill={MAP_PALETTE.highlight}
       />
+      {content.circles === true ? (
+        <>
+          <circle className="spread-start" cx={wide / 2 + 3} cy={54} r={50} />
+          <circle className="spread-fire" cx={wide / 2 + 3} cy={54} r={12} />
+        </>
+      ) : null}
       {content.aiming ? <SpreadCircles x={wide / 2 + 3} y={54} spread={38} half={19} /> : null}
     </svg>
   );

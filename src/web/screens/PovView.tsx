@@ -6,14 +6,15 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Side, TilePosition } from '../../engine/index.ts';
-import { POV_KEY } from '../combat-v2/combat-model.ts';
+import { POV_KEY, type ShotProgress } from '../combat-v2/combat-model.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
+import type { OutlineBox } from '../combat-v2/piece-catalogue.ts';
 import { povAimAt, povCamera, povEased, povZoomed, type PovLook, type PovShown } from '../combat-v2/pov.ts';
 import { sightsRadius } from '../shooting/shot.ts';
 import { Button, CloseControl } from '../ui.tsx';
 import { MapView, type MapViewShown } from './MapView.tsx';
-import { SpreadCircles } from './SpreadCircles.tsx';
+import { AimCircles, SpreadCircles } from './SpreadCircles.tsx';
 
 const NO_POINTER = { current: (_event: MapPointerEvent): boolean => false };
 const NO_MARKS: readonly TilePosition[] = [];
@@ -33,11 +34,19 @@ export function PovView(props: {
   heading: { readonly name: string; readonly side: Side; readonly doing: string } | null;
   /** The Spread and the Hit chance of the shot it aims, or null outside an Aim. */
   shot: string | null;
+  /** Progress of the shot: what the second line of its head reads, or null while there is nothing to read. */
+  progress: ShotProgress | null;
+  /** CSIM2, Layout, Voxels: the outlines of the bodies it shows, or null while no Voxel is outlined. */
+  outlines: readonly OutlineBox[] | null;
+  /** Whether the circles of the start of an Aim and of its first Fire stand around the present one. */
+  aimCircles: boolean;
+  onAimCircles: () => void;
   enlarged: boolean;
   onEnlarge: () => void;
   onClose: () => void;
 }) {
   const { shown, message, heading } = props;
+  const progress = message === null ? props.progress : null;
   const picture = useRef<HTMLDivElement>(null);
   const scene = useRef<MapSceneHandle | null>(null);
   const [offered] = useState(webgl2Offered);
@@ -144,6 +153,13 @@ export function PovView(props: {
           onClose={props.onClose}
         />
       </div>
+      {/* Progress of the shot: the line keeps its place while it is empty, so that the picture never moves. */}
+      <div className="pov-view-progress">
+        <span data-testid="pov-view-progress">{progress?.text ?? ''}</span>
+        {progress === null || progress.aimed === null ? null : (
+          <span className="pov-view-aimed" aria-hidden="true" style={{ width: `${progress.aimed * 100}%` }} />
+        )}
+      </div>
       <div className="pov-view-picture" ref={picture}>
         {shown === null || camera === null ? null : (
           <MapView
@@ -156,7 +172,7 @@ export function PovView(props: {
               acting: false,
               boxing: false,
               combat: shown.combat,
-              outlines: null,
+              outlines: props.outlines,
               lookAt: null,
               sights: camera,
               startingAreas: false,
@@ -182,7 +198,36 @@ export function PovView(props: {
               half={sightsRadius(camera, size.height, look.spread / 2)}
             />
           )}
+          {!offered ||
+          !props.aimCircles ||
+          shown === null ||
+          shown.aim === null ||
+          camera === null ||
+          aim === null ||
+          look === null ||
+          look.spread === null ? null : (
+            <AimCircles
+              x={size.width / 2 + aim.x}
+              y={size.height / 2 + aim.y}
+              width={size.width}
+              height={size.height}
+              radiusOf={(spread) => sightsRadius(camera, size.height, spread)}
+              start={shown.aim.startSpread}
+              now={look.spread}
+              fire={shown.aim.fireSpread}
+            />
+          )}
         </svg>
+        <Button
+          testId="pov-view-aim-circles"
+          sound="select"
+          className={props.aimCircles ? 'pov-view-circles combat-marked' : 'pov-view-circles'}
+          pressed={props.aimCircles}
+          tooltip="During an Aim, also show the Spread as the Aim started and the Spread that its first Fire will have"
+          onClick={props.onAimCircles}
+        >
+          Aim circles
+        </Button>
         {message === null ? null : (
           <p className="pov-view-message" data-testid="pov-view-message">
             {message}

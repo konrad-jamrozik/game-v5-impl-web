@@ -1948,6 +1948,23 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Layout, Run controls, Restart combat: the Tactical combat again as it stood right after Begin.
   await id(page, 'combat-restart').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  // Restart with new seed: the same Combatants with another seed, which the tooltip names.
+  const rows = page.locator('.combat-row-name');
+  const stood = await rows.allInnerTexts();
+  const seeded = (await id(page, 'combat-restart').getAttribute('title')) ?? '';
+  await id(page, 'combat-step').click();
+  await id(page, 'combat-restart-new-seed').click();
+  await expect(id(page, 'combat-time')).toHaveText('0 TU');
+  await expect(id(page, 'combat-restart')).not.toHaveAttribute('title', seeded);
+  const newSeed = /\d+$/.exec((await id(page, 'combat-restart').getAttribute('title')) ?? '')?.[0];
+  expect(await rows.allInnerTexts()).toEqual(stood);
+  // Voxels: opens off, and the legend names the outlines while it is on.
+  const legend = id(page, 'map-legend');
+  await expect(id(page, 'sim2-voxels')).not.toBeChecked();
+  const entries = await legend.innerText();
+  await id(page, 'sim2-voxels').check();
+  await expect(legend).not.toHaveText(entries);
+  await id(page, 'sim2-voxels').uncheck();
   await id(page, 'combat-step').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
@@ -2241,12 +2258,12 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   // New combat shows the setup with its rows as they were, and the Seed field holds the next whole number after the
-  // seed 2 that Randomize used. The Tactical combat is dropped, so the Map editor opens again.
+  // seed that Restart with new seed drew. The Tactical combat is dropped, so the Map editor opens again.
   await id(page, 'combat-new').click();
   await expect(id(page, 'combat-setup')).toBeVisible();
   await expect(id(page, 'sim2-run')).toHaveCount(0);
   await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
-  await expect(id(page, 'combat-seed')).toHaveValue('3');
+  await expect(id(page, 'combat-seed')).toHaveValue(String(Number(newSeed) + 1));
   await expect(id(page, 'sim2-edit-map')).toBeEnabled();
 });
 
@@ -2650,6 +2667,8 @@ test('CSIM2, PoV view: the Combatant menu opens it on a Combatant and closes it,
   await expect(second).toHaveAttribute('aria-pressed', 'true');
   await expect(view).toContainText(await nameOf(second));
   await expect(id(page, 'combat-pov')).toBeChecked();
+  await id(page, 'pov-view-aim-circles').click();
+  await expect(id(page, 'pov-view-aim-circles')).toHaveAttribute('aria-pressed', 'true');
   // Selecting another Combatant shows that one, and the entry then closes the PoV view.
   await opponent.click();
   await expect(view).toContainText(await nameOf(opponent));

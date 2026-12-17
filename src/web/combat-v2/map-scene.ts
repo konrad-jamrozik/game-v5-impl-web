@@ -661,6 +661,9 @@ export async function mountMapScene(
   const combat = new THREE.Group();
   /** PCAT, Panel, Voxel outlines: the outlines of the Voxels of the Pieces shown and of the bodies given. */
   const outlines = new THREE.Group();
+  const pieceOutlines = new THREE.Group();
+  const bodyOutlines = new THREE.Group();
+  outlines.add(pieceOutlines, bodyOutlines);
   /** SSIM, Fire mode, Marks: the dots where the shots fired ended. */
   const shotMarks = new THREE.Group();
   scene.add(ground, pieces, marks, combat, highlight, regionOutline, outlines, shotMarks);
@@ -1677,38 +1680,50 @@ export async function mountMapScene(
   /** PCAT, Panel, Voxel outlines: the boxes given besides those of the Pieces, or null while no outline is drawn. */
   let outlineBodies: readonly OutlineBox[] | null = null;
   /** What the outlines were built from, by which a change is told from none. */
-  let outlinesOf: { shown: MapShown; cut: string; bodies: readonly OutlineBox[] } | null = null;
+  let outlinesOf: { shown: MapShown; cut: string; crowns: boolean } | null = null;
+  let outlinesOfBodies: readonly OutlineBox[] | null = null;
   /**
    * PCAT, Panel, Voxel outlines: the outline of every Voxel of each Piece shown, as it stands and as walls are cut
    * down, and of the boxes given. Glass that a Blast shattered is drawn no more and still has its Voxels, so its
-   * outlines stay.
+   * outlines stay; Crowns that are hidden have none. The outlines of the Pieces and those of the boxes given are built
+   * apart, so that a Combatant that moves has none of a Piece built again.
    */
   const buildOutlines = (): void => {
     if (outlineBodies === null) {
       if (outlinesOf !== null) {
         outlinesOf = null;
-        emptyGroup(outlines, false);
+        outlinesOfBodies = null;
+        emptyGroup(pieceOutlines, false);
+        emptyGroup(bodyOutlines, false);
       }
       return;
+    }
+    if (outlinesOfBodies !== outlineBodies) {
+      outlinesOfBodies = outlineBodies;
+      emptyGroup(bodyOutlines, false);
+      drawOutlines(bodyOutlines, outlineBodies);
     }
     const cut = cutWalls ? viewQuarter(viewDirection(view)) : 'whole';
     if (
       outlinesOf !== null &&
       outlinesOf.shown === shown &&
       outlinesOf.cut === cut &&
-      outlinesOf.bodies === outlineBodies
+      outlinesOf.crowns === crownsShown
     ) {
       return;
     }
-    outlinesOf = { shown, cut, bodies: outlineBodies };
-    emptyGroup(outlines, false);
-    const boxes: OutlineBox[] = [
-      ...mapBoxes(shown, { cutWalls, view: viewDirection(view) }).map((box) => ({
+    outlinesOf = { shown, cut, crowns: crownsShown };
+    emptyGroup(pieceOutlines, false);
+    drawOutlines(
+      pieceOutlines,
+      mapBoxes(shown, { cutWalls, view: viewDirection(view), crowns: crownsShown }).map((box) => ({
         ...box,
         stopsShots: shown.pieces.material(box.material)?.stopsShots === true,
       })),
-      ...outlineBodies,
-    ];
+    );
+  };
+  /** Voxel outlines: draws the outlines of some boxes into a group. */
+  const drawOutlines = (group: Three.Group, boxes: readonly OutlineBox[]): void => {
     if (boxes.length === 0) {
       return;
     }
@@ -1738,7 +1753,7 @@ export async function mountMapScene(
     lines.instanceColor = hull.instanceColor;
     lines.renderOrder = 21;
     lines.frustumCulled = false;
-    outlines.add(hull, lines);
+    group.add(hull, lines);
   };
 
   /**
@@ -3642,8 +3657,15 @@ export async function mountMapScene(
       setView(lookingAt(view, x, z, extent));
     },
     setVoxelOutlines(bodies) {
+      const turned = (bodies === null) !== (outlineBodies === null);
       outlineBodies = bodies;
-      markPieces();
+      if (turned) {
+        markPieces();
+      } else {
+        // Other bodies alone leave the Pieces as they are.
+        buildOutlines();
+        requestDraw();
+      }
     },
     setKeyTurn(direction) {
       // The time since the last frame is turned first, so that a key turns for exactly as long as it is held.
@@ -3701,7 +3723,8 @@ export async function mountMapScene(
       emptyGroup(marks, false);
       emptyGroup(highlight, false);
       emptyGroup(regionOutline, false);
-      emptyGroup(outlines, false);
+      emptyGroup(pieceOutlines, false);
+      emptyGroup(bodyOutlines, false);
       outlineMaterials.hull.dispose();
       outlineMaterials.lines.dispose();
       for (const pool of [...Object.values(pools), ...smokePools, bubblePool]) {

@@ -250,6 +250,18 @@ export function seedAfter(seed: string): string {
   return /^\d+$/.test(seed) ? String(BigInt(seed) + 1n) : seed;
 }
 
+/** CSIM2, Run controls, Restart with new seed: the whole numbers from which the seed is drawn begin at 1. */
+const NEW_SEED_MOST = 999_999;
+
+/**
+ * CSIM2, Run controls, Restart with new seed: a whole number drawn at random, other than the seed in force. `random` is
+ * at least 0 and less than 1.
+ */
+export function newSeed(random: number, inForce: string): string {
+  const drawn = 1 + Math.floor(random * NEW_SEED_MOST);
+  return String(drawn) === inForce ? String((drawn % NEW_SEED_MOST) + 1) : String(drawn);
+}
+
 /** CSIM2, Setup: the line above Place while the Combat map shown is not a valid Combat map. */
 export const INVALID_MAP_LINE = 'This Combat map is not valid, so no Tactical combat is fought on it.';
 
@@ -404,6 +416,38 @@ export function doingLine(state: TacticalCombatState, combatant: TacticalCombata
     case 'release':
       return `${RELEASE_VERBS[deliveryOf(state, action.explosive)].doing} ${explosiveText(state, action.explosive)}`;
   }
+}
+
+/** CSIM2, PoV view, Progress of the shot: what its head reads of a shot, and how much of the Aim has passed. */
+export interface ShotProgress {
+  readonly text: string;
+  /** The share of the time of the Aim that has passed, from 0 to 1; null outside an Aim. */
+  readonly aimed: number | null;
+}
+
+/**
+ * CSIM2, PoV view, Progress of the shot: the Shot type with how much of its Aim has passed and how much is left, e.g.
+ * "Aimed shot · 7 of 10 Ticks, 70% · 3 left, 30%", or with the Fire it makes, e.g. "Burst · Fire 2 of 3"; null
+ * while the Combatant makes neither.
+ */
+export function shotProgress(state: TacticalCombatState, combatant: TacticalCombatant): ShotProgress | null {
+  const { action } = combatant;
+  if (action?.kind === 'aim') {
+    const whole = action.ends - action.started;
+    const passed = Math.min(whole, state.time - action.started);
+    const percent = Math.round((passed / whole) * 100);
+    return {
+      text: `${SHOT_TYPE_NAMES[action.shotType]} · ${passed} of ${whole} Ticks, ${percent}% · ${whole - passed} left, ${100 - percent}%`,
+      aimed: passed / whole,
+    };
+  }
+  if (action?.kind === 'fire') {
+    return {
+      text: `${SHOT_TYPE_NAMES[action.shotType]} · Fire ${action.fire + 1} of ${state.rules.shotTypes[action.shotType].fires}`,
+      aimed: null,
+    };
+  }
+  return null;
 }
 
 /** CSIM2, Fight, Combatants: the Stance of a Combatant, followed by "set" where a Set Stance input gave it. */
@@ -1130,7 +1174,7 @@ export const KNOWLEDGE_HELP_LINE =
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or its row, and press PoV to see the fight over its weapon, with walls and roofs as they stand and the other side as its own side knows it. From the start of its Aim to the end of its Recover a circle shows the Spread of its shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as it aims and widen with each Fire. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and its row opens the menu.';
+  'Right-click a Combatant, or its row, and press PoV to see the fight over its weapon, with walls and roofs as they stand and the other side as its own side knows it. From the start of its Aim to the end of its Recover a circle shows the Spread of its shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as it aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and its row opens the menu.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =

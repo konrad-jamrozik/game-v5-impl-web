@@ -454,7 +454,16 @@ export type TacticalAction =
   | (ActionTimes & { readonly kind: 'kneel' | 'standUp' | 'leanBack' | 'raise' | 'lower' | 'recover' })
   /** A Lean out toward `to`. */
   | (ActionTimes & { readonly kind: 'leanOut'; readonly to: Direction })
-  | (ActionTimes & { readonly kind: 'aim'; readonly target: string; readonly shotType: ShotType })
+  | (ActionTimes & {
+      readonly kind: 'aim';
+      readonly target: string;
+      readonly shotType: ShotType;
+      /**
+       * TCOMBAT, Course of a Tactical combat: the Spread of a shot, in degrees, that a Fire would have had in the Tick
+       * in which the Aim started; null where the state was kept before it was held.
+       */
+      readonly startSpread: number | null;
+    })
   /** TCOMBAT, Strikes: a Blow at a Combatant. */
   | (ActionTimes & { readonly kind: 'blow'; readonly target: string })
   /** TCOMBAT, Release: the Release of an Explosive, by its identifier, to a Tile. */
@@ -1954,8 +1963,12 @@ function actionOfValue(value: unknown, map: CombatMap): TacticalAction | null {
       return { kind, started, ends };
     case 'aim': {
       const { target, shotType } = value;
-      return typeof target === 'string' && isShotType(shotType)
-        ? { kind, started, ends, target, shotType }
+      // A state kept before the Spread of a shot at the start of an Aim was held has none.
+      const startSpread = value['startSpread'] ?? null;
+      return typeof target === 'string' &&
+        isShotType(shotType) &&
+        (startSpread === null || isMeasure(startSpread, 0, Number.MAX_VALUE))
+        ? { kind, started, ends, target, shotType, startSpread }
         : null;
     }
     case 'blow': {

@@ -29,12 +29,9 @@ import {
   STEP_TYPES,
   STEP_TYPE_NAMES,
   TIME_UNIT,
-  bodyBuildOf,
-  bodyHoldOf,
   rotatedFacing,
   shootingGround,
   weaponPoint,
-  type BodyFigure,
   type CombatSimulatorContent,
   type Direction,
   type Facing,
@@ -74,7 +71,7 @@ import { heightOfVoxels, mapShown, pieceCatalogOfTools } from '../combat-v2/map-
 import { seenFrom } from '../combat-v2/pov.ts';
 import { landsAfter } from '../combat-v2/shot-effects.ts';
 import { webgl2Offered, type MapPointerEvent, type MapSceneHandle } from '../combat-v2/map-scene.ts';
-import { bodyOutlineBoxes, type OutlineBox } from '../combat-v2/piece-catalogue.ts';
+import { outlinedBody } from '../combat-v2/body-outlines.ts';
 import { playShotSounds } from '../combat-v2/shot-sounds.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import { sliderFill } from '../slider.ts';
@@ -144,6 +141,7 @@ import { FireButtons, FireResults, HitCountsTable } from './ShootingFire.tsx';
 import { ValuesTab } from './ShootingValues.tsx';
 import { VolleyPlayback } from './ShootingPlayback.tsx';
 import { SightsView } from './SightsView.tsx';
+import { useBodyOutlines, useOutlineBoxes } from './use-body-outlines.ts';
 
 /** SSIM, Layout: the names of the tabs of the Shooting panel. */
 const TAB_NAMES: Readonly<Record<ShootingTab, string>> = { shot: 'Shot', charts: 'Charts', values: 'Values' };
@@ -217,18 +215,6 @@ interface Playback {
   readonly key: string;
   readonly states: readonly TacticalCombatState[];
   readonly volleys: readonly FiredVolley[];
-}
-
-/** SSIM, Layout, Voxels: the body of one Combatant whose Voxels are outlined. */
-interface OutlinedBody {
-  readonly combatant: string;
-  readonly side: Side;
-  readonly tile: TilePosition;
-  readonly facing: Facing;
-  readonly kneeling: boolean;
-  readonly kneelsUp: boolean;
-  readonly lean: Direction | null;
-  readonly figure: BodyFigure;
 }
 
 /** SSIM, Fire mode, Marks: the colour of the mark of a shot, by what it hit where it ended. */
@@ -896,61 +882,26 @@ export function ShootingSimulator({ onClose }: { onClose: () => void }) {
   const { voxelsShown } = controls;
   const volleyRaised =
     shownPlay === null || volleyPlay === null ? aimShown !== null : shownPlay.time >= volleyPlay.starts.aim;
-  const outlinedText = useMemo(() => {
+  const outlinedBodies = useMemo(() => {
     if (!voxelsShown || combat === null || !combat.ok) {
       return null;
     }
     const held = playedState === null ? bodies : playedBodies;
-    return JSON.stringify(
-      (playedState ?? combat.state).combatants.map((combatant): OutlinedBody => {
-        const shot = shotOf(combatant.weapon);
-        return {
-          combatant: combatant.id,
-          side: combatant.side,
-          tile: combatant.tile,
-          facing: combatant.facing,
-          kneeling: combatant.kneeling,
-          kneelsUp: held.find((item) => item.combatant === combatant.id)?.kneelsUp ?? false,
-          lean: combatant.lean,
-          figure: {
-            build: bodyBuildOf(combatant.effectiveArmor),
-            hold: shot === null ? 'longWeapon' : bodyHoldOf(shot),
-            raised: playedState === null && combatant.id === combat.shooter ? volleyRaised : combatant.raised,
-          },
-        };
-      }),
+    return (playedState ?? combat.state).combatants.map((combatant) =>
+      outlinedBody(
+        combatant,
+        held,
+        shotOf,
+        playedState === null && combatant.id === combat.shooter ? volleyRaised : combatant.raised,
+      ),
     );
   }, [voxelsShown, combat, playedState, bodies, playedBodies, shotOf, volleyRaised]);
-  // The bodies are read by their text, so that a frame that changes none of them forms no outline again.
-  const bodyOutlines = useMemo(
-    () =>
-      outlinedText === null
-        ? null
-        : (JSON.parse(outlinedText) as OutlinedBody[]).map((body) => {
-            const voxels = tools.getBodyVoxels(
-              body.facing,
-              body.kneeling,
-              body.kneelsUp,
-              body.lean,
-              body.figure,
-            );
-            return {
-              combatant: body.combatant,
-              boxes: voxels.ok ? bodyOutlineBoxes(voxels.value, body.tile, body.side) : [],
-            };
-          }),
-    [outlinedText, tools],
-  );
-  const mapOutlines = useMemo<readonly OutlineBox[] | null>(
-    () => bodyOutlines?.flatMap((outline) => outline.boxes) ?? null,
-    [bodyOutlines],
-  );
-  const sightsOutlines = useMemo<readonly OutlineBox[] | null>(
-    () =>
-      bodyOutlines
-        ?.filter((outline) => combat?.ok !== true || outline.combatant !== combat.shooter)
-        .flatMap((outline) => outline.boxes) ?? null,
-    [bodyOutlines, combat],
+  const bodyOutlines = useBodyOutlines(tools, outlinedBodies);
+  const outlined = bodyOutlines?.map((outline) => outline.combatant) ?? [];
+  const mapOutlines = useOutlineBoxes(bodyOutlines, outlined);
+  const sightsOutlines = useOutlineBoxes(
+    bodyOutlines,
+    outlined.filter((id) => combat?.ok !== true || id !== combat.shooter),
   );
 
   const placedView = useMemo<CombatView | null>(() => {

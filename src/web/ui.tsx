@@ -112,6 +112,8 @@ export function Button(props: {
   tooltip?: string | undefined;
   testId?: string;
   className?: string | undefined;
+  /** For a button that stays pressed, e.g. one that shows something until it is pressed again: whether it is. */
+  pressed?: boolean;
   /** SOUNDS: a Main click unless it is a Go back or only selects, toggles, filters, sorts, or changes a tab. */
   sound?: ButtonSound;
 }) {
@@ -129,6 +131,7 @@ export function Button(props: {
       onClick={props.onClick}
       data-testid={props.testId}
       data-sound={props.sound}
+      aria-pressed={props.pressed}
     >
       {props.children}
       {props.shortcut === undefined ? null : <kbd>{props.shortcut}</kbd>}

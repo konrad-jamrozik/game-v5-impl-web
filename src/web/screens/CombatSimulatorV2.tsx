@@ -95,6 +95,7 @@ import {
   POV_KEY,
   doingLine,
   menuCombatant,
+  shotProgress,
   spreadConeLabel,
   spreadConeTarget,
   type SpreadConeShot,
@@ -163,6 +164,7 @@ import {
   scorchedTiles,
   OPENING_SHOT_TYPE,
   secondaryClick,
+  newSeed,
   seedAfter,
   shotTypeInForce,
   shownMapOf,
@@ -297,6 +299,8 @@ import {
 } from '../combat-v2/map-generation.ts';
 import { glassBoxes } from '../combat-v2/map-look.ts';
 import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
+import { outlinedBody, outlinedIn } from '../combat-v2/body-outlines.ts';
+import { placeInputs, placesOf } from '../combat-v2/placing.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
 import { combatMapOfText, combatMapText } from '../combat-v2/map-text.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
@@ -343,6 +347,7 @@ import { CombatantMenu } from './CombatantMenu.tsx';
 import { HelpDialog, type HelpShown } from './HelpDialog.tsx';
 import { SideLine } from './SideLine.tsx';
 import { PovView } from './PovView.tsx';
+import { useBodyOutlines, useOutlineBoxes } from './use-body-outlines.ts';
 import { MapView } from './MapView.tsx';
 import { MusicControl } from './MusicControl.tsx';
 import { usePieceCatalogue } from './PieceCatalogue.tsx';
@@ -531,7 +536,7 @@ export function CombatSimulatorV2({
   const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
     options;
   const { spreadConeOn, povOn, knowledge, contactsOn } = options;
-  const { look, roofsShown, crownsShown, gridShown } = options;
+  const { look, roofsShown, crownsShown, gridShown, voxelsShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
   const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, strainBarsOn } = options;
@@ -1474,6 +1479,25 @@ export function CombatSimulatorV2({
           actor.id,
           actorBody,
         );
+  // CSIM2, Layout, Voxels: the bodies as the rules hold them, on the Map view those of the Combatants it draws on their
+  // own Tiles, and on the PoV view those it draws, without the selected Combatant, over whose weapon it sees.
+  const outlinedCombatants = drawnState?.combatants ?? null;
+  const bodyOutlines = useBodyOutlines(
+    tools,
+    voxelsShown
+      ? (outlinedCombatants ?? [])
+          .filter(ableToFight)
+          .map((combatant) => outlinedBody(combatant, bodies, shotOf))
+      : null,
+  );
+  const mapOutlines = useOutlineBoxes(
+    bodyOutlines,
+    drawnPlain === null || outlinedCombatants === null ? [] : outlinedIn(drawnPlain, outlinedCombatants),
+  );
+  const povOutlines = useOutlineBoxes(
+    bodyOutlines,
+    pov === null || outlinedCombatants === null ? [] : outlinedIn(pov.combat, outlinedCombatants),
+  );
   // CSIM2, Combat panel: a Tactical combat is shown on its own ground, on which an Open Door is a Piece of the kind
   // its Door opens as and a Piece stands only where its Voxel columns do. The ground is built again only when another
   // Door is open or another Voxel column is broken: the Doors of one Tactical combat open, and its Voxel columns break,
@@ -1677,48 +1701,38 @@ export function CombatSimulatorV2({
     showFight({ number: fights.current, combat: state, replay: null, extra: 0 });
   };
   /**
-   * TSIM, Tactics panel, Restart combat: the same Tactical combat started again with the Tactics values in force: the
-   * same Drill, seed, and Tiles, the same Tactical inputs of Begin, and none since. Null where the rules refuse it.
+   * CSIM2, Run controls, Restart with new seed, and TSIM, Tactics panel, Restart combat: the Tactical combat `first`,
+   * which stands as it did right after Begin, started again with `used` as its seed: the same Combat map, Combatants, and
+   * Tiles, the same Tactical inputs of Begin, and none since. On the Tactics simulator it has the Tactics values in
+   * force. Null where the rules refuse it.
    */
-  const drillRestarted = (first: TacticalCombatState): TacticalCombatState | null => {
+  const startedAgain = (first: TacticalCombatState, used: string): TacticalCombatState | null => {
     const filled = setupNow();
-    if (filled === null || valuesBase === null) {
+    if (filled === null || valuesBase === null || shownTeams === null) {
       return null;
     }
+    const fight = { seed: used, plainView: first.plainView };
     const started = tools.startTacticalCombat(
-      drillSetup(filled, drill, first.map, {
-        seed: first.seed,
-        plainView: first.plainView,
-        values: tacticsValuesOf(valuesBase, valueEdits),
-      }),
+      tacticsOn
+        ? drillSetup(filled, drill, first.map, { ...fight, values: tacticsValuesOf(valuesBase, valueEdits) })
+        : tacticalSetupOf(filled, first.map, shownTeams, fight),
     );
     if (!started.ok) {
       setRejection(started.error.message);
       return null;
     }
     let state = started.value;
-    const inputs: TacticalInput[] = [
-      ...first.combatants.map((item): TacticalInput => ({
-        kind: 'place',
-        combatant: item.id,
-        tile: item.tile,
-        facing: item.facing,
-        kneeling: item.kneeling,
-        lean: item.lean,
-      })),
-      { kind: 'begin' },
-    ];
-    for (const input of inputs) {
-      const next = tools.applyTacticalInput(state, input);
-      if (next.ok) {
-        state = next.value;
+    const apply = (inputs: readonly TacticalInput[]): void => {
+      for (const input of inputs) {
+        const next = tools.applyTacticalInput(state, input);
+        if (next.ok) {
+          state = next.value;
+        }
       }
-    }
-    for (const input of drillBeginInputs(drill, state)) {
-      const next = tools.applyTacticalInput(state, input);
-      if (next.ok) {
-        state = next.value;
-      }
+    };
+    apply([...placeInputs(placesOf(first), state), { kind: 'begin' }]);
+    if (tacticsOn) {
+      apply(drillBeginInputs(drill, state));
     }
     return state.stage === 'fight' ? state : null;
   };
@@ -1869,15 +1883,24 @@ export function CombatSimulatorV2({
     setRun(true);
   };
   /**
-   * CSIM2, Layout, Run controls, Restart combat: shows the Tactical combat again as it stood right after Begin, paused
-   * at the time 0. Every Tactical input made since Begin is lost.
+   * CSIM2, Layout, Run controls, Restart combat and Restart with new seed: shows the Tactical combat again as it stood
+   * right after Begin, paused at the time 0, with the seed it had or with another, which the Seed field then holds.
+   * Every Tactical input made since Begin is lost.
    */
-  const restart = () => {
+  const restart = (reseeded: boolean) => {
     const now = fightNow.current;
     const begun = keyframes.current[0];
-    const first = tacticsOn && begun !== undefined ? (drillRestarted(begun) ?? begun) : begun;
-    if (now === null || first === undefined) {
+    if (now === null || begun === undefined) {
       return;
+    }
+    const used = reseeded ? newSeed(Math.random(), begun.seed) : begun.seed;
+    const again = reseeded || tacticsOn ? startedAgain(begun, used) : begun;
+    if (reseeded && again === null) {
+      return;
+    }
+    const first = again ?? begun;
+    if (reseeded) {
+      setSeed(used);
     }
     setRun(false);
     setRejection(null);
@@ -2865,7 +2888,7 @@ export function CombatSimulatorV2({
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
     ...mapLegend,
-    ...(catalogue !== null && catalogue.outlines !== null ? OUTLINE_LEGEND : []),
+    ...((catalogue === null ? voxelsShown : catalogue.outlines !== null) ? OUTLINE_LEGEND : []),
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
     ...(reading && sightLinesOn ? sightLineLegendEntries(MAP_PALETTE) : []),
@@ -2996,6 +3019,22 @@ export function CombatSimulatorV2({
       />
     );
 
+  // CSIM2, Layout, Run controls, Restart with new seed: in the fight it stands in the second line, and at the end, where
+  // the buttons of the replay take that line, in the first, so that it makes the row no wider in either.
+  const restartWithNewSeed =
+    tactical === null ? null : (
+      <Button
+        testId="combat-restart-new-seed"
+        sound="select"
+        tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
+        onClick={() => {
+          restart(true);
+        }}
+      >
+        Restart with new seed
+      </Button>
+    );
+
   return (
     <main
       className="simulator simulator-v2"
@@ -3052,9 +3091,17 @@ export function CombatSimulatorV2({
               </select>
               {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. It stands in
                   the first line in the fight and at its end, so that it does not move when the fight ends. */}
-              <Button testId="combat-restart" sound="select" onClick={restart}>
+              <Button
+                testId="combat-restart"
+                sound="select"
+                tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
+                onClick={() => {
+                  restart(false);
+                }}
+              >
                 Restart combat
               </Button>
+              {ended ? restartWithNewSeed : null}
             </div>
             <div className="sim2-stack-row">
               {/* Run controls: at the end, a button for each step moves the slider of the replay. */}
@@ -3091,6 +3138,7 @@ export function CombatSimulatorV2({
                   +1 TU
                 </Button>
               )}
+              {ended ? null : restartWithNewSeed}
             </div>
           </div>
         ) : null}
@@ -3198,6 +3246,27 @@ export function CombatSimulatorV2({
           >
             {crownsButtonLabel(crownsShown)}
           </Button>
+          {/* CSIM2, Layout, Voxels: draws the outline of every Voxel of the Pieces and of the bodies. */}
+          <label
+            className="inline"
+            title={
+              cataloguing
+                ? 'The Piece catalogue has its own Voxel outlines checkbox'
+                : 'Outline every Voxel of each Piece and of the body of each Combatant, in its Side colour'
+            }
+          >
+            <input
+              type="checkbox"
+              data-testid="sim2-voxels"
+              checked={voxelsShown}
+              disabled={cataloguing}
+              onChange={(event) => {
+                setOptions({ voxelsShown: event.target.checked });
+                event.currentTarget.blur();
+              }}
+            />
+            <span>Voxels</span>
+          </label>
         </div>
         <div className="sim2-stack sim2-stack-right">
           <div className="sim2-stack-row sim2-corner">
@@ -3339,7 +3408,7 @@ export function CombatSimulatorV2({
                   // Orders by pointer, Selection box: while the checkbox is on, a drag draws a Selection box.
                   boxing: fighting && ordersByPointerOn,
                   combat: drawnCombat,
-                  outlines: null,
+                  outlines: mapOutlines,
                   lookAt: null,
                 }}
                 scene={scene}
@@ -3360,6 +3429,12 @@ export function CombatSimulatorV2({
                 shot={
                   coneAimsAt === null || cone === null ? null : spreadConeLabel(cone.spread, cone.hitChance)
                 }
+                progress={actor === null ? null : shotProgress(shownState, actor)}
+                outlines={povOutlines}
+                aimCircles={options.aimCirclesOn}
+                onAimCircles={() => {
+                  setOptions({ aimCirclesOn: !options.aimCirclesOn });
+                }}
                 enlarged={options.povEnlarged}
                 onEnlarge={() => {
                   setOptions({ povEnlarged: !options.povEnlarged });

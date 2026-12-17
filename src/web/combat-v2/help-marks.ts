@@ -115,6 +115,8 @@ export interface HelpSceneContent {
 /** The PoV view: what it shows while its Combatant aims, or while it does not. */
 export interface HelpPovContent {
   readonly aiming: boolean;
+  /** Whether the Aim circles stand around the circle of the present Spread. */
+  readonly circles?: boolean;
 }
 
 export interface HelpPicture {
@@ -711,6 +713,12 @@ const CORNER_GROUP: HelpGroup = {
           caption:
             'While it aims: the circle is the Spread of its shot, the dashed circle half of it, within which half the shots fall, and the cross the Aim point.',
           shows: { aiming: true },
+        },
+        {
+          key: 'circles',
+          caption:
+            'While it aims with Aim circles on: the outer circle is the Spread as the Aim started, and the inner one the Spread that its first Fire will have.',
+          shows: { aiming: true, circles: true },
         },
         {
           key: 'turned',

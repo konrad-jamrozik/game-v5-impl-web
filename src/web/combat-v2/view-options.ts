@@ -52,6 +52,8 @@ export interface ViewOptions {
   readonly roofsShown: boolean;
   /** Layout, Crowns: whether Crowns are shown. */
   readonly crownsShown: boolean;
+  /** Layout, Voxels: whether the Voxels of the Pieces and of the Combatants are outlined. */
+  readonly voxelsShown: boolean;
   /** Layout, Grid: whether the grid of Tiles is shown. */
   readonly gridShown: boolean;
   /** Layout: whether the legend is expanded. */
@@ -70,9 +72,10 @@ export interface ViewOptions {
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
   readonly spreadConeOn: boolean;
-  /** PoV view: the PoV checkbox, and whether the PoV view is enlarged. */
+  /** PoV view: the PoV checkbox, whether the PoV view is enlarged, and whether it shows the Aim circles. */
   readonly povOn: boolean;
   readonly povEnlarged: boolean;
+  readonly aimCirclesOn: boolean;
   /** Sight: the Show select, i.e. what the Map view shows, and the Contacts checkbox. */
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
@@ -119,6 +122,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   look: 'textured',
   roofsShown: true,
   crownsShown: true,
+  voxelsShown: false,
   gridShown: true,
   legendExpanded: true,
   panel: OPENING_PANEL_CHOICE,
@@ -132,6 +136,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   spreadConeOn: false,
   povOn: false,
   povEnlarged: false,
+  aimCirclesOn: false,
   knowledge: OPENING_KNOWLEDGE_CHOICE,
   contactsOn: true,
   taskSymbolsOn: true,
@@ -209,6 +214,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     look: lookOf(held),
     roofsShown: onOff(held['roofsShown'], opening.roofsShown),
     crownsShown: onOff(held['crownsShown'], opening.crownsShown),
+    voxelsShown: onOff(held['voxelsShown'], opening.voxelsShown),
     gridShown: onOff(held['gridShown'], opening.gridShown),
     legendExpanded: onOff(held['legendExpanded'], opening.legendExpanded),
     panel: PANEL_CHOICES.find((choice) => choice === held['panel']) ?? opening.panel,
@@ -222,6 +228,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     spreadConeOn: onOff(held['spreadConeOn'], opening.spreadConeOn),
     povOn: onOff(held['povOn'], opening.povOn),
     povEnlarged: onOff(held['povEnlarged'], opening.povEnlarged),
+    aimCirclesOn: onOff(held['aimCirclesOn'], opening.aimCirclesOn),
     knowledge:
       KNOWLEDGE_CHOICES.find((item) => item.choice === held['knowledge'])?.choice ?? opening.knowledge,
     contactsOn: onOff(held['contactsOn'], opening.contactsOn),

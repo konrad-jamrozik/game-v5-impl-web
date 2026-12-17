@@ -234,16 +234,57 @@ export function fireSpreadOf(
   target: Unit,
   found: Pick<Standing, 'facing' | 'action'> | undefined,
 ): number {
+  return spreadWithWeapon(sim, shooter, target, found, weaponSpreadAt(shooter, target), sim.time);
+}
+
+/**
+ * TCOMBAT, Spread, Spread of a shot: the Spread that the first Fire of the Aim which `shooter` makes at `target` will
+ * give its shot: the rest of the Aim narrows the Spread of the weapon as at a target that makes no Step, the
+ * Unsteadiness is that after the Tick of the Fire, and all else is as it is at the time of the state, by which
+ * `fireSpreadOf` forms the Spread of a shot in this Tick. `ends` is when the Aim ends.
+ */
+export function firstFireSpreadOf(
+  sim: Sim,
+  shooter: Unit,
+  target: Unit,
+  found: Pick<Standing, 'facing' | 'action'> | undefined,
+  ends: number,
+): number {
+  const { handling, kneeling } = shooter.c;
+  const accuracy = shooter.factors.shootingAccuracy;
+  const pace = aimPace(sim.rules, handling, accuracy, kneeling, 0);
+  const best = bestSpread(handling, accuracy);
+  let spread = weaponSpreadAt(shooter, target);
+  for (let time = sim.time; time < ends; time += TICK) {
+    spread = narrowed(spread, best, pace, handling);
+  }
+  return spreadWithWeapon(sim, shooter, target, found, spread, ends);
+}
+
+/** TCOMBAT, Spread: the Spread of the weapon where it is settled on `target`, and `start` otherwise. */
+function weaponSpreadAt(shooter: Unit, target: Unit): number {
+  const { handling, settled } = shooter.c;
+  return settled !== null && settled.target === target.c.id
+    ? settled.spread
+    : startSpread(handling, shooter.factors.shootingAccuracy);
+}
+
+/**
+ * TCOMBAT, Spread, Spread of a shot: the Spread of the shot of a Fire in the Tick that starts at `time`, made with a
+ * weapon of the Spread `weaponSpread`.
+ */
+function spreadWithWeapon(
+  sim: Sim,
+  shooter: Unit,
+  target: Unit,
+  found: Pick<Standing, 'facing' | 'action'> | undefined,
+  weaponSpread: number,
+  time: number,
+): number {
   const c = shooter.c;
-  const settled = c.settled;
-  const weaponSpread =
-    settled !== null && settled.target === target.c.id
-      ? settled.spread
-      : startSpread(c.handling, shooter.factors.shootingAccuracy);
   // Unsteadiness: the time is counted from the Tick in which the last Step took effect.
   const last = c.lastStep;
-  const unsteadiness =
-    last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, sim.time + TICK - last.at);
+  const unsteadiness = last === null ? 1 : unsteadinessOf(sim.rules, last.stepType, time + TICK - last.at);
   return shotSpread(sim.rules, c.handling, weaponSpread, unsteadiness, {
     spreadFactor: spreadFactor(sim, shooter),
     // Unseen attacker: the shot is made from a Tile that does not lie in front of the Combatant it is made at.
@@ -754,7 +795,7 @@ interface Started {
  * Tile, the Step winner, a random outcome that derives from the seed, starts it, and the others start no Tactical
  * action in that Tick. Its Path goes by what its side knows, and a Step starts only to a Tile that is truly free.
  */
-function startActions(sim: Sim): Started {
+function startActions(sim: Sim, found: readonly Standing[]): Started {
   const { held } = tilesInUse(sim, null);
   const closed = {
     agents: tilesInUse(pictureOf(sim, 'agents'), null).closed,
@@ -817,6 +858,20 @@ function startActions(sim: Sim): Started {
       facings.push([unit, next.facing]);
     }
     settleAtStart(unit, next.action);
+  }
+  // Course of a Tactical combat: an Aim is held with the Spread of a shot in the Tick in which it started.
+  for (const unit of sim.units) {
+    const { action, side } = unit.c;
+    if (action === null || action.kind !== 'aim' || action.started !== sim.time) {
+      continue;
+    }
+    const picture = pictureOf(sim, side);
+    const known = picture.byId.get(action.target);
+    if (known !== undefined) {
+      const standing = found[known.place];
+      const startSpread = fireSpreadOf(picture, unit, known, standing?.spotted === true ? standing : known.c);
+      unit.c.action = { ...action, startSpread };
+    }
   }
   return { facings, bumped };
 }
@@ -1772,7 +1827,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     started = probeStart('tick.actions');
   }
   actOnNerve(sim);
-  const { facings, bumped } = startActions(sim);
+  const { facings, bumped } = startActions(sim, before);
   if (probing.on) {
     probeEnd('tick.actions', started);
     started = probeStart('tick.progress');
