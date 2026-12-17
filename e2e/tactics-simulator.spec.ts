@@ -50,7 +50,7 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await expect(id(page, 'combat-placement')).toBeVisible();
   await id(page, 'combat-begin').click();
   await expect(id(page, 'tsim-tab-fight')).toBeVisible();
-  for (let unit = 1; unit <= 4; unit += 1) {
+  for (let unit = 1; unit <= 20; unit += 1) {
     await id(page, 'combat-step').click();
     await expect(id(page, 'combat-time')).toContainText(`${unit} TU`);
   }
@@ -63,12 +63,12 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await expect(id(page, 'tsim-decision-reason')).toHaveText(/^(Takes|Keeps) \(/);
   await expect(id(page, 'tsim-thinking')).toContainText('Decided at');
 
-  // Tactician: a block for each side, whose Fire teams rows select their Combatants. The Drill is of a side whose
-  // first Fire team has the Enemies Under fire from the start, so that its second one soon goes round.
+  // Tactician: a block for each side, whose Fire teams rows select their Combatants. The Drill is of a side both of
+  // whose Fire teams have the Enemies Under fire from the start, and whose first one goes round once it is Stalled.
   await id(page, 'tsim-tab-tactician').click();
-  await expect(id(page, 'tsim-under-fire-agents')).toContainText('Fire team 1: ');
-  await expect(id(page, 'tsim-flanking-agents')).toContainText('Fire team 2 · flank ');
-  await expect(id(page, 'tsim-bounding-agents')).toContainText('Odd Fire teams bound');
+  await expect(id(page, 'tsim-under-fire-agents')).toContainText('Fire team 2: ');
+  await expect(id(page, 'tsim-flanking-agents')).toContainText('Fire team 1 · flank ');
+  await expect(id(page, 'tsim-bounding-agents')).toContainText('Not yet: nearest Contact 28.0 Tiles');
   await expect(id(page, 'tsim-search-agents')).toHaveText('None');
   await expect(id(page, 'tsim-pathfinder-agents')).not.toHaveText('');
   await id(page, 'tsim-team-agents-1').click();

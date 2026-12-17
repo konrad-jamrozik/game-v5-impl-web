@@ -667,15 +667,20 @@ describe('TAI: Firing positions', () => {
     expect(scoresOf(withLeast(holding, 0), A1).bound).toBeNull();
   });
 
+  /** A Tile that Sandbags shelter against the Enemy, two Tiles south-east of that of the Agent. */
+  const COVER = at(FROM.x + 1, FROM.y + 2);
+  /**
+   * The fight with those Sandbags, where the Enemy looks toward the Agent from further off than flank_halt_distance.
+   * With such a travel_weight no Tile is worth going to.
+   */
+  const beside = (map: CombatMap): TacticalCombatState => {
+    const state = fight(withObject(map, at(COVER.x + 1, COVER.y)), [{ tile: FROM }]);
+    const reach = { shelterBonus: 50, shelterReach: 4 * RULES.standardStep.stepTime, travelWeight: 100 };
+    const ai = { ...state.ai, ...reach, flankHaltDistance: 12 };
+    return withValues({ ...state, ai }, E1, { facing: 'west' });
+  };
+
   it('in the open, it goes to cover from which it can shoot, and weighs whether to go to cover from which it cannot', () => {
-    // Sandbags two Tiles south-east of it: the Tile west of them shelters it against the Enemy. With such a
-    // travel_weight no Tile is worth going to.
-    const COVER = at(FROM.x + 1, FROM.y + 2);
-    const beside = (map: CombatMap): TacticalCombatState => {
-      const state = fight(withObject(map, at(COVER.x + 1, COVER.y)), [{ tile: FROM }]);
-      const reach = { shelterBonus: 50, shelterReach: 4 * RULES.standardStep.stepTime, travelWeight: 100 };
-      return { ...state, ai: { ...state.ai, ...reach } };
-    };
     const scores = scoresOf(withLeast(beside(field(24)), 1), A1);
     expect(scores.bound).toBe('firingPosition');
     expect(scores.tiles.map((item) => item.tile)).toEqual([COVER]);
@@ -687,6 +692,21 @@ describe('TAI: Firing positions', () => {
     );
     expect(hidden.tiles.map((item) => item.tile)).toEqual([FROM, COVER]);
     expect(hidden.chosen).toEqual(FROM);
+  });
+
+  it('with an Open shot, at an opponent that looks away or is near, it stays in the open and shoots as it stands', () => {
+    const facing = withLeast(beside(field(24)), 1);
+    const near = { ...facing, ai: { ...facing.ai, flankHaltDistance: tileDistance(FROM, ENEMY) } };
+    /** The first Tactical order that the Agent is given, with its weapon raised. */
+    const orderOf = (state: TacticalCombatState) =>
+      ticked(withValues(state, A1, { raised: true }), 100)
+        .map((next) => combatant(next, A1).order)
+        .find((order) => order !== null);
+    for (const state of [withValues(facing, E1, { facing: 'east' }), near]) {
+      expect(scoresOf(state, A1).tiles.map((item) => item.tile)).toEqual([FROM]);
+      expect(orderOf(state)).toMatchObject({ kind: 'shoot' });
+    }
+    expect(orderOf(facing)).toMatchObject({ kind: 'goTo' });
   });
 
   it('one that has the body of its Tile and no shot is in none, and goes to another Tile from which it would see an opponent', () => {
@@ -1114,7 +1134,62 @@ describe('TAI: Flanking', () => {
     expect(new Set(two.map((flank) => flank.flanked)).size).toBe(2);
   });
 
-  it('End: a Fire team goes round no longer once one of its Flanking Combatants stands on the Flank Tile, or once flank_time has passed', () => {
+  it('Stalled: a Fire team that deals little to the opponents it has Under fire goes round once it has stood there for stalled_time, by a way of at most flank_reach', () => {
+    // Both Fire teams have the Enemy Under fire from the start, and its Half-wall shelters it against each Agent. With
+    // such a travel_weight nobody but a Flanking Combatant goes anywhere, and with such a seen_step_weight no Concealed
+    // way past the Enemy is within flank_reach.
+    const values = {
+      boundingOverwatchDistance: 0,
+      travelWeight: 1000,
+      seenStepWeight: 100,
+      flankReach: 40 * RULES.standardStep.stepTime,
+      stalledTime: 2 * AI.flankLookTime,
+    };
+    const flanksAt = (
+      time: number,
+      ai: Partial<TacticalContent['ai']>,
+      even = [at(8, 7), at(8, 13)] as const,
+    ) => {
+      const content: TacticalContent = { ...FLANKS, ai: { ...FLANKS.ai, ...values, ...ai } };
+      return flanksOf(after(fight(NEAR, even, { content }), time, MISSES, content));
+    };
+    const LITTLE = { stalledOffence: 10_000 };
+    expect(flanksAt(values.stalledTime - TICK, LITTLE)).toEqual([]);
+    // The other Fire team stays, although it is Stalled as well.
+    expect(flanksAt(values.stalledTime + AI.flankLookTime, LITTLE)).toMatchObject([
+      { fireTeam: 0, flanked: E1, since: values.stalledTime },
+    ]);
+    // One that deals more than stalled_offence is not Stalled, and the way of one that is not is its Concealed way.
+    expect(flanksAt(values.stalledTime, { stalledOffence: 0 })).toEqual([]);
+    expect(flanksAt(TICK, LITTLE, FAR)).toEqual([]);
+  });
+
+  it('Round the cover: a Flanking Combatant stops and shoots once an opponent is Open to it, and its Fire team goes round until one is to each', () => {
+    // The Enemy looks away from the side by which they go round it.
+    const looking = withValues(looked(NEAR, FAR), E1, { facing: 'south' });
+    const flanking = { ...looking, ai: { ...looking.ai, firingPositionOffence: 1 } };
+    const isOpen = (tile: TilePosition): boolean => !sheltersAgainst(layout(flanking.map), ENEMY, tile);
+    const boundOf = (state: TacticalCombatState, id: string) => scoresOf(state, id).bound;
+    // The Half-wall still shelters the Enemy against it, so it goes on, however good a shot it has.
+    expect(boundOf(flanking, A2)).toBeNull();
+    const { tile } = flanksOf(flanking)[0]!;
+    const one = after(standing(flanking, A2, tile, { action: null, order: null }), TICK, MISSES, FLANKS);
+    expect([boundOf(one, A2), boundOf(one, A4)]).toEqual(['firingPosition', null]);
+    expect(flanksOf(one)).toHaveLength(1);
+    const beside = at(tile.x + 1, tile.y);
+    const both = after(standing(one, A4, beside, { action: null, order: null }), TICK, MISSES, FLANKS);
+    expect(flanksOf(both)).toEqual([]);
+    // Going round by itself, it decides at once when it comes to such a Tile, and shoots.
+    const isShooting = (state: TacticalCombatState) =>
+      [A2, A4].map((id) => combatant(state, id)).find((item) => item.order?.kind === 'shoot');
+    const shooting = ticked(flanking, 3000 / TICK).find((state) => isShooting(state) !== undefined)!;
+    const shooter = isShooting(shooting)!;
+    expect(shooter.task).toBe('flanking');
+    expect(isOpen(shooter.tile)).toBe(true);
+    expect(shooter.lastStep!.at).toBeGreaterThanOrEqual(shooting.time - TICK);
+  });
+
+  it('End: a Fire team goes round no longer once one of its Flanking Combatants stands on the Flank Tile and no opponent is Open to it, or once flank_time has passed', () => {
     const flanking = looked(NEAR, FAR);
     const onIt = standing(flanking, A2, flanksOf(flanking)[0]!.tile, { action: null, order: null });
     const reached = after(onIt, TICK, MISSES, FLANKS);

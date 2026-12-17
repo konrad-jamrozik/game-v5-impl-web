@@ -1073,7 +1073,7 @@ export interface TacticalAiParametersGdr {
   readonly boundHarmShare: number;
   /** The time without a Step after which that share is twice as great. */
   readonly boundPatience: number;
-  /** The least Offence of a Firing position. */
+  /** The least Offence of a Firing position, and the least that a Combatant deals where it deals enough. */
   readonly firingPositionOffence: number;
   /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
   readonly commitmentMargin: number;
@@ -1132,11 +1132,18 @@ export interface TacticalAiParametersGdr {
   readonly expectedBurns: number;
   /** The least angle, in degrees, at the flanked opponent between a Flank Tile and who has it Under fire: from 0 to 180. */
   readonly flankAngle: number;
-  /** The greatest Concealed way to the Flank Tile of a Flanking Fire team, in Ticks. */
+  /** The greatest Concealed way to the Flank Tile of a Flanking Fire team, or the greatest way of a Stalled one, in Ticks. */
   readonly flankReach: number;
   /** The longest time for which a Flank Tile stands. */
   readonly flankTime: number;
-  /** The distance at or within which an opponent other than the flanked one ends a flank: a whole number of Tiles. */
+  /** How long the first Combatant of a Stalled Fire team that can set off has stood on its Tile at least. */
+  readonly stalledTime: number;
+  /** The most that a Combatant of a Stalled Fire team would deal to an opponent it has Under fire. */
+  readonly stalledOffence: number;
+  /**
+   * The distance at or within which an opponent other than the flanked one ends a flank, and at or within which a
+   * Combatant has an Open shot at an opponent that is Open to it: a whole number of Tiles.
+   */
   readonly flankHaltDistance: number;
   /** How long after it looked for a way round for a Fire team the Tactician looks for one again. */
   readonly flankLookTime: number;

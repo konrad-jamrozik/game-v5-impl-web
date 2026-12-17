@@ -145,7 +145,7 @@ export interface TacticalAiRules {
   readonly boundHarmShare: number;
   /** TAI, Harm of a way: the time without a Step after which that share is twice as great. */
   readonly boundPatience: number;
-  /** TAI, Firing positions: the least Offence of a Firing position. */
+  /** TAI, Firing positions: the least Offence of a Firing position, and the least that deals enough. */
   readonly firingPositionOffence: number;
   readonly commitmentMargin: number;
   readonly fallBackHealthFraction: number;
@@ -192,11 +192,18 @@ export interface TacticalAiRules {
   readonly expectedBurns: number;
   /** TAI, Flanking, Flank Tile: the least angle at the flanked opponent between a Flank Tile and the rest of its side. */
   readonly flankAngle: number;
-  /** TAI, Flanking, Flank Tile: the greatest Concealed way to a Flank Tile of Flanking Fire teams. */
+  /** TAI, Flanking, Flank Tile: the greatest Concealed way to a Flank Tile of Flanking Fire teams, or way of a Stalled one. */
   readonly flankReach: number;
   /** TAI, Flanking, End: the longest time for which a Flank Tile stands. */
   readonly flankTime: number;
-  /** TAI, Flanking, End: the distance at or within which another opponent ends a flank, a whole number of Tiles. */
+  /** TAI, Flanking, Stalled: how long the first Combatant that can set off has stood on its Tile at least. */
+  readonly stalledTime: number;
+  /** TAI, Flanking, Stalled: the most that one of the Fire team would deal to an opponent it has Under fire. */
+  readonly stalledOffence: number;
+  /**
+   * TAI, Flanking, End, and Firing positions: the distance at or within which another opponent ends a flank, and at or
+   * within which an opponent that is Open to a Combatant gives it an Open shot, a whole number of Tiles.
+   */
   readonly flankHaltDistance: number;
   /** TAI, Flanking, Flanking Fire team: how long after a Fire team looked for a way round it looks again. */
   readonly flankLookTime: number;
@@ -866,6 +873,7 @@ export type DueReason =
   | 'burning'
   | 'taskChanged'
   | 'flankTile'
+  | 'openTo'
   | 'masked'
   | 'rethink';
 
@@ -883,6 +891,7 @@ export const DUE_REASONS: readonly DueReason[] = [
   'burning',
   'taskChanged',
   'flankTile',
+  'openTo',
   'masked',
   'rethink',
 ];
@@ -1220,6 +1229,8 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     flankAngle: parameters.flankAngle,
     flankReach: parameters.flankReach,
     flankTime: parameters.flankTime,
+    stalledTime: parameters.stalledTime,
+    stalledOffence: parameters.stalledOffence,
     flankHaltDistance: parameters.flankHaltDistance,
     flankLookTime: parameters.flankLookTime,
     leastExplosiveTokens: parameters.leastExplosiveTokens,
@@ -1727,6 +1738,7 @@ function underWayOfValue(
 const AI_WEIGHTS = [
   'boundHarmShare',
   'firingPositionOffence',
+  'stalledOffence',
   'commitmentMargin',
   'caution',
   'woundedCaution',
@@ -1758,13 +1770,14 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { flankAngle, flankReach, flankTime, leastExplosiveTokens } = value;
   const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
   const { duckingThreat, unspottedWeight, flankHaltDistance, flankLookTime } = value;
-  const { boundPatience } = value;
+  const { boundPatience, stalledTime } = value;
   if (
     !isWhole(duckingThreat, 0, 100) ||
     !isWhole(unspottedWeight, 0, 100) ||
     !isWhole(flankAngle, 0, 180) ||
     !isTime(flankReach, TICK, 100_000) ||
     !isTime(flankTime, TICK, 100_000) ||
+    !isTime(stalledTime, 0, 100_000) ||
     !isWhole(flankHaltDistance, 0, 1000) ||
     !isTime(flankLookTime, TICK, 100_000) ||
     !isWhole(leastExplosiveTokens, 0, 1000) ||
@@ -1834,6 +1847,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     flankAngle,
     flankReach,
     flankTime,
+    stalledTime,
     flankHaltDistance,
     flankLookTime,
     leastExplosiveTokens,

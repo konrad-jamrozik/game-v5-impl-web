@@ -212,15 +212,17 @@ const FOUR_ROOMS_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
 };
 
 const FLANK_SIDES: Pick<Drill, 'agents' | 'enemies'> = {
-  // The Combatants of a side belong to its two Fire teams in turn, so every second Agent kneels behind the Sandbags, and
-  // the others stand behind the Wall at the mouth of the lane.
+  // The Combatants of a side belong to its two Fire teams in turn, so every second Agent kneels in the eastern half of
+  // the row of Sandbags, from where the way round is the shorter one.
   agents: squad(
     RIFLE,
     'north',
-    [at(6, 27), at(19, 27), at(9, 27), at(21, 27), at(12, 27), at(19, 29), at(15, 27), at(21, 29)],
-    (place) => ({ kneeling: place % 2 === 0 }),
+    [21, 11, 19, 8, 17, 5, 15, 2].map((x) => at(x, 35)),
+    () => ({ kneeling: true }),
   ),
-  enemies: squad(RIFLE, 'south', [at(7, 7), at(12, 7), at(17, 7)], () => ({
+  // Enforcers hit little and take a lot, so that they are not down before one Fire team has got round them.
+  enemies: squad(RIFLE, 'south', [at(4, 7), at(8, 7), at(12, 7), at(16, 7)], () => ({
+    archetype: 'enforcer_archetype',
     stance: 'holdPosition',
     kneeling: true,
   })),
@@ -390,20 +392,19 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'flank',
     name: 'Flank',
     shows:
-      'One Fire team that has the opponents Under fire from cover and shoots, while the other goes round to the Flank Tile.',
+      'A side that hits little from its cover: both Fire teams shoot from the Sandbags until one is Stalled. That one runs round the Wall to the Flank Tile and shoots from there, while the other keeps the opponents Under fire.',
     plainView: true,
-    map: built('flank', 'Flank', { width: 34, height: 34 }, FLANK_SIDES, (ground) =>
+    map: built('flank', 'Flank', { width: 36, height: 42 }, FLANK_SIDES, (ground) =>
       ground
         // The line of Half-walls behind which the Enemies kneel.
-        .edges(HALF_WALL, at(4, 7), at(20, 7), 'south')
-        // The row of Sandbags behind which one Fire team of the Agents kneels, across open ground from the Enemies.
-        .objects(SANDBAGS, at(5, 26), at(16, 26))
-        // The Wall that hides the other Fire team, and the lane to the east, screened from the Enemies by a Wall, that
-        // leads round the end of the Half-walls to a few more of them.
-        .edges(WALL, at(18, 27), at(24, 27), 'north')
-        .edges(WALL, at(25, 10), at(25, 26), 'west')
-        .edges(HALF_WALL, at(25, 5), at(25, 9), 'west')
-        .objects(CRATE, at(28, 19)),
+        .edges(HALF_WALL, at(3, 7), at(19, 7), 'south')
+        // The one long row of Sandbags behind which all the Agents kneel, across open ground from the Enemies.
+        .objects(SANDBAGS, at(1, 34), at(21, 34))
+        // The Wall past the east end of the Sandbags, which runs north and screens the way round the end of the
+        // Half-walls, to a few more of them.
+        .edges(WALL, at(24, 10), at(24, 33), 'west')
+        .edges(HALF_WALL, at(24, 3), at(24, 9), 'west')
+        .objects(CRATE, at(30, 18)),
     ),
     ...FLANK_SIDES,
   },

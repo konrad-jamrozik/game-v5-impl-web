@@ -4,26 +4,28 @@
  * side into small Fire teams in two halves, draws its Pathfinder, and, once the side is near an opponent, has it go
  * forward by Bounding overwatch, one half of its Fire teams making a Bound while the Combatants of the other half are
  * Overwatching. While one Fire team has an opponent Under fire, it sends another round toward a Flank Tile against that
- * opponent. While the side knows of no opponent, it settles where to look for one (`search.ts`). It also keeps the
- * Explosive tokens of the side. What it settles only changes which of the Tasks Advancing, Bounding, Overwatching, and
- * Flanking a Combatant has, which Candidate Tiles it has, where it is drawn, and whether the Tactical AI may send an
- * Explosive, which `tactical-ai.ts` reads. It knows what its side knows.
+ * opponent: one that has met no opponent, or one that is Stalled. While the side knows of no opponent, it settles where
+ * to look for one (`search.ts`). It also keeps the Explosive tokens of the side. What it settles only changes which of
+ * the Tasks Advancing, Bounding, Overwatching, and Flanking a Combatant has, which Candidate Tiles it has, where it is
+ * drawn, and whether the Tactical AI may send an Explosive, which `tactical-ai.ts` reads. It knows what its side knows.
  */
 import { seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { shelterOnLine } from './geometry.ts';
-import { hasSight, tileAt, UNREACHED, type Ground } from './ground.ts';
+import { hasSight, tileAt, UNREACHED, waysFrom, type Ground } from './ground.ts';
 import { SIDES, type Side } from './map.ts';
 import { keepSearch } from './search.ts';
 import { TICK, tileDistance } from './shots.ts';
 import {
   concealedWays,
+  dealtFromHere,
   fieldOfFireOf,
   flankOf,
+  hasUnderFire,
   isForward,
+  isOpenTo,
   reachOf,
   seersOf,
-  seesInRange,
   tilesWithinReach,
   underFireOf,
 } from './tactical-ai.ts';
@@ -253,8 +255,8 @@ function nearestTo(to: Unit, among: readonly Unit[]): Unit | null {
  * range, where the Tile of that opponent does not shelter it against a Combatant on the Tile, where the angle at the
  * Tile of that opponent between the direction to the Tile and the direction to the one of `rest` nearest to that
  * opponent is at least flank_angle, or, where `rest` is empty, to the Tile on which `leader` stands, and where the
- * Concealed way to it is at most `reach`. Of these it is the one at the least Concealed way, of several at that way the
- * northernmost, and of those the westernmost.
+ * Concealed way to it, or, for a Stalled Fire team, the way to it, is at most `reach`. Of these it is the one at the
+ * least Concealed way, of several at that way the northernmost, and of those the westernmost.
  */
 function flankTileAgainst(
   sim: Sim,
@@ -262,6 +264,7 @@ function flankTileAgainst(
   leader: Unit,
   rest: readonly Unit[],
   reach: number,
+  stalled = false,
 ): number {
   const { ground } = sim;
   const { width, layout } = ground;
@@ -275,6 +278,7 @@ function flankTileAgainst(
   // The Flank Tile at the least Concealed way, which is measured in Standard steps as every way of these rules is.
   const foes = opponentsOf(sim, leader.c.side);
   const ways = concealedWays(ground, seersOf(ground, foes), sim.ai.seenStepWeight, [leader.at], false);
+  const limited = stalled ? waysFrom(ground, [leader.at]) : ways;
   let picked = -1;
   let least = UNREACHED;
   for (const tile of tilesWithinReach(ground, flanked.at, reachOf(leader))) {
@@ -293,7 +297,7 @@ function flankTileAgainst(
     const way = ways.at(tile);
     if (
       way === UNREACHED ||
-      way > reach ||
+      limited.at(tile) > reach ||
       way > least ||
       (way === least && tile > picked) ||
       shelterOnLine(layout, tx, ty, fx, fy)
@@ -334,20 +338,29 @@ const flankedOf = (sim: Sim, side: Side, flank: TacticalFlank): Unit | null =>
   opponentsOf(sim, side).find((foe) => foe.c.id === flank.flanked) ?? null;
 
 /**
- * TAI, Flanking, End: why a flank ends after this Tick, by the first of these that holds: one of its Flanking Combatants
- * stands on the Flank Tile; none of them is not Unnerved; the side has no Contact, or, for the Stance Flank, none of
- * the flanked opponent; flank_time has passed since the Tactician picked the Flank Tile; or one of them met another
- * opponent. Null where none holds.
+ * TAI, Flanking, End: why a flank ends after this Tick, by the first of these that holds: none of its Flanking
+ * Combatants is not Unnerved; an opponent is Open to each that is not, but for the Stance Flank; one of them stands on
+ * the Flank Tile and no opponent is Open to it; the side has no Contact, or, for the Stance Flank, none of the flanked
+ * opponent; flank_time has passed since the Tactician picked the Flank Tile; or one of them met another opponent. Null
+ * where none holds.
  */
 function flankEndOf(sim: Sim, side: Side, flank: TacticalFlank, flankers: readonly Unit[]): FlankEnd | null {
-  if (flankers.some((unit) => unit.c.tile.x === flank.tile.x && unit.c.tile.y === flank.tile.y)) {
-    return 'reached';
-  }
-  if (flankers.every((unit) => unit.c.unnerved !== null)) {
+  const going = flankers.filter((unit) => unit.c.unnerved === null);
+  if (going.length === 0) {
     return 'noneFlanking';
   }
+  const foes = opponentsOf(sim, side);
+  const gotRound = (unit: Unit): boolean => foes.some((foe) => isOpenTo(sim, unit, foe));
+  const onFlankTile = (unit: Unit): boolean =>
+    unit.c.tile.x === flank.tile.x && unit.c.tile.y === flank.tile.y;
+  if (
+    (flank.fireTeam !== null && going.every(gotRound)) ||
+    flankers.some((unit) => onFlankTile(unit) && !gotRound(unit))
+  ) {
+    return 'reached';
+  }
   const flanked = flankedOf(sim, side, flank);
-  if (flanked === null && (flank.fireTeam === null || opponentsOf(sim, side).length === 0)) {
+  if (flanked === null && (flank.fireTeam === null || foes.length === 0)) {
     return 'flankedGone';
   }
   if (sim.time >= flank.since + sim.ai.flankTime) {
@@ -377,7 +390,7 @@ function keepFlanks(sim: Sim, side: Side, own: readonly Unit[]): void {
    * Flanking Fire team: has a Fire team go round the nearest of the opponents that another Fire team has Under fire and
    * that no other Fire team flanks, against which there is a Flank Tile for it. Returns whether there is one.
    */
-  const goRound = (team: FireTeam, underFire: readonly Unit[]): boolean => {
+  const goRound = (team: FireTeam, underFire: readonly Unit[], stalled: boolean): boolean => {
     const leader = freeOf(team)[0];
     if (leader === undefined) {
       return false;
@@ -393,9 +406,9 @@ function keepFlanks(sim: Sim, side: Side, own: readonly Unit[]): void {
       .sort((a, b) => a.distance - b.distance);
     for (const { foe } of open) {
       const rest = own.filter(
-        (unit) => unit.c.fireTeam !== team && goesForward(unit.c.task) && seesInRange(sim, unit, foe),
+        (unit) => unit.c.fireTeam !== team && goesForward(unit.c.task) && hasUnderFire(sim, unit, foe),
       );
-      const tile = flankTileAgainst(sim, foe, leader, rest, ai.flankReach);
+      const tile = flankTileAgainst(sim, foe, leader, rest, ai.flankReach, stalled);
       if (tile >= 0) {
         start({ fireTeam: team, flanked: foe.c.id, tile: tileAt(ground, tile), since: sim.time });
         return true;
@@ -413,11 +426,40 @@ function keepFlanks(sim: Sim, side: Side, own: readonly Unit[]): void {
     }
     return under;
   };
+  /**
+   * Stalled: whether a Fire team that has `underFire` Under fire gets nowhere: the first of its Combatants that can
+   * set off has stood on its Tile for at least stalled_time, none of those opponents is Open to a Combatant of the side
+   * that goes forward, and no Combatant of the Fire team would deal more than stalled_offence to one of them.
+   */
+  const isStalled = (team: FireTeam, underFire: readonly Unit[]): boolean => {
+    const first = freeOf(team)[0];
+    if (first === undefined || underFire.length === 0) {
+      return false;
+    }
+    return (
+      sim.time - (first.c.lastStep?.at ?? 0) >= ai.stalledTime &&
+      underFire.every(
+        (foe) =>
+          !own.some((unit) => isForward(unit) && isOpenTo(sim, unit, foe)) &&
+          teamOf(team).every((unit) => dealtFromHere(sim, unit, foe) <= ai.stalledOffence),
+      )
+    );
+  };
 
-  // End: each flank by the state after this Tick.
+  // End: each flank by the state after this Tick. Decisions, At once: one falls due for a Flanking Combatant whose Step
+  // on its way took effect on a Tile on which an opponent is Open to it.
   const before = tactician.flanks;
   for (const flank of before) {
     const flankers = own.filter((unit) => unit.c.task === 'flanking' && flankOf(sim, unit) === flank);
+    for (const unit of flankers) {
+      if (
+        unit.c.lastStep?.at === sim.time &&
+        unit.c.order?.kind === 'goTo' &&
+        foes.some((foe) => isOpenTo(sim, unit, foe))
+      ) {
+        decideBy(sim, unit, sim.time, 'openTo');
+      }
+    }
     const reason = flankEndOf(sim, side, flank, flankers);
     if (reason === null) {
       continue;
@@ -437,14 +479,17 @@ function keepFlanks(sim: Sim, side: Side, own: readonly Unit[]): void {
     (going === undefined || flankedOf(sim, side, going) === null)
   ) {
     const under = allUnderFire();
-    const holding = [...under.values()].filter((list) => list.length > 0).length;
+    const ownUnderFire = under.get(team) ?? [];
+    const holding = [...under].filter(([one, list]) => one !== team && list.length > 0);
     const others = tactician.flanks.filter((one) => one.fireTeam !== null && one !== going).length;
-    if ((going !== undefined || under.get(team)?.length === 0) && others < holding) {
-      const held = new Set([...under.values()].flat());
+    const stalled = isStalled(team, ownUnderFire);
+    if ((going !== undefined || ownUnderFire.length === 0 || stalled) && others < holding.length) {
+      const held = new Set(holding.flatMap(([, list]) => list));
       if (
         goRound(
           team,
           foes.filter((foe) => held.has(foe)),
+          stalled,
         )
       ) {
         if (going !== undefined) {

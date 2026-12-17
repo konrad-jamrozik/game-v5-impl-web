@@ -1,10 +1,10 @@
 /**
  * TAI: the Tactical AI, the same rules and numbers for both sides. A decision gives each Candidate Tile of a Combatant
  * a Tile score, settles the Tile the Combatant keeps or takes, and gives the Tactical order that follows: a Go to
- * another Tile, a Face that takes the body of the Tile it stands on, a Shoot or a Use explosive from that Tile, or a Face toward
- * the nearest opponent. It knows what the side of the Combatant knows: what decides here is handed the Tactical combat
- * as that side knows it (`pictureOf`), so nothing in this file asks what is hidden. Every number it decides with is a
- * value of TacticalAiParameters, held in the state.
+ * another Tile, a Face that takes the body of the Tile it stands on, a Shoot or a Use explosive from that Tile, or a
+ * Face toward the nearest opponent. It knows what the side of the Combatant knows: what decides here is handed the
+ * Tactical combat as that side knows it (`pictureOf`), so nothing in this file asks what is hidden. Every number it
+ * decides with is a value of TacticalAiParameters, held in the state.
  *
  * A Tile score and each of its terms is a Decimal quantity in health per Time Unit, held in hundredths. Each is
  * evaluated exactly, in whole numbers, and rounded once, as its formula says. A Damage rate reads the Estimated Hit
@@ -412,15 +412,62 @@ export const tilesWithinReach = (ground: Ground, foe: number, reach: number): In
 export const seesInRange = (sim: Sim, unit: Unit, foe: Unit): boolean =>
   hasSight(sim.ground, unit.at, foe.at, reachOf(unit));
 
+/**
+ * TAI, Firing positions: what a Combatant would deal to an opponent from the Tile it stands on: its Damage rate from
+ * there, Kneeling or not, whichever is greater, and with no Lean, as its Offence counts it, whether or not the opponent
+ * is Masked.
+ */
+export function dealtFromHere(sim: Sim, unit: Unit, foe: Unit): number {
+  if (!hasSight(sim.ground, unit.at, foe.at, unit.sightRange)) {
+    return 0;
+  }
+  const body = postureIndex(postureOf(foe));
+  const rate = Math.max(
+    damageRate(sim, unit, unit.at, UPRIGHT_BODY, foe.at, body),
+    damageRate(sim, unit, unit.at, KNEELING_BODY, foe.at, body),
+  );
+  return floorDiv(rate * certaintyOf(sim, foe), 100);
+}
+
+/** TAI, Firing positions: whether a Combatant would deal enough to an opponent from the Tile it stands on. */
+const dealsEnough = (sim: Sim, unit: Unit, foe: Unit): boolean =>
+  dealtFromHere(sim, unit, foe) >= sim.ai.firingPositionOffence;
+
+/**
+ * TAI, Firing positions: whether an opponent is Open to a Combatant: the Combatant would deal enough to it from the
+ * Tile it stands on, and the Tile of the opponent does not shelter it against the Combatant.
+ */
+export const isOpenTo = (sim: Sim, unit: Unit, foe: Unit): boolean =>
+  !sheltered(sim.ground, foe.at, unit.at) && dealsEnough(sim, unit, foe);
+
+/**
+ * TAI, Firing positions: whether a Combatant has an Open shot at one of `foes`: one that is Open to it, and that does
+ * not have the Tile of the Combatant in front of it or is at a distance of at most flank_halt_distance from it.
+ */
+const hasOpenShot = (sim: Sim, unit: Unit, foes: readonly Unit[]): boolean =>
+  foes.some(
+    (foe) =>
+      (!inFrontOf(sim, foe, unit.c.tile) ||
+        tileDistance(unit.c.tile, foe.c.tile) <= sim.ai.flankHaltDistance) &&
+      isOpenTo(sim, unit, foe),
+  );
+
+/**
+ * TAI, Flanking, Under fire: whether a Combatant makes its Fire team have an opponent Under fire, where it goes
+ * forward: it would see the opponent in range from the Tile it stands on, or deal enough to it from there.
+ */
+export const hasUnderFire = (sim: Sim, unit: Unit, foe: Unit): boolean =>
+  seesInRange(sim, unit, foe) || dealsEnough(sim, unit, foe);
+
 /** TAI, Fire teams: whether a Combatant goes forward: its Task is Advancing, Bounding, Overwatching, or Flanking. */
 export const isForward = (unit: Unit): boolean => unit.c.task !== 'holding' && unit.c.task !== 'fallingBack';
 
 /**
  * TAI, Flanking, Under fire: the opponents of `foes` that the Combatants `team` of one Fire team, those Able to fight,
- * have Under fire: each that at least one of them that goes forward would see in range.
+ * have Under fire: each that at least one of them that goes forward would see in range or deal enough to.
  */
 export const underFireOf = (sim: Sim, team: readonly Unit[], foes: readonly Unit[]): Unit[] =>
-  foes.filter((foe) => team.some((unit) => isForward(unit) && seesInRange(sim, unit, foe)));
+  foes.filter((foe) => team.some((unit) => isForward(unit) && hasUnderFire(sim, unit, foe)));
 
 /**
  * TAI, Flanking: the flank that a Combatant with a Stance takes part in, i.e. that of the Combatants with the Stance
@@ -461,11 +508,11 @@ const fieldsOfFireKept = new WeakMap<Ground, Map<number, Int16Array>>();
  *
  *     Field of fire = Round down to hundredths(Approach Tiles in Line of sight / Approach Tiles)
  *
- * The Approach Tiles are the Tiles a Combatant can stand on, at a distance of at most `reach` from the Tile, nearer than
- * it to `nearest`, whose column and row are both even. One is in Line of sight where the Tile, or the Tile toward which
- * a Lean past a corner of the Tile goes, would have it in sight for a Combatant with the Sight range `range`. It is 0
- * where the Tile has no Approach Tile. It depends on the ground, the two Tiles, and the two distances alone, so a ground
- * keeps it.
+ * The Approach Tiles are the Tiles a Combatant can stand on, at a distance of at most `reach` from the Tile, nearer
+ * than it to `nearest`, whose column and row are both even. One is in Line of sight where the Tile, or the Tile toward
+ * which a Lean past a corner of the Tile goes, would have it in sight for a Combatant with the Sight range `range`. It
+ * is 0 where the Tile has no Approach Tile. It depends on the ground, the two Tiles, and the two distances alone, so a
+ * ground keeps it.
  */
 export function fieldOfFire(
   ground: Ground,
@@ -699,7 +746,8 @@ const FACING_OF_STEP: readonly number[] = [7, 0, 1, 6, -1, 2, 5, 4, 3];
  * line comes to `to` first, it is the Tile before it.
  *
  * The line is walked from Tile to Tile in half Tiles, as Line of sight walks it: it goes to the Tile beside across the
- * grid line it meets first, and across a corner of four Tiles to the Tile beyond the corner where it meets both at once.
+ * grid line it meets first, and across a corner of four Tiles to the Tile beyond the corner where it meets both at
+ * once.
  */
 export function foresightTile(ground: Ground, from: number, to: number, distance: number): number {
   const { width } = ground;
@@ -867,7 +915,8 @@ function foreseenRate(ground: Ground, foresight: Foresight, tile: number, postur
  * of the opponent against a Combatant of the side on each Tile with each body. The body of every Combatant is the
  * same, so it does not depend on which Combatant of the side stands there, and every decision of the side reads it.
  * It holds while the opponent keeps its Tile, its body, its Weapon handling, its accuracy, its Sight range, and its
- * effective weapon damage, and while the ground keeps its Pieces, which a Voxel column that breaks or a Door that opens changes.
+ * effective weapon damage, and while the ground keeps its Pieces, which a Voxel column that breaks or a Door that opens
+ * changes.
  */
 interface Threat {
   readonly at: number;
@@ -1400,10 +1449,6 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   const goingBack = c.task === 'fallingBack' && wayLeftHere >= 0;
   /** Whether only those Tiles are Candidate Tiles; not where no Path leads to one of them. */
   let nearerOnly = goingBack;
-  // Flanking: a Flanking Combatant weighs only Tiles from which the way left to the Flank Tile is less than from its
-  // own, so that it keeps going round rather than stopping to shoot at whatever it sees on the way.
-  const goingRound = c.task === 'flanking' && wayLeftHere >= 0;
-
   // Bounding overwatch: in a side that is in Bounding overwatch, a Bounding Combatant has not made its move of the
   // Bound, from the Tile from which that move started, or it keeps its Tile, as an Overwatching one does.
   // One that is Holding or Falling back takes no part.
@@ -1417,12 +1462,14 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   let shot: boolean | null = null;
   /** Whether a Shoot from the Tile it stands on, with the body it has, has a shot value above 0. */
   const hasShot = (): boolean => (shot ??= bestShotOf(sim, unit, contacts).value > 0);
-  // Firing positions: the Tile that an Advancing, Bounding, or Overwatching Combatant of a side with a Contact stands
-  // on is one where some body gives it an Offence of at least firing_position_offence there, unless it has the body of
-  // that Tile and no shot value above 0. It keeps that Tile, whether or not its side is in Bounding overwatch. No
-  // Combatant keeps a Burning Tile.
+  /** Whether the Combatant is Flanking and has got round the cover of an opponent, which is then Open to it. */
+  const gotRound = c.task === 'flanking' && contacts.some((foe) => isOpenTo(sim, unit, foe));
+  // Firing positions: the Tile that a Combatant that goes forward and whose side has a Contact stands on is one where
+  // some body gives it an Offence of at least firing_position_offence there, unless it has the body of that Tile and no
+  // shot value above 0, and, where it is Flanking, where an opponent is Open to it. It keeps that Tile, whether or not
+  // its side is in Bounding overwatch. No Combatant keeps a Burning Tile.
   const inFiringPosition = (): boolean => {
-    if (!forward || inFlames || contacts.length === 0) {
+    if (!(forward || gotRound) || inFlames || contacts.length === 0) {
       return false;
     }
     const { held, greatest } = bodyOn(unit.at);
@@ -1438,11 +1485,15 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
           ? null
           : 'keepsTile';
   const keepsTile = bound === 'firingPosition' || bound === 'keepsTile';
+  // Flanking: a Flanking Combatant that does not keep its Tile weighs only Tiles from which the way left to the Flank
+  // Tile is less than from its own, so that it keeps going round rather than stopping to shoot at whatever it sees on
+  // the way.
+  const goingRound = c.task === 'flanking' && wayLeftHere >= 0 && !keepsTile;
   // Candidate Tiles, Behind its own side: whether the Combatant stands on a Tile whose Offence is below
-  // firing_position_offence and would be at least that were no opponent Masked. One that is Flanking or Falling back
-  // goes on its way.
+  // firing_position_offence and would be at least that were no opponent Masked. One that is Flanking with no opponent
+  // Open to it, or Falling back, goes on its way.
   const behind =
-    c.task !== 'flanking' &&
+    (c.task !== 'flanking' || gotRound) &&
     c.task !== 'fallingBack' &&
     !inFlames &&
     contacts.length > 0 &&
@@ -1573,7 +1624,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   // Go to of one of the others of its side names, and that, for Holding, lies within hold_radius of the Tile on
   // which it last came to have that Task and is reached through no closed Door, unless it stands in flames. A
   // Combatant that keeps its Tile has no Candidate Tile but the one it stands on, and, while that is no Sheltered
-  // Tile for it, each Tile with a greater Shelter to which a Path of at most shelter_reach leads.
+  // Tile for it and it has no Open shot in a Firing position, each Tile with a greater Shelter to which a Path of at
+  // most shelter_reach leads.
   const { closed } = tilesInUse(sim, unit);
   const named = new Set(rooms.map((room) => room.to));
   const anchor = c.task === 'holding' ? c.taskTile : null;
@@ -1583,7 +1635,8 @@ function scoreTiles(sim: Sim, unit: Unit, wide = -1): Scoring {
   if (leftTile >= 0) {
     closed[leftTile] = 1;
   }
-  const takesCover = keepsTile && !isSheltered(unit.at);
+  const takesCover =
+    keepsTile && !isSheltered(unit.at) && !(bound === 'firingPosition' && hasOpenShot(sim, unit, contacts));
   const shelterHere = takesCover || behind ? shelterAt(unit.at) : 0;
   const limit = keepsTile ? (takesCover ? ai.shelterReach : 0) : ai.reachTime;
   const pathLimit = behind ? Math.max(limit, ai.shelterReach) : limit;
@@ -2134,11 +2187,11 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
 }
 
 /**
- * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Use explosive with the greatest Blast value
- * among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives, at each
- * Tile of `targets`, in their order, for which the rules would let the Release start once the Combatant has turned
- * toward that Tile and lowered its weapon, with that Blast value; null where none is above 0. `foes` are its opponents
- * Able to fight, and the targets are the Tiles of some of them and the Tiles beside those.
+ * TAI, Tactical order of a decision, the Tile it stands on, with an Explosive: the Use explosive with the greatest
+ * Blast value among each Explosive the Combatant carries whose `delivery` is not `set`, in the order of the Explosives,
+ * at each Tile of `targets`, in their order, for which the rules would let the Release start once the Combatant has
+ * turned toward that Tile and lowered its weapon, with that Blast value; null where none is above 0. `foes` are its
+ * opponents Able to fight, and the targets are the Tiles of some of them and the Tiles beside those.
  *
  *     Blast value = Σ over each opponent of certainty × (damage outcome + stun_weight × Stun + burns + cover) × 10 /
  *                   time
@@ -2149,8 +2202,8 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
  *                   Blast breaks what it breaks, and 0 for any other
  *     time        = lower + release_time + raise
  *
- * The time is what the Use explosive takes from its shooting: the Combatant shoots again while the Explosive flies and its
- * fuse burns.
+ * The time is what the Use explosive takes from its shooting: the Combatant shoots again while the Explosive flies and
+ * its fuse burns.
  *
  * The damage outcomes and the Stun are those of the Blast, were the Release to take effect in this Tick and the
  * Explosive to burst in it on the Tile it is sent to, with every Combatant as it stands. An opponent counts for nothing
@@ -2346,8 +2399,8 @@ function useExplosiveOf(
 }
 
 /**
- * TAI, Tactical order of a decision, with an Explosive: the Tiles at which a Use explosive is weighed against some opponents:
- * the Tile of each, then each Tile beside it in the order of the Facings, each Tile once.
+ * TAI, Tactical order of a decision, with an Explosive: the Tiles at which a Use explosive is weighed against some
+ * opponents: the Tile of each, then each Tile beside it in the order of the Facings, each Tile once.
  */
 function explosiveTargets(ground: Ground, foes: readonly Unit[]): number[] {
   const { width, height } = ground;
@@ -2461,9 +2514,9 @@ function bestShotOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
 }
 
 /**
- * TAI, Tactical order of a decision: the Use explosive with the greatest Blast value that the Combatant has from the Tile it
- * stands on, at the Tile of each opponent and at each Tile beside it, where that is above 0, and that Blast value; 0
- * where none is above 0.
+ * TAI, Tactical order of a decision: the Use explosive with the greatest Blast value that the Combatant has from the
+ * Tile it stands on, at the Tile of each opponent and at each Tile beside it, where that is above 0, and that Blast
+ * value; 0 where none is above 0.
  */
 function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
   if (!mayUseExplosive(sim, unit)) {
@@ -2573,11 +2626,11 @@ function bestShotAt(
  * shot value at that opponent is as great; otherwise, where it has a Line of fire to an opponent, the Shoot at the
  * nearest such opponent that is Spotted, or, where none is, at the nearest such opponent, and among those at the same
  * distance the first in the order of its side, with the Shot type of the greatest shot value at it, where that shot
- * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, the Use explosive with the greatest
- * Blast value at the Tile of the nearest such opponent and at the Tiles beside it, where that is above 0; otherwise,
- * where its Tile would have the Tile of an opponent in sight, a Face that names the Facing nearest to the direction to
- * the nearest such opponent, and the Kneeling and the Lean it has; otherwise none, so that it goes on with the
- * Tactical order it has. It weighs no Tile, and asks for the Hit chances of two opponents at most.
+ * value is above 0; otherwise, where its Tile would have the Tile of an opponent in sight, the Use explosive with the
+ * greatest Blast value at the Tile of the nearest such opponent and at the Tiles beside it, where that is above 0;
+ * otherwise, where its Tile would have the Tile of an opponent in sight, a Face that names the Facing nearest to the
+ * direction to the nearest such opponent, and the Kneeling and the Lean it has; otherwise none, so that it goes on with
+ * the Tactical order it has. It weighs no Tile, and asks for the Hit chances of two opponents at most.
  */
 export function reactionOf(sim: Sim, unit: Unit): TacticalOrderRequest | null {
   const c = unit.c;
@@ -2655,8 +2708,9 @@ function watchTurnOf(sim: Sim, unit: Unit): number {
 
 /**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on: a Face that takes the body of
- * the Tile; or a Strike, the Shoot with the greatest shot value, or the Use explosive with the greatest Blast value,
- * whichever is worth most; or a Face toward the opponent at the least distance; or none.
+ * the Tile, unless it has an Open shot and shoots first; or a Strike, the Shoot with the greatest shot value, or the
+ * Use explosive with the greatest Blast value, whichever is worth most; or a Face toward the opponent at the least
+ * distance; or none.
  */
 function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequest | null {
   const { ground } = sim;
@@ -2669,10 +2723,13 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
   // The Tile it stands on, with another body: where the Offence of the Tile is above 0 and the Combatant is not
   // Kneeling as the body of the Tile is, or has not its Lean, a Face that names that body, with the Facing nearest to
   // the direction to the Tile of the opponent against which its Damage rate is greatest, as the Offence counts it. A
-  // Combatant that is Ducking takes no other body.
+  // Combatant that is Ducking takes no other body, and one that has an Open shot and a shot value above 0 as it stands
+  // shoots first.
   const { body: held, offence } = scoring.chosen;
   const ducks = isDucking(c);
-  if (!ducks && offence > 0 && held !== postureIndex(postureOf(unit))) {
+  const named = namedOf(scoring);
+  const shootsFirst = (): boolean => hasOpenShot(sim, unit, named) && bestShotOf(sim, unit, named).value > 0;
+  if (!ducks && offence > 0 && held !== postureIndex(postureOf(unit)) && !shootsFirst()) {
     let against: Opponent | null = null;
     let most = 0;
     for (const opponent of opponents) {
@@ -2695,7 +2752,6 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
 
   // The Tile it stands on, with an opponent beside it: the Strike with the greatest Strike value, where that is greater
   // than every shot value and no Blast value is greater, or where the Combatant is Ducking, so that it could not aim.
-  const named = namedOf(scoring);
   const strike = bestStrikeOf(sim, unit, named);
   if (ducks && strike.order !== null) {
     return strike.order;
@@ -2761,9 +2817,9 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
 
 /**
  * TAI, Step type of a Go to: the first of these whose condition holds: the Cautious step where the Path to the Tile has
- * at most cautious_reach Steps, the Task of the Combatant is not Falling back, and no opponent stands on a Tile that its
- * Tile would have in sight; the Sprint step where its side has a Contact and its Task is Bounding, Flanking, or Falling
- * back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the Standard step.
+ * at most cautious_reach Steps, the Task of the Combatant is not Falling back, and no opponent stands on a Tile that
+ * its Tile would have in sight; the Sprint step where its side has a Contact and its Task is Bounding, Flanking, or
+ * Falling back, or the Exposure of the Tile to which some Step of the Path goes is above 0; and the Standard step.
  */
 function stepTypeOfGoTo(sim: Sim, unit: Unit, scoring: Scoring): StepType {
   const task = unit.c.task;

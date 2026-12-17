@@ -182,11 +182,14 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   bodyOffenceShare: 100,
   // With no expected_burns a Blast value counts the damage outcomes of the Blast alone, unless a test sets it.
   expectedBurns: 0,
-  // With the least flank_reach no Fire team goes round, with so many least_explosive_tokens no side runs out of
-  // Explosive tokens, and with no cover_value a Blast value counts no cover it brings down, unless a test sets them.
+  // With the least flank_reach no Fire team goes round, with no stalled_offence none that deals anything is Stalled,
+  // with so many least_explosive_tokens no side runs out of Explosive tokens, and with no cover_value a Blast value
+  // counts no cover it brings down, unless a test sets them.
   flankAngle: 60,
   flankReach: 1,
   flankTime: 1500,
+  stalledTime: 0,
+  stalledOffence: 0,
   flankHaltDistance: 1000,
   flankLookTime: 100,
   leastExplosiveTokens: 1000,

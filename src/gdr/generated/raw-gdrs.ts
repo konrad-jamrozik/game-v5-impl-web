@@ -45035,6 +45035,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "cover_value": 10,
         "flank_angle": 60,
         "flank_reach": 2000,
+        "stalled_time": 200,
+        "stalled_offence": {
+          "$decimal": "0.3"
+        },
         "flank_time": 2000,
         "flank_halt_distance": 12,
         "flank_look_time": 100,

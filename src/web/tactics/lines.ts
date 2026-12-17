@@ -40,13 +40,14 @@ export const DUE_NAMES: Readonly<Record<DueReason, string>> = {
   burning: 'Burning',
   taskChanged: 'Task changed',
   flankTile: 'Another Flank Tile',
+  openTo: 'Opponent Open to it',
   recovered: 'No longer held back',
   masked: 'Opponent Masked',
   rethink: 'rethink_time passed',
 };
 
 const FLANK_END_NAMES: Readonly<Record<FlankEnd, string>> = {
-  reached: 'reached the Flank Tile',
+  reached: 'got round the opponent',
   noneFlanking: 'no Combatant is Flanking that is not Unnerved',
   flankedGone: 'the flanked opponent is gone',
   timeUp: 'flank_time passed',

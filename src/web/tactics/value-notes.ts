@@ -79,10 +79,14 @@ const AI_NOTES: Readonly<Record<string, string>> = {
   flank_angle:
     'how far round from those that have the flanked opponent Under fire, in degrees, a Flank Tile lies, as seen from that opponent',
   flank_reach:
-    'the longest way round that a Flanking Fire team takes: 50 straight Steps that no opponent sees, or 16 that one does',
+    'the longest way round that a Flanking Fire team takes: 50 straight Steps that no opponent sees, or 16 that one does, and 50 in any case where the Fire team was Stalled',
   flank_time: 'the longest a Flank Tile stands before the Flanking Fire team gives up: 200 Time Units',
+  stalled_time:
+    'how long a Fire team that gets nowhere shoots from where it stands before it goes round: 20 Time Units',
+  stalled_offence:
+    'a Fire team goes round although it has opponents Under fire only where none of it would deal more than this to them from where it stands',
   flank_halt_distance:
-    'a Flanking Fire team stops and fights once one of it sees an opponent other than the flanked one this near, in Tiles, and nearer than the flanked one',
+    'a Flanking Fire team stops and fights once one of it sees an opponent other than the flanked one this near, in Tiles, and nearer than the flanked one; and nobody leaves for cover while an opponent this near is Open to it',
   flank_look_time: 'how often the Tactician looks for a way round for each Fire team: every 10 Time Units',
   least_explosive_tokens: 'the fewest Explosive tokens a side holds at Begin',
   combatants_per_explosive_token:
