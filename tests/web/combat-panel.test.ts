@@ -40,7 +40,9 @@ import {
   tileUnder,
   nextSightChoice,
   PLAY_ON_TIME,
+  REPLAY_STEPS,
   SPEEDS,
+  stepOffer,
   speedOfKey,
   primaryClick,
   replayedState,
@@ -477,6 +479,21 @@ describe('CSIM2: Sight', () => {
 });
 
 describe('CSIM2: End and replay', () => {
+  it('takes an unfinished fight back and on up to its latest moment, from where only the smallest steps go on', () => {
+    const latest = 50 * TIME_UNIT;
+    const offers = (time: number, ended: boolean) =>
+      REPLAY_STEPS.map((step) => {
+        const offer = stepOffer(step, time, latest, ended);
+        return offer.kind === 'none' ? null : offer.kind === 'move' ? offer.time : `+${offer.ticks}`;
+      });
+    const back = [0, 40 * TIME_UNIT, 49 * TIME_UNIT, latest - 5 * TICK, latest - TICK];
+    expect(offers(latest, false)).toEqual([...back, '+1', null, `+${TIME_UNIT / TICK}`, null, null]);
+    expect(offers(latest, true)).toEqual([...back, null, null, null, null, null]);
+    const near = latest - 2 * TICK;
+    expect(offers(near, false).slice(5)).toEqual([latest - TICK, latest, latest, latest, latest]);
+    expect(offers(0, false).slice(0, 5)).toEqual([null, null, null, null, null]);
+  });
+
   it('shows at each time the state that getTacticalStateAt returns, taken on from a state the replay kept', async () => {
     const { engine } = await startEngine();
     const tools = engine.session.combatSimulator;

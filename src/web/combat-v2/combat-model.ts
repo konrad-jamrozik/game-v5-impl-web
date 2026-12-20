@@ -189,7 +189,7 @@ export function speedOfKey(key: string): number | null {
 
 export const PAUSE_KEY_CODE = 'Backquote';
 
-/** CSIM2, Fight, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
+/** CSIM2, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
 export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
 /** CSIM2, Tile scores: the key that presses the checkbox. Sight: the keys of the select and of the checkbox. */
@@ -221,9 +221,6 @@ export function speedLabel(speed: number): string {
  * view plays on for 10 Time Units, here in Ticks.
  */
 export const PLAY_ON_TIME = 10 * TIME_UNIT;
-
-/** CSIM2, Fight, Run controls: "+1 TU" lets 1 Time Unit pass, which is this many Ticks. */
-export const STEP_TICKS = TIME_UNIT / TICK;
 
 /**
  * CSIM2, Fight: how far a Tactical combat that runs has come after some milliseconds at a Speed: the whole Ticks that
@@ -362,9 +359,12 @@ export const wholeTimeUnits = (time: number): string => groupDigits(timeUnitsOf(
 /** A time held in Ticks, in Time Units with one decimal place where it has one, e.g. "10" or "8.5". */
 export const timeUnitsText = (ticks: number): string => pointsText(ticks * 10);
 
-/** CSIM2, Layout, Run controls, Time line: the time of the Tactical combat in whole Time Units, e.g. "123 TU". */
-export function timeLine(time: number): string {
-  return `${wholeTimeUnits(time)} TU`;
+/**
+ * CSIM2, Layout, Run controls, Time line: the time of the Tactical combat, e.g. "123 TU": while it runs, in whole Time
+ * Units, and while it is paused to the Tick, e.g. "123.4 TU", since a step may let a single Tick pass.
+ */
+export function timeLine(time: number, running: boolean): string {
+  return `${running ? wholeTimeUnits(time) : timeUnitsText(time)} TU`;
 }
 
 /** CSIM2, Fight, Combatants: current health over `health`, e.g. "24 / 30". */
@@ -1349,7 +1349,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and the slider of the replay at the end.',
+    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
   VIEW_HELP_PART,
 ];
@@ -1762,7 +1762,7 @@ export interface ReplayStep {
   readonly unit: 'timeUnit' | 'tick';
 }
 
-/** CSIM2, Layout, Run controls: at the end, a button for each of these steps moves the slider of the replay. */
+/** CSIM2, Layout, Run controls: in the fight and at its end, a button takes each of these steps. */
 export const REPLAY_STEPS: readonly ReplayStep[] = [
   { by: -100, unit: 'timeUnit' },
   { by: -10, unit: 'timeUnit' },
@@ -1783,6 +1783,35 @@ export const replayStepTicks = ({ by, unit }: ReplayStep): number => (unit === '
 export function replayStepLabel({ by, unit }: ReplayStep): string {
   const many = Math.abs(by);
   return `${by < 0 ? MINUS : '+'}${many} ${unit === 'timeUnit' ? 'TU' : many === 1 ? 'Tick' : 'Ticks'}`;
+}
+
+/** What a step does where the replay stands: it moves the replay, lets the fight go on, or does nothing. */
+export type StepOffer =
+  | { readonly kind: 'move'; readonly time: number }
+  | { readonly kind: 'goOn'; readonly ticks: number }
+  | { readonly kind: 'none'; readonly reason: string };
+
+/**
+ * CSIM2, End and replay: what a step does at a time of a Tactical combat whose latest moment is `latest`. It moves the
+ * replay, no further than the start or that moment. At that moment of a fight that has not ended, the steps of +1 Tick
+ * and of +1 TU let the fight itself go on by as much, and the greater ones do nothing.
+ */
+export function stepOffer(step: ReplayStep, time: number, latest: number, ended: boolean): StepOffer {
+  const ticks = replayStepTicks(step);
+  if (ticks < 0) {
+    return time <= 0
+      ? { kind: 'none', reason: 'This is the start of the fight' }
+      : { kind: 'move', time: replayMoved(time, latest, ticks) };
+  }
+  if (time < latest) {
+    return { kind: 'move', time: replayMoved(time, latest, ticks) };
+  }
+  if (ended) {
+    return { kind: 'none', reason: 'This is the end of the fight' };
+  }
+  return step.by === 1
+    ? { kind: 'goOn', ticks: ticks / TICK }
+    : { kind: 'none', reason: 'This is the latest moment of the fight' };
 }
 
 /** The operations of `session.combatSimulator` that the replay shows a Tactical combat by. */

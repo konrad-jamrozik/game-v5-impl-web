@@ -113,7 +113,6 @@ import {
   shownTileScore,
   sideCommand,
   STEP_KEY,
-  STEP_TICKS,
   TILE_SCORES_KEY,
   LINE_OF_SIGHT_KEY,
   ableToFight,
@@ -125,7 +124,8 @@ import {
   explosiveMarked,
   nextPanelChoice,
   panelButtonLabel,
-  replayStepTicks,
+  stepOffer,
+  type ReplayStep,
   replayTimeLine,
   speedLabel,
   speedOfKey,
@@ -163,7 +163,6 @@ import {
   stanceInput,
   stanceMarked,
   wayOfJob,
-  replayMoved,
   replayStart,
   replayedState,
   sameTile,
@@ -400,9 +399,9 @@ const NO_BODIES: readonly TacticalBody[] = [];
 const LONGEST_FRAME_MILLISECONDS = 100;
 
 /**
- * CSIM2, Combat panel: a Tactical combat as the screen holds it: the state it has come to; once it has ended, the
- * state the replay shows, or null for the one it ended in; and the time shown beyond that of the state shown, which
- * is less than a Tick, so that what moves is drawn between two Ticks as well.
+ * CSIM2, Combat panel: a Tactical combat as the screen holds it: the state it has come to; the earlier state the replay
+ * shows, in the fight as at its end, or null while the one it has come to shows; and the time shown beyond that of the
+ * state shown, which is less than a Tick, so that what moves is drawn between two Ticks as well.
  */
 interface Fight {
   /** Which Tactical combat of the screen it is, counted from 1. */
@@ -413,7 +412,7 @@ interface Fight {
 }
 
 /**
- * CSIM2, Fight: one thing the Worker is asked: to run the Tactical combat on, to let 1 Time Unit pass, to play the
+ * CSIM2, Fight: one thing the Worker is asked: to run the Tactical combat on, to let a step of it pass, to play the
  * replay on, or to take the replay to where the slider was moved; with the Tactical combat it is about by its number,
  * the state it starts from, and, for running and playing, what of the frame is left over and the time shown before.
  */
@@ -430,8 +429,7 @@ interface Ask {
 /** MAPED, Checks: the Map view marks no Tile while the Map editor is closed. */
 const NO_MARKS: readonly TilePosition[] = [];
 
-const shownOf = (fight: Fight): TacticalCombatState =>
-  fight.combat.stage === 'ended' ? (fight.replay ?? fight.combat) : fight.combat;
+const shownOf = (fight: Fight): TacticalCombatState => fight.replay ?? fight.combat;
 
 /** Runs `work` once the browser has nothing else to do, or soon where it cannot tell; what it returns cancels it. */
 function whenIdle(work: () => void): () => void {
@@ -750,10 +748,13 @@ export function CombatSimulatorV2({
   const newCourse = (first: readonly TacticalCombatState[]) => {
     keyframes.current = first;
     course.current += 1;
+    sought.current = null;
   };
   const fights = useRef(0);
   /** CSIM2, Fight, Run controls: whether the Tactical combat runs, or its replay plays, and at which Speed. */
   const [running, setRunning] = useState(false);
+  /** The same at once: a frame may come between a pause and the render that stops the frames, and passes no time. */
+  const runs = useRef(false);
   /** CSIM2, Help dialog: what of it is open, or null while it is closed. */
   const [helpShown, setHelpShown] = useState<HelpShown | null>(null);
   /**
@@ -777,6 +778,7 @@ export function CombatSimulatorV2({
       }
       waited.current = 0;
     }
+    runs.current = on;
     setRunning(on);
   };
   /** CSIM2, Orders by pointer: the Selection, of which one Combatant is the selected Combatant. */
@@ -975,13 +977,18 @@ export function CombatSimulatorV2({
       : tactical.trace?.[pressedDecision.index];
   /** TSIM, Decision marks: the decision of the pressed line of the Decisions tab; null while none is pressed. */
   const decision = decisionEntry?.kind === 'decision' ? decisionEntry : null;
-  /** The state shown: the Tactical combat as it stands, or once it has ended as it stood at the time of the slider. */
+  /** The state shown: the Tactical combat as it stands, or as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
   const showing = combatOpen && shownState !== null;
   const ended = tactical !== null && tactical.stage === 'ended';
-  /** CSIM2, End and replay: once the Tactical combat has ended, no click on the Map view gives a Tactical order. */
-  const acting = combatOpen && tactical !== null && !ended;
+  /** CSIM2, End and replay: whether an earlier moment shows of a Tactical combat that has not ended. */
+  const rewound = fight !== null && fight.replay !== null && !ended;
+  /**
+   * CSIM2, End and replay: once the Tactical combat has ended, and while an earlier moment of it shows, nothing gives a
+   * Tactical order.
+   */
+  const acting = combatOpen && tactical !== null && !ended && !rewound;
   const fighting = acting && tactical.stage === 'fight';
   /** Whether the fight or the replay shows, of which the Tile scores part and the Sight part are parts. */
   const reading = showing && shownState.stage !== 'placement';
@@ -1614,7 +1621,7 @@ export function CombatSimulatorV2({
    */
   const act = (input: TacticalInput, telling = false): boolean => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'ended') {
+    if (now === null || now.combat.stage === 'ended' || now.replay !== null) {
       return false;
     }
     setRejection(null);
@@ -1633,7 +1640,7 @@ export function CombatSimulatorV2({
    */
   const actAll = (inputs: readonly TacticalInput[]): boolean => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'ended' || inputs.length === 0) {
+    if (now === null || now.combat.stage === 'ended' || now.replay !== null || inputs.length === 0) {
       return false;
     }
     let combat = now.combat;
@@ -1840,7 +1847,7 @@ export function CombatSimulatorV2({
   /** CSIM2, End and replay, Replay: shows the Tactical combat as it stood at a time, in hundredths of a Time Unit. */
   const seek = (time: number) => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage !== 'ended') {
+    if (now === null || now.combat.stage === 'placement') {
       return;
     }
     const shown = (replay: TacticalCombatState) => {
@@ -1870,12 +1877,12 @@ export function CombatSimulatorV2({
         return;
       }
       asked.current = null;
+      const wanted = sought.current;
+      sought.current = null;
       const later = fightNow.current;
       if (later === null || later.number !== ask.fight || later.combat !== ask.from) {
         return;
       }
-      const wanted = sought.current;
-      sought.current = null;
       if (result.ok) {
         inWorker(result.value.milliseconds, result.value.probes);
         showFight({
@@ -1894,7 +1901,10 @@ export function CombatSimulatorV2({
     setRun(false);
     seek(time);
   };
-  /** CSIM2, Fight, Run controls, Play: runs the Tactical combat or pauses it; at the end, plays the replay. */
+  /**
+   * CSIM2, Fight, Run controls, Play: runs the Tactical combat or pauses it; at the end, and while an earlier moment
+   * shows, plays the replay.
+   */
   const togglePlay = () => {
     const now = fightNow.current;
     if (now === null || now.combat.stage === 'placement') {
@@ -1940,10 +1950,10 @@ export function CombatSimulatorV2({
     forgetBlasts();
     showFight({ number: now.number, combat: first, replay: null, extra: 0 });
   };
-  /** CSIM2, Fight, Run controls, "+1 TU": lets 1 Time Unit pass in a paused Tactical combat. */
-  const stepOnce = () => {
+  /** CSIM2, Fight, Run controls: lets some Ticks pass in a paused Tactical combat whose latest moment shows. */
+  const goOnBy = (ticks: number) => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage !== 'fight' || running) {
+    if (now === null || now.combat.stage !== 'fight' || now.replay !== null) {
       return;
     }
     if (runner.current === null || asked.current !== null) {
@@ -1951,13 +1961,41 @@ export function CombatSimulatorV2({
     }
     const ask: Ask = { kind: 'step', fight: now.number, from: now.combat, leftover: 0, before: 0, time: 0 };
     asked.current = ask;
-    void runner.current.advance(now.combat, STEP_TICKS, course.current).then((result) => {
+    void runner.current.advance(now.combat, ticks, course.current).then((result) => {
       const later = accepted(ask, result);
       if (later !== null && result.ok) {
         keyframes.current = withKeyframe(keyframes.current, result.value.state);
         showFight({ ...later, combat: result.value.state, replay: null, extra: 0 });
       }
+      // End and replay: the slider was moved while the Worker was awaited.
+      const wanted = sought.current;
+      sought.current = null;
+      if (wanted !== null) {
+        seek(wanted);
+      }
     });
+  };
+  /**
+   * CSIM2, Run controls: takes a step, which first pauses what runs. The answer is whether the step does anything where
+   * the replay stands; with `replayOnly`, one that would let the fight itself go on does nothing.
+   */
+  const takeStep = (step: ReplayStep, replayOnly = false): boolean => {
+    const now = fightNow.current;
+    if (now === null || now.combat.stage === 'placement') {
+      return false;
+    }
+    const at = sought.current ?? shownOf(now).time;
+    const offer = stepOffer(step, at, now.combat.time, now.combat.stage === 'ended');
+    if (offer.kind === 'none' || (offer.kind === 'goOn' && replayOnly)) {
+      return false;
+    }
+    if (offer.kind === 'move') {
+      seekByHand(offer.time);
+    } else {
+      setRun(false);
+      goOnBy(offer.ticks);
+    }
+    return true;
   };
   /**
    * CSIM2, Fight: the Tactical combat as it stands when the Worker answers `ask`, where nothing changed it meanwhile and
@@ -1998,12 +2036,15 @@ export function CombatSimulatorV2({
   };
   /**
    * CSIM2, Fight: lets the time of a frame pass: in the fight the Tactical combat goes on by the Ticks that fit in it,
-   * and at the end the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots, the Blows, and the
+   * and at the end, and while an earlier moment shows, the slider of the replay does. SOUNDS, Tactical combat Sounds: the shots, the Blows, and the
    * Explosives are heard as the time moves on, which it does only here, so that none is while it is paused or the
    * slider is moved by hand.
    */
   const pass = useRef<(milliseconds: number) => void>(() => undefined);
   pass.current = (milliseconds) => {
+    if (!runs.current) {
+      return;
+    }
     const now = fightNow.current;
     if (now === null || now.combat.stage === 'placement') {
       setRun(false);
@@ -2021,7 +2062,7 @@ export function CombatSimulatorV2({
     const before = from.time + now.extra;
     const over = ticksOver(now.extra, passed, speed);
     const worker = runner.current;
-    if (now.combat.stage === 'fight') {
+    if (now.combat.stage === 'fight' && now.replay === null) {
       if (over.ticks === 0 || worker === null) {
         moveOn({ ...now, extra: over.ticks === 0 ? over.leftover : now.extra }, before);
         return;
@@ -2055,14 +2096,20 @@ export function CombatSimulatorV2({
     const past = Math.max(0, from.time + over.ticks * TICK + over.leftover - now.combat.time);
     const replayed = (replay: TacticalCombatState, at: Fight) => {
       const atEnd = replay.time >= at.combat.time;
+      // End and replay: the replay of a fight that has not ended stops at its latest moment, where it can be steered
+      // again, and only Play or a step lets it go on from there.
+      const toSteer = atEnd && at.combat.stage === 'fight';
       moveOn(
         {
           ...at,
           replay: atEnd ? null : replay,
-          extra: atEnd ? Math.min(PLAY_ON_TIME, past) : over.leftover,
+          extra: toSteer ? 0 : atEnd ? Math.min(PLAY_ON_TIME, past) : over.leftover,
         },
         before,
       );
+      if (toSteer) {
+        setRun(false);
+      }
     };
     const start = replayStart(now.combat, [...keyframes.current, from], target);
     if (over.ticks === 0 || start.state === null || worker === null) {
@@ -2206,7 +2253,7 @@ export function CombatSimulatorV2({
       }
       setDragged(null);
     } else if (event.kind === 'click' && event.button === 'primary') {
-      if (state.stage === 'ended') {
+      if (!acting) {
         // End and replay: a click still selects the Combatant whose figure it is on, and gives no Tactical order.
         const on = combatantOn(found, tile);
         if (on !== null) {
@@ -2618,8 +2665,8 @@ export function CombatSimulatorV2({
   // panel: the Escape key deselects first. During Placement, the Left
   // arrow key and the Right arrow key press Rotate left and Rotate right. In the fight and at the end, the Space key
   // presses Play, the H key the Tile scores checkbox, and the G key the Sight lines checkbox, and the V key steps
-  // through the Line of sight select; in the fight the Period key presses "+1 TU", and at the end the Left arrow key
-  // and the Right arrow key move the slider by 1 Time Unit. A field or a select has its keys to itself, but for the
+  // through the Line of sight select; the Period key presses "+1 TU", and the Left arrow key and the Right arrow key
+  // move the slider by 1 Time Unit, so that holding one down never lets the fight itself go on. A field or a select has its keys to itself, but for the
   // slider, whose keys are those of the replay.
   const turnKeys = useRef<TurnKeys>({ left: false, right: false });
   const holdTurnKey = useCallback((side: keyof TurnKeys, held: boolean) => {
@@ -2807,11 +2854,11 @@ export function CombatSimulatorV2({
         playSound(SOUND.select);
         rotate(event.key === 'ArrowLeft' ? 'left' : 'right');
       }
-    } else if (showing && ended && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    } else if (reading && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault();
-      playSound(SOUND.select);
-      const ticks = replayStepTicks({ by: event.key === 'ArrowLeft' ? -1 : 1, unit: 'timeUnit' });
-      seekByHand(replayMoved(shownState.time, tactical.time, ticks));
+      if (takeStep({ by: event.key === 'ArrowLeft' ? -1 : 1, unit: 'timeUnit' }, true)) {
+        playSound(SOUND.select);
+      }
     } else if (reading && event.key === PLAY_KEY) {
       event.preventDefault();
       if (!event.repeat) {
@@ -2819,11 +2866,10 @@ export function CombatSimulatorV2({
         playSound(SOUND.main);
         togglePlay();
       }
-    } else if (fighting && event.key === STEP_KEY) {
+    } else if (reading && event.key === STEP_KEY) {
       event.preventDefault();
-      if (!running) {
+      if (takeStep({ by: 1, unit: 'timeUnit' })) {
         playSound(SOUND.select);
-        stepOnce();
       }
     } else if (reading && key === TILE_SCORES_KEY) {
       event.preventDefault();
@@ -3069,22 +3115,6 @@ export function CombatSimulatorV2({
       />
     );
 
-  // CSIM2, Layout, Run controls, Restart with new seed: in the fight it stands in the second line, and at the end, where
-  // the buttons of the replay take that line, in the first, so that it makes the row no wider in either.
-  const restartWithNewSeed =
-    tactical === null ? null : (
-      <Button
-        testId="combat-restart-new-seed"
-        sound="select"
-        tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
-        onClick={() => {
-          restart(true);
-        }}
-      >
-        Restart with new seed
-      </Button>
-    );
-
   return (
     <main
       className="simulator simulator-v2"
@@ -3097,13 +3127,13 @@ export function CombatSimulatorV2({
           {/* Run controls, Time line: under the title. */}
           {reading && tactical !== null && shownState !== null ? (
             <>
-              {ended ? (
+              {ended || rewound ? (
                 <span className="sim2-time" data-testid="combat-replay-time">
                   {replayTimeLine(shownState.time, tactical.time)}
                 </span>
               ) : (
                 <span className="sim2-time" data-testid="combat-time">
-                  {timeLine(tactical.time)}
+                  {timeLine(tactical.time, running)}
                   {tactical.retreating ? (
                     <span className="tone-warning" data-testid="combat-retreating">
                       {' '}
@@ -3117,7 +3147,7 @@ export function CombatSimulatorV2({
         </div>
         {/* CSIM2, Layout, Run controls: shown while the Combat panel shows the fight or its end. */}
         {reading && tactical !== null && shownState !== null ? (
-          <div className="sim2-stack sim2-run" data-testid="sim2-run">
+          <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical.stage}>
             <div className="sim2-stack-row">
               <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
                 {running ? 'Pause' : 'Play'}
@@ -3139,8 +3169,7 @@ export function CombatSimulatorV2({
                   </option>
                 ))}
               </select>
-              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. It stands in
-                  the first line in the fight and at its end, so that it does not move when the fight ends. */}
+              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
               <Button
                 testId="combat-restart"
                 sound="select"
@@ -3151,44 +3180,37 @@ export function CombatSimulatorV2({
               >
                 Restart combat
               </Button>
-              {ended ? restartWithNewSeed : null}
+              <Button
+                testId="combat-restart-new-seed"
+                sound="select"
+                tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
+                onClick={() => {
+                  restart(true);
+                }}
+              >
+                Restart with new seed
+              </Button>
             </div>
-            <div className="sim2-stack-row">
-              {/* Run controls: at the end, a button for each step moves the slider of the replay. */}
-              {ended ? (
-                <div className="sim2-steps" data-testid="combat-replay-steps">
-                  {REPLAY_STEPS.map((step) => (
-                    <Button
-                      key={replayStepLabel(step)}
-                      testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
-                      sound="select"
-                      disabledReason={
-                        step.by < 0 && shownState.time <= 0
-                          ? 'The replay is at its start'
-                          : step.by > 0 && shownState.time >= tactical.time
-                            ? 'The replay is at its end'
-                            : null
-                      }
-                      onClick={() => {
-                        seekByHand(replayMoved(shownState.time, tactical.time, replayStepTicks(step)));
-                      }}
-                    >
-                      {replayStepLabel(step)}
-                    </Button>
-                  ))}
-                </div>
-              ) : (
-                <Button
-                  testId="combat-step"
-                  sound="select"
-                  shortcut={STEP_KEY}
-                  disabledReason={running ? 'The Tactical combat runs' : null}
-                  onClick={stepOnce}
-                >
-                  +1 TU
-                </Button>
-              )}
-              {ended ? null : restartWithNewSeed}
+            {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
+                the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
+            <div className="sim2-steps" data-testid="combat-replay-steps">
+              {REPLAY_STEPS.map((step) => {
+                const offer = stepOffer(step, shownState.time, tactical.time, ended);
+                return (
+                  <Button
+                    key={replayStepLabel(step)}
+                    testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
+                    sound="select"
+                    {...(step.by === 1 && step.unit === 'timeUnit' ? { keyHint: STEP_KEY } : {})}
+                    disabledReason={offer.kind === 'none' ? offer.reason : null}
+                    onClick={() => {
+                      takeStep(step);
+                    }}
+                  >
+                    {replayStepLabel(step)}
+                  </Button>
+                );
+              })}
             </div>
           </div>
         ) : null}
@@ -3751,7 +3773,7 @@ export function CombatSimulatorV2({
                   ? null
                   : { number: fight.number, index: line.index },
               );
-              if (ended) {
+              if (ended || rewound) {
                 seekByHand(line.time);
               }
             }}
@@ -3985,7 +4007,7 @@ export function CombatSimulatorV2({
                             }
                             setPressedDecision({ number: fight.number, index });
                             select(combatant);
-                            if (ended) {
+                            if (ended || rewound) {
                               seekByHand(time);
                             }
                           }}

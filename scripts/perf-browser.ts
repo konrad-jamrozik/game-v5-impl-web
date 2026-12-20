@@ -211,22 +211,27 @@ async function forgetFrames(page: Page): Promise<void> {
   });
 }
 
-/** The Time Units that the time of the Run controls reads, e.g. 412 of "412 TU" or of "412/1,856 TU". */
+/** The whole Time Units of a time as the Run controls read it, e.g. 1856 of "1,856.3 TU"; null where it has none. */
+function wholeUnits(text: string): number | null {
+  const digits = (text.split(/[.T]/)[0] ?? '').replace(/\D/g, '');
+  return digits === '' ? null : Number(digits);
+}
+
+/** The Time Units that the time of the Run controls reads, e.g. 412 of "412 TU" or of "412.5/1,856.3 TU". */
 async function timeUnitsShown(page: Page): Promise<number | null> {
   for (const id of ['combat-replay-time', 'combat-time']) {
     const label = page.getByTestId(id);
     if ((await label.count()) > 0) {
       const text = (await label.first().textContent()) ?? '';
-      const digits = (text.split(/[/T]/)[0] ?? '').replace(/\D/g, '');
-      return digits === '' ? null : Number(digits);
+      return wholeUnits(text.split('/')[0] ?? '');
     }
   }
   return null;
 }
 
-/** Whether the Tactical combat has ended, i.e. whether the Run controls offer the steps of the replay. */
+/** Whether the Tactical combat has ended, as the Run controls say. */
 const hasEnded = async (page: Page): Promise<boolean> =>
-  (await page.getByTestId('combat-replay-steps').count()) > 0;
+  (await page.getByTestId('sim2-run').getAttribute('data-stage')) === 'ended';
 
 /** How long a fight or its replay played, whether it came to the end, and the Time Units it went from and to. */
 interface Played {
@@ -299,9 +304,8 @@ async function playToTheEnd(page: Page): Promise<void> {
  * to the end or `seconds` pass.
  */
 async function playReplay(page: Page): Promise<Played> {
-  const end = Number(
-    ((await page.getByTestId('combat-replay-time').textContent()) ?? '').split('/')[1]?.replace(/\D/g, ''),
-  );
+  const time = (await page.getByTestId('combat-replay-time').textContent()) ?? '';
+  const end = wholeUnits(time.split('/')[1] ?? '') ?? 0;
   const fromOption = option('--from', '');
   if (fromOption !== '') {
     for (let back = 0; back < Math.round((end - Number(fromOption)) / 100); back += 1) {

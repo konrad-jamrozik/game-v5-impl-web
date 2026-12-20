@@ -1875,14 +1875,14 @@ test('MAPED: a Combat map with its `edge_pieces` and its Tile objects is importe
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
   await id(page, 'combat-begin').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
 });
 
 /** CSIM2, Fight, Time line: the time the Combat panel reads, in Time Units. */
 async function combatTime(page: Page): Promise<number> {
   const line = (await id(page, 'combat-time').textContent()) ?? '';
-  return Number(/^(\d+) TU/.exec(line)?.[1] ?? 'NaN');
+  return Number(/^([\d.]+) TU/.exec(line)?.[1] ?? 'NaN');
 }
 
 /** Moves a slider to a value as a drag of its thumb does: the value is set, and the page hears of it. */
@@ -1945,7 +1945,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   await expect(id(page, 'combat-log')).toContainText('0 · The fight begins');
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Layout, Run controls, Restart combat: the Tactical combat again as it stood right after Begin.
   await id(page, 'combat-restart').click();
@@ -1954,7 +1954,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   const rows = page.locator('.combat-row-name');
   const stood = await rows.allInnerTexts();
   const seeded = (await id(page, 'combat-restart').getAttribute('title')) ?? '';
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await id(page, 'combat-restart-new-seed').click();
   await expect(id(page, 'combat-time')).toHaveText('0 TU');
   await expect(id(page, 'combat-restart')).not.toHaveAttribute('title', seeded);
@@ -1967,7 +1967,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'sim2-voxels').check();
   await expect(legend).not.toHaveText(entries);
   await id(page, 'sim2-voxels').uncheck();
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
   await expect(
@@ -2174,7 +2174,10 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await page.keyboard.press('6');
   await expect(id(page, 'combat-speed')).toHaveValue('4');
   await expect(id(page, 'combat-play')).toHaveText(/^Pause/);
-  await expect(id(page, 'combat-step')).toBeDisabled();
+  // The steps are there while it runs: those on from the latest moment are of 1 Tick and of 1 Time Unit alone.
+  await expect(id(page, 'combat-replay-step-on-1')).toBeEnabled();
+  await expect(id(page, 'combat-replay-step-on-1-tick')).toBeEnabled();
+  await expect(id(page, 'combat-replay-step-on-10')).toBeDisabled();
   await expect.poll(() => combatTime(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(12);
   await page.keyboard.press('Backquote');
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
@@ -2184,8 +2187,23 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-play').click();
   await expect(id(page, 'combat-play')).toHaveText(/^Play/);
   const paused = await combatTime(page);
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await expect.poll(() => combatTime(page)).toBeCloseTo(paused + 1, 5);
+  // End and replay: an unfinished fight is taken back and on again, up to its latest moment and no further, and takes
+  // no Tactical order while an earlier moment shows.
+  await id(page, 'combat-replay-step-back-10').click();
+  await expect(id(page, 'combat-rewound')).toBeVisible();
+  await expect(id(page, 'combat-retreat')).toHaveCount(0);
+  await id(page, 'combat-replay-step-on-100').click();
+  await expect(id(page, 'combat-fight')).toBeVisible();
+  expect(await combatTime(page)).toBeCloseTo(paused + 1, 5);
+  // Play from an earlier moment stops at the latest one.
+  await id(page, 'combat-replay-step-back-1').click();
+  await expect(id(page, 'combat-rewound')).toBeVisible();
+  await id(page, 'combat-play').click();
+  await expect(id(page, 'combat-fight')).toBeVisible();
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  expect(await combatTime(page)).toBeCloseTo(paused + 1, 5);
   // Selected Combatant: Cancel order makes the Order input that takes its Tactical order from the Combatant, which
   // the Tactical AI gave it, and a Stance button makes the Set Stance input for it alone.
   await expect(id(page, 'combat-selected-order')).not.toHaveText('No Tactical order');
@@ -2442,7 +2460,7 @@ test('CSIM2, Selected Combatant: the three Step type buttons set the Step type t
   }
   // A button puts its Step type in force for the next Go to by pointer, and gives no Tactical order itself: the
   // Tactical AI gave Regular 1 the one it has, and the Tactical log holds no Order input.
-  await id(page, 'combat-step').click();
+  await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   const order = (await id(page, 'combat-selected-order').textContent()) ?? '';
   expect(order).not.toMatch(/by hand$/);
@@ -2553,7 +2571,7 @@ test('CSIM2, Selected Combatant: Kneel and the four Lean buttons each give the F
   /** Lets 1 Time Unit pass at a time until the screen shows what is expected. */
   const stepUntil = async (shown: () => Promise<void>): Promise<void> => {
     await expect(async () => {
-      await id(page, 'combat-step').click();
+      await id(page, 'combat-replay-step-on-1').click();
       await shown();
     }).toPass({ timeout: 60_000 });
   };

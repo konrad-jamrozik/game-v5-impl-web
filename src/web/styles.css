@@ -6092,7 +6092,7 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Layout, Run controls: the Time line, Play, the Speed select, and "+1 TU", in the row of controls. The Time
+/* CSIM2, Layout, Run controls: the Time line, Play, the Speed select, and the steps, in the row of controls. The Time
    line keeps its width as its digits change. */
 
 .sim2-time {
@@ -7652,14 +7652,17 @@ label:has(> input[type='checkbox']:disabled) {
   display: none;
 }
 
-/* Run controls: the six buttons that move the slider of the replay. */
+/* Run controls: the buttons of the steps. */
 .sim2-steps {
   display: flex;
   gap: 2px;
 }
 
+/* Ten of them stand side by side, so their letters stand closer than those of other buttons: the whole row of controls
+   then stays two lines high in a window 1920 px wide. */
 .sim2-steps .btn {
   padding: 0 4px;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

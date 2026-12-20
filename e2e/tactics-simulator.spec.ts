@@ -53,7 +53,7 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await id(page, 'combat-begin').click();
   await expect(id(page, 'tsim-tab-fight')).toBeVisible();
   for (let unit = 1; unit <= 20; unit += 1) {
-    await id(page, 'combat-step').click();
+    await id(page, 'combat-replay-step-on-1').click();
     await expect(id(page, 'combat-time')).toContainText(`${unit} TU`);
   }
 
