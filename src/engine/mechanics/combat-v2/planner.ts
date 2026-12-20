@@ -1461,6 +1461,13 @@ export const isLookedFor = (sim: Sim, foe: Unit): boolean =>
   (!isSpotted(sim, foe) && (foe.c.contact === null || sim.time - foe.c.contact.at > sim.ai.lostContactTime));
 
 /**
+ * TAI, Forecast: whether the fight has started, i.e. somebody made a Fire, a Blow, or a Release. A Blow is no Fire, so a
+ * fight hand to hand starts it too.
+ */
+const hasStarted = (sim: Sim): boolean =>
+  sim.shots > 0 || sim.log.some(({ kind }) => kind === 'blow' || kind === 'release');
+
+/**
  * TAI, Plans: the Plan that the Tactician of a side makes for a Fire team, where `sim` is the picture of the side,
  * `own` are its Combatants Able to fight, and `was` is the Plan it has. `anew` says whether it looks for another Plan
  * or only adjusts the present one; one that turns out much worse than it was when it was made is made anew all the
@@ -1498,7 +1505,10 @@ function planOf(
   // A Fire team grows no bolder while it searches, and is as bold as it was before once it finds somebody again.
   const engaged = was === null ? sim.time : was.engaged + (was.kind === 'search' ? sim.time - was.looked : 0);
   const { planPatience, planCaution, planBoldCaution } = sim.ai;
-  const bold = Math.min(1, (sim.time - engaged) / planPatience);
+  // The Agents came to fight, so until the fight has started they wait for nobody: they are as bold as a Fire team
+  // whose patience has run out, and grow careful from then on.
+  const waited = Math.max(sim.time - engaged, side === 'agents' && !hasStarted(sim) ? planPatience : 0);
+  const bold = Math.min(1, waited / planPatience);
   // What keeps a Fire team from going back and forth must not keep two that wait for each other where they are for good.
   const margin = Math.max(PLANNING.marginBold, (sim.ai.planMargin / 100) * (1 - bold));
 
@@ -1668,7 +1678,7 @@ function planOf(
     // It falls on once the patience has run out, so that one side comes in the end.
     caution: Math.max(
       PLANNING.leastCaution,
-      (planCaution + ((planBoldCaution - planCaution) * (sim.time - engaged)) / planPatience) / 100,
+      (planCaution + ((planBoldCaution - planCaution) * waited) / planPatience) / 100,
     ),
     rules: {
       duckingStart: sim.strain.duckingStart,
@@ -1937,7 +1947,8 @@ function untangle(units: readonly PlanUnit[], targets: Map<PlanUnit, number>): v
 /**
  * TAI, Search with Plans: in a Fire team that looks for an opponent those furthest from the Search Tile go on past the
  * others, from cover to cover and no further ahead than those can help them, while the others look out from behind
- * cover; and nobody goes through a Doorway before one of them has looked in.
+ * cover; where even the foremost is further from it than the sight range of whoever may stand there, they all go on;
+ * and nobody goes through a Doorway before one of them has looked in.
  */
 function searchPlan(
   planning: Planning,
@@ -1983,7 +1994,11 @@ function searchPlan(
     }
   }
   const [foremost] = able;
-  const covering = able.slice(0, Math.floor(able.length / 2));
+  // Far from the Search Tile nobody that may be there sees them yet, so nobody stays behind to cover the others.
+  const isFar =
+    foremost !== undefined &&
+    left.at(startOf(foremost)) > ground.steps.standard.straight * sought.unit.sightRange;
+  const covering = isFar ? [] : able.slice(0, Math.floor(able.length / 2));
   /** For each Tile from which one looks in at a Doorway: its Lean and the Facing through it, each by its place. */
   const leans = new Map<number, { readonly lean: number; readonly through: number }>();
   /**

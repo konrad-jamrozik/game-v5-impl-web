@@ -266,6 +266,21 @@ describe('TAI: Plans', () => {
     expect(isLookedIn).toBe(true);
   });
 
+  it('Search with Plans: one half covers the other, but where whoever may be there sees nobody yet, all go on', () => {
+    const agents = [at(2, 4), at(2, 7), at(3, 5), at(3, 8)].map((tile) => ({ tile }));
+    /** How many of the Agents go on in their first Plan, in a search for an Enemy that nobody sees, so far away. */
+    const goingOn = (width: number): number => {
+      const enemy = at(width - 3, 6);
+      const map = walledIn(field(width, 12), enemy);
+      const state = ticked(planned(map, agents, [{ tile: enemy }], { plainView: false }), 10);
+      const jobs = state.tacticians.agents.plans.flatMap((plan) => plan.jobs);
+      expect(jobs).toHaveLength(agents.length);
+      return jobs.filter((job) => job.way.length > 1).length;
+    };
+    expect(goingOn(30)).toBeLessThan(agents.length);
+    expect(goingOn(64)).toBe(agents.length);
+  });
+
   /** A fight with Plans on both sides, two Combatants behind cover each, after so many Ticks in which no shot hits. */
   const faced = (map: CombatMap, agents: readonly TilePosition[], enemies: readonly TilePosition[]) => {
     const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
@@ -292,6 +307,28 @@ describe('TAI: Plans', () => {
     const { combatants: later } = faced(map, agents, enemies)(2000);
     const went = later.map(({ tile }, place) => apart(tile, [...agents, ...enemies][place]!));
     expect(Math.max(...went)).toBeGreaterThan(5);
+  });
+
+  it('Forecast: until somebody has made a Fire the Agents wait for nobody, while the Enemies do', () => {
+    // Two sides alike, each behind a row of Half walls, that see each other.
+    let map = field(20, 29);
+    for (let x = 3; x <= 16; x += 1) {
+      map = withPiece(map, at(x, 4), 'south', 'half_wall');
+      map = withPiece(map, at(x, 24), 'north', 'half_wall');
+    }
+    const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
+    const setup = scene(map, placed([at(5, 24), at(8, 24)]), placed([at(6, 4), at(9, 4)]), SEED, CONTENT, {
+      aiVersions: bothHave('planning'),
+    });
+    /** How many go somewhere else by the first Plans of a side. */
+    const going = (plans: readonly TacticalPlan[]): number =>
+      plans.flatMap((plan) => plan.jobs).filter((job) => job.way.length > 1).length;
+    const fresh = begun(setup);
+    // The same fight, as if somebody had made a Fire before the first Plans were made.
+    const fired = begun({ ...setup, shots: 1 });
+    expect(going(fresh.tacticians.agents.plans)).toBe(2);
+    expect(going(fresh.tacticians.enemies.plans)).toBe(0);
+    expect(going(fired.tacticians.agents.plans)).toBe(0);
   });
 
   it('Places and Search: a Door with a Combatant right before it and another right behind it opens in the end', () => {
