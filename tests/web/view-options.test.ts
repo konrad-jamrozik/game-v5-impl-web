@@ -22,6 +22,7 @@ describe('CSIM2: View options', () => {
       archetypes: {},
       seed: '1',
       plainViewOn: false,
+      aiVersions: { agents: 'planning', enemies: 'planning' },
       logExpanded: false,
       cutWalls: true,
       look: 'textured',

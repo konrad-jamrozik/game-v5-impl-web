@@ -1610,7 +1610,7 @@ describe('TCOMBAT: what the rules hold of the body and the weapon of each Combat
     // One for each Combatant, in their order.
     expect(bodiesOf(state).map((body) => body.combatant)).toEqual(state.combatants.map((item) => item.id));
     // In the open a body is 27 Voxels high, and a Kneeling Combatant would not kneel up.
-    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20 });
+    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20, low: 11 });
     expect(bodyOf(state)).toMatchObject({ height: BODY_HEIGHTS.standing, kneelsUp: false });
     // Without a helmet it is a Voxel lower.
     expect(bodyOf(bare).height).toBe(BODY_HEIGHTS.standing - 1);

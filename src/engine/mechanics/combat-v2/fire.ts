@@ -284,6 +284,11 @@ export interface Seen {
   readonly given: PlanePoint | null;
   /** The body looked at, of which some part is seen; null where none is. */
   readonly body: Body | null;
+  /**
+   * TCOMBAT, Held back: what it sees, in the same plane, of the body that a shot would hit, where that is
+   * another than the one it looks at and aims at; null where the two are one.
+   */
+  readonly struck: Seen | null;
   /** The `a` at which the first slice starts, and how wide each slice is. */
   readonly from: number;
   readonly step: number;
@@ -316,6 +321,7 @@ function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number, hiddenBy
     middle: NOWHERE,
     given: null,
     body: null,
+    struck: null,
     from: 0,
     step: 0,
     low: 0,
@@ -871,6 +877,7 @@ export function sightOf(
     },
     given: null,
     body,
+    struck: null,
     from,
     step,
     low: least,
@@ -1507,11 +1514,15 @@ export function aimOf(seen: Seen, spread: number): PlanePoint {
 /**
  * TCOMBAT, What a shot hits: the Hit chance of a shot with a Spread in degrees at what the shooter sees of its target:
  * the Probability that the shot hits its target, as Round down to thousandths gives it, from 0 to 1000. The shot is
- * aimed at the Aim point.
+ * aimed at the Aim point. At a target that lies low the Aim point is that of the body it would have otherwise.
  */
 export function hitChanceOf(seen: Seen, spread: number): number {
   if (!seen.visible) {
     return 0;
+  }
+  if (seen.struck !== null) {
+    const aim = aimOf(seen, spread);
+    return Math.floor(1000 * chanceToReach(seen.struck, aim.a, aim.b, spread));
   }
   if (seen.given !== null) {
     return Math.floor(1000 * chanceToReach(seen, seen.given.a, seen.given.b, spread));

@@ -137,7 +137,7 @@ async function playFights(request: PassRequest, done: (fight: PassedFight) => Pr
   const probed = request.kind === 'probes';
 
   const play = async (job: FightJob): Promise<PassedFight> => {
-    let state: TacticalCombatState = benchmark.begin(job.fight, job.seed);
+    let state: TacticalCombatState = benchmark.begin(job);
     const calls: number[] = [];
     const timeUnits: number[] = [];
     const spans = noSpans('');

@@ -3,6 +3,12 @@
  * to, which the Global configuration setting Combat simulator V2 view options holds, so that the screen opens as it
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
+import {
+  TACTICAL_AI_VERSIONS,
+  USUAL_TACTICAL_AI_VERSION,
+  type Side,
+  type TacticalAiVersion,
+} from '../../engine/index.ts';
 import { NO_ARCHETYPE_EDITS, archetypeEditsOf, type ArchetypeEdits } from './archetypes.ts';
 import {
   OPENING_PANEL_CHOICE,
@@ -42,6 +48,8 @@ export interface ViewOptions {
   readonly seed: string;
   /** Setup: whether the Tactical combat is started in Plain view. */
   readonly plainViewOn: boolean;
+  /** Setup: the version of the Tactical AI of each side. */
+  readonly aiVersions: Readonly<Record<Side, TacticalAiVersion>>;
   /** Log lines: whether the Tactical log part takes the whole height of the Combat panel. */
   readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
@@ -117,6 +125,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   archetypes: NO_ARCHETYPE_EDITS,
   seed: OPENING_SEED,
   plainViewOn: false,
+  aiVersions: { agents: USUAL_TACTICAL_AI_VERSION, enemies: USUAL_TACTICAL_AI_VERSION },
   logExpanded: false,
   cutWalls: true,
   look: 'textured',
@@ -160,6 +169,14 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
 
 const onOff = (value: unknown, opening: boolean): boolean => (typeof value === 'boolean' ? value : opening);
 const textOr = (value: unknown, opening: string): string => (typeof value === 'string' ? value : opening);
+
+/** Setup: the version of the Tactical AI of each side that the setting holds. */
+function aiVersionsOf(value: unknown): ViewOptions['aiVersions'] {
+  const held = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+  const versionOf = (side: Side): TacticalAiVersion =>
+    TACTICAL_AI_VERSIONS.find((version) => version === held[side]) ?? OPENING_VIEW_OPTIONS.aiVersions[side];
+  return { agents: versionOf('agents'), enemies: versionOf('enemies') };
+}
 
 /**
  * Layout, Look: the look the setting holds. A setting stored while the Map view had two looks holds whether it was
@@ -209,6 +226,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     archetypes: archetypeEditsOf(held['archetypes']),
     seed: textOr(held['seed'], opening.seed),
     plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
+    aiVersions: aiVersionsOf(held['aiVersions']),
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     look: lookOf(held),

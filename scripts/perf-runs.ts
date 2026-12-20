@@ -33,7 +33,7 @@ const change = (before: number, after: number): string => {
 /** What a run measured, in a line. */
 function summaryOf(record: RecordBase): string {
   if (isTactical(record)) {
-    const { full, rounds, speed, profiled } = record.benchmark;
+    const { full, aiVersion, rounds, speed, profiled } = record.benchmark;
     const fights = record.fights.map(
       (fight) =>
         `${fight.id} ${ms(fight.timeUnit.mean)} a Time Unit, slowest ${ms(fight.timeUnit.slowest)}, ` +
@@ -41,6 +41,7 @@ function summaryOf(record: RecordBase): string {
     );
     const how = [
       full ? 'whole benchmark' : 'part of the benchmark',
+      ...(aiVersion === undefined ? [] : [`Tactical AI ${aiVersion}`]),
       ...(rounds > 1 ? [`${rounds} rounds`] : []),
       ...(speed === null ? [] : [`Speed ${speed}×`]),
       ...(profiled ? ['profiled'] : []),

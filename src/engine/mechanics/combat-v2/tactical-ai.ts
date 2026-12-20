@@ -33,11 +33,11 @@ import {
   WEAPON_VOXELS,
   stanceOf,
   type Body,
-  type BodyStance,
+  type LookingStance,
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
-import { estimateOf, openChance, spreadPlace } from './estimate.ts';
+import { estimateOf, openChance, seenEstimateOf, spreadPlace } from './estimate.ts';
 import { standingLayout, type Explosive } from './explosives.ts';
 import {
   SLICES,
@@ -219,7 +219,7 @@ interface HandlingPlans {
 }
 
 /** TAI, Damage rate: what the Damage rates of one shooter are formed from. */
-interface ShooterPlans extends HandlingPlans {
+export interface ShooterPlans extends HandlingPlans {
   /** The Attribute factor of its `shooting_accuracy`, in hundredths. */
   readonly accuracy: number;
   readonly damage: number;
@@ -259,7 +259,7 @@ const plansKept = new WeakMap<
 >();
 
 /** TAI, Damage rate: what the Damage rates of a Combatant as a shooter are formed from, as its values stand. */
-function plansOf(sim: Sim, unit: Unit): ShooterPlans {
+export function plansOf(sim: Sim, unit: Unit): ShooterPlans {
   const { handling, weaponDamage } = unit.c;
   const accuracy = unit.factors.shootingAccuracy;
   let kept = plansKept.get(handling);
@@ -318,7 +318,7 @@ export function damageRateOf(
  * in `POSTURES`. `fixed` says which of the two stays put while the Tactical AI weighs many Tiles of the other, and
  * `range` is the Sight range of the shooter.
  */
-function estimatedRate(
+export function estimatedRate(
   ground: Ground,
   plans: readonly ShotPlan[],
   damage: number,
@@ -334,6 +334,25 @@ function estimatedRate(
     return 0;
   }
   const { table, length, shown } = estimateOf(ground, from, fromPosture, to, toPosture, fixed, range);
+  return damageRateOf(plans, damage, table, length, shown);
+}
+
+/**
+ * TAI, Plans, Places: the Damage rate that `estimatedRate` gives, but by what the shooter really
+ * sees of the target past every Piece between them.
+ */
+export function seenRate(
+  ground: Ground,
+  plans: readonly ShotPlan[],
+  damage: number,
+  from: number,
+  fromPosture: number,
+  to: number,
+  toPosture: number,
+  fixed: 'shooter' | 'target',
+  range: number,
+): number {
+  const { table, length, shown } = seenEstimateOf(ground, from, fromPosture, to, toPosture, fixed, range);
   return damageRateOf(plans, damage, table, length, shown);
 }
 
@@ -630,7 +649,7 @@ export function heightOver(width: number, by: InTheWay, from: number, to: number
  * TAI, Masked opponents: how high the body of a Combatant on a Tile is, in Voxels, and its Weapon voxel, by how it
  * holds itself.
  */
-const stanceAt = (ground: Ground, at: number, kneeling: boolean, ducking = false): BodyStance =>
+const stanceAt = (ground: Ground, at: number, kneeling: boolean, ducking = false): LookingStance =>
   stanceOf(kneeling, kneeling && !ducking && kneelsUpAt(ground, tileAt(ground, at)));
 
 /** TCOMBAT, Bodies, Height: how high the body of a Combatant is as it stands, in Voxels. */
@@ -705,28 +724,24 @@ export function facesMasked(sim: Sim, unit: Unit): boolean {
 /**
  * TAI, Reactions, Masked opponents: whether an opponent that was Masked for a Combatant, which stands as it stood, is
  * so no more, and it would have that opponent in sight. `before` is where the others of its side stood and how high
- * each was, `now` where they stand, and `stoodAt` the Tile on which an opponent stood, or −1 where its side knew of
- * none.
+ * each was, `now` where they stand, and `gone` those of `before` that are not among `now`: for an opponent that stands
+ * where it stood, only one of them can have cleared the way. `foes` are the opponents that its side knows of, each with
+ * the Tile on which it stood.
  */
 export function hasClearedWay(
   sim: Sim,
   unit: Unit,
   before: readonly InTheWay[],
+  gone: readonly InTheWay[],
   now: readonly InTheWay[],
-  stoodAt: (foe: Unit) => number,
+  foes: readonly { readonly foe: Unit; readonly was: number }[],
 ): boolean {
-  return sim.units.some((foe) => {
-    if (!foe.able || foe.standIn || foe.c.side === unit.c.side) {
-      return false;
-    }
-    const was = stoodAt(foe);
-    return (
-      was >= 0 &&
-      isMaskedBy(sim, unit, foe, was, before) &&
+  return foes.some(
+    ({ foe, was }) =>
+      isMaskedBy(sim, unit, foe, was, foe.at === was ? gone : before) &&
       !isMaskedBy(sim, unit, foe, foe.at, now) &&
-      seesOn(sim, unit, foe.at)
-    );
-  });
+      seesOn(sim, unit, foe.at),
+  );
 }
 
 /** TAI, Masked opponents: where a Combatant stands and how high its body is. */
@@ -2530,9 +2545,9 @@ function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
   return useExplosive ?? { order: null, value: 0 };
 }
 
-/** The opponents that a Tactical order may name: those of the Tile scores but the one on the Search Tile. */
-const namedOf = (scoring: Scoring): Unit[] =>
-  scoring.opponents.map((opponent) => opponent.unit).filter((foe) => !foe.standIn);
+/** The opponents that a Tactical order may name: those weighed but the one on the Search Tile. */
+const namedOf = ({ opponents }: Pick<Standpoint, 'opponents'>): Unit[] =>
+  opponents.map((opponent) => opponent.unit).filter((foe) => !foe.standIn);
 
 /**
  * TAI, Tactical order of a decision, shot value: what one Fire at an opponent of which the Combatant sees `seen` adds
@@ -2707,39 +2722,80 @@ function watchTurnOf(sim: Sim, unit: Unit): number {
 }
 
 /**
+ * TAI, Tactical order of a decision, the Tile it stands on: the Strike, the Shoot, or the Use explosive of a Combatant
+ * as it stands, at one of `foes`, whichever is worth most; null where none is worth anything.
+ */
+export function fightingOrder(sim: Sim, unit: Unit, foes: readonly Unit[]): TacticalOrderRequest | null {
+  // The Tile it stands on, with an opponent beside it: the Strike with the greatest Strike value, where that is greater
+  // than every shot value and no Blast value is greater, or where the Combatant is Ducking, so that it could not aim.
+  const strike = bestStrikeOf(sim, unit, foes);
+  if (isDucking(unit.c) && strike.order !== null) {
+    return strike.order;
+  }
+  // The Tile it stands on, with a target: among every opponent to which it has a Line of fire and every Shot type its
+  // Weapon handling offers, the Shoot with the greatest shot value, where that is above 0 and no Blast value is
+  // greater. With an Explosive: the Use explosive with the greatest Blast value, at the Tile of each opponent and at
+  // each Tile beside it, where that is above 0 and greater than every shot value.
+  const shoot = bestShotOf(sim, unit, foes);
+  const useExplosive = bestExplosiveOf(sim, unit, foes);
+  if (strike.value > shoot.value && strike.value >= useExplosive.value) {
+    return strike.order;
+  }
+  return useExplosive.value > shoot.value ? useExplosive.order : shoot.order;
+}
+
+/** An opponent as a Combatant that keeps its Tile reads it, with the column and the row of its Tile. */
+export interface Faced {
+  readonly unit: Unit;
+  readonly at: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** What a Combatant that keeps the Tile it stands on has there: what `stayingOrder` reads. */
+export interface Standpoint {
+  readonly opponents: readonly Faced[];
+  /** The body it takes there, a place in `POSTURES`, and the Offence it has with it. */
+  readonly body: number;
+  readonly offence: number;
+  /** The Damage rate it has with that body against the opponent at a place in `opponents`. */
+  readonly dealtTo: (opponent: number) => number;
+}
+
+/**
  * TAI, Tactical order of a decision, for a Combatant that keeps the Tile it stands on: a Face that takes the body of
  * the Tile, unless it has an Open shot and shoots first; or a Strike, the Shoot with the greatest shot value, or the
  * Use explosive with the greatest Blast value, whichever is worth most; or a Face toward the opponent at the least
  * distance; or none.
  */
-function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequest | null {
+export function stayingOrder(sim: Sim, unit: Unit, standpoint: Standpoint): TacticalOrderRequest | null {
   const { ground } = sim;
   const { width } = ground;
   const c = unit.c;
   const x = unit.at % width;
   const y = (unit.at - x) / width;
-  const { opponents } = scoring;
+  const { opponents } = standpoint;
 
   // The Tile it stands on, with another body: where the Offence of the Tile is above 0 and the Combatant is not
   // Kneeling as the body of the Tile is, or has not its Lean, a Face that names that body, with the Facing nearest to
   // the direction to the Tile of the opponent against which its Damage rate is greatest, as the Offence counts it. A
   // Combatant that is Ducking takes no other body, and one that has an Open shot and a shot value above 0 as it stands
   // shoots first.
-  const { body: held, offence } = scoring.chosen;
+  const { body: held, offence } = standpoint;
   const ducks = isDucking(c);
-  const named = namedOf(scoring);
+  const named = namedOf(standpoint);
   const shootsFirst = (): boolean => hasOpenShot(sim, unit, named) && bestShotOf(sim, unit, named).value > 0;
   if (!ducks && offence > 0 && held !== postureIndex(postureOf(unit)) && !shootsFirst()) {
-    let against: Opponent | null = null;
+    let against: Faced | undefined;
     let most = 0;
-    for (const opponent of opponents) {
-      const rate = scoring.dealtTo(opponent, unit.at, held);
+    for (let place = 0; place < opponents.length; place += 1) {
+      const rate = standpoint.dealtTo(place);
       if (rate > most) {
         most = rate;
-        against = opponent;
+        against = opponents[place];
       }
     }
-    if (against !== null) {
+    if (against !== undefined) {
       const body = POSTURES[held] as { kneeling: boolean; lean: Direction | null };
       return {
         kind: 'face',
@@ -2750,33 +2806,16 @@ function stayingOrder(sim: Sim, unit: Unit, scoring: Scoring): TacticalOrderRequ
     }
   }
 
-  // The Tile it stands on, with an opponent beside it: the Strike with the greatest Strike value, where that is greater
-  // than every shot value and no Blast value is greater, or where the Combatant is Ducking, so that it could not aim.
-  const strike = bestStrikeOf(sim, unit, named);
-  if (ducks && strike.order !== null) {
-    return strike.order;
-  }
-  // The Tile it stands on, with a target: among every opponent to which it has a Line of fire and every Shot type its
-  // Weapon handling offers, the Shoot with the greatest shot value, where that is above 0 and no Blast value is
-  // greater. With an Explosive: the Use explosive with the greatest Blast value, at the Tile of each opponent and at
-  // each Tile beside it, where that is above 0 and greater than every shot value.
-  const shoot = bestShotOf(sim, unit, named);
-  const useExplosive = bestExplosiveOf(sim, unit, named);
-  if (strike.value > shoot.value && strike.value >= useExplosive.value) {
-    return strike.order;
-  }
-  if (useExplosive.value > shoot.value) {
-    return useExplosive.order;
-  }
-  if (shoot.order !== null) {
-    return shoot.order;
+  const fights = fightingOrder(sim, unit, named);
+  if (fights !== null) {
+    return fights;
   }
 
   // The Tile it stands on, without a target: where no shot value and no Blast value is above 0, a Face that names
   // Kneeling, the Facing nearest to the direction to the Tile of the opponent at the least distance, and the Lean with
   // which it looks round a corner: the Lean toward the Tile to which the first Step of the way to the Tile of that
   // opponent goes, where the Tile has that Lean past a corner, and none otherwise.
-  let nearest: Opponent | null = null;
+  let nearest: Faced | null = null;
   let least = Infinity;
   for (const opponent of opponents) {
     const distance = distanceOf(opponent.x - x, opponent.y - y);
@@ -2914,7 +2953,13 @@ function decisionOf(sim: Sim, unit: Unit, scoring: Scoring): Decision {
     return { order, keepsTile: false };
   }
   const started = probing.on ? probeStart('tai.stayingOrder') : 0;
-  const order = stayingOrder(sim, unit, scoring);
+  const { body, offence } = scoring.chosen;
+  const order = stayingOrder(sim, unit, {
+    opponents: scoring.opponents,
+    body,
+    offence,
+    dealtTo: (place) => scoring.dealtTo(scoring.opponents[place] as Opponent, unit.at, body),
+  });
   if (probing.on) {
     probeEnd('tai.stayingOrder', started);
   }

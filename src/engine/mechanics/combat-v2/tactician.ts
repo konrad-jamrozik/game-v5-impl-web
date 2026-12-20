@@ -29,8 +29,17 @@ import {
   tilesWithinReach,
   underFireOf,
 } from './tactical-ai.ts';
+import { commandPlans } from './plan-side.ts';
 import { decideBy, delayOf } from './tactical-orders.ts';
-import { decidesFor, opponentsOf, pictureOf, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  decidesFor,
+  makesPlans,
+  opponentsOf,
+  pictureOf,
+  traced,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
 import {
   halfOf,
   isDucking,
@@ -40,7 +49,6 @@ import {
   type Stance,
   type TacticalFlank,
   type Task,
-  type TracedTactician,
 } from './tactical-state.ts';
 
 /**
@@ -169,6 +177,10 @@ export function updateTasks(sim: Sim, bySetStance = false): void {
       continue;
     }
     unit.c.stance = stanceOf(sim, unit);
+    if (makesPlans(sim, unit.c.side)) {
+      // TAI, Plans: a Combatant of a side that makes Plans has the Task of its Job.
+      continue;
+    }
     const task = taskOf(sim, unit);
     const before = unit.c.task;
     if (task === before) {
@@ -220,11 +232,6 @@ function startBound(sim: Sim, side: Side, own: readonly Unit[], half: FireTeamHa
       decideBy(sim, unit, sim.time, 'bound');
     }
   }
-}
-
-/** TAI, Tactical AI in the Session API, Decision trace: records what a Tactician settled, where the trace is kept. */
-function traced(sim: Sim, entry: TracedTactician): void {
-  sim.trace?.push(entry);
 }
 
 /**
@@ -541,6 +548,10 @@ function commandSide(sim: Sim, side: Side): void {
 
   const searched = tactician.search;
   keepSearch(sim, side, own);
+  if (makesPlans(sim, side)) {
+    commandPlans(sim, side, own);
+    return;
+  }
   if (tactician.search?.tile !== searched?.tile) {
     // Whether a Combatant has something to overwatch follows from where its nearest opponent stands.
     updateTasks(sim);

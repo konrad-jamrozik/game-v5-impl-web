@@ -68,7 +68,7 @@ import type {
   DetachedCombatSetup,
 } from './mechanics/combat/detached-combat.ts';
 import type { CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
-import type { BodyFigure, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
+import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
 import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
@@ -244,6 +244,18 @@ export {
 export {
   STANCES,
   STANCE_NAMES,
+  TACTICAL_AI_VERSIONS,
+  TACTICAL_AI_VERSION_NAMES,
+  USUAL_TACTICAL_AI_VERSION,
+  PLAN_KIND_NAMES,
+  PLAN_TIMING_NAMES,
+  type FlankSide,
+  type PlanKind,
+  type PlanTiming,
+  type StanceGiven,
+  type TacticalAiVersion,
+  type TacticalJob,
+  type TacticalPlan,
   TASK_NAMES,
   explosiveTokensAtBegin,
   explosiveTokensHeld,
@@ -725,8 +737,8 @@ export interface Engine {
       getSightLines(state: TacticalCombatState, combatant: string): Result<readonly SightLine[]>;
       /**
        * What the rules hold of the body and the weapon of each Combatant, for whoever draws it: whether it kneels up,
-       * or would while Kneeling on its Tile, how high its body is, its Unsteadiness, and the Aim point of the Aim it
-       * is making.
+       * or would while Kneeling on its Tile, whether it lies low, how high its body is, its Unsteadiness, and the Aim
+       * point of the Aim it is making.
        */
       getTacticalBodies(state: TacticalCombatState): Result<readonly TacticalBody[]>;
       /**
@@ -744,14 +756,13 @@ export interface Engine {
         tile: TilePosition,
       ): Result<TacticalBlast>;
       /**
-       * The Voxels of the body of a Combatant with that Facing that stands, is Kneeling, or kneels up, with that Lean
-       * or none, and is that figure, i.e. wears and holds that: each Voxel by its place from the middle of the Tile of
-       * the Combatant, and the Weapon voxel of that body.
+       * The Voxels of the body of a Combatant with that Facing that stands, is Kneeling, kneels up, or lies low, with
+       * that Lean or none, and is that figure, i.e. wears and holds that: each Voxel by its place from the middle of the
+       * Tile of the Combatant, and the Weapon voxel of that body.
        */
       getBodyVoxels(
         facing: Facing,
-        kneeling: boolean,
-        kneelsUp: boolean,
+        stance: BodyStance,
         lean: Direction | null,
         figure: BodyFigure,
       ): Result<BodyVoxels>;
@@ -1292,11 +1303,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             explosive,
             tile,
           }) as Result<TacticalBlast>,
-        getBodyVoxels: (facing, kneeling, kneelsUp, lean, figure) =>
+        getBodyVoxels: (facing, stance, lean, figure) =>
           core.combatSimulatorTool(CONTROLLER, 'getBodyVoxels', {
             facing,
-            kneeling,
-            kneelsUp,
+            stance,
             lean,
             figure,
           }) as Result<BodyVoxels>,

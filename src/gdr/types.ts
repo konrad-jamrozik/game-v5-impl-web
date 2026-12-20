@@ -1155,6 +1155,31 @@ export interface TacticalAiParametersGdr {
   readonly explosiveTokenTime: number;
   /** What a Blast value counts, as health, for an opponent whose cover the Blast would bring down. */
   readonly coverValue: number;
+  /** About how many Combatants a Fire team of a side with Plans has: a whole number from 1 to 20. */
+  readonly planTeamSize: number;
+  /** The most opponents a Plan is made against: a whole number from 1 to 32. */
+  readonly planOpponents: number;
+  /** How many places to shoot from a Plan weighs for each Combatant: a whole number from 1 to 50. */
+  readonly planPlaces: number;
+  /** What the fall of one of its own counts against that of an opponent, and the same once its patience has run out. */
+  readonly planCaution: number;
+  readonly planBoldCaution: number;
+  /** How long a Fire team that does not fight grows bolder. */
+  readonly planPatience: number;
+  /** How much better another Plan must be than the present one, in fallen Combatants. */
+  readonly planMargin: number;
+  /** The longest that those of a Fire team wait for one another. */
+  readonly planWaitTime: number;
+  /** How many Ticks longer a Step counts for each point of health that watched ground costs: a whole number. */
+  readonly watchedGroundWeight: number;
+  /** How far ahead of those that cover it a Combatant goes in a search, as the way there. */
+  readonly searchReach: number;
+  /** How long a Fire team looks and listens after each Bound of a search. */
+  readonly searchListenTime: number;
+  /** How long after it was last known of a side looks for an opponent rather than fights it. */
+  readonly lostContactTime: number;
+  /** How long after it was last known of an opponent out of sight is still shot at. */
+  readonly blindFireTime: number;
 }
 
 /** ATTR, The twelve Attributes: in the order of their table. */
@@ -1277,6 +1302,9 @@ export interface TacticalStrainParametersGdr {
   /** How many times the `blast_radius` of an Explosive the Suppression of its Blast reaches. */
   readonly blastReach: number;
   readonly suppressionFade: number;
+  /** `shotSuppression` and `suppressionFade` in a fight by the rules of the version Tile scores. */
+  readonly previousShotSuppression: number;
+  readonly previousSuppressionFade: number;
   readonly suppressionSpread: number;
   readonly suppressionSlowdown: number;
   readonly duckingStart: number;

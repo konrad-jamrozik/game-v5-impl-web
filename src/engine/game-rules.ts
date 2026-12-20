@@ -327,13 +327,7 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
         return tacticalBlast(tactical, given['state'], given['combatant'], given['explosive'], given['tile']);
       }
       if (tool === 'getBodyVoxels') {
-        return bodyVoxelsOf(
-          given['facing'],
-          given['kneeling'],
-          given['kneelsUp'],
-          given['lean'],
-          given['figure'],
-        );
+        return bodyVoxelsOf(given['facing'], given['stance'], given['lean'], given['figure']);
       }
       if (tool === 'getPieceBreaking') {
         return pieceBreaking(

@@ -34,9 +34,12 @@ import {
   SIDES,
   TASK_NAMES,
   type ShotType,
+  type Side,
   type SightTile,
   type SightTilesOf,
+  type Stance,
   type StepType,
+  type TacticalAiVersion,
   type TacticalBody,
   type TacticalCombatState,
   type TacticalLogEntry,
@@ -157,6 +160,9 @@ import {
   selectionOf,
   secondaryClicks,
   shiftSelected,
+  stanceInput,
+  stanceMarked,
+  wayOfJob,
   replayMoved,
   replayStart,
   replayedState,
@@ -440,6 +446,9 @@ function whenIdle(work: () => void): () => void {
     clearTimeout(handle);
   };
 }
+
+/** CSIM2, Fight, Selected Combatant: nothing is marked for the pointer. */
+const NO_POINTER_MARK = { explosive: null, stance: null };
 
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `variant`: TSIM, the Tactics simulator, which is
@@ -800,10 +809,13 @@ export function CombatSimulatorV2({
    */
   const [strikeMarked, setStrikeMarked] = useState(false);
   /**
-   * CSIM2, Fight, Selected Combatant: the Explosive whose button was pressed last, which is marked for a Use explosive by
-   * pointer while the selected Combatant carries it; see `explosiveMarked`.
+   * CSIM2, Fight, Selected Combatant: what the button pressed last marks for the pointer: an Explosive for a Use
+   * explosive while the selected Combatant carries it, see `explosiveMarked`, or a Stance, see `stanceMarked`.
    */
-  const [pressedExplosive, setPressedExplosive] = useState<string | null>(null);
+  const [pointerMark, setPointerMark] = useState<{
+    readonly explosive: string | null;
+    readonly stance: Stance | null;
+  }>(NO_POINTER_MARK);
   /**
    * CSIM2, Orders by pointer, Set: the Use explosive that a set by pointer waits to give, in the Tactical combat with that
    * number.
@@ -984,6 +996,11 @@ export function CombatSimulatorV2({
     if (!reading || !tileScoresOn || actorId === null || !actorAble || shownState.stage !== 'fight') {
       return null;
     }
+    // The Tactician of a side that makes Plans weighs no Tile scores.
+    const side = shownState.combatants.find((item) => item.id === actorId)?.side;
+    if (side === undefined || shownState.aiVersions[side] === 'planning') {
+      return null;
+    }
     const result = tools.getTileScores(shownState, actorId, options.scoresWhole);
     return result.ok ? result.value : null;
   }, [tools, reading, tileScoresOn, options.scoresWhole, actorId, actorAble, shownState]);
@@ -1129,7 +1146,13 @@ export function CombatSimulatorV2({
     }
     for (const combatant of plannedState.combatants) {
       const { order } = combatant;
-      if (ableToFight(combatant) && order !== null && order.kind === 'goTo') {
+      // The way of a Job is in the state.
+      if (
+        ableToFight(combatant) &&
+        order !== null &&
+        order.kind === 'goTo' &&
+        wayOfJob(plannedState, combatant) === null
+      ) {
         const result = tools.getTacticalPath(plannedState, combatant.id, order.tile, order.stepType);
         if (result.ok && result.value !== null) {
           paths.set(combatant.id, result.value.tiles);
@@ -1183,7 +1206,9 @@ export function CombatSimulatorV2({
   }, [tools, shownState, actorId, ownX, ownY, outlookX, outlookY, outlook]);
   // CSIM2, Fight, Selected Combatant: the Explosive marked for a Use explosive by pointer, while the selected Combatant
   // carries it.
-  const explosiveWith = fighting ? explosiveMarked(tactical, actor, pressedExplosive) : null;
+  const explosiveWith = fighting ? explosiveMarked(tactical, actor, pointerMark.explosive) : null;
+  // CSIM2, Fight, Selected Combatant: the Stance marked for the pointer, which a click on a Tile gives the Selection.
+  const stanceWith = fighting ? stanceMarked(tactical, actor, pointerMark.stance) : null;
   /** Orders by pointer, Set: whether the Explosive marked is set, so that a click on another Tile gives a Go to. */
   const setting = tactical !== null && explosiveWith !== null && isSet(tactical, explosiveWith);
   // CSIM2, Orders by pointer, Path: the Path to the Tile under the pointer for the marked Step type, while a Go to
@@ -1195,6 +1220,7 @@ export function CombatSimulatorV2({
       !fighting ||
       (!ordersByPointerOn && !setting) ||
       (explosiveWith !== null && !setting) ||
+      stanceWith !== null ||
       actorId === null ||
       !actorAble ||
       hoverX === null ||
@@ -1550,17 +1576,17 @@ export function CombatSimulatorV2({
     setHover(null);
     setDragged(null);
     setRejection(null);
-    setPressedExplosive(null);
+    setPointerMark(NO_POINTER_MARK);
     setPressedDecision(null);
   };
   /**
-   * Makes another Selection; the message of a rejection goes with another selected Combatant, and so does the mark
-   * of an Explosive.
+   * Makes another Selection; the message of a rejection goes with another selected Combatant, and so does what is
+   * marked for the pointer.
    */
   const choose = (next: Selection) => {
     if (next.selected !== selected) {
       setRejection(null);
-      setPressedExplosive(null);
+      setPointerMark(NO_POINTER_MARK);
     }
     setSelection(next);
   };
@@ -1682,6 +1708,7 @@ export function CombatSimulatorV2({
         seed: used,
         plainView: optionsNow.current.plainViewOn,
         values: tacticsValuesOf(valuesBase, valueEdits),
+        aiVersions: optionsNow.current.aiVersions,
       }),
     );
     if (!result.ok) {
@@ -1711,7 +1738,7 @@ export function CombatSimulatorV2({
     if (filled === null || valuesBase === null || shownTeams === null) {
       return null;
     }
-    const fight = { seed: used, plainView: first.plainView };
+    const fight = { seed: used, plainView: first.plainView, aiVersions: first.aiVersions };
     const started = tools.startTacticalCombat(
       tacticsOn
         ? drillSetup(filled, drill, first.map, { ...fight, values: tacticsValuesOf(valuesBase, valueEdits) })
@@ -1752,6 +1779,7 @@ export function CombatSimulatorV2({
       tacticalSetupOf(filled, map, shownTeams, {
         seed: used,
         plainView: optionsNow.current.plainViewOn,
+        aiVersions: optionsNow.current.aiVersions,
       }),
     );
     if (!result.ok) {
@@ -1906,7 +1934,7 @@ export function CombatSimulatorV2({
     setRejection(null);
     setPressedDecision(null);
     setHover(null);
-    setPressedExplosive(null);
+    setPointerMark(NO_POINTER_MARK);
     newCourse([first]);
     // Blasts on the Map view: the rubble, the scorch, and the Blasts of the course that is lost go with it.
     forgetBlasts();
@@ -2203,7 +2231,20 @@ export function CombatSimulatorV2({
               setWaitingUseExplosive({ number, useExplosive: click.waiting });
             }
           }
-          setPressedExplosive(null);
+          setPointerMark(NO_POINTER_MARK);
+        }
+        return false;
+      }
+      // Fight, Selected Combatant: while a Stance is marked, a click on any Tile gives the Selection that Stance with
+      // that Tile, and takes the mark away, whether or not the Orders by pointer checkbox is on.
+      if (stanceWith !== null) {
+        const input =
+          tile === null ? null : stanceInput(selectionCombatants(state, selection), stanceWith, { tile });
+        if (input !== null) {
+          if (act(input, true)) {
+            playSound(SOUND.main);
+          }
+          setPointerMark(NO_POINTER_MARK);
         }
         return false;
       }
@@ -2641,9 +2682,10 @@ export function CombatSimulatorV2({
         setRegion(null);
         return;
       }
-      // Fight, Selected Combatant: the Escape key takes the mark of an Explosive away before it deselects anything.
-      if (explosiveWith !== null) {
-        setPressedExplosive(null);
+      // Fight, Selected Combatant: the Escape key takes the mark of an Explosive or of a Stance away before it deselects
+      // anything.
+      if (explosiveWith !== null || stanceWith !== null) {
+        setPointerMark(NO_POINTER_MARK);
         return;
       }
       // CSIM2, Opening the Combat simulator V2: the Escape key never closes the screen, since the Player may press it
@@ -2942,6 +2984,10 @@ export function CombatSimulatorV2({
     setOptions({ plainViewOn: on });
     setSetupMessage(null);
   };
+  const setAiVersion = (side: Side, version: TacticalAiVersion) => {
+    setOptions({ aiVersions: { ...options.aiVersions, [side]: version } });
+    setSetupMessage(null);
+  };
   const setTeams = (next: TeamsSetup) => {
     setOptions({ teams: next });
     setSetupMessage(null);
@@ -2994,6 +3040,8 @@ export function CombatSimulatorV2({
             onSeed={setSeedByHand}
             plainViewOn={options.plainViewOn}
             onPlainView={setPlainView}
+            aiVersions={options.aiVersions}
+            onAiVersion={setAiVersion}
             message={setupMessage}
             mapMissing={map === null}
             onPlace={place}
@@ -3013,6 +3061,8 @@ export function CombatSimulatorV2({
         onSeed={setSeedByHand}
         plainViewOn={options.plainViewOn}
         onPlainView={setPlainView}
+        aiVersions={options.aiVersions}
+        onAiVersion={setAiVersion}
         mapValid={mapValid}
         message={setupMessage}
         onPlace={place}
@@ -3781,7 +3831,11 @@ export function CombatSimulatorV2({
               explosiveMarked: explosiveWith,
               // Pressing the button of the marked Explosive again takes the mark away.
               onExplosiveMark: (explosive) => {
-                setPressedExplosive(explosiveWith === explosive ? null : explosive);
+                setPointerMark(explosiveWith === explosive ? NO_POINTER_MARK : { explosive, stance: null });
+              },
+              stanceMarked: stanceWith,
+              onStanceMark: (stance) => {
+                setPointerMark(stanceWith === stance ? NO_POINTER_MARK : { explosive: null, stance });
               },
               unsteadiness: actorBody?.unsteadiness ?? null,
               ownOutlook,

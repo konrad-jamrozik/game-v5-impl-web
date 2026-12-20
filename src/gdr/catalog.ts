@@ -1318,6 +1318,19 @@ const schemas = {
       combatants_per_explosive_token: whole(1),
       explosive_token_time: whole(0),
       cover_value: hundredths(0),
+      plan_team_size: whole(1),
+      plan_opponents: whole(1),
+      plan_places: whole(1),
+      plan_caution: hundredths(0),
+      plan_bold_caution: hundredths(0),
+      plan_patience: whole(1),
+      plan_margin: hundredths(0),
+      plan_wait_time: whole(0),
+      watched_ground_weight: whole(0),
+      search_reach: whole(1),
+      search_listen_time: whole(0),
+      lost_contact_time: whole(0),
+      blind_fire_time: whole(0),
     })
     .transform((g) => ({
       type: g.type,
@@ -1379,6 +1392,19 @@ const schemas = {
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
       coverValue: g.cover_value,
+      planTeamSize: g.plan_team_size,
+      planOpponents: g.plan_opponents,
+      planPlaces: g.plan_places,
+      planCaution: g.plan_caution,
+      planBoldCaution: g.plan_bold_caution,
+      planPatience: g.plan_patience,
+      planMargin: g.plan_margin,
+      planWaitTime: g.plan_wait_time,
+      watchedGroundWeight: g.watched_ground_weight,
+      searchReach: g.search_reach,
+      searchListenTime: g.search_listen_time,
+      lostContactTime: g.lost_contact_time,
+      blindFireTime: g.blind_fire_time,
     })),
   // ATTR, CombatantArchetype: each Attribute is a whole number from 1 to 1,000.
   CombatantArchetype: z
@@ -1520,6 +1546,8 @@ const schemas = {
       blast_suppression: hundredths(0),
       blast_reach: hundredths(1),
       suppression_fade: hundredths(0),
+      previous_shot_suppression: hundredths(0),
+      previous_suppression_fade: hundredths(0),
       suppression_spread: hundredths(0),
       suppression_slowdown: hundredths(0),
       ducking_start: hundredths(1),
@@ -1563,6 +1591,8 @@ const schemas = {
       blastSuppression: g.blast_suppression,
       blastReach: g.blast_reach,
       suppressionFade: g.suppression_fade,
+      previousShotSuppression: g.previous_shot_suppression,
+      previousSuppressionFade: g.previous_suppression_fade,
       suppressionSpread: g.suppression_spread,
       suppressionSlowdown: g.suppression_slowdown,
       duckingStart: g.ducking_start,
@@ -1839,6 +1869,12 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['stalled_time', parameters.stalledTime],
     ['flank_look_time', parameters.flankLookTime],
     ['explosive_token_time', parameters.explosiveTokenTime],
+    ['plan_patience', parameters.planPatience],
+    ['plan_wait_time', parameters.planWaitTime],
+    ['search_reach', parameters.searchReach],
+    ['search_listen_time', parameters.searchListenTime],
+    ['lost_contact_time', parameters.lostContactTime],
+    ['blind_fire_time', parameters.blindFireTime],
   ];
   const problems: string[] = [];
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
@@ -1884,6 +1920,12 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   if (parameters.mostCandidateTiles > 100_000) {
     problems.push(`${owner}: most_candidate_tiles must be at most 100000`);
   }
+  if (parameters.planTeamSize > 20 || parameters.planOpponents > 8) {
+    problems.push(`${owner}: plan_team_size must be at most 20 and plan_opponents at most 8`);
+  }
+  if (parameters.planPlaces > 50 || parameters.watchedGroundWeight > 10_000) {
+    problems.push(`${owner}: plan_places must be at most 50 and watched_ground_weight at most 10000`);
+  }
   for (const [property, value] of times) {
     if (value > 100_000) {
       problems.push(`${owner}: ${property} must be at most 100000`);
@@ -1907,6 +1949,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['friendly_fire_weight', parameters.friendlyFireWeight],
     ['suppression_value', parameters.suppressionValue],
     ['stun_weight', parameters.stunWeight],
+    ['plan_caution', parameters.planCaution],
+    ['plan_bold_caution', parameters.planBoldCaution],
+    ['plan_margin', parameters.planMargin],
   ] as const) {
     if (value > 10_000) {
       problems.push(`${owner}: ${property} must be at most 100`);
@@ -2103,6 +2148,8 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
         ['suppression_radius', parameters.suppressionRadius],
         ['blast_suppression', parameters.blastSuppression],
         ['suppression_fade', parameters.suppressionFade],
+        ['previous_shot_suppression', parameters.previousShotSuppression],
+        ['previous_suppression_fade', parameters.previousSuppressionFade],
         ['fall_morale', parameters.fallMorale],
         ['fall_morale_most', parameters.fallMoraleMost],
         ['win_morale', parameters.winMorale],
@@ -2571,6 +2618,19 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['combatants_per_explosive_token', 'whole'],
     ['explosive_token_time', 'whole'],
     ['cover_value', 'hundredths'],
+    ['plan_team_size', 'whole'],
+    ['plan_opponents', 'whole'],
+    ['plan_places', 'whole'],
+    ['plan_caution', 'hundredths'],
+    ['plan_bold_caution', 'hundredths'],
+    ['plan_patience', 'whole'],
+    ['plan_margin', 'hundredths'],
+    ['plan_wait_time', 'whole'],
+    ['watched_ground_weight', 'whole'],
+    ['search_reach', 'whole'],
+    ['search_listen_time', 'whole'],
+    ['lost_contact_time', 'whole'],
+    ['blind_fire_time', 'whole'],
   ] as const
 ).map(
   ([key, kind]) =>
@@ -2680,6 +2740,8 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['blastSuppression', 'blast_suppression', 'hundredths'],
   ['blastReach', 'blast_reach', 'hundredths'],
   ['suppressionFade', 'suppression_fade', 'hundredths'],
+  ['previousShotSuppression', 'previous_shot_suppression', 'hundredths'],
+  ['previousSuppressionFade', 'previous_suppression_fade', 'hundredths'],
   ['suppressionSpread', 'suppression_spread', 'hundredths'],
   ['suppressionSlowdown', 'suppression_slowdown', 'hundredths'],
   ['duckingStart', 'ducking_start', 'hundredths'],

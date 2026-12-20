@@ -390,7 +390,7 @@ const FLOOR_GROUP: HelpGroup = {
     {
       heading: 'Go to marks',
       shownBy: 'goToMarksOn',
-      text: 'the Tile a Combatant goes to, and a thin line along its Path to that Tile.',
+      text: 'the Tile a Combatant goes to, and a thin line along its Path to that Tile. A Tile outlined on the way is where it waits for the others of its Plan.',
       pictures: [
         goToPicture(
           'agents',
@@ -534,13 +534,13 @@ const LINES_GROUP: HelpGroup = {
 const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => {
   const near = `within ${ai.boundingOverwatchDistance} Tiles`;
   return {
-    advancing: `the Combatant goes toward the other side, together with the others of its side. When: from the start of the fight, until one of its side comes ${near} of an opponent that the side knows of. From then on the side goes forward in Bounding overwatch, in which its Combatants are Bounding and Overwatching by turns.`,
-    bounding: `the Combatant makes one move toward the other side, to cover where it can, and then keeps that Tile until the Bound ends. When: its side is in Bounding overwatch, and its half of the Fire teams makes the Bound. The odd Fire teams and the even ones take turns, and swap once each of the Bounding Combatants has made its move and raised its weapon, but no sooner than after ${timeUnitsText(ai.boundPause)} Time Units. A Combatant that has nothing to overwatch, e.g. with no opponent ${near} of it, is Bounding in either turn.`,
+    advancing: `the Combatant goes toward the other side, together with the others of its side. With Plans: while it is on its way to the Tile of its Job. With Tile scores: from the start of the fight, until one of its side comes ${near} of an opponent that the side knows of. From then on the side goes forward in Bounding overwatch, in which its Combatants are Bounding and Overwatching by turns.`,
+    bounding: `the Combatant makes one move toward the other side, to cover where it can, and then keeps that Tile until the Bound ends. Only with Tile scores: its side is in Bounding overwatch, and its half of the Fire teams makes the Bound. The odd Fire teams and the even ones take turns, and swap once each of the Bounding Combatants has made its move and raised its weapon, but no sooner than after ${timeUnitsText(ai.boundPause)} Time Units. A Combatant that has nothing to overwatch, e.g. with no opponent ${near} of it, is Bounding in either turn.`,
     overwatching:
-      'the Combatant keeps its Tile with its weapon raised, and shoots at whom it can. When: its side is in Bounding overwatch, and the other half of the Fire teams makes the Bound.',
-    flanking: `the Combatant goes round the side of an opponent toward a Flank Tile, from which the cover of that opponent does not shelter it. When: another Fire team has that opponent Under fire, i.e. would see it in range, its own Fire team has no opponent Under fire, and there is a way round. At least as many Fire teams stay and shoot as go round. It ends once one of the Fire team stands on the Flank Tile, once they meet another opponent on the way, or after ${timeUnitsText(ai.flankTime)} Time Units. A Combatant that was given the Stance Flank goes round by itself, whatever the Fire teams do.`,
-    holding: `the Combatant stays within ${ai.holdRadius} Tiles of the Tile on which it came to have this Task. When: it was given the Stance Hold position.`,
-    fallingBack: `the Combatant goes toward the Starting area of its side. When: it was given the Stance Fall back, the Agents' side is retreating, or it was given no Stance and its current health is at most ${ai.fallBackHealthFraction}% of its health, while another of its side is above that share.`,
+      'the Combatant keeps its Tile with its weapon raised, and shoots at whom it can. With Plans: while it is on the Tile of its Job. With Tile scores: while its side is in Bounding overwatch, and the other half of the Fire teams makes the Bound.',
+    flanking: `the Combatant goes round the side of an opponent, to where the cover of that opponent does not shelter it. With Plans: while it goes round by its Job, or by the Stance Flank. With Tile scores: another Fire team has that opponent Under fire, i.e. would see it in range, its own Fire team has no opponent Under fire, and there is a way round. At least as many Fire teams stay and shoot as go round. It ends once one of the Fire team stands on the Flank Tile, once they meet another opponent on the way, or after ${timeUnitsText(ai.flankTime)} Time Units. A Combatant that was given the Stance Flank goes round by itself, whatever the Fire teams do.`,
+    holding: `the Combatant stays within ${ai.holdRadius} Tiles of the Tile that it was told to hold, or on which it came to have this Task. When: it was given the Stance Hold position. With Plans also: the Plan of its Fire team is Hold, and it is on its Tile.`,
+    fallingBack: `the Combatant goes toward the Starting area of its side, or to the Tile that it was told to fall back to. When: it was given the Stance Fall back, or the Agents' side is retreating. With Tile scores also: it was given no Stance and its current health is at most ${ai.fallBackHealthFraction}% of its health, while another of its side is above that share.`,
   };
 };
 
@@ -734,7 +734,7 @@ const CORNER_GROUP: HelpGroup = {
 const command = (
   side: Side,
   stance: SideCommand['stance'],
-  more: Partial<Pick<SideCommand, 'ai' | 'fireTeam' | 'retreating'>> = {},
+  more: Partial<Pick<SideCommand, 'ai' | 'fireTeam' | 'plans' | 'retreating'>> = {},
 ): SideCommand => ({
   side,
   name: SIDE_NAMES[side],
@@ -743,6 +743,7 @@ const command = (
   stanceText: stance === null ? null : stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
   ai: more.ai ?? false,
   fireTeam: more.fireTeam ?? null,
+  plans: more.plans ?? null,
   retreating: more.retreating ?? false,
 });
 
@@ -763,6 +764,11 @@ const LINE_GROUP: HelpGroup = {
           key: 'bound',
           caption: 'The chevrons name the Fire teams that make the Bound.',
           shows: command('enemies', 'advance', { fireTeam: 'Odd Fire teams' }),
+        },
+        {
+          key: 'plans',
+          caption: 'At the end: the Plan of each Fire team, with its Timing.',
+          shows: command('agents', 'advance', { ai: true, plans: 'Attack, Together · Search' }),
         },
         { key: 'flank', caption: 'The side is Flanking.', shows: command('enemies', 'flank') },
         {

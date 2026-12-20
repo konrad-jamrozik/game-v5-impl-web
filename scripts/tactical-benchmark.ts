@@ -14,6 +14,7 @@ import {
   createEngine,
   prepareTacticalCombats,
   type Engine,
+  type TacticalAiVersion,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
 import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
@@ -39,6 +40,8 @@ export interface FightJob {
   /** The `id` of a fight of `BENCHMARK`. */
   readonly fight: string;
   readonly seed: string;
+  /** The version of the Tactical AI that both sides have. */
+  readonly aiVersion: TacticalAiVersion;
 }
 
 /** The fights of the benchmark that `--map`, `--seed`, and `--seeds` leave, each fight with its seeds in order. */
@@ -46,11 +49,12 @@ export function benchmarkJobs(
   onlyMap: string | undefined,
   onlySeed: string | undefined,
   seedCount: number,
+  aiVersion: TacticalAiVersion,
 ): FightJob[] {
   return BENCHMARK.filter((fight) => onlyMap === undefined || fight.id === onlyMap).flatMap((fight) =>
     SEEDS.slice(0, seedCount)
       .filter((seed) => onlySeed === undefined || seed === onlySeed)
-      .map((seed) => ({ fight: fight.id, seed })),
+      .map((seed) => ({ fight: fight.id, seed, aiVersion })),
   );
 }
 
@@ -70,7 +74,7 @@ export interface Benchmark {
   readonly engine: Engine;
   readonly tools: Engine['session']['combatSimulator'];
   /** The Tactical combat of a fight on a seed, with Begin made, so that the fight runs. */
-  readonly begin: (fight: string, seed: string) => TacticalCombatState;
+  readonly begin: (job: FightJob) => TacticalCombatState;
 }
 
 /** Opens an engine on the Game build, with the setups of the benchmark. */
@@ -99,7 +103,7 @@ export async function openBenchmark(): Promise<Benchmark> {
   };
 
   /** The setup of one Tactical combat of the benchmark. */
-  const setupOf = (fight: Fight, seed: string) => {
+  const setupOf = (fight: Fight, { seed, aiVersion }: FightJob) => {
     const map = maps.find((item) => item.id === fight.map);
     if (map === undefined) {
       throw new Error(`The Game build has no CombatMap ${fight.map}.`);
@@ -108,19 +112,19 @@ export async function openBenchmark(): Promise<Benchmark> {
       content,
       map,
       { agents: sideOf(fight.agents), enemies: sideOf(fight.enemies) },
-      { seed },
+      { seed, aiVersions: { agents: aiVersion, enemies: aiVersion } },
     );
   };
 
   return {
     engine,
     tools,
-    begin(fightId, seed) {
-      const fight = BENCHMARK.find((item) => item.id === fightId);
+    begin(job) {
+      const fight = BENCHMARK.find((item) => item.id === job.fight);
       if (fight === undefined) {
-        throw new Error(`The benchmark has no fight ${fightId}.`);
+        throw new Error(`The benchmark has no fight ${job.fight}.`);
       }
-      const state = value(tools.startTacticalCombat(setupOf(fight, seed)));
+      const state = value(tools.startTacticalCombat(setupOf(fight, job)));
       return value(tools.applyTacticalInput(state, { kind: 'begin' }));
     },
   };
@@ -180,7 +184,7 @@ export function playFight(
   job: FightJob,
   each?: (state: TacticalCombatState, before: TacticalCombatState | null) => void,
 ): FightEnd {
-  let state = benchmark.begin(job.fight, job.seed);
+  let state = benchmark.begin(job);
   each?.(state, null);
   let calls = 0;
   while (state.stage === 'fight') {

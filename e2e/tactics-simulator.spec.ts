@@ -45,7 +45,9 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await id(page, 'tsim-values-reset-all').click();
   await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
 
+  // Drills: the Agents have Tile scores here, and the Enemies Plans, as each side has them unless another is chosen.
   await id(page, 'tsim-tab-drill').click();
+  await id(page, 'combat-ai-version-agents').selectOption('tileScores');
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
   await id(page, 'combat-begin').click();
@@ -71,6 +73,7 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await expect(id(page, 'tsim-bounding-agents')).toContainText('Not yet: nearest Contact 28.0 Tiles');
   await expect(id(page, 'tsim-search-agents')).toHaveText('None');
   await expect(id(page, 'tsim-pathfinder-agents')).not.toHaveText('');
+  await expect(id(page, 'tsim-plans-enemies')).toContainText('Fire team 1: ');
   await id(page, 'tsim-team-agents-1').click();
   await id(page, 'tsim-tab-fight').click();
   await expect(id(page, 'combat-selected-more')).toBeVisible();

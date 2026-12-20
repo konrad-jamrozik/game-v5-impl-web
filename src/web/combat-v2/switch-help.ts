@@ -59,6 +59,10 @@ const tileScoresHelp = (ai: TacticalAiRules): readonly HelpSection[] => [
     title: 'How a Combatant picks a Tile',
     parts: [
       {
+        heading: 'When',
+        text: 'on a side whose Tactical AI has the version Tile scores. On a side that makes Plans, the Tactician picks the Tiles.',
+      },
+      {
         heading: '1. The Tiles in reach',
         text: `the Combatant starts from every Tile to which a Path of at most ${timeUnitsText(ai.reachTime)} Time Units leads. It leaves out those that its situation rules out, e.g. a Tile that another of its side is going to, a Burning Tile, one that lies more than ${ai.teamRadius} Tiles from its Team leader, or, while it makes its move of the Bound, one without cover where another has cover.`,
       },
@@ -97,11 +101,15 @@ const taskSymbolsHelp = (ai: TacticalAiRules): readonly HelpSection[] => [
     title: 'Which Task a Combatant has',
     parts: [
       {
-        heading: 'Order',
+        heading: 'With Plans',
+        text: 'the Tactician makes a Plan for each Fire team, and gives each of its Combatants a Job in it: the Tile that it takes, the way there, and where it waits for the others. Its Task tells how far it is: Advancing or Flanking on its way, and Overwatching or Holding on its Tile.',
+      },
+      {
+        heading: 'With Tile scores',
         text: 'a Combatant has the first of these Tasks whose conditions hold: Falling back, Holding, Flanking, Bounding, and Overwatching, and otherwise Advancing. E.g. one that is badly wounded is Falling back even while its Fire team makes the Bound.',
       },
       {
-        heading: 'Firing position',
+        heading: 'Firing position, with Tile scores',
         text: `a Combatant that is Advancing, Bounding, or Overwatching stops where it has a good shot, i.e. where it would deal at least ${hundredthsText(ai.firingPositionOffence)} health in each Time Unit, and shoots from there. One that is Flanking stops so only once it has got round the cover of an opponent, and goes past the others until then. The Task of a Combatant, and so its symbol, stays as it is, so a Bounding or a Flanking Combatant may well stand still and shoot.`,
       },
     ],

@@ -20,6 +20,7 @@ import {
   type PieceKinds,
   type Side,
   type Stance,
+  type TacticalAiVersion,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatantSetup,
@@ -644,6 +645,8 @@ export interface DrillFight {
   readonly seed: string;
   readonly plainView: boolean;
   readonly values: TacticsValues;
+  /** The version of the Tactical AI of each side; that of the Game build where none is named. */
+  readonly aiVersions?: Readonly<Record<Side, TacticalAiVersion>>;
 }
 
 /**
@@ -677,6 +680,7 @@ export function drillSetup(
     aiParameters: fight.values.ai,
     detectionParameters: fight.values.detection,
     strainParameters: fight.values.strain,
+    ...(fight.aiVersions === undefined ? {} : { aiVersions: fight.aiVersions }),
   };
 }
 

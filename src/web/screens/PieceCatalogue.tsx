@@ -13,6 +13,7 @@ import type {
   PieceKind,
   TacticalBlastBreak,
   BodyFigure,
+  BodyStance,
   BodyVoxels,
   Direction,
   Facing,
@@ -60,8 +61,7 @@ type Answer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false
 export interface CatalogueTools {
   getBodyVoxels(
     facing: Facing,
-    kneeling: boolean,
-    kneelsUp: boolean,
+    stance: BodyStance,
     lean: Direction | null,
     figure: BodyFigure,
   ): Answer<BodyVoxels>;
@@ -232,7 +232,12 @@ export function usePieceCatalogue(input: {
     }
     const tiles = figureTiles(kind, turns);
     const bodyOn = (kneeling: boolean): OutlineBox[] => {
-      const body = tools.getBodyVoxels(FIGURE_FACING, kneeling, false, null, CATALOGUE_FIGURE);
+      const body = tools.getBodyVoxels(
+        FIGURE_FACING,
+        kneeling ? 'kneeling' : 'standing',
+        null,
+        CATALOGUE_FIGURE,
+      );
       return body.ok ? bodyOutlineBoxes(body.value, kneeling ? tiles.kneeling : tiles.standing) : [];
     };
     return [...bodyOn(false), ...bodyOn(true)];

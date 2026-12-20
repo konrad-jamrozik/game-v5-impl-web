@@ -24,6 +24,11 @@ export function SideLine({ command, testId }: { command: SideCommand; testId?: s
           {command.fireTeam}
         </span>
       )}
+      {command.plans === null ? null : (
+        <span className="sim2-side-part" data-testid={idOf('-plans')} title="Plan of each Fire team">
+          {command.plans}
+        </span>
+      )}
       {command.retreating ? <span className="sim2-side-part tone-warning">Retreating</span> : null}
     </span>
   );

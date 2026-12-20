@@ -24,6 +24,7 @@ import { breakingOf, foreseenBlast, releaseRefusal, type ReleaseRefusal } from '
 import {
   BODY_BUILDS,
   BODY_HOLDS,
+  BODY_STANCES,
   TILE_VOXELS,
   bodyOf,
   bodyShape,
@@ -34,6 +35,7 @@ import {
   weaponPoint,
   type Body,
   type BodyFigure,
+  type BodyStance,
   type Posture,
   type VoxelPoint,
 } from './bodies.ts';
@@ -84,7 +86,6 @@ import {
 } from './tactical-ai.ts';
 import { breakOff, decideBy, giveOrder, pathOfGoTo } from './tactical-orders.ts';
 import {
-  bodyOfUnit,
   figureOfUnit,
   groundRulesOf,
   handOut,
@@ -93,10 +94,14 @@ import {
   inFrontOf,
   inSightRange,
   isSpotted,
+  liesLow,
   lineOfFire,
+  makesPlans,
   pictureOf,
+  seenOf,
   simOf,
   stateOf,
+  struckBodyOf,
   takeUp,
   tilesInUse,
   unsteadinessAt,
@@ -107,6 +112,7 @@ import {
 import {
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
+  USUAL_TACTICAL_AI_VERSION,
   aimTargetOf,
   attributesOfValue,
   brokenOfValue,
@@ -119,8 +125,10 @@ import {
   isLean,
   isRecord,
   isSide,
+  isFlankSide,
   isStance,
   isStepType,
+  isTacticalAiVersion,
   isTerror,
   isTime,
   isWhole,
@@ -130,6 +138,7 @@ import {
   tacticalCombatStateOf,
   tacticalDetectionRulesOf,
   tacticalRulesOf,
+  strainByEarlierRules,
   tacticalStrainRulesOf,
   tileOf,
   weighedExactly,
@@ -151,6 +160,7 @@ import {
   seededShotRandom,
   type ShotRandom,
 } from './tactical-ticks.ts';
+import { divideByPlace, takeJobs } from './plan-side.ts';
 import { command, fireTeamAt, stanceOf, taskOf, updateTasks } from './tactician.ts';
 import { topOfSide } from './voxels.ts';
 
@@ -565,6 +575,7 @@ function combatantsAtStart(
         order: null,
         stance: 'advance',
         stanceChoice: null,
+        stanceGiven: null,
         task: 'advancing',
         taskTile: tile,
         fireTeam: fireTeamAt(index, supplied[side].length, read.ai.fireTeamSize),
@@ -643,6 +654,27 @@ export function startTacticalCombat(
   if (setup['plainView'] !== undefined && typeof setup['plainView'] !== 'boolean') {
     return malformed('Whether the Tactical combat is in Plain view is true or false.');
   }
+  // TAI, Tactical AI versions: the version of the Tactical AI of each side.
+  const versions = setup['aiVersions'] ?? {};
+  if (!isRecord(versions)) {
+    return malformed('The setup names the version of the Tactical AI of a side by the side.');
+  }
+  const {
+    agents: agentsVersion = USUAL_TACTICAL_AI_VERSION,
+    enemies: enemiesVersion = USUAL_TACTICAL_AI_VERSION,
+  } = versions;
+  if (!isTacticalAiVersion(agentsVersion) || !isTacticalAiVersion(enemiesVersion)) {
+    return malformed('The setup names a version of the Tactical AI that there is not.');
+  }
+  // TCOMBAT, Earlier rules: whether the Tactical combat goes by them.
+  const earlierRules =
+    setup['earlierRules'] ?? (agentsVersion !== 'planning' && enemiesVersion !== 'planning');
+  if (typeof earlierRules !== 'boolean') {
+    return malformed('Whether the Tactical combat goes by the Earlier rules is true or false.');
+  }
+  if (earlierRules) {
+    strain = strainByEarlierRules(strain);
+  }
   const { explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, content);
   if (!Array.isArray(agents)) {
@@ -683,6 +715,8 @@ export function startTacticalCombat(
       combatants,
       begun: null,
       aiOn: { agents: true, enemies: true },
+      earlierRules,
+      aiVersions: { agents: agentsVersion, enemies: enemiesVersion },
       tacticians: { agents: NO_TACTICIAN, enemies: NO_TACTICIAN },
       lastDecision: { agents: null, enemies: null },
       retreating: false,
@@ -769,6 +803,10 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   // TAI, Fire teams: at Begin the Tactician divides each side into its Fire teams.
   for (const side of SIDES) {
     const own = sim.units.filter((unit) => unit.c.side === side);
+    if (makesPlans(sim, side)) {
+      divideByPlace(own, sim.ai.planTeamSize);
+      continue;
+    }
     own.forEach((unit, place) => {
       unit.c.fireTeam = fireTeamAt(place, own.length, sim.ai.fireTeamSize);
     });
@@ -899,12 +937,36 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
           'A Stance is Advance, Flank, Hold position, or Fall back, or null to leave it to the Tactical AI.',
         );
       }
+      const tile = input['tile'] === undefined ? null : tileOf(input['tile'], sim.from.map);
+      const { flank = null } = input;
+      if (
+        (input['tile'] !== undefined && (tile === null || stance === null || stance === 'flank')) ||
+        (flank !== null && (stance !== 'flank' || !isFlankSide(flank)))
+      ) {
+        return malformed(
+          'Advance, Hold position, and Fall back may name a Tile of the Combat map, and Flank the left or the right.',
+        );
+      }
       let units: readonly Unit[];
-      let named: { readonly combatant: string } | { readonly side: Side };
+      let named:
+        | { readonly combatant: string }
+        | { readonly combatants: readonly string[] }
+        | { readonly side: Side };
       if (isSide(input['side']) && input['combatant'] === undefined) {
         const side = input['side'];
         units = sim.units.filter((unit) => unit.c.side === side);
         named = { side };
+      } else if (Array.isArray(input['combatants']) && input['combatant'] === undefined) {
+        const several: Unit[] = [];
+        for (const id of new Set<unknown>(input['combatants'])) {
+          const unit = actorOf(sim, id);
+          if (isRejected(unit)) {
+            return unit;
+          }
+          several.push(unit);
+        }
+        units = several;
+        named = { combatants: units.map((unit) => unit.c.id) };
       } else {
         const unit = actorOf(sim, input['combatant']);
         if (isRejected(unit)) {
@@ -915,9 +977,17 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       }
       for (const unit of units) {
         unit.c.stanceChoice = stance;
+        unit.c.stanceGiven = stance === null ? null : { from: unit.c.tile, tile, flank };
       }
       updateTasks(sim, true);
-      return { kind: 'setStance', ...named, stance };
+      takeJobs(sim, units);
+      return {
+        kind: 'setStance',
+        ...named,
+        stance,
+        ...(tile === null ? {} : { tile }),
+        ...(flank === null ? {} : { flank }),
+      };
     }
     case 'setTacticalAi': {
       const { side, on } = input;
@@ -1288,7 +1358,7 @@ function postureOn(sim: Sim, unit: Unit, tile: number): Posture {
 const bodiesBut = (sim: Sim, one: Unit, other: Unit): Body[] =>
   sim.units
     .filter((unit) => unit.able && !unit.standIn && unit !== one && unit !== other)
-    .map((unit) => bodyOfUnit(sim, unit));
+    .map((unit) => struckBodyOf(sim, unit));
 
 /**
  * TCOMBAT, Tactical combat in the Session API: each shot the Combatant would have from `tile`, with both Combatants as
@@ -1337,10 +1407,10 @@ export function tacticalShots(
       continue;
     }
     const facing = facingNearest(target.c.tile.x - tile.x, target.c.tile.y - tile.y);
-    const seen = sightOf(
-      sim.ground.fire,
+    const seen = seenOf(
+      sim,
       weaponOn(sim.ground, tile, posture, facing),
-      bodyOfUnit(sim, target),
+      target,
       bodiesBut(sim, shooter, target),
     );
     if (!seen.visible) {
@@ -1447,7 +1517,9 @@ export interface TacticalBody {
   readonly combatant: string;
   /** TCOMBAT, Bodies, Kneeling up: whether it kneels up, or would while Kneeling on its Tile; never while Ducking. */
   readonly kneelsUp: boolean;
-  /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, and 20 kneeling up. */
+  /** TCOMBAT, Held back: whether it lies low, so that a shot meets less of it than whoever aims at it sees. */
+  readonly low: boolean;
+  /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, 20 kneeling up, 11 lying low. */
   readonly height: number;
   /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
   readonly unsteadiness: number;
@@ -1473,9 +1545,10 @@ export interface TacticalBody {
 
 /**
  * What the rules hold of the body and the weapon of each Combatant, in their order: whether it kneels up, or would
- * while Kneeling on its Tile, how high its body is, its Unsteadiness, and, from the start of an Aim to the end of the
- * Recover after it, the Spread that a Fire would give a shot in this Tick and the Aim point of such a shot, at its target
- * as its side knows it, and during the Aim those of its start and of its first Fire. It draws no random outcome.
+ * while Kneeling on its Tile, whether it lies low, how high its body is, its Unsteadiness, and, from the start of an
+ * Aim to the end of the Recover after it, the Spread that a Fire would give a shot in this Tick and the Aim point of
+ * such a shot, at its target as its side knows it, and during the Aim those of its start and of its first Fire. It
+ * draws no random outcome.
  */
 export function tacticalBodies(
   build: TacticalBuild,
@@ -1492,6 +1565,8 @@ export function tacticalBodies(
     const aimedAt = aimTargetOf(c);
     const target = aimedAt === null ? undefined : known.byId.get(aimedAt);
     const kneelsUp = !isDucking(c) && kneelsUpAt(sim.ground, c.tile);
+    const low = liesLow(sim, unit);
+    const stance = low ? 'low' : stanceOfBody(c.kneeling, kneelsUp);
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
@@ -1499,7 +1574,8 @@ export function tacticalBodies(
     return {
       combatant: c.id,
       kneelsUp,
-      height: bodyShape(stanceOfBody(c.kneeling, kneelsUp), c.facing, null, figureOfUnit(unit)).top,
+      low,
+      height: bodyShape(stance, c.facing, null, figureOfUnit(unit)).top,
       unsteadiness: unsteadinessAt(sim, unit, sim.time),
       aimPoint: seen === null || spread === null ? null : aimPointOf(seen, spread),
       spread,
@@ -1814,31 +1890,31 @@ const isBodyFigure = (value: unknown): value is BodyFigure =>
 
 /**
  * TCOMBAT, Tactical combat in the Session API, `getBodyVoxels`: the Voxels of the body of a Combatant with a Facing
- * that stands, is Kneeling, or kneels up, with a Lean or none, and is that figure, and the Weapon voxel of that body. They are the Voxels
- * that a Line of fire and a Blast read, so whoever shows a body forms none of them again. A body that is not Kneeling
- * does not kneel up, whatever `kneelsUp` says.
+ * that stands, is Kneeling, kneels up, or lies low, with a Lean or none, and is that figure, and the Weapon voxel of
+ * that body. They are the Voxels that a Line of fire and a Blast read, so whoever shows a body forms none of them again.
  */
 export function bodyVoxelsOf(
   facing: unknown,
-  kneeling: unknown,
-  kneelsUp: unknown,
+  stance: unknown,
   lean: unknown,
   figure: unknown,
 ): BodyVoxels | Rejection {
   if (
     !isFacing(facing) ||
-    typeof kneeling !== 'boolean' ||
-    typeof kneelsUp !== 'boolean' ||
+    !BODY_STANCES.some((each): each is BodyStance => each === stance) ||
     (lean !== null && !isDirection(lean)) ||
     !isBodyFigure(figure)
   ) {
-    return malformed(
-      'A body is asked for with a Facing, whether it is Kneeling, whether it kneels up, a Lean or none, and a figure.',
-    );
+    return malformed('A body is asked for with a Facing, how it is high, a Lean or none, and a figure.');
   }
   const tile: TilePosition = { x: 0, y: 0 };
-  const posture: Posture = { kneeling, lean, figure: figureIndex(figure) };
-  const up = kneeling && kneelsUp;
+  const posture: Posture = {
+    kneeling: stance !== 'standing',
+    lean,
+    figure: figureIndex(figure),
+    low: stance === 'low',
+  };
+  const up = stance === 'kneelingUp';
   // The middle of a Voxel lies half a Voxel from its corner, and the Voxel column over the middle of a Tile is its 8th.
   const middle = (TILE_VOXELS - 1) / 2 + 0.5;
   const placed = (x: number, y: number, z: number): BodyVoxel => ({

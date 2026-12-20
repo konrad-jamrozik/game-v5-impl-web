@@ -360,6 +360,39 @@ const sameTileObject = (a: TileObject | undefined, b: TileObject | undefined): b
 const sameColumns = (a: readonly number[], b: readonly number[]): boolean =>
   a.length === b.length && a.every((column, at) => b[at] === column);
 
+/** What changed from one ground to the one worked out from it, for whoever keeps something of each Tile. */
+export interface GroundChange {
+  /**
+   * For each Piece that is gone or of which other Voxel columns are broken: the rectangle of the Tiles beside it and
+   * under it, by its first column and row and its last column and row.
+   */
+  readonly boxes: readonly number[];
+  /** The rectangle of Tiles in which Sight is Blocked otherwise, by its first and last column and row; null for none. */
+  readonly sight: readonly [number, number, number, number] | null;
+}
+
+/** See `handOn`. */
+const handsOn: ((from: Ground, to: Ground, change: GroundChange) => void)[] = [];
+
+/**
+ * Has what is kept of each Tile of a ground handed on to the ground worked out from it. It is taken from the earlier
+ * ground, which is hardly ever asked again, rather than copied.
+ */
+export function handOn(hands: (from: Ground, to: Ground, change: GroundChange) => void): void {
+  handsOn.push(hands);
+}
+
+/** The Tiles of some rectangles of a ground, each given as `GroundChange` gives one. */
+export function* tilesIn({ width }: Ground, boxes: readonly number[]): Iterable<number> {
+  for (let at = 0; at < boxes.length; at += 4) {
+    for (let y = boxes[at + 1] as number; y <= (boxes[at + 3] as number); y += 1) {
+      for (let x = boxes[at] as number; x <= (boxes[at + 2] as number); x += 1) {
+        yield y * width + x;
+      }
+    }
+  }
+}
+
 /** The broken Voxel columns of each Piece, by its Edge or its north-west Tile, the first entry of each as it counts. */
 function brokenByPlace(broken: readonly BrokenPiece[]): Map<string, BrokenPiece> {
   const byPlace = new Map<string, BrokenPiece>();
@@ -402,6 +435,15 @@ function derived(
       moved.push(y * width + x);
     }
   };
+  const boxes: number[] = [];
+  /** Notes the Tiles beside a Piece: the two of its Edge, or those of a Tile object and around it. */
+  const note = (fromX: number, fromY: number, toX: number, toY: number): void => {
+    boxes.push(Math.max(0, fromX), Math.max(0, fromY), Math.min(width - 1, toX), Math.min(height - 1, toY));
+  };
+  const noteEdge = ({ line, x, y }: EdgePosition): void =>
+    note(line === 'west' ? x - 1 : x, line === 'north' ? y - 1 : y, x, y);
+  const noteObject = ({ x, y, width: wide, depth }: TileObject): void =>
+    note(x - 1, y - 1, x + wide, y + depth);
   const edgesFrom = (line: 'north' | 'west'): boolean => {
     const before = line === 'north' ? was.northEdges : was.westEdges;
     const after = line === 'north' ? layout.northEdges : layout.westEdges;
@@ -420,6 +462,7 @@ function derived(
       const edge: EdgePosition = { line, x, y };
       changedEdges.add(`${line}${x},${y}`);
       changes.push({ edge, tile: null, piece: b, columns: brokenColumnsOf(broken, { edge }) });
+      noteEdge(edge);
       // An Edge piece is beside the two Tiles of its Edge, one of them off the Combat map for an Edge on its rim.
       move(line === 'north' ? x : x - 1, line === 'north' ? y - 1 : y);
       move(x, y);
@@ -442,6 +485,7 @@ function derived(
     const object = a as TileObject;
     if (tile === object.y * width + object.x) {
       changes.push({ edge: null, tile: { x: object.x, y: object.y }, piece: null, columns: [] });
+      noteObject(object);
     }
   }
   // The Pieces that still stand, of which other Voxel columns are broken.
@@ -459,6 +503,7 @@ function derived(
       const piece = edgePieceOn(layout, entry.edge);
       if (piece !== null && !changedEdges.has(place)) {
         changes.push({ edge: entry.edge, tile: null, piece, columns });
+        noteEdge(entry.edge);
       }
     } else {
       const { x, y } = entry.tile;
@@ -466,6 +511,7 @@ function derived(
         x < width && y < height ? layout.objects[layout.objectOn[y * width + x] as number] : undefined;
       if (object !== undefined && object.x === x && object.y === y) {
         changes.push({ edge: null, tile: entry.tile, piece: object, columns });
+        noteObject(object);
       }
     }
   }
@@ -480,6 +526,9 @@ function derived(
     // Every Piece stands as it stood, so all that the ground keeps but its Voxels stays as it is.
     const ground: Ground = { ...base, fire };
     origins.set(ground, { broken, blocked: origin.blocked });
+    for (const hands of handsOn) {
+      hands(base, ground, { boxes, sight: null });
+    }
     return ground;
   }
   const dirty = new Uint8Array(size);
@@ -623,6 +672,12 @@ function derived(
     seenBy: sightChanged ? [] : base.seenBy,
   };
   origins.set(ground, { broken, blocked });
+  for (const hands of handsOn) {
+    hands(base, ground, {
+      boxes,
+      sight: sightChanged ? [sightFromX, sightFromY, sightToX, sightToY] : null,
+    });
+  }
   return ground;
 }
 
@@ -805,7 +860,7 @@ function sightRowOf(ground: Ground, from: number): Uint8Array {
  * TCOMBAT, Line of sight: whether the line from the Tile `from` to the Tile `dx` columns east and `dy` rows south of
  * it, within the sight range, is blocked nowhere, by the checks of `lineChecksOf` kept for that `dx` and `dy`.
  */
-function lineOpen(ground: Ground, from: number, dx: number, dy: number): boolean {
+export function lineOpen(ground: Ground, from: number, dx: number, dy: number): boolean {
   const range = ground.sightRange;
   const line = ground.lines[(dy + range) * (2 * range + 1) + dx + range] ?? keptLineOf(ground.width, dx, dy);
   const bits = ground.sightBits;
@@ -1197,18 +1252,26 @@ const BOXES_KEPT = 4;
 
 /**
  * Whether the straight line between the centres of the Tiles in column `sx` of row `sy` and in column `tx` of row
- * `ty` passes over a Tile of any of `boxes`, edges and corners included, each as its first and last column and row.
+ * `ty` passes over a Tile of any of `boxes`, from the one at the place `from` on, edges and corners included, each as
+ * its first and last column and row.
  * Every Tile that a check of `lineChecksOf` reads is one the line passes over, so a line that crosses none reads none
  * of them. Worked out in half Tiles, as `lineChecksOf` walks: the line misses a rectangle where their bounds part, or
  * where all four corners of the rectangle lie strictly on one side of it.
  */
-function crossesBoxes(boxes: readonly number[], sx: number, sy: number, tx: number, ty: number): boolean {
+export function crossesBoxes(
+  boxes: readonly number[],
+  sx: number,
+  sy: number,
+  tx: number,
+  ty: number,
+  from = 0,
+): boolean {
   const px = 2 * sx + 1;
   const py = 2 * sy + 1;
   const dx = 2 * (tx - sx);
   const dy = 2 * (ty - sy);
   const side = (x: number, y: number): number => Math.sign(dx * (y - py) - dy * (x - px));
-  for (let at = 0; at < boxes.length; at += 4) {
+  for (let at = 4 * from; at < boxes.length; at += 4) {
     const west = 2 * (boxes[at] as number);
     const north = 2 * (boxes[at + 1] as number);
     const east = 2 * (boxes[at + 2] as number) + 2;

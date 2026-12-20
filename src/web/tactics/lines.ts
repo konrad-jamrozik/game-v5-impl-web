@@ -21,6 +21,7 @@ import {
   hundredthsText,
   nameOf,
   orderText,
+  planText,
   tileName,
   timeUnitsText,
   wholeTimeUnits,
@@ -77,6 +78,8 @@ export interface TacticianBlock {
   /** One line for each Flank Tile of the side, or "None". */
   readonly flanking: readonly string[];
   readonly pathfinder: string;
+  /** One line for each Plan of a side that makes Plans, in place of the four before; null on any other side. */
+  readonly plans: readonly string[] | null;
   readonly fireTeams: readonly FireTeamRow[];
 }
 
@@ -152,6 +155,31 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
     }),
   }));
   const orNone = (lines: readonly string[]): readonly string[] => (lines.length === 0 ? ['None'] : lines);
+  const { width } = state.map;
+  // TAI, Plans: each Plan, with when it was made, and the Job of each Combatant that is not on its Tile, with the Tile on
+  // which it waits for the others until they are ready.
+  const plans = [...tactician.plans]
+    .sort((a, b) => a.fireTeam - b.fireTeam)
+    .map((plan) =>
+      [
+        `Fire team ${plan.fireTeam + 1}: ${planText(plan)}`,
+        `made at ${plan.made}`,
+        ...plan.jobs.flatMap((job) => {
+          const on = state.combatants.find((item) => item.id === job.combatant)?.tile;
+          if (on === undefined || sameTile(on, job.tile)) {
+            return [];
+          }
+          const waits = plan.went !== null || job.waits === null ? undefined : job.way[job.waits];
+          return [
+            `${nameOf(state, job.combatant)} to ${tileName(job.tile)}${
+              waits === undefined
+                ? ''
+                : `, waits at ${tileName({ x: waits % width, y: Math.floor(waits / width) })}`
+            }`,
+          ];
+        }),
+      ].join(' · '),
+    );
   return {
     side,
     search,
@@ -159,6 +187,7 @@ export function tacticianBlock(state: TacticalCombatState, outlook: TacticianOut
     underFire: orNone(underFire),
     flanking: orNone(flanking),
     pathfinder,
+    plans: state.aiVersions[side] === 'planning' ? orNone(plans) : null,
     fireTeams,
   };
 }
@@ -183,6 +212,8 @@ export function tacticianEntryLine(state: TacticalCombatState, entry: TracedTact
         return `${flankName(entry.fireTeam)}: no Flank Tile`;
       case 'flankEnd':
         return `${flankName(entry.fireTeam)}: flank ends, ${FLANK_END_NAMES[entry.reason]}`;
+      case 'plan':
+        return `Fire team ${entry.fireTeam + 1}: ${planText({ kind: entry.plan, timing: entry.timing })}`;
     }
   })();
   return `${entry.time} · ${what}`;

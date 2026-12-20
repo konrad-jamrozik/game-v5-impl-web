@@ -40,25 +40,27 @@ import {
   type ValueEdits,
 } from '../tactics/values.ts';
 import { Button, letGo } from '../ui.tsx';
-import { SetupFoot } from './CombatSetup.tsx';
+import { SetupFoot, type AiVersionControls } from './CombatSetup.tsx';
 
 /**
  * TSIM, Tactics panel, Setup, Drill tab: the Drill select with the line of what the Drill shows, the Combatants of each
  * side, the Seed field, the Plain view checkbox, and Place.
  */
-export function DrillTab(props: {
-  /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
-  content: SetupContent;
-  drill: Drill;
-  onDrill: (id: string) => void;
-  seed: string;
-  onSeed: (seed: string) => void;
-  plainViewOn: boolean;
-  onPlainView: (on: boolean) => void;
-  message: string | null;
-  mapMissing: boolean;
-  onPlace: () => void;
-}) {
+export function DrillTab(
+  props: AiVersionControls & {
+    /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
+    content: SetupContent;
+    drill: Drill;
+    onDrill: (id: string) => void;
+    seed: string;
+    onSeed: (seed: string) => void;
+    plainViewOn: boolean;
+    onPlainView: (on: boolean) => void;
+    message: string | null;
+    mapMissing: boolean;
+    onPlace: () => void;
+  },
+) {
   const { content, drill } = props;
   return (
     <>
@@ -105,6 +107,8 @@ export function DrillTab(props: {
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}
         onPlainView={props.onPlainView}
+        aiVersions={props.aiVersions}
+        onAiVersion={props.onAiVersion}
         line={props.message}
         disabledReason={props.mapMissing ? 'The Game build has no Combat map of this Drill' : null}
         onPlace={props.onPlace}
@@ -138,22 +142,35 @@ export function TacticianTab(props: {
             <dl className="tsim-facts">
               <dt>Search</dt>
               <dd data-testid={`tsim-search-${outlook.side}`}>{block.search}</dd>
-              <dt>Bounding overwatch</dt>
-              <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
-              <dt>Under fire</dt>
-              <dd data-testid={`tsim-under-fire-${outlook.side}`}>
-                {block.underFire.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </dd>
-              <dt>Flanking</dt>
-              <dd data-testid={`tsim-flanking-${outlook.side}`}>
-                {block.flanking.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </dd>
-              <dt>Pathfinder</dt>
-              <dd data-testid={`tsim-pathfinder-${outlook.side}`}>{block.pathfinder}</dd>
+              {block.plans !== null ? (
+                <>
+                  <dt>Plans</dt>
+                  <dd data-testid={`tsim-plans-${outlook.side}`}>
+                    {block.plans.map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </dd>
+                </>
+              ) : (
+                <>
+                  <dt>Bounding overwatch</dt>
+                  <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
+                  <dt>Under fire</dt>
+                  <dd data-testid={`tsim-under-fire-${outlook.side}`}>
+                    {block.underFire.map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </dd>
+                  <dt>Flanking</dt>
+                  <dd data-testid={`tsim-flanking-${outlook.side}`}>
+                    {block.flanking.map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
+                  </dd>
+                  <dt>Pathfinder</dt>
+                  <dd data-testid={`tsim-pathfinder-${outlook.side}`}>{block.pathfinder}</dd>
+                </>
+              )}
             </dl>
             <div className="tsim-teams" aria-label="Fire teams">
               {block.fireTeams.map((team) => (
@@ -170,7 +187,8 @@ export function TacticianTab(props: {
                   }}
                 >
                   <strong>
-                    Fire team {team.number} ({team.half})
+                    Fire team {team.number}
+                    {block.plans === null ? ` (${team.half})` : ''}
                   </strong>
                   {': '}
                   {team.combatants.map((item, place) => (
@@ -293,7 +311,11 @@ export function DecisionsTab(props: {
       )}
       <section className="combat-panel-part tsim-list-part" aria-label="Decisions">
         {listed.length === 0 ? (
-          <p className="combat-panel-line muted">No decision yet.</p>
+          <p className="combat-panel-line muted">
+            {SIDES.every((side) => state.aiVersions[side] === 'planning')
+              ? 'Both sides make Plans, so no Combatant decides for itself.'
+              : 'No decision yet.'}
+          </p>
         ) : (
           listed.slice(0, DECISIONS_SHOWN).map(({ index, decision: item }) => (
             <button

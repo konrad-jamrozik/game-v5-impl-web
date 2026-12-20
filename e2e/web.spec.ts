@@ -1923,6 +1923,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-setup-enemies-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-seed')).toHaveValue('1');
+  // Setup: the Agents have Tile scores here, and the Enemies Plans, as each side has them unless another is chosen.
+  await id(page, 'combat-ai-version-agents').selectOption('tileScores');
   await id(page, 'combat-place').click();
   // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
@@ -2158,10 +2160,12 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-outlines')).not.toBeChecked();
   await id(page, 'sim2-switch-outlines').click();
   await expect(id(page, 'combat-outlines')).toBeChecked();
-  // Symbols: the line above the Map view tells the Stance of each side, which is left to the Tactical AI.
+  // Symbols: the line above the Map view tells the Stance of each side, which is left to the Tactical AI, and the Plans
+  // of a side that has them.
   await expect(id(page, 'sim2-side-stance-agents')).toHaveText('Advance AI');
   await expect(id(page, 'sim2-side-stance-agents').locator('svg')).toHaveAttribute('data-symbol', 'arrow');
   await expect(id(page, 'sim2-side-enemies')).toContainText("Enemies' side");
+  await expect(id(page, 'sim2-side-plans-enemies')).toHaveText(/./);
   // Run controls: the key 6 selects the Speed 4× and lets the paused Tactical combat run, Play reads Pause meanwhile,
   // and the Backquote key pauses it.
   await page.keyboard.press('2');

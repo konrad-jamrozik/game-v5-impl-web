@@ -12,6 +12,8 @@ import {
   BODY_HEIGHTS,
   DIRECTIONS,
   FACING_NAMES,
+  PLAN_KIND_NAMES,
+  PLAN_TIMING_NAMES,
   SHOT_TYPE_NAMES,
   bodyBuildOf,
   SIDES,
@@ -42,6 +44,7 @@ import {
   type Delivery,
   type Direction,
   type Facing,
+  type FlankSide,
   type PieceCatalog,
   type PieceRubble,
   type ShotType,
@@ -49,6 +52,7 @@ import {
   type SightLine,
   type Stance,
   type StepType,
+  type TacticalAiVersion,
   type TacticalBlast,
   type TacticalBlastRecord,
   type TacticalBlowRecord,
@@ -63,6 +67,7 @@ import {
   type TacticalLogEntry,
   type TacticalOrderRequest,
   type TacticalOutlook,
+  type TacticalPlan,
   type TacticalShotOption,
   type TacticalShotRecord,
   type TacticalSighting,
@@ -450,9 +455,25 @@ export function shotProgress(state: TacticalCombatState, combatant: TacticalComb
   return null;
 }
 
+/**
+ * CSIM2, Fight: a Stance with what a Set Stance input says beside it, e.g. "Flank left", "Hold position at (12, 7)", or
+ * "Advance to (12, 7)".
+ */
+export function stanceText(
+  stance: Stance,
+  said: { readonly tile?: TilePosition | null; readonly flank?: FlankSide | null } | null,
+): string {
+  const name = STANCE_NAMES[stance];
+  const { tile = null, flank = null } = said ?? {};
+  if (tile !== null) {
+    return `${name} ${stance === 'holdPosition' ? 'at' : 'to'} ${tileName(tile)}`;
+  }
+  return flank === null ? name : `${name} ${flank}`;
+}
+
 /** CSIM2, Fight, Combatants: the Stance of a Combatant, followed by "set" where a Set Stance input gave it. */
-export function stanceLine(combatant: TacticalCombatant): string {
-  return `${STANCE_NAMES[combatant.stance]}${combatant.stanceChoice === null ? '' : ' set'}`;
+export function stanceLine({ stance, stanceChoice, stanceGiven }: TacticalCombatant): string {
+  return `${stanceText(stance, stance === stanceChoice ? stanceGiven : null)}${stanceChoice === null ? '' : ' set'}`;
 }
 
 /** CSIM2, Fight, Combatants: the Task of a Combatant, which follows its Stance. */
@@ -618,14 +639,145 @@ export const BAR_LOOKS: readonly Pick<SymbolLook, 'key' | 'colour' | 'name'>[] =
   { key: 'stun', colour: 'var(--accent)', name: 'Stun' },
 ];
 
-/** CSIM2, Fight, Sides and Selected Combatant: the five buttons of a Stance, AI leaving it to the Tactical AI. */
-export const STANCE_BUTTONS: readonly { readonly stance: Stance | null; readonly label: string }[] = [
-  { stance: null, label: 'AI' },
-  { stance: 'advance', label: STANCE_NAMES.advance },
-  { stance: 'flank', label: STANCE_NAMES.flank },
-  { stance: 'holdPosition', label: STANCE_NAMES.holdPosition },
-  { stance: 'fallBack', label: STANCE_NAMES.fallBack },
+/** CSIM2, Fight, Sides and Selected Combatant: one button of a Stance; that of AI leaves it to the Tactical AI. */
+export interface StanceButton {
+  readonly key: string;
+  readonly label: string;
+  readonly tooltip: string | undefined;
+  readonly stance: Stance | null;
+  /** The side on which Flank goes round; null where the button names none. */
+  readonly flank: FlankSide | null;
+}
+
+const stanceButton = (
+  stance: Stance | null,
+  tooltip?: string,
+  flank: FlankSide | null = null,
+): StanceButton => ({
+  key: stance === null ? 'ai' : flank === null ? stance : `${stance}-${flank}`,
+  label: stance === null ? 'AI' : stanceText(stance, { flank }),
+  tooltip,
+  stance,
+  flank,
+});
+
+const goesRound = (flank: FlankSide): string =>
+  `They go round the opponents on the ${flank}, as seen from where they stand, while the others of their Fire team shoot`;
+
+/** CSIM2, Fight, Sides and Selected Combatant: the buttons of a Stance, by the version of the Tactical AI of the side. */
+export const STANCE_BUTTONS: Readonly<Record<TacticalAiVersion, readonly StanceButton[]>> = {
+  planning: [
+    stanceButton(null, 'The Tactical AI settles again what they do'),
+    stanceButton('advance', 'They go at the opponents, and risk more than the Tactical AI would'),
+    stanceButton('flank', goesRound('left'), 'left'),
+    stanceButton('flank', goesRound('right'), 'right'),
+    stanceButton('holdPosition', 'They take cover near where they stand, stay there, and shoot'),
+    stanceButton('fallBack', 'They go back to the Starting area of their side'),
+  ],
+  tileScores: [
+    stanceButton(null),
+    stanceButton('advance'),
+    stanceButton('flank'),
+    stanceButton('holdPosition'),
+    stanceButton('fallBack'),
+  ],
+};
+
+/**
+ * CSIM2, Fight, Selected Combatant: one button that marks a Stance for the pointer, so that a click on a Tile gives the
+ * Selection that Stance with that Tile.
+ */
+export interface StanceMarkButton {
+  readonly stance: Stance;
+  readonly label: string;
+  readonly marked: boolean;
+  readonly disabledReason: string | null;
+  readonly tooltip: string;
+}
+
+/** What a click on a Tile has the Selection do while a Stance is marked; Flank names a side and no Tile. */
+const STANCES_WITH_TILE: readonly {
+  readonly stance: Stance;
+  readonly label: string;
+  readonly does: string;
+}[] = [
+  {
+    stance: 'advance',
+    label: 'Advance to…',
+    does: 'go there, and then leaves them to the Tactical AI',
+  },
+  {
+    stance: 'holdPosition',
+    label: 'Hold position at…',
+    does: 'take cover around it, stay there, and shoot',
+  },
+  { stance: 'fallBack', label: 'Fall back to…', does: 'go back there and stay' },
 ];
+
+/**
+ * CSIM2, Fight, Selected Combatant: the buttons that mark a Stance for the pointer; none on a side whose version of the
+ * Tactical AI reads no Tile from a Stance. `marked` is the Stance marked.
+ */
+export function stanceMarkButtons(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+  marked: Stance | null,
+): StanceMarkButton[] {
+  return state.aiVersions[combatant.side] !== 'planning'
+    ? []
+    : STANCES_WITH_TILE.map(({ stance, label, does }) => {
+        const isMarked = marked === stance;
+        return {
+          stance,
+          label,
+          marked: isMarked,
+          disabledReason: ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`,
+          tooltip: isMarked
+            ? `${STANCE_NAMES[stance]} is marked: a click on a Tile has the Selection ${does}. Press again, or Escape, to take the mark away`
+            : `Mark ${STANCE_NAMES[stance]}: a click on a Tile then has the Selection ${does}`,
+        };
+      });
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Stance that is marked for the pointer: the one whose button was pressed,
+ * `marked`, while the selected Combatant can be given it. Null without one.
+ */
+export function stanceMarked(
+  state: TacticalCombatState | null,
+  combatant: TacticalCombatant | null,
+  marked: Stance | null,
+): Stance | null {
+  return state !== null &&
+    state.stage === 'fight' &&
+    combatant !== null &&
+    ableToFight(combatant) &&
+    stanceMarkButtons(state, combatant, marked).some((button) => button.marked)
+    ? marked
+    : null;
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Set Stance input that gives each Combatant of the Selection Able to fight a
+ * Stance: one for all of them, so that the Tactician plans for them at once. Null where none of them is Able to fight.
+ */
+export function stanceInput(
+  group: readonly TacticalCombatant[],
+  stance: Stance | null,
+  said: { readonly tile?: TilePosition; readonly flank?: FlankSide } = {},
+): TacticalInput | null {
+  const combatants = group.filter(ableToFight).map(({ id }) => id);
+  const [first] = combatants;
+  if (first === undefined) {
+    return null;
+  }
+  return {
+    kind: 'setStance',
+    ...(combatants.length === 1 ? { combatant: first } : { combatants }),
+    stance,
+    ...said,
+  };
+}
 
 /**
  * CSIM2, Fight, Selected Combatant: the three buttons that set the Step type that a Go to by pointer names, each
@@ -1016,23 +1168,20 @@ export function blastPreviewOf(
 export function sideStanceButtonMarked(
   state: TacticalCombatState,
   side: Side,
-  stance: Stance | null,
+  button: StanceButton,
 ): boolean {
   const own = state.combatants.filter((combatant) => combatant.side === side && ableToFight(combatant));
-  return (
-    own.length > 0 &&
-    own.every((combatant) =>
-      stance === null ? combatant.stanceChoice === null : combatant.stance === stance,
-    )
-  );
+  return own.length > 0 && own.every((combatant) => stanceButtonMarked(combatant, button));
 }
 
 /**
- * CSIM2, Fight, Selected Combatant: whether a Stance button is marked: that of the Stance in force, and AI while the
- * Stance is left to the Tactical AI.
+ * CSIM2, Fight, Selected Combatant: whether a Stance button is marked: that of the Stance in force, with the side on
+ * which it goes round where the button names one, and AI while the Stance is left to the Tactical AI.
  */
-export function stanceButtonMarked(combatant: TacticalCombatant, stance: Stance | null): boolean {
-  return stance === null ? combatant.stanceChoice === null : combatant.stance === stance;
+export function stanceButtonMarked(combatant: TacticalCombatant, { stance, flank }: StanceButton): boolean {
+  return stance === null
+    ? combatant.stanceChoice === null
+    : combatant.stance === stance && (flank === null || combatant.stanceGiven?.flank === flank);
 }
 
 export type RotateSide = 'left' | 'right';
@@ -1151,7 +1300,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
+  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Where its side makes Plans, Advance to…, Hold position at…, and Fall back to… mark a Stance, and a click on a Tile gives the Selection that Stance with that Tile and takes the mark away, whether or not Orders by pointer is on; the Tactician then plans for the others around what the Selection was told, and the Go to marks show the way of each at once, also while the fight is paused. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
 
 /** CSIM2, Orders by pointer, Use explosive and Blast: the help line of the Explosive buttons and of the Use explosive by pointer. */
 export const EXPLOSIVES_HELP_LINE =
@@ -1186,7 +1335,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -1373,10 +1522,15 @@ function inputText(state: TacticalCombatState, input: TacticalInput): string {
     case 'cancelRetreat':
       return 'The Agents fight on';
     case 'setStance': {
-      const who = 'side' in input ? `The ${SIDE_NAMES[input.side]}` : nameOf(state, input.combatant);
+      const who =
+        'side' in input
+          ? `The ${SIDE_NAMES[input.side]} is`
+          : 'combatants' in input
+            ? `${input.combatants.map((id) => nameOf(state, id)).join(', ')} are`
+            : `${nameOf(state, input.combatant)} is`;
       return input.stance === null
-        ? `${who} is left to the AI`
-        : `${who} is set to ${STANCE_NAMES[input.stance]}`;
+        ? `${who} left to the AI`
+        : `${who} set to ${stanceText(input.stance, input)}`;
     }
     case 'setTacticalAi':
       return `The AI of the ${SIDE_NAMES[input.side]} is turned ${input.on ? 'on' : 'off'}`;
@@ -1494,7 +1648,11 @@ export function logCombatants(entry: TacticalLogEntry): readonly string[] {
     case 'blast':
       return [...new Set([entry.by, ...entry.harmed.map((harm) => harm.combatant)])];
     case 'input':
-      return 'combatant' in entry.input ? [entry.input.combatant] : [];
+      return 'combatant' in entry.input
+        ? [entry.input.combatant]
+        : 'combatants' in entry.input
+          ? entry.input.combatants
+          : [];
     default:
       return [];
   }
@@ -2653,10 +2811,11 @@ export function leanReach(lean: Direction, facing: Facing): FloorPoint {
 /**
  * CSIM2, Combatants on the Map view, Kneeling and Lean: how much lower than a figure that stands the figure of a
  * Combatant is while it is Kneeling, in metres: by as much as its body is lower than a standing one, which is less
- * where it kneels up. The bodies of the rules are made of the figure lowered by exactly this.
+ * where it kneels up, and more where it lies low. The bodies of the rules are made of the figure lowered by exactly
+ * this.
  */
-export const kneelingDrop = (kneelsUp: boolean): number =>
-  heightOfVoxels(BODY_HEIGHTS.standing - BODY_HEIGHTS[stanceOf(true, kneelsUp)]);
+export const kneelingDrop = (kneelsUp: boolean, low = false): number =>
+  heightOfVoxels(BODY_HEIGHTS.standing - BODY_HEIGHTS[low ? 'low' : stanceOf(true, kneelsUp)]);
 
 /**
  * CSIM2, Combatants on the Map view: the figure of each Combatant at a time, by what it does then.
@@ -2743,7 +2902,7 @@ export function figurePoses(
     const aimPoint = action?.kind === 'aim' ? (body?.aimPoint ?? null) : null;
     // Release: it throws, launches, or goes down and sets the Explosive on the floor, and comes back from it.
     const release = ableToFight(combatant) ? releaseOf(state, combatant, time) : null;
-    const kneel = body === undefined ? 0 : kneelingDrop(body.kneelsUp) * knelt;
+    const kneel = body === undefined ? 0 : kneelingDrop(body.kneelsUp, body.low) * knelt;
     const drop =
       release?.delivery === 'set'
         ? (body === undefined ? SET_DROP : kneelingDrop(body.kneelsUp)) * setDown(release)
@@ -3888,9 +4047,15 @@ export interface SideCommand {
    * in it.
    */
   readonly fireTeam: string | null;
+  /** Plans: what each Fire team of the side does, e.g. "Attack, Together · Search"; null on a side without Plans. */
+  readonly plans: string | null;
   /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
   readonly retreating: boolean;
 }
+
+/** TAI, Plans: a Plan as a line names it: its kind, and its Timing where its Fire team waits, e.g. "Attack, Together". */
+export const planText = ({ kind, timing }: Pick<TacticalPlan, 'kind' | 'timing'>): string =>
+  `${PLAN_KIND_NAMES[kind]}${timing === 'alone' ? '' : `, ${PLAN_TIMING_NAMES[timing]}`}`;
 
 export function sideCommand(state: TacticalCombatState, side: Side): SideCommand {
   const own = state.combatants.filter((combatant) => combatant.side === side && ableToFight(combatant));
@@ -3904,11 +4069,12 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
       stanceText: null,
       ai: false,
       fireTeam: null,
+      plans: null,
       retreating: false,
     };
   }
   const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
-  const { bounding } = state.tacticians[side];
+  const { bounding, plans } = state.tacticians[side];
   return {
     side,
     name: SIDE_NAMES[side],
@@ -3917,6 +4083,14 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
     ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
     fireTeam: bounding === null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
+    plans:
+      plans.length === 0 || !state.aiOn[side]
+        ? null
+        : [...plans]
+            .sort((a, b) => a.fireTeam - b.fireTeam)
+            .map(planText)
+            .filter((text, at, all) => all.indexOf(text) === at)
+            .join(' · '),
     retreating: side === 'agents' && state.retreating,
   };
 }
@@ -4107,7 +4281,45 @@ function figureLabels(
 }
 
 /**
- * CSIM2, Symbols, Go to marks: the Go to of each Combatant Able to fight on the floor, but of none of the opponents of
+ * CSIM2, Symbols, Go to marks: where the Job of a Combatant in a Plan has it go, while it is not there: that Tile, what
+ * is left of its way, and the Tile of the way on which it waits for the others until they are ready. Null for a
+ * Combatant that goes nowhere by a Job, e.g. one that has a Tactical order by hand.
+ */
+export function wayOfJob(
+  state: TacticalCombatState,
+  combatant: TacticalCombatant,
+): {
+  readonly tile: TilePosition;
+  readonly path: readonly TilePosition[];
+  readonly waits: TilePosition | null;
+} | null {
+  const { side, order, tile } = combatant;
+  if (!state.aiOn[side] || !ableToFight(combatant) || (order !== null && order.by !== 'ai')) {
+    return null;
+  }
+  const plan = state.tacticians[side].plans.find((one) => one.fireTeam === combatant.fireTeam);
+  const job = plan?.jobs.find((one) => one.combatant === combatant.id);
+  if (plan === undefined || job === undefined || sameTile(job.tile, tile)) {
+    return null;
+  }
+  const { width } = state.map;
+  const tileOf = (index: number): TilePosition => ({ x: index % width, y: Math.floor(index / width) });
+  const here = job.way.indexOf(tile.y * width + tile.x);
+  const { waits } = job;
+  const waitsOn = waits === null || plan.went !== null || waits < here ? undefined : job.way[waits];
+  return {
+    tile: job.tile,
+    path: here < 0 ? [] : job.way.slice(here + 1).map(tileOf),
+    waits: waitsOn === undefined ? null : tileOf(waitsOn),
+  };
+}
+
+/** CSIM2, Symbols, Go to marks: the Tile that a Combatant goes to, by its Job or by its Go to; null for one that stays. */
+const goesTo = (state: TacticalCombatState, combatant: TacticalCombatant): TilePosition | null =>
+  wayOfJob(state, combatant)?.tile ?? (combatant.order?.kind === 'goTo' ? combatant.order.tile : null);
+
+/**
+ * CSIM2, Symbols, Go to marks: where each Combatant Able to fight goes, on the floor, but for none of the opponents of
  * a side whose knowledge is shown. The Tile of each Combatant of the Selection is left to its mark in Accent.
  */
 function goToMarks(
@@ -4122,21 +4334,18 @@ function goToMarks(
   }
   const accented = new Set(selectionCombatants(state, selection).map((combatant) => combatant.id));
   return state.combatants.flatMap((combatant) => {
-    const { order } = combatant;
-    if (
-      !ableToFight(combatant) ||
-      order === null ||
-      order.kind !== 'goTo' ||
-      isOpponentShown(state, combatant, knowledge)
-    ) {
+    const tile = goesTo(state, combatant);
+    if (!ableToFight(combatant) || tile === null || isOpponentShown(state, combatant, knowledge)) {
       return [];
     }
-    const tiles = readings.goToPaths.get(combatant.id);
+    const job = wayOfJob(state, combatant);
+    const tiles = job?.path ?? readings.goToPaths.get(combatant.id) ?? [];
     return [
       {
         side: combatant.side,
-        tile: accented.has(combatant.id) ? null : order.tile,
-        path: tiles === undefined || tiles.length === 0 ? [] : pathSegments(placeOf(combatant, time), tiles),
+        tile: accented.has(combatant.id) ? null : tile,
+        path: tiles.length === 0 ? [] : pathSegments(placeOf(combatant, time), tiles),
+        waits: job?.waits ?? null,
       },
     ];
   });
@@ -4262,9 +4471,7 @@ export function combatViewAt(input: {
     framed: told ? readings.framed : [],
     chosenTile: told ? readings.chosenTile : null,
     destinationTiles: told
-      ? selectionCombatants(state, selection).flatMap(({ order }) =>
-          order !== null && order.kind === 'goTo' ? [order.tile] : [],
-        )
+      ? selectionCombatants(state, selection).flatMap((combatant) => goesTo(state, combatant) ?? [])
       : [],
     lines: told
       ? sightMapLines(

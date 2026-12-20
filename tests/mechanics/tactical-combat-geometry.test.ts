@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   BODY_BUILDS,
   BODY_HEIGHTS,
+  BODY_STANCES,
   TILE_VOXELS,
   UPRIGHT,
   WEAPON_VOXELS,
@@ -513,13 +514,14 @@ describe('TCOMBAT: Bodies', () => {
     [true, true],
   ];
 
-  it('Height: a standing body is 27 Voxels high, a Kneeling one 17, and one that kneels up 20, whatever its Facing', () => {
+  it('Height: a standing body is 27 Voxels high, a Kneeling one 17, one that kneels up 20, and one that lies low 11, whatever its Facing', () => {
     expect(TILE_VOXELS).toBe(15);
-    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20 });
+    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20, low: 11 });
     for (const facing of FACINGS) {
       expect(bodyOf(tile, UPRIGHT, facing, false).shape.top).toBe(BODY_HEIGHTS.standing);
       expect(bodyOf(tile, kneeling, facing, false).shape.top).toBe(BODY_HEIGHTS.kneeling);
       expect(bodyOf(tile, kneeling, facing, true).shape.top).toBe(BODY_HEIGHTS.kneelingUp);
+      expect(bodyOf(tile, { ...kneeling, low: true }, facing, true).shape.top).toBe(BODY_HEIGHTS.low);
       // Only a Kneeling body kneels up.
       expect(bodyOf(tile, UPRIGHT, facing, true)).toEqual(bodyOf(tile, UPRIGHT, facing, false));
     }
@@ -659,10 +661,16 @@ describe('TCOMBAT: Bodies', () => {
     const over = (TILE_VOXELS - 1) / 2;
     for (const facing of FACINGS) {
       for (const lean of [null, ...DIRECTIONS]) {
-        for (const [kneels, kneelsUp] of HELD) {
-          const posture: Posture = { kneeling: kneels, lean, figure: figureIndex(FIGURE) };
+        for (const stance of BODY_STANCES) {
+          const posture: Posture = {
+            kneeling: stance !== 'standing',
+            lean,
+            figure: figureIndex(FIGURE),
+            low: stance === 'low',
+          };
+          const kneelsUp = stance === 'kneelingUp';
           const body = bodyOf(at(0, 0), posture, facing, kneelsUp);
-          const given = bodyVoxelsOf(facing, kneels, kneelsUp, lean, FIGURE);
+          const given = bodyVoxelsOf(facing, stance, lean, FIGURE);
           if (isRejection(given)) {
             throw new Error(given.message);
           }
@@ -686,20 +694,15 @@ describe('TCOMBAT: Bodies', () => {
     }
     // The worked example of a Lean: leaning east and facing north-east, the Weapon voxel stands 10 Voxels toward the
     // Lean and 4 toward the front, the 22nd Voxel from the ground.
-    expect(bodyVoxelsOf('northEast', false, false, 'east', FIGURE)).toMatchObject({
+    expect(bodyVoxelsOf('northEast', 'standing', 'east', FIGURE)).toMatchObject({
       weaponVoxel: { x: 10, y: -4, z: WEAPON_VOXELS.standing - 1 },
     });
-    // A body that is not Kneeling does not kneel up.
-    expect(bodyVoxelsOf('north', false, true, null, FIGURE)).toEqual(
-      bodyVoxelsOf('north', false, false, null, FIGURE),
-    );
-    // What is no Facing, no Lean, or neither yes nor no is rejected.
+    // What is no Facing, no Lean, or no way in which a body is high is rejected.
     for (const refused of [
-      bodyVoxelsOf('up', false, false, null, FIGURE),
-      bodyVoxelsOf('north', 'no', false, null, FIGURE),
-      bodyVoxelsOf('north', false, 1, null, FIGURE),
-      bodyVoxelsOf('north', false, false, 'up', FIGURE),
-      bodyVoxelsOf('north', false, false, null, { ...FIGURE, build: 'coat' }),
+      bodyVoxelsOf('up', 'standing', null, FIGURE),
+      bodyVoxelsOf('north', 'sitting', null, FIGURE),
+      bodyVoxelsOf('north', 'standing', 'up', FIGURE),
+      bodyVoxelsOf('north', 'standing', null, { ...FIGURE, build: 'coat' }),
     ]) {
       expect(isRejection(refused)).toBe(true);
     }

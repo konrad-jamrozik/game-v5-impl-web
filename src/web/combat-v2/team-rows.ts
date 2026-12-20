@@ -15,6 +15,7 @@ import {
   type Explosive,
   type Layout,
   type Side,
+  type TacticalAiVersion,
   type TacticalCombatSetup,
   type TacticalCombatTeamGdr,
   type TacticalCombatantSetup,
@@ -317,7 +318,12 @@ export function tacticalSetupOf(
   content: SetupContent,
   map: CombatMap,
   teams: TeamsSetup,
-  fight: { readonly seed: string; readonly plainView?: boolean },
+  fight: {
+    readonly seed: string;
+    readonly plainView?: boolean;
+    /** The version of the Tactical AI of each side. */
+    readonly aiVersions?: Readonly<Record<Side, TacticalAiVersion>>;
+  },
 ): TacticalCombatSetup {
   const names = combatantNames(content, teams);
   const combatantsOf = (side: Side): readonly TacticalCombatantSetup[] =>
@@ -339,5 +345,6 @@ export function tacticalSetupOf(
     enemies: combatantsOf('enemies'),
     seed: fight.seed,
     ...(fight.plainView === true ? { plainView: true } : {}),
+    ...(fight.aiVersions === undefined ? {} : { aiVersions: fight.aiVersions }),
   };
 }

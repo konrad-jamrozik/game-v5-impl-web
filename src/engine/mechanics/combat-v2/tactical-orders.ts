@@ -6,12 +6,20 @@
  */
 import { releaseRefusal } from './blast.ts';
 import { FACINGS, facingNearest, facingOfStep, inFront, type Facing } from './geometry.ts';
-import { leanOutAllowed, pathField, pathTo, stepTimeAt, tileAt, tileIndex } from './ground.ts';
+import { UNREACHED, leanOutAllowed, pathField, pathTo, stepTimeAt, tileAt, tileIndex } from './ground.ts';
 import { madeRaised, type StepType } from './movement.ts';
 import { TICK, aimTime, floorDiv } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
-import { lineOfFire, neverBrokenOff, pictureOf, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
+import {
+  lineOfFire,
+  makesPlans,
+  neverBrokenOff,
+  pictureOf,
+  tileBehind,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
 import {
   isDucking,
   type DueReason,
@@ -274,6 +282,59 @@ function leadOf(sim: Sim, unit: Unit, order: TacticalOrderRequest, fired: boolea
   }
 }
 
+/** How far from its way, in straight Steps, a Combatant looks for a Path back to it. */
+const BACK_TO_WAY = 6;
+
+/**
+ * TAI, Plans: where a Combatant goes next to a Tile of the way that its Go to names: to the Tile after its own or,
+ * where somebody stands there or it has left the way, e.g. to go round somebody, along the Path by which it is there
+ * soonest, going on along the way from where it comes back to it. Undefined where the Go to names no way, or no such
+ * Path is near.
+ */
+function nextOfWay(
+  sim: Sim,
+  unit: Unit,
+  target: number,
+  stepType: StepType,
+  closed: Uint8Array,
+): number | undefined {
+  const { ground, flames } = sim;
+  const { order } = unit.c;
+  const way = order !== null && order.kind === 'goTo' ? order.way : undefined;
+  if (way === undefined) {
+    return undefined;
+  }
+  const at = way.indexOf(unit.at);
+  const next = at < 0 ? undefined : way[at + 1];
+  if (next !== undefined && closed[next] === 0 && (flames[next] !== 1 || flames[unit.at] === 1)) {
+    for (let place = unit.at * 8; place < unit.at * 8 + 8; place += 1) {
+      if (ground.stepTo[place] === next) {
+        return next;
+      }
+    }
+  }
+  const steps = stepTimesOf(sim, unit, stepTypeNow(unit, stepType));
+  const near = pathField(ground, steps, unit.at, closed, BACK_TO_WAY * steps.straight, -1, flames);
+  let back = -1;
+  let soonest = Infinity;
+  let rest = 0;
+  for (let place = way.indexOf(target); place > at; place -= 1) {
+    const tile = way[place] as number;
+    const arrival = near.time[tile] as number;
+    if (arrival !== UNREACHED && arrival + rest < soonest) {
+      soonest = arrival + rest;
+      back = tile;
+    }
+    const before = way[place - 1];
+    if (before !== undefined) {
+      const { x, y } = tileAt(ground, tile);
+      const from = tileAt(ground, before);
+      rest += x !== from.x && y !== from.y ? steps.diagonal : steps.straight;
+    }
+  }
+  return back < 0 ? undefined : pathTo(near, back)[0];
+}
+
 /**
  * TCOMBAT, Tactical orders, Go to: the next Step of a Path of the Step type and of the least time, found again before
  * each Step. `held` and `closed` are those of `tilesInUse` for every Combatant.
@@ -294,7 +355,9 @@ function nextStepOf(
   if (behind >= 0) {
     closed[behind] = 1;
   }
-  const next = pathOfGoTo(sim, unit, target, stepType, closed)?.tiles[0];
+  const next =
+    nextOfWay(sim, unit, target, stepType, closed) ??
+    pathOfGoTo(sim, unit, target, stepType, closed)?.tiles[0];
   if (behind >= 0) {
     closed[behind] = wasClosed;
   }
@@ -357,7 +420,7 @@ export function nextOf(sim: Sim, unit: Unit, held: Uint8Array, closed: Uint8Arra
     unit,
     tileIndex(sim.ground, order.tile),
     order.stepType,
-    order.by === 'ai',
+    order.by === 'ai' && order.way === undefined,
     held,
     closed,
   );
@@ -384,6 +447,11 @@ function sameOrder(a: TacticalOrderRequest, b: TacticalOrderRequest): boolean {
       );
   }
 }
+
+/** TAI, Plans: whether two ways go over the same Tiles, or neither is one. */
+const sameWay = (a: readonly number[] | undefined, b: readonly number[] | undefined): boolean =>
+  a === b ||
+  (a !== undefined && b !== undefined && a.length === b.length && a.every((tile, at) => tile === b[at]));
 
 /**
  * TCOMBAT, Tactical orders: whether the Tactical action a Combatant is making is the one its new Tactical order would
@@ -419,13 +487,19 @@ function goesOn(sim: Sim, unit: Unit, order: TacticalOrderRequest, action: Tacti
  * broken off where that is allowed, and takes effect first where it is not. A decision of the Tactical AI that gives
  * the Tactical order the Combatant already has changes nothing (TAI, Tactical order of a decision).
  */
-export function giveOrder(real: Sim, unit: Unit, request: TacticalOrderRequest, by: TacticalSource): void {
+export function giveOrder(
+  real: Sim,
+  unit: Unit,
+  request: TacticalOrderRequest,
+  by: TacticalSource,
+  way?: readonly number[],
+): void {
   const sim = pictureOf(real, unit.c.side);
   const current = unit.c.order;
-  if (by === 'ai' && current !== null && sameOrder(current, request)) {
+  if (by === 'ai' && current !== null && sameOrder(current, request) && sameWay(current.way, way)) {
     return;
   }
-  unit.c.order = { ...request, by, given: sim.time, fired: false };
+  unit.c.order = { ...request, by, given: sim.time, fired: false, ...(way === undefined ? {} : { way }) };
   const action = unit.c.action;
   if (action !== null && !neverBrokenOff(action) && !goesOn(sim, unit, request, action)) {
     unit.c.action = null;
@@ -450,6 +524,16 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
   unit.c.order = null;
   if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
     decideBy(sim, unit, at, order.decision === true ? 'explosiveEnded' : 'goToFailed');
+  }
+  if (
+    order !== null &&
+    order.by === 'ai' &&
+    order.kind === 'shoot' &&
+    !failed &&
+    makesPlans(sim, unit.c.side)
+  ) {
+    // TAI, Plans: it shoots on as long as its Job has it shoot, with nothing to react to in between.
+    decideBy(sim, unit, at, 'bound');
   }
   reactBy(unit, at + delayOf(sim, unit));
 }

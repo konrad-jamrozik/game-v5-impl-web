@@ -45044,7 +45044,26 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "flank_look_time": 100,
         "least_explosive_tokens": 2,
         "combatants_per_explosive_token": 8,
-        "explosive_token_time": 3000
+        "explosive_token_time": 3000,
+        "plan_team_size": 8,
+        "plan_opponents": 8,
+        "plan_places": 9,
+        "plan_caution": {
+          "$decimal": "1.1"
+        },
+        "plan_bold_caution": {
+          "$decimal": "0.7"
+        },
+        "plan_patience": 1000,
+        "plan_margin": {
+          "$decimal": "0.25"
+        },
+        "plan_wait_time": 600,
+        "watched_ground_weight": 60,
+        "search_reach": 320,
+        "search_listen_time": 100,
+        "lost_contact_time": 600,
+        "blind_fire_time": 100
       }
     ]
   },
@@ -208350,14 +208369,18 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "collapse_exhaustion": 100,
         "shot_suppression": {
-          "$decimal": "0.6"
+          "$decimal": "1.2"
         },
         "suppression_radius": {
           "$decimal": "1.5"
         },
         "blast_suppression": 80,
         "blast_reach": 2,
-        "suppression_fade": {
+        "suppression_fade": 2,
+        "previous_shot_suppression": {
+          "$decimal": "0.6"
+        },
+        "previous_suppression_fade": {
           "$decimal": "0.8"
         },
         "suppression_spread": 1,

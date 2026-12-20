@@ -24,6 +24,7 @@ import {
   after,
   applied,
   begun,
+  bothHave,
   combatants,
   field,
   fixedShots,
@@ -39,7 +40,14 @@ function startedBy(
   extra: Readonly<Record<string, unknown>>,
   content: TacticalContent = CONTENT,
 ): TacticalCombatState {
-  const state = startTacticalCombat(content, { map, agents, enemies, seed: SEED, ...extra });
+  const state = startTacticalCombat(content, {
+    map,
+    agents,
+    enemies,
+    seed: SEED,
+    aiVersions: bothHave('tileScores'),
+    ...extra,
+  });
   if (isRejection(state)) {
     throw new Error(state.message);
   }
@@ -90,7 +98,7 @@ describe('TAI: TacticalAiParameters of a setup', () => {
   });
 });
 
-describe('TAI: Decision trace', () => {
+describe('TAI: Decision trace of the version Tile scores', () => {
   /** 4 Agents and 2 Enemies 29 Tiles apart on an open field, the Enemies by hand. */
   const begin = (extra: Readonly<Record<string, unknown>>): TacticalCombatState =>
     applied(begun(startedBy(field(32), combatants(4), combatants(2), extra)), {

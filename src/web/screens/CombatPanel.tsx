@@ -60,7 +60,9 @@ import {
   moreSelectedLine,
   selectionCombatants,
   stanceButtonMarked,
+  stanceInput,
   stanceLine,
+  stanceMarkButtons,
   weaponStateLine,
   type BlastReadout,
   type LogLine,
@@ -68,6 +70,7 @@ import {
   type ScoreTerm,
   type Selection,
   type SightChoice,
+  type StanceButton,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   GO_TO_MARKS_KEY,
@@ -321,27 +324,29 @@ function StrainAndAttributes(props: {
   );
 }
 
-/** CSIM2, Fight: the five buttons of a Stance, for one Combatant or for a side. */
+/** CSIM2, Fight: the buttons of a Stance, for the Selection or for a side. */
 function StanceButtons(props: {
   testId: string;
+  buttons: readonly StanceButton[];
   disabledReason: string | null;
-  marked: (stance: Stance | null) => boolean;
-  onStance: (stance: Stance | null) => void;
+  marked: (button: StanceButton) => boolean;
+  onStance: (button: StanceButton) => void;
 }) {
   return (
     <>
-      {STANCE_BUTTONS.map(({ stance, label }) => (
+      {props.buttons.map((button) => (
         <Button
-          key={label}
-          testId={`${props.testId}-${stance ?? 'ai'}`}
+          key={button.key}
+          testId={`${props.testId}-${button.key}`}
           sound="select"
-          className={props.marked(stance) ? 'combat-marked' : ''}
+          className={props.marked(button) ? 'combat-marked' : ''}
+          tooltip={button.tooltip}
           disabledReason={props.disabledReason}
           onClick={() => {
-            props.onStance(stance);
+            props.onStance(button);
           }}
         >
-          {label}
+          {button.label}
         </Button>
       ))}
     </>
@@ -514,6 +519,12 @@ export interface SightControls {
    */
   readonly explosiveMarked: string | null;
   readonly onExplosiveMark: (explosive: string) => void;
+  /**
+   * CSIM2, Fight, Selected Combatant: the Stance marked for the pointer, or null, and what its button asks for: the
+   * mark, or to take it away.
+   */
+  readonly stanceMarked: Stance | null;
+  readonly onStanceMark: (stance: Stance) => void;
   /** CSIM2, Fight, Selected Combatant: the Unsteadiness of the selected Combatant; null where it is not known. */
   readonly unsteadiness: number | null;
   /**
@@ -576,8 +587,12 @@ export interface TacticsParts {
 }
 
 /** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
-function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCombatant | null }) {
-  const { sight, combatant } = props;
+function TileScoresAndSight(props: {
+  state: TacticalCombatState;
+  sight: SightControls;
+  combatant: TacticalCombatant | null;
+}) {
+  const { state, sight, combatant } = props;
   return (
     <>
       <section className="combat-panel-part" aria-label="Tile scores">
@@ -648,7 +663,9 @@ function TileScoresAndSight(props: { sight: SightControls; combatant: TacticalCo
           <p className="combat-panel-line secondary" data-testid="combat-score-readout">
             {combatant !== null && !ableToFight(combatant)
               ? `${combatant.name} is not Able to fight, so it has no Tile scores.`
-              : sight.scoreReadout}
+              : combatant !== null && state.aiVersions[combatant.side] === 'planning'
+                ? `The ${SIDE_NAMES[combatant.side]} makes Plans, so ${combatant.name} has no Tile scores.`
+                : sight.scoreReadout}
           </p>
         )}
         {/* Tile scores, Bars: one row each for the Tile score and its terms, with a bar that shows how great it is. */}
@@ -1151,10 +1168,16 @@ export function CombatPanel(props: {
                 <div className="combat-panel-buttons">
                   <StanceButtons
                     testId={`combat-side-stance-${side}`}
+                    buttons={STANCE_BUTTONS[state.aiVersions[side]]}
                     disabledReason={null}
-                    marked={(stance) => sideStanceButtonMarked(state, side, stance)}
-                    onStance={(stance) => {
-                      props.onInput({ kind: 'setStance', side, stance });
+                    marked={(button) => sideStanceButtonMarked(state, side, button)}
+                    onStance={({ stance, flank }) => {
+                      props.onInput({
+                        kind: 'setStance',
+                        side,
+                        stance,
+                        ...(flank === null ? {} : { flank }),
+                      });
                     }}
                   />
                   <span className="combat-explosive-tokens" data-testid={`combat-explosive-tokens-${side}`}>
@@ -1251,6 +1274,7 @@ export function CombatPanel(props: {
                 <div className="combat-panel-buttons">
                   <StanceButtons
                     testId="combat-stance"
+                    buttons={STANCE_BUTTONS[state.aiVersions[combatant?.side ?? 'agents']]}
                     disabledReason={
                       combatant === null
                         ? 'No Combatant is selected'
@@ -1259,13 +1283,14 @@ export function CombatPanel(props: {
                           : `${combatant.name} is not Able to fight`
                     }
                     // The Stance in force is marked where every Combatant of the Selection has it.
-                    marked={(stance) =>
-                      group.length > 0 && group.every((item) => stanceButtonMarked(item, stance))
+                    marked={(button) =>
+                      group.length > 0 && group.every((item) => stanceButtonMarked(item, button))
                     }
-                    onStance={(stance) => {
-                      props.onInputs(
-                        group.map((item) => ({ kind: 'setStance', combatant: item.id, stance })),
-                      );
+                    onStance={({ stance, flank }) => {
+                      const input = stanceInput(group, stance, flank === null ? {} : { flank });
+                      if (input !== null) {
+                        props.onInput(input);
+                      }
                     }}
                   />
                   <Button
@@ -1289,6 +1314,28 @@ export function CombatPanel(props: {
                     Cancel order
                   </Button>
                 </div>
+                {/* The Stances that name a Tile, each marked for the pointer. */}
+                {combatant === null ||
+                stanceMarkButtons(state, combatant, props.sight.stanceMarked).length === 0 ? null : (
+                  <div className="combat-panel-buttons" data-testid="combat-stance-marks">
+                    {stanceMarkButtons(state, combatant, props.sight.stanceMarked).map((button) => (
+                      <Button
+                        key={button.stance}
+                        testId={`combat-stance-mark-${button.stance}`}
+                        // SOUNDS: a mark only selects.
+                        sound="select"
+                        className={button.marked ? 'combat-marked' : ''}
+                        tooltip={button.tooltip}
+                        disabledReason={button.disabledReason}
+                        onClick={() => {
+                          props.sight.onStanceMark(button.stance);
+                        }}
+                      >
+                        {button.label}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 {/* The Step type that a Go to by pointer names: the button of the one in force is marked. */}
                 <div className="combat-panel-buttons">
                   {STEP_TYPE_BUTTONS.map(({ stepType, label }) => (
@@ -1382,7 +1429,7 @@ export function CombatPanel(props: {
             )}
           </section>
           <StrainAndAttributes state={state} combatant={combatant} sight={props.sight} />
-          <TileScoresAndSight sight={props.sight} combatant={combatant} />
+          <TileScoresAndSight state={state} sight={props.sight} combatant={combatant} />
           <Readouts
             combatant={combatant}
             goTo={props.goToReadout}
@@ -1451,7 +1498,7 @@ export function CombatPanel(props: {
             onMenu={props.onMenu}
           />
           <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} />
-          <TileScoresAndSight sight={props.sight} combatant={combatant} />
+          <TileScoresAndSight state={shown} sight={props.sight} combatant={combatant} />
           <Readouts
             combatant={combatant}
             goTo={null}

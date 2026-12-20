@@ -119,6 +119,30 @@ const DETECTION_NOTES: Readonly<Record<string, string>> = {
     'how long a side keeps a Contact of an opponent that it neither sees nor hears: 600 Time Units',
 };
 
+/** The values that only a side with the version Plans of the Tactical AI reads. */
+const PLAN_NOTES: Readonly<Record<string, string>> = {
+  plan_team_size:
+    'with Plans: about how many Combatants a Fire team has, for which the Tactician makes one Plan: a side of 30 has 4 of them',
+  plan_opponents: 'with Plans: the most opponents a Plan is made against, i.e. the nearest',
+  plan_places: 'with Plans: how many places to shoot from are weighed for each Combatant',
+  plan_caution: 'with Plans: what the fall of one of its own counts against that of an opponent',
+  plan_bold_caution:
+    'with Plans: what that comes to after plan_patience without a fight, so that a side comes on in the end',
+  plan_patience: 'with Plans: how long a Fire team that does not fight grows bolder: 300 Time Units',
+  plan_margin:
+    'with Plans: how much better another Plan must be than the present one, as a share of one Combatant that falls',
+  plan_wait_time: 'with Plans: how long those of a Fire team wait for one another at most: 60 Time Units',
+  watched_ground_weight:
+    'with Plans: how many Ticks longer a Step counts for each point of health that the opponents would take from it, so that a way goes round where it is watched',
+  search_reach:
+    'with Plans: how far ahead of those that cover it a Combatant goes in a search: 8 straight Steps',
+  search_listen_time: 'with Plans: how long a Fire team looks and listens in a search until the others go on',
+  lost_contact_time:
+    'with Plans: how long after it was last known of an opponent a side looks for it rather than fights it',
+  blind_fire_time:
+    'with Plans: how long after it was last known of an opponent out of sight is still shot at',
+};
+
 const STRAIN_NOTES: Readonly<Record<string, string>> = {
   carrying_capacity: 'the weight, in kilograms, that a Combatant with a strength of 100 carries with ease',
   armor_weight: 'the weight, in kilograms, of each point of effective armor: a Ballistic vest of 20 weighs 6',
@@ -139,11 +163,13 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
   collapse_exhaustion:
     'the exhaustion at which a Combatant is Incapacitated, however much health it has left',
   shot_suppression:
-    'the Suppression that a shot which passes at no distance adds for each point of its damage: 8.4 for a Rifle',
+    'the Suppression that a shot which passes at no distance adds for each point of its damage: 16.8 for a Rifle',
   suppression_radius: 'the distance, in Tiles, beyond which a shot adds no Suppression',
   blast_suppression: 'the Suppression that a Blast adds at its Blast point',
   blast_reach: 'how many times the blast_radius of an Explosive the Suppression of its Blast reaches',
-  suppression_fade: 'the Suppression that a Combatant loses in each Time Unit: from 100 to nothing in 125',
+  suppression_fade: 'the Suppression that a Combatant loses in each Time Unit: from 100 to nothing in 50',
+  previous_shot_suppression: 'the shot_suppression of a fight in which neither side has Plans',
+  previous_suppression_fade: 'the suppression_fade of a fight in which neither side has Plans',
   suppression_spread:
     'how much a Suppression of 100 adds to the Spread factor: at 1 the Spread is twice as wide',
   suppression_slowdown:
@@ -170,7 +196,7 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
 };
 
 export const VALUE_NOTES: Readonly<Record<TacticalParametersKind, Readonly<Record<string, string>>>> = {
-  ai: AI_NOTES,
+  ai: { ...AI_NOTES, ...PLAN_NOTES },
   detection: DETECTION_NOTES,
   strain: STRAIN_NOTES,
 };

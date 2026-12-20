@@ -51,6 +51,7 @@ import {
   type TacticalStrainRules,
   type TacticalTactician,
   type TacticalTraceEntry,
+  type TracedTactician,
   type DueReason,
 } from './tactical-state.ts';
 
@@ -114,6 +115,10 @@ export interface Sim {
   readonly units: readonly Unit[];
   readonly byId: ReadonlyMap<string, Unit>;
   readonly aiOn: Record<Side, boolean>;
+  /** TCOMBAT, Earlier rules: whether the Tactical combat goes by them. */
+  readonly earlierRules: boolean;
+  /** TAI, Tactical AI versions: the version that the Tactical AI of each side has. */
+  readonly aiVersions: TacticalCombatState['aiVersions'];
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
   /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
@@ -229,6 +234,8 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     units,
     byId: new Map(units.map((unit) => [unit.c.id, unit])),
     aiOn: { ...state.aiOn },
+    earlierRules: state.earlierRules,
+    aiVersions: state.aiVersions,
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
     lastDecision: { ...state.lastDecision },
     tokensSpent: { agents: 0, enemies: 0 },
@@ -273,6 +280,8 @@ export function stateOf(sim: Sim): TacticalCombatState {
     combatants: sim.units.map((unit) => unit.c),
     begun: sim.from.begun,
     aiOn: sim.aiOn,
+    earlierRules: sim.earlierRules,
+    aiVersions: sim.aiVersions,
     tacticians: sim.tacticians,
     lastDecision: sim.lastDecision,
     retreating: sim.retreating,
@@ -546,6 +555,14 @@ export function setBurning(sim: Sim, burning: readonly BurningTile[]): void {
   sim.flames = flamesOf(sim.ground, burning);
 }
 
+/** TAI, Tactical AI in the Session API, Decision trace: records what a Tactician settled, where the trace is kept. */
+export function traced(sim: Sim, entry: TracedTactician): void {
+  sim.trace?.push(entry);
+}
+
+/** TAI, Plans: whether the Tactician of a side makes Plans, i.e. the side has the version `planning`. */
+export const makesPlans = (sim: Sim, side: Side): boolean => sim.aiVersions[side] === 'planning';
+
 /** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */
 export function leanTileOf(sim: Sim, unit: Unit): number {
   if (unit.c.lean === null) {
@@ -602,9 +619,38 @@ export const postureOf = (unit: Unit): Posture => ({
   figure: figureOfUnit(unit),
 });
 
-/** TCOMBAT, Bodies: the body of a Combatant as it stands. */
+/** TCOMBAT, Bodies: the body of a Combatant as it stands, with which it looks and shoots, and which others look at. */
 export const bodyOfUnit = (sim: Sim, unit: Unit): Body =>
   bodyOn(sim.ground, unit.c.tile, postureOf(unit), unit.c.facing);
+
+/** TCOMBAT, Held back, Earlier rules: whether a Combatant is Lying low; by the Earlier rules nobody ever is. */
+export const liesLow = (sim: Sim, unit: Unit): boolean =>
+  !sim.earlierRules && unit.c.kneeling && isDucking(unit.c);
+
+/**
+ * TCOMBAT, Held back: the body of a Combatant that a shot and a Blast meet: the one it has while it lies low,
+ * and that of `bodyOfUnit` otherwise. It keeps its head down, and looks up now and then, so whoever looks at it and
+ * aims at it does so as if it were Kneeling.
+ */
+export const struckBodyOf = (sim: Sim, unit: Unit): Body =>
+  liesLow(sim, unit)
+    ? bodyOn(sim.ground, unit.c.tile, { ...postureOf(unit), low: true }, unit.c.facing)
+    : bodyOfUnit(sim, unit);
+
+/** TCOMBAT, Line of fire: what is seen from a Weapon voxel of a Combatant, with the bodies `others` in the way. */
+export function seenOf(sim: Sim, weapon: VoxelPoint, target: Unit, others: readonly Body[]): Seen {
+  const { fire } = sim.ground;
+  const seen = sightOf(fire, weapon, bodyOfUnit(sim, target), others);
+  return seen.visible && liesLow(sim, target)
+    ? {
+        ...seen,
+        struck: sightOf(fire, weapon, struckBodyOf(sim, target), others, {
+          x: seen.forwardX,
+          y: seen.forwardY,
+        }),
+      }
+    : seen;
+}
 
 /**
  * TCOMBAT, Bodies, Weapon voxel: the middle of the Weapon voxel of a shooter that looks or shoots at a Combatant on
@@ -709,10 +755,10 @@ function lineAnew(sim: Sim, shooter: Unit, target: Unit): Seen {
   const others: Body[] = [];
   for (const other of sim.units) {
     if (other.able && !other.standIn && other !== shooter && other !== target) {
-      others.push(bodyOfUnit(sim, other));
+      others.push(struckBodyOf(sim, other));
     }
   }
-  const seen = sightOf(ground.fire, weapon, bodyOfUnit(sim, target), others);
+  const seen = seenOf(sim, weapon, target, others);
   if (seen.hiddenByGround) {
     if (hidden.size >= HIDDEN_KEPT) {
       hidden.clear();

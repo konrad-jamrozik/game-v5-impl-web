@@ -5,7 +5,9 @@
 import {
   bodyBuildOf,
   bodyHoldOf,
+  stanceOf,
   type BodyFigure,
+  type BodyStance,
   type Direction,
   type Engine,
   type Facing,
@@ -27,8 +29,7 @@ export interface OutlinedBody {
   readonly side: Side;
   readonly tile: TilePosition;
   readonly facing: Facing;
-  readonly kneeling: boolean;
-  readonly kneelsUp: boolean;
+  readonly stance: BodyStance;
   readonly lean: Direction | null;
   readonly figure: BodyFigure;
 }
@@ -50,13 +51,13 @@ export function outlinedBody(
   raised: boolean = combatant.raised,
 ): OutlinedBody {
   const shot = shotOf(combatant.weapon);
+  const body = bodies.find((item) => item.combatant === combatant.id);
   return {
     combatant: combatant.id,
     side: combatant.side,
     tile: combatant.tile,
     facing: combatant.facing,
-    kneeling: combatant.kneeling,
-    kneelsUp: bodies.find((item) => item.combatant === combatant.id)?.kneelsUp ?? false,
+    stance: body?.low === true ? 'low' : stanceOf(combatant.kneeling, body?.kneelsUp ?? false),
     lean: combatant.lean,
     figure: {
       build: bodyBuildOf(combatant.effectiveArmor),
@@ -88,11 +89,11 @@ export function bodyOutlinesOf(
   kept: Map<string, readonly OutlineBox[]>,
 ): BodyOutline[] {
   const outlines = bodies.map((body) => {
-    const { combatant, side, tile, facing, kneeling, kneelsUp, lean, figure } = body;
+    const { combatant, side, tile, facing, stance, lean, figure } = body;
     const key = JSON.stringify(body);
     let boxes = kept.get(key);
     if (boxes === undefined) {
-      const voxels = tools.getBodyVoxels(facing, kneeling, kneelsUp, lean, figure);
+      const voxels = tools.getBodyVoxels(facing, stance, lean, figure);
       boxes = voxels.ok ? bodyOutlineBoxes(voxels.value, tile, side) : [];
     }
     return { key, combatant, boxes };

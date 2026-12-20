@@ -19,6 +19,7 @@ import {
   type CombatMap,
   type Direction,
   type Layout,
+  type Side,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
@@ -49,6 +50,7 @@ import {
   tacticalDetectionRulesOf,
   tacticalRulesOf,
   tacticalStrainRulesOf,
+  type TacticalAiVersion,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
@@ -196,6 +198,19 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   combatantsPerExplosiveToken: 1,
   explosiveTokenTime: 0,
   coverValue: 0,
+  planTeamSize: 8,
+  planOpponents: 8,
+  planPlaces: 9,
+  planCaution: 110,
+  planBoldCaution: 70,
+  planPatience: 3000,
+  planMargin: 25,
+  planWaitTime: 600,
+  watchedGroundWeight: 60,
+  searchReach: 320,
+  searchListenTime: 100,
+  lostContactTime: 600,
+  blindFireTime: 100,
   // With these a Suppression makes nobody more cautious, an opponent that is Ducking or not Spotted counts as any
   // other, and neither the Suppression of a shot nor a Stun is worth anything, unless a test sets them.
   suppressedCaution: 0,
@@ -256,6 +271,8 @@ export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
   blastSuppression: 8000,
   blastReach: 200,
   suppressionFade: 80,
+  previousShotSuppression: 60,
+  previousSuppressionFade: 80,
   suppressionSpread: 100,
   suppressionSlowdown: 50,
   duckingStart: 5000,
@@ -287,6 +304,7 @@ export const NO_STRAIN = tacticalStrainRulesOf({
   blowEnergy: 0,
   fightExhaustion: 0,
   shotSuppression: 0,
+  previousShotSuppression: 0,
   blastSuppression: 0,
   fallMorale: 0,
   winMorale: 0,
@@ -744,9 +762,16 @@ export const SEED = 'tactical-test';
 /** What a test may ask of a Tactical combat besides its Combat map, its Combatants, and its seed. */
 export type Asked = Partial<Omit<TacticalCombatSetup, 'map' | 'agents' | 'enemies' | 'seed'>>;
 
+/** One version of the Tactical AI for both sides, as a setup names it. */
+export const bothHave = (version: TacticalAiVersion): Readonly<Record<Side, TacticalAiVersion>> => ({
+  agents: version,
+  enemies: version,
+});
+
 /**
  * A Tactical combat in Placement as the seed has it start: each Combatant on the Tile of the Starting area of its side
- * that the seed drew. It is in Plain view unless `asked` says otherwise.
+ * that the seed drew. It is in Plain view and both sides have Tile scores unless `asked` says otherwise: most scenes are
+ * of rules that both versions of the Tactical AI share, and the others count on the decisions of that one.
  */
 export function startedAsDrawn(
   map: CombatMap,
@@ -756,7 +781,8 @@ export function startedAsDrawn(
   content: TacticalContent = CONTENT,
   asked: Asked = {},
 ): TacticalCombatState {
-  const state = startTacticalCombat(content, { map, agents, enemies, seed, plainView: true, ...asked });
+  const usual: Asked = { plainView: true, aiVersions: bothHave('tileScores') };
+  const state = startTacticalCombat(content, { map, agents, enemies, seed, ...usual, ...asked });
   if (isRejection(state)) {
     throw new Error(state.message);
   }

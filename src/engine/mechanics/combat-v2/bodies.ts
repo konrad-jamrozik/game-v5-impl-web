@@ -15,15 +15,27 @@ import { TILE_VOXELS } from './pieces.ts';
 
 export { TILE_VOXELS };
 
-/** TCOMBAT, Bodies: the three ways a body is high: standing, Kneeling, and kneeling up. */
-export const BODY_STANCES = ['standing', 'kneeling', 'kneelingUp'] as const;
+/** TCOMBAT, Bodies: the four ways a body is high: standing, Kneeling, kneeling up, and lying low. */
+export const BODY_STANCES = ['standing', 'kneeling', 'kneelingUp', 'low'] as const;
 export type BodyStance = (typeof BODY_STANCES)[number];
 
-/** TCOMBAT, Bodies, Height: a standing body is 27 Voxels high, a Kneeling one 17, and one that kneels up 20. */
+/** TCOMBAT, Held back: those of them with which a Combatant looks and shoots: one that lies low does neither. */
+export const LOOKING_STANCES = [
+  'standing',
+  'kneeling',
+  'kneelingUp',
+] as const satisfies readonly BodyStance[];
+export type LookingStance = (typeof LOOKING_STANCES)[number];
+
+/**
+ * TCOMBAT, Bodies, Height: a standing body is 27 Voxels high, a Kneeling one 17, one that kneels up 20, and one that
+ * lies low 11.
+ */
 export const BODY_HEIGHTS: Readonly<Record<BodyStance, number>> = {
   standing: 27,
   kneeling: 17,
   kneelingUp: 20,
+  low: 11,
 };
 
 /** TCOMBAT, Bodies, Height: a standing body is 27 Voxels high. */
@@ -33,7 +45,7 @@ export const BODY_HEIGHT = BODY_HEIGHTS.standing;
  * TCOMBAT, Bodies, Weapon voxel: the Weapon voxel is the 22nd Voxel from the ground for a standing body, the 12th for
  * a Kneeling one, and the 15th for one that kneels up.
  */
-export const WEAPON_VOXELS: Readonly<Record<BodyStance, number>> = {
+export const WEAPON_VOXELS: Readonly<Record<LookingStance, number>> = {
   standing: 22,
   kneeling: 12,
   kneelingUp: 15,
@@ -129,6 +141,8 @@ export interface Posture {
   readonly figure?: number;
   /** TCOMBAT, Held back: whether it is Ducking, so that it does not kneel up; absent where it is not. */
   readonly ducking?: boolean;
+  /** TCOMBAT, Held back: whether it is Kneeling and lies low; absent where it does not. */
+  readonly low?: boolean;
 }
 
 /** The body of a Combatant that neither kneels nor leans. */
@@ -140,8 +154,11 @@ export const UPRIGHT: Posture = { kneeling: false, lean: null };
  */
 export const mayKneelUp = (posture: Posture): boolean => posture.kneeling && posture.ducking !== true;
 
-/** TCOMBAT, Bodies: how high a body is, by whether it is Kneeling and whether a Kneeling one kneels up on its Tile. */
-export const stanceOf = (kneeling: boolean, kneelsUp: boolean): BodyStance =>
+/**
+ * TCOMBAT, Bodies: how high the body is with which a Combatant looks and shoots, by whether it is Kneeling and whether
+ * a Kneeling one kneels up on its Tile.
+ */
+export const stanceOf = (kneeling: boolean, kneelsUp: boolean): LookingStance =>
   kneeling ? (kneelsUp ? 'kneelingUp' : 'kneeling') : 'standing';
 
 /** A point, in Voxels. */
@@ -260,7 +277,7 @@ export function bodyShapeOf(text: string, quarters = 0): BodyShape {
 /** No Lean, or one of the four. */
 const LEAN_COUNT = 1 + DIRECTIONS.length;
 
-/** How many bodies one figure has: for each of 3 ways it is high and each of 8 Facings, no Lean or one of four. */
+/** How many bodies one figure has: for each of 4 ways it is high and each of 8 Facings, no Lean or one of four. */
 const BODIES_OF_A_FIGURE = BODY_STANCES.length * FACINGS.length * LEAN_COUNT;
 
 /** How many bodies a Game build holds. */
@@ -342,7 +359,8 @@ export function directionStep(direction: Direction): TilePosition {
  * whether a Kneeling Combatant kneels up on that Tile.
  */
 export function bodyOf(tile: TilePosition, posture: Posture, facing: Facing, kneelsUp: boolean): Body {
-  const shape = bodyShape(stanceOf(posture.kneeling, kneelsUp), facing, posture.lean, posture.figure);
+  const stance = posture.low === true ? 'low' : stanceOf(posture.kneeling, kneelsUp);
+  const shape = bodyShape(stance, facing, posture.lean, posture.figure);
   return {
     shape,
     x: tile.x * TILE_VOXELS + shape.x0,

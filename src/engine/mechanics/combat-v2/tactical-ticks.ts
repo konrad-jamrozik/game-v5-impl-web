@@ -111,6 +111,7 @@ import {
   type InTheWay,
   type Thought,
 } from './tactical-ai.ts';
+import { orderOfJob, type JobOrder } from './plan-side.ts';
 import { command, overwatches, updateTasks } from './tactician.ts';
 import {
   breakOff,
@@ -124,13 +125,14 @@ import {
 } from './tactical-orders.ts';
 import {
   bodiesChanged,
-  bodyOfUnit,
+  struckBodyOf,
   decidesFor,
   inFrontOf,
   isInSight,
   isSpotted,
   lineOfFire,
   hasGoTo,
+  makesPlans,
   neverBrokenOff,
   pictureOf,
   refresh,
@@ -333,7 +335,7 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
             muzzle: weaponOfUnit(sim, shooter, known.c.tile),
             spread,
             hitChance: hitChanceOf(seen, spread),
-            bodies: owners.map((unit) => bodyOfUnit(sim, unit)),
+            bodies: owners.map((unit) => struckBodyOf(sim, unit)),
             owners,
           };
     }
@@ -617,9 +619,40 @@ function decideAll(sim: Sim): void {
       sim.tokensSpent[unit.c.side] += 1;
     }
   };
+  // TAI, Plans: each Combatant of a side that makes Plans does what its Job asks for as soon as something has it think
+  // of that again: its Plan is made, so there is nothing to weigh that would have to wait for its turn.
+  const jobOrders: (readonly [Unit, JobOrder])[] = [];
+  for (const side of SIDES) {
+    if (!sim.aiOn[side] || !makesPlans(sim, side)) {
+      continue;
+    }
+    const picture = pictureOf(sim, side);
+    for (const unit of sim.units) {
+      const { action, ai } = unit.c;
+      if (
+        unit.c.side !== side ||
+        !decidesFor(sim, unit) ||
+        (action !== null && (neverBrokenOff(action) || action.kind === 'release')) ||
+        Math.min(ai.decideAt ?? Infinity, ai.reactAt ?? Infinity, ai.decided + sim.ai.rethinkTime) > sim.time
+      ) {
+        continue;
+      }
+      const doing = probing.on ? probeStart('tai.job') : 0;
+      const given = orderOfJob(picture, unit);
+      if (probing.on) {
+        probeEnd('tai.job', doing);
+      }
+      jobOrders.push([unit, given]);
+      spend(unit, given.order);
+    }
+  }
   for (const side of SIDES) {
     const last = sim.lastDecision[side];
-    if (!sim.aiOn[side] || (last !== null && sim.time < last + sim.ai.decisionInterval)) {
+    if (
+      !sim.aiOn[side] ||
+      makesPlans(sim, side) ||
+      (last !== null && sim.time < last + sim.ai.decisionInterval)
+    ) {
       continue;
     }
     let first: Unit | null = null;
@@ -659,7 +692,7 @@ function decideAll(sim: Sim): void {
   const decided = new Set(decisions.map(([unit]) => unit));
   for (const unit of sim.units) {
     const { order, action, ai } = unit.c;
-    if (ai.reactAt === null || ai.reactAt > sim.time) {
+    if (ai.reactAt === null || ai.reactAt > sim.time || makesPlans(sim, unit.c.side)) {
       continue;
     }
     const side = unit.c.side;
@@ -684,6 +717,24 @@ function decideAll(sim: Sim): void {
       probeEnd('tai.react', reacting);
     }
   }
+  /** Once a decision is made, every delay that was running ends, and with it what set its time. */
+  const isDecided = (unit: Unit): void => {
+    unit.c.ai = { decided: sim.time, decideAt: null, reactAt: null };
+    if (sim.traceDue !== null) {
+      const done = unit.c.id;
+      sim.traceDue = Object.fromEntries(Object.entries(sim.traceDue).filter(([id]) => id !== done));
+    }
+  };
+  for (const [unit, { order, way }] of jobOrders) {
+    isDecided(unit);
+    if (order !== null) {
+      giveOrder(sim, unit, order, 'ai', way);
+      markUseExplosive(unit, true);
+    } else if (unit.c.order !== null) {
+      unit.c.order = null;
+      breakOff(unit);
+    }
+  }
   for (const [unit, request] of reactions) {
     unit.c.ai = { ...unit.c.ai, reactAt: null };
     // A Reaction that gives the Tactical order the Combatant already has changes nothing, and one that gives none
@@ -705,12 +756,7 @@ function decideAll(sim: Sim): void {
     }
   }
   for (const [unit, { order: request, keepsTile }] of decisions) {
-    unit.c.ai = { decided: sim.time, decideAt: null, reactAt: null };
-    if (sim.traceDue !== null) {
-      // Once a decision is made, every delay that was running ends, and with it what set its time.
-      const done = unit.c.id;
-      sim.traceDue = Object.fromEntries(Object.entries(sim.traceDue).filter(([id]) => id !== done));
-    }
+    isDecided(unit);
     if (keepsTile) {
       // TAI, Bounding overwatch, Move of the Bound: a Bounding Combatant has made its move of the Bound once a decision has it keep the Tile it
       // stands on.
@@ -1428,7 +1474,7 @@ function blastsOf(sim: Sim): boolean {
       if (!unit.able) {
         continue;
       }
-      const done = blastHarm(sim.ground.fire, blast.explosive, point, from, bodyOfUnit(sim, unit));
+      const done = blastHarm(sim.ground.fire, blast.explosive, point, from, struckBodyOf(sim, unit));
       if (harms(done)) {
         blast.harmed.push(harm(sim, unit, done.damage, done.stun));
       }
@@ -1662,24 +1708,53 @@ function noticeClearedWays(
     if (waiting.length === 0) {
       continue;
     }
+    const isGone = own.map((other) => {
+      const was = found[other.place] as Standing;
+      return !other.able || other.at !== was.at || other.c.kneeling !== was.kneeling;
+    });
+    const anyGone = isGone.includes(true);
     const picture = pictureOf(sim, side);
-    const stoodAt = (foe: Unit): number => {
+    const foes: { readonly foe: Unit; readonly was: number }[] = [];
+    for (const foe of picture.units) {
       const was = before[side][foe.place];
-      return was === undefined || !was.able ? -1 : was.at;
-    };
+      if (
+        foe.able &&
+        !foe.standIn &&
+        foe.c.side !== side &&
+        was?.able === true &&
+        (anyGone || was.at !== foe.at)
+      ) {
+        foes.push({ foe, was: was.at });
+      }
+    }
+    if (foes.length === 0) {
+      continue;
+    }
+    const stoodAll = own.map((other) => {
+      const was = found[other.place] as Standing;
+      return inTheWayOf(sim, other, was.at, was.kneeling);
+    });
+    const standAll = own.map((other) =>
+      other.able ? inTheWayOf(sim, other, other.at, other.c.kneeling) : null,
+    );
     for (const unit of waiting) {
       const stood: InTheWay[] = [];
+      const gone: InTheWay[] = [];
       const stand: InTheWay[] = [];
-      for (const other of own) {
-        if (other !== unit) {
-          const was = found[other.place] as Standing;
-          stood.push(inTheWayOf(sim, other, was.at, was.kneeling));
-          if (other.able) {
-            stand.push(inTheWayOf(sim, other, other.at, other.c.kneeling));
-          }
+      for (let place = 0; place < own.length; place += 1) {
+        if (own[place] === unit) {
+          continue;
+        }
+        stood.push(stoodAll[place] as InTheWay);
+        if (isGone[place] === true) {
+          gone.push(stoodAll[place] as InTheWay);
+        }
+        const stands = standAll[place] as InTheWay | null;
+        if (stands !== null) {
+          stand.push(stands);
         }
       }
-      if (hasClearedWay(picture, unit, stood, stand, stoodAt)) {
+      if (hasClearedWay(picture, unit, stood, gone, stand, foes)) {
         reactBy(unit, sim.time + delayOf(sim, unit));
       }
     }
@@ -1783,6 +1858,10 @@ function settleHead(sim: Sim, unit: Unit): void {
   const kind = unit.c.action?.kind;
   if (kind === 'aim' || kind === 'leanOut' || (kind === 'standUp' && !hasGoTo(unit))) {
     unit.c.action = null;
+  }
+  if (unit.able && makesPlans(sim, unit.c.side)) {
+    // TAI, Plans: one in its place gets down at once.
+    decideBy(sim, unit, sim.time, 'taskChanged');
   }
 }
 

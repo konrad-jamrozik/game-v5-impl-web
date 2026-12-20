@@ -374,11 +374,13 @@ export interface FigureLabel {
   readonly onFloor?: boolean;
 }
 
-/** CSIM2, Symbols, Go to marks: the Go to of one Combatant on the floor. */
+/** CSIM2, Symbols, Go to marks: where one Combatant goes, on the floor. */
 export interface GoToMark {
   readonly side: Side;
-  /** The Tile its Go to names; null where that Tile is marked in Accent as that of the selected Combatant. */
+  /** The Tile it goes to; null where that Tile is marked in Accent as that of the selected Combatant. */
   readonly tile: TilePosition | null;
   /** The Path to that Tile, as a line; empty unless the Paths are shown. */
   readonly path: readonly Segment[];
+  /** The Tile on which it waits for the others of its Plan before it goes on; null where it waits for nobody. */
+  readonly waits: TilePosition | null;
 }

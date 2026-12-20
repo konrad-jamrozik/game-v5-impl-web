@@ -647,8 +647,8 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
     }));
     const LEAD = 300;
     const PART = 5;
-    const lostBy = (covered: boolean, shotSuppression: number, seed: string): number => {
-      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, shotSuppression } };
+    const lostBy = (covered: boolean, previousShotSuppression: number, seed: string): number => {
+      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, previousShotSuppression } };
       const order = (now: TacticalCombatState, id: string, request: TacticalOrderRequest) =>
         applied(now, { kind: 'order', combatant: id, order: request }, content);
       let state = applied(
@@ -671,8 +671,8 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
       }
       return state.combatants.slice(0, 3).reduce((sum, item) => sum + 100_000 - item.healthHundredths, 0);
     };
-    const sum = (covered: boolean, shotSuppression = STRAIN.shotSuppression): number =>
-      ['cover-1', 'cover-2'].reduce((all, seed) => all + lostBy(covered, shotSuppression, seed), 0);
+    const sum = (covered: boolean, pressing = STRAIN.previousShotSuppression): number =>
+      ['cover-1', 'cover-2'].reduce((all, seed) => all + lostBy(covered, pressing, seed), 0);
     const covered = sum(true);
     expect(sum(false)).toBeGreaterThan(2 * covered + 2000);
     expect(sum(true, 0)).toBeGreaterThan(2 * covered + 2000);

@@ -11,6 +11,7 @@ import {
   createTacticalTools,
   layoutOf,
   type TacticalCombatState,
+  type TacticalCombatant,
   type TilePosition,
 } from '../../src/engine/index.ts';
 import {
@@ -27,6 +28,9 @@ import {
   selectionCombatants,
   selectionOf,
   shiftSelected,
+  stanceInput,
+  stanceMarked,
+  wayOfJob,
   OPENING_SEED,
   OPENING_SHOT_TYPE,
   OPENING_STEP_TYPE,
@@ -52,8 +56,11 @@ import { openingTeams, setupContentOf, tacticalSetupOf } from '../../src/web/com
 import { ok, startEngine } from '../helpers/engine.ts';
 import {
   after,
+  applied,
   at,
+  begun,
   begunByHand,
+  bothHave,
   combatant,
   field,
   goTo,
@@ -397,6 +404,39 @@ describe('CSIM2: Orders by pointer, Set', () => {
     expect(
       dropsWaitingUseExplosive(waiting, { kind: 'setStance', combatant: 'agents-1', stance: null }),
     ).toBe(false);
+  });
+});
+
+describe('CSIM2: Selected Combatant, Stances that say where', () => {
+  it('a click on a Tile with a Stance marked tells the whole Selection, and the way of each shows at once', () => {
+    const start = begun(
+      scene(
+        field(20, 12),
+        [at(2, 2), at(2, 4), at(2, 6)].map((tile) => ({ tile })),
+        [{ tile: at(17, 8) }],
+        OPENING_SEED,
+        undefined,
+        { aiVersions: bothHave('planning') },
+      ),
+    );
+    const [first, second] = start.combatants as [TacticalCombatant, TacticalCombatant];
+    expect(stanceMarked(start, first, 'holdPosition')).toBe('holdPosition');
+    const tile = at(8, 3);
+    const input = stanceInput([first, second], 'holdPosition', { tile });
+    expect(input).toEqual({
+      kind: 'setStance',
+      combatants: ['agents-1', 'agents-2'],
+      stance: 'holdPosition',
+      tile,
+    });
+    // No time passes before the ways show, so that they are seen while the fight is paused.
+    const told = applied(start, input!);
+    expect(told.time).toBe(start.time);
+    const way = wayOfJob(told, combatant(told, 'agents-1'))!;
+    expect(Math.hypot(way.tile.x - tile.x, way.tile.y - tile.y)).toBeLessThanOrEqual(3);
+    expect(way.path.at(-1)).toEqual(way.tile);
+    // A side with Tile scores reads no Tile from a Stance.
+    expect(stanceMarked(fight(), combatant(fight(), 'agents-1'), 'holdPosition')).toBeNull();
   });
 });
 

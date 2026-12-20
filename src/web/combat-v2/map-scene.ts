@@ -2873,6 +2873,9 @@ export async function mountMapScene(
         if (mark.tile !== null) {
           putGoToMark(mark.tile, colour);
         }
+        for (const bar of mark.waits === null ? [] : tileOutline(mark.waits)) {
+          putFloorBar(bar, FLOOR_MARK_LIFT, colour);
+        }
         for (const stretch of mark.path) {
           putSolid(
             pools.over,
