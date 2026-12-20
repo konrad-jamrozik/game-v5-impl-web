@@ -5,7 +5,7 @@
 import { SIDES, SIDE_NAMES, type GlobalConfigurationReport, type Side } from '../engine/index.ts';
 import { SIGHT_STEPS, sightStep } from './combat-v2/combat-model.ts';
 import { shadeOpacity, type LineLook } from './combat-v2/combat-view.ts';
-import { MAP_LOOKS, type LegendPiece, type MapLook } from './combat-v2/map-model.ts';
+import { MAP_LOOKS, type MapLook } from './combat-v2/map-model.ts';
 import type { MapPalette } from './combat-v2/palette.ts';
 
 const settingOn = (configuration: GlobalConfigurationReport, setting: string): boolean =>
@@ -159,33 +159,18 @@ export interface LegendEntry {
 }
 
 /**
- * CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area, each
- * beside its colour, which for a kind is that of most of its Voxels. `pieces` are those kinds, as `legendPieces`
- * gives them. PCAT, Panel, Show: a ground of the Piece catalogue has no Starting area, so `startingAreas` is false for
- * it, and the legend names none.
+ * CSIM2, Layout: the legend names each Starting area beside its colour. It names no Piece, since the Map view shows what
+ * each one is.
  */
-export function legendEntries(
-  palette: MapPalette,
-  pieces: readonly LegendPiece[],
-  startingAreas = true,
-): LegendEntry[] {
-  return [
-    ...pieces.map((kind) => ({
-      key: kind.id,
-      name: kind.name,
-      colour: kind.colour,
-      opacity: 1,
-      line: null,
-    })),
-    ...(startingAreas ? SIDES : []).map((side) => ({
-      key: side,
-      name: `Starting area of the ${SIDE_NAMES[side]}`,
-      colour: palette.startingAreas[side],
-      opacity: 1,
-      line: null,
-      striped: true,
-    })),
-  ];
+export function startingAreaLegendEntries(palette: MapPalette): LegendEntry[] {
+  return SIDES.map((side) => ({
+    key: side,
+    name: `Starting area of the ${SIDE_NAMES[side]}`,
+    colour: palette.startingAreas[side],
+    opacity: 1,
+    line: null,
+    striped: true,
+  }));
 }
 
 /**
@@ -214,7 +199,7 @@ export function outlineLegendEntries(palette: MapPalette): LegendEntry[] {
 /**
  * CSIM2, Layout: once a Blast has burst in the Tactical combat shown, the legend also names what a Blast leaves on
  * the Map view beside its colour: the flames over a Burning Tile, the scorch on the floor, and the soot on the ragged
- * edge of a Piece of which some Voxel columns are broken. Rubble needs no line: it has the colour of its Piece.
+ * edge of a Piece of which some Voxel columns are broken.
  */
 export function blastLegendEntries(palette: MapPalette): LegendEntry[] {
   return [

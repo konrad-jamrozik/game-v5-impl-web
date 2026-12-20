@@ -66,7 +66,6 @@ import {
   crownsButtonLabel,
   editMapButtonLabel,
   legendHeading,
-  legendEntries,
   outlineLegendEntries,
   lookButtonLabel,
   nextLook,
@@ -75,6 +74,7 @@ import {
   sightLineLegendEntries,
   wallsButtonLabel,
   sightLegendEntries,
+  startingAreaLegendEntries,
 } from '../combat-simulator-v2.ts';
 import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import { povMessage, povOf } from '../combat-v2/pov.ts';
@@ -303,7 +303,7 @@ import {
   type Make,
 } from '../combat-v2/map-generation.ts';
 import { glassBoxes } from '../combat-v2/map-look.ts';
-import { legendPieces, mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
+import { mapShown, pieceCatalogOfTools, type MapShown } from '../combat-v2/map-model.ts';
 import { outlinedBody, outlinedIn } from '../combat-v2/body-outlines.ts';
 import { placeInputs, placesOf } from '../combat-v2/placing.ts';
 import type { MapPointerEvent, MapSceneHandle } from '../combat-v2/map-scene.ts';
@@ -378,12 +378,12 @@ const sameRegion = (a: Region | null, b: Region | null): boolean =>
   (a !== null && b !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 
 const BLAST_LEGEND = blastLegendEntries(MAP_PALETTE);
+/** CSIM2, Layout: what the legend names of a Combat map. */
+const STARTING_AREA_LEGEND = startingAreaLegendEntries(MAP_PALETTE);
 /** PCAT, Panel, Voxel outlines: what the legend names while the outlines are drawn. */
 const OUTLINE_LEGEND = outlineLegendEntries(MAP_PALETTE);
 /** CSIM2, Layout: what the legend names while the Combatant outlines checkbox is on. */
 const FIGURE_OUTLINE_LEGEND = figureOutlineLegendEntries(MAP_PALETTE);
-/** CSIM2, Layout: a legend that names more things than this lists them in columns of this many. */
-const LEGEND_ROWS = 14;
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
 /** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
@@ -1561,15 +1561,6 @@ export function CombatSimulatorV2({
   }
   /** What the Map view shows of the Combat map: the ground of the Tactical combat shown, or the Combat map selected. */
   const shownMap = groundKept.current?.map ?? mapPlain;
-  // CSIM2, Layout: the legend names each kind of Piece that stands on the Combat map shown and each Starting area.
-  // PCAT: while the Piece catalogue is open, those of what it shows, which has Starting areas only where it is a
-  // Combat map.
-  const legendMap = catalogue?.map ?? shownMap;
-  const legendAreas = catalogue?.startingAreas ?? true;
-  const mapLegend = useMemo(
-    () => legendEntries(MAP_PALETTE, legendMap === null ? [] : legendPieces(legendMap), legendAreas),
-    [legendMap, legendAreas],
-  );
 
   const drop = () => {
     if (fightNow.current !== null) {
@@ -2971,11 +2962,12 @@ export function CombatSimulatorV2({
     };
   }, [holdTurnKey]);
 
-  // CSIM2, Layout: while the Sight part shades the Line of sight of a side, the legend also shows the four steps of
+  // CSIM2, Layout: the legend names each Starting area. PCAT: what the Piece catalogue shows has them only where it is a
+  // Combat map. While the Sight part shades the Line of sight of a side, the legend also shows the four steps of
   // that shade, and while it draws Sight lines, their three looks. Once a Blast has burst in the Tactical combat
   // shown, it also names what a Blast leaves on the Map view.
   const legend = [
-    ...mapLegend,
+    ...((catalogue?.startingAreas ?? true) ? STARTING_AREA_LEGEND : []),
     ...((catalogue === null ? voxelsShown : catalogue.outlines !== null) ? OUTLINE_LEGEND : []),
     ...(drawnCombat !== null && drawnCombat.blasts.some((effect) => effect.burst) ? BLAST_LEGEND : []),
     ...(sightWhose !== null && sightOne === null ? sightLegendEntries(MAP_PALETTE, sightWhose.side) : []),
@@ -3518,124 +3510,123 @@ export function CombatSimulatorV2({
             ) : null}
             {/* CSIM2, Layout: the Music control at the bottom right corner of the Map view. */}
             {musicShown ? <MusicControl snapshot={snapshot} over="map-view" testIdPrefix="sim2-" /> : null}
-            {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. */}
-            <div className="map-legend" data-testid="map-legend">
-              <button
-                type="button"
-                className="map-legend-heading"
-                data-testid="map-legend-heading"
-                data-sound="select"
-                aria-expanded={legendExpanded}
-                title={`${legendExpanded ? 'Collapse' : 'Expand'} the legend (${LEGEND_KEY})`}
-                onClick={(event) => {
-                  setOptions({ legendExpanded: !legendExpanded });
-                  event.currentTarget.blur();
-                }}
-              >
-                {legendHeading(legendExpanded)}
-              </button>
-              {legendExpanded ? (
-                <ul
-                  data-testid="map-legend-entries"
-                  aria-label="Legend"
-                  className={legend.length > LEGEND_ROWS ? 'map-legend-columns' : undefined}
+            {/* CSIM2, Layout: the legend, at the left side of the Map view. Its heading collapses and expands it. It is
+                not there while it has nothing to name, e.g. over one kind of Piece of the Piece catalogue. */}
+            {legend.length === 0 && !reading ? null : (
+              <div className="map-legend" data-testid="map-legend">
+                <button
+                  type="button"
+                  className="map-legend-heading"
+                  data-testid="map-legend-heading"
+                  data-sound="select"
+                  aria-expanded={legendExpanded}
+                  title={`${legendExpanded ? 'Collapse' : 'Expand'} the legend (${LEGEND_KEY})`}
+                  onClick={(event) => {
+                    setOptions({ legendExpanded: !legendExpanded });
+                    event.currentTarget.blur();
+                  }}
                 >
-                  {legend.map((entry) => (
-                    <li key={entry.key}>
-                      <span
-                        className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.dark === true ? ' map-legend-dark' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
-                        style={{ color: entry.colour, opacity: entry.opacity }}
-                      />
-                      {entry.name}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {legendExpanded && reading ? (
-                <div className="map-legend-symbols">
-                  <div>
-                    {/* CSIM2, Layout: the legend names the symbol of each Task. */}
-                    {taskSymbolsOn ? (
-                      <ul data-testid="map-legend-tasks" aria-label="Task symbols">
-                        {TASKS.map((task) => (
-                          <li key={task}>
-                            <SymbolIcon symbol={TASK_SYMBOLS[task]} />
-                            {TASK_NAMES[task]}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
-                    {taskSymbolsOn ? (
-                      <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
-                        {SYMBOL_LOOKS.map((look) => (
-                          <li key={look.key}>
-                            <SymbolIcon
-                              symbol={look.symbol}
-                              style={{ color: look.colour, opacity: look.opacity }}
-                            />
-                            {look.name}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
+                  {legendHeading(legendExpanded)}
+                </button>
+                {legendExpanded ? (
+                  <ul data-testid="map-legend-entries" aria-label="Legend">
+                    {legend.map((entry) => (
+                      <li key={entry.key}>
+                        <span
+                          className={`map-legend-colour${entry.striped === true ? ' map-legend-striped' : ''}${entry.dark === true ? ' map-legend-dark' : ''}${entry.line === null ? '' : ` map-legend-line map-legend-line-${entry.line}`}`}
+                          style={{ color: entry.colour, opacity: entry.opacity }}
+                        />
+                        {entry.name}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {legendExpanded && reading ? (
+                  <div className="map-legend-symbols">
+                    <div>
+                      {/* CSIM2, Layout: the legend names the symbol of each Task. */}
+                      {taskSymbolsOn ? (
+                        <ul data-testid="map-legend-tasks" aria-label="Task symbols">
+                          {TASKS.map((task) => (
+                            <li key={task}>
+                              <SymbolIcon symbol={TASK_SYMBOLS[task]} />
+                              {TASK_NAMES[task]}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
+                      {taskSymbolsOn ? (
+                        <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
+                          {SYMBOL_LOOKS.map((look) => (
+                            <li key={look.key}>
+                              <SymbolIcon
+                                symbol={look.symbol}
+                                style={{ color: look.colour, opacity: look.opacity }}
+                              />
+                              {look.name}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                    <div>
+                      {/* Symbols: what holds a Combatant back, whose symbol stands in place of that of its Task. */}
+                      {taskSymbolsOn ? (
+                        <ul
+                          data-testid="map-legend-held-back"
+                          aria-label="Symbols of what holds a Combatant back"
+                        >
+                          {HELD_BACK_LOOKS.map((held) => (
+                            <li key={held.key}>
+                              <SymbolIcon symbol={held.symbol} style={{ color: held.colour }} />
+                              {held.name}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
+                      {strainBarsOn || contactsOn ? (
+                        <ul data-testid="map-legend-bars" aria-label="Strain bars and Contacts">
+                          {(strainBarsOn ? BAR_LOOKS : []).map((bar) => (
+                            <li key={bar.key}>
+                              <span
+                                className="map-legend-colour map-legend-bar"
+                                style={{ color: bar.colour }}
+                              />
+                              {bar.name}
+                            </li>
+                          ))}
+                          {contactsOn ? (
+                            <li>
+                              <SymbolIcon symbol="question" />
+                              Contact
+                            </li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                      {/* CSIM2, Layout: the legend shows the Exposure symbol at three severities. */}
+                      {exposureSymbolsOn ? (
+                        <ul data-testid="map-legend-exposure" aria-label="Exposure symbols">
+                          {EXPOSURE_LEGEND.map((severity) => (
+                            <li key={severity}>
+                              <SymbolIcon
+                                symbol="triangle"
+                                style={{
+                                  color: dangerScaleHex(severity),
+                                  opacity: exposureOpacity(severity),
+                                }}
+                              />
+                              Exposure: severity {severity}%
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
                   </div>
-                  <div>
-                    {/* Symbols: what holds a Combatant back, whose symbol stands in place of that of its Task. */}
-                    {taskSymbolsOn ? (
-                      <ul
-                        data-testid="map-legend-held-back"
-                        aria-label="Symbols of what holds a Combatant back"
-                      >
-                        {HELD_BACK_LOOKS.map((held) => (
-                          <li key={held.key}>
-                            <SymbolIcon symbol={held.symbol} style={{ color: held.colour }} />
-                            {held.name}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
-                    {strainBarsOn || contactsOn ? (
-                      <ul data-testid="map-legend-bars" aria-label="Strain bars and Contacts">
-                        {(strainBarsOn ? BAR_LOOKS : []).map((bar) => (
-                          <li key={bar.key}>
-                            <span
-                              className="map-legend-colour map-legend-bar"
-                              style={{ color: bar.colour }}
-                            />
-                            {bar.name}
-                          </li>
-                        ))}
-                        {contactsOn ? (
-                          <li>
-                            <SymbolIcon symbol="question" />
-                            Contact
-                          </li>
-                        ) : null}
-                      </ul>
-                    ) : null}
-                    {/* CSIM2, Layout: the legend shows the Exposure symbol at three severities. */}
-                    {exposureSymbolsOn ? (
-                      <ul data-testid="map-legend-exposure" aria-label="Exposure symbols">
-                        {EXPOSURE_LEGEND.map((severity) => (
-                          <li key={severity}>
-                            <SymbolIcon
-                              symbol="triangle"
-                              style={{
-                                color: dangerScaleHex(severity),
-                                opacity: exposureOpacity(severity),
-                              }}
-                            />
-                            Exposure: severity {severity}%
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            )}
           </section>
         </div>
 

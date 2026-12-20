@@ -1095,7 +1095,6 @@ test('CSIM2, Opening the Combat simulator V2: its address shows the screen, whic
   // Layout, Walls: walls are cut down when the screen opens, so the button offers to show them all.
   await expect(id(page, 'sim2-walls')).toContainText('Show all walls');
   await expect(id(page, 'sim2-reset-view')).toBeEnabled();
-  await expect(id(page, 'map-legend')).toContainText('Wall with window');
   await expect(id(page, 'map-legend')).toContainText("Starting area of the Enemies' side");
   // CSIM2, Map view: the browser of the tests offers no WebGL 2, so the message stands in its place, and the rest of
   // the screen works.
@@ -1616,8 +1615,8 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
     'aria-checked',
     'true',
   );
-  // What the Map view shows is "One kind", so the legend names the kind selected and nothing else.
-  await expect(id(page, 'map-legend-entries').locator('li')).toHaveText([kinds[0]!]);
+  // What the Map view shows is "One kind", which has no Starting area, so the legend has nothing to name.
+  await expect(id(page, 'map-legend')).toHaveCount(0);
   // Facts of an Edge piece that is a Door: its Movement and the kind it opens as.
   await id(page, 'pcat-kind-door').click();
   await expect(id(page, 'pcat-fact-name')).toHaveText('Door');
@@ -1659,9 +1658,7 @@ test('PCAT, Panel: Show, the Kinds, Variant and Quarter turn, the Facts, Voxel o
   await id(page, 'pcat-show').selectOption({ label: 'All kinds' });
   await expect(id(page, 'pcat-variant')).toHaveCount(0);
   await expect(id(page, 'pcat-turn')).toHaveCount(0);
-  // "All kinds" shows every kind, so the legend names each of them, and no Starting area.
-  await expect(id(page, 'map-legend-entries').locator('li')).toHaveCount(kinds.length);
-  // "Combat map" shows the Combat map of the Combat map select, so the legend names its Starting areas as well.
+  // "Combat map" shows the Combat map of the Combat map select, so the legend names its Starting areas.
   await id(page, 'pcat-show').selectOption({ label: 'Combat map' });
   await expect(id(page, 'map-legend-entries')).toContainText("Starting area of the Agents' side");
 

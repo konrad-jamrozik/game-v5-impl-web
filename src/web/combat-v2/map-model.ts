@@ -863,14 +863,7 @@ export function startingAreaTints(layout: Layout): Tint[] {
   return tints;
 }
 
-/** CSIM2, Layout: a kind of Piece as the legend names it: by its `name`, beside its colour. */
-export interface LegendPiece {
-  readonly id: string;
-  readonly name: string;
-  readonly colour: string;
-}
-
-/** CSIM2, Layout: the colour of a kind of Piece in the legend: that of most of its Voxels. */
+/** MAPED, Brushes: the colour by which a kind of Piece is shown: that of most of its Voxels. */
 export function colourOfKind(pieces: PieceCatalog, kind: PieceKind): string {
   const { voxels } = pieces.form(kind.id);
   const counts = voxels.materials.map(() => 0);
@@ -881,23 +874,6 @@ export function colourOfKind(pieces: PieceCatalog, kind: PieceKind): string {
   }
   const most = counts.indexOf(Math.max(...counts));
   return pieces.material(voxels.materials[most] ?? '')?.color ?? UNKNOWN_COLOUR;
-}
-
-/**
- * CSIM2, Layout: each kind of Piece that stands on the Combat map shown, in the order of the kinds of the Game build,
- * each with its colour. An Open Door is of the kind it is once opened.
- */
-export function legendPieces(shown: MapShown): LegendPiece[] {
-  const standing = standingOf(shown);
-  const stand = new Set<string>();
-  for (const piece of [...standing.northEdges, ...standing.westEdges, ...standing.objects]) {
-    if (piece !== null) {
-      stand.add(piece.kind.id);
-    }
-  }
-  return shown.pieces.kinds
-    .filter((kind) => stand.has(kind.id))
-    .map((kind) => ({ id: kind.id, name: kind.name, colour: colourOfKind(shown.pieces, kind) }));
 }
 
 /**

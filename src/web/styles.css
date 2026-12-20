@@ -6684,14 +6684,6 @@ label:has(> input[type='checkbox']:disabled) {
   list-style: none;
 }
 
-/* CSIM2, Layout: a legend that names more than 14 things lists them in columns of 14, so that it is as high as the
-   Map view at most, e.g. on a Combat map that holds many kinds of Piece. */
-.map-legend ul.map-legend-columns {
-  grid-auto-flow: column;
-  grid-template-rows: repeat(14, auto);
-  column-gap: 16px;
-}
-
 /* CSIM2, Layout: the heading of the legend is a button with an arrow, which collapses and expands it. */
 .map-legend-heading {
   padding: 0;
