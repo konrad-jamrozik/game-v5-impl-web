@@ -10,6 +10,7 @@
  *   Sprint step one hand carries it, and both arms pump.
  * - **Recover:** its weapon is kicked back along itself with its muzzle up, and its arms give with it.
  * - **Kneeling:** it is down on its right knee, its left foot ahead, as much lower as its pose says.
+ * - **Lying low:** it is down on both knees, bowed down between them, with its weapon held across it under its chest.
  * - **Lean:** it bends its upper body out, and holds its weapon as far out as its pose says.
  * - **Release:** its left arm throws the Explosive, lifts a tube to its shoulder, or sets the Explosive on the floor,
  *   while its right hand keeps its weapon.
@@ -20,7 +21,7 @@
  * `figure-parts.ts` models the parts, and gives each part to the scene in metres, each `CENTIMETRE` long. Nothing here
  * reads the page.
  */
-import type { StepType } from '../../engine/index.ts';
+import { BODY_HEIGHTS, type StepType } from '../../engine/index.ts';
 import type { ShotKind } from '../combat-replay.ts';
 import { explosiveShapes, type BlastShape } from './blast-effects.ts';
 import type { FigureLimp, FigurePose, FigureRelease, ScenePoint } from './combat-view.ts';
@@ -65,6 +66,7 @@ import {
   type Skeleton,
   type WeaponHold,
 } from './figure-parts.ts';
+import { VOXEL } from './map-model.ts';
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 const lerp = (from: number, to: number, share: number): number => from + (to - from) * share;
@@ -134,6 +136,8 @@ function partTurn(turn: Mat3, share: number): Mat3 {
 const DOWN: Vec3 = [0, -1, 0];
 /** The top of a head is round: this far around a point this far below where it ends. */
 const CROWN = 5;
+/** The middle of a head, from the foot of the neck. */
+const SKULL: Vec3 = [0, 13.5, 0.5];
 
 /** Where the feet and the hands of a figure are, around the middle of its pelvis, and how its joints bend. */
 interface Reach {
@@ -183,7 +187,7 @@ function bodyOf(skeleton: Skeleton, reach: Reach): Body {
   };
   parts.head = head;
   extent.push(
-    [inFrame(head, [0, 13.5, 0.5]), skeleton.reach.head],
+    [inFrame(head, SKULL), skeleton.reach.head],
     [inFrame(head, [0, skeleton.crown - CROWN, 0]), CROWN],
     [inFrame(torso, [0, -3, 0]), 6],
     [inFrame(torso, [0, 41, 11 + skeleton.girth + skeleton.vest]), 1],
@@ -527,6 +531,38 @@ const KNEELING = {
   rests: 42,
 } as const;
 
+/**
+ * CSIM2, Combatants on the Map view, Kneeling and Lean: how a figure that is Lying low is down: on both knees, which are
+ * apart, with its feet on their toes beside its pelvis, and its upper body bowed down between its thighs, so that no
+ * leg is in the way of its chest. From its heels to its head it is short enough to stay clear of an Edge piece, which
+ * reaches one Voxel into its Tile, ahead of it or behind it; a longer pose would have its head or its boots in the Piece
+ * it hides behind. Lengths are in centimetres around the middle of its place, and angles in degrees.
+ */
+const LYING = {
+  /** It goes over from Kneeling to this while it is this much to this much lower than a figure that stands. */
+  from: ((BODY_HEIGHTS.standing - BODY_HEIGHTS.kneeling) * VOXEL) / CENTIMETRE,
+  to: ((BODY_HEIGHTS.standing - BODY_HEIGHTS.low) * VOXEL) / CENTIMETRE,
+  /** Its pelvis sinks this far, and is this far ahead. */
+  sinks: 79,
+  ahead: -31,
+  /** Its head is bowed this much farther than its upper body has it. */
+  bowed: 38,
+  /** How far to its side each knee and each ankle is. */
+  knee: 27,
+  ankle: 20,
+  /** How far each foot is turned over, its heel up, in degrees. */
+  pitch: 80,
+  /** Where the middle of a long weapon is, which it holds in both hands, and where a short one is, in its right hand. */
+  long: { at: [0, 19, 25], yaw: 88, pitch: 20 },
+  short: { at: [-12, 11, 27], yaw: 65, pitch: 0 },
+  /** Where its left hand lies on the floor while it holds no weapon. */
+  palm: [17, 5, 30],
+  /** Its elbows bend back, along its sides. */
+  poles: { right: [-0.4, 0.4, -1], left: [0.4, 0.4, -1] },
+  /** Halfway down from Kneeling its left foot, which goes from ahead of it to behind it, is this far out to its side. */
+  round: [26, 5, 0],
+} as const;
+
 /** How a figure kneels: where its pelvis and the leg behind it are, around the middle of its place. */
 interface Knelt {
   /** How much lower than a figure that stands it is, of which its pelvis has sunk this far. */
@@ -536,6 +572,8 @@ interface Knelt {
   readonly ahead: number;
   /** How far its upper body bows forward, in degrees, to be as low as it is. */
   readonly bow: number;
+  /** How far its head is bowed beside that, in degrees. */
+  readonly bowed: number;
   /** How far it is down: 0 while it stands, and 1 from when its knee is on the floor. */
   readonly down: number;
   /** Its right knee on the floor, and the ankle behind it. */
@@ -544,26 +582,40 @@ interface Knelt {
   /** How far the foot behind it is turned over, in degrees, and how high its ankle is at least, so that it clears the floor. */
   readonly pitch: number;
   readonly clear: number;
+  /** How far it has gone over from Kneeling to Lying low, from 0 to 1. */
+  readonly low: number;
+  /** Where its knees and its ankles are once it is Lying low. */
+  readonly lowKnee: Sided<Vec3>;
+  readonly lowAnkle: Sided<Vec3>;
+  /** How high the ankle of its left foot is at least as that foot turns over, so that it clears the floor. */
+  readonly lowClear: number;
 }
 
-/** How high above its pelvis the head of a figure ends, whose upper body leans this far forward, in degrees. */
-function crownOver(skeleton: Skeleton, lean: number): number {
+/**
+ * How high above its pelvis the head of a figure ends, whose upper body leans this far forward and whose head is bowed
+ * this far beside that, in degrees. The back of a head that is bowed far is higher than its crown.
+ */
+function crownOver(skeleton: Skeleton, lean: number, bowed: number): number {
   const neck = turned(turnX(lean), sub(skeleton.neck, skeleton.root));
-  const head = turned(turnX(lean * (1 - HEAD_UP)), [0, skeleton.crown - CROWN, 0]);
-  return neck[1] + head[1] + CROWN;
+  const nod = turnX(lean * (1 - HEAD_UP) + bowed);
+  const crown = turned(nod, [0, skeleton.crown - CROWN, 0])[1] + CROWN;
+  return neck[1] + (bowed > 0 ? Math.max(crown, turned(nod, SKULL)[1] + skeleton.reach.head) : crown);
 }
 
-/** How far the upper body of a figure bows forward, in degrees, for its head to end this much lower. */
-function bowFor(skeleton: Skeleton, lower: number): number {
+/**
+ * How far the upper body of a figure bows forward, in degrees, for its head, which is bowed this far beside that, to
+ * end this much lower.
+ */
+function bowFor(skeleton: Skeleton, lower: number, bowed: number): number {
   if (lower <= 0) {
     return 0;
   }
-  const upright = crownOver(skeleton, 0);
+  const upright = crownOver(skeleton, 0, 0);
   let low = 0;
   let high = 80;
   for (let step = 0; step < 24; step += 1) {
     const middle = (low + high) / 2;
-    if (upright - crownOver(skeleton, middle) < lower) {
+    if (upright - crownOver(skeleton, middle, bowed) < lower) {
       low = middle;
     } else {
       high = middle;
@@ -600,7 +652,8 @@ function bootOf(build: FigureBuild): readonly Vec3[] {
  * CSIM2, Combatants on the Map view, Kneeling and Lean: how a figure kneels that is `lower` centimetres lower than one
  * that stands, whose pelvis is `hips` high while it stands; null for one that is no lower. Its pelvis sinks, and its
  * right knee comes to the floor under it. From then on the knee stays where it is, and the pelvis goes back over the
- * heel as it sinks further. `boot` is the corners of the boot of its right foot, see `bootOf`.
+ * heel as it sinks further. One that is lower than a Kneeling one goes over to `LYING`. `boot` is the corners of the
+ * boot of its right foot, see `bootOf`.
  */
 function kneelingOf(skeleton: Skeleton, boot: readonly Vec3[], hips: number, lower: number): Knelt | null {
   if (lower <= 0) {
@@ -617,7 +670,8 @@ function kneelingOf(skeleton: Skeleton, boot: readonly Vec3[], hips: number, low
   const down = eased(clamp01(sunk / (hips - kneeY - hang)));
   const rise = hips - sunk - kneeY;
   const back = rise >= hang ? 0 : Math.sqrt(hang * hang - rise * rise);
-  const pitch = KNEELING.pitch * down;
+  const low = eased(clamp01((lower - LYING.from) / (LYING.to - LYING.from)));
+  const pitch = lerp(KNEELING.pitch * down, LYING.pitch, low);
   // How high the ankle of a foot is that is turned this far over and touches the floor.
   const clearOf = (turn: number): number => {
     const over = turnX(turn);
@@ -625,16 +679,39 @@ function kneelingOf(skeleton: Skeleton, boot: readonly Vec3[], hips: number, low
   };
   // Behind its knee its ankle is as high as its foot stands on its toes.
   const high = Math.min(clearOf(KNEELING.pitch), kneeY + shin * 0.9);
+  // Lying low: each knee is on the floor as far ahead as its thigh reaches, and each ankle as far behind it.
+  const reachOf = (long: number, ...aside: readonly number[]): number =>
+    Math.sqrt(
+      Math.max(
+        0,
+        aside.reduce((left, each) => left - each * each, long * long),
+      ),
+    );
+  const lowKnee = sided((side): Vec3 => {
+    const thighs = reachOf(thigh, LYING.knee - skeleton.hip.left[0], hips - LYING.sinks - kneeY);
+    return [signOf(side) * LYING.knee, kneeY, LYING.ahead + thighs];
+  });
+  const lowAnkle = sided((side): Vec3 => {
+    const toes = clearOf(LYING.pitch);
+    const shins = reachOf(shin, LYING.knee - LYING.ankle, toes - kneeY);
+    return [signOf(side) * LYING.ankle, toes, lowKnee[side][2] - shins];
+  });
+  const sinks = lerp(sunk, LYING.sinks, low);
   return {
     lower,
-    sunk,
-    ahead: KNEELING.knee * down - back - hip[2],
-    bow: bowFor(skeleton, lower - sunk),
+    sunk: sinks,
+    ahead: lerp(KNEELING.knee * down - back - hip[2], LYING.ahead, low),
+    bow: bowFor(skeleton, lower - sinks, LYING.bowed * low),
+    bowed: LYING.bowed * low,
     down,
     knee: [kneeX, kneeY, KNEELING.knee],
     ankle: [kneeX, high, KNEELING.knee - Math.sqrt(shin * shin - (high - kneeY) ** 2)],
     pitch,
     clear: clearOf(pitch),
+    low,
+    lowClear: low > 0 ? clearOf(LYING.pitch * low) : 0,
+    lowKnee,
+    lowAnkle,
   };
 }
 
@@ -804,6 +881,7 @@ function posedOf(pose: FigurePose): Posed {
   const { gait, strength, beat } = going;
   const knelt = kneelingOf(skeleton, bootOf(pose.build), going.hips, Math.max(0, pose.kneel) / CENTIMETRE);
   const down = knelt === null ? 0 : knelt.down;
+  const lying = knelt === null ? 0 : knelt.low;
   // How far out it holds its weapon, in its own frame.
   const out: Vec3 =
     pose.lean === null
@@ -826,9 +904,10 @@ function posedOf(pose: FigurePose): Posed {
   const atRest = plain && thrust === 0 && leans === 0 && going.hips === skeleton.root[1];
   const borne = (point: Vec3): Vec3 =>
     atRest ? point : add(standing, turned(lean, sub(point, skeleton.root)));
-  // A Kneeling figure bows forward, and one that leans bends to the side it leans to.
+  // A Kneeling figure bows forward, and one that leans bends to the side it leans to, unless it is Lying low.
   const bow = leans + (knelt === null ? 0 : knelt.bow);
-  const tilt = far <= 0 ? IDENTITY : tiltFor(skeleton, times(out, LEANING.chest - LEANING.hips));
+  const tilt =
+    far <= 0 ? IDENTITY : tiltFor(skeleton, times(out, (LEANING.chest - LEANING.hips) * (1 - lying)));
   const bent = plain ? lean : after(tilt, turnX(bow));
   const upper = (point: Vec3): Vec3 =>
     plain ? borne(point) : add(standing, turned(bent, sub(point, skeleton.root)));
@@ -871,6 +950,18 @@ function posedOf(pose: FigurePose): Posed {
       roll: 0,
     };
   }
+  // Lying low: whether its weapon was raised or not, it holds it across itself under its chest, off the floor.
+  const isLong = hold.support.lowered !== null;
+  if (lying > 0) {
+    const { at, yaw, pitch } = isLong ? LYING.long : LYING.short;
+    const middle = turned(after(turnY(yaw), turnX(pitch)), [0, 0, isLong ? hold.middle : 0]);
+    held = {
+      at: mix(held.at, sub(add(at, times(out, LEANING.hips)), middle), lying),
+      yaw: lerp(held.yaw, yaw, lying),
+      pitch: lerp(held.pitch, pitch, lying),
+      roll: 0,
+    };
+  }
   const grip = frameOf(held);
   const free = mix(hold.idle.lowered, hold.idle.raised, raised);
   // A hand that holds nothing swings against the foot of its side.
@@ -895,7 +986,9 @@ function posedOf(pose: FigurePose): Posed {
   };
   const low = supported(hold.support.lowered);
   const high = supported(hold.support.raised);
-  const other = mix(low, high, raised);
+  const taken = mix(low, high, raised);
+  const other =
+    lying > 0 ? mix(taken, isLong ? low : add(LYING.palm, times(out, LEANING.hips)), lying) : taken;
   // Release: its left arm throws the Explosive, lifts the tube, or sets the Explosive down, and its right hand keeps
   // its weapon.
   const release = pose.release ?? null;
@@ -917,11 +1010,14 @@ function posedOf(pose: FigurePose): Posed {
     if (knelt === null) {
       return leant;
     }
+    const lies = add(knelt.lowAnkle[side], times(out, LEANING.hips));
     if (side === 'left') {
-      return add(leant, [0, 0, KNEELING.ahead * down]);
+      const at = mix(add(leant, [0, 0, KNEELING.ahead * down]), lies, lying);
+      const round = add(at, times(LYING.round, 4 * lying * (1 - lying)));
+      return [round[0], Math.max(round[1], knelt.lowClear), round[2]];
     }
     const at = mix(leant, add(knelt.ankle, times(out, LEANING.hips)), down);
-    return [at[0], Math.max(at[1], knelt.clear), at[2]];
+    return mix([at[0], Math.max(at[1], knelt.clear), at[2]], lies, lying);
   };
   const upright: Reach = {
     ankle: sided((side) => local(ankle(side))),
@@ -939,7 +1035,8 @@ function posedOf(pose: FigurePose): Posed {
         side === 'left'
           ? KNEELING.pole
           : sub(knelt.knee, [hip[0], going.hips - knelt.sunk, knelt.ahead + hip[2]]);
-      return mix(unit(rest), unit(kneels), down);
+      const lies = sub(knelt.lowKnee[side], [hip[0], going.hips - LYING.sinks, LYING.ahead + hip[2]]);
+      return mix(mix(unit(rest), unit(kneels), down), unit(lies), lying);
     }),
     hand: {
       left: local(leftHand),
@@ -947,18 +1044,18 @@ function posedOf(pose: FigurePose): Posed {
     },
     elbow: sided((side) => {
       const held = mix(hold.poles.lowered[side], hold.poles.raised[side], raised);
-      const pole = pumps > 0 ? mix(held, PUMP.poles[side], pumps) : held;
+      const pole = mix(pumps > 0 ? mix(held, PUMP.poles[side], pumps) : held, LYING.poles[side], lying);
       return side === 'left' && releasing !== null ? mix(pole, releasing.pole, releasing.weight) : pole;
     }),
     loose: 0,
     pitch: sided((side) =>
       knelt !== null && side === 'right'
         ? knelt.pitch + going.feet[side].pitch * (1 - down)
-        : going.feet[side].pitch,
+        : lerp(going.feet[side].pitch, LYING.pitch, lying),
     ),
     lean: bow,
     tilt,
-    bowed: 0,
+    bowed: knelt === null ? 0 : knelt.bowed,
   };
   const body = bodyOf(skeleton, upright);
 
@@ -1173,8 +1270,6 @@ export const DOLL_POINTS = 20;
 /** The points of the body: those before the two of the weapon. */
 export const DOLL_BODY_POINTS = 18;
 
-/** The middle of the head lies this far above and ahead of the foot of the neck, in centimetres. */
-const HEAD_MIDDLE: Vec3 = [0, 13.5, 0.5];
 /** The point of the belly lies this far above the middle of the pelvis, in centimetres. */
 const BELLY = 32;
 /** The point at the toe of a boot lies this far above its sole and behind its tip, in centimetres. */
@@ -1219,7 +1314,7 @@ export function dollOf(build: FigureBuild): DollBuild {
     const deep = 10 + skeleton.girth + skeleton.vest;
     put('pelvis', skeleton.root, 10 + skeleton.girth);
     put('chest', skeleton.neck, deep);
-    put('head', add(skeleton.neck, HEAD_MIDDLE), reach.head);
+    put('head', add(skeleton.neck, SKULL), reach.head);
     put('belly', add(skeleton.root, [0, BELLY, 0]), deep);
     for (const side of SIDES) {
       const name = side === 'left' ? 'Left' : 'Right';
@@ -1271,7 +1366,7 @@ export function dollStart(pose: FigurePose): DollStart {
   const { parts } = figure;
   put('pelvis', parts.torso.at);
   put('chest', parts.head.at);
-  put('head', inFrame(parts.head, HEAD_MIDDLE));
+  put('head', inFrame(parts.head, SKULL));
   put('belly', inFrame(parts.torso, [0, BELLY, 0]));
   for (const side of SIDES) {
     const name = side === 'left' ? 'Left' : 'Right';
@@ -1369,7 +1464,7 @@ function framesOfLimp(build: FigureBuild, shot: ShotKind, limp: FigureLimp): Dol
   parts.torso = { turn: torsoTurn, at: pelvis };
   const neck = onTorso(skeleton.neck);
   parts.head = {
-    turn: after(turnFromTo(turned(torsoTurn, unit(HEAD_MIDDLE)), unit(sub(at('head'), neck))), torsoTurn),
+    turn: after(turnFromTo(turned(torsoTurn, unit(SKULL)), unit(sub(at('head'), neck))), torsoTurn),
     at: neck,
   };
   /** A bone from its joint toward a point: turned from how it rests on the part it hangs on, and where it ends. */
