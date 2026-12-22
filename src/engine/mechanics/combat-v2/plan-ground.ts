@@ -376,6 +376,45 @@ export class Openness {
 }
 
 /**
+ * TAI, Spacing: how near two Tiles lie to each other, by the square of the distance between them: 1 for the same Tile, and
+ * less the further apart they are, down to 0 at `apart` Tiles.
+ */
+export const closeness = (square: number, apart: number): number =>
+  square >= apart * apart ? 0 : 1 - Math.sqrt(square) / apart;
+
+/** TAI, Spacing: how near others of the side are to each Tile, or are to be; filled anew for each Plan. */
+export class Nearness {
+  private readonly sums: Float32Array;
+
+  constructor(size: number) {
+    this.sums = new Float32Array(size);
+  }
+
+  clear(): void {
+    this.sums.fill(0);
+  }
+
+  /** Counts one more that is on a Tile, or is to go there, for each Tile less than `apart` Tiles from it. */
+  add({ width, height }: Ground, tile: number, apart: number, weight = 1): void {
+    const { sums } = this;
+    const x = tile % width;
+    const y = (tile - x) / width;
+    for (let ty = Math.max(0, y - apart); ty <= Math.min(height - 1, y + apart); ty += 1) {
+      for (let tx = Math.max(0, x - apart); tx <= Math.min(width - 1, x + apart); tx += 1) {
+        const near = closeness((tx - x) * (tx - x) + (ty - y) * (ty - y), apart);
+        if (near > 0) {
+          sums[ty * width + tx] = (sums[ty * width + tx] as number) + weight * near;
+        }
+      }
+    }
+  }
+
+  at(tile: number): number {
+    return this.sums[tile] as number;
+  }
+}
+
+/**
  * TAI, Search with Plans: a narrow opening that a way goes through, e.g. a Doorway: one that nobody passes beside it.
  */
 export interface DoorwayOnWay {

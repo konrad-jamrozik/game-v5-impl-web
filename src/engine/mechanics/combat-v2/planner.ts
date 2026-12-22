@@ -4,7 +4,8 @@
  * can reach, all round the opponents, each by a way that keeps out of watched ground. A Plan picks one of these for
  * each, and the Forecast says what it comes to. From several first drafts, among them the present Plan, the Tactician
  * changes one Combatant at a time while that makes the Plan better, and keeps the present Plan unless another is better
- * by a margin, so that nobody runs back and forth between two that are as good.
+ * by a margin, so that nobody runs back and forth between two that are as good. A Fire team that has nobody to fight
+ * goes to its Goal Tile instead (`plan-goal.ts`).
  *
  * It knows what its side knows: whoever asks hands in the picture of the side. An opponent that stays in sight stands
  * where it stands. Any other may stand where it was last known to be or anywhere on its shortest way to the Fire team,
@@ -29,9 +30,12 @@ import {
 import { DIRECTIONS, type Direction, type Side } from './map.ts';
 import type { StepTimes } from './movement.ts';
 import { forecast, startAfter, type Fighter, type ForecastRules, type PlanOption } from './plan-forecast.ts';
+import { goalTile } from './plan-goal.ts';
 import {
+  Nearness,
   Openness,
   SafeWays,
+  closeness,
   doorwayOn,
   isInCone,
   lookouts,
@@ -106,6 +110,13 @@ export const PLANNING = {
   rests: 10,
   /** What it costs to be in a place that lies open all round, as a share of one Combatant. */
   open: 0.1,
+  /** What it costs that another of its side is right beside a Combatant, as a share of one Combatant. */
+  beside: 0.04,
+  /** What that takes from a Tile that is weighed to shoot from, in hundredths of health, and in Ticks of a way. */
+  besideDealt: 12,
+  besideWay: 60,
+  /** How far from every opponent that its side fights a Fire team moves up rather than plans to fight, in Tiles. */
+  away: 36,
   /** What a Ducking Combatant takes of the harm in the open, as a share. */
   flat: 0.65,
   /** How much of an opponent that lies low a shot past its cover meets at the least, in hundredths of its body. */
@@ -231,6 +242,8 @@ interface Planning {
   readonly posts: readonly Post[];
   readonly harm: Int32Array;
   readonly open: Openness;
+  /** TAI, Spacing: how near those of the side that are not of the Fire team are to each Tile, or are to be. */
+  readonly nearness: Nearness;
   /** For each Tile: 1 where one of the side that is not of the Fire team stands or is to go. */
   readonly taken: Uint8Array;
   /** For each Tile on which one of the Fire team stands: its bit, by its place in the Fire team. */
@@ -309,6 +322,20 @@ function openFor(size: number): Openness {
     openKept.set(size, open);
   }
   return open;
+}
+
+/** How near others are to the Tiles, which each Plan fills anew, for Combat maps of one size. */
+const nearnessKept = new Map<number, Nearness>();
+
+function nearnessFor(size: number): Nearness {
+  let nearness = nearnessKept.get(size);
+  if (nearness === undefined) {
+    nearnessKept.clear();
+    nearness = new Nearness(size);
+    nearnessKept.set(size, nearness);
+  }
+  nearness.clear();
+  return nearness;
 }
 
 /** The sets of ways that the Combatants of a Fire team are planned with, for Combat maps of one size. */
@@ -712,6 +739,7 @@ function optionOf(
   const { width } = ground;
   const { rules } = sim;
   const { unit, steps } = one;
+  const others = planning.nearness.at(place.tile);
   const m = foes.length;
   const last = way.length - 1;
   const { tile, posture, deal, take, over, under } = place;
@@ -798,7 +826,10 @@ function optionOf(
       0.00003 * (ready + run) +
       (one.apart === null ? PLANNING.going * (1 - one.bold) : TOLD_GOING) * last +
       PLANNING.open * open.at(tile) +
+      PLANNING.beside * others +
       extra,
+    x: tx,
+    y: ty,
     past,
     astray: false,
   };
@@ -934,7 +965,7 @@ const cellTile = new Int32Array(CELLS);
  * The best Tiles to shoot from that a Combatant reaches, each from another side, from afar or near, or past a corner.
  */
 function shootingTiles(planning: Planning, one: PlanUnit, most: number): number[] {
-  const { ground, posts, facts, taken, open } = planning;
+  const { ground, posts, facts, taken, open, nearness } = planning;
   const { width } = ground;
   const { ways } = one;
   cellScore.fill(0);
@@ -954,6 +985,7 @@ function shootingTiles(planning: Planning, one: PlanUnit, most: number): number[
     const costs =
       0.1 * (ways.cost[tile] as number) +
       OFFERED * (facts.offered[tile] as number) +
+      PLANNING.besideDealt * nearness.at(tile) +
       500 * PLANNING.open * open.at(tile);
     const x = tile % width;
     const y = (tile - x) / width;
@@ -1005,14 +1037,17 @@ function shootingTiles(planning: Planning, one: PlanUnit, most: number): number[
 }
 
 /** Of the nearest Tiles out of sight of every opponent those that lie least open, at most `most`. */
-function hiddenTiles({ harm, taken, open }: Planning, { ways }: PlanUnit, most: number): number[] {
+function hiddenTiles({ harm, taken, open, nearness }: Planning, { ways }: PlanUnit, most: number): number[] {
   const tiles: { readonly tile: number; readonly score: number }[] = [];
   for (let place = 1; place < ways.count && tiles.length < HIDDEN; place += 1) {
     const tile = ways.reached[place] as number;
     if ((harm[tile] as number) <= QUIET && taken[tile] === 0) {
       tiles.push({
         tile,
-        score: (ways.cost[tile] as number) + 4000 * PLANNING.open * open.at(tile),
+        score:
+          (ways.cost[tile] as number) +
+          4000 * PLANNING.open * open.at(tile) +
+          PLANNING.besideWay * nearness.at(tile),
       });
     }
   }
@@ -1030,7 +1065,7 @@ function forwardTile(
   planning: Planning,
   { ways, unit, steps, bold, toughness }: PlanUnit,
 ): { readonly tile: number; readonly nearer: number } {
-  const { ground, harm, foes, taken, open, facts } = planning;
+  const { ground, harm, foes, taken, open, facts, nearness } = planning;
   const { hurt, taking } = facts;
   const near = PLANNING.near + (PLANNING.boldNear - PLANNING.near) * bold;
   const left = waysFrom(ground, [(foes[0] as PlanFoe).unit.at]);
@@ -1041,6 +1076,7 @@ function forwardTile(
       Math.max(near, left.at(at)) +
       0.1 * (ways.cost[at] as number) +
       3000 * PLANNING.open * open.at(at) +
+      PLANNING.besideWay * nearness.at(at) +
       PLANNING.risk * risk * risk
     );
   };
@@ -1160,6 +1196,8 @@ interface Team {
   readonly foes: readonly PlanFoe[];
   readonly caution: number;
   readonly rules: ForecastRules;
+  /** The distance from which on another of the Fire team takes nothing from a place, in Tiles. */
+  readonly spacing: number;
   /** What each Plan that was weighed came to, by its Timing and which option each Combatant has in it. */
   readonly values: Map<number, number>;
 }
@@ -1186,25 +1224,32 @@ function valueOf(team: Team, picks: readonly number[], timing: PlanTiming): numb
 }
 
 function weighed(
-  { units, foes, caution, rules }: Team,
+  { units, foes, caution, rules, spacing }: Team,
   picks: readonly number[],
   timing: PlanTiming,
 ): number {
   picked.length = units.length;
   let staying = 0;
   let blocked = 0;
+  let together = 0;
   for (let i = 0; i < units.length; i += 1) {
     const option = (units[i] as PlanUnit).options[picks[i] as number] as PlanOption;
     picked[i] = option;
     staying |= option.way.length === 1 ? 1 << i : 0;
   }
   for (let i = 0; i < units.length; i += 1) {
-    blocked += ((picked[i] as PlanOption).past & staying) === 0 ? 0 : IN_THE_WAY;
+    const { x, y, past } = picked[i] as PlanOption;
+    blocked += (past & staying) === 0 ? 0 : IN_THE_WAY;
+    for (let j = 0; j < i; j += 1) {
+      const other = picked[j] as PlanOption;
+      const square = (x - other.x) * (x - other.x) + (y - other.y) * (y - other.y);
+      together += closeness(square, spacing);
+    }
   }
   if (probing.on) {
     probeCount('tai.forecast', 1);
   }
-  return forecast(units, picked, foes, timing, caution, rules) - blocked;
+  return forecast(units, picked, foes, timing, caution, rules) - blocked - 2 * PLANNING.beside * together;
 }
 
 /** Gives a draft the Timing with which it comes to the most. */
@@ -1573,9 +1618,23 @@ function planOf(
 
   // The Tiles that the rest of the side has or is to have.
   const taken = new Uint8Array(ground.size);
+  const beside = nearnessFor(ground.size);
+  const spacing = sim.ai.planSpacing;
+  const goes = new Set<string>();
+  for (const plan of sim.tacticians[side].plans) {
+    if (plan.fireTeam !== fireTeam) {
+      for (const job of plan.jobs) {
+        goes.add(job.combatant);
+        beside.add(ground, tileIndex(ground, job.tile), spacing);
+      }
+    }
+  }
   for (const unit of sim.units) {
     if (unit.able && !unit.standIn && !own.includes(unit)) {
       taken[unit.at] = 1;
+      if (unit.c.side === side && !goes.has(unit.c.id)) {
+        beside.add(ground, unit.at, spacing);
+      }
       const next = steppingTo(sim, unit);
       if (next >= 0) {
         taken[next] = 1;
@@ -1600,10 +1659,30 @@ function planOf(
     posts,
     harm,
     open,
+    nearness: beside,
     taken,
     standing,
     facts: factsFor(ground.size),
   };
+  const retreats = side === 'agents' && sim.retreating;
+  // Whom the side fights; and whether all of them are too far off for this Fire team to fight them from about here.
+  const fought = searching ? others : others.filter((unit) => !isLookedFor(sim, unit));
+  const isAway =
+    !searching &&
+    own.every((unit) => fought.every((foe) => squareOf(unit.c.tile, foe.c.tile) > PLANNING.away ** 2));
+  /** The Goal Tile of the Fire team; null where it does best to stay about where it is. */
+  const goalOf = (): number | null =>
+    goalTile({
+      sim,
+      side,
+      fireTeam,
+      own,
+      foes: fought,
+      searching,
+      was: was?.goal ?? null,
+      harm,
+      quiet: QUIET,
+    });
   const closed = new Uint8Array(ground.size);
   for (const unit of sim.units) {
     // One that the side only looks for may have left its Tile since.
@@ -1613,7 +1692,6 @@ function planOf(
     }
   }
 
-  const retreats = side === 'agents' && sim.retreating;
   const units = own.map((unit, place): PlanUnit => {
     const plans = plansOf(sim, unit);
     const steps = stepTimesOf(sim, unit, isFresh(sim, unit) && !searching ? 'sprint' : 'standard');
@@ -1663,9 +1741,27 @@ function planOf(
     return { ...retreatPlan(planning, fireTeam, units, engaged), against };
   }
   const jobs = new Map(was?.jobs.map((job) => [job.combatant, job]));
+  /** The Plan in which the Fire team moves up to its Goal Tile; null where it has none. */
+  const moveUpPlan = (): TacticalPlan | null => {
+    const goal = goalOf();
+    if (goal === null) {
+      return null;
+    }
+    const to = moveUpWays(planning, units, fought, goal, closed);
+    return wayLeft(units, to.left) >= UNREACHED
+      ? null
+      : { ...goalPlan(planning, fireTeam, units, jobs, engaged, to), against };
+  };
   if (searching) {
-    return searchPlan(planning, fireTeam, units, jobs, engaged);
+    return goalPlan(planning, fireTeam, units, jobs, engaged, searchWays(planning, units, fought, goalOf()));
   }
+  const goesUp = isAway ? moveUpPlan() : null;
+  if (goesUp !== null) {
+    return goesUp;
+  }
+  /** A Plan in which nobody has anything to do gives way to one in which the Fire team moves up to its Goal Tile. */
+  const orMovesUp = (plan: TacticalPlan): TacticalPlan =>
+    plan.kind !== 'hold' || isInFight(sim, own, fought) ? plan : (moveUpPlan() ?? plan);
   const isOutdated =
     was !== null && foes.some((foe) => !was.against.some(({ combatant }) => combatant === foe.unit.c.id));
   const change = (isOutdated ? PLANNING.changeAnew : PLANNING.change) * (1 - bold);
@@ -1687,6 +1783,7 @@ function planOf(
       hunkered: sim.earlierRules ? 0.35 : 0.05,
       flat: PLANNING.flat,
     },
+    spacing: sim.ai.planSpacing,
     values: new Map(),
   };
 
@@ -1713,15 +1810,17 @@ function planOf(
     improve(team, adjusted);
     const better = adjusted.value > present.value + margin ? adjusted : present;
     // It is measured against what it was when it was made, or against what it has become since if that is more.
-    return finished(sim, fireTeam, team, better, better === present ? was : null, {
-      searching,
-      engaged,
-      against,
-      middle,
-      made: was.made,
-      value: Math.max(was.value - 0.02, better.value),
-      was,
-    });
+    return orMovesUp(
+      finished(sim, fireTeam, team, better, better === present ? was : null, {
+        searching,
+        engaged,
+        against,
+        middle,
+        made: was.made,
+        value: Math.max(was.value - 0.02, better.value),
+        was,
+      }),
+    );
   }
 
   // First drafts: the present Plan, each in its best place, everybody where they have a shot, everybody out of sight,
@@ -1774,15 +1873,17 @@ function planOf(
       chosen = draft;
     }
   }
-  return finished(sim, fireTeam, team, chosen, chosen === present ? was : null, {
-    searching,
-    engaged,
-    against,
-    middle,
-    made: sim.time,
-    value: chosen.value,
-    was,
-  });
+  return orMovesUp(
+    finished(sim, fireTeam, team, chosen, chosen === present ? was : null, {
+      searching,
+      engaged,
+      against,
+      middle,
+      made: sim.time,
+      value: chosen.value,
+      was,
+    }),
+  );
 }
 
 /** The middle of some Tiles, in whole Tiles. */
@@ -1884,6 +1985,7 @@ function finished(
     fireTeam,
     kind: kindOf(team, draft, about.searching),
     timing,
+    goal: null,
     since: jobs.every((job) => job.waits === null)
       ? null
       : was !== null && was.went === null && was.since !== null
@@ -1900,13 +2002,86 @@ function finished(
   };
 }
 
-type WaysField = ReturnType<typeof waysFrom>;
+/** How long the way from each Tile to one Tile is, in Ticks. */
+interface WaysField {
+  at(tile: number): number;
+}
+
+/**
+ * TAI, Goal Tiles: whether a Fire team is in the fight: one of it has an opponent that its side fights in sight, or is
+ * in the sight of one, by the Tiles on which they stand.
+ */
+export const isInFight = (sim: Sim, own: readonly Unit[], foes: readonly Unit[]): boolean =>
+  own.some((unit) =>
+    foes.some((foe) => hasSight(sim.ground, foe.at, unit.at, Math.max(foe.sightRange, unit.sightRange))),
+  );
+
+/** TAI, Goal Tiles: where a Fire team goes that has nobody to fight, and by which ways. */
+interface GoalWays {
+  readonly kind: 'search' | 'moveUp';
+  readonly goal: number;
+  /** The ways to the Goal Tile. */
+  readonly left: WaysField;
+  /** Whether nobody that may see the Fire team is near, so that nobody stays behind to cover the others. */
+  readonly isFar: boolean;
+}
+
+/** The place of the ways to a Goal Tile among those kept, behind those of the Combatants of a Fire team. */
+const GOAL_WAYS = 40;
+
+/**
+ * The ways of a Fire team that searches; without a Goal Tile that it has a way to, it goes to the nearest of those for
+ * whom its side looks.
+ */
+function searchWays(
+  { ground }: Planning,
+  units: readonly PlanUnit[],
+  foes: readonly Unit[],
+  goal: number | null,
+): GoalWays {
+  const sought = foes.map((unit) => {
+    const left = waysFrom(ground, [unit.at]);
+    return { unit, left, long: wayLeft(units, left) };
+  });
+  const nearest = sought.reduce((least, one) => (one.long < least.long ? one : least));
+  const isFar = nearest.long > ground.steps.standard.straight * nearest.unit.sightRange;
+  const left = goal === null ? null : waysFrom(ground, [goal]);
+  return goal === null || left === null || wayLeft(units, left) >= UNREACHED
+    ? { kind: 'search', goal: nearest.unit.at, left: nearest.left, isFar }
+    : { kind: 'search', goal, left, isFar };
+}
+
+/** The ways of a Fire team that moves up: round what the opponents watch. */
+function moveUpWays(
+  { sim, ground, harm }: Planning,
+  units: readonly PlanUnit[],
+  foes: readonly Unit[],
+  goal: number,
+  closed: Uint8Array,
+): GoalWays {
+  // They are searched for from the Goal Tile to where the Fire team stands.
+  const ways = waysFor(ground.size, GOAL_WAYS);
+  ways.search(ground, {
+    start: goal,
+    steps: ground.steps.standard,
+    harm,
+    weight: sim.ai.watchedGroundWeight,
+    closed,
+    flames: sim.flames,
+    limit: UNREACHED - 1,
+    most: ground.size,
+  });
+  const isFar = units.every(({ unit }) =>
+    foes.every((foe) => squareOf(unit.c.tile, foe.c.tile) > foe.sightRange ** 2),
+  );
+  return { kind: 'moveUp', goal, left: { at: (tile) => ways.cost[tile] as number }, isFar };
+}
 
 /** The shortest way that one of a Fire team has to where the ways of a field lead. */
 const wayLeft = (units: readonly PlanUnit[], left: WaysField): number =>
   units.reduce((least, { unit }) => Math.min(least, left.at(unit.at)), UNREACHED);
 
-/** How much further from the Search Tile one of those that cover the others goes for better cover, in Ticks. */
+/** How much further from the Goal Tile one of those that cover the others goes for better cover, in Ticks. */
 const GOES_BACK = 50;
 
 /**
@@ -1945,25 +2120,21 @@ function untangle(units: readonly PlanUnit[], targets: Map<PlanUnit, number>): v
 }
 
 /**
- * TAI, Search with Plans: in a Fire team that looks for an opponent those furthest from the Search Tile go on past the
- * others, from cover to cover and no further ahead than those can help them, while the others look out from behind
- * cover; where even the foremost is further from it than the sight range of whoever may stand there, they all go on;
- * and nobody goes through a Doorway before one of them has looked in.
+ * TAI, Search with Plans and Goal Tiles: in a Fire team that searches or moves up those furthest from its Goal Tile go
+ * on past the others, from cover to cover and no further ahead than those can help them, while the others look out from
+ * behind cover; where whoever may see them is too far off for that, they all go on; and nobody goes through a Doorway
+ * before one of them has looked in.
  */
-function searchPlan(
+function goalPlan(
   planning: Planning,
   fireTeam: FireTeam,
   units: readonly PlanUnit[],
   present: ReadonlyMap<string, TacticalJob>,
   engaged: number,
+  { kind, goal, left, isFar }: GoalWays,
 ): TacticalPlan {
-  const { sim, ground, foes, harm, open, taken } = planning;
+  const { sim, ground, harm, open, taken, nearness } = planning;
   const startOf = ({ ways }: PlanUnit): number => ways.reached[0] as number;
-  // The one to which the way is shortest.
-  const [sought] = foes
-    .map(({ unit }) => ({ unit, left: waysFrom(ground, [unit.at]) }))
-    .sort((a, b) => wayLeft(units, a.left) - wayLeft(units, b.left)) as [{ unit: Unit; left: WaysField }];
-  const { left } = sought;
   const held = new Set<number>();
   const targets = new Map<PlanUnit, number>();
   // Whoever was told where to be goes there, and the others search without it.
@@ -1994,10 +2165,7 @@ function searchPlan(
     }
   }
   const [foremost] = able;
-  // Far from the Search Tile nobody that may be there sees them yet, so nobody stays behind to cover the others.
-  const isFar =
-    foremost !== undefined &&
-    left.at(startOf(foremost)) > ground.steps.standard.straight * sought.unit.sightRange;
+  // Far from whoever may be there nobody sees them yet, so nobody stays behind to cover the others.
   const covering = isFar ? [] : able.slice(0, Math.floor(able.length / 2));
   /** For each Tile from which one looks in at a Doorway: its Lean and the Facing through it, each by its place. */
   const leans = new Map<number, { readonly lean: number; readonly through: number }>();
@@ -2044,7 +2212,10 @@ function searchPlan(
         continue;
       }
       const score =
-        PLANNING.shelter * open.at(tile) + ((harm[tile] as number) > QUIET ? 150 : 0) + wayOf(tile);
+        PLANNING.shelter * open.at(tile) +
+        ((harm[tile] as number) > QUIET ? 150 : 0) +
+        PLANNING.besideWay * nearness.at(tile) +
+        wayOf(tile);
       if (score < least) {
         least = score;
         best = tile;
@@ -2085,9 +2256,10 @@ function searchPlan(
     const target = covering.includes(one) || isStuck(one) ? coverOf(one) : goesTo(one);
     targets.set(one, target < 0 ? startOf(one) : target);
     held.add(targets.get(one) as number);
+    nearness.add(ground, targets.get(one) as number, sim.ai.planSpacing);
   }
   untangle(able, targets);
-  const { x, y } = sought.unit.c.tile;
+  const { x, y } = tileAt(ground, goal);
   const looks = lookouts(
     ground,
     units.map((one) => targets.get(one) as number),
@@ -2112,8 +2284,9 @@ function searchPlan(
   });
   return {
     fireTeam,
-    kind: 'search',
+    kind,
     timing: 'alone',
+    goal,
     made: sim.time,
     looked: sim.time,
     value: 0,
@@ -2160,6 +2333,7 @@ function retreatPlan(
   return {
     fireTeam,
     kind: 'fallBack',
+    goal: null,
     since: null,
     timing: 'alone',
     made: sim.time,

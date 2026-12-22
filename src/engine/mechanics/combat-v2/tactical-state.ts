@@ -72,7 +72,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 21;
+export const TACTICAL_COMBAT_FORMAT = 22;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -217,6 +217,10 @@ export interface TacticalAiRules {
   readonly coverValue: number;
   /** TAI, Fire teams: about how many Combatants a Fire team of a side with Plans has. */
   readonly planTeamSize: number;
+  /** TAI, Goal Tiles: how far apart, in Tiles, the Fire teams of a side with Plans keep at the most. */
+  readonly planTeamDistance: number;
+  /** TAI, Places: the distance, in Tiles, from which on another Combatant of its side takes nothing from a place. */
+  readonly planSpacing: number;
   /**
    * TAI, Plans: the most opponents a Plan reckons with one by one, and how many places with a shot it weighs for each
    * Combatant.
@@ -354,12 +358,13 @@ export interface TacticalFlank {
 }
 
 /** TAI, Glossary: what a Plan has its Fire team do. */
-export const PLAN_KINDS = ['search', 'hold', 'attack', 'flank', 'fallBack'] as const;
+export const PLAN_KINDS = ['search', 'moveUp', 'hold', 'attack', 'flank', 'fallBack'] as const;
 
 export type PlanKind = (typeof PLAN_KINDS)[number];
 
 export const PLAN_KIND_NAMES: Readonly<Record<PlanKind, string>> = {
   search: 'Search',
+  moveUp: 'Move up',
   hold: 'Hold',
   attack: 'Attack',
   flank: 'Flank',
@@ -416,6 +421,8 @@ export interface TacticalPlan {
   readonly fireTeam: FireTeam;
   readonly kind: PlanKind;
   readonly timing: PlanTiming;
+  /** TAI, Goal Tiles: the index of the Goal Tile of the Fire team; null while it has somebody to fight. */
+  readonly goal: number | null;
   /** When it was made, when it was last looked at, and when the Tactician looks at it again at the latest. */
   readonly made: number;
   readonly looked: number;
@@ -1438,6 +1445,8 @@ export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): Tactical
     explosiveTokenTime: parameters.explosiveTokenTime,
     coverValue: parameters.coverValue,
     planTeamSize: parameters.planTeamSize,
+    planTeamDistance: parameters.planTeamDistance,
+    planSpacing: parameters.planSpacing,
     planOpponents: parameters.planOpponents,
     planPlaces: parameters.planPlaces,
     planCaution: parameters.planCaution,
@@ -2007,8 +2016,11 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   const { boundPatience, stalledTime } = value;
   const { planTeamSize, planOpponents, planPlaces, planPatience, planWaitTime, watchedGroundWeight } = value;
   const { searchReach, searchListenTime, lostContactTime, blindFireTime } = value;
+  const { planTeamDistance, planSpacing } = value;
   if (
     !isWhole(planTeamSize, 1, 20) ||
+    !isWhole(planTeamDistance, 0, 1000) ||
+    !isWhole(planSpacing, 0, 20) ||
     !isWhole(planOpponents, 1, 8) ||
     !isWhole(planPlaces, 1, 50) ||
     !isTime(planPatience, TICK, 100_000) ||
@@ -2105,6 +2117,8 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     explosiveTokenTime,
     coverValue,
     planTeamSize,
+    planTeamDistance,
+    planSpacing,
     planOpponents,
     planPlaces,
     planPatience,
@@ -2670,6 +2684,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       return null;
     }
     const { fireTeam, kind, timing, made, looked, due, value: worth, went, since, engaged, against } = one;
+    const { goal } = one;
     const jobs = jobsOfValue(one['jobs'], map);
     if (
       jobs === null ||
@@ -2677,6 +2692,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       plans.some((other) => other.fireTeam === fireTeam) ||
       !PLAN_KINDS.includes(kind as PlanKind) ||
       !PLAN_TIMINGS.includes(timing as PlanTiming) ||
+      (goal !== null && !isWhole(goal, 0, map.width * map.height - 1)) ||
       !isTime(made, 0) ||
       !isTime(looked, 0) ||
       !isTime(due, 0) ||
@@ -2701,6 +2717,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       fireTeam,
       kind: kind as PlanKind,
       timing: timing as PlanTiming,
+      goal,
       made,
       looked,
       due,

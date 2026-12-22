@@ -123,6 +123,10 @@ const DETECTION_NOTES: Readonly<Record<string, string>> = {
 const PLAN_NOTES: Readonly<Record<string, string>> = {
   plan_team_size:
     'with Plans: about how many Combatants a Fire team has, for which the Tactician makes one Plan: a side of 30 has 4 of them',
+  plan_team_distance:
+    'with Plans: how far apart, in Tiles, the Goal Tiles of the Fire teams of a side lie at the most: less where the Combat map has no room for that',
+  plan_spacing:
+    'with Plans: beyond this distance, in Tiles, another Combatant of its side takes nothing from a place',
   plan_opponents: 'with Plans: the most opponents a Plan is made against, i.e. the nearest',
   plan_places: 'with Plans: how many places to shoot from are weighed for each Combatant',
   plan_caution: 'with Plans: what the fall of one of its own counts against that of an opponent',

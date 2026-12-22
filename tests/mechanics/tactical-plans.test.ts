@@ -1,7 +1,7 @@
 /**
  * Tests of TAI, Tactical AI versions and Plans, and of TCOMBAT, Earlier rules: the version of the Tactical AI that a side
- * has, the ways of a Plan and what those of a Fire team wait for, the Stances that say where, and a whole fight with
- * Plans. Nothing of who wins is expected.
+ * has, the ways of a Plan and what those of a Fire team wait for, how a side spreads out, the Stances that say where, and
+ * a whole fight with Plans. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap, TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
@@ -222,6 +222,7 @@ describe('TAI: Plans', () => {
       fireTeam: 0,
       kind: 'attack',
       timing: 'together',
+      goal: null,
       made: 0,
       looked: 0,
       due: 100_000,
@@ -279,6 +280,58 @@ describe('TAI: Plans', () => {
     };
     expect(goingOn(30)).toBeLessThan(agents.length);
     expect(goingOn(64)).toBe(agents.length);
+  });
+
+  it('Goal Tiles: the Fire teams of a side that searches go to different parts of the Combat map', () => {
+    const agents = [at(2, 18), at(2, 20), at(2, 22), at(4, 18), at(4, 20), at(4, 22)].map((tile) => ({
+      tile,
+    }));
+    const enemy = at(52, 20);
+    const setup = { plainView: false, aiParameters: { ...AI, planTeamSize: 3 } };
+    const map = walledIn(field(56, 40), enemy);
+    const { plans } = ticked(planned(map, agents, [{ tile: enemy }], setup), 10).tacticians.agents;
+    const goals = plans.map(({ goal }) => at(goal! % map.width, Math.floor(goal! / map.width)));
+    expect(plans.map(({ kind }) => kind)).toEqual(['search', 'search']);
+    expect(apart(goals[0]!, goals[1]!)).toBeGreaterThanOrEqual(AI.planTeamDistance / 2);
+  });
+
+  it('Goal Tiles: a Fire team that is not in the fight of its side moves up into it rather than stay', () => {
+    // Two Fire teams, of which a Wall hides the second one, in the west, from the Enemy that the first one fights.
+    let map = field(72, 36);
+    for (let y = 4; y < map.height; y += 1) {
+      map = withPiece(map, at(12, y), 'east', 'wall');
+    }
+    const [west, east] = [
+      [at(4, 14), at(4, 16)],
+      [at(42, 14), at(42, 16)],
+    ];
+    const enemy = { tile: at(56, 15), setup: { invincible: true }, values: { facing: 'west' } } as const;
+    const agents = [...west, ...east].map((tile) => ({ tile }));
+    const setup = scene(map, agents, [enemy], SEED, CONTENT, {
+      aiVersions: bothHave('planning'),
+      aiParameters: { ...AI, planTeamSize: 2 },
+    });
+    // As if somebody had made a Fire before the first Plans were made, since the Agents are bold until then.
+    const start = begun({ ...setup, shots: 1 });
+    const { fireTeam } = combatant(start, A1);
+    expect(start.tacticians.agents.plans.find((plan) => plan.fireTeam === fireTeam)?.kind).toBe('moveUp');
+    expect(combatant(ticked(start, 1200), A1).tile.x).toBeGreaterThan(12);
+  });
+
+  it('Places: those of a Fire team stand further apart the farther plan_spacing reaches', () => {
+    const agents = [at(6, 11), at(6, 12), at(7, 11), at(7, 12)].map((tile) => ({ tile }));
+    const enemy = { tile: at(30, 12), setup: { invincible: true }, values: { facing: 'west' } } as const;
+    /** The least distance between two of the Tiles of their Jobs. */
+    const nearest = (planSpacing: number): number => {
+      const { tacticians } = planned(field(36, 24), agents, [enemy], {
+        aiParameters: { ...AI, planSpacing },
+      });
+      const tiles = tacticians.agents.plans.flatMap(({ jobs }) => jobs.map(({ tile }) => tile));
+      return Math.min(
+        ...tiles.flatMap((one, place) => tiles.slice(0, place).map((other) => apart(one, other))),
+      );
+    };
+    expect(nearest(8)).toBeGreaterThan(nearest(0));
   });
 
   /** A fight with Plans on both sides, two Combatants behind cover each, after so many Ticks in which no shot hits. */

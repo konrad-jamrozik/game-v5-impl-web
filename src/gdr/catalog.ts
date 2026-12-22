@@ -1319,6 +1319,8 @@ const schemas = {
       explosive_token_time: whole(0),
       cover_value: hundredths(0),
       plan_team_size: whole(1),
+      plan_team_distance: whole(0),
+      plan_spacing: whole(0),
       plan_opponents: whole(1),
       plan_places: whole(1),
       plan_caution: hundredths(0),
@@ -1393,6 +1395,8 @@ const schemas = {
       explosiveTokenTime: g.explosive_token_time,
       coverValue: g.cover_value,
       planTeamSize: g.plan_team_size,
+      planTeamDistance: g.plan_team_distance,
+      planSpacing: g.plan_spacing,
       planOpponents: g.plan_opponents,
       planPlaces: g.plan_places,
       planCaution: g.plan_caution,
@@ -1922,6 +1926,9 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   }
   if (parameters.planTeamSize > 20 || parameters.planOpponents > 8) {
     problems.push(`${owner}: plan_team_size must be at most 20 and plan_opponents at most 8`);
+  }
+  if (parameters.planTeamDistance > 1000 || parameters.planSpacing > 20) {
+    problems.push(`${owner}: plan_team_distance must be at most 1000 and plan_spacing at most 20`);
   }
   if (parameters.planPlaces > 50 || parameters.watchedGroundWeight > 10_000) {
     problems.push(`${owner}: plan_places must be at most 50 and watched_ground_weight at most 10000`);
@@ -2619,6 +2626,8 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['explosive_token_time', 'whole'],
     ['cover_value', 'hundredths'],
     ['plan_team_size', 'whole'],
+    ['plan_team_distance', 'whole'],
+    ['plan_spacing', 'whole'],
     ['plan_opponents', 'whole'],
     ['plan_places', 'whole'],
     ['plan_caution', 'hundredths'],

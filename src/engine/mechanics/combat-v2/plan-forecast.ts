@@ -16,6 +16,8 @@ import type { PlanTiming } from './tactical-state.ts';
 export interface PlanOption {
   /** The Tile, by its index, and the body it has there, a place in `POSTURES`. */
   readonly tile: number;
+  readonly x: number;
+  readonly y: number;
   readonly posture: number;
   /** The Tiles from the one it stands on to that Tile, both among them, and the place in it where it waits. */
   readonly way: readonly number[];

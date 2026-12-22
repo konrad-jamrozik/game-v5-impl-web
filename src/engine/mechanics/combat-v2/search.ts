@@ -17,7 +17,7 @@ import {
 } from './tactical-sim.ts';
 
 /** The Tiles that a side has had in sight, 1 for each, as the state holds them: a hexadecimal digit for four Tiles. */
-const marksOf = (seen: string, size: number): Uint8Array =>
+export const marksOf = (seen: string, size: number): Uint8Array =>
   Uint8Array.from({ length: size }, (_, tile) => {
     const digit = Number.parseInt(seen[tile >> 2] as string, 16);
     return (digit >> (3 - (tile & 3))) & 1;

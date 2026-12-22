@@ -199,6 +199,8 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   explosiveTokenTime: 0,
   coverValue: 0,
   planTeamSize: 8,
+  planTeamDistance: 24,
+  planSpacing: 5,
   planOpponents: 8,
   planPlaces: 9,
   planCaution: 110,

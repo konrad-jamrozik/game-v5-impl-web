@@ -45046,6 +45046,8 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "combatants_per_explosive_token": 8,
         "explosive_token_time": 3000,
         "plan_team_size": 8,
+        "plan_team_distance": 24,
+        "plan_spacing": 5,
         "plan_opponents": 8,
         "plan_places": 9,
         "plan_caution": {

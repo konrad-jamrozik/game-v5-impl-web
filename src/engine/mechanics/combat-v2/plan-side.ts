@@ -11,7 +11,7 @@
 import { facingNearest } from './geometry.ts';
 import { postureIndex, tileAt, tileIndex } from './ground.ts';
 import { SIDES, type Side } from './map.ts';
-import { PLANNING, isLookedFor, isSent, makePlan } from './planner.ts';
+import { PLANNING, isInFight, isLookedFor, isSent, makePlan } from './planner.ts';
 import { damageRate, fightingOrder, stayingOrder, type Faced } from './tactical-ai.ts';
 import { decideBy, delayOf } from './tactical-orders.ts';
 import { isSpotted, pictureOf, postureOf, traced, type Sim, type Unit } from './tactical-sim.ts';
@@ -30,6 +30,8 @@ import {
  */
 const LOOKS = 200;
 const SEARCH_LOOKS = 1000;
+/** The same for a Fire team that moves up, since the opponents move meanwhile. */
+const MOVE_LOOKS = 400;
 /** The least time from one look at a Plan to the next, in Ticks. */
 const PLAN_PAUSE = 40;
 /** How often a side makes a Plan at the most, in Ticks: more than there are sides. */
@@ -117,6 +119,11 @@ function whatChanged(
   }
   if (searches) {
     return null;
+  }
+  if (plan.kind === 'moveUp') {
+    // It goes on until it is there, or until it is in the fight.
+    const fought = foes.filter((foe) => !isLookedFor(picture, foe));
+    return isInFight(picture, team, fought) || isFighting(plan, team, foes) ? 'anew' : null;
   }
   let adjust = false;
   for (const { combatant, tile, comes } of plan.against) {
@@ -260,7 +267,7 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
       if (isCaught(sim, plan, team)) {
         due = sim.time;
       }
-      if (plan.kind === 'search' && haveArrived(sim, plan)) {
+      if ((plan.kind === 'search' || plan.kind === 'moveUp') && haveArrived(sim, plan)) {
         due = Math.min(due, sim.time + sim.ai.searchListenTime);
       }
     }
@@ -293,12 +300,15 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
     const anew =
       was === null ||
       searching ||
+      was.kind === 'moveUp' ||
       retreats !== (was.kind === 'fallBack') ||
       whatChanged(picture, was, team, foes) === 'anew' ||
       sim.time >= Math.max(was.made, was.engaged) + PLAN_AGE;
     const made = makePlan(picture, side, fireTeam, team, was, anew);
-    const isUnderWay = searching && made.jobs.some((job) => job.way.length > 1);
-    const plan: TacticalPlan = { ...made, due: sim.time + (isUnderWay ? SEARCH_LOOKS : LOOKS) };
+    const isUnderWay = made.jobs.some((job) => job.way.length > 1);
+    const looksAgain =
+      isUnderWay && searching ? SEARCH_LOOKS : isUnderWay && made.kind === 'moveUp' ? MOVE_LOOKS : LOOKS;
+    const plan: TacticalPlan = { ...made, due: sim.time + looksAgain };
     const at = plans.findIndex((one) => one.fireTeam === fireTeam);
     if (at >= 0) {
       plans[at] = plan;
@@ -405,7 +415,10 @@ export function orderOfJob(sim: Sim, unit: Unit): JobOrder {
     const stepType =
       order !== null && order.kind === 'goTo' && order.by === 'ai' && tileIndex(ground, order.tile) === target
         ? order.stepType
-        : !isLeaving && (plan.kind === 'search' || (plan.went === null && plan.against.length === 0))
+        : !isLeaving &&
+            (plan.kind === 'search' ||
+              plan.kind === 'moveUp' ||
+              (plan.went === null && plan.against.length === 0))
           ? 'standard'
           : 'sprint';
     return { order: { kind: 'goTo', tile: tileAt(ground, target), stepType }, way: job.way };

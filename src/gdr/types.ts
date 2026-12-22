@@ -1158,6 +1158,8 @@ export interface TacticalAiParametersGdr {
   /** About how many Combatants a Fire team of a side with Plans has: a whole number from 1 to 20. */
   readonly planTeamSize: number;
   /** The most opponents a Plan is made against: a whole number from 1 to 32. */
+  readonly planTeamDistance: number;
+  readonly planSpacing: number;
   readonly planOpponents: number;
   /** How many places to shoot from a Plan weighs for each Combatant: a whole number from 1 to 50. */
   readonly planPlaces: number;
