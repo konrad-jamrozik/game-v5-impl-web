@@ -1920,8 +1920,6 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-setup-agents-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-setup-enemies-1-archetype')).toBeVisible();
   await expect(id(page, 'combat-seed')).toHaveValue('1');
-  // Setup: the Agents have Tile scores here, and the Enemies Plans, as each side has them unless another is chosen.
-  await id(page, 'combat-ai-version-agents').selectOption('tileScores');
   await id(page, 'combat-place').click();
   // CSIM2, Placement: the row of a Combatant selects it, and Rotate right and Rotate left turn it there and back.
   await expect(id(page, 'combat-phase')).toHaveText('Placement');
@@ -1966,43 +1964,8 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'sim2-voxels').uncheck();
   await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
-  // Combatants: "Pathfinder" marks the Pathfinder of the Agents' side, which its Tactician drew at Begin.
-  await expect(
-    page.locator('[data-testid^="combat-tactician-agents-"]', { hasText: 'Pathfinder' }),
-  ).toHaveCount(1);
-  // Tile scores, Bounding: a line says why the selected Combatant weighs the Tiles it does, with their number.
-  const scoresShown = await id(page, 'combat-tile-scores').isChecked();
-  await id(page, 'combat-tile-scores').check();
-  await expect(id(page, 'combat-score-bounding')).toHaveText(
-    /^(Keeps its Tile until the Bound ends|(Bounding: )?\d+ Candidate Tiles?)$/,
-  );
-  // Tile scores: the "Whole Combat map" checkbox opens off, and the readout stands while it is on.
-  await expect(id(page, 'combat-score-whole')).not.toBeChecked();
-  // Tile scores, Help: the "?" of the part opens a note that says how the Tile score and each term is computed.
-  await id(page, 'combat-score-help').click();
-  await expect(id(page, 'combat-score-help-note')).toContainText('Damage rate');
-  await expect(id(page, 'combat-score-help-note')).toContainText('Exposure');
-  await id(page, 'combat-score-help-close').click();
-  await expect(id(page, 'combat-score-help-note')).toHaveCount(0);
-  await id(page, 'combat-score-whole').check();
-  await expect(id(page, 'combat-score-bounding')).toBeVisible();
-  await id(page, 'combat-score-whole').uncheck();
-  // Tile scores, Bars: a bar for the Tile score and for each of its terms, of the Tile of the Choice.
-  if ((await id(page, 'combat-score-bars').count()) > 0) {
-    await expect(page.locator('[data-testid^="combat-score-bar-"]')).toHaveCount(10);
-    await expect(id(page, 'combat-score-bar-risk')).toContainText('Risk');
-    // Bars: the name and the value of a row tell what it is and how its value came to be, as a tooltip.
-    await expect(id(page, 'combat-score-bar-risk').locator('.score-bar-name')).toHaveAttribute(
-      'title',
-      /^Risk: .*Here: Caution \d+\.\d\d × Exposure \d+\.\d\d = /s,
-    );
-  }
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(15);
-  await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'true');
-  await id(page, 'sim2-switch-tile-scores').click();
-  await expect(id(page, 'combat-tile-scores')).not.toBeChecked();
-  await expect(id(page, 'sim2-switch-tile-scores')).toHaveAttribute('aria-pressed', 'false');
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(14);
   await id(page, 'sim2-switch-sight-lines').click();
   await expect(id(page, 'combat-sight-lines')).not.toBeChecked();
   await id(page, 'sim2-switch-sight-lines').click();
@@ -2037,11 +2000,6 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   const closeNow = (await id(page, 'simulator-v2-close').boundingBox())!;
   const panelBox = (await id(page, 'sim2-panel').boundingBox())!;
   expect(closeNow.y + closeNow.height).toBeLessThanOrEqual(panelBox.y);
-  // The button of the Tile scores sets their select to Tile score when it turns them on.
-  await id(page, 'combat-score-term').selectOption('exposure');
-  await id(page, 'sim2-switch-tile-scores').click();
-  await expect(id(page, 'combat-tile-scores')).toBeChecked();
-  await expect(id(page, 'combat-score-term')).toHaveValue('score');
   // Symbols, Health bars: the checkbox opens on, and its button and the B key press it.
   await expect(id(page, 'combat-health-bars')).toBeChecked();
   await id(page, 'sim2-switch-health-bars').click();
@@ -2078,14 +2036,13 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Show all turns every other button on, and then every one off.
   const others = id(page, 'sim2-switches').locator('button:not([data-testid="sim2-switch-all"])');
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(14);
+  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(13);
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(14);
+  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(13);
   await id(page, 'sim2-switch-all').click();
   await id(page, 'sim2-switch-pov').click();
   await id(page, 'sim2-switch-spread-cone').click();
   await id(page, 'sim2-switch-names').click();
-  await id(page, 'combat-tile-scores').setChecked(scoresShown);
   // Orders by pointer: the checkbox opens off, so that a click on the Map view only selects.
   await expect(id(page, 'combat-orders-by-pointer')).not.toBeChecked();
   // Combatants: the heading of a side folds its rows away, and reads how many are Able to fight.
@@ -2105,9 +2062,9 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-row-enemies-1')).toBeVisible();
   // Sides: the line of a side marks AI while the Stances of its Combatants are left to the Tactical AI.
   await expect(id(page, 'combat-side-stance-agents-ai')).toHaveClass(/combat-marked/);
-  // It has the five Stance buttons, Flank among them, and reads how many Explosive tokens the side holds of those it
+  // It has a button for each side to go round by among its Stance buttons, and reads how many Explosive tokens the side holds of those it
   // held at Begin.
-  await expect(id(page, 'combat-side-stance-agents-flank')).toHaveText('Flank');
+  await expect(id(page, 'combat-side-stance-agents-flank-left')).toHaveText(/^Flank/);
   await expect(id(page, 'combat-explosive-tokens-agents')).toHaveText(/^Explosive tokens \d+ \/ \d+$/);
   // Layout, Panel: a narrow Combat panel holds only the name, the health, and the Task in a row, and a hidden one
   // leaves the Run controls in the row of controls. The P key presses the button.
@@ -2132,7 +2089,6 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'combat-go-to-marks')).toBeChecked();
   await expect(id(page, 'map-legend-tasks').locator('li')).toHaveText([
     'Advancing',
-    'Bounding',
     'Overwatching',
     'Flanking',
     'Holding',
@@ -2140,7 +2096,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   ]);
   await expect(id(page, 'map-legend-exposure').locator('li')).toHaveCount(3);
   // The legend shows a Task symbol in each of its looks.
-  await expect(id(page, 'map-legend-symbol-looks').locator('li')).toHaveCount(4);
+  await expect(id(page, 'map-legend-symbol-looks').locator('li')).toHaveCount(3);
   await page.keyboard.press('t');
   await expect(id(page, 'combat-task-symbols')).not.toBeChecked();
   await expect(id(page, 'map-legend-tasks')).toHaveCount(0);

@@ -792,9 +792,7 @@ describe('TCOMBAT: Step, Doors', () => {
     const agent = state.combatants[0]!.id;
     state = {
       ...state,
-      combatants: state.combatants.map((item) =>
-        item.id === agent ? { ...item, tile: at(1, 0), taskTile: at(1, 0) } : item,
-      ),
+      combatants: state.combatants.map((item) => (item.id === agent ? { ...item, tile: at(1, 0) } : item)),
     };
     state = ordered(state, agent, goTo(at(2, 0)));
     expect(state.openDoors).toEqual([]);

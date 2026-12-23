@@ -9,9 +9,8 @@ import {
   LINE_LOOKS,
   destinationMark,
   lineStretches,
-  tacticsLineStretches,
+  floorLineStretches,
   tileOutline,
-  tintOpacity,
   type FloorBar,
   type FloorPoint,
   type Segment,
@@ -23,8 +22,6 @@ import {
   AIM_FILL_OPACITY,
   AIM_SPREAD_WIDTH,
   AIM_WIDTH,
-  CANDIDATE_FRAME_OPACITY,
-  CANDIDATE_FRAME_WIDTH,
   CONE_WIDTH,
   FAINTER_OPACITY,
   FAINT_OPACITY,
@@ -219,22 +216,6 @@ function Over(props: { symbol: SymbolId; x: number; y: number; colour: string; o
         )}
       </g>
     </g>
-  );
-}
-
-/** Tile scores, Candidate Tiles: the frame of a Tile, along its rim. */
-function Frame(props: { x: number; y: number }) {
-  const left = props.x * METRE;
-  const top = props.y * METRE * FLOOR;
-  const aside = CANDIDATE_FRAME_WIDTH * METRE;
-  const inside = METRE - aside * 2;
-  const high = METRE * FLOOR;
-  return (
-    <path
-      d={`M${left} ${top}h${METRE}v${high}h${-METRE}ZM${left + aside} ${top + aside * FLOOR}v${high - aside * 2 * FLOOR}h${inside}v${-(high - aside * 2 * FLOOR)}Z`}
-      fill={MAP_PALETTE.highlight}
-      fillOpacity={CANDIDATE_FRAME_OPACITY}
-    />
   );
 }
 
@@ -433,17 +414,6 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       aria-hidden="true"
     >
       <rect width={width} height={height} fill={MAP_PALETTE.floor} />
-      {(content.tints ?? []).map((tint) => (
-        <rect
-          key={`${tint.tile.x},${tint.tile.y}`}
-          x={tint.tile.x * METRE}
-          y={tint.tile.y * METRE * FLOOR}
-          width={METRE}
-          height={METRE * FLOOR}
-          fill={tint.colour}
-          opacity={tintOpacity(tint.strength)}
-        />
-      ))}
       {(content.shade ?? []).map((item) => (
         <rect
           key={`${item.tile.x},${item.tile.y}`}
@@ -458,9 +428,6 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       <g stroke={MAP_PALETTE.grid} strokeWidth={1}>
         {tiles}
       </g>
-      {(content.frames ?? []).map((frame) => (
-        <Frame key={`${frame.x},${frame.y}`} x={frame.x} y={frame.y} />
-      ))}
       {(content.rings ?? []).map((ring, index) => (
         <Ring key={index} {...ring} />
       ))}
@@ -480,7 +447,7 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
         </g>
       ))}
       {(content.lines ?? []).flatMap((line, index) =>
-        tacticsLineStretches(line.from, line.to, line.dashed).map((stretch, part) => (
+        floorLineStretches(line.from, line.to, line.dashed).map((stretch, part) => (
           <Stretch key={`${index}-${part}`} stretch={stretch} colour={line.colour} />
         )),
       )}

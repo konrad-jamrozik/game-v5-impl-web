@@ -5,7 +5,7 @@
  * Ticks. Nothing of it is shown on the screen.
  *
  * A frame is the time from one step of the running Tactical combat to the next. Its time in the engine is that of the
- * operations of the engine on the page in it, e.g. what the screen read of a state, e.g. its Tile scores, and taking
+ * operations of the engine on the page in it, e.g. what the screen read of a state and taking
  * over a state the Worker sent; its time in drawing that of the Map view drawing its scene; and the rest is React, the
  * browser, and waiting for the screen. The probes are those of the operations of the engine on the page. The Ticks are
  * worked out in the Worker, apart from the frames: each answer of the Worker that came in the frame is written with

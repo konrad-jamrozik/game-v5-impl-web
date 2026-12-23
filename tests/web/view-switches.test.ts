@@ -17,12 +17,12 @@ const onOf = (options: SwitchedOptions): readonly boolean[] => shownSwitches(opt
 describe('Show all', () => {
   it('turns all the others on while one is off, and all of them off while all are on', () => {
     const opening: SwitchedOptions = {
-      view: { ...OPENING_VIEW_OPTIONS, sightOf: 'off', scoreTerm: 'travel' },
+      view: { ...OPENING_VIEW_OPTIONS, sightOf: 'off' },
       tactics: { ...OPENING_TACTICS_OPTIONS, fireTeamsOn: false },
     };
     const shown = press(opening);
     expect(new Set(onOf(shown))).toEqual(new Set([true]));
-    expect(shown.view).toMatchObject({ sightOf: 'selected', scoreTerm: 'score' });
+    expect(shown.view).toMatchObject({ sightOf: 'selected' });
     const hidden = press(shown);
     expect(new Set(onOf(hidden))).toEqual(new Set([false]));
   });

@@ -309,7 +309,7 @@ export function movedPose(pose: FigurePose, by: FloorPoint): FigurePose {
 
 /**
  * The colour of a tint: that of the Starting area of a side, e.g. for the Tiles of a Starting area; and
- * Positive and Danger, for what adds to a Tile score and what takes from it.
+ * Positive and Danger, for what is good and what is bad.
  */
 export type TintColour = Side | 'positive' | 'danger';
 
@@ -385,20 +385,8 @@ export const chanceOpacity = (chance: number): number => 0.12 + 0.0038 * chance;
  * for each Tile in the order of `tintTexels`: the first value of the point of a Tile is how opaque its shade is, from 1
  * to 255, and 0 for a Tile without one. A Tile that is not on the Combat map is left out.
  */
-export function shadeTexels(
-  width: number,
-  height: number,
-  shade: readonly ShadedTile[],
-  framed: readonly TilePosition[] = [],
-): Uint8Array {
+export function shadeTexels(width: number, height: number, shade: readonly ShadedTile[]): Uint8Array {
   const texels = new Uint8Array(width * height * 4);
-  // Tile scores, Candidate Tiles: the second value of the point of a framed Tile is 255.
-  for (const { x, y } of framed) {
-    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
-      texels[(y * width + x) * 4 + 1] = 255;
-      texels[(y * width + x) * 4 + 3] = 255;
-    }
-  }
   for (const mark of shade) {
     const { x, y } = mark.tile;
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) {
@@ -419,11 +407,11 @@ export interface FloorBar {
   readonly sizeZ: number;
 }
 
-/** CSIM2, Tile scores, Choice: the outline of a Tile is this wide, and lies this far inside the Tile. */
+/** CSIM2, Go to marks, and TSIM, Tactician marks: the outline of a Tile is this wide, and lies this far inside the Tile. */
 export const OUTLINE_WIDTH = 0.07;
 export const OUTLINE_INSET = 0.04;
 
-/** CSIM2, Tile scores, Choice: the outline of a Tile on the floor: one bar along each of its sides. */
+/** The outline of a Tile on the floor: one bar along each of its sides. */
 export function tileOutline(tile: TilePosition): FloorBar[] {
   const centre = centreOf(tile);
   const out = 0.5 - OUTLINE_INSET - OUTLINE_WIDTH / 2;
@@ -691,10 +679,6 @@ export interface CombatView {
   readonly tints: readonly TileTint[];
   /** Sight: the Tiles in sight of the Combatants the Sight part names, shaded in Sight by their step. */
   readonly shade: readonly ShadedTile[];
-  /** Tile scores, Candidate Tiles: the Tiles that are framed. */
-  readonly framed: readonly TilePosition[];
-  /** Tile scores, Choice: the Tile outlined on the floor in Text, or none. */
-  readonly chosenTile: TilePosition | null;
   /** Orders by pointer, Order: the Tiles that the Go to of each Combatant of the Selection names, marked in Accent. */
   readonly destinationTiles: readonly TilePosition[];
   /** The lines at the height of the shoulders, e.g. the Sight lines of the selected Combatant. */
@@ -726,7 +710,7 @@ export interface CombatView {
   readonly blastPreview: BlastPreview | null;
   /** Sight, Spread cone: the Spread cone of the selected Combatant, or null while none is drawn. */
   readonly cone?: SpreadCone | null;
-  /** TSIM, Map view marks: what the Tactics simulator marks of the Tacticians and of a decision; none elsewhere. */
+  /** TSIM, Map view marks: what the Tactics simulator marks of the Tacticians; none elsewhere. */
   readonly tactics?: TacticsMarks | null;
   /**
    * PoV view: the point among the Combatants from which the view is seen, so that no shot is drawn right before it;
@@ -735,26 +719,14 @@ export interface CombatView {
   readonly eye?: ScenePoint;
 }
 
-/** TSIM, Map view marks: the colour of a mark: that of the Starting area of a side, Warning, Accent, or Text. */
-export type TacticsColour = Side | 'warning' | 'accent' | 'text';
-
-/**
- * TSIM, Map view marks: the lines on the floor, i.e. the Fire team lines, the line from a flanked opponent to the
- * Flank Tile, and the line of a decision; the Tiles outlined; and the Tiles marked as a Go to mark is.
- */
+/** TSIM, Map view marks: the Fire team lines on the floor, and the Tiles outlined, each in the colour of a side. */
 export interface TacticsMarks {
-  readonly lines: readonly {
-    readonly from: FloorPoint;
-    readonly to: FloorPoint;
-    readonly colour: TacticsColour;
-    readonly dashed: boolean;
-  }[];
-  readonly outlines: readonly { readonly tile: TilePosition; readonly colour: TacticsColour }[];
-  readonly goTos: readonly { readonly tile: TilePosition; readonly colour: TacticsColour }[];
+  readonly lines: readonly { readonly from: FloorPoint; readonly to: FloorPoint; readonly side: Side }[];
+  readonly outlines: readonly { readonly tile: TilePosition; readonly side: Side }[];
 }
 
-/** TSIM, Map view marks: the stretches of a floor line, dashed as a dashed Sight line is. */
-export function tacticsLineStretches(from: FloorPoint, to: FloorPoint, dashed: boolean): Segment[] {
+/** The stretches of a line on the floor, dashed as a dashed Sight line is. */
+export function floorLineStretches(from: FloorPoint, to: FloorPoint, dashed: boolean): Segment[] {
   return lineStretches({ from, to, look: dashed ? 'otherOnly' : 'each' });
 }
 
@@ -766,8 +738,6 @@ export function combatViewOf(figures: readonly FigurePose[]): CombatView {
     shots: [],
     tints: [],
     shade: [],
-    framed: [],
-    chosenTile: null,
     destinationTiles: [],
     lines: [],
     path: [],

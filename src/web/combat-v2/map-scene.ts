@@ -33,8 +33,7 @@ import {
   destinationMark,
   figureShade,
   lineStretches,
-  tacticsLineStretches,
-  type TacticsColour,
+  floorLineStretches,
   movedPose,
   ringStretches,
   spreadConeLines,
@@ -78,11 +77,8 @@ import {
   AIM_FILL_OPACITY,
   AIM_SPREAD_WIDTH,
   AIM_WIDTH,
-  CANDIDATE_FRAME_OPACITY,
-  CANDIDATE_FRAME_WIDTH,
   CONE_WIDTH,
   CONTACT_HEIGHT,
-  FADED_SYMBOL,
   FAINTER_OPACITY,
   FAINT_OPACITY,
   NAME_SHARE,
@@ -447,7 +443,6 @@ uniform sampler2D strengths;
 uniform vec2 tiles;
 uniform vec3 colour;
 uniform vec3 rim;
-uniform vec3 frameColour;
 varying vec2 vUv;
 float levelOf(vec2 tile) {
   if (tile.x < 0.0 || tile.y < 0.0 || tile.x >= tiles.x || tile.y >= tiles.y) {
@@ -470,8 +465,6 @@ void main() {
   vec4 point = texture2D(strengths, (tile + 0.5) / tiles);
   float level = floor(point.r * 255.0 + 0.5);
   float fill = level / 255.0;
-  float edge = min(min(within.x, 1.0 - within.x), min(within.y, 1.0 - within.y));
-  float frame = point.g > 0.5 && edge < ${String(CANDIDATE_FRAME_WIDTH)} ? ${String(CANDIDATE_FRAME_OPACITY)} : 0.0;
   float line = max(
     max(rimOf(level, levelOf(tile + vec2(-1.0, 0.0)), within.x, pixel.x),
       rimOf(level, levelOf(tile + vec2(1.0, 0.0)), 1.0 - within.x, pixel.x)),
@@ -479,8 +472,6 @@ void main() {
       rimOf(level, levelOf(tile + vec2(0.0, 1.0)), 1.0 - within.y, pixel.y)));
   if (line > 0.5) {
     gl_FragColor = vec4(rim, ${RIM_OPACITY.toFixed(2)});
-  } else if (frame > 0.0) {
-    gl_FragColor = vec4(frameColour, max(fill, frame));
   } else {
     if (fill <= 0.0) {
       discard;
@@ -957,8 +948,6 @@ export async function mountMapScene(
   };
   /** CSIM2, Sight: the shade of a Tile in sight of a Combatant is in Sight. */
   const shadeColour = new THREE.Color(palette.combat.sight);
-  /** CSIM2, Tile scores, Candidate Tiles: the frame of a Candidate Tile is in Text. */
-  const frameColour = new THREE.Color(palette.highlight);
   /** CSIM2, Symbols, Go to marks: the outline of a Go to mark is black. */
   const markOutline = new THREE.Color('#000000');
   const tintColours: Record<TintColour, readonly [number, number, number]> = {
@@ -1514,7 +1503,6 @@ export async function mountMapScene(
     readonly texture: Three.DataTexture;
   } | null = null;
   let shaded: readonly ShadedTile[] = [];
-  let framedDrawn: readonly TilePosition[] = [];
 
   let view: CameraState = openingView(extent, 1);
   let quarter = '';
@@ -1987,7 +1975,7 @@ export async function mountMapScene(
     shadeTexture.minFilter = THREE.NearestFilter;
     shadeTexture.needsUpdate = true;
     // Sight: each Tile in sight of a Combatant is covered in Sight, as opaque as its shade, with a black line at the
-    // rim. Tile scores, Candidate Tiles: a framed Tile is framed in Text.
+    // rim.
     const shadeMesh = new THREE.Mesh(
       geometry.clone(),
       new THREE.ShaderMaterial({
@@ -1996,7 +1984,6 @@ export async function mountMapScene(
           tiles: { value: new THREE.Vector2(map.width, map.height) },
           colour: { value: shadeColour },
           rim: { value: new THREE.Color('#000000') },
-          frameColour: { value: frameColour },
         },
         vertexShader: SHADE_VERTEX,
         fragmentShader: SHADE_FRAGMENT,
@@ -2010,7 +1997,6 @@ export async function mountMapScene(
     scene.add(shadeMesh);
     tileShade = { mesh: shadeMesh, texture: shadeTexture };
     shaded = [];
-    framedDrawn = [];
   };
   const dropTileTints = (): void => {
     if (tileTints !== null) {
@@ -2039,19 +2025,18 @@ export async function mountMapScene(
     tileTints.texture.needsUpdate = true;
   };
 
-  const drawTileShade = (shade: readonly ShadedTile[], framed: readonly TilePosition[]): void => {
+  const drawTileShade = (shade: readonly ShadedTile[]): void => {
     if (
       tileShade === null ||
       tileTints === null ||
-      (shade === shaded && framed === framedDrawn) ||
-      (shade.length === 0 && shaded.length === 0 && framed.length === 0 && framedDrawn.length === 0)
+      shade === shaded ||
+      (shade.length === 0 && shaded.length === 0)
     ) {
       return;
     }
     shaded = shade;
-    framedDrawn = framed;
-    tileShade.mesh.visible = shade.length > 0 || framed.length > 0;
-    tileShade.texture.image.data.set(shadeTexels(tileTints.width, tileTints.height, shade, framed));
+    tileShade.mesh.visible = shade.length > 0;
+    tileShade.texture.image.data.set(shadeTexels(tileTints.width, tileTints.height, shade));
     tileShade.texture.needsUpdate = true;
   };
 
@@ -2659,7 +2644,7 @@ export async function mountMapScene(
     namesPut = 0;
     framesPut = 0;
     drawTileTints(view?.tints ?? []);
-    drawTileShade(view?.shade ?? [], view?.framed ?? []);
+    drawTileShade(view?.shade ?? []);
     const effects = shotEffects(view?.shots ?? [], view?.time ?? 0, view?.eye ?? null);
     // Blasts on the Map view: each Explosive, its Blast, the rubble and the scorch, and the flames, as they stand at
     // the time of the view. The camera stays still while the system asks for reduced motion.
@@ -2861,11 +2846,6 @@ export async function mountMapScene(
       for (const bar of view.bars) {
         putSolid(pools.over, { ...bar, y: bar.sizeY / 2, turn: 0, pitch: 0 }, combatColours.outlookBar);
       }
-      if (view.chosenTile !== null) {
-        for (const bar of tileOutline(view.chosenTile)) {
-          putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.outline);
-        }
-      }
       // Symbols, Go to marks: the Tile that the Go to of each Combatant names, and the Path to it, in the colour of
       // the Starting area of its side.
       for (const mark of view.goTos) {
@@ -2898,7 +2878,7 @@ export async function mountMapScene(
       const strips: { readonly at: FloorPoint; readonly under: number }[] = [];
       for (const item of view.symbols) {
         if (item.task !== null) {
-          putSymbol(item.task, item.at, 1.03, stripColourOf[item.colour], item.faded ? FADED_SYMBOL : 1);
+          putSymbol(item.task, item.at, 1.03, stripColourOf[item.colour], 1);
         }
         const under = putStrips(item);
         if (under > 0) {
@@ -2943,7 +2923,7 @@ export async function mountMapScene(
           );
         }
         if (mark.really !== null) {
-          for (const stretch of tacticsLineStretches(mark.at, mark.really, true)) {
+          for (const stretch of floorLineStretches(mark.at, mark.really, true)) {
             putSolid(
               pools.over,
               {
@@ -2964,19 +2944,11 @@ export async function mountMapScene(
       for (const tile of view.destinationTiles) {
         putGoToMark(tile, combatColours.destination);
       }
-      // TSIM, Map view marks: the lines on the floor, the Tiles outlined, and the Tiles marked as a Go to mark is.
+      // TSIM, Map view marks: the lines on the floor, and the Tiles outlined.
       const tactics = view.tactics ?? null;
       if (tactics !== null) {
-        const tacticsColour = (colour: TacticsColour): Three.Color =>
-          colour === 'warning'
-            ? combatColours.warning
-            : colour === 'accent'
-              ? combatColours.destination
-              : colour === 'text'
-                ? combatColours.outline
-                : combatColours.areas[colour];
         for (const line of tactics.lines) {
-          for (const stretch of tacticsLineStretches(line.from, line.to, line.dashed)) {
+          for (const stretch of floorLineStretches(line.from, line.to, false)) {
             putSolid(
               pools.over,
               {
@@ -2989,17 +2961,14 @@ export async function mountMapScene(
                 turn: stretch.turn,
                 pitch: 0,
               },
-              tacticsColour(line.colour),
+              combatColours.areas[line.side],
             );
           }
         }
         for (const mark of tactics.outlines) {
           for (const bar of tileOutline(mark.tile)) {
-            putFloorBar(bar, FLOOR_MARK_LIFT, tacticsColour(mark.colour));
+            putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.areas[mark.side]);
           }
-        }
-        for (const mark of tactics.goTos) {
-          putGoToMark(mark.tile, tacticsColour(mark.colour));
         }
       }
       for (const stretch of view.path) {
@@ -3559,7 +3528,7 @@ export async function mountMapScene(
     buildGround();
     buildTileTints();
     drawTileTints(combatView?.tints ?? []);
-    drawTileShade(combatView?.shade ?? [], combatView?.framed ?? []);
+    drawTileShade(combatView?.shade ?? []);
   };
   const showMap = (): void => {
     showGround();

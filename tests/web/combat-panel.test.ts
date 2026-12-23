@@ -62,7 +62,6 @@ import {
   at,
   begun,
   begunByHand,
-  bothHave,
   combatant,
   field,
   goTo,
@@ -417,8 +416,6 @@ describe('CSIM2: Selected Combatant, Stances that say where', () => {
         [at(2, 2), at(2, 4), at(2, 6)].map((tile) => ({ tile })),
         [{ tile: at(17, 8) }],
         OPENING_SEED,
-        undefined,
-        { aiVersions: bothHave('planning') },
       ),
     );
     const [first, second] = start.combatants as [TacticalCombatant, TacticalCombatant];
@@ -437,8 +434,6 @@ describe('CSIM2: Selected Combatant, Stances that say where', () => {
     const way = wayOfJob(told, combatant(told, 'agents-1'))!;
     expect(Math.hypot(way.tile.x - tile.x, way.tile.y - tile.y)).toBeLessThanOrEqual(3);
     expect(way.path.at(-1)).toEqual(way.tile);
-    // A side with Tile scores reads no Tile from a Stance.
-    expect(stanceMarked(fight(), combatant(fight(), 'agents-1'), 'holdPosition')).toBeNull();
   });
 });
 

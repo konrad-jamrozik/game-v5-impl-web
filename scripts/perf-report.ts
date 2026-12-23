@@ -20,7 +20,7 @@ import type { FightNumbers, TacticalRecord, TimeUnitsDetail } from './perf-tacti
 
 /** The kinds of work that the page draws in one colour each, in the order in which they are stacked. */
 const KINDS = [
-  'Choosing a Tile',
+  'Making Plans',
   'Other decisions of the Tactical AI',
   'Who sees and can hit whom',
   'Everything else in the rules',
@@ -31,7 +31,8 @@ const IN_NO_PROBE = KINDS.length - 1;
 
 /** The kind of work of a span, by its path: the first of these that the path holds. */
 const KIND_OF: readonly (readonly [span: string, kind: number])[] = [
-  ['tai.scoreTiles', 0],
+  ['tai.plan', 0],
+  ['tai.adjust', 0],
   ['tick.decisions', 1],
   ['tick.start', 2],
   ['tick.detection', 2],
@@ -56,22 +57,11 @@ const SPAN_TEXT: Readonly<Record<string, string>> = {
   'tick.tasks': 'Tasks',
   'tick.sightChanges': 'Which Combatants a changed Line of sight concerns',
   'tick.tactician': 'The Tacticians',
-  'tai.decide': 'Full decisions',
-  'tai.react': 'Reactions, the quick checks between decisions',
-  'tai.scoreTiles': 'Choosing a Tile',
-  'tai.opponents': 'Which opponents count',
-  'tai.ways': 'Ways toward the opponents and the Task',
-  'tai.drawnToward': 'Which Tile the Pathfinder is drawn toward',
-  'tai.concealedWays': 'Concealed ways',
-  'tai.paths': 'Paths to every Tile in reach',
-  'tai.candidates': 'Picking the Candidate Tiles',
-  'tai.weigh': 'Tile scores of the Candidate Tiles weighed',
-  'tai.travel': 'Travel and Pull',
-  'tai.offence': 'Offence',
-  'tai.exposure': 'Exposure',
+  'tai.plan': 'Plans made anew',
+  'tai.adjust': 'Plans kept to and adjusted',
+  'tai.job': 'What each Combatant does for its Plan',
   'tai.openTable': 'Open Hit chances, worked out once and kept',
   'tai.coverTable': 'Cover tables, worked out once and kept',
-  'tai.stayingOrder': 'What to do on the Tile chosen, e.g. Shoot',
   'tai.useExplosive': 'Whether to use an Explosive',
   'aim.chosen': 'Aim points',
   'sight.lineOfFire': 'Lines of fire',
@@ -171,34 +161,6 @@ function breakdownOf(fight: FightNumbers) {
   return rows;
 }
 
-/** How many Tiles each choice of a Tile looked at, from the counters of its spans. */
-function tilesOf(fight: FightNumbers) {
-  const found = { choices: 0, reached: 0, candidates: 0, weighed: 0 };
-  const visit = (span: ProbeSpan): void => {
-    if (span.name === 'tai.scoreTiles') {
-      found.choices += span.count;
-      found.reached += span.counters['tai.reachedTiles'] ?? 0;
-      found.candidates += span.counters['tai.candidateTiles'] ?? 0;
-    }
-    if (span.name === 'tai.weigh') {
-      found.weighed += span.count;
-    }
-    span.within.forEach(visit);
-  };
-  if (fight.probes !== null) {
-    visit(fight.probes.spans);
-  }
-  const { choices, reached, candidates, weighed } = found;
-  return choices === 0
-    ? null
-    : {
-        choicesOfTimeUnit: choices / fight.timeUnit.count,
-        reached: reached / choices,
-        candidates: candidates / choices,
-        weighed: weighed / choices,
-      };
-}
-
 const titleOf = (fight: FightNumbers): string =>
   fight.id === 'depot-hq' ? 'The large fight' : fight.id === 'compound' ? 'Compound' : 'Town block';
 
@@ -232,7 +194,6 @@ function fightOf(fight: FightNumbers, details: readonly TimeUnitsDetail[]) {
       },
       { name: 'The slowest', parts: meanOf(all.slice(0, 1)) },
     ],
-    tiles: tilesOf(fight),
     breakdown: breakdownOf(fight),
     seeds: seeds.map(({ detail, rows }) => {
       const end = fight.seeds.find(({ seed }) => seed === detail.seed);

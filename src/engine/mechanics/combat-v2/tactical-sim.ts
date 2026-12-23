@@ -46,13 +46,10 @@ import {
   type TacticalDetectionRules,
   type TacticalInputRecord,
   type TacticalLogEntry,
-  type TacticalOrderRequest,
   type TacticalRules,
   type TacticalStrainRules,
   type TacticalTactician,
   type TacticalTraceEntry,
-  type TracedTactician,
-  type DueReason,
 } from './tactical-state.ts';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -115,17 +112,11 @@ export interface Sim {
   readonly units: readonly Unit[];
   readonly byId: ReadonlyMap<string, Unit>;
   readonly aiOn: Record<Side, boolean>;
-  /** TCOMBAT, Earlier rules: whether the Tactical combat goes by them. */
-  readonly earlierRules: boolean;
-  /** TAI, Tactical AI versions: the version that the Tactical AI of each side has. */
-  readonly aiVersions: TacticalCombatState['aiVersions'];
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Record<Side, Mutable<TacticalTactician>>;
-  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
-  readonly lastDecision: Record<Side, number | null>;
   /**
-   * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions and the
-   * Reactions of the Tick under way came to spend before they are given. It lasts only through a Tick, so the state
+   * TAI, Explosive tokens: how many Explosive tokens of each side the Use explosives that the decisions of the Tick
+   * under way came to spend before they are given. It lasts only through a Tick, so the state
    * holds none of it.
    */
   readonly tokensSpent: Record<Side, number>;
@@ -138,8 +129,6 @@ export interface Sim {
   readonly log: TacticalLogEntry[];
   /** TAI, Tactical AI in the Session API: the Decision trace; null where the Tactical combat keeps none. */
   readonly trace: TacticalTraceEntry[] | null;
-  /** TAI, Decision trace: what set the time at which a decision falls due for each Combatant. */
-  traceDue: Record<string, DueReason> | null;
   /**
    * What `lineOfFire` worked out since a body last changed, by the places of the shooter and of the Combatant looked
    * at. It follows from the state, so the state holds none of it.
@@ -234,10 +223,7 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     units,
     byId: new Map(units.map((unit) => [unit.c.id, unit])),
     aiOn: { ...state.aiOn },
-    earlierRules: state.earlierRules,
-    aiVersions: state.aiVersions,
     tacticians: { agents: { ...state.tacticians.agents }, enemies: { ...state.tacticians.enemies } },
-    lastDecision: { ...state.lastDecision },
     tokensSpent: { agents: 0, enemies: 0 },
     retreating: state.retreating,
     aiMayRetreat: state.aiMayRetreat,
@@ -247,7 +233,6 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     outcome: state.outcome,
     log: [...state.log],
     trace: state.trace === null || state.trace === undefined ? null : [...state.trace],
-    traceDue: state.trace === null || state.trace === undefined ? null : { ...state.traceDue },
     lines: new Map(),
   };
   if (state.begun !== null) {
@@ -280,10 +265,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     combatants: sim.units.map((unit) => unit.c),
     begun: sim.from.begun,
     aiOn: sim.aiOn,
-    earlierRules: sim.earlierRules,
-    aiVersions: sim.aiVersions,
     tacticians: sim.tacticians,
-    lastDecision: sim.lastDecision,
     retreating: sim.retreating,
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
@@ -292,7 +274,6 @@ export function stateOf(sim: Sim): TacticalCombatState {
     outcome: sim.outcome,
     log: sim.log,
     trace: sim.trace,
-    traceDue: sim.traceDue,
   };
 }
 
@@ -349,11 +330,9 @@ export function handOut(sim: Sim, before: TacticalCombatState): TacticalCombatSt
       agents: copied<TacticalTactician>(sim.tacticians.agents, was.agents),
       enemies: copied<TacticalTactician>(sim.tacticians.enemies, was.enemies),
     },
-    lastDecision: copied(sim.lastDecision, before.lastDecision),
     inputs: copiedList(sim.inputs, before.inputs),
     log: copiedList(sim.log, before.log),
     trace: sim.trace === null ? null : copiedList(sim.trace, before.trace ?? []),
-    traceDue: sim.traceDue === null ? null : { ...sim.traceDue },
   };
   working.set(state, sim);
   return state;
@@ -556,12 +535,9 @@ export function setBurning(sim: Sim, burning: readonly BurningTile[]): void {
 }
 
 /** TAI, Tactical AI in the Session API, Decision trace: records what a Tactician settled, where the trace is kept. */
-export function traced(sim: Sim, entry: TracedTactician): void {
+export function traced(sim: Sim, entry: TacticalTraceEntry): void {
   sim.trace?.push(entry);
 }
-
-/** TAI, Plans: whether the Tactician of a side makes Plans, i.e. the side has the version `planning`. */
-export const makesPlans = (sim: Sim, side: Side): boolean => sim.aiVersions[side] === 'planning';
 
 /** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */
 export function leanTileOf(sim: Sim, unit: Unit): number {
@@ -623,9 +599,8 @@ export const postureOf = (unit: Unit): Posture => ({
 export const bodyOfUnit = (sim: Sim, unit: Unit): Body =>
   bodyOn(sim.ground, unit.c.tile, postureOf(unit), unit.c.facing);
 
-/** TCOMBAT, Held back, Earlier rules: whether a Combatant is Lying low; by the Earlier rules nobody ever is. */
-export const liesLow = (sim: Sim, unit: Unit): boolean =>
-  !sim.earlierRules && unit.c.kneeling && isDucking(unit.c);
+/** TCOMBAT, Held back: whether a Combatant is Lying low. */
+export const liesLow = (unit: Unit): boolean => unit.c.kneeling && isDucking(unit.c);
 
 /**
  * TCOMBAT, Held back: the body of a Combatant that a shot and a Blast meet: the one it has while it lies low,
@@ -633,7 +608,7 @@ export const liesLow = (sim: Sim, unit: Unit): boolean =>
  * aims at it does so as if it were Kneeling.
  */
 export const struckBodyOf = (sim: Sim, unit: Unit): Body =>
-  liesLow(sim, unit)
+  liesLow(unit)
     ? bodyOn(sim.ground, unit.c.tile, { ...postureOf(unit), low: true }, unit.c.facing)
     : bodyOfUnit(sim, unit);
 
@@ -641,7 +616,7 @@ export const struckBodyOf = (sim: Sim, unit: Unit): Body =>
 export function seenOf(sim: Sim, weapon: VoxelPoint, target: Unit, others: readonly Body[]): Seen {
   const { fire } = sim.ground;
   const seen = sightOf(fire, weapon, bodyOfUnit(sim, target), others);
-  return seen.visible && liesLow(sim, target)
+  return seen.visible && liesLow(target)
     ? {
         ...seen,
         struck: sightOf(fire, weapon, struckBodyOf(sim, target), others, {
@@ -830,36 +805,8 @@ export function steppingTo(sim: Sim, unit: Unit): number {
   return action !== null && action.kind === 'step' ? tileIndex(sim.ground, action.to) : -1;
 }
 
-/**
- * TAI, Decisions: the Tactical order a decision counts a Combatant as having, i.e. the one it has. A side makes at most
- * one decision in a Tick, so the Tactical orders that the earlier decisions of its side gave are those its Combatants
- * have.
- */
-export function orderOf(_sim: Sim, unit: Unit): TacticalOrderRequest | null {
-  return unit.c.order;
-}
-
-/**
- * TAI, Glossary: the Team leader of the Fire team of a Combatant that is Able to fight: the first Combatant of that
- * Fire team, in the order of its side, that is Able to fight.
- */
-export function teamLeaderOf(sim: Sim, unit: Unit): Unit {
-  for (const other of sim.units) {
-    if (other.able && other.c.side === unit.c.side && other.c.fireTeam === unit.c.fireTeam) {
-      return other;
-    }
-  }
-  return unit;
-}
-
 /** Whether a Combatant has a Go to as its Tactical order. */
 export const hasGoTo = (unit: Unit): boolean => unit.c.order !== null && unit.c.order.kind === 'goTo';
-
-/** The index of the Tile that the Go to of a Combatant names, by `orderOf`; -1 when it has none. */
-export function orderedTo(sim: Sim, unit: Unit): number {
-  const order = orderOf(sim, unit);
-  return order !== null && order.kind === 'goTo' ? tileIndex(sim.ground, order.tile) : -1;
-}
 
 /**
  * TAI, Tactical order of a decision: the index of the Tile to which the Tactical AI does not send a Combatant straight

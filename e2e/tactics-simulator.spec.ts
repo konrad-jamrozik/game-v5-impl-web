@@ -6,7 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const id = (page: Page, testId: string) => page.getByTestId(testId);
 
-test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, and Combatant archetypes tabs read it', async ({
+test('TSIM: a Drill is placed and fought, and the Tactician, Values, and Combatant archetypes tabs read it', async ({
   page,
 }) => {
   await page.goto('/?tactics-simulator');
@@ -45,9 +45,7 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
   await id(page, 'tsim-values-reset-all').click();
   await expect(id(page, 'tsim-values-count')).toHaveText('The Tactics values are those of the Game build.');
 
-  // Drills: the Agents have Tile scores here, and the Enemies Plans, as each side has them unless another is chosen.
   await id(page, 'tsim-tab-drill').click();
-  await id(page, 'combat-ai-version-agents').selectOption('tileScores');
   await id(page, 'combat-place').click();
   await expect(id(page, 'combat-placement')).toBeVisible();
   await id(page, 'combat-begin').click();
@@ -57,22 +55,10 @@ test('TSIM: a Drill is placed and fought, and the Tactician, Decisions, Values, 
     await expect(id(page, 'combat-time')).toContainText(`${unit} TU`);
   }
 
-  // Decisions: every decision of the Decision trace is listed, and pressing one shows why it settled where it did.
-  await id(page, 'tsim-tab-decisions').click();
-  await id(page, 'tsim-decisions-of').selectOption('all');
-  await expect(id(page, 'tsim-decision').first()).toBeVisible();
-  await id(page, 'tsim-decision').first().click();
-  await expect(id(page, 'tsim-decision-reason')).toHaveText(/^(Takes|Keeps) \(/);
-  await expect(id(page, 'tsim-thinking')).toContainText('Decided at');
-
-  // Tactician: a block for each side, whose Fire teams rows select their Combatants. The Drill is of a side both of
-  // whose Fire teams have the Enemies Under fire from the start, and whose first one goes round once it is Stalled.
+  // Tactician: a block for each side with the Plan of each Fire team, whose Fire teams rows select their Combatants.
   await id(page, 'tsim-tab-tactician').click();
-  await expect(id(page, 'tsim-under-fire-agents')).toContainText('Fire team 2: ');
-  await expect(id(page, 'tsim-flanking-agents')).toContainText('Fire team 1 · flank ');
-  await expect(id(page, 'tsim-bounding-agents')).toContainText('Not yet: nearest Contact 28.0 Tiles');
   await expect(id(page, 'tsim-search-agents')).toHaveText('None');
-  await expect(id(page, 'tsim-pathfinder-agents')).not.toHaveText('');
+  await expect(id(page, 'tsim-plans-agents')).toContainText('Fire team 1: ');
   await expect(id(page, 'tsim-plans-enemies')).toContainText('Fire team 1: ');
   await id(page, 'tsim-team-agents-1').click();
   await id(page, 'tsim-tab-fight').click();

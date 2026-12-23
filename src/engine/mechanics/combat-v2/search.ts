@@ -77,7 +77,7 @@ function middleOfArea(ground: Ground, side: Side): number {
  * the northernmost of several, and the westernmost of those; -1 where no Tile is left.
  */
 const unseenNearest = (ground: Ground, from: number, seen: Uint8Array): number =>
-  nearestByWay(ground, from, null, 0, (tile) => seen[tile] === 0);
+  nearestByWay(ground, from, (tile) => seen[tile] === 0);
 
 /** TAI, Search: a side searches no more: it has a Contact, or its Tactical AI is turned off. */
 export function endSearch(sim: Sim, side: Side): void {

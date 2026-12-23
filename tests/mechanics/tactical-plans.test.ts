@@ -1,15 +1,12 @@
 /**
- * Tests of TAI, Tactical AI versions and Plans, and of TCOMBAT, Earlier rules: the version of the Tactical AI that a side
+ * Tests of TAI, Plans: the version of the Tactical AI that a side
  * has, the ways of a Plan and what those of a Fire team wait for, how a side spreads out, the Stances that say where, and
  * a whole fight with Plans. Nothing of who wins is expected.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import type { CombatMap, TilePosition } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import {
-  advanceTacticalCombat,
-  startTacticalCombat,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import { advanceTacticalCombat } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import type {
   TacticalCombatState,
   TacticalCombatant,
@@ -27,9 +24,7 @@ import {
   applied,
   at,
   begun,
-  bothHave,
   combatant,
-  combatants,
   field,
   fixedShots,
   rejected,
@@ -50,7 +45,7 @@ const planned = (
   enemies: readonly Placed[],
   asked: Asked = {},
 ): TacticalCombatState =>
-  applied(begun(scene(map, agents, enemies, SEED, CONTENT, { aiVersions: bothHave('planning'), ...asked })), {
+  applied(begun(scene(map, agents, enemies, SEED, CONTENT, asked)), {
     kind: 'setTacticalAi',
     side: 'enemies',
     on: false,
@@ -71,39 +66,6 @@ const walledIn = (map: CombatMap, tile: TilePosition): CombatMap =>
     (all, side) => withPiece(all, tile, side, side === 'south' ? 'door' : 'wall'),
     map,
   );
-
-describe('TAI: Tactical AI versions', () => {
-  const setup = { map: field(), agents: combatants(1), enemies: combatants(1), seed: SEED };
-  const started = (extra: object): TacticalCombatState => {
-    const state = startTacticalCombat({ ...CONTENT, strain: STRAIN }, { ...setup, ...extra });
-    if (isRejection(state)) {
-      throw new Error(state.message);
-    }
-    return state;
-  };
-
-  it('a side has Plans unless the setup names Tile scores for it, and the Earlier rules hold where neither side has them', () => {
-    expect(started({})).toMatchObject({ earlierRules: false, aiVersions: bothHave('planning') });
-    expect(started({ aiVersions: { enemies: 'tileScores' } })).toMatchObject({
-      earlierRules: false,
-      aiVersions: { agents: 'planning', enemies: 'tileScores' },
-    });
-    expect(started({ aiVersions: bothHave('tileScores') })).toMatchObject({ earlierRules: true });
-    expect(isRejection(startTacticalCombat(CONTENT, { ...setup, aiVersions: { agents: 'none' } }))).toBe(
-      true,
-    );
-  });
-
-  it('TCOMBAT, Earlier rules: Suppression has its previous values', () => {
-    const strainParameters = { ...STRAIN, previousShotSuppression: 7, previousSuppressionFade: 9 };
-    const { shotSuppression, suppressionFade } = STRAIN;
-    expect(started({ strainParameters }).strain).toMatchObject({ shotSuppression, suppressionFade });
-    expect(started({ strainParameters, earlierRules: true }).strain).toMatchObject({
-      shotSuppression: 7,
-      suppressionFade: 9,
-    });
-  });
-});
 
 describe('TAI: Stances that say where', () => {
   /** Two Agents in the west, and an Enemy in the middle that looks at them and that nothing brings down. */
@@ -247,7 +209,7 @@ describe('TAI: Plans', () => {
     expect(combatant(there, A2).tile).toEqual(at(7, 10));
   });
 
-  it('Search with Plans: nobody goes through a Doorway before one of the Fire team has looked in past its edge', () => {
+  it('How a Fire team searches: nobody goes through a Doorway before one of the Fire team has looked in past its edge', () => {
     // A Wall across the whole field with one Doorway, and far behind it an Enemy that nobody can see.
     const last = 14;
     let map = walledIn(field(34, 14), at(30, 7));
@@ -267,7 +229,7 @@ describe('TAI: Plans', () => {
     expect(isLookedIn).toBe(true);
   });
 
-  it('Search with Plans: one half covers the other, but where whoever may be there sees nobody yet, all go on', () => {
+  it('How a Fire team searches: one half covers the other, but where whoever may be there sees nobody yet, all go on', () => {
     const agents = [at(2, 4), at(2, 7), at(3, 5), at(3, 8)].map((tile) => ({ tile }));
     /** How many of the Agents go on in their first Plan, in a search for an Enemy that nobody sees, so far away. */
     const goingOn = (width: number): number => {
@@ -308,7 +270,6 @@ describe('TAI: Plans', () => {
     const enemy = { tile: at(56, 15), setup: { invincible: true }, values: { facing: 'west' } } as const;
     const agents = [...west, ...east].map((tile) => ({ tile }));
     const setup = scene(map, agents, [enemy], SEED, CONTENT, {
-      aiVersions: bothHave('planning'),
       aiParameters: { ...AI, planTeamSize: 2 },
     });
     // As if somebody had made a Fire before the first Plans were made, since the Agents are bold until then.
@@ -339,7 +300,6 @@ describe('TAI: Plans', () => {
     const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
     const start = begun(
       scene(map, placed(agents), placed(enemies), SEED, CONTENT, {
-        aiVersions: bothHave('planning'),
         aiParameters: { ...AI, planPatience: 400 },
       }),
     );
@@ -370,9 +330,7 @@ describe('TAI: Plans', () => {
       map = withPiece(map, at(x, 24), 'north', 'half_wall');
     }
     const placed = (tiles: readonly TilePosition[]): Placed[] => tiles.map((tile) => ({ tile }));
-    const setup = scene(map, placed([at(5, 24), at(8, 24)]), placed([at(6, 4), at(9, 4)]), SEED, CONTENT, {
-      aiVersions: bothHave('planning'),
-    });
+    const setup = scene(map, placed([at(5, 24), at(8, 24)]), placed([at(6, 4), at(9, 4)]), SEED, CONTENT, {});
     /** How many go somewhere else by the first Plans of a side. */
     const going = (plans: readonly TacticalPlan[]): number =>
       plans.flatMap((plan) => plan.jobs).filter((job) => job.way.length > 1).length;
@@ -403,7 +361,7 @@ describe('TAI: Plans', () => {
         placed([at(22, 2), at(21, 9)]),
         SEED,
         content,
-        { aiVersions: bothHave('planning'), plainView: false, trace: true },
+        { plainView: false, trace: true },
       ),
       content,
     );
@@ -417,7 +375,7 @@ describe('TAI: Plans', () => {
     const whole = advanced(start, 12_000);
     expect(whole.stage).toBe('ended');
     // The Decision trace holds when a Fire team had another Plan, e.g. once it found an opponent.
-    expect((whole.trace ?? []).filter((entry) => entry.kind === 'plan').length).toBeGreaterThan(1);
+    expect((whole.trace ?? []).length).toBeGreaterThan(1);
     let parts = start;
     while (parts.stage !== 'ended') {
       parts = advanced(JSON.parse(JSON.stringify(parts)) as TacticalCombatState, 137);

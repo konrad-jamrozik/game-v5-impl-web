@@ -13,7 +13,6 @@ import {
 } from '../combat-v2/view-options.ts';
 import type { TacticalParametersKind } from '../../engine/index.ts';
 import { DRILLS, OPENING_DRILL, drillOf } from './drills.ts';
-import { DECISIONS_CHOICES, type DecisionsOf } from './lines.ts';
 import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 
 /** The Global configuration setting that holds the view options. */
@@ -21,7 +20,7 @@ export const TACTICS_VIEW_OPTIONS_SETTING = 'tacticsSimulatorViewOptions';
 
 /** TSIM, Tactics panel: the tabs of the setup, and those of the fight and the end. */
 export type SetupTab = 'drill' | 'values' | 'archetypes';
-export type TacticsTab = 'fight' | 'tactician' | 'decisions' | 'values' | 'archetypes';
+export type TacticsTab = 'fight' | 'tactician' | 'values' | 'archetypes';
 
 export const SETUP_TABS: readonly { readonly tab: SetupTab; readonly label: string }[] = [
   { tab: 'drill', label: 'Drill' },
@@ -32,7 +31,6 @@ export const SETUP_TABS: readonly { readonly tab: SetupTab; readonly label: stri
 export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: string }[] = [
   { tab: 'fight', label: 'Fight' },
   { tab: 'tactician', label: 'Tactician' },
-  { tab: 'decisions', label: 'Decisions' },
   { tab: 'values', label: 'Values' },
   { tab: 'archetypes', label: 'Combatant archetypes' },
 ];
@@ -44,7 +42,6 @@ export interface TacticsOptions {
   readonly tab: TacticsTab;
   readonly fireTeamsOn: boolean;
   readonly tacticianMarksOn: boolean;
-  readonly decisionsOf: DecisionsOf;
   /** TSIM, Values: the select of the GDR whose properties show, and the values that differ from the Game build's. */
   readonly valuesOf: TacticalParametersKind;
   readonly values: ValueEdits;
@@ -56,7 +53,6 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
   tab: 'fight',
   fireTeamsOn: true,
   tacticianMarksOn: true,
-  decisionsOf: 'selected',
   valuesOf: 'ai',
   values: NO_VALUE_EDITS,
 };
@@ -104,8 +100,6 @@ function tacticsOf(value: unknown): TacticsOptions {
     tab: TACTICS_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
     fireTeamsOn: onOff('fireTeamsOn', opening.fireTeamsOn),
     tacticianMarksOn: onOff('tacticianMarksOn', opening.tacticianMarksOn),
-    decisionsOf:
-      DECISIONS_CHOICES.find((item) => item.choice === held['decisionsOf'])?.choice ?? opening.decisionsOf,
     valuesOf: VALUES_CHOICES.find((item) => item.kind === held['valuesOf'])?.kind ?? opening.valuesOf,
     values: { ai: editsOf('ai'), detection: editsOf('detection'), strain: editsOf('strain') },
   };

@@ -58,7 +58,7 @@ export interface PieceKind {
   readonly movement: Passage | null;
   /** Whether it hides what lies behind it. */
   readonly sight: Passage;
-  /** TAI, Sheltered Tiles: whether the Tactical AI takes a Piece of the kind for one that shelters. */
+  /** TAI, Places: whether the Tactical AI takes a Piece of the kind for one that shelters. */
   readonly shelters: boolean;
   /** For a Door: the identifier of the kind that a Piece of this kind is once it is opened; null otherwise. */
   readonly opensAs: string | null;

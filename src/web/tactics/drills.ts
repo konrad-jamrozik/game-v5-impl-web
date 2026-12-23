@@ -20,7 +20,6 @@ import {
   type PieceKinds,
   type Side,
   type Stance,
-  type TacticalAiVersion,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatantSetup,
@@ -331,7 +330,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'open_ground',
     name: 'Open ground',
     shows:
-      'Advancing, the start of Bounding overwatch, Firing positions, Bounds with no cover, Fire teams, and Spacing.',
+      'Advancing with no cover, Fire teams that spread out, and Combatants that keep their distance from one another.',
     plainView: true,
     map: built('open_ground', 'Open ground', OPEN_SIZE, OPEN_SIDES),
     ...OPEN_SIDES,
@@ -414,7 +413,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
     id: 'doorway',
     name: 'Doorway',
     shows:
-      'The way of the Pathfinder, Pull through one opening, the harm of a way across it, and Spacing at it.',
+      'The way through one opening: who looks in first, who covers it, and that nobody stands in the way of another.',
     plainView: true,
     map: built('doorway', 'Doorway', OPEN_SIZE, OPEN_SIDES, (ground) =>
       ground.edges(WALL, at(0, 23), at(23, 23), 'north').edges(DOORWAY, at(12, 23), at(12, 23), 'north'),
@@ -533,7 +532,7 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
   {
     id: 'village',
     name: 'Village',
-    shows: 'Two sides in Bounding overwatch against each other on mixed ground.',
+    shows: 'Two sides that advance against each other on mixed ground.',
     map: built('village', 'Village', { width: 40, height: 40 }, VILLAGE_SIDES, (ground) =>
       ground
         .house(at(5, 9), at(11, 13), 'south')
@@ -645,8 +644,6 @@ export interface DrillFight {
   readonly seed: string;
   readonly plainView: boolean;
   readonly values: TacticsValues;
-  /** The version of the Tactical AI of each side; that of the Game build where none is named. */
-  readonly aiVersions?: Readonly<Record<Side, TacticalAiVersion>>;
 }
 
 /**
@@ -680,7 +677,6 @@ export function drillSetup(
     aiParameters: fight.values.ai,
     detectionParameters: fight.values.detection,
     strainParameters: fight.values.strain,
-    ...(fight.aiVersions === undefined ? {} : { aiVersions: fight.aiVersions }),
   };
 }
 

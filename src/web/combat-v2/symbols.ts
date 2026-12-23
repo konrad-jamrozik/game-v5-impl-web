@@ -11,7 +11,6 @@ export const SYMBOL_BOX = 24;
 
 export type SymbolId =
   | 'arrow'
-  | 'chevrons'
   | 'eye'
   | 'arrowBend'
   | 'shield'
@@ -23,7 +22,6 @@ export type SymbolId =
   | 'sleep'
   | 'question'
   | 'triangle'
-  | 'grid'
   | 'cone'
   | 'eyeClosed'
   | 'line'
@@ -83,9 +81,6 @@ export const FIGURE_OUTLINE_RIM_PIXELS = 1.25;
 export const NAME_SHARE = 0.7;
 export const NAME_UNDER = 0.21;
 export const NAME_UNDER_STRIPS = 0.135;
-/** CSIM2, Tile scores: the frame of a Candidate Tile is this wide, as a share of the side of a Tile, and this opaque. */
-export const CANDIDATE_FRAME_WIDTH = 0.06;
-export const CANDIDATE_FRAME_OPACITY = 0.5;
 /** Aim: the line from a weapon to the Aim point is this wide, and each of the two lines beside it this wide. */
 export const AIM_WIDTH = 0.03;
 export const AIM_SPREAD_WIDTH = 0.02;
@@ -110,8 +105,6 @@ export const THIN_RING = [0.375, 0.425] as const;
 export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   // Advancing, and the Stance Advance: an arrow.
   arrow: { stroke: 'M4 12H20M13.5 5.5L20 12L13.5 18.5', fill: '' },
-  // Bounding: two chevrons.
-  chevrons: { stroke: 'M5 5.5L11.5 12L5 18.5M12.5 5.5L19 12L12.5 18.5', fill: '' },
   // Overwatching: an eye.
   eye: {
     stroke: 'M2.5 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21.5 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 2.5 12Z',
@@ -144,11 +137,7 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   },
   // Exposure: a triangle.
   triangle: { stroke: '', fill: 'M12 3L22 20.5H2Z' },
-  // CSIM2, Layout, View switches. Tile scores: Tiles, some of them tinted.
-  grid: {
-    stroke: 'M4 4H20V20H4ZM12 4V20M4 12H20',
-    fill: 'M4 4H12V12H4ZM12 12H20V20H12Z',
-  },
+  // CSIM2, Layout, View switches.
   // Line of sight: what lies in front of a Combatant, from the Tile it stands on.
   cone: {
     stroke: 'M4 12L19 4.5A15 15 0 0 1 19 19.5Z',
@@ -197,7 +186,6 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
 /** CSIM2, Symbols: the symbol of each Task. */
 export const TASK_SYMBOLS: Readonly<Record<Task, SymbolId>> = {
   advancing: 'arrow',
-  bounding: 'chevrons',
   overwatching: 'eye',
   flanking: 'arrowBend',
   holding: 'shield',
@@ -294,9 +282,6 @@ export function dangerScaleHex(severity: number, neutral?: readonly [number, num
  */
 export type SymbolColour = 'text' | 'warning' | 'accent' | 'danger';
 
-/** CSIM2, Symbols: the symbol of a Bounding Combatant that has made its move of the Bound has this opacity. */
-export const FADED_SYMBOL = 0.5;
-
 /** VIS, Colours: Positive, the neutral end of the Danger scale of a Health bar. */
 const POSITIVE: readonly [number, number, number] = [0xb7, 0xc7, 0x7a];
 
@@ -334,8 +319,6 @@ export interface FigureSymbols {
   readonly task: SymbolId | null;
   /** The colour of that symbol, by what it does with its weapon, or by what holds it back. */
   readonly colour: SymbolColour;
-  /** Whether the symbol of its Task is at half its opacity: it is Bounding and has made its move of the Bound. */
-  readonly faded: boolean;
   /** The severity of its Exposure, in percent; null while Exposure symbols are off or its Exposure is 0. */
   readonly severity: number | null;
   /** Its Health bar; null while Health bars are off. */

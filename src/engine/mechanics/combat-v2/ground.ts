@@ -127,26 +127,22 @@ export interface Ground {
    * Tile that way, as far as the ground decides it.
    */
   readonly leanOut: Uint8Array;
-  /** TAI, Sheltered Tiles: for each opponent's Tile asked about, and each Tile: 0 while unknown, 1 sheltered, 2 not. */
+  /** TAI, Places: for each opponent's Tile asked about, and each Tile: 0 while unknown, 1 sheltered, 2 not. */
   readonly shelter: (Uint8Array | undefined)[];
   /** The opponent's Tiles of `shelter`, in the order they were first asked about. */
   readonly shelterFrom: number[];
   /** TAI, Body on a Tile: at `4 × tile + direction`: 0 while unknown, 1 for a Lean past a corner, 2 for none. */
   readonly cornerLean: Uint8Array;
-  /** The ways kept by `waysFrom` and `concealedWaysBy`, by what they were worked out for. */
+  /** The ways kept by `waysFrom`, by the Tiles they were worked out for. */
   readonly ways: Map<string, Ways>;
-  /** TAI, Concealed way: the counts kept by `seenByField`, by their seers. */
-  readonly fields: Map<string, Int32Array>;
-  /** TAI, Concealed way: for each seer asked about, as `seerOn` names it, the Tiles of `seenFrom`. */
+  /** TAI, Search: for each seer asked about, as `seerOn` names it, the Tiles of `seenFrom`. */
   readonly seen: Map<number, Int32Array>;
   /**
-   * TAI, Concealed way: for a seer whose list of `seenFrom` an earlier ground kept but that lies within the sight range
+   * TAI, Search: for a seer whose list of `seenFrom` an earlier ground kept but that lies within the sight range
    * of where Sight is Blocked otherwise, that list, with the rectangles that hold those places, each as its first and
    * last column and row: the line to a Tile that crosses none of them reads the same as on that ground.
    */
   readonly seenBefore: ReadonlyMap<number, { readonly tiles: Int32Array; readonly boxes: readonly number[] }>;
-  /** TAI, Concealed way: the last counts `seenByField` worked out, each with its seers, the newest last. */
-  readonly seenBy: { readonly seers: readonly number[]; readonly counts: Int32Array }[];
 }
 
 const grounds = new Map<string, Ground>();
@@ -325,10 +321,8 @@ function build(
     shelterFrom: [],
     cornerLean: new Uint8Array(size * 4),
     ways: new Map(),
-    fields: new Map(),
     seen: new Map(),
     seenBefore: new Map(),
-    seenBy: [],
   };
   origins.set(ground, { broken, blocked });
   return ground;
@@ -666,10 +660,8 @@ function derived(
     shelterFrom,
     cornerLean,
     ways: stepsChanged || sightChanged ? new Map<string, Ways>() : base.ways,
-    fields: sightChanged ? new Map<string, Int32Array>() : base.fields,
     seen,
     seenBefore,
-    seenBy: sightChanged ? [] : base.seenBy,
   };
   origins.set(ground, { broken, blocked });
   for (const hands of handsOn) {
@@ -884,7 +876,7 @@ export function lineOpen(ground: Ground, from: number, dx: number, dy: number): 
 }
 
 /**
- * TAI, Sheltered Tiles: whether the Tile `tile` shelters a Combatant against an opponent on the Tile `from`; see
+ * TAI, Places: whether the Tile `tile` shelters a Combatant against an opponent on the Tile `from`; see
  * `shelterOnLine`.
  */
 export function sheltered(ground: Ground, tile: number, from: number): boolean {
@@ -945,9 +937,6 @@ export const POSTURES: readonly Posture[] = [false, true].flatMap((kneeling) => 
 /** The place in `POSTURES` of the way a Combatant holds its body. */
 export const postureIndex = (posture: Posture): number =>
   (posture.kneeling ? 5 : 0) + (posture.lean === null ? 0 : 1 + DIRECTIONS.indexOf(posture.lean));
-
-/** The place in `POSTURES` of a Kneeling body with a Lean toward the direction at a place in `DIRECTIONS`. */
-export const kneelingLeanIndex = (direction: number): number => 6 + direction;
 
 /**
  * TAI, Body on a Tile: whether a Tile has a Lean past a corner toward the direction at a place in `DIRECTIONS`; see
@@ -1127,23 +1116,6 @@ export function pathTo(field: PathField, target: number): number[] {
   return path.reverse();
 }
 
-/** TCOMBAT, Step, Doors: for each Tile, 1 where the Path by which a field reached it opens a Door, and 0 otherwise. */
-export function pastDoors(ground: Ground, field: PathField): Uint8Array {
-  const past = new Uint8Array(ground.size);
-  for (const tile of field.reached) {
-    const from = field.from[tile] as number;
-    if (from < 0) {
-      continue;
-    }
-    let opens = past[from] as number;
-    for (let place = from * 8; place < from * 8 + 8 && opens === 0; place += 1) {
-      opens = ground.stepTo[place] === tile ? (ground.stepOpens[place] as number) : 0;
-    }
-    past[tile] = opens;
-  }
-  return past;
-}
-
 /** For each place of `stepTo` of a ground: how long a Standard step there lasts, or 0 where the ground allows none. */
 const standardSteps = new WeakMap<Ground, Uint16Array>();
 
@@ -1157,11 +1129,8 @@ function standardStepsOf(ground: Ground): Uint16Array {
 }
 
 /**
- * TAI, Pull: the least ways by Standard steps between each Tile and the nearest of some Tiles, whoever stands where,
- * each a way or, where `seenBy` is given, a Concealed way: from those Tiles to each Tile where `toward` is false, and
- * from each Tile to them where it is true. In a Concealed way each Step counts its time × (100 + `weight` × the number
- * `seenBy` gives for the Tile it goes to) / 100, rounded down, with `weight` in hundredths. It reads Steps as going
- * either way in the same time, as every way of TAI does.
+ * TAI, Goal Tiles: the least ways by Standard steps between each Tile and the nearest of some Tiles, whoever stands
+ * where. A Step lasts as long either way, so a way is as long there as back.
  *
  * A way is worked out when it is first asked for, and with it every shorter one and no longer one, since most
  * questions are about Tiles near a Combatant or near those Tiles, and few about the whole Combat map.
@@ -1169,26 +1138,14 @@ function standardStepsOf(ground: Ground): Uint16Array {
 export class Ways {
   private readonly stepTo: Int32Array;
   private readonly steps: Uint16Array;
-  private readonly seenBy: Int32Array | null;
-  private readonly weight: number;
-  private readonly toward: boolean;
   private readonly times: Int32Array;
   private readonly heap: number[] = [];
   /** Every way up to this one is worked out. */
   private known = 0;
 
-  constructor(
-    ground: Ground,
-    sources: readonly number[],
-    seenBy: Int32Array | null = null,
-    weight = 0,
-    toward = false,
-  ) {
+  constructor(ground: Ground, sources: readonly number[]) {
     this.stepTo = ground.stepTo;
     this.steps = standardStepsOf(ground);
-    this.seenBy = seenBy;
-    this.weight = weight;
-    this.toward = toward;
     this.times = new Int32Array(ground.size).fill(UNREACHED);
     for (const source of sources) {
       if ((this.times[source] as number) !== 0) {
@@ -1209,7 +1166,7 @@ export class Ways {
 
   /** Goes on until the way of `wanted` is worked out, or every way is. */
   private workOut(wanted: number): void {
-    const { heap, times, stepTo, steps, seenBy, weight, toward } = this;
+    const { heap, times, stepTo, steps } = this;
     while (heap.length > 0 && (times[wanted] as number) > this.known) {
       const key = pop(heap);
       const tile = key % KEY;
@@ -1218,16 +1175,13 @@ export class Ways {
         continue;
       }
       this.known = time;
-      // A way to those Tiles goes the other way: its Step from `next` goes to `tile`.
-      const here = seenBy !== null && toward ? 100 + weight * (seenBy[tile] as number) : 100;
       for (let place = tile * 8; place < tile * 8 + 8; place += 1) {
         const step = steps[place] as number;
         if (step === 0) {
           continue;
         }
         const next = stepTo[place] as number;
-        const factor = seenBy === null || toward ? here : 100 + weight * (seenBy[next] as number);
-        const arrival = time + (factor === 100 ? step : Math.floor((step * factor) / 100));
+        const arrival = time + step;
         if (arrival >= (times[next] as number)) {
           continue;
         }
@@ -1244,9 +1198,8 @@ export function waysFrom(ground: Ground, sources: readonly number[]): Ways {
   return remember(ground.ways, key, ground.ways.get(key) ?? new Ways(ground, sources), FIELDS_KEPT);
 }
 
-/** The most lists `seenFrom` keeps for one ground, and the most counts `seenByField` keeps to work from. */
+/** The most lists `seenFrom` keeps for one ground. */
 const SEEN_KEPT = 4096;
-const SEEN_BY_KEPT = 4;
 /** The most rectangles of `Ground.seenBefore` for one list, beyond which the list is worked out anew. */
 const BOXES_KEPT = 4;
 
@@ -1290,7 +1243,7 @@ export function crossesBoxes(
   return false;
 }
 
-/** A Tile from which is looked as far as `range`, as one whole number, by which `seenFrom` and `seenByField` name it. */
+/** A Tile from which is looked as far as `range`, as one whole number, by which `seenFrom` names it. */
 export const seerOn = (ground: Ground, tile: number, range: number): number =>
   Math.min(range, ground.sightRange) * ground.size + tile;
 
@@ -1349,79 +1302,11 @@ export function seenFrom(ground: Ground, seer: number): Int32Array {
 }
 
 /**
- * TAI, Concealed way: for each Tile, how many of `seers`, as `seerOn` names them, would have it in sight. The counts
- * are kept by `seers`, which must be in the order of their numbers. It is worked out
- * from the counts of the last seers that differ least from these, by the Tiles of the seers that left or came, so that
- * one opponent that makes a Step costs two lists of `seenFrom`.
+ * TAI, Search: of the Tiles for which `isTarget` holds, the one at the least way by Standard steps from the Tile
+ * `from`, of several at that way the one of the least index; -1 where none is reached. The search stops at that Tile,
+ * since it takes the Tiles in the order of their ways and then of their indices, so it asks about no Tile further away.
  */
-export function seenByField(ground: Ground, seers: readonly number[]): Int32Array {
-  const key = `seen by ${seers.join(',')}`;
-  const kept = ground.fields.get(key);
-  if (kept !== undefined) {
-    return kept;
-  }
-  // The seers that left and came since some counts kept: the two lists are in order, so one pass finds both.
-  const changesFrom = (before: readonly number[]): { left: number[]; came: number[] } => {
-    const left: number[] = [];
-    const came: number[] = [];
-    let i = 0;
-    let j = 0;
-    while (i < before.length || j < seers.length) {
-      const a = before[i];
-      const b = seers[j];
-      if (b === undefined || (a !== undefined && a < b)) {
-        left.push(a as number);
-        i += 1;
-      } else if (a === undefined || b < a) {
-        came.push(b);
-        j += 1;
-      } else {
-        i += 1;
-        j += 1;
-      }
-    }
-    return { left, came };
-  };
-  let counts: Int32Array | null = null;
-  let changes: { left: number[]; came: number[] } = { left: [], came: [...seers] };
-  for (const earlier of ground.seenBy) {
-    const found = changesFrom(earlier.seers);
-    if (found.left.length + found.came.length < changes.left.length + changes.came.length) {
-      changes = found;
-      counts = earlier.counts;
-    }
-  }
-  const result = counts === null ? new Int32Array(ground.size) : counts.slice();
-  for (const seer of changes.left) {
-    for (const tile of seenFrom(ground, seer)) {
-      result[tile] = (result[tile] as number) - 1;
-    }
-  }
-  for (const seer of changes.came) {
-    for (const tile of seenFrom(ground, seer)) {
-      result[tile] = (result[tile] as number) + 1;
-    }
-  }
-  ground.seenBy.push({ seers: [...seers], counts: result });
-  if (ground.seenBy.length > SEEN_BY_KEPT) {
-    ground.seenBy.shift();
-  }
-  return remember(ground.fields, key, result, FIELDS_KEPT);
-}
-
-/**
- * TAI, Concealed way: of the Tiles for which `isTarget` holds, the one at the least Concealed way from the Tile
- * `from`, of several at that way the one of the least index; -1 where none is reached. With no `seenBy` it reads the
- * way. The search stops at that Tile, since it takes the Tiles in the order of their ways and then of their indices,
- * so it asks about no Tile further away.
- */
-export function nearestByWay(
-  ground: Ground,
-  from: number,
-  seenBy: Int32Array | null,
-  weight: number,
-  isTarget: (tile: number) => boolean,
-): number {
+export function nearestByWay(ground: Ground, from: number, isTarget: (tile: number) => boolean): number {
   const times = new Int32Array(ground.size).fill(UNREACHED);
   const heap: number[] = [];
   times[from] = 0;
@@ -1444,8 +1329,7 @@ export function nearestByWay(
         continue;
       }
       const next = stepTo[place] as number;
-      const factor = seenBy === null ? 100 : 100 + weight * (seenBy[next] as number);
-      const arrival = time + (factor === 100 ? step : Math.floor((step * factor) / 100));
+      const arrival = time + step;
       if (arrival >= (times[next] as number)) {
         continue;
       }
@@ -1454,27 +1338,6 @@ export function nearestByWay(
     }
   }
   return -1;
-}
-
-/**
- * TAI, Concealed way: the least Concealed ways between each Tile and the nearest of `sources`, as `Ways` says. They
- * are kept by `key`, which must name the sources, the seers of `seenBy`, and the weight.
- */
-export function concealedWaysBy(
-  ground: Ground,
-  key: string,
-  sources: readonly number[],
-  seenBy: Int32Array,
-  weight: number,
-  toward: boolean,
-): Ways {
-  const name = `concealed ${toward ? 'to' : 'from'} ${key}`;
-  return remember(
-    ground.ways,
-    name,
-    ground.ways.get(name) ?? new Ways(ground, sources, seenBy, weight, toward),
-    FIELDS_KEPT,
-  );
 }
 
 /** The Tiles of the Starting area of a side, in the order of their indices. */

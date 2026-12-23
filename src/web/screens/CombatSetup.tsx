@@ -9,11 +9,8 @@ import {
   EXPLOSIVES_CARRIED_MAX,
   SIDES,
   SIDE_NAMES,
-  TACTICAL_AI_VERSIONS,
-  TACTICAL_AI_VERSION_NAMES,
   type CombatantArchetypeGdr,
   type Side,
-  type TacticalAiVersion,
 } from '../../engine/index.ts';
 import {
   ARCHETYPE_COLUMNS,
@@ -496,30 +493,22 @@ export function ArchetypesTab(props: {
   );
 }
 
-/** CSIM2, Setup: the version of the Tactical AI of each side, and a change of one. */
-export interface AiVersionControls {
-  aiVersions: Readonly<Record<Side, TacticalAiVersion>>;
-  onAiVersion: (side: Side, version: TacticalAiVersion) => void;
-}
-
 /**
- * CSIM2, Setup: the version of the Tactical AI of each side, the Seed field, the Plain view checkbox, and Place, which
+ * CSIM2, Setup: the Seed field, the Plain view checkbox, and Place, which
  * the Drill tab of the Tactics simulator also has. They stay at the bottom of the Combat panel while what is over them
  * scrolls, so that Place is in reach of a long team and of the Combatant archetypes.
  */
-export function SetupFoot(
-  props: AiVersionControls & {
-    seed: string;
-    onSeed: (seed: string) => void;
-    plainViewOn: boolean;
-    onPlainView: (on: boolean) => void;
-    /** The line that stands above Place in Warning; null while there is none. */
-    line: string | null;
-    /** Why Place is disabled; null while it is not. */
-    disabledReason: string | null;
-    onPlace: () => void;
-  },
-) {
+export function SetupFoot(props: {
+  seed: string;
+  onSeed: (seed: string) => void;
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
+  /** The line that stands above Place in Warning; null while there is none. */
+  line: string | null;
+  /** Why Place is disabled; null while it is not. */
+  disabledReason: string | null;
+  onPlace: () => void;
+}) {
   return (
     <section className="combat-panel-part combat-setup-foot" aria-label="Place">
       {props.line === null ? null : (
@@ -528,29 +517,6 @@ export function SetupFoot(
         </p>
       )}
       <div className="combat-setup-place">
-        {SIDES.map((side) => (
-          <label
-            key={side}
-            className="inline"
-            title="Plans: the Tactician makes a Plan for each Fire team and gives its Combatants their Jobs. Tile scores: the version before it, in which each Combatant weighs the Tiles near it for itself"
-          >
-            <span>AI of the {SIDE_NAMES[side]}</span>
-            <select
-              data-testid={`combat-ai-version-${side}`}
-              value={props.aiVersions[side]}
-              onChange={(event) => {
-                props.onAiVersion(side, event.target.value as TacticalAiVersion);
-                letGo(event);
-              }}
-            >
-              {TACTICAL_AI_VERSIONS.map((version) => (
-                <option key={version} value={version}>
-                  {TACTICAL_AI_VERSION_NAMES[version]}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
         <label className="combat-seed">
           <span className="label">Seed</span>
           <input
@@ -591,27 +557,25 @@ export function SetupFoot(
 }
 
 /** CSIM2, Setup: the setup of the Combat simulator V2. */
-export function CombatSetup(
-  props: AiVersionControls & {
-    /** What the Game build gives the setup. */
-    content: SetupContent;
-    tab: CombatSetupTab;
-    onTab: (tab: CombatSetupTab) => void;
-    teams: TeamsSetup;
-    onTeams: (teams: TeamsSetup) => void;
-    /** CSIM2, Combatant archetypes: the values changed, and a change of one. */
-    edits: ArchetypeEdits;
-    onEdits: (edits: ArchetypeEdits) => void;
-    seed: string;
-    onSeed: (seed: string) => void;
-    plainViewOn: boolean;
-    onPlainView: (on: boolean) => void;
-    mapValid: boolean;
-    /** The message of the rejection of the setup; null while there is none. */
-    message: string | null;
-    onPlace: () => void;
-  },
-) {
+export function CombatSetup(props: {
+  /** What the Game build gives the setup. */
+  content: SetupContent;
+  tab: CombatSetupTab;
+  onTab: (tab: CombatSetupTab) => void;
+  teams: TeamsSetup;
+  onTeams: (teams: TeamsSetup) => void;
+  /** CSIM2, Combatant archetypes: the values changed, and a change of one. */
+  edits: ArchetypeEdits;
+  onEdits: (edits: ArchetypeEdits) => void;
+  seed: string;
+  onSeed: (seed: string) => void;
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
+  mapValid: boolean;
+  /** The message of the rejection of the setup; null while there is none. */
+  message: string | null;
+  onPlace: () => void;
+}) {
   const { content, teams, edits } = props;
   // A row opens with what its Combatant archetype has, with the values changed on the other tab.
   const tried = useMemo(() => setupContentWith(content, edits), [content, edits]);
@@ -640,8 +604,6 @@ export function CombatSetup(
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}
         onPlainView={props.onPlainView}
-        aiVersions={props.aiVersions}
-        onAiVersion={props.onAiVersion}
         // While the Combat map shown is not valid, its line stands above Place; otherwise the message of a rejection does.
         line={props.mapValid ? props.message : INVALID_MAP_LINE}
         disabledReason={props.mapValid ? null : 'This Combat map is not valid'}

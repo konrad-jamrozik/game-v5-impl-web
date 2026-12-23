@@ -16,15 +16,15 @@ import {
   type Side,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { cautionOf, decide, reactionOf } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+import { fightingOrder } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+import { tacticalShots, type TacticalContent } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
-  exposures,
-  tacticalShots,
-  tacticians,
-  tileScores,
-  type TacticalContent,
-} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { pictureOf, simOf, type Sim, type Unit } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+  opponentsOf,
+  pictureOf,
+  simOf,
+  type Sim,
+  type Unit,
+} from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import type {
   TacticalAiRules,
   TacticalCombatState,
@@ -33,6 +33,7 @@ import type {
   TacticalOrderRequest,
 } from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
 import { ratingOf } from '../../src/engine/mechanics/combat-v2/tactical-ticks.ts';
+import { orderOfJob } from '../../src/engine/mechanics/combat-v2/plan-side.ts';
 import { command } from '../../src/engine/mechanics/combat-v2/tactician.ts';
 import {
   AI,
@@ -49,6 +50,7 @@ import {
   begun,
   combatant,
   combatants,
+  face,
   field,
   firesOf,
   fixedShots,
@@ -98,17 +100,11 @@ const byHand = (
 
 const ownOf = (sim: Sim, side: Side): Unit[] => sim.units.filter((unit) => unit.able && unit.c.side === side);
 
-/** What the Tactical AI would decide for a Combatant, by what its side knows. */
-function decisionOf(state: TacticalCombatState, id: string, content: TacticalContent) {
+/** The Strike, the Shoot, or the Use explosive that the Tactical AI would give a Combatant where it stands, by what its side knows. */
+function orderFor(state: TacticalCombatState, id: string, content: TacticalContent) {
   const sim = simOf(state, content);
   const unit = sim.byId.get(id)!;
-  return decide(pictureOf(sim, unit.c.side), unit);
-}
-
-function reactionFor(state: TacticalCombatState, id: string, content: TacticalContent) {
-  const sim = simOf(state, content);
-  const unit = sim.byId.get(id)!;
-  return reactionOf(pictureOf(sim, unit.c.side), unit);
+  return fightingOrder(pictureOf(sim, unit.c.side), unit, opponentsOf(sim, unit.c.side));
 }
 
 /** A state whose Tactical AI decides by other values. */
@@ -135,9 +131,7 @@ const contactAt = (item: TacticalCombatant, values: Partial<TacticalContact> = {
   ...values,
 });
 
-/** A state in which the other side has seen a Combatant and sees it no more, or sees it. */
-const known = (state: TacticalCombatState, id: string, values: Partial<TacticalContact> = {}) =>
-  withValues(state, id, { spottedBefore: true, contact: contactAt(combatant(state, id), values) });
+/** A state in which the other side sees a Combatant. */
 const spotted = (state: TacticalCombatState, id: string) =>
   withValues(state, id, { spotted: true, spottedBefore: true, contact: null });
 
@@ -181,7 +175,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
       ),
       tacticians: {
         ...state.tacticians,
-        [otherSide(side)]: { ...state.tacticians[otherSide(side)], pathfinder: null, lost: at(0, 0) },
+        [otherSide(side)]: { ...state.tacticians[otherSide(side)], lost: at(0, 0) },
       },
     };
   }
@@ -191,32 +185,25 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
     const sim = simOf(state, content);
     const picture = pictureOf(sim, side);
     const own = ownOf(sim, side);
-    const decided = own.map((unit) => decide(picture, unit));
-    const reactions = own.map((unit) => reactionOf(picture, unit));
+    const foes = opponentsOf(sim, side);
+    const fights = own.map((unit) => fightingOrder(picture, unit, foes));
     const shots = own.map((unit) => tacticalShots(content, state, unit.c.id, unit.c.tile));
     const rating = ratingOf(picture, otherSide(side));
     command(sim);
     return {
-      decided,
-      reactions,
+      fights,
+      jobs: own.map((unit) => orderOfJob(picture, unit)),
       shots,
       rating,
       tactician: sim.tacticians[side],
-      tasks: own.map((unit) => [unit.c.task, unit.c.fireTeam, unit.c.boundFrom, unit.c.ai]),
+      tasks: own.map((unit) => [unit.c.task, unit.c.fireTeam, unit.c.ai]),
     };
   }
 
   const content = contentWith({
-    boundingOverwatchDistance: 12,
     unspottedWeight: 40,
-    duckingThreat: 30,
-    suppressedCaution: 100,
     suppressionValue: 3,
     stunWeight: 50,
-    foresightWeight: 50,
-    seenStepWeight: 50,
-    shelterBonus: 10,
-    fieldOfFireWeight: 20,
     leastExplosiveTokens: 2,
   });
   const fighters = (count: number) => combatants(count, { explosives: { [TEST_FRAG.id]: 1 } });
@@ -232,7 +219,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
     return states;
   }
 
-  it('neither its decisions, its Reactions, nor what its Tactician settles, whatever it is, has, and does', () => {
+  it('neither its decisions nor what its Tactician settles, whatever it is, has, and does', () => {
     let hiddenOnes = 0;
     let decisions = 0;
     let differs = 0;
@@ -247,7 +234,7 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
           );
           hiddenOnes += others.filter((item) => !item.spotted).length;
           const real = comesTo(state, side, content);
-          decisions += real.decided.length;
+          decisions += real.jobs.length;
           expect(comesTo(disguised(state, side, turn), side, content)).toEqual(real);
           // The same change of those it knows of is one that its Tactical AI does answer.
           const seenToo = comesTo(disguised(state, side, turn, true), side, content);
@@ -264,13 +251,13 @@ describe('TCOMBAT and TAI: a Combatant of which a side has no Contact changes no
     let given = 0;
     statesOf(gameMapOfPieces(), 'knowledge-3').forEach((state, turn) => {
       for (const side of SIDES) {
-        const traced = (from: TacticalCombatState) =>
-          (after({ ...from, trace: [], traceDue: {} }, TICK, MISSES, content).trace ?? []).filter(
-            (entry) => entry.kind === 'decision' && entry.side === side,
-          );
-        const real = traced(state);
-        given += real.length;
-        expect(traced(disguised(state, side, turn))).toEqual(real);
+        const ordersOf = (from: TacticalCombatState) =>
+          after(from, TICK, MISSES, content)
+            .combatants.filter((item) => item.side === side)
+            .map((item) => item.order);
+        const real = ordersOf(state);
+        given += real.filter((order) => order !== null).length;
+        expect(ordersOf(disguised(state, side, turn))).toEqual(real);
       }
     });
     expect(given).toBeGreaterThan(1);
@@ -292,13 +279,9 @@ describe('TAI: Search', () => {
     );
     // The middle of columns 10 and 11 of rows 0 to 3: of the four Tiles around it the northernmost and westernmost.
     expect(searchOf(state)).toMatchObject({ from: at(10, 1), tile: at(10, 1) });
-    expect(tacticians(content, state)).toMatchObject([
-      { side: 'agents', search: at(10, 1), nearest: null },
-      {},
-    ]);
     // Once the Combatant looks at that Tile, the next one is another that it has not had in sight.
     const looking = after(
-      withValues(state, A1, { tile: at(7, 1), facing: 'east', taskTile: at(7, 1) }),
+      ordered(withValues(state, A1, { tile: at(7, 1), facing: 'east' }), A1, face('east', true)),
       TIME_UNIT,
       MISSES,
       content,
@@ -345,123 +328,9 @@ describe('TAI: Search', () => {
     const off = applied(lost, { kind: 'setTacticalAi', side: 'agents', on: false }, content);
     expect(searchOf(off)).toBeNull();
   });
-
-  it('the opponent it stands for does nothing: no Exposure, no Tactical order that names it, and nothing to shoot at', () => {
-    const state = begun(
-      scene(
-        field(),
-        [{ tile: at(5, 1), values: { facing: 'east', kneeling: true, raised: true } }],
-        [{ tile: at(11, 7) }],
-        SEED,
-        content,
-        {
-          ...HIDING,
-          detectionParameters: BLIND,
-        },
-      ),
-      content,
-    );
-    expect(searchOf(state)).not.toBeNull();
-    const scores = tileScores(content, state, A1);
-    expect('tiles' in scores && scores.tiles.every((tile) => tile.exposure === 0)).toBe(true);
-    expect('tiles' in scores && scores.tiles.some((tile) => tile.offence > 0)).toBe(true);
-    expect(exposures(content, state)).toMatchObject([{ combatant: A1, exposure: 0 }, {}]);
-    expect(reactionFor(state, A1, content)).toBeNull();
-    const { order } = decisionOf(state, A1, content);
-    expect(order === null || order.kind === 'goTo' || order.kind === 'face').toBe(true);
-  });
-
-  it('a Fire team looks every way: the first toward the Search Tile, the second 45° to the right, the third 45° to the left, the fourth behind', () => {
-    // Four of one Fire team that hold the Tiles they stand on, and Walls with a Doorway in row 1 that hide the Search
-    // Tile due east of them from them.
-    const holding = contentWith({ holdRadius: 0 });
-    const state = begun(
-      scene(
-        walled(5),
-        [1, 2, 3, 4].map((x) => ({ tile: at(x, 4) })),
-        [{ tile: at(11, 7) }],
-        SEED,
-        holding,
-        HIDING,
-      ),
-      holding,
-    );
-    const stay = applied(state, { kind: 'setStance', side: 'agents', stance: 'holdPosition' }, holding);
-    const { search } = stay.tacticians.agents;
-    const kept: TacticalCombatState = {
-      ...stay,
-      combatants: stay.combatants.map((item) => ({ ...item, fireTeam: 0 })),
-      tacticians: {
-        ...stay.tacticians,
-        agents: { ...stay.tacticians.agents, search: { ...search!, tile: at(10, 4) } },
-      },
-    };
-    const facings = ['agents-1', 'agents-2', 'agents-3', 'agents-4'].map((id) => {
-      const { order } = decisionOf(kept, id, holding);
-      return order?.kind === 'face' ? order.facing : null;
-    });
-    expect(facings).toEqual(['east', 'southEast', 'northEast', 'west']);
-  });
 });
 
 describe('TAI: how much what a side knows only in part counts for', () => {
-  const READY = { kneeling: false, raised: true } as const;
-
-  it('unspotted_weight: the Offence against an opponent that is not Spotted counts that share of the Damage rate', () => {
-    const content = contentWith({ unspottedWeight: 40 });
-    const state = byHand(
-      field(),
-      [{ tile: at(1, 3), values: { facing: 'east' } }],
-      [{ tile: at(9, 3) }],
-      content,
-    );
-    const offence = (of: TacticalCombatState): number => {
-      const scores = tileScores(content, of, A1);
-      if (!('tiles' in scores)) {
-        throw new Error('No Tile scores.');
-      }
-      return scores.tiles.find((tile) => tile.tile.x === 1 && tile.tile.y === 3)!.offence;
-    };
-    const full = offence(spotted(state, E1));
-    expect(full).toBeGreaterThan(0);
-    expect(offence(known(state, E1))).toBe(Math.floor((full * 40) / 100));
-  });
-
-  it('ducking_threat: the Damage rates of an opponent that its Contact shows Ducking count that share in an Exposure', () => {
-    const content = contentWith({ duckingThreat: 30 });
-    const state = spotted(
-      byHand(
-        field(),
-        [{ tile: at(1, 3) }],
-        [{ tile: at(9, 3), values: { facing: 'west', ...READY } }],
-        content,
-      ),
-      E1,
-    );
-    const exposureOf = (of: TacticalCombatState): number => {
-      const all = exposures(content, of);
-      if (!Array.isArray(all)) {
-        throw new Error('No Exposures.');
-      }
-      return (all as { combatant: string; exposure: number }[]).find((item) => item.combatant === A1)!
-        .exposure;
-    };
-    const full = exposureOf(state);
-    expect(full).toBeGreaterThan(0);
-    const down = withValues(state, E1, { ducking: true, suppressionHundredths: 6000 });
-    expect(exposureOf(down)).toBe(Math.floor((full * 30) / 100));
-  });
-
-  it('suppressed_caution, the worked example: a Caution of 0.91 is one of 1.27 with a Suppression of 40', () => {
-    const state = byHand(field(), [{ tile: at(1, 3) }], [{ tile: at(9, 3) }]);
-    const sim = simOf(withValues(state, A1, { healthHundredths: 2400 }), contentWith());
-    const unit = sim.byId.get(A1)!;
-    const ai = { ...AI, caution: 100, woundedCaution: 150, suppressedCaution: 100, advanceCaution: 70 };
-    expect(cautionOf(ai, unit)).toBe(91);
-    unit.c.suppressionHundredths = 4000;
-    expect(cautionOf(ai, unit)).toBe(127);
-  });
-
   it('suppression_value: a shot that its Hit chance does not make worth it may be worth the Suppression it brings', () => {
     // One of the others of its side stands right before the target, where it is likelier hit than the target is.
     const state = spotted(
@@ -476,30 +345,13 @@ describe('TAI: how much what a side knows only in part counts for', () => {
       E1,
     );
     const content = contentWith();
-    expect(reactionFor(state, A1, content)?.kind).not.toBe('shoot');
-    expect(reactionFor(withAi(state, { suppressionValue: 1000 }), A1, content)).toMatchObject({
+    expect(orderFor(state, A1, content)?.kind).not.toBe('shoot');
+    expect(orderFor(withAi(state, { suppressionValue: 1000 }), A1, content)).toMatchObject({
       kind: 'shoot',
       target: E1,
     });
     const alone = withValues(state, A2, { tile: at(1, 4) });
-    expect(reactionFor(alone, A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
-  });
-
-  it('a Reaction shoots at the nearest opponent that is Spotted before a nearer one that is not', () => {
-    const content = contentWith();
-    const state = byHand(
-      field(),
-      [{ tile: at(1, 3), values: { facing: 'east', raised: true } }],
-      [
-        { tile: at(6, 2), values: { facing: 'west' } },
-        { tile: at(9, 5), values: { facing: 'west' } },
-      ],
-      content,
-    );
-    const both = known(spotted(state, 'enemies-2'), E1);
-    expect(reactionFor(both, A1, content)).toMatchObject({ kind: 'shoot', target: 'enemies-2' });
-    expect(reactionFor(spotted(both, E1), A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
-    expect(reactionFor(known(state, E1), A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
+    expect(orderFor(alone, A1, content)).toMatchObject({ kind: 'shoot', target: E1 });
   });
 });
 
@@ -513,17 +365,17 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
     const content = contentWith();
     const state = spotted(byHand(field(), besides[0], besides[1], content), E1);
     // A shot at one beside it nearly always hits: it is worth more than a Blow with a Strike chance of 0.5.
-    expect(reactionFor(state, A1, content)).toMatchObject({ kind: 'shoot' });
+    expect(orderFor(state, A1, content)).toMatchObject({ kind: 'shoot' });
     const ducking = withValues(state, A1, { ducking: true, suppressionHundredths: 6000 });
-    expect(reactionFor(ducking, A1, content)).toEqual({ kind: 'strike', target: E1 });
-    const holding = withAi(withValues(ducking, A1, { task: 'holding', taskTile: at(5, 3) }), {
+    expect(orderFor(ducking, A1, content)).toEqual({ kind: 'strike', target: E1 });
+    const holding = withAi(withValues(ducking, A1, { task: 'holding' }), {
       holdRadius: 0,
     });
-    expect(decisionOf(holding, A1, content).order).toEqual({ kind: 'strike', target: E1 });
+    expect(orderFor(holding, A1, content)).toEqual({ kind: 'strike', target: E1 });
     // From behind it hits for certain, and with a stun_weight of 1 its Stun of 20 counts in full: 6 health in each Time
     // Unit, where a Burst that hits with every shot is worth 5.26.
     const behind = withAi(withValues(state, E1, { facing: 'east' }), { stunWeight: 100 });
-    expect(reactionFor(behind, A1, content)).toEqual({ kind: 'strike', target: E1 });
+    expect(orderFor(behind, A1, content)).toEqual({ kind: 'strike', target: E1 });
   });
 
   it('stun_weight: a Blast that only stuns is worth what its Stun counts for', () => {
@@ -544,10 +396,10 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
       ),
       E1,
     );
-    const holding = withAi(withValues(state, A1, { task: 'holding', taskTile: at(0, 3) }), { holdRadius: 0 });
-    expect(decisionOf(holding, A1, content).order).toMatchObject({ kind: 'shoot' });
+    const holding = withAi(withValues(state, A1, { task: 'holding' }), { holdRadius: 0 });
+    expect(orderFor(holding, A1, content)).toMatchObject({ kind: 'shoot' });
     // A Stun of 30 at a stun_weight of 10 is worth 300 health.
-    expect(decisionOf(withAi(holding, { stunWeight: 1000 }), A1, content).order).toMatchObject({
+    expect(orderFor(withAi(holding, { stunWeight: 1000 }), A1, content)).toMatchObject({
       kind: 'bomb',
       explosive: 'test_stun',
     });
@@ -580,11 +432,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
         ],
         content,
       );
-      const { order } = decisionOf(
-        withValues(spotted(state, E1), A1, { task: 'holding', taskTile: at(1, 3) }),
-        A1,
-        content,
-      );
+      const order = orderFor(spotted(state, E1), A1, content);
       return order?.kind === 'bomb' ? order.tile : null;
     };
     expect(thrownAt(at(11, 7))).toEqual(at(6, 3));
@@ -592,7 +440,7 @@ describe('TAI: Strike, stun_weight, and the Attribute factor of the reflexes', (
     expect(beside === null || beside.y < 3).toBe(true);
   });
 
-  it('a Reaction falls due after reaction_delay divided by the Attribute factor of the reflexes, rounded up', () => {
+  it('a decision falls due after reaction_delay divided by the Attribute factor of the reflexes, rounded up', () => {
     const due = (reflexes: number): number => {
       const state = byHand(
         field(),
@@ -647,8 +495,8 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
     }));
     const LEAD = 300;
     const PART = 5;
-    const lostBy = (covered: boolean, previousShotSuppression: number, seed: string): number => {
-      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, previousShotSuppression } };
+    const lostBy = (covered: boolean, shotSuppression: number, seed: string): number => {
+      const content: TacticalContent = { ...contentWith(), strain: { ...STRAIN, shotSuppression } };
       const order = (now: TacticalCombatState, id: string, request: TacticalOrderRequest) =>
         applied(now, { kind: 'order', combatant: id, order: request }, content);
       let state = applied(
@@ -671,7 +519,7 @@ describe('TSTRAIN and TAI: fire that frightens', () => {
       }
       return state.combatants.slice(0, 3).reduce((sum, item) => sum + 100_000 - item.healthHundredths, 0);
     };
-    const sum = (covered: boolean, pressing = STRAIN.previousShotSuppression): number =>
+    const sum = (covered: boolean, pressing = STRAIN.shotSuppression): number =>
       ['cover-1', 'cover-2'].reduce((all, seed) => all + lostBy(covered, pressing, seed), 0);
     const covered = sum(true);
     expect(sum(false)).toBeGreaterThan(2 * covered + 2000);

@@ -184,7 +184,7 @@ function areReady(sim: Sim, plan: TacticalPlan, team: readonly Unit[]): boolean 
   });
 }
 
-/** TAI, Search with Plans: whether everybody that went on in a search is there, so that the others go on next. */
+/** TAI, How a Fire team searches: whether everybody that went on in a search is there, so that the others go on next. */
 const haveArrived = (sim: Sim, plan: TacticalPlan): boolean =>
   plan.jobs.some((job) => job.way.length > 1) &&
   plan.jobs.every((job) => {
@@ -214,7 +214,7 @@ const hasGoneOn = (sim: Sim, plan: TacticalPlan, job: TacticalJob): boolean =>
   job.waits === null || (plan.went !== null && sim.time >= plan.went + job.after);
 
 /**
- * TAI, Plans: what the Tactician of a side that makes Plans does after a Tick, by the state as it then stands, where
+ * TAI, Plans: what the Tactician of a side does after a Tick, by the state as it then stands, where
  * `own` are its Combatants Able to fight.
  */
 export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
@@ -253,7 +253,7 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
       for (const job of plan.jobs) {
         const unit = sim.byId.get(job.combatant);
         if (job.waits !== null && unit !== undefined && unit.able) {
-          decideBy(sim, unit, sim.time + job.after, 'bound');
+          decideBy(unit, sim.time + job.after);
         }
       }
     }
@@ -324,7 +324,7 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
       plan.jobs.some((job) => before.get(job.combatant)?.way !== job.way)
     ) {
       const { kind, timing } = plan;
-      traced(sim, { time: sim.time, side, kind: 'plan', fireTeam, plan: kind, timing });
+      traced(sim, { time: sim.time, side, fireTeam, plan: kind, timing });
     }
     for (const job of plan.jobs) {
       const unit = sim.byId.get(job.combatant);
@@ -338,7 +338,7 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
           old.lean !== job.lean ||
           old.facing !== job.facing)
       ) {
-        decideBy(sim, unit, sim.time, 'taskChanged');
+        decideBy(unit, sim.time);
       }
     }
   }
@@ -371,7 +371,7 @@ function taskOfJob(sim: Sim, plan: TacticalPlan, job: TacticalJob, unit: Unit): 
   return plan.kind === 'flank' || stance === 'flank' ? 'flanking' : 'advancing';
 }
 
-/** What a Combatant of a side that makes Plans is to do, with the way where it goes. */
+/** What a Combatant is to do, with the way where it goes. */
 export interface JobOrder {
   readonly order: TacticalOrderRequest | null;
   readonly way?: readonly number[];

@@ -1,6 +1,5 @@
 /**
- * Tests of TAI with Explosives and flames: the Use explosive of a decision and its Blast value, the Candidate Tiles of a
- * Combatant on a Burning Tile and around one, the decision that falls due when its Tile comes to burn, and whole
+ * Tests of TAI with Explosives and flames: the Use explosive of a decision and its Blast value, the decision that falls due when its Tile comes to burn, and whole
  * Tactical combats in which the Combatants carry Explosives.
  *
  * Every value of an Explosive and of the Tactical AI is a Retunable value, so the tests set them as Fixture values and
@@ -19,15 +18,21 @@ import {
   fireSpreads,
   shotTime,
 } from '../../src/engine/mechanics/combat-v2/shots.ts';
-import { decide, type Decision, type TileScores } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
+import { fightingOrder } from '../../src/engine/mechanics/combat-v2/tactical-ai.ts';
 import {
   tacticalBlast,
   tacticalContentOf,
   tacticalStateAt,
-  tileScores,
+  tacticalStrain,
   type TacticalContent,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { inFrontOf, lineOfFire, simOf } from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
+import {
+  inFrontOf,
+  lineOfFire,
+  opponentsOf,
+  pictureOf,
+  simOf,
+} from '../../src/engine/mechanics/combat-v2/tactical-sim.ts';
 import {
   explosiveTokensAtBegin,
   explosiveTokensHeld,
@@ -105,14 +110,12 @@ const entriesOf = <Kind extends TacticalLogEntry['kind']>(
   kind: Kind,
 ): Entry<Kind>[] => state.log.filter((entry): entry is Entry<Kind> => entry.kind === kind);
 
-/** The decision the Tactical AI would make for a Combatant on a state, which it leaves as it is. */
-function decisionOf(state: TacticalCombatState, id: string, content: TacticalContent = HOLDING): Decision {
+/** The Strike, the Shoot, or the Use explosive that the Tactical AI would give a Combatant where it stands. */
+function decisionOf(state: TacticalCombatState, id: string, content: TacticalContent = HOLDING) {
   const sim = simOf(state, content);
-  return decide(sim, sim.byId.get(id)!);
+  const unit = sim.byId.get(id)!;
+  return { order: fightingOrder(pictureOf(sim, unit.c.side), unit, opponentsOf(sim, unit.c.side)) };
 }
-
-const scoresOf = (state: TacticalCombatState, id: string, content: TacticalContent = CONTENT): TileScores =>
-  tileScores(content, state, id) as TileScores;
 
 const isBurning = (state: TacticalCombatState, tile: TilePosition): boolean =>
   state.burning.some((entry) => sameTile(entry.tile, tile));
@@ -231,7 +234,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     const weak = keeping({ ...WEAK, explosives: carrying(TEST_FRAG) }, [NEAR]);
     expect(shotValue(weak, A1, E1)).toBeGreaterThan(0);
     expect(blastValue(weak, A1, TEST_FRAG, NEAR)).toBeGreaterThan(shotValue(weak, A1, E1));
-    expect(decisionOf(weak, A1)).toEqual({ order: useExplosive(TEST_FRAG, NEAR), keepsTile: true });
+    expect(decisionOf(weak, A1)).toEqual({ order: useExplosive(TEST_FRAG, NEAR) });
 
     const strong = keeping({ ...STRONG, explosives: carrying(TEST_FRAG) }, [NEAR]);
     expect(blastValue(strong, A1, TEST_FRAG, NEAR)).toBeLessThan(shotValue(strong, A1, E1));
@@ -403,7 +406,7 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
     expect(state.ai.expectedBurns).toBe(AI.expectedBurns);
     for (const expectedBurns of [21, -1, 0.5, undefined]) {
       const other = { ...state, ai: { ...state.ai, expectedBurns } };
-      expect(reasonOf(tileScores(HOLDING, other as TacticalCombatState, A1))).toBe('malformed_input');
+      expect(reasonOf(tacticalStrain(HOLDING, other as TacticalCombatState))).toBe('malformed_input');
     }
   });
 
@@ -539,31 +542,6 @@ describe('TAI: Tactical order of a decision, with an Explosive', () => {
       by: 'ai',
     });
   });
-
-  it('another Tile than it stands on: a Use explosive comes first where its Blast value is greater than every shot value, and the next decision falls due once it ends', () => {
-    // The Agent stands in the open with a weapon so weak that every shot value is less than the Blast value, and the
-    // Tile behind a Half-wall two Tiles north of it has a Tile score greater by at least commitment_margin.
-    const cover = at(2, 1);
-    const placed = scene(
-      withPiece(field(), cover, 'east', 'half_wall'),
-      [{ tile: at(2, 3), setup: { ...WEAK, explosives: carrying(TEST_FRAG) } }],
-      [{ tile: at(10, 3), setup: { effectiveWeaponDamage: 20 } }],
-    );
-    const state = applied(begun(placed), ENEMIES_BY_HAND);
-    expect(scoresOf(state, A1).chosen).toEqual(cover);
-    // It throws first, and has made no move of the Bound.
-    expect(combatant(after(state, TICK, MISSES), A1)).toMatchObject({
-      order: { kind: 'bomb', explosive: TEST_FRAG.id, tile: at(10, 3), by: 'ai', given: 0, decision: true },
-      boundFrom: at(2, 3),
-    });
-    // Once its Release takes effect the Use explosive ends, and its next decision is made at once, long before rethink_time:
-    // it goes.
-    const [release] = entriesOf(after(state, AI.rethinkTime - TICK, MISSES), 'release');
-    expect(release!.time).toBeLessThan(AI.rethinkTime - 2 * TICK);
-    const going = combatant(after(state, release!.time + 2 * TICK, MISSES), A1);
-    expect(going).toMatchObject({ order: { kind: 'goTo', tile: cover, by: 'ai' } });
-    expect(going.ai.decided).toBe(release!.time);
-  });
 });
 
 describe('TAI: Explosive tokens', () => {
@@ -692,51 +670,6 @@ describe('TAI: Blast value, cover', () => {
   });
 });
 
-describe('TAI: Reactions, with an Explosive', () => {
-  it('a Use explosive at the nearest opponent it sees and to which it has no Line of fire, at its Tile or a Tile beside it; a Face where it carries none', () => {
-    // The first Agent kneels with its weapon raised, looking north. The Enemy kneels 7 Tiles east of it behind a
-    // Half-wall on the west side of its Tile, and the second Agent stands two Tiles east of the first, beyond the
-    // blast_radius from the Tile of the Enemy and from each Tile beside it: the Enemy is out of the Line of fire of the
-    // first Agent, and in its sight. A Reaction of the first Agent falls due, and no decision.
-    const enemy = at(8, 6);
-    const map = withPiece(field(16), enemy, 'west', 'half_wall');
-    const fight = (setup: NonNullable<Placed['setup']>): TacticalCombatState => {
-      const state = applied(
-        begun(
-          scene(
-            map,
-            [
-              { tile: at(1, 6), setup, values: { ...READY, facing: 'north' } },
-              { tile: at(3, 6), values: { facing: 'east' } },
-            ],
-            [{ tile: enemy, values: { kneeling: true } }],
-          ),
-        ),
-        ENEMIES_BY_HAND,
-      );
-      return withValues(state, A1, { ai: { decided: state.time, decideAt: null, reactAt: state.time } });
-    };
-    const throwing = fight({ explosives: carrying(TEST_FRAG) });
-    const sim = simOf(throwing, CONTENT);
-    expect(lineOfFire(sim, sim.byId.get(A1)!, sim.byId.get(E1)!).visible).toBe(false);
-    const thrown = combatant(after(throwing, TICK, MISSES), A1);
-    expect(thrown).toMatchObject({
-      order: { kind: 'bomb', explosive: TEST_FRAG.id, by: 'ai' },
-      ai: { decided: 0, reactAt: null },
-    });
-    const { tile } = thrown.order as Extract<TacticalOrderRequest, { kind: 'bomb' }>;
-    expect(Math.max(Math.abs(tile.x - enemy.x), Math.abs(tile.y - enemy.y))).toBeLessThanOrEqual(1);
-    // A Reaction gave it, so its end brings no decision at once.
-    expect(thrown.order).not.toHaveProperty('decision');
-    // Without an Explosive it turns toward the Enemy.
-    expect(combatant(after(fight({}), TICK, MISSES), A1).order).toMatchObject({
-      kind: 'face',
-      facing: 'east',
-      by: 'ai',
-    });
-  });
-});
-
 describe('TAI: Burning Tiles', () => {
   // The first Agent throws an Explosive that leaves flames, by an Order input, at a Tile 5 Tiles east of it. The first
   // Enemy stands 2 Tiles east of that Tile: within the burn_radius of 2.4, and beyond the blast_radius of 1.5.
@@ -748,16 +681,13 @@ describe('TAI: Burning Tiles', () => {
     setup: { explosives: carrying(TEST_INCENDIARY) },
     values: { facing: 'east' },
   };
-  /** Fixture values with which no side is in Bounding overwatch, so that each Combatant decides by its Tile scores alone. */
-  const UNBOUND: TacticalContent = { ...CONTENT, ai: { ...AI, boundingOverwatchDistance: 0 } };
   const byHand: TacticalInput[] = [
     { kind: 'begin' },
     { kind: 'setTacticalAi', side: 'agents', on: false },
     { kind: 'setTacticalAi', side: 'enemies', on: false },
   ];
-  const placed = byHand.reduce((now, input) => applied(now, input, UNBOUND), {
+  const placed = byHand.reduce((now, input) => applied(now, input), {
     ...scene(field(), [thrower], [{ tile: IN_FLAMES }, { tile: at(11, 0) }]),
-    ai: UNBOUND.ai,
   });
   /** No decision has fallen due, so that what falls due is seen. */
   const state: TacticalCombatState = {
@@ -768,10 +698,9 @@ describe('TAI: Burning Tiles', () => {
     })),
   };
   const burst = after(
-    applied(state, { kind: 'order', combatant: A1, order: useExplosive(TEST_INCENDIARY, BLAST) }, UNBOUND),
+    applied(state, { kind: 'order', combatant: A1, order: useExplosive(TEST_INCENDIARY, BLAST) }),
     burstTime,
     MISSES,
-    UNBOUND,
   );
 
   it('a decision falls due reaction_delay after the Tile on which the Combatant stands comes to be a Burning Tile', () => {
@@ -781,75 +710,6 @@ describe('TAI: Burning Tiles', () => {
     // None falls due for a Combatant whose Tile does not burn.
     expect(isBurning(burst, combatant(burst, E2).tile)).toBe(false);
     expect(combatant(burst, E2).ai.decideAt).toBeNull();
-  });
-
-  it('In flames: a Combatant on a Burning Tile has it as a Candidate Tile only when it has no other, and no other Burning Tile is one', () => {
-    const scores = scoresOf(burst, E1, UNBOUND);
-    expect(scores.tiles.length).toBeGreaterThan(1);
-    expect(scores.tiles.some((item) => isBurning(burst, item.tile))).toBe(false);
-    expect(isBurning(burst, scores.chosen)).toBe(false);
-    const decision = decisionOf(burst, E1, UNBOUND);
-    expect(decision).toMatchObject({ order: { kind: 'goTo', tile: scores.chosen }, keepsTile: false });
-    // Before the Blast it weighed the Tile it stood on, and Tiles that burn now.
-    const before = scoresOf(state, E1, UNBOUND);
-    expect(before.tiles[0]!.tile).toEqual(IN_FLAMES);
-    expect(before.tiles.some((item) => !sameTile(item.tile, IN_FLAMES) && isBurning(burst, item.tile))).toBe(
-      true,
-    );
-    // One that holds its position within a hold_radius of 0 has no other Candidate Tile, and stays.
-    const held = applied(burst, { kind: 'setStance', combatant: E1, stance: 'holdPosition' }, HOLDING);
-    expect(scoresOf({ ...held, ai: HOLDING.ai }, E1, HOLDING).tiles.map((item) => item.tile)).toEqual([
-      IN_FLAMES,
-    ]);
-  });
-
-  it('no Burning Tile is a Candidate Tile of a Combatant that stands outside the flames', () => {
-    // The Agent that threw stands 3 Tiles west of the nearest Burning Tile, which it weighed before the Blast.
-    const nearest = at(BLAST.x - 2, BLAST.y);
-    expect(isBurning(burst, nearest)).toBe(true);
-    expect(scoresOf(state, A1, UNBOUND).tiles.some((item) => sameTile(item.tile, nearest))).toBe(true);
-    const scores = scoresOf(burst, A1, UNBOUND);
-    expect(scores.tiles.some((item) => isBurning(burst, item.tile))).toBe(false);
-    // It still weighs the Tile beside that one, which does not burn.
-    expect(scores.tiles.some((item) => sameTile(item.tile, at(nearest.x - 1, nearest.y)))).toBe(true);
-  });
-
-  it('a Combatant in flames gets out once its decision is made', () => {
-    // The Tactical AI of the Enemies is turned on when the Explosive has burst.
-    const deciding = applied(burst, { kind: 'setTacticalAi', side: 'enemies', on: true }, UNBOUND);
-    const going = combatant(after(deciding, TICK, MISSES, UNBOUND), E1);
-    expect(going.order).toMatchObject({ kind: 'goTo', by: 'ai' });
-    expect(going.order?.kind === 'goTo' && isBurning(burst, going.order.tile)).toBe(false);
-    // The Sprint steps of that Go to, one for each Tile of the way over open ground, take it out of the flames.
-    const target = going.order?.kind === 'goTo' ? going.order.tile : IN_FLAMES;
-    const steps = Math.max(Math.abs(target.x - IN_FLAMES.x), Math.abs(target.y - IN_FLAMES.y));
-    expect(steps).toBeGreaterThan(0);
-    const out = after(deciding, steps * RULES.sprintStep.diagonalStepTime + TICK, MISSES, UNBOUND);
-    expect(isBurning(out, combatant(out, E1).tile)).toBe(false);
-  });
-
-  it('No Combatant keeps a Burning Tile: an Overwatching one on it has the Candidate Tiles of a Combatant that keeps no Tile', () => {
-    // Two Agents 24 Tiles from an Enemy that stands still: the second is Overwatching and keeps its Tile.
-    const covering = at(5, 6);
-    const fight = applied(
-      begun(scene(field(32), [{ tile: at(5, 3) }, { tile: covering }], [{ tile: at(29, 3) }])),
-      ENEMIES_BY_HAND,
-    );
-    const kept = scoresOf(fight, A2);
-    expect(combatant(fight, A2).task).toBe('overwatching');
-    expect(kept.bound).toBe('keepsTile');
-    expect(kept.tiles.map((item) => item.tile)).toEqual([covering]);
-    // Its Tile and the Tiles beside it in its row come to burn.
-    const tiles = [covering, at(covering.x - 1, covering.y), at(covering.x + 1, covering.y)];
-    const burning: TacticalCombatState = {
-      ...fight,
-      burning: tiles.map((tile) => ({ tile, since: fight.time, until: fight.time + 700 })),
-    };
-    const scores = scoresOf(burning, A2);
-    expect(scores.bound).toBeNull();
-    expect(scores.tiles.length).toBeGreaterThan(1);
-    expect(scores.tiles.some((item) => tiles.some((tile) => sameTile(tile, item.tile)))).toBe(false);
-    expect(decisionOf(burning, A2, CONTENT)).toMatchObject({ order: { kind: 'goTo' }, keepsTile: false });
   });
 });
 

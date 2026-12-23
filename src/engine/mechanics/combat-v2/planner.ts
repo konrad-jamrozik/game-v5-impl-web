@@ -1498,7 +1498,7 @@ function standsOf(
 }
 
 /**
- * TAI, Search with Plans: whether a side looks for an opponent that it knows of rather than fights it: the one on the
+ * TAI, How a Fire team searches: whether a side looks for an opponent that it knows of rather than fights it: the one on the
  * Search Tile, or one that has been out of its sight and hearing for a while.
  */
 export const isLookedFor = (sim: Sim, foe: Unit): boolean =>
@@ -1780,7 +1780,7 @@ function planOf(
       duckingStart: sim.strain.duckingStart,
       duckingEnd: sim.strain.duckingEnd,
       suppressionFade: sim.strain.suppressionFade,
-      hunkered: sim.earlierRules ? 0.35 : 0.05,
+      hunkered: 0.05,
       flat: PLANNING.flat,
     },
     spacing: sim.ai.planSpacing,
@@ -2085,7 +2085,7 @@ const wayLeft = (units: readonly PlanUnit[], left: WaysField): number =>
 const GOES_BACK = 50;
 
 /**
- * TAI, Search with Plans: has those of a Fire team that would get in each other's way, e.g. at a Doorway, exchange the
+ * TAI, How a Fire team searches: has those of a Fire team that would get in each other's way, e.g. at a Doorway, exchange the
  * Tiles they are to go to: where one stays, or goes the other way, on the Tile that another has to pass, it goes on in
  * the place of that one, which then takes over its Tile. No exchange makes the ways longer.
  */
@@ -2120,7 +2120,7 @@ function untangle(units: readonly PlanUnit[], targets: Map<PlanUnit, number>): v
 }
 
 /**
- * TAI, Search with Plans and Goal Tiles: in a Fire team that searches or moves up those furthest from its Goal Tile go
+ * TAI, How a Fire team searches, Goal Tiles: in a Fire team that searches or moves up those furthest from its Goal Tile go
  * on past the others, from cover to cover and no further ahead than those can help them, while the others look out from
  * behind cover; where whoever may see them is too far off for that, they all go on; and nobody goes through a Doorway
  * before one of them has looked in.

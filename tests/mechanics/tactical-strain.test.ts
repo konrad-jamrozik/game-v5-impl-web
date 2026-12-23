@@ -66,8 +66,7 @@ const E1 = 'enemies-1';
 const STRAINING = { ...CONTENT, strain: STRAIN };
 
 /**
- * A fight in Plain view in which no Tactical AI decides, with the strain of the worked examples or with other values. It
- * does not go by the Earlier rules, so its Suppression is that of shot_suppression and suppression_fade.
+ * A fight in Plain view in which no Tactical AI decides, with the strain of the worked examples or with other values.
  */
 const strained = (
   agents: readonly Placed[],
@@ -77,7 +76,6 @@ const strained = (
 ): TacticalCombatState =>
   begunByHand(
     scene(map, agents, enemies, SEED, STRAINING, {
-      earlierRules: false,
       strainParameters: { ...STRAIN, ...values },
     }),
   );
@@ -405,8 +403,8 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
   it('a Kneeling one lies low: hardly a shot over a Half-wall hits it, and one past the end of the Half-wall does', () => {
     const map = withPiece(field(), at(6, 3), 'west', 'half_wall');
     const behind: Placed = { tile: at(6, 3), values: { facing: 'west', kneeling: true, raised: true } };
-    const hitChances = (from: Placed['tile'], ducks: boolean, earlierRules = false) => {
-      const asked = { earlierRules, strainParameters: { ...STRAIN, ...STEADY } };
+    const hitChances = (from: Placed['tile'], ducks: boolean) => {
+      const asked = { strainParameters: { ...STRAIN, ...STEADY } };
       const state = begunByHand(scene(map, [{ ...FIRST, tile: from }], [behind], SEED, STRAINING, asked));
       const shots = tacticalShots(STRAINING, ducks ? ducked(state, E1) : state, A1, from);
       return (shots as readonly TacticalShotOption[]).flatMap((shot) =>
@@ -419,8 +417,6 @@ describe('TSTRAIN and TCOMBAT: Ducking', () => {
     expect(Math.min(...hitChances(front, false))).toBeGreaterThan(30);
     expect(Math.max(...hitChances(front, true))).toBeLessThan(10);
     expect(Math.min(...hitChances(aside, true))).toBeGreaterThan(200);
-    // By the Earlier rules it shows as much as any Kneeling Combatant.
-    expect(Math.max(...hitChances(front, true, true))).toBeGreaterThan(30);
   });
 
   it('breaks off an Aim, and the Shoot waits for its Aim and goes on once the Combatant is Ducking no more', () => {

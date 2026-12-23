@@ -7,9 +7,8 @@
  */
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { hundredthsText } from '../combat-v2/combat-model.ts';
 import type { HelpEntry, HelpGroup, HelpPicture } from '../combat-v2/help-marks.ts';
-import type { HelpSection, SumRow } from '../combat-v2/switch-help.ts';
+import type { HelpSection } from '../combat-v2/switch-help.ts';
 import { SWITCH_LOOKS, type SwitchId } from '../combat-v2/view-switches.ts';
 import { playSound } from '../sound-player.ts';
 import { SOUND } from '../sounds.ts';
@@ -198,38 +197,8 @@ function SwitchHelp(props: { entries: readonly HelpEntry[]; sections: readonly H
               {part.text}
             </p>
           ))}
-          {section.sum === undefined ? null : <Sum rows={section.sum} />}
         </section>
       ))}
-    </div>
-  );
-}
-
-/** The rows of a sum, each with a bar that starts in its middle, as CSIM2, Tile scores, Bars has it. */
-function Sum(props: { rows: readonly SumRow[] }) {
-  const greatest = Math.max(...props.rows.map((row) => Math.abs(row.value)));
-  return (
-    <div className="help-sum">
-      {props.rows.map((row, index) => {
-        const width = (Math.abs(row.value) / greatest) * 50;
-        return (
-          <div key={row.name} className={index === props.rows.length - 1 ? 'help-sum-total' : undefined}>
-            <strong>{row.name}</strong>
-            <span className="score-bar-value num">{hundredthsText(row.value)}</span>
-            <span className="score-bar score-bar-middle">
-              <span
-                className="score-bar-fill"
-                style={{
-                  left: `${row.value < 0 ? 50 - width : 50}%`,
-                  width: `${width}%`,
-                  background: row.value < 0 ? 'var(--danger)' : 'var(--positive)',
-                }}
-              />
-            </span>
-            <span>{row.text}</span>
-          </div>
-        );
-      })}
     </div>
   );
 }

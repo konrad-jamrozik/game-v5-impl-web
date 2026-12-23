@@ -20,7 +20,6 @@ import {
   tacticalPath,
   bodyVoxelsOf,
   exposures,
-  tacticians,
   pieceBreaking,
   pieceVoxels,
   sightLines,
@@ -29,7 +28,6 @@ import {
   tacticalShots,
   tacticalStateAt,
   tacticalStrain,
-  tileScores,
   sightTiles,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import { issue, type TacticalCombatState } from './mechanics/combat-v2/tactical-state.ts';
@@ -281,9 +279,6 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
       if (tool === 'getTacticalStrain') {
         return tacticalStrain(tactical, given['state']);
       }
-      if (tool === 'getTacticians') {
-        return tacticians(tactical, given['state']);
-      }
       if (tool === 'getShotPicture') {
         return shotPicture(
           tactical,
@@ -355,9 +350,6 @@ export function createGameRules(gdrs: GdrCatalog): GameRules<CampaignState> {
             typeof each === 'function' ? (each as (state: TacticalCombatState) => void) : undefined,
           ),
         );
-      }
-      if (tool === 'getTileScores') {
-        return tileScores(tactical, given['state'], given['combatant'], given['whole']);
       }
       if (tool === 'getExposures') {
         return exposures(tactical, given['state']);

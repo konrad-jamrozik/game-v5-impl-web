@@ -11,18 +11,9 @@ import { madeRaised, type StepType } from './movement.ts';
 import { TICK, aimTime, floorDiv } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { strikeReaches } from './strikes.ts';
-import {
-  lineOfFire,
-  makesPlans,
-  neverBrokenOff,
-  pictureOf,
-  tileBehind,
-  type Sim,
-  type Unit,
-} from './tactical-sim.ts';
+import { lineOfFire, neverBrokenOff, pictureOf, tileBehind, type Sim, type Unit } from './tactical-sim.ts';
 import {
   isDucking,
-  type DueReason,
   type TacticalAction,
   type TacticalOrderRequest,
   type TacticalSource,
@@ -514,26 +505,20 @@ export function breakOff(unit: Unit): void {
 }
 
 /**
- * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A Reaction
- * falls due for it reaction_delay later (TAI, Reactions). A decision falls due at once where the order was a Go to that
+ * TCOMBAT, Tactical orders: the Tactical order of a Combatant ends at the time `at`, carried out or failed. A
+ * decision falls due for it reaction_delay later (TAI, Decisions), and at once where the order was a Go to that
  * a decision gave it and the Go to failed, and where it was a Use explosive that a decision gave it (TAI, Decisions).
- * Where such a Go to was carried out, that decision is left to the caller, which also settles the move of the Bound.
+ * Where such a Go to was carried out, that decision is left to the caller.
  */
 export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): void {
   const order = unit.c.order;
   unit.c.order = null;
   if (order !== null && order.by === 'ai' && ((failed && order.kind === 'goTo') || order.decision === true)) {
-    decideBy(sim, unit, at, order.decision === true ? 'explosiveEnded' : 'goToFailed');
+    decideBy(unit, at);
   }
-  if (
-    order !== null &&
-    order.by === 'ai' &&
-    order.kind === 'shoot' &&
-    !failed &&
-    makesPlans(sim, unit.c.side)
-  ) {
+  if (order !== null && order.by === 'ai' && order.kind === 'shoot' && !failed) {
     // TAI, Plans: it shoots on as long as its Job has it shoot, with nothing to react to in between.
-    decideBy(sim, unit, at, 'bound');
+    decideBy(unit, at);
   }
   reactBy(unit, at + delayOf(sim, unit));
 }
@@ -545,19 +530,15 @@ export function loseOrder(sim: Sim, unit: Unit, at: number, failed: boolean): vo
 export const delayOf = (sim: Sim, unit: Unit, seen = true): number =>
   -floorDiv(-100 * (seen ? sim.ai.reactionDelay : sim.ai.unseenReactionDelay), unit.factors.reflexes);
 
-/**
- * TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. Where the
- * Tactical combat keeps a Decision trace, it records `reason` as what set the time at which the decision falls due.
- */
-export function decideBy(sim: Sim, unit: Unit, at: number, reason: DueReason): void {
-  const was = unit.c.ai.decideAt;
-  unit.c.ai = { ...unit.c.ai, decideAt: Math.min(was ?? at, at) };
-  if (sim.traceDue !== null && (was === null || at < was)) {
-    sim.traceDue[unit.c.id] = reason;
-  }
+/** TAI, Decisions: a decision falls due for a Combatant at the time `at`, unless one falls due sooner. */
+export function decideBy(unit: Unit, at: number): void {
+  unit.c.ai = { ...unit.c.ai, decideAt: Math.min(unit.c.ai.decideAt ?? at, at) };
 }
 
-/** TAI, Reactions: a Reaction falls due for a Combatant at the time `at`, unless one falls due sooner. */
+/**
+ * TAI, Decisions: as `decideBy`, for what a Combatant that does not go notices, which is kept apart from what comes to
+ * one that goes.
+ */
 export function reactBy(unit: Unit, at: number): void {
   unit.c.ai = { ...unit.c.ai, reactAt: Math.min(unit.c.ai.reactAt ?? at, at) };
 }

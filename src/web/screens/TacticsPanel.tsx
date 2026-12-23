@@ -1,6 +1,6 @@
 /**
  * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the Drill tab of the setup, and the
- * Tactician, Decisions, and Values tabs. They draw what the Tactics simulator hands them and report what the Game
+ * Tactician and Values tabs. They draw what the Tactics simulator hands them and report what the Game
  * designer asks for; what they say is decided in `tactics/lines.ts`. Its Combatant archetypes tab is that of
  * `CombatSetup.tsx`.
  */
@@ -11,22 +11,11 @@ import {
   STANCE_NAMES,
   type TacticalCombatState,
   type TacticalParametersKind,
-  type TacticianOutlook,
 } from '../../engine/index.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
 import { DRILLS, drillLines, type Drill } from '../tactics/drills.ts';
-import {
-  DECISIONS_CHOICES,
-  decisionLine,
-  decisionReason,
-  decisionRows,
-  listedDecisions,
-  tacticianBlock,
-  tacticianEntries,
-  tacticianEntryLine,
-  type DecisionsOf,
-} from '../tactics/lines.ts';
+import { tacticianBlock, tacticianEntries, tacticianEntryLine } from '../tactics/lines.ts';
 import {
   NO_VALUE_EDITS,
   VALUES_CHOICES,
@@ -40,27 +29,25 @@ import {
   type ValueEdits,
 } from '../tactics/values.ts';
 import { Button, letGo } from '../ui.tsx';
-import { SetupFoot, type AiVersionControls } from './CombatSetup.tsx';
+import { SetupFoot } from './CombatSetup.tsx';
 
 /**
  * TSIM, Tactics panel, Setup, Drill tab: the Drill select with the line of what the Drill shows, the Combatants of each
  * side, the Seed field, the Plain view checkbox, and Place.
  */
-export function DrillTab(
-  props: AiVersionControls & {
-    /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
-    content: SetupContent;
-    drill: Drill;
-    onDrill: (id: string) => void;
-    seed: string;
-    onSeed: (seed: string) => void;
-    plainViewOn: boolean;
-    onPlainView: (on: boolean) => void;
-    message: string | null;
-    mapMissing: boolean;
-    onPlace: () => void;
-  },
-) {
+export function DrillTab(props: {
+  /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
+  content: SetupContent;
+  drill: Drill;
+  onDrill: (id: string) => void;
+  seed: string;
+  onSeed: (seed: string) => void;
+  plainViewOn: boolean;
+  onPlainView: (on: boolean) => void;
+  message: string | null;
+  mapMissing: boolean;
+  onPlace: () => void;
+}) {
   const { content, drill } = props;
   return (
     <>
@@ -107,8 +94,6 @@ export function DrillTab(
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}
         onPlainView={props.onPlainView}
-        aiVersions={props.aiVersions}
-        onAiVersion={props.onAiVersion}
         line={props.message}
         disabledReason={props.mapMissing ? 'The Game build has no Combat map of this Drill' : null}
         onPlace={props.onPlace}
@@ -120,57 +105,33 @@ export function DrillTab(
 /** TSIM, Tactician: one block for each side, the Agents' side first, and the Tactician log of each. */
 export function TacticianTab(props: {
   state: TacticalCombatState;
-  outlooks: readonly TacticianOutlook[] | null;
   onSelectTeam: (combatants: readonly string[]) => void;
 }) {
   const { state } = props;
   return (
     <div className="tsim-tab" data-testid="tsim-tactician">
-      {(props.outlooks ?? []).map((outlook) => {
-        const block = tacticianBlock(state, outlook);
-        const entries = tacticianEntries(state.trace, outlook.side);
+      {SIDES.map((side) => {
+        const block = tacticianBlock(state, side);
+        const entries = tacticianEntries(state.trace, side);
         return (
           <section
-            key={outlook.side}
+            key={side}
             className="combat-panel-part"
-            aria-label={SIDE_NAMES[outlook.side]}
-            data-testid={`tsim-tactician-${outlook.side}`}
+            aria-label={SIDE_NAMES[side]}
+            data-testid={`tsim-tactician-${side}`}
           >
-            <h2 className="label" style={{ color: MAP_PALETTE.areas[outlook.side] }}>
-              {SIDE_NAMES[outlook.side]}
+            <h2 className="label" style={{ color: MAP_PALETTE.areas[side] }}>
+              {SIDE_NAMES[side]}
             </h2>
             <dl className="tsim-facts">
               <dt>Search</dt>
-              <dd data-testid={`tsim-search-${outlook.side}`}>{block.search}</dd>
-              {block.plans !== null ? (
-                <>
-                  <dt>Plans</dt>
-                  <dd data-testid={`tsim-plans-${outlook.side}`}>
-                    {block.plans.map((line) => (
-                      <div key={line}>{line}</div>
-                    ))}
-                  </dd>
-                </>
-              ) : (
-                <>
-                  <dt>Bounding overwatch</dt>
-                  <dd data-testid={`tsim-bounding-${outlook.side}`}>{block.bounding}</dd>
-                  <dt>Under fire</dt>
-                  <dd data-testid={`tsim-under-fire-${outlook.side}`}>
-                    {block.underFire.map((line) => (
-                      <div key={line}>{line}</div>
-                    ))}
-                  </dd>
-                  <dt>Flanking</dt>
-                  <dd data-testid={`tsim-flanking-${outlook.side}`}>
-                    {block.flanking.map((line) => (
-                      <div key={line}>{line}</div>
-                    ))}
-                  </dd>
-                  <dt>Pathfinder</dt>
-                  <dd data-testid={`tsim-pathfinder-${outlook.side}`}>{block.pathfinder}</dd>
-                </>
-              )}
+              <dd data-testid={`tsim-search-${side}`}>{block.search}</dd>
+              <dt>Plans</dt>
+              <dd data-testid={`tsim-plans-${side}`}>
+                {block.plans.map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </dd>
             </dl>
             <div className="tsim-teams" aria-label="Fire teams">
               {block.fireTeams.map((team) => (
@@ -178,7 +139,7 @@ export function TacticianTab(props: {
                   key={team.number}
                   type="button"
                   className="combat-log-line tsim-team"
-                  data-testid={`tsim-team-${outlook.side}-${team.number}`}
+                  data-testid={`tsim-team-${side}-${team.number}`}
                   data-sound="select"
                   title="Select the Combatants of this Fire team"
                   onClick={(event) => {
@@ -186,10 +147,7 @@ export function TacticianTab(props: {
                     letGo(event);
                   }}
                 >
-                  <strong>
-                    Fire team {team.number}
-                    {block.plans === null ? ` (${team.half})` : ''}
-                  </strong>
+                  <strong>Fire team {team.number}</strong>
                   {': '}
                   {team.combatants.map((item, place) => (
                     <span key={item.id}>
@@ -202,13 +160,13 @@ export function TacticianTab(props: {
               ))}
             </div>
             <h3 className="label">Tactician log</h3>
-            <div className="tsim-log" data-testid={`tsim-tactician-log-${outlook.side}`}>
+            <div className="tsim-log" data-testid={`tsim-tactician-log-${side}`}>
               {entries.length === 0 ? (
                 <p className="combat-panel-line muted">Nothing yet.</p>
               ) : (
                 entries.map((entry, place) => (
                   <p key={place} className="combat-panel-line">
-                    {tacticianEntryLine(state, entry)}
+                    {tacticianEntryLine(entry)}
                   </p>
                 ))
               )}
@@ -216,126 +174,6 @@ export function TacticianTab(props: {
           </section>
         );
       })}
-    </div>
-  );
-}
-
-/** How many lines of the Decisions list show; the latest are the ones shown. */
-const DECISIONS_SHOWN = 300;
-
-/**
- * TSIM, Decisions: the Thinking line of the selected Combatant, the Decisions select, the List, and the Detail of the
- * pressed decision.
- */
-export function DecisionsTab(props: {
-  state: TacticalCombatState;
-  /** TSIM, Decisions, Thinking: the line of the selected Combatant, by the state shown; null while none is selected. */
-  thinking: string | null;
-  selected: string | null;
-  decisionsOf: DecisionsOf;
-  onDecisionsOf: (of: DecisionsOf) => void;
-  /** The place in the Decision trace of the pressed decision; null while none is pressed. */
-  pressed: number | null;
-  onPress: (index: number, time: number, combatant: string) => void;
-}) {
-  const { state } = props;
-  const listed = listedDecisions(state.trace, props.decisionsOf, props.selected);
-  const pressedEntry = props.pressed === null ? undefined : state.trace?.[props.pressed];
-  const decision = pressedEntry?.kind === 'decision' ? pressedEntry : null;
-  const { thinking } = props;
-  return (
-    <div className="tsim-tab" data-testid="tsim-decisions">
-      <section className="combat-panel-part" aria-label="Thinking">
-        <p className="combat-panel-line" data-testid="tsim-thinking">
-          {thinking ?? 'No Combatant is selected.'}
-        </p>
-        <label className="inline">
-          <span>Decisions of</span>
-          <select
-            data-testid="tsim-decisions-of"
-            value={props.decisionsOf}
-            onChange={(event) => {
-              props.onDecisionsOf(event.target.value as DecisionsOf);
-              letGo(event);
-            }}
-          >
-            {DECISIONS_CHOICES.map(({ choice, label }) => (
-              <option key={choice} value={choice}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
-      {decision === null ? null : (
-        <section className="combat-panel-part" aria-label="Detail" data-testid="tsim-decision-detail">
-          <p className="combat-panel-line" data-testid="tsim-decision-reason">
-            {decisionReason(state, decision)}
-          </p>
-          <table className="tsim-table">
-            <thead>
-              <tr>
-                <th>Tile</th>
-                <th className="num">Tile score</th>
-                <th className="num">Offence</th>
-                <th className="num">Risk</th>
-                <th className="num">Travel</th>
-                <th className="num">Pull</th>
-                <th className="num">Spacing</th>
-                <th className="num">Shelter</th>
-                <th className="num">Field of fire</th>
-                <th>Body</th>
-              </tr>
-            </thead>
-            <tbody>
-              {decisionRows(state, decision).map((row) => (
-                <tr key={row.tile} className={row.settled ? 'tsim-settled' : undefined}>
-                  <td>
-                    {row.tile}
-                    {row.present ? <span className="secondary"> present</span> : null}
-                  </td>
-                  <td className="num">{row.score}</td>
-                  <td className="num">{row.offence}</td>
-                  <td className="num">{row.risk}</td>
-                  <td className="num">{row.travel}</td>
-                  <td className="num">{row.pull}</td>
-                  <td className="num">{row.spacing}</td>
-                  <td className="num">{row.shelter}</td>
-                  <td className="num">{row.fieldOfFire}</td>
-                  <td>{row.body}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-      <section className="combat-panel-part tsim-list-part" aria-label="Decisions">
-        {listed.length === 0 ? (
-          <p className="combat-panel-line muted">
-            {SIDES.every((side) => state.aiVersions[side] === 'planning')
-              ? 'Both sides make Plans, so no Combatant decides for itself.'
-              : 'No decision yet.'}
-          </p>
-        ) : (
-          listed.slice(0, DECISIONS_SHOWN).map(({ index, decision: item }) => (
-            <button
-              key={index}
-              type="button"
-              className={`combat-log-line tsim-decision${props.pressed === index ? ' tsim-pressed' : ''}${
-                item.settledBy === 'kept' ? ' secondary' : ''
-              }`}
-              data-testid="tsim-decision"
-              data-sound="select"
-              onClick={(event) => {
-                props.onPress(index, item.time, item.combatant);
-                letGo(event);
-              }}
-            >
-              {decisionLine(state, item)}
-            </button>
-          ))
-        )}
-      </section>
     </div>
   );
 }

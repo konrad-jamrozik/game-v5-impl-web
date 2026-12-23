@@ -1264,56 +1264,15 @@ const schemas = {
       reaction_delay: whole(1),
       unseen_reaction_delay: whole(1),
       rethink_time: whole(1),
-      decision_interval: whole(1),
-      reach_time: whole(1),
-      most_candidate_tiles: whole(1),
-      fire_team_size: whole(1),
-      team_radius: whole(0),
       hold_radius: whole(0),
-      bounding_overwatch_distance: whole(0),
-      bound_reach: whole(1),
-      bound_pause: whole(1),
-      bound_harm_share: hundredths(0),
-      bound_patience: whole(1),
-      firing_position_offence: hundredths(0),
-      commitment_margin: hundredths(0),
-      fall_back_health_fraction: hundredths(0),
-      caution: hundredths(0),
-      wounded_caution: hundredths(0),
-      suppressed_caution: hundredths(0),
-      advance_caution: hundredths(0),
-      hold_position_caution: hundredths(0),
-      fall_back_caution: hundredths(0),
-      travel_weight: hundredths(0),
-      route_exposure_weight: hundredths(0),
-      pull_weight: hundredths(0),
-      seen_step_weight: hundredths(0),
-      spacing_penalty: hundredths(0),
-      spacing_distance: whole(1),
-      shelter_bonus: hundredths(0),
-      shelter_reach: whole(1),
-      shelter_field_of_fire: hundredths(0),
-      approach_distance: whole(1),
-      field_of_fire_weight: hundredths(0),
-      foresight_distance: whole(0),
-      foresight_weight: hundredths(0),
-      ducking_threat: hundredths(0),
+      open_shot_offence: hundredths(0),
       unspotted_weight: hundredths(0),
       suppression_value: hundredths(0),
       stun_weight: hundredths(0),
-      bound_detour: whole(0),
       focus_bonus: whole(0),
       friendly_fire_weight: hundredths(0),
-      cautious_reach: whole(0),
-      body_offence_share: hundredths(0),
       expected_burns: whole(0),
-      flank_angle: whole(0),
-      flank_reach: whole(1),
-      flank_time: whole(1),
-      stalled_time: whole(0),
-      stalled_offence: hundredths(0),
-      flank_halt_distance: whole(0),
-      flank_look_time: whole(1),
+      open_shot_distance: whole(0),
       least_explosive_tokens: whole(0),
       combatants_per_explosive_token: whole(1),
       explosive_token_time: whole(0),
@@ -1340,56 +1299,15 @@ const schemas = {
       reactionDelay: g.reaction_delay,
       unseenReactionDelay: g.unseen_reaction_delay,
       rethinkTime: g.rethink_time,
-      decisionInterval: g.decision_interval,
-      reachTime: g.reach_time,
-      mostCandidateTiles: g.most_candidate_tiles,
-      fireTeamSize: g.fire_team_size,
-      teamRadius: g.team_radius,
       holdRadius: g.hold_radius,
-      boundingOverwatchDistance: g.bounding_overwatch_distance,
-      boundReach: g.bound_reach,
-      boundPause: g.bound_pause,
-      boundHarmShare: g.bound_harm_share,
-      boundPatience: g.bound_patience,
-      firingPositionOffence: g.firing_position_offence,
-      commitmentMargin: g.commitment_margin,
-      fallBackHealthFraction: g.fall_back_health_fraction,
-      caution: g.caution,
-      woundedCaution: g.wounded_caution,
-      suppressedCaution: g.suppressed_caution,
-      advanceCaution: g.advance_caution,
-      holdPositionCaution: g.hold_position_caution,
-      fallBackCaution: g.fall_back_caution,
-      travelWeight: g.travel_weight,
-      routeExposureWeight: g.route_exposure_weight,
-      pullWeight: g.pull_weight,
-      seenStepWeight: g.seen_step_weight,
-      spacingPenalty: g.spacing_penalty,
-      spacingDistance: g.spacing_distance,
-      shelterBonus: g.shelter_bonus,
-      shelterReach: g.shelter_reach,
-      shelterFieldOfFire: g.shelter_field_of_fire,
-      approachDistance: g.approach_distance,
-      fieldOfFireWeight: g.field_of_fire_weight,
-      foresightDistance: g.foresight_distance,
-      foresightWeight: g.foresight_weight,
-      duckingThreat: g.ducking_threat,
+      openShotOffence: g.open_shot_offence,
       unspottedWeight: g.unspotted_weight,
       suppressionValue: g.suppression_value,
       stunWeight: g.stun_weight,
-      boundDetour: g.bound_detour,
       focusBonus: g.focus_bonus,
       friendlyFireWeight: g.friendly_fire_weight,
-      cautiousReach: g.cautious_reach,
-      bodyOffenceShare: g.body_offence_share,
       expectedBurns: g.expected_burns,
-      flankAngle: g.flank_angle,
-      flankReach: g.flank_reach,
-      flankTime: g.flank_time,
-      stalledTime: g.stalled_time,
-      stalledOffence: g.stalled_offence,
-      flankHaltDistance: g.flank_halt_distance,
-      flankLookTime: g.flank_look_time,
+      openShotDistance: g.open_shot_distance,
       leastExplosiveTokens: g.least_explosive_tokens,
       combatantsPerExplosiveToken: g.combatants_per_explosive_token,
       explosiveTokenTime: g.explosive_token_time,
@@ -1550,8 +1468,6 @@ const schemas = {
       blast_suppression: hundredths(0),
       blast_reach: hundredths(1),
       suppression_fade: hundredths(0),
-      previous_shot_suppression: hundredths(0),
-      previous_suppression_fade: hundredths(0),
       suppression_spread: hundredths(0),
       suppression_slowdown: hundredths(0),
       ducking_start: hundredths(1),
@@ -1595,8 +1511,6 @@ const schemas = {
       blastSuppression: g.blast_suppression,
       blastReach: g.blast_reach,
       suppressionFade: g.suppression_fade,
-      previousShotSuppression: g.previous_shot_suppression,
-      previousSuppressionFade: g.previous_suppression_fade,
       suppressionSpread: g.suppression_spread,
       suppressionSlowdown: g.suppression_slowdown,
       duckingStart: g.ducking_start,
@@ -1851,9 +1765,8 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
 
 /**
  * TAI, TacticalAiParameters: each time is a whole number of Ticks, a Combatant reacts no sooner to an opponent on a
- * Tile that does not lie in front of it than to one in front of it, and the share of health at which a Combatant falls
- * back is at most all of it. No value is greater than a Tile score can be worked out with exactly: 100 for a weight or
- * factor, 100,000 Ticks for a time.
+ * Tile that does not lie in front of it than to one in front of it. No value is
+ * greater than 100 for a weight or factor and 100,000 Ticks for a time.
  */
 function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): string[] {
   const owner = 'TacticalAiParameters';
@@ -1861,17 +1774,6 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     ['reaction_delay', parameters.reactionDelay],
     ['unseen_reaction_delay', parameters.unseenReactionDelay],
     ['rethink_time', parameters.rethinkTime],
-    ['decision_interval', parameters.decisionInterval],
-    ['reach_time', parameters.reachTime],
-    ['bound_reach', parameters.boundReach],
-    ['bound_pause', parameters.boundPause],
-    ['bound_patience', parameters.boundPatience],
-    ['shelter_reach', parameters.shelterReach],
-    ['bound_detour', parameters.boundDetour],
-    ['flank_reach', parameters.flankReach],
-    ['flank_time', parameters.flankTime],
-    ['stalled_time', parameters.stalledTime],
-    ['flank_look_time', parameters.flankLookTime],
     ['explosive_token_time', parameters.explosiveTokenTime],
     ['plan_patience', parameters.planPatience],
     ['plan_wait_time', parameters.planWaitTime],
@@ -1884,45 +1786,21 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
   if (parameters.unseenReactionDelay < parameters.reactionDelay) {
     problems.push(`${owner}: unseen_reaction_delay must be at least reaction_delay`);
   }
-  if (parameters.fallBackHealthFraction > 100) {
-    problems.push(`${owner}: fall_back_health_fraction must be from 0 to 1`);
-  }
-  if (parameters.bodyOffenceShare > 100) {
-    problems.push(`${owner}: body_offence_share must be from 0 to 1`);
-  }
-  if (parameters.shelterFieldOfFire > 100) {
-    problems.push(`${owner}: shelter_field_of_fire must be from 0 to 1`);
-  }
-  if (parameters.foresightWeight > 100) {
-    problems.push(`${owner}: foresight_weight must be from 0 to 1`);
-  }
-  if (parameters.duckingThreat > 100) {
-    problems.push(`${owner}: ducking_threat must be from 0 to 1`);
-  }
   if (parameters.unspottedWeight > 100) {
     problems.push(`${owner}: unspotted_weight must be from 0 to 1`);
-  }
-  if (parameters.approachDistance > 1000 || parameters.foresightDistance > 1000) {
-    problems.push(`${owner}: approach_distance and foresight_distance must be at most 1000`);
   }
   if (parameters.expectedBurns > 20) {
     problems.push(`${owner}: expected_burns must be from 0 to 20`);
   }
-  if (parameters.flankAngle > 180) {
-    problems.push(`${owner}: flank_angle must be from 0 to 180`);
-  }
   if (
-    parameters.flankHaltDistance > 1000 ||
+    parameters.openShotDistance > 1000 ||
     parameters.leastExplosiveTokens > 1000 ||
     parameters.combatantsPerExplosiveToken > 1000 ||
     parameters.coverValue > 100_000
   ) {
     problems.push(
-      `${owner}: flank_halt_distance, least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
+      `${owner}: open_shot_distance, least_explosive_tokens, combatants_per_explosive_token, and cover_value must be at most 1000`,
     );
-  }
-  if (parameters.mostCandidateTiles > 100_000) {
-    problems.push(`${owner}: most_candidate_tiles must be at most 100000`);
   }
   if (parameters.planTeamSize > 20 || parameters.planOpponents > 8) {
     problems.push(`${owner}: plan_team_size must be at most 20 and plan_opponents at most 8`);
@@ -1939,20 +1817,6 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
     }
   }
   for (const [property, value] of [
-    ['commitment_margin', parameters.commitmentMargin],
-    ['caution', parameters.caution],
-    ['wounded_caution', parameters.woundedCaution],
-    ['suppressed_caution', parameters.suppressedCaution],
-    ['advance_caution', parameters.advanceCaution],
-    ['hold_position_caution', parameters.holdPositionCaution],
-    ['fall_back_caution', parameters.fallBackCaution],
-    ['travel_weight', parameters.travelWeight],
-    ['route_exposure_weight', parameters.routeExposureWeight],
-    ['pull_weight', parameters.pullWeight],
-    ['seen_step_weight', parameters.seenStepWeight],
-    ['spacing_penalty', parameters.spacingPenalty],
-    ['shelter_bonus', parameters.shelterBonus],
-    ['field_of_fire_weight', parameters.fieldOfFireWeight],
     ['friendly_fire_weight', parameters.friendlyFireWeight],
     ['suppression_value', parameters.suppressionValue],
     ['stun_weight', parameters.stunWeight],
@@ -1964,16 +1828,8 @@ function tacticalAiParametersProblems(parameters: TacticalAiParametersGdr): stri
       problems.push(`${owner}: ${property} must be at most 100`);
     }
   }
-  if (
-    parameters.holdRadius > 1000 ||
-    parameters.fireTeamSize > 1000 ||
-    parameters.teamRadius > 1000 ||
-    parameters.boundingOverwatchDistance > 1000 ||
-    parameters.focusBonus > 10_000
-  ) {
-    problems.push(
-      `${owner}: hold_radius, fire_team_size, team_radius, and bounding_overwatch_distance must be at most 1000 and focus_bonus at most 10000`,
-    );
+  if (parameters.holdRadius > 1000 || parameters.focusBonus > 10_000) {
+    problems.push(`${owner}: hold_radius must be at most 1000 and focus_bonus at most 10000`);
   }
   return problems;
 }
@@ -2155,8 +2011,6 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
         ['suppression_radius', parameters.suppressionRadius],
         ['blast_suppression', parameters.blastSuppression],
         ['suppression_fade', parameters.suppressionFade],
-        ['previous_shot_suppression', parameters.previousShotSuppression],
-        ['previous_suppression_fade', parameters.previousSuppressionFade],
         ['fall_morale', parameters.fallMorale],
         ['fall_morale_most', parameters.fallMoraleMost],
         ['win_morale', parameters.winMorale],
@@ -2571,56 +2425,15 @@ const TACTICAL_AI_PARAMETERS_PROPERTIES: PropertyTable = (
     ['reaction_delay', 'whole'],
     ['unseen_reaction_delay', 'whole'],
     ['rethink_time', 'whole'],
-    ['decision_interval', 'whole'],
-    ['reach_time', 'whole'],
-    ['most_candidate_tiles', 'whole'],
-    ['fire_team_size', 'whole'],
-    ['team_radius', 'whole'],
     ['hold_radius', 'whole'],
-    ['bounding_overwatch_distance', 'whole'],
-    ['bound_reach', 'whole'],
-    ['bound_pause', 'whole'],
-    ['bound_harm_share', 'hundredths'],
-    ['bound_patience', 'whole'],
-    ['firing_position_offence', 'hundredths'],
-    ['commitment_margin', 'hundredths'],
-    ['fall_back_health_fraction', 'hundredths'],
-    ['caution', 'hundredths'],
-    ['wounded_caution', 'hundredths'],
-    ['suppressed_caution', 'hundredths'],
-    ['advance_caution', 'hundredths'],
-    ['hold_position_caution', 'hundredths'],
-    ['fall_back_caution', 'hundredths'],
-    ['travel_weight', 'hundredths'],
-    ['route_exposure_weight', 'hundredths'],
-    ['pull_weight', 'hundredths'],
-    ['seen_step_weight', 'hundredths'],
-    ['spacing_penalty', 'hundredths'],
-    ['spacing_distance', 'whole'],
-    ['shelter_bonus', 'hundredths'],
-    ['shelter_reach', 'whole'],
-    ['shelter_field_of_fire', 'hundredths'],
-    ['approach_distance', 'whole'],
-    ['field_of_fire_weight', 'hundredths'],
-    ['foresight_distance', 'whole'],
-    ['foresight_weight', 'hundredths'],
-    ['ducking_threat', 'hundredths'],
+    ['open_shot_offence', 'hundredths'],
     ['unspotted_weight', 'hundredths'],
     ['suppression_value', 'hundredths'],
     ['stun_weight', 'hundredths'],
-    ['bound_detour', 'whole'],
     ['focus_bonus', 'whole'],
     ['friendly_fire_weight', 'hundredths'],
-    ['cautious_reach', 'whole'],
-    ['body_offence_share', 'hundredths'],
     ['expected_burns', 'whole'],
-    ['flank_angle', 'whole'],
-    ['flank_reach', 'whole'],
-    ['flank_time', 'whole'],
-    ['stalled_time', 'whole'],
-    ['stalled_offence', 'hundredths'],
-    ['flank_halt_distance', 'whole'],
-    ['flank_look_time', 'whole'],
+    ['open_shot_distance', 'whole'],
     ['least_explosive_tokens', 'whole'],
     ['combatants_per_explosive_token', 'whole'],
     ['explosive_token_time', 'whole'],
@@ -2749,8 +2562,6 @@ const TACTICAL_STRAIN_PARAMETERS_PROPERTIES: PropertyTable = [
   ['blastSuppression', 'blast_suppression', 'hundredths'],
   ['blastReach', 'blast_reach', 'hundredths'],
   ['suppressionFade', 'suppression_fade', 'hundredths'],
-  ['previousShotSuppression', 'previous_shot_suppression', 'hundredths'],
-  ['previousSuppressionFade', 'previous_suppression_fade', 'hundredths'],
   ['suppressionSpread', 'suppression_spread', 'hundredths'],
   ['suppressionSlowdown', 'suppression_slowdown', 'hundredths'],
   ['duckingStart', 'ducking_start', 'hundredths'],

@@ -94,7 +94,7 @@ import type {
   Volleys,
 } from './mechanics/combat-v2/shooting.ts';
 import type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
-import type { CombatantExposure, TacticianOutlook, TileScores } from './mechanics/combat-v2/tactical-ai.ts';
+import type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
 import type {
   BodyVoxels,
   SightLine,
@@ -244,16 +244,12 @@ export {
 export {
   STANCES,
   STANCE_NAMES,
-  TACTICAL_AI_VERSIONS,
-  TACTICAL_AI_VERSION_NAMES,
-  USUAL_TACTICAL_AI_VERSION,
   PLAN_KIND_NAMES,
   PLAN_TIMING_NAMES,
   type FlankSide,
   type PlanKind,
   type PlanTiming,
   type StanceGiven,
-  type TacticalAiVersion,
   type TacticalJob,
   type TacticalPlan,
   TASK_NAMES,
@@ -261,17 +257,7 @@ export {
   explosiveTokensHeld,
   TACTICAL_ACTION_NAMES,
   timeUnitsOf,
-  DUE_REASONS,
-  halfOf,
-  type DueReason,
-  type FireTeamHalf,
-  type FlankEnd,
-  type SettledBy,
   type TacticalTraceEntry,
-  type TracedDecision,
-  type TracedTactician,
-  type TacticalFlank,
-  type TracedTile,
   type FireTeam,
   type Stance,
   type Task,
@@ -363,15 +349,7 @@ export {
   type ShootingEdge,
   type ShootingGroundOptions,
 } from './mechanics/combat-v2/shooting-ground.ts';
-export type {
-  BoundState,
-  BoundWait,
-  CombatantExposure,
-  FireTeamOutlook,
-  TacticianOutlook,
-  TileScore,
-  TileScores,
-} from './mechanics/combat-v2/tactical-ai.ts';
+export type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
 export {
   DRAFTS_MAX,
   GENERATED_SIZE_MAX,
@@ -636,8 +614,7 @@ export interface Engine {
       /**
        * The state that a Tactical input leaves, or a rejection that says why the rules do not allow it: Place and
        * Begin during Placement, and in the fight Order, Start retreat, Cancel retreat, Set Stance, and Set Tactical
-       * AI. What it changes acts from the next Tick, and the one random outcome it may draw, the Pathfinder of a side,
-       * derives from the seed of the state alone.
+       * AI. What it changes acts from the next Tick, and it draws no random outcome.
        */
       applyTacticalInput(state: TacticalCombatState, input: TacticalInput): Result<TacticalCombatState>;
       /**
@@ -646,22 +623,10 @@ export interface Engine {
        */
       advanceTacticalCombat(state: TacticalCombatState, ticks: number): Result<TacticalCombatState>;
       /**
-       * TAI, Tile score: the Caution of a Combatant Able to fight, whether it has not made its move of the Bound, keeps its Tile,
-       * or neither, each of its Candidate Tiles with its Tile score and each term of it, in hundredths, and the Tile
-       * that a decision made on the state would have it keep or take, worked out by what the Tactical AI decides with.
-       */
-      getTileScores(state: TacticalCombatState, combatant: string, whole?: boolean): Result<TileScores>;
-      /**
        * TAI, Tactical AI in the Session API: the Exposure of each Combatant Able to fight in the fight on the Tile it
        * stands on, in hundredths.
        */
       getExposures(state: TacticalCombatState): Result<readonly CombatantExposure[]>;
-      /**
-       * TAI, Tactical AI in the Session API: what the Tactician of each side reads, by what that side knows: its Fire
-       * teams, the Tile toward which its way left leads, its Search Tile, the least and the mean distance to the
-       * opponents, each in hundredths of a Tile, and what its Bound waits for.
-       */
-      getTacticians(state: TacticalCombatState): Result<readonly TacticianOutlook[]>;
       /**
        * TAI, TacticalAiParameters: the TacticalAiParameters of the Game build with all its properties, as a Tactical
        * combat holds them.
@@ -1181,20 +1146,10 @@ export async function createEngine(env: EngineEnvironment, options: EngineOption
             state,
             ticks,
           }) as Result<TacticalCombatState>,
-        getTileScores: (state, combatant, whole = false) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTileScores', {
-            state,
-            combatant,
-            whole,
-          }) as Result<TileScores>,
         getExposures: (state) =>
           core.combatSimulatorTool(CONTROLLER, 'getExposures', {
             state,
           }) as Result<readonly CombatantExposure[]>,
-        getTacticians: (state) =>
-          core.combatSimulatorTool(CONTROLLER, 'getTacticians', {
-            state,
-          }) as Result<readonly TacticianOutlook[]>,
         getTacticalAiParameters: () =>
           core.combatSimulatorTool(CONTROLLER, 'getTacticalAiParameters', null) as Result<TacticalAiRules>,
         getCombatantArchetypes: () =>

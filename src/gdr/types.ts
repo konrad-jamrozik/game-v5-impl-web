@@ -1051,102 +1051,27 @@ export interface TacticalAiParametersGdr {
   readonly unseenReactionDelay: number;
   /** The longest time from one decision of a Combatant to the next. */
   readonly rethinkTime: number;
-  /** The least time from one decision of a side to its next. */
-  readonly decisionInterval: number;
-  /** The longest time of a Path to a Candidate Tile. */
-  readonly reachTime: number;
-  /** How many Tiles are Candidate Tiles for their Rough score: a whole number of at least 1. */
-  readonly mostCandidateTiles: number;
-  /** The most Combatants of a Fire team: a whole number of at least 1. */
-  readonly fireTeamSize: number;
-  /** The greatest distance from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs: a whole number of Tiles. */
-  readonly teamRadius: number;
   /** A whole number of Tiles. */
   readonly holdRadius: number;
-  /** The distance from an opponent at or within which a side starts to bound: a whole number of Tiles. */
-  readonly boundingOverwatchDistance: number;
-  /** The greatest way to a Candidate Tile of a Combatant that has not made its move of the Bound, from where it stood when the Bound started. */
-  readonly boundReach: number;
-  /** The least time from when one Fire team of a side starts its Bound to when the next does. */
-  readonly boundPause: number;
-  /** The harm that the way of a move of the Bound may do right after a Step, as a share of the current health. */
-  readonly boundHarmShare: number;
-  /** The time without a Step after which that share is twice as great. */
-  readonly boundPatience: number;
-  /** The least Offence of a Firing position, and the least that a Combatant deals where it deals enough. */
-  readonly firingPositionOffence: number;
-  /** By how much the Tile score of another Candidate Tile must exceed that of the present Tile. */
-  readonly commitmentMargin: number;
-  /** At or below this share of its `health` a Combatant whose Stance is left to the AI has Fall back. */
-  readonly fallBackHealthFraction: number;
-  readonly caution: number;
-  readonly woundedCaution: number;
-  /** How much a Suppression of 100 adds to the Caution, as a share of it. */
-  readonly suppressedCaution: number;
-  readonly advanceCaution: number;
-  readonly holdPositionCaution: number;
-  readonly fallBackCaution: number;
-  readonly travelWeight: number;
-  readonly routeExposureWeight: number;
-  readonly pullWeight: number;
-  /** TAI, Concealed way: how much more a Step counts for each opponent that would see the Tile it goes to. */
-  readonly seenStepWeight: number;
-  readonly spacingPenalty: number;
-  /** The distance beyond which one of the others of its side takes nothing: a whole number of Tiles. */
-  readonly spacingDistance: number;
-  readonly shelterBonus: number;
-  /** The longest time of a Path to cover that a Combatant which keeps its Tile may take. */
-  readonly shelterReach: number;
-  /** The least Field of fire of a Sheltered Tile: from 0 to 1, i.e. at most 100 hundredths. */
-  readonly shelterFieldOfFire: number;
-  /** The greatest distance of an Approach Tile from its Tile: a whole number of Tiles of at least 1. */
-  readonly approachDistance: number;
-  /** What a Field of fire of 1 adds to a Tile score. */
-  readonly fieldOfFireWeight: number;
-  /** How many Tiles nearer an opponent counts a Damage rate a few Tiles on from: a whole number of at least 0. */
-  readonly foresightDistance: number;
-  /** How much a Damage rate a few Tiles on weighs against one from where the opponent stands: from 0 to 1. */
-  readonly foresightWeight: number;
-  /** What an opponent that is Ducking counts in an Exposure, as a share of one that is not: from 0 to 1. */
-  readonly duckingThreat: number;
+  /** The least Damage rate, with how much hitting the opponent counts, at which an opponent is Open to a Combatant. */
+  readonly openShotOffence: number;
   /** What an opponent that is not Spotted counts in an Offence, as a share of one that is: from 0 to 1. */
   readonly unspottedWeight: number;
   /** What a point of Suppression that a shot brings its target counts for, as health. */
   readonly suppressionValue: number;
   /** What a point of Stun counts for, as health. */
   readonly stunWeight: number;
-  /** How much greater the way left from a Sheltered Tile of a move of the Bound may be than from where it stands. */
-  readonly boundDetour: number;
   /** A whole number of percent. */
   readonly focusBonus: number;
   /** How much the chance that a shot hits one of the others of its side weighs against its Hit chance. */
   readonly friendlyFireWeight: number;
-  /** The most Steps of a Path that a Combatant makes as Cautious steps: a whole number. */
-  readonly cautiousReach: number;
-  /**
-   * The share of the greatest Offence among the bodies of a Tile that a body earlier in their order must reach to be
-   * taken: from 0 to 1, i.e. at most 100 hundredths.
-   */
-  readonly bodyOffenceShare: number;
   /** How many burns a Blast value counts for an opponent that the flames of the Blast would catch: a whole number from 0 to 20. */
   readonly expectedBurns: number;
-  /** The least angle, in degrees, at the flanked opponent between a Flank Tile and who has it Under fire: from 0 to 180. */
-  readonly flankAngle: number;
-  /** The greatest Concealed way to the Flank Tile of a Flanking Fire team, or the greatest way of a Stalled one, in Ticks. */
-  readonly flankReach: number;
-  /** The longest time for which a Flank Tile stands. */
-  readonly flankTime: number;
-  /** How long the first Combatant of a Stalled Fire team that can set off has stood on its Tile at least. */
-  readonly stalledTime: number;
-  /** The most that a Combatant of a Stalled Fire team would deal to an opponent it has Under fire. */
-  readonly stalledOffence: number;
   /**
-   * The distance at or within which an opponent other than the flanked one ends a flank, and at or within which a
-   * Combatant has an Open shot at an opponent that is Open to it: a whole number of Tiles.
+   * The distance at or within which a Combatant has an Open shot at an opponent that is Open to it, whichever way that
+   * one looks: a whole number of Tiles.
    */
-  readonly flankHaltDistance: number;
-  /** How long after it looked for a way round for a Fire team the Tactician looks for one again. */
-  readonly flankLookTime: number;
+  readonly openShotDistance: number;
   /** The fewest Explosive tokens a side holds at Begin: a whole number. */
   readonly leastExplosiveTokens: number;
   /** How many Combatants of a side give it one Explosive token at Begin, beyond the fewest: a whole number of at least 1. */
@@ -1155,11 +1080,13 @@ export interface TacticalAiParametersGdr {
   readonly explosiveTokenTime: number;
   /** What a Blast value counts, as health, for an opponent whose cover the Blast would bring down. */
   readonly coverValue: number;
-  /** About how many Combatants a Fire team of a side with Plans has: a whole number from 1 to 20. */
+  /** About how many Combatants a Fire team has: a whole number from 1 to 20. */
   readonly planTeamSize: number;
-  /** The most opponents a Plan is made against: a whole number from 1 to 32. */
+  /** How far apart, in Tiles, the Goal Tiles of the Fire teams of a side lie at the most. */
   readonly planTeamDistance: number;
+  /** The distance, in Tiles, from which on another Combatant of its side takes nothing from a place. */
   readonly planSpacing: number;
+  /** The most opponents a Plan is made against: a whole number from 1 to 32. */
   readonly planOpponents: number;
   /** How many places to shoot from a Plan weighs for each Combatant: a whole number from 1 to 50. */
   readonly planPlaces: number;
@@ -1176,7 +1103,7 @@ export interface TacticalAiParametersGdr {
   readonly watchedGroundWeight: number;
   /** How far ahead of those that cover it a Combatant goes in a search, as the way there. */
   readonly searchReach: number;
-  /** How long a Fire team looks and listens after each Bound of a search. */
+  /** How long a Fire team looks and listens in a search until the others go on. */
   readonly searchListenTime: number;
   /** How long after it was last known of a side looks for an opponent rather than fights it. */
   readonly lostContactTime: number;
@@ -1304,9 +1231,6 @@ export interface TacticalStrainParametersGdr {
   /** How many times the `blast_radius` of an Explosive the Suppression of its Blast reaches. */
   readonly blastReach: number;
   readonly suppressionFade: number;
-  /** `shotSuppression` and `suppressionFade` in a fight by the rules of the version Tile scores. */
-  readonly previousShotSuppression: number;
-  readonly previousSuppressionFade: number;
   readonly suppressionSpread: number;
   readonly suppressionSlowdown: number;
   readonly duckingStart: number;

@@ -269,7 +269,7 @@ const LOOKS_ASIDE = 2;
 const LOOKED_ALONG = 0.3;
 
 /**
- * TAI, Search with Plans: which way each Combatant of a Fire team that has nobody to shoot at looks, so that together
+ * TAI, How a Fire team searches: which way each Combatant of a Fire team that has nobody to shoot at looks, so that together
  * they look every way from which an opponent may come, most of all toward the Tile at `x` and `y` and where their Tiles
  * lie open. `tiles` names the Tile of each, and of one that looks elsewhere already null.
  */
@@ -415,7 +415,7 @@ export class Nearness {
 }
 
 /**
- * TAI, Search with Plans: a narrow opening that a way goes through, e.g. a Doorway: one that nobody passes beside it.
+ * TAI, How a Fire team searches: a narrow opening that a way goes through, e.g. a Doorway: one that nobody passes beside it.
  */
 export interface DoorwayOnWay {
   /** The Facing through it, by its place in `FACINGS`. */
@@ -425,7 +425,7 @@ export interface DoorwayOnWay {
 }
 
 /**
- * TAI, Search with Plans: the first narrow opening on a way past whose edge a Combatant can lean; null where there is
+ * TAI, How a Fire team searches: the first narrow opening on a way past whose edge a Combatant can lean; null where there is
  * none. A closed Door is none, since nobody looks through it.
  */
 export function doorwayOn(ground: Ground, way: readonly number[]): DoorwayOnWay | null {

@@ -1016,7 +1016,6 @@ describe('TCOMBAT: What a shot hits', () => {
           return {
             ...item,
             tile: there.tile,
-            taskTile: there.tile,
             raised: item.id === A1,
             ...there.values,
           };

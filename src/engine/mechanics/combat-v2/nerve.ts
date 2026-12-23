@@ -19,7 +19,6 @@ import type { UnnervedKind } from './tactical-state.ts';
  */
 export function dropOrder(unit: Unit): void {
   unit.c.order = null;
-  unit.c.boundFrom = null;
   unit.c.ai = { decided: unit.c.ai.decided, decideAt: null, reactAt: null };
 }
 
@@ -80,7 +79,7 @@ export function rally(sim: Sim, unit: Unit): void {
     Math.min(sim.strain.rallyMorale, maximumMorale(sim, unit)),
   );
   if (unit.able) {
-    decideBy(sim, unit, sim.time, 'recovered');
+    decideBy(unit, sim.time);
   }
   bodiesChanged(sim);
 }

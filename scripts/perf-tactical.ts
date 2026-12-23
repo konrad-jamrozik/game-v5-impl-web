@@ -4,7 +4,7 @@
  * Performance change meant to change no rule is checked by equal hashes before and after.
  *
  * Usage: npm run perf:tactical [-- --profile] [--rounds <n>] [--label <text>] [--map <id>] [--seed <seed>]
- * [--seeds <count>] [--ai <version>] [--speed <speed>] [--slowest <n>] [--store <folder>] [--no-record] [--parallel]
+ * [--seeds <count>] [--speed <speed>] [--slowest <n>] [--store <folder>] [--no-record] [--parallel]
  *
  * - `--profile` also plays the fights with the probes on, and the first two seeds of each once more under the sampling
  *   profiler of V8, each in a pass of its own, so that neither slows the times of the pass that measures them. See
@@ -15,8 +15,6 @@
  * - `--map` plays only that fight, `compound`, `town_block`, or `depot-hq` for the large fight, and `--seed` only
  *   that seed, e.g. `--seed 3`. `--seeds` plays only the first so many seeds, e.g. `--seeds 2` where a fight of 6
  *   seeds takes too long.
- * - `--ai` is the version of the Tactical AI that both sides have, `planning` or `tileScores`; without it, the one that a
- *   side has unless another is chosen.
  * - `--speed` advances as the Combat simulator V2 does at that Speed, e.g. `--speed 4`: each call takes the
  *   Tactical combat on by the Ticks that pass in a frame of 1/60 s, and its time is that of a frame rather than of a
  *   Tick. A Time Unit is then given the time of each call by the share of its Ticks that fall in it.
@@ -32,14 +30,7 @@
  */
 import { fork } from 'node:child_process';
 import { join } from 'node:path';
-import {
-  TACTICAL_AI_VERSIONS,
-  TIME_UNIT,
-  USUAL_TACTICAL_AI_VERSION,
-  selfTimeOf,
-  type ProbeSpan,
-  type TacticalAiVersion,
-} from '../src/engine/index.ts';
+import { TIME_UNIT, selfTimeOf, type ProbeSpan } from '../src/engine/index.ts';
 import { functionTimesOf, type FunctionTime } from './cpu-profile.ts';
 import { medianOf, openRecord, optionOf, spreadOf, type RecordBase, type Spread } from './perf-records.ts';
 import {
@@ -112,8 +103,8 @@ export interface TacticalRecord extends RecordBase {
   readonly benchmark: {
     /** Whether every fight was played on every seed, a Tick a call. */
     readonly full: boolean;
-    /** The version of the Tactical AI that both sides have; absent in a record of before there were two. */
-    readonly aiVersion?: TacticalAiVersion;
+    /** Which Tactical AI both sides had, in a record of the time when there were two; absent in every other. */
+    readonly aiVersion?: string;
     readonly speed: number | null;
     readonly rounds: number;
     readonly profiled: boolean;
@@ -249,13 +240,8 @@ async function main(): Promise<void> {
   if (!(Number.isInteger(rounds) && rounds > 0)) {
     throw new Error('--rounds takes a whole number above 0, e.g. 3.');
   }
-  const aiOption = optionOf('ai') ?? USUAL_TACTICAL_AI_VERSION;
-  const aiVersion = TACTICAL_AI_VERSIONS.find((version) => version === aiOption);
-  if (aiVersion === undefined) {
-    throw new Error(`--ai takes ${TACTICAL_AI_VERSIONS.join(' or ')}.`);
-  }
   const seedCount = Number(optionOf('seeds') ?? SEEDS.length);
-  const jobs = benchmarkJobs(optionOf('map'), optionOf('seed'), seedCount, aiVersion);
+  const jobs = benchmarkJobs(optionOf('map'), optionOf('seed'), seedCount);
   if (jobs.length === 0) {
     throw new Error('The benchmark has no such fight or seed.');
   }
@@ -295,7 +281,7 @@ async function main(): Promise<void> {
   );
   const sampled = profiled ? await runPass(request('functions', sampledJobs), say('functions')) : null;
 
-  const ofJob = (pass: readonly PassedFight[], { fight, seed }: Omit<FightJob, 'aiVersion'>): PassedFight[] =>
+  const ofJob = (pass: readonly PassedFight[], { fight, seed }: FightJob): PassedFight[] =>
     pass.filter(({ end }) => end.map === fight && end.seed === seed);
   for (const job of jobs) {
     const hashes = [...timed, probed ?? [], sampled ?? []].flatMap((pass) =>
@@ -495,7 +481,6 @@ async function main(): Promise<void> {
   const numbers: Omit<TacticalRecord, keyof RecordBase> = {
     benchmark: {
       full: speed === null && jobs.length === BENCHMARK.length * SEEDS.length,
-      aiVersion,
       speed,
       rounds,
       profiled,

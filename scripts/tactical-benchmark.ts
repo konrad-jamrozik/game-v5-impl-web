@@ -14,7 +14,6 @@ import {
   createEngine,
   prepareTacticalCombats,
   type Engine,
-  type TacticalAiVersion,
   type TacticalCombatState,
 } from '../src/engine/index.ts';
 import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
@@ -40,8 +39,6 @@ export interface FightJob {
   /** The `id` of a fight of `BENCHMARK`. */
   readonly fight: string;
   readonly seed: string;
-  /** The version of the Tactical AI that both sides have. */
-  readonly aiVersion: TacticalAiVersion;
 }
 
 /** The fights of the benchmark that `--map`, `--seed`, and `--seeds` leave, each fight with its seeds in order. */
@@ -49,12 +46,11 @@ export function benchmarkJobs(
   onlyMap: string | undefined,
   onlySeed: string | undefined,
   seedCount: number,
-  aiVersion: TacticalAiVersion,
 ): FightJob[] {
   return BENCHMARK.filter((fight) => onlyMap === undefined || fight.id === onlyMap).flatMap((fight) =>
     SEEDS.slice(0, seedCount)
       .filter((seed) => onlySeed === undefined || seed === onlySeed)
-      .map((seed) => ({ fight: fight.id, seed, aiVersion })),
+      .map((seed) => ({ fight: fight.id, seed })),
   );
 }
 
@@ -103,7 +99,7 @@ export async function openBenchmark(): Promise<Benchmark> {
   };
 
   /** The setup of one Tactical combat of the benchmark. */
-  const setupOf = (fight: Fight, { seed, aiVersion }: FightJob) => {
+  const setupOf = (fight: Fight, { seed }: FightJob) => {
     const map = maps.find((item) => item.id === fight.map);
     if (map === undefined) {
       throw new Error(`The Game build has no CombatMap ${fight.map}.`);
@@ -112,7 +108,7 @@ export async function openBenchmark(): Promise<Benchmark> {
       content,
       map,
       { agents: sideOf(fight.agents), enemies: sideOf(fight.enemies) },
-      { seed, aiVersions: { agents: aiVersion, enemies: aiVersion } },
+      { seed },
     );
   };
 

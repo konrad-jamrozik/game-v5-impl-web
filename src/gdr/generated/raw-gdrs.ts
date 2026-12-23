@@ -44951,70 +44951,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "reaction_delay": 20,
         "unseen_reaction_delay": 80,
         "rethink_time": 200,
-        "decision_interval": 2,
-        "reach_time": 600,
-        "most_candidate_tiles": 8,
-        "fire_team_size": 4,
-        "team_radius": 3,
         "hold_radius": 3,
-        "bounding_overwatch_distance": 25,
-        "bound_reach": 320,
-        "bound_pause": 100,
-        "bound_detour": 60,
-        "bound_harm_share": {
-          "$decimal": "0.05"
-        },
-        "bound_patience": 100,
-        "firing_position_offence": {
+        "open_shot_offence": {
           "$decimal": "0.2"
-        },
-        "commitment_margin": {
-          "$decimal": "0.2"
-        },
-        "fall_back_health_fraction": {
-          "$decimal": "0.35"
-        },
-        "caution": 1,
-        "wounded_caution": {
-          "$decimal": "1.5"
-        },
-        "suppressed_caution": 1,
-        "advance_caution": {
-          "$decimal": "0.7"
-        },
-        "hold_position_caution": 1,
-        "fall_back_caution": {
-          "$decimal": "2.5"
-        },
-        "travel_weight": {
-          "$decimal": "0.01"
-        },
-        "route_exposure_weight": {
-          "$decimal": "0.02"
-        },
-        "pull_weight": {
-          "$decimal": "0.02"
-        },
-        "seen_step_weight": 2,
-        "spacing_penalty": {
-          "$decimal": "0.4"
-        },
-        "spacing_distance": 6,
-        "shelter_bonus": 1,
-        "shelter_reach": 400,
-        "shelter_field_of_fire": {
-          "$decimal": "0.1"
-        },
-        "approach_distance": 8,
-        "field_of_fire_weight": {
-          "$decimal": "0.6"
-        },
-        "foresight_distance": 3,
-        "foresight_weight": {
-          "$decimal": "0.5"
-        },
-        "ducking_threat": {
-          "$decimal": "0.3"
         },
         "unspotted_weight": {
           "$decimal": "0.35"
@@ -45027,21 +44966,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         },
         "focus_bonus": 15,
         "friendly_fire_weight": 3,
-        "cautious_reach": 2,
-        "body_offence_share": {
-          "$decimal": "0.7"
-        },
         "expected_burns": 3,
         "cover_value": 10,
-        "flank_angle": 60,
-        "flank_reach": 2000,
-        "stalled_time": 200,
-        "stalled_offence": {
-          "$decimal": "0.3"
-        },
-        "flank_time": 2000,
-        "flank_halt_distance": 12,
-        "flank_look_time": 100,
+        "open_shot_distance": 12,
         "least_explosive_tokens": 2,
         "combatants_per_explosive_token": 8,
         "explosive_token_time": 3000,
@@ -208379,12 +208306,6 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "blast_suppression": 80,
         "blast_reach": 2,
         "suppression_fade": 2,
-        "previous_shot_suppression": {
-          "$decimal": "0.6"
-        },
-        "previous_suppression_fade": {
-          "$decimal": "0.8"
-        },
         "suppression_spread": 1,
         "suppression_slowdown": {
           "$decimal": "0.5"

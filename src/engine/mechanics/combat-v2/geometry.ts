@@ -309,7 +309,7 @@ export function leansPastCorner(map: Layout, tile: TilePosition, direction: Dire
 }
 
 /**
- * TAI, Sheltered Tiles: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`: a Piece
+ * TAI, Places: whether the Tile `to` shelters a Combatant against an opponent on the Tile `from`: a Piece
  * that stops a shot stands between them at the Tile, i.e. a Piece beside `to` whose kind `shelters`, which is not
  * beside `from`, and which the straight line between the centres of the two Tiles meets: the line crosses its Edge or
  * passes over a Tile it fills. Where that line passes exactly through a corner of four Tiles, each of the two ways
@@ -382,7 +382,7 @@ export function shelterOnLine(map: Layout, fromX: number, fromY: number, toX: nu
   return false;
 }
 
-/** TAI, Sheltered Tiles: whether a Tile of a Combat map shelters a Combatant against one on another; see `shelterOnLine`. */
+/** TAI, Places: whether a Tile of a Combat map shelters a Combatant against one on another; see `shelterOnLine`. */
 export function sheltersAgainst(map: Layout, tile: TilePosition, from: TilePosition): boolean {
   return shelterOnLine(map, from.x, from.y, tile.x, tile.y);
 }

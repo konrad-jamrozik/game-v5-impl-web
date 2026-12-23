@@ -59,12 +59,9 @@ import { STEP_TYPES, type StepType, type StepTypeTimes } from './movement.ts';
 import type { PieceCatalog } from './pieces.ts';
 import { probeEnd, probeStart, probing } from './probes.ts';
 import {
-  EXACT,
   SHOT_TYPES,
   TICK,
   TIME_UNIT,
-  floorDiv,
-  shotTime,
   type ShotRules,
   type ShotType,
   type ShotTypeValues,
@@ -72,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 22;
+export const TACTICAL_COMBAT_FORMAT = 23;
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -117,96 +114,32 @@ export interface TacticalRules extends ShotRules {
 
 /**
  * TAI, TacticalAiParameters: the values the Tactical AI of a Tactical combat started with. Each time is a whole number
- * of Ticks, and each weight and factor is in hundredths, but for `holdRadius`, `boundingOverwatchDistance`, and
- * `spacingDistance`, each a whole number of Tiles, `focusBonus`, a whole number of percent, and `cautiousReach`, a
- * whole number of Steps. `bodyOffenceShare` is a share from 0 to 1, i.e. at most 100 hundredths, and `expectedBurns`
- * is a whole number of burns from 0 to 20. `leastExplosiveTokens` and `combatantsPerExplosiveToken` are whole numbers,
- * `flankAngle` a whole number of degrees, `flankHaltDistance` a whole number of Tiles, and `coverValue` is in
- * hundredths of health.
+ * of Ticks, and each weight and factor is in hundredths, but for `holdRadius` and `openShotDistance`, each a whole
+ * number of Tiles, and `focusBonus`, a whole number of percent. `expectedBurns` is a whole number of burns from 0 to 20.
+ * `leastExplosiveTokens` and `combatantsPerExplosiveToken` are whole numbers, and `coverValue` is in hundredths of
+ * health.
  */
 export interface TacticalAiRules {
   readonly reactionDelay: number;
   readonly unseenReactionDelay: number;
   readonly rethinkTime: number;
-  /** TAI, Decisions: the least time from one decision of a side to its next. */
-  readonly decisionInterval: number;
-  readonly reachTime: number;
-  /** TAI, Candidate Tiles: how many Tiles are Candidate Tiles for their Rough score. */
-  readonly mostCandidateTiles: number;
-  /** TAI, Fire teams: the most Combatants of a Fire team. */
-  readonly fireTeamSize: number;
-  /** TAI, Candidate Tiles: the greatest distance, in Tiles, from the Tile of its Team leader of a Tile that another Combatant of a Fire team weighs. */
-  readonly teamRadius: number;
   readonly holdRadius: number;
-  readonly boundingOverwatchDistance: number;
-  readonly boundReach: number;
-  readonly boundPause: number;
-  /** TAI, Harm of a way: the harm a move of the Bound may take right after a Step, a share of the current health. */
-  readonly boundHarmShare: number;
-  /** TAI, Harm of a way: the time without a Step after which that share is twice as great. */
-  readonly boundPatience: number;
-  /** TAI, Firing positions: the least Offence of a Firing position, and the least that deals enough. */
-  readonly firingPositionOffence: number;
-  readonly commitmentMargin: number;
-  readonly fallBackHealthFraction: number;
-  readonly caution: number;
-  readonly woundedCaution: number;
-  /** TAI, Caution: how much a Suppression of 100 adds to the Caution, as a share of it. */
-  readonly suppressedCaution: number;
-  readonly advanceCaution: number;
-  readonly holdPositionCaution: number;
-  readonly fallBackCaution: number;
-  readonly travelWeight: number;
-  readonly routeExposureWeight: number;
-  readonly pullWeight: number;
-  /** TAI, Concealed way: how much more a Step counts for each opponent that would see the Tile it goes to. */
-  readonly seenStepWeight: number;
-  readonly spacingPenalty: number;
-  readonly spacingDistance: number;
-  readonly shelterBonus: number;
-  readonly shelterReach: number;
-  /** TAI, Sheltered Tiles: the least Field of fire of a Sheltered Tile, in hundredths. */
-  readonly shelterFieldOfFire: number;
-  /** TAI, Field of fire: the greatest distance of an Approach Tile from its Tile, a whole number of Tiles. */
-  readonly approachDistance: number;
-  /** TAI, Tile score: what a Field of fire of 1 adds to a Tile score, in hundredths. */
-  readonly fieldOfFireWeight: number;
-  /** TAI, Offence and Exposure: how many Tiles nearer an opponent counts a Damage rate a few Tiles on from. */
-  readonly foresightDistance: number;
-  /** TAI, Offence and Exposure: how much a Damage rate a few Tiles on weighs, in hundredths. */
-  readonly foresightWeight: number;
-  /** TAI, Offence and Exposure: how much the Damage rate of an opponent that is Ducking counts, in hundredths. */
-  readonly duckingThreat: number;
+  /** TAI, Open shot: the least that a Combatant would deal to an opponent that is Open to it. */
+  readonly openShotOffence: number;
   /** TAI, Offence and Exposure: how much hitting an opponent that is not Spotted counts, in hundredths. */
   readonly unspottedWeight: number;
   /** TAI, Tactical order of a decision: what a point of Suppression that a shot brings counts for, as health. */
   readonly suppressionValue: number;
   /** TAI, Tactical order of a decision: what a point of Stun counts for, as health. */
   readonly stunWeight: number;
-  /** TAI, Candidate Tiles: how much greater the way left from a Sheltered Tile of a move of the Bound may be. */
-  readonly boundDetour: number;
   readonly focusBonus: number;
   readonly friendlyFireWeight: number;
-  readonly cautiousReach: number;
-  readonly bodyOffenceShare: number;
   readonly expectedBurns: number;
-  /** TAI, Flanking, Flank Tile: the least angle at the flanked opponent between a Flank Tile and the rest of its side. */
-  readonly flankAngle: number;
-  /** TAI, Flanking, Flank Tile: the greatest Concealed way to a Flank Tile of Flanking Fire teams, or way of a Stalled one. */
-  readonly flankReach: number;
-  /** TAI, Flanking, End: the longest time for which a Flank Tile stands. */
-  readonly flankTime: number;
-  /** TAI, Flanking, Stalled: how long the first Combatant that can set off has stood on its Tile at least. */
-  readonly stalledTime: number;
-  /** TAI, Flanking, Stalled: the most that one of the Fire team would deal to an opponent it has Under fire. */
-  readonly stalledOffence: number;
   /**
-   * TAI, Flanking, End, and Firing positions: the distance at or within which another opponent ends a flank, and at or
-   * within which an opponent that is Open to a Combatant gives it an Open shot, a whole number of Tiles.
+   * TAI, Open shot: the distance at or within which an opponent that is Open to a Combatant gives it an Open shot
+   * whichever way it looks, a whole number of Tiles.
    */
-  readonly flankHaltDistance: number;
-  /** TAI, Flanking, Flanking Fire team: how long after a Fire team looked for a way round it looks again. */
-  readonly flankLookTime: number;
+  readonly openShotDistance: number;
   /** TAI, Explosive tokens: the fewest Explosive tokens a side holds at Begin. */
   readonly leastExplosiveTokens: number;
   /** TAI, Explosive tokens: how many Combatants of a side give it one Explosive token at Begin, beyond the fewest. */
@@ -215,9 +148,9 @@ export interface TacticalAiRules {
   readonly explosiveTokenTime: number;
   /** TAI, Tactical order of a decision: what a Blast value counts for an opponent whose cover the Blast brings down. */
   readonly coverValue: number;
-  /** TAI, Fire teams: about how many Combatants a Fire team of a side with Plans has. */
+  /** TAI, Fire teams: about how many Combatants a Fire team has. */
   readonly planTeamSize: number;
-  /** TAI, Goal Tiles: how far apart, in Tiles, the Fire teams of a side with Plans keep at the most. */
+  /** TAI, Goal Tiles: how far apart, in Tiles, the Fire teams of a side keep at the most. */
   readonly planTeamDistance: number;
   /** TAI, Places: the distance, in Tiles, from which on another Combatant of its side takes nothing from a place. */
   readonly planSpacing: number;
@@ -237,7 +170,7 @@ export interface TacticalAiRules {
   readonly planWaitTime: number;
   /** TAI, Plans, Watched ground: how many Ticks longer a Step counts for each point of health it costs. */
   readonly watchedGroundWeight: number;
-  /** TAI, Search with Plans: how far ahead of the others one goes, and how long a Fire team listens after that. */
+  /** TAI, How a Fire team searches: how far ahead of the others one goes, and how long a Fire team listens after that. */
   readonly searchReach: number;
   readonly searchListenTime: number;
   /** TAI, Plans: how long after it was last seen or heard an opponent is fought, and is shot at while out of sight. */
@@ -251,24 +184,6 @@ export interface TacticalAiRules {
  */
 export type TacticalDetectionRules = Omit<TacticalDetectionParametersGdr, 'type' | 'id'>;
 export type TacticalStrainRules = Omit<TacticalStrainParametersGdr, 'type' | 'id'>;
-
-/**
- * TAI, Glossary: the versions of the Tactical AI that a side can have: `planning`, whose Tactician makes a Plan for
- * each Fire team and gives its Combatants their Jobs, and `tileScores`, the one before it, with which each Combatant
- * weighs the Tiles near it for itself.
- */
-export const TACTICAL_AI_VERSIONS = ['planning', 'tileScores'] as const;
-
-export type TacticalAiVersion = (typeof TACTICAL_AI_VERSIONS)[number];
-
-/** The versions of the Tactical AI as the Glossary names them. */
-export const TACTICAL_AI_VERSION_NAMES: Readonly<Record<TacticalAiVersion, string>> = {
-  planning: 'Plans',
-  tileScores: 'Tile scores',
-};
-
-/** The version of the Tactical AI that a side has unless whoever starts the Tactical combat names another. */
-export const USUAL_TACTICAL_AI_VERSION: TacticalAiVersion = 'planning';
 
 /** TAI, Glossary: the Stances. */
 export type Stance = 'advance' | 'flank' | 'holdPosition' | 'fallBack';
@@ -299,21 +214,13 @@ export interface StanceGiven {
 }
 
 /** TAI, Glossary: the Tasks. */
-export type Task = 'advancing' | 'bounding' | 'overwatching' | 'flanking' | 'holding' | 'fallingBack';
+export type Task = 'advancing' | 'overwatching' | 'flanking' | 'holding' | 'fallingBack';
 
-export const TASKS: readonly Task[] = [
-  'advancing',
-  'bounding',
-  'overwatching',
-  'flanking',
-  'holding',
-  'fallingBack',
-];
+export const TASKS: readonly Task[] = ['advancing', 'overwatching', 'flanking', 'holding', 'fallingBack'];
 
 /** The Tasks as the Glossary names them. */
 export const TASK_NAMES: Readonly<Record<Task, string>> = {
   advancing: 'Advancing',
-  bounding: 'Bounding',
   overwatching: 'Overwatching',
   flanking: 'Flanking',
   holding: 'Holding',
@@ -322,15 +229,6 @@ export const TASK_NAMES: Readonly<Record<Task, string>> = {
 
 /** TAI, Glossary: a Fire team of a side, by its place among the Fire teams of the side, from 0 for the first. */
 export type FireTeam = number;
-
-/**
- * TAI, Fire teams: a half of the Fire teams of a side: 0 for the odd Fire teams, i.e. the first, the third, and so on,
- * and 1 for the even ones.
- */
-export type FireTeamHalf = 0 | 1;
-
-/** TAI, Fire teams: the half of the Fire teams of a side to which a Fire team belongs. */
-export const halfOf = (team: FireTeam): FireTeamHalf => (team % 2 === 0 ? 0 : 1);
 
 /** TAI, Search: the search of a side that knows of no opponent. */
 export interface TacticalSearch {
@@ -343,18 +241,6 @@ export interface TacticalSearch {
    * the order of their indexes, the first of the four its highest bit.
    */
   readonly seen: string;
-}
-
-/** TAI, Flanking: who of a side goes round, against which opponent, and toward which Flank Tile. */
-export interface TacticalFlank {
-  /** The Flanking Fire team; null for the flank of the Combatants of the side with the Stance Flank. */
-  readonly fireTeam: FireTeam | null;
-  /** The flanked opponent, by its id. */
-  readonly flanked: string;
-  /** The Flank Tile. */
-  readonly tile: TilePosition;
-  /** When the Tactician picked that Flank Tile. */
-  readonly since: number;
 }
 
 /** TAI, Glossary: what a Plan has its Fire team do. */
@@ -450,17 +336,6 @@ export interface TacticalPlan {
 
 /** TAI, Tactician of a side: what the Tactician of a side has settled. */
 export interface TacticalTactician {
-  /** TAI, Pathfinder: the Pathfinder of the side, by its id; null while the side has none. */
-  readonly pathfinder: string | null;
-  /**
-   * TAI, Bounding overwatch: the half of the Fire teams of the side that makes the Bound; null until the side is in
-   * Bounding overwatch.
-   */
-  readonly bounding: FireTeamHalf | null;
-  /** When that half started its Bound; 0 until the side is in Bounding overwatch. */
-  readonly boundSince: number;
-  /** TAI, Flanking: the flanks of the side, in the order they started; at most one of each Fire team. */
-  readonly flanks: readonly TacticalFlank[];
   /**
    * TAI, Explosive tokens: when each Explosive token of the side whose Explosive was released comes back, in the order
    * of the Releases; only those that have not come back yet.
@@ -470,16 +345,12 @@ export interface TacticalTactician {
   readonly search: TacticalSearch | null;
   /** TAI, Search: the Tile of the Contact of the side that ended last; null while none has ended. */
   readonly lost: TilePosition | null;
-  /** TAI, Plans: the Plans of the side, one for each Fire team; none for a side with the version `tileScores`. */
+  /** TAI, Plans: the Plans of the side, one for each Fire team. */
   readonly plans: readonly TacticalPlan[];
 }
 
 /** The Tactician of a side before the fight. */
 export const NO_TACTICIAN: TacticalTactician = {
-  pathfinder: null,
-  bounding: null,
-  boundSince: 0,
-  flanks: [],
   tokensBack: [],
   search: null,
   lost: null,
@@ -787,7 +658,7 @@ export interface TacticalCombatant {
   readonly lastStep: { readonly stepType: StepType; readonly at: number } | null;
   /**
    * The Tile its last Step left and the time at which that Step took effect, to which the Tactical AI does not send
-   * it straight back; null before its first Step and once its Task changed.
+   * it straight back; null before its first Step.
    */
   readonly left: { readonly tile: TilePosition; readonly at: number } | null;
   readonly order: TacticalOrder | null;
@@ -799,23 +670,8 @@ export interface TacticalCombatant {
   readonly stanceGiven: StanceGiven | null;
   /** TAI, Glossary: the Task it has. */
   readonly task: Task;
-  /**
-   * The Tile it stood on when it last came to have its Task, near which Holding keeps it. A change among Advancing,
-   * Bounding, and Overwatching leaves it.
-   */
-  readonly taskTile: TilePosition;
   /** TAI, Fire teams: the Fire team it belongs to. */
   readonly fireTeam: FireTeam;
-  /**
-   * TAI, Bounding overwatch: the Tile from which its move of the Bound started, while it has not made that move; null
-   * otherwise.
-   */
-  readonly boundFrom: TilePosition | null;
-  /**
-   * TAI, Bounding overwatch: the Tiles from which its last two moves of the Bound started, the earlier first; fewer
-   * while it made fewer.
-   */
-  readonly boundStarts: readonly TilePosition[];
   /**
    * TAI, Decisions: the time of its last decision, and the time at which a decision falls due before `rethink_time`
    * after that; null when none does.
@@ -823,7 +679,7 @@ export interface TacticalCombatant {
   readonly ai: {
     readonly decided: number;
     readonly decideAt: number | null;
-    /** TAI, Reactions: the time at which a Reaction falls due; null when none does. */
+    /** TAI, Decisions: the same, for what a Combatant that does not go noticed. */
     readonly reactAt: number | null;
   };
 }
@@ -1027,139 +883,21 @@ export type TacticalLogEntry =
     }
   /** A Tactical input from Begin on. */
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
-  /** A change of the Task of a Combatant to or from Falling back that no Set Stance input made. */
-  | { readonly time: number; readonly kind: 'task'; readonly combatant: string; readonly task: Task }
   /** The retreat that the Tactical AI started. */
   | { readonly time: number; readonly kind: 'retreat' }
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
 
 /**
- * TAI, Tactical AI in the Session API, Decision trace: what set the time at which a decision fell due: the fight began,
- * the Tactical AI of its side was turned on, Bounding overwatch said so, an Order input took its Tactical order, its
- * Use explosive ended or failed, its Go to failed, its Go to ended, it ceased to be Ducking, Unnerved, or Unconscious,
- * an opponent came into sight, it was the target of a Fire, its Tile came to be a Burning Tile, its Task changed, its
- * side came to have another Flank Tile, or a Reaction found no shot while an opponent was Masked; or else rethink_time
- * passed.
+ * TAI, Tactical AI in the Session API: one entry of a Decision trace, i.e. one thing the Tactician of a side settled,
+ * with its time: a Fire team has another Plan, or other Jobs in the one it has.
  */
-export type DueReason =
-  | 'begin'
-  | 'aiOn'
-  | 'bound'
-  | 'orderTaken'
-  | 'explosiveEnded'
-  | 'goToFailed'
-  | 'goToEnded'
-  | 'recovered'
-  | 'opponentSeen'
-  | 'firedAt'
-  | 'burning'
-  | 'taskChanged'
-  | 'flankTile'
-  | 'openTo'
-  | 'masked'
-  | 'rethink';
-
-export const DUE_REASONS: readonly DueReason[] = [
-  'begin',
-  'aiOn',
-  'bound',
-  'orderTaken',
-  'explosiveEnded',
-  'goToFailed',
-  'goToEnded',
-  'recovered',
-  'opponentSeen',
-  'firedAt',
-  'burning',
-  'taskChanged',
-  'flankTile',
-  'openTo',
-  'masked',
-  'rethink',
-];
-
-/** TAI, Decision trace: one Candidate Tile of a decision, with its Tile score and each term of it, in hundredths. */
-export interface TracedTile {
-  readonly tile: TilePosition;
-  readonly score: number;
-  readonly offence: number;
-  readonly exposure: number;
-  readonly travel: number;
-  readonly pull: number;
-  readonly spacing: number;
-  readonly shelter: number;
-  readonly fieldOfFire: number;
-  readonly kneeling: boolean;
-  readonly lean: Direction | null;
-}
-
-/**
- * TAI, Decision trace: why a decision settled where it did: it kept its present Tile, which the greatest Tile score
- * exceeded by less than commitment_margin; it took a Tile that exceeded it by at least that; or it took the best since
- * its present Tile was no Candidate Tile.
- */
-export type SettledBy = 'kept' | 'took' | 'tookBest';
-
-/** TAI, Decision trace: one decision. */
-export interface TracedDecision {
-  readonly kind: 'decision';
+export interface TacticalTraceEntry {
   readonly time: number;
-  readonly combatant: string;
   readonly side: Side;
-  readonly task: Task;
-  /** Its Caution, in hundredths. */
-  readonly caution: number;
-  readonly due: DueReason;
-  /** How many Candidate Tiles it weighed. */
-  readonly candidates: number;
-  /** The Tile on which the Combatant stood. */
-  readonly standing: TilePosition;
-  /** Its present Tile: the Tile its Go to named, or the Tile it stood on. */
-  readonly present: TilePosition;
-  /** The Tile score of its present Tile; null where that was no Candidate Tile. */
-  readonly presentScore: number | null;
-  readonly settled: TilePosition;
-  readonly settledBy: SettledBy;
-  /** The five Candidate Tiles of the greatest Tile scores, the greatest first. */
-  readonly best: readonly TracedTile[];
-  /** The Tactical order it gave; null where it gave none. */
-  readonly order: TacticalOrderRequest | null;
+  readonly fireTeam: FireTeam;
+  readonly plan: PlanKind;
+  readonly timing: PlanTiming;
 }
-
-/** TAI, Decision trace: why a flank ended (TAI, Flanking, End). */
-export type FlankEnd = 'noneFlanking' | 'reached' | 'flankedGone' | 'timeUp' | 'otherOpponent';
-
-/** TAI, Decision trace: one thing the Tactician of a side settled, with its time. */
-export type TracedTactician = { readonly time: number; readonly side: Side } & (
-  | { readonly kind: 'pathfinder'; readonly combatant: string | null }
-  | { readonly kind: 'fireTeams'; readonly teams: number }
-  | { readonly kind: 'boundingOverwatch' }
-  | { readonly kind: 'bound'; readonly half: FireTeamHalf }
-  | { readonly kind: 'boundEnd'; readonly half: FireTeamHalf }
-  | {
-      readonly kind: 'flank';
-      /** The Flanking Fire team; null for the flank of the Combatants with the Stance Flank. */
-      readonly fireTeam: FireTeam | null;
-      readonly flanked: string;
-      readonly tile: TilePosition;
-    }
-  | {
-      /** The Tactician would have a Fire team go round and finds no Flank Tile for it against any opponent. */
-      readonly kind: 'noFlankTile';
-      readonly fireTeam: FireTeam;
-    }
-  | { readonly kind: 'flankEnd'; readonly fireTeam: FireTeam | null; readonly reason: FlankEnd }
-  | {
-      /** TAI, Plans: a Fire team has another Plan, or other Jobs in the one it has. */
-      readonly kind: 'plan';
-      readonly fireTeam: FireTeam;
-      readonly plan: PlanKind;
-      readonly timing: PlanTiming;
-    }
-);
-
-/** TAI, Tactical AI in the Session API: one entry of a Decision trace. */
-export type TacticalTraceEntry = TracedDecision | TracedTactician;
 
 export interface TacticalCombatState {
   readonly format: typeof TACTICAL_COMBAT_FORMAT;
@@ -1193,14 +931,8 @@ export interface TacticalCombatState {
   readonly begun: readonly TacticalCombatant[] | null;
   /** Whether the Tactical AI of each side is on. */
   readonly aiOn: Readonly<Record<Side, boolean>>;
-  /** TCOMBAT, Earlier rules: whether the Tactical combat goes by them. */
-  readonly earlierRules: boolean;
-  /** TAI, Tactical AI versions: the version that the Tactical AI of each side has. */
-  readonly aiVersions: Readonly<Record<Side, TacticalAiVersion>>;
   /** TAI, Tactician of a side: what the Tactician of each side has settled. */
   readonly tacticians: Readonly<Record<Side, TacticalTactician>>;
-  /** TAI, Decisions: the time of the Tick of the last decision of each side; null until it makes one. */
-  readonly lastDecision: Readonly<Record<Side, number | null>>;
   /** TCOMBAT, End of a Tactical combat: whether the Agents' side is retreating. */
   readonly retreating: boolean;
   /** TAI, Retreat of the Agents' side: whether the Tactical AI may still start a retreat. */
@@ -1219,11 +951,6 @@ export interface TacticalCombatState {
    * started the Tactical combat asked for none. No rule reads it.
    */
   readonly trace: readonly TacticalTraceEntry[] | null;
-  /**
-   * TAI, Decision trace: for each Combatant for which a decision falls due at a time kept for it, what set that time;
-   * null where the Tactical combat keeps no Decision trace.
-   */
-  readonly traceDue: Readonly<Record<string, DueReason>> | null;
 }
 
 /** TCOMBAT, Combatants: one Combatant as whoever starts a Tactical combat supplies it. */
@@ -1303,13 +1030,6 @@ export interface TacticalCombatSetup {
    */
   readonly detectionParameters?: TacticalDetectionRules;
   readonly strainParameters?: TacticalStrainRules;
-  /** TAI, Tactical AI versions: the version of a side; `USUAL_TACTICAL_AI_VERSION` for one that is not named. */
-  readonly aiVersions?: Readonly<Partial<Record<Side, TacticalAiVersion>>>;
-  /**
-   * TCOMBAT, Earlier rules: whether the Tactical combat goes by them. Unless this says so, it does where neither side
-   * has Plans.
-   */
-  readonly earlierRules?: boolean;
   /** TDETECT, Plain view: whether the Tactical combat is in Plain view; it is not unless this says so. */
   readonly plainView?: boolean;
   /** TAI, Tactical AI in the Session API: whether the Tactical combat keeps a Decision trace; it keeps none unless this says so. */
@@ -1377,69 +1097,21 @@ export function tacticalStrainRulesOf(parameters: TacticalStrainParametersGdr): 
   return rules;
 }
 
-/** TCOMBAT, Earlier rules: the values of TacticalStrainParameters that a Tactical combat by them goes by. */
-export const strainByEarlierRules = (strain: TacticalStrainRules): TacticalStrainRules => ({
-  ...strain,
-  shotSuppression: strain.previousShotSuppression,
-  suppressionFade: strain.previousSuppressionFade,
-});
-
 /** The values of TacticalAiParameters as a state holds them. */
 export function tacticalAiRulesOf(parameters: TacticalAiParametersGdr): TacticalAiRules {
   return {
     reactionDelay: parameters.reactionDelay,
     unseenReactionDelay: parameters.unseenReactionDelay,
     rethinkTime: parameters.rethinkTime,
-    decisionInterval: parameters.decisionInterval,
-    reachTime: parameters.reachTime,
-    mostCandidateTiles: parameters.mostCandidateTiles,
-    fireTeamSize: parameters.fireTeamSize,
-    teamRadius: parameters.teamRadius,
     holdRadius: parameters.holdRadius,
-    boundingOverwatchDistance: parameters.boundingOverwatchDistance,
-    boundReach: parameters.boundReach,
-    boundPause: parameters.boundPause,
-    boundHarmShare: parameters.boundHarmShare,
-    boundPatience: parameters.boundPatience,
-    firingPositionOffence: parameters.firingPositionOffence,
-    commitmentMargin: parameters.commitmentMargin,
-    fallBackHealthFraction: parameters.fallBackHealthFraction,
-    caution: parameters.caution,
-    woundedCaution: parameters.woundedCaution,
-    suppressedCaution: parameters.suppressedCaution,
-    advanceCaution: parameters.advanceCaution,
-    holdPositionCaution: parameters.holdPositionCaution,
-    fallBackCaution: parameters.fallBackCaution,
-    travelWeight: parameters.travelWeight,
-    routeExposureWeight: parameters.routeExposureWeight,
-    pullWeight: parameters.pullWeight,
-    seenStepWeight: parameters.seenStepWeight,
-    spacingPenalty: parameters.spacingPenalty,
-    spacingDistance: parameters.spacingDistance,
-    shelterBonus: parameters.shelterBonus,
-    shelterReach: parameters.shelterReach,
-    shelterFieldOfFire: parameters.shelterFieldOfFire,
-    approachDistance: parameters.approachDistance,
-    fieldOfFireWeight: parameters.fieldOfFireWeight,
-    foresightDistance: parameters.foresightDistance,
-    foresightWeight: parameters.foresightWeight,
-    duckingThreat: parameters.duckingThreat,
+    openShotOffence: parameters.openShotOffence,
     unspottedWeight: parameters.unspottedWeight,
     suppressionValue: parameters.suppressionValue,
     stunWeight: parameters.stunWeight,
-    boundDetour: parameters.boundDetour,
     focusBonus: parameters.focusBonus,
     friendlyFireWeight: parameters.friendlyFireWeight,
-    cautiousReach: parameters.cautiousReach,
-    bodyOffenceShare: parameters.bodyOffenceShare,
     expectedBurns: parameters.expectedBurns,
-    flankAngle: parameters.flankAngle,
-    flankReach: parameters.flankReach,
-    flankTime: parameters.flankTime,
-    stalledTime: parameters.stalledTime,
-    stalledOffence: parameters.stalledOffence,
-    flankHaltDistance: parameters.flankHaltDistance,
-    flankLookTime: parameters.flankLookTime,
+    openShotDistance: parameters.openShotDistance,
     leastExplosiveTokens: parameters.leastExplosiveTokens,
     combatantsPerExplosiveToken: parameters.combatantsPerExplosiveToken,
     explosiveTokenTime: parameters.explosiveTokenTime,
@@ -1548,9 +1220,6 @@ function stanceGivenOfValue(value: unknown, map: CombatMap): StanceGiven | null 
 }
 
 export const isTask = (value: unknown): value is Task => TASKS.includes(value as Task);
-
-export const isTacticalAiVersion = (value: unknown): value is TacticalAiVersion =>
-  TACTICAL_AI_VERSIONS.includes(value as TacticalAiVersion);
 
 const OUTCOMES: readonly CombatOutcome[] = ['Won', 'Wiped', 'Retreated'];
 
@@ -1976,26 +1645,10 @@ function underWayOfValue(
 }
 
 const AI_WEIGHTS = [
-  'boundHarmShare',
-  'firingPositionOffence',
-  'stalledOffence',
-  'commitmentMargin',
-  'caution',
-  'woundedCaution',
-  'suppressedCaution',
-  'advanceCaution',
-  'holdPositionCaution',
-  'fallBackCaution',
-  'travelWeight',
-  'routeExposureWeight',
-  'pullWeight',
-  'seenStepWeight',
-  'spacingPenalty',
-  'shelterBonus',
-  'fieldOfFireWeight',
-  'friendlyFireWeight',
+  'openShotOffence',
   'suppressionValue',
   'stunWeight',
+  'friendlyFireWeight',
   'planCaution',
   'planBoldCaution',
   'planMargin',
@@ -2005,19 +1658,26 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { reactionDelay, unseenReactionDelay, rethinkTime, reachTime, holdRadius } = value;
-  const { fallBackHealthFraction, focusBonus, boundingOverwatchDistance, boundReach, boundPause } = value;
-  const { spacingDistance, shelterReach, cautiousReach, bodyOffenceShare, expectedBurns } = value;
-  const { decisionInterval, mostCandidateTiles, fireTeamSize, teamRadius } = value;
-  const { shelterFieldOfFire, approachDistance, foresightDistance, foresightWeight, boundDetour } = value;
-  const { flankAngle, flankReach, flankTime, leastExplosiveTokens } = value;
-  const { combatantsPerExplosiveToken, explosiveTokenTime, coverValue } = value;
-  const { duckingThreat, unspottedWeight, flankHaltDistance, flankLookTime } = value;
-  const { boundPatience, stalledTime } = value;
+  const { reactionDelay, unseenReactionDelay, rethinkTime, holdRadius, unspottedWeight, focusBonus } = value;
+  const { expectedBurns, openShotDistance, leastExplosiveTokens, combatantsPerExplosiveToken } = value;
+  const { explosiveTokenTime, coverValue } = value;
   const { planTeamSize, planOpponents, planPlaces, planPatience, planWaitTime, watchedGroundWeight } = value;
   const { searchReach, searchListenTime, lostContactTime, blindFireTime } = value;
   const { planTeamDistance, planSpacing } = value;
   if (
+    // A Combatant that decided again in no time would decide without end in one Tick.
+    !isTime(reactionDelay, TICK, 100_000) ||
+    !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
+    !isTime(rethinkTime, TICK, 100_000) ||
+    !isWhole(holdRadius, 0, 1000) ||
+    !isWhole(unspottedWeight, 0, 100) ||
+    !isWhole(focusBonus, 0, 10_000) ||
+    !isWhole(expectedBurns, 0, 20) ||
+    !isWhole(openShotDistance, 0, 1000) ||
+    !isWhole(leastExplosiveTokens, 0, 1000) ||
+    !isWhole(combatantsPerExplosiveToken, 1, 1000) ||
+    !isTime(explosiveTokenTime, 0, 100_000) ||
+    !isWhole(coverValue, 0, 100_000) ||
     !isWhole(planTeamSize, 1, 20) ||
     !isWhole(planTeamDistance, 0, 1000) ||
     !isWhole(planSpacing, 0, 20) ||
@@ -2029,51 +1689,7 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     !isTime(searchReach, TICK, 100_000) ||
     !isTime(searchListenTime, 0, 100_000) ||
     !isTime(lostContactTime, 0, 100_000) ||
-    !isTime(blindFireTime, 0, 100_000)
-  ) {
-    return null;
-  }
-  if (
-    !isWhole(duckingThreat, 0, 100) ||
-    !isWhole(unspottedWeight, 0, 100) ||
-    !isWhole(flankAngle, 0, 180) ||
-    !isTime(flankReach, TICK, 100_000) ||
-    !isTime(flankTime, TICK, 100_000) ||
-    !isTime(stalledTime, 0, 100_000) ||
-    !isWhole(flankHaltDistance, 0, 1000) ||
-    !isTime(flankLookTime, TICK, 100_000) ||
-    !isWhole(leastExplosiveTokens, 0, 1000) ||
-    !isWhole(combatantsPerExplosiveToken, 1, 1000) ||
-    !isTime(explosiveTokenTime, 0, 100_000) ||
-    !isWhole(coverValue, 0, 100_000) ||
-    !isWhole(shelterFieldOfFire, 0, 100) ||
-    !isWhole(approachDistance, 1, 1000) ||
-    !isWhole(foresightDistance, 0, 1000) ||
-    !isWhole(foresightWeight, 0, 100) ||
-    !isTime(boundDetour, 0, 100_000) ||
-    // TAI, TacticalAiParameters: decision_interval and most_candidate_tiles are at least 1.
-    !isTime(decisionInterval, TICK, 100_000) ||
-    !isTime(reachTime, TICK, 100_000) ||
-    !isWhole(mostCandidateTiles, 1, 100_000) ||
-    !isWhole(cautiousReach, 0, 100_000) ||
-    !isWhole(bodyOffenceShare, 0, 100) ||
-    !isWhole(expectedBurns, 0, 20) ||
-    // A Combatant that decided again in no time would decide without end in one Tick.
-    !isTime(reactionDelay, TICK, 100_000) ||
-    !isTime(unseenReactionDelay, reactionDelay, 100_000) ||
-    !isTime(rethinkTime, TICK, 100_000) ||
-    !isWhole(holdRadius, 0, 1000) ||
-    !isWhole(fireTeamSize, 1, 1000) ||
-    !isWhole(teamRadius, 0, 1000) ||
-    !isWhole(boundingOverwatchDistance, 0, 1000) ||
-    !isTime(boundReach, TICK, 100_000) ||
-    // With no pause a side would have a Fire team start its Bound in every Tick.
-    !isTime(boundPause, TICK, 100_000) ||
-    !isTime(boundPatience, TICK, 100_000) ||
-    !isWhole(spacingDistance, 1, 1000) ||
-    !isTime(shelterReach, TICK, 100_000) ||
-    !isWhole(fallBackHealthFraction, 0, 100) ||
-    !isWhole(focusBonus, 0, 10_000) ||
+    !isTime(blindFireTime, 0, 100_000) ||
     !AI_WEIGHTS.every((name) => isWhole(value[name], 0, 10_000))
   ) {
     return null;
@@ -2082,36 +1698,11 @@ function aiRulesOf(value: unknown): TacticalAiRules | null {
     reactionDelay,
     unseenReactionDelay,
     rethinkTime,
-    decisionInterval,
-    reachTime,
-    mostCandidateTiles,
-    fireTeamSize,
-    teamRadius,
     holdRadius,
-    boundingOverwatchDistance,
-    boundReach,
-    boundPause,
-    boundPatience,
-    spacingDistance,
-    shelterReach,
-    shelterFieldOfFire,
-    approachDistance,
-    foresightDistance,
-    foresightWeight,
-    duckingThreat,
     unspottedWeight,
-    boundDetour,
-    fallBackHealthFraction,
     focusBonus,
-    cautiousReach,
-    bodyOffenceShare,
     expectedBurns,
-    flankAngle,
-    flankReach,
-    flankTime,
-    stalledTime,
-    flankHaltDistance,
-    flankLookTime,
+    openShotDistance,
     leastExplosiveTokens,
     combatantsPerExplosiveToken,
     explosiveTokenTime,
@@ -2435,7 +2026,6 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     !('explosive' in value) ||
     explosives.some((explosive) => explosive.id === value['explosive']);
   const tile = tileOf(entry['tile'], map);
-  const taskTile = tileOf(entry['taskTile'], map);
   const handling = handlingOfValue(entry['handling']);
   const action = entry['action'] === null ? null : actionOfValue(entry['action'], map);
   const order = entry['order'] === null ? null : orderOfValue(entry['order'], map);
@@ -2455,13 +2045,6 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   const contact = contactOfValue(entry['contact'], map);
   const unnerved = unnervedOfValue(entry['unnerved']);
   const stanceGiven = entry['stanceGiven'] === null ? null : stanceGivenOfValue(entry['stanceGiven'], map);
-  const boundFrom = entry['boundFrom'] === null ? null : tileOf(entry['boundFrom'], map);
-  // A state kept before the Tiles on which the last Bounds started were held has none of them.
-  const boundStartsValue = entry['boundStarts'] ?? [];
-  const boundStarts =
-    Array.isArray(boundStartsValue) && boundStartsValue.length <= 2
-      ? boundStartsValue.map((each: unknown) => tileOf(each, map))
-      : null;
   const settledValue = entry['settled'];
   const settled =
     isRecord(settledValue) &&
@@ -2496,11 +2079,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     !names(entry['action']) ||
     !names(entry['order']) ||
     tile === null ||
-    taskTile === null ||
     !isWhole(fireTeam, 0, 1_000_000) ||
-    (entry['boundFrom'] !== null && boundFrom === null) ||
-    boundStarts === null ||
-    boundStarts.some((each) => each === null) ||
     handling === null ||
     (entry['action'] !== null && action === null) ||
     (entry['order'] !== null && order === null) ||
@@ -2577,10 +2156,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     stanceChoice,
     stanceGiven,
     task,
-    taskTile,
     fireTeam,
-    boundFrom,
-    boundStarts: boundStarts.filter((each): each is TilePosition => each !== null),
     ai: { decided: ai['decided'], decideAt: ai['decideAt'], reactAt: ai['reactAt'] },
   };
 }
@@ -2600,33 +2176,6 @@ function searchOfValue(value: unknown, map: CombatMap): TacticalSearch | null {
     /^[0-9a-f]*$/.test(seen)
     ? { from, tile, seen }
     : null;
-}
-
-/** The flanks of a side, as a value holds them, or null. */
-function flanksOfValue(value: unknown, map: CombatMap | null): readonly TacticalFlank[] | null {
-  if (!Array.isArray(value) || value.length > 1000) {
-    return null;
-  }
-  const flanks: TacticalFlank[] = [];
-  for (const one of value as unknown[]) {
-    if (!isRecord(one) || map === null) {
-      return null;
-    }
-    const { fireTeam, flanked, since } = one;
-    const tile = tileOf(one['tile'], map);
-    if (
-      tile === null ||
-      (fireTeam !== null && !isWhole(fireTeam, 0, 1_000_000)) ||
-      // A Fire team goes round against one opponent at a time.
-      flanks.some((other) => other.fireTeam === fireTeam) ||
-      typeof flanked !== 'string' ||
-      !isTime(since, 0)
-    ) {
-      return null;
-    }
-    flanks.push({ fireTeam, flanked, tile, since });
-  }
-  return flanks;
 }
 
 /** The Jobs of a Plan, as a value holds them, or null. */
@@ -2742,18 +2291,13 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
   if (!isRecord(value)) {
     return null;
   }
-  const { pathfinder, bounding, boundSince, tokensBack } = value;
+  const { tokensBack } = value;
   const plans = plansOfValue(value['plans'], map);
-  const flanks = flanksOfValue(value['flanks'], map);
   const search = value['search'] === null || map === null ? null : searchOfValue(value['search'], map);
   const lost = value['lost'] === null || map === null ? null : tileOf(value['lost'], map);
   if (
     (value['search'] !== null && search === null) ||
     (value['lost'] !== null && lost === null) ||
-    (pathfinder !== null && typeof pathfinder !== 'string') ||
-    (bounding !== null && bounding !== 0 && bounding !== 1) ||
-    !isTime(boundSince, 0) ||
-    flanks === null ||
     plans === null ||
     !Array.isArray(tokensBack) ||
     tokensBack.length > 100_000 ||
@@ -2762,11 +2306,7 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
     return null;
   }
   return {
-    pathfinder,
-    bounding,
-    boundSince,
-    flanks,
-    tokensBack: tokensBack,
+    tokensBack,
     search,
     lost,
     plans,
@@ -2779,14 +2319,10 @@ function tacticianOfValue(value: unknown, map: CombatMap | null): TacticalTactic
  * has it taken as it is: it is frozen, so nobody changed it, and it was read against the same Game build, Combat map,
  * Explosives, and rules, so it would be read to the same list again.
  */
-const begunRead = new WeakMap<object, CombatantReading & { readonly ai: TacticalAiRules }>();
+const begunRead = new WeakMap<object, CombatantReading>();
 
-/** The Combatants at Begin a value holds, read as `combatantsOfValue` reads them and weighed exactly; else null. */
-function begunOfValue(
-  value: unknown,
-  reading: CombatantReading,
-  ai: TacticalAiRules,
-): TacticalCombatant[] | null {
+/** The Combatants at Begin a value holds, read as `combatantsOfValue` reads them, or null. */
+function begunOfValue(value: unknown, reading: CombatantReading): TacticalCombatant[] | null {
   const read = typeof value === 'object' && value !== null ? begunRead.get(value) : undefined;
   if (
     read !== undefined &&
@@ -2795,16 +2331,15 @@ function begunOfValue(
     read.map === reading.map &&
     deepEqual(read.explosives, reading.explosives) &&
     deepEqual(read.rules, reading.rules) &&
-    deepEqual(read.strain, reading.strain) &&
-    deepEqual(read.ai, ai)
+    deepEqual(read.strain, reading.strain)
   ) {
     return value as TacticalCombatant[];
   }
   const begun = combatantsOfValue(value, reading);
-  if (begun === null || !weighedExactly(reading.rules, ai, begun)) {
+  if (begun === null) {
     return null;
   }
-  begunRead.set(begun, { ...reading, ai });
+  begunRead.set(begun, reading);
   return begun;
 }
 
@@ -2936,20 +2471,11 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
-  const { plainView, earlierRules, aiVersions } = value;
+  const { plainView } = value;
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
   const agentsTactician = tacticianOfValue(tacticians['agents'], map);
   const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
-  const lastDecision = isRecord(value['lastDecision']) ? value['lastDecision'] : {};
-  const decidedAt = (side: Side): number | null | undefined => {
-    const at = lastDecision[side];
-    return at === null ? null : isTime(at, 0, isTime(time, 0) ? time : 0) ? at : undefined;
-  };
-  const agentsDecided = decidedAt('agents');
-  const enemiesDecided = decidedAt('enemies');
   if (
-    agentsDecided === undefined ||
-    enemiesDecided === undefined ||
     map === null ||
     rules === null ||
     ai === null ||
@@ -2966,10 +2492,6 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     !isRecord(aiOn) ||
     typeof aiOn['agents'] !== 'boolean' ||
     typeof aiOn['enemies'] !== 'boolean' ||
-    typeof earlierRules !== 'boolean' ||
-    !isRecord(aiVersions) ||
-    !isTacticalAiVersion(aiVersions['agents']) ||
-    !isTacticalAiVersion(aiVersions['enemies']) ||
     typeof retreating !== 'boolean' ||
     typeof aiMayRetreat !== 'boolean' ||
     !isWhole(startRating, 0) ||
@@ -2994,12 +2516,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   }
   const reading: CombatantReading = { map, build, explosives, rules, strain };
   const combatants = combatantsOfValue(value['combatants'], reading);
-  const begun = value['begun'] === null ? null : begunOfValue(value['begun'], reading, ai);
-  if (
-    combatants === null ||
-    (value['begun'] !== null && begun === null) ||
-    !weighedExactly(rules, ai, combatants)
-  ) {
+  const begun = value['begun'] === null ? null : begunOfValue(value['begun'], reading);
+  if (combatants === null || (value['begun'] !== null && begun === null)) {
     return null;
   }
   const placing = stage === 'placement' && time === 0 && begun === null && outcome === null;
@@ -3032,10 +2550,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     combatants,
     begun,
     aiOn: { agents: aiOn['agents'], enemies: aiOn['enemies'] },
-    earlierRules,
-    aiVersions: { agents: aiVersions['agents'], enemies: aiVersions['enemies'] },
     tacticians: { agents: agentsTactician, enemies: enemiesTactician },
-    lastDecision: { agents: agentsDecided, enemies: enemiesDecided },
     retreating,
     aiMayRetreat,
     startRating,
@@ -3045,60 +2560,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     log,
     // The Decision trace steers no rule, so only its shape is checked.
     trace: Array.isArray(value['trace']) ? (value['trace'] as TacticalTraceEntry[]) : null,
-    traceDue:
-      Array.isArray(value['trace']) && isRecord(value['traceDue'])
-        ? (value['traceDue'] as Record<string, DueReason>)
-        : Array.isArray(value['trace'])
-          ? {}
-          : null,
   };
-}
-
-/**
- * TAI, Tile score: whether every Tile score of these Combatants is worked out in whole numbers a machine holds
- * exactly. It bounds the greatest Caution, the greatest Exposure a side can bring about, and with them the two
- * greatest products of a Tile score: Caution × Exposure, and the Exposure along a Path in Travel. It holds for every
- * value a Game build has, and fails only for Combatants far stronger or far more numerous than any of them, which a
- * Tactical combat therefore does not take.
- */
-export function weighedExactly(
-  rules: ShotRules,
-  ai: TacticalAiRules,
-  combatants: readonly Pick<TacticalCombatant, 'side' | 'handling' | 'weaponDamage'>[],
-): boolean {
-  const taskFactor = Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution);
-  // Caution is at most caution × (1 + wounded_caution) × (1 + suppressed_caution) × Task factor, here in hundredths
-  // and rounded up.
-  const caution =
-    Math.ceil(
-      ((ai.caution * taskFactor) / 100) *
-        ((100 + ai.woundedCaution) / 100) *
-        ((100 + ai.suppressedCaution) / 100),
-    ) + 1;
-  return SIDES.every((side) => {
-    // The Damage rates of a side together, each at the greatest Hit chance of every Fire, in hundredths and rounded
-    // up.
-    let rates = 0;
-    for (const combatant of combatants) {
-      if (combatant.side === side) {
-        rates += damageRateBound(rules, combatant.handling, combatant.weaponDamage);
-      }
-    }
-    return caution * rates * Math.max(1, ai.routeExposureWeight) * ai.reachTime < EXACT / 4;
-  });
-}
-
-/**
- * TAI, Damage rate: a number that no Damage rate of a Combatant exceeds, in hundredths: the Damage rate of the Shot
- * type that gives the greatest when every Fire has the greatest Hit chance, rounded up.
- */
-export function damageRateBound(rules: ShotRules, handling: WeaponHandling, weaponDamage: number): number {
-  let greatest = 0;
-  for (const shotType of handling.shotTypes) {
-    const hits = 1000 * rules.shotTypes[shotType].fires;
-    greatest = Math.max(greatest, floorDiv(hits * weaponDamage, shotTime(rules, handling, shotType)) + 1);
-  }
-  return greatest;
 }
 
 /**

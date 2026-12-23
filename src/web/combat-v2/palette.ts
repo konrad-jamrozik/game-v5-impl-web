@@ -68,13 +68,13 @@ export interface MapPalette {
     readonly flash: Readonly<Record<'armor' | 'health', string>>;
     readonly path: string;
     readonly destination: string;
-    /** Tile scores, Choice: the outline of a Tile: Text. */
+    /** The outline of a Tile: Text. */
     readonly outline: string;
     /** Aim: the faint line from a weapon to its target: Warning. */
     readonly aim: string;
     /**
      * The tints of Tiles: the colour of the Starting area of each side, e.g. for the Tiles of that area; and Positive and
-     * Danger for what adds to a Tile score and what takes from it.
+     * Danger for the Tiles that are better and worse to shoot at.
      */
     readonly tints: Readonly<Record<TintColour, string>>;
     /**

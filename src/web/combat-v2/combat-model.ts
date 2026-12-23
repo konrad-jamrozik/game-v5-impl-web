@@ -3,7 +3,7 @@
  * lines and the buttons read, what a click on the Map view asks for, and what the Map view draws over the Combat map,
  * as the values of `combat-view.ts`, so that it is decided and tested without a browser. The teams of the setup are
  * those of `team-rows.ts`. Nothing here holds a rule of a Tactical combat: what happens in it, what a Combatant has in
- * sight, and how a Tile scores come from the operations of `session.combatSimulator`.
+ * sight, and how a shot would go come from the operations of `session.combatSimulator`.
  *
  * The times of a Tactical combat are in hundredths of a Time Unit here, as its state holds them; the Map view draws
  * in Time Units.
@@ -52,7 +52,6 @@ import {
   type SightLine,
   type Stance,
   type StepType,
-  type TacticalAiVersion,
   type TacticalBlast,
   type TacticalBlastRecord,
   type TacticalBlowRecord,
@@ -73,8 +72,6 @@ import {
   type TacticalSighting,
   type TacticalStrain,
   type TilePosition,
-  type TileScore,
-  type TileScores,
   type VoxelPoint,
   type SightTile,
   type SightTilesOf,
@@ -130,7 +127,6 @@ import { glassNear, roofBoxes } from './map-look.ts';
 import { groupDigits } from '../format.ts';
 import { playedOn } from './tactical-runner.ts';
 import {
-  FADED_SYMBOL,
   HELD_BACK_SYMBOLS,
   STANCE_SYMBOLS,
   TASK_SYMBOLS,
@@ -192,8 +188,7 @@ export const PAUSE_KEY_CODE = 'Backquote';
 /** CSIM2, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
 export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
-/** CSIM2, Tile scores: the key that presses the checkbox. Sight: the keys of the select and of the checkbox. */
-export const TILE_SCORES_KEY = 'H';
+/** CSIM2, Sight: the keys of the select and of the checkbox. */
 export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
 export const AIM_LINES_KEY = 'A';
@@ -476,24 +471,9 @@ export function stanceLine({ stance, stanceChoice, stanceGiven }: TacticalCombat
   return `${stanceText(stance, stance === stanceChoice ? stanceGiven : null)}${stanceChoice === null ? '' : ' set'}`;
 }
 
-/** CSIM2, Fight, Combatants: the Task of a Combatant, which follows its Stance. */
-export interface TaskTag {
-  readonly text: string;
-  /** Whether the Combatant has not made its move of the Bound, for which the Task stands in Accent. */
-  readonly moveToMake: boolean;
-}
-
 /** CSIM2, Fight, Combatants: the Task of a Combatant Able to fight, e.g. "Overwatching"; null for any other Combatant. */
-export function taskTag(combatant: TacticalCombatant): TaskTag | null {
-  if (!ableToFight(combatant)) {
-    return null;
-  }
-  return { text: TASK_NAMES[combatant.task], moveToMake: combatant.boundFrom !== null };
-}
-
-/** CSIM2, Fight, Combatants: whether "Pathfinder" marks a Combatant, i.e. it is the Pathfinder of its side. */
-export const isPathfinder = (state: TacticalCombatState, combatant: TacticalCombatant): boolean =>
-  ableToFight(combatant) && state.tacticians[combatant.side].pathfinder === combatant.id;
+export const taskTag = (combatant: TacticalCombatant): string | null =>
+  ableToFight(combatant) ? TASK_NAMES[combatant.task] : null;
 
 /**
  * A Tactical order as a line names it, e.g. "Go to (12, 7), Standard step", "Shoot at Soldier 2, Aimed shot", or
@@ -563,18 +543,15 @@ export function steadinessLine(combatant: TacticalCombatant, unsteadiness: numbe
 /**
  * CSIM2, Symbols: the look of the Task symbol of a Combatant. Its colour tells what the Combatant does with its
  * weapon: Text while its weapon is lowered, Warning while it is raised and the Combatant attacks no one, and Accent
- * while it shoots or strikes, i.e. over its Aim, its Fire, its Recover, and its Blow. The symbol of a Bounding
- * Combatant that has made its move of the Bound is faded.
+ * while it shoots or strikes, i.e. over its Aim, its Fire, its Recover, and its Blow.
  */
 export function taskSymbolLook(combatant: TacticalCombatant): {
   readonly colour: SymbolColour;
-  readonly faded: boolean;
 } {
   const kind = combatant.action?.kind;
   const attacks = kind === 'aim' || kind === 'fire' || kind === 'recover' || kind === 'blow';
   return {
     colour: attacks ? 'accent' : combatant.raised ? 'warning' : 'text',
-    faded: combatant.task === 'bounding' && combatant.boundFrom === null,
   };
 }
 
@@ -609,13 +586,6 @@ export const SYMBOL_LOOKS: readonly SymbolLook[] = [
     colour: 'var(--accent)',
     opacity: 1,
     name: 'Shoots or strikes',
-  },
-  {
-    key: 'moved',
-    symbol: TASK_SYMBOLS.bounding,
-    colour: 'var(--text)',
-    opacity: FADED_SYMBOL,
-    name: 'Bounding: move of the Bound made',
   },
 ];
 
@@ -664,24 +634,15 @@ const stanceButton = (
 const goesRound = (flank: FlankSide): string =>
   `They go round the opponents on the ${flank}, as seen from where they stand, while the others of their Fire team shoot`;
 
-/** CSIM2, Fight, Sides and Selected Combatant: the buttons of a Stance, by the version of the Tactical AI of the side. */
-export const STANCE_BUTTONS: Readonly<Record<TacticalAiVersion, readonly StanceButton[]>> = {
-  planning: [
-    stanceButton(null, 'The Tactical AI settles again what they do'),
-    stanceButton('advance', 'They go at the opponents, and risk more than the Tactical AI would'),
-    stanceButton('flank', goesRound('left'), 'left'),
-    stanceButton('flank', goesRound('right'), 'right'),
-    stanceButton('holdPosition', 'They take cover near where they stand, stay there, and shoot'),
-    stanceButton('fallBack', 'They go back to the Starting area of their side'),
-  ],
-  tileScores: [
-    stanceButton(null),
-    stanceButton('advance'),
-    stanceButton('flank'),
-    stanceButton('holdPosition'),
-    stanceButton('fallBack'),
-  ],
-};
+/** CSIM2, Fight, Sides and Selected Combatant: the buttons of a Stance. */
+export const STANCE_BUTTONS: readonly StanceButton[] = [
+  stanceButton(null, 'The Tactical AI settles again what they do'),
+  stanceButton('advance', 'They go at the opponents, and risk more than the Tactical AI would'),
+  stanceButton('flank', goesRound('left'), 'left'),
+  stanceButton('flank', goesRound('right'), 'right'),
+  stanceButton('holdPosition', 'They take cover near where they stand, stay there, and shoot'),
+  stanceButton('fallBack', 'They go back to the Starting area of their side'),
+];
 
 /**
  * CSIM2, Fight, Selected Combatant: one button that marks a Stance for the pointer, so that a click on a Tile gives the
@@ -715,28 +676,21 @@ const STANCES_WITH_TILE: readonly {
 ];
 
 /**
- * CSIM2, Fight, Selected Combatant: the buttons that mark a Stance for the pointer; none on a side whose version of the
- * Tactical AI reads no Tile from a Stance. `marked` is the Stance marked.
+ * CSIM2, Fight, Selected Combatant: the buttons that mark a Stance for the pointer. `marked` is the Stance marked.
  */
-export function stanceMarkButtons(
-  state: TacticalCombatState,
-  combatant: TacticalCombatant,
-  marked: Stance | null,
-): StanceMarkButton[] {
-  return state.aiVersions[combatant.side] !== 'planning'
-    ? []
-    : STANCES_WITH_TILE.map(({ stance, label, does }) => {
-        const isMarked = marked === stance;
-        return {
-          stance,
-          label,
-          marked: isMarked,
-          disabledReason: ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`,
-          tooltip: isMarked
-            ? `${STANCE_NAMES[stance]} is marked: a click on a Tile has the Selection ${does}. Press again, or Escape, to take the mark away`
-            : `Mark ${STANCE_NAMES[stance]}: a click on a Tile then has the Selection ${does}`,
-        };
-      });
+export function stanceMarkButtons(combatant: TacticalCombatant, marked: Stance | null): StanceMarkButton[] {
+  return STANCES_WITH_TILE.map(({ stance, label, does }) => {
+    const isMarked = marked === stance;
+    return {
+      stance,
+      label,
+      marked: isMarked,
+      disabledReason: ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`,
+      tooltip: isMarked
+        ? `${STANCE_NAMES[stance]} is marked: a click on a Tile has the Selection ${does}. Press again, or Escape, to take the mark away`
+        : `Mark ${STANCE_NAMES[stance]}: a click on a Tile then has the Selection ${does}`,
+    };
+  });
 }
 
 /**
@@ -752,7 +706,7 @@ export function stanceMarked(
     state.stage === 'fight' &&
     combatant !== null &&
     ableToFight(combatant) &&
-    stanceMarkButtons(state, combatant, marked).some((button) => button.marked)
+    stanceMarkButtons(combatant, marked).some((button) => button.marked)
     ? marked
     : null;
 }
@@ -1300,7 +1254,7 @@ export const PLACEMENT_HELP_LINE =
 
 /** CSIM2, Orders by pointer: the help line of the readouts. */
 export const ORDERS_HELP_LINE =
-  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Where its side makes Plans, Advance to…, Hold position at…, and Fall back to… mark a Stance, and a click on a Tile gives the Selection that Stance with that Tile and takes the mark away, whether or not Orders by pointer is on; the Tactician then plans for the others around what the Selection was told, and the Go to marks show the way of each at once, also while the fight is paused. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
+  "Click a Combatant to make it the Selection alone. Shift-click a Combatant, or its row, to add it to the Selection or take it out; each Combatant of the Selection stands in a ring, and the selected Combatant in a thicker one. With Orders by pointer on, the Selection is given Tactical orders. Drag with the left mouse button to draw a Selection box: the Combatants of one side whose figures stand in it become the Selection, the Agents' side first, or join it with Shift held. Drag with the middle mouse button to move the camera. Click a Tile to send the Selection there, so that it gathers around that Tile, by the Step type whose button is marked in the Selected Combatant part. Right-click a Tile to have each Combatant of the Selection face it, with its body as it is, or a Combatant of the other side to have each shoot at it, by the Shot type whose button is marked there, or, while Strike is marked, strike at it where it stands beside them. The Stance buttons and Cancel order act for each Combatant of the Selection. Advance to…, Hold position at…, and Fall back to… mark a Stance, and a click on a Tile gives the Selection that Stance with that Tile and takes the mark away, whether or not Orders by pointer is on; the Tactician then plans for the others around what the Selection was told, and the Go to marks show the way of each at once, also while the fight is paused. Kneel, which reads Stand up while the Combatant is Kneeling, and the four Lean buttons change the body of the selected Combatant, each by the Face with its Facing as it is; the button of the Lean it has takes that Lean away.";
 
 /** CSIM2, Orders by pointer, Use explosive and Blast: the help line of the Explosive buttons and of the Use explosive by pointer. */
 export const EXPLOSIVES_HELP_LINE =
@@ -1335,7 +1289,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. H: Tile scores. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -1545,8 +1499,6 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
   switch (entry.kind) {
     case 'input':
       return inputText(state, entry.input);
-    case 'task':
-      return `${nameOf(state, entry.combatant)} takes the Task ${TASK_NAMES[entry.task]}`;
     case 'retreat':
       return 'The Agents retreat';
     case 'end':
@@ -1635,7 +1587,6 @@ export function logCombatants(entry: TacticalLogEntry): readonly string[] {
       return [...new Set([entry.shooter, entry.target, ...shotsByCombatant(entry).keys()])];
     case 'blow':
       return [entry.striker, entry.target];
-    case 'task':
     case 'release':
     case 'burn':
     case 'nerve':
@@ -3472,319 +3423,6 @@ export function heardShotsFrom(state: TacticalCombatState, from: number, shotOf:
   return heard.reverse();
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Tile scores
-
-/** CSIM2, Tile scores: what the select shows: the Tile score, or one of its terms. */
-export type ScoreTerm = 'score' | 'offence' | 'exposure' | 'travel' | 'pull' | 'spacing' | 'shelter';
-
-export const SCORE_TERMS: readonly { readonly term: ScoreTerm; readonly label: string }[] = [
-  { term: 'score', label: 'Tile score' },
-  { term: 'offence', label: 'Offence' },
-  { term: 'exposure', label: 'Exposure' },
-  { term: 'travel', label: 'Travel' },
-  { term: 'pull', label: 'Pull' },
-  { term: 'spacing', label: 'Spacing' },
-  { term: 'shelter', label: 'Shelter' },
-];
-
-/** TAI, Tile score: whether a value above 0 adds to the Tile score, or takes from it. */
-const TERM_ADDS: Readonly<Record<ScoreTerm, boolean>> = {
-  score: true,
-  offence: true,
-  exposure: false,
-  travel: false,
-  pull: true,
-  spacing: false,
-  shelter: true,
-};
-
-/** CSIM2, Tile scores: every Tile that `getTileScores` returns: the Candidate Tiles, then the other Tiles in reach. */
-export function scoredTiles(scores: TileScores): readonly TileScore[] {
-  return scores.others.length === 0 ? scores.tiles : [...scores.tiles, ...scores.others];
-}
-
-/**
- * CSIM2, Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed, so
- * that what the Combatant weighs is told from what it would find elsewhere.
- */
-export function candidateFrames(scores: TileScores | null): TilePosition[] {
-  return scores === null || scores.others.length === 0 ? [] : scores.tiles.map((tile) => tile.tile);
-}
-
-/** CSIM2, Tile scores, Readout: whether a Tile that `getTileScores` returned is a Candidate Tile. */
-export function isCandidateTile(scores: TileScores, score: TileScore): boolean {
-  return scores.tiles.includes(score);
-}
-
-/**
- * CSIM2, Tile scores, Tint: each Tile returned is tinted by the value selected, in Positive where the value adds to
- * the Tile score and in Danger where it takes from it, the stronger the greater the value is beside the greatest among
- * them. A value of 0 has no tint.
- */
-export function tileScoreTints(scores: TileScores, term: ScoreTerm): TileTint[] {
-  const all = scoredTiles(scores);
-  const greatest = Math.max(0, ...all.map((tile) => Math.abs(tile[term])));
-  if (greatest === 0) {
-    return [];
-  }
-  return all.flatMap((tile): TileTint[] => {
-    const value = tile[term];
-    return value === 0
-      ? []
-      : [
-          {
-            tile: tile.tile,
-            colour: value > 0 === TERM_ADDS[term] ? 'positive' : 'danger',
-            strength: Math.abs(value) / greatest,
-          },
-        ];
-  });
-}
-
-/** The Candidate Tile of a Combatant that is a Tile, if one is. */
-export function tileScoreOn(scores: TileScores | null, tile: TilePosition | null): TileScore | null {
-  return scores === null || tile === null
-    ? null
-    : (scoredTiles(scores).find((item) => sameTile(item.tile, tile)) ?? null);
-}
-
-/**
- * CSIM2, Tile scores, Readout: the Candidate Tile whose Tile score is read: the one under the pointer, and the Tile of
- * the Choice while the pointer is over none.
- */
-export function shownTileScore(scores: TileScores | null, tile: TilePosition | null): TileScore | null {
-  return scores === null ? null : (tileScoreOn(scores, tile) ?? tileScoreOn(scores, scores.chosen));
-}
-
-/** CSIM2, Tile scores, Bars: one row: a name, a value, and a bar. */
-export interface ScoreBar {
-  readonly key:
-    | 'score'
-    | 'offence'
-    | 'exposure'
-    | 'caution'
-    | 'risk'
-    | 'travel'
-    | 'pull'
-    | 'spacing'
-    | 'shelter'
-    | 'fieldOfFire';
-  readonly name: string;
-  readonly value: string;
-  /** What the row is and how its value came to be on the Tile shown, which its name and its value show as a tooltip. */
-  readonly explain: string;
-  /** Where the filled part of the bar starts and how wide it is, each in percent of the bar. */
-  readonly from: number;
-  readonly width: number;
-  readonly colour: string;
-}
-
-/** TAI, Glossary: the Risk of a Candidate Tile, Caution × Exposure, rounded down to hundredths, in hundredths. */
-export function riskOf(caution: number, score: TileScore): number {
-  return Math.floor((caution * score.exposure) / 100);
-}
-
-/** CSIM2, Tile scores, Help: what the Tile score and each of its terms is, and how it is computed. */
-export const SCORE_EXPLANATIONS: Readonly<Record<ScoreBar['key'], string>> = {
-  score:
-    'The number by which the Tactical AI compares the Candidate Tiles of a Combatant, in health per Time Unit: Offence − Risk − Travel + Pull − Spacing + Shelter + the field of fire weight × the Field of fire, rounded down to hundredths. The Combatant takes the Candidate Tile with the greatest Tile score, and keeps its present Tile unless another one is better by at least the commitment margin.',
-  offence:
-    'What the Combatant would deal from the Tile: its greatest Damage rate there against one of the opponents that its side knows of, with the body of the Tile. One against an opponent that is not Spotted counts the unspotted weight times, since that one may be gone. That is the first of these three bodies whose Offence is at least the body offence share of the greatest Offence that any of them gives: Kneeling, not Kneeling, and Kneeling with a Lean past a corner. So the Combatant counts as standing up only where Kneeling hides its targets, and as leaning out only where that deals clearly more. It is 0 where it would have a Line of fire to no opponent.',
-  exposure:
-    'What the Combatant would take on the Tile: the sum of the Damage rates of the opponents that its side knows of against it there, each divided by 1 + the number of the others of its side whose Tile the Tile of that opponent would have in sight. Each counts also what it would deal once it came a few Tiles nearer on the line to the Tile, as far as a Step could take it, times the foresight weight, where that is more, so that a Tile that an opponent would see by walking round the end of a Wall is not taken for safe. An opponent that is Ducking counts the ducking threat times, since it shoots at nobody for a while. E.g. an Exposure of 1.08 says that its opponents would together take 1.08 health from it in each Time Unit, on average. It is counted as if every opponent with a Line of fire to the Combatant there, with the body of the Tile, shot at it without pause, each shot taking its damage times its Hit chance, so a shot that seldom hits counts for little, and as if an opponent that sees several Combatants of the side divided its shots among them. Which way an opponent faces, whether its weapon is raised, and whom it really shoots at are not counted.',
-  caution:
-    'How much Exposure weighs against Offence for this Combatant: caution × (1 + wounded caution × the share of its health that it has lost) × (1 + suppressed caution × its Suppression ÷ 100) × the factor of its Task. It is the same on every Tile.',
-  risk: 'What the Exposure of the Tile takes from its Tile score: Caution × Exposure.',
-  travel:
-    'What getting to the Tile takes from its Tile score: the time of the Path to it, with the time to lower and to raise the weapon, to stand up, and to lean back, times the travel weight, plus the Exposure of each Tile of the Path for the time of its Step, times Caution and the route exposure weight. It is 0 on the Tile the Combatant stands on.',
-  pull: 'What the Tile gains for lying nearer than the Tile the Combatant stands on to what its Task draws it toward: the pull weight × the time by which the way left is less. Advancing, Bounding, and Overwatching draw toward where the Combatant would see an opponent in range, by the way its Pathfinder would go; Flanking draws toward the Flank Tile of its side; Falling back draws toward the Starting area of its side; Holding draws nowhere. A Tile that lies further away has a Pull below 0.',
-  spacing:
-    'What the Tile loses for each of the others of its side near it: the spacing penalty for one on a Tile beside it, less the further away that one is, and nothing from the spacing distance on. Where one of them goes counts as where it stands when that is nearer.',
-  shelter:
-    'What the Tile gains for its cover: the shelter bonus × the share of the opponents that count, i.e. those that would see the Tile and the nearest one where it is at most the bounding overwatch distance away, against whom a Piece beside the Tile gives the Combatant cover. It is 0 where the Field of fire of the Tile is below the shelter field of fire, since cover that hides everything serves nobody.',
-  fieldOfFire:
-    'What the Tile gains for the ground it sees: the field of fire weight × its Field of fire. The Field of fire is the share of the Approach Tiles of the Tile that the Combatant would have in sight from it, or from the Tile toward which a Lean past a corner of it goes, rounded down to hundredths. The Approach Tiles are the Tiles at most the approach distance away that lie nearer than the Tile to the opponent nearest to it and whose column and row are both even: the ground over which the other side would come. It is 0 where the Tile has no Approach Tile.',
-};
-
-/** CSIM2, Tile scores, Help: the Damage rate, in which Offence and Exposure are counted. */
-export const DAMAGE_RATE_EXPLANATION =
-  'The health that one Combatant would take from another over time, each on a given Tile: Hit chance × effective weapon damage ÷ the time from one shot to the next, for the Shot type that gives the most, in health per Time Unit. The Hit chance is that of a shot that starts anew and that nothing disturbs, each Combatant with the body given, so it counts the distance and what stands between them, and not which way either Combatant faces or goes. It is 0 where the shooter would have no Line of fire.';
-
-export const SCORE_HELP_TITLE = 'Tile score';
-export const SCORE_HELP_TERMS_TITLE = 'Its terms';
-
-const SCORE_NAMES: Readonly<Record<ScoreBar['key'], string>> = {
-  score: 'Tile score',
-  offence: 'Offence',
-  exposure: 'Exposure',
-  caution: 'Caution',
-  risk: 'Risk',
-  travel: 'Travel',
-  pull: 'Pull',
-  spacing: 'Spacing',
-  shelter: 'Shelter',
-  fieldOfFire: 'Field of fire',
-};
-
-/** CSIM2, Tile scores, Help: the first column of the note: the Tile score and what it weighs with. */
-export const SCORE_HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
-  { heading: SCORE_NAMES.score, text: SCORE_EXPLANATIONS.score },
-  { heading: 'Damage rate', text: DAMAGE_RATE_EXPLANATION },
-  { heading: SCORE_NAMES.caution, text: SCORE_EXPLANATIONS.caution },
-  { heading: SCORE_NAMES.risk, text: SCORE_EXPLANATIONS.risk },
-];
-
-/** CSIM2, Tile scores, Help: the second column of the note: the other terms, in the order of the bars. */
-export const SCORE_HELP_TERMS: readonly { readonly heading: string; readonly text: string }[] = (
-  ['offence', 'exposure', 'travel', 'pull', 'spacing', 'shelter', 'fieldOfFire'] as const
-).map((key) => ({ heading: SCORE_NAMES[key], text: SCORE_EXPLANATIONS[key] }));
-
-/**
- * CSIM2, Tile scores, Bars: how the value of one row came to be on the Tile shown, as far as what `getTileScores`
- * returns tells, e.g. "Here: Caution 0.70 × Exposure 1.08 = 0.75."
- */
-function scoreHere(
-  key: ScoreBar['key'],
-  scores: TileScores,
-  score: TileScore,
-  ai: TacticalCombatState['ai'],
-  combatant: TacticalCombatant | null,
-): string {
-  const text = hundredthsText;
-  const risk = riskOf(scores.caution, score);
-  switch (key) {
-    case 'score':
-      return `Here: Offence ${text(score.offence)} ${MINUS} Risk ${text(risk)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)} + Field of fire ${text(fieldOfFireTerm(ai, score))} = ${text(score.score)}, rounded down.`;
-    case 'offence':
-      return score.offence === 0
-        ? 'Here: 0.00, so from this Tile it could hit no opponent.'
-        : `Here: its best shot from this Tile would take ${text(score.offence)} health from an opponent in each Time Unit.`;
-    case 'exposure':
-      return score.exposure === 0
-        ? 'Here: 0.00, so on this Tile no opponent could hit it.'
-        : `Here: its opponents would together take ${text(score.exposure)} health from it in each Time Unit on this Tile, on average, if each with a Line of fire to it kept shooting.`;
-    case 'caution': {
-      if (combatant === null) {
-        return `Here: ${text(scores.caution)}.`;
-      }
-      const factor =
-        combatant.task === 'holding'
-          ? ai.holdPositionCaution
-          : combatant.task === 'fallingBack'
-            ? ai.fallBackCaution
-            : ai.advanceCaution;
-      const lost = Math.round(100 - combatant.healthHundredths / combatant.attributes.health);
-      const suppressed =
-        combatant.suppressionHundredths === 0
-          ? ''
-          : ` × (1 + suppressed caution ${text(ai.suppressedCaution)} × Suppression ${pointsText(combatant.suppressionHundredths)} ÷ 100)`;
-      return `Here: caution ${text(ai.caution)} × (1 + wounded caution ${text(ai.woundedCaution)} × ${lost}% of its health lost)${suppressed} × ${text(factor)} for ${TASK_NAMES[combatant.task]} = ${text(scores.caution)}.`;
-    }
-    case 'risk':
-      return `Here: Caution ${text(scores.caution)} × Exposure ${text(score.exposure)} = ${text(risk)}, which is taken from the Tile score.`;
-    case 'travel':
-      return score.travel === 0
-        ? 'Here: 0.00.'
-        : `Here: ${text(score.travel)}, which is taken from the Tile score.`;
-    case 'pull':
-      return score.pull === 0
-        ? 'Here: 0.00, so this Tile lies no nearer and no further.'
-        : score.pull > 0
-          ? `Here: ${text(score.pull)}, so this Tile lies nearer.`
-          : `Here: ${text(score.pull)}, so this Tile lies further away.`;
-    case 'spacing':
-      return score.spacing === 0
-        ? 'Here: 0.00, so none of the others of its side is near this Tile.'
-        : `Here: ${text(score.spacing)}, which is taken from the Tile score.`;
-    case 'shelter':
-      return score.shelter === 0 && score.fieldOfFire < ai.shelterFieldOfFire
-        ? `Here: 0.00, since the Field of fire ${text(score.fieldOfFire)} of this Tile is below the shelter field of fire ${text(ai.shelterFieldOfFire)}.`
-        : score.shelter === 0 || ai.shelterBonus <= 0
-          ? 'Here: 0.00, so this Tile shelters it against no opponent that counts.'
-          : `Here: shelter bonus ${text(ai.shelterBonus)} × about ${Math.round((score.shelter * 100) / ai.shelterBonus)}% of the opponents that count = ${text(score.shelter)}.`;
-    case 'fieldOfFire':
-      return `Here: field of fire weight ${pointsText(ai.fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)} = ${text(fieldOfFireTerm(ai, score))}${score.fieldOfFire === 0 ? ', so from this Tile it sees none of its Approach Tiles, or the Tile has none.' : '.'}`;
-  }
-}
-
-/** TAI, Tile score: what the Field of fire adds to the Tile score, field_of_fire_weight × Field of fire, in hundredths. */
-function fieldOfFireTerm(ai: TacticalCombatState['ai'], score: TileScore): number {
-  return (ai.fieldOfFireWeight * score.fieldOfFire) / 100;
-}
-
-/**
- * CSIM2, Tile scores, Bars: the rows of the Tile score, Offence, Exposure, Caution, Risk, Travel, Pull, Spacing,
- * Shelter, and Field of fire of one Candidate Tile, whose value is what field_of_fire_weight × Field of fire adds. Every bar but that of Caution is filled by the share its value is of the greatest magnitude that
- * the Tile score or one of those terms has on any Candidate Tile; that of Caution by its share of the greatest Caution
- * that the TacticalAiParameters allow. What adds to the Tile score is in Positive, what takes from it follows the
- * Danger scale by its share, and the bar of the Tile score runs from the middle, to the right in Positive and to the
- * left in Danger.
- */
-export function scoreBars(
-  scores: TileScores,
-  score: TileScore,
-  ai: TacticalCombatState['ai'],
-  combatant: TacticalCombatant | null = null,
-): ScoreBar[] {
-  let greatest = 0;
-  for (const tile of scoredTiles(scores)) {
-    greatest = Math.max(
-      greatest,
-      Math.abs(tile.score),
-      Math.abs(tile.offence),
-      Math.abs(tile.exposure),
-      Math.abs(riskOf(scores.caution, tile)),
-      Math.abs(tile.travel),
-      Math.abs(tile.pull),
-      Math.abs(tile.spacing),
-      Math.abs(tile.shelter),
-      Math.abs(fieldOfFireTerm(ai, tile)),
-    );
-  }
-  const shareOf = (value: number, of: number): number => (of <= 0 ? 0 : Math.min(1, Math.abs(value) / of));
-  const greatestCaution =
-    (ai.caution *
-      Math.max(ai.advanceCaution, ai.holdPositionCaution, ai.fallBackCaution) *
-      (100 + ai.woundedCaution) *
-      (100 + ai.suppressedCaution)) /
-    1_000_000;
-  // What takes from the Tile score is shown below 0, and a term of 0 is not shown as −0.
-  const taken = (value: number): number => (value === 0 ? 0 : -value);
-  const bar = (
-    key: ScoreBar['key'],
-    name: string,
-    value: number,
-    of = greatest,
-    colour?: string,
-  ): ScoreBar => {
-    const half = shareOf(value, of) * 50;
-    return {
-      key,
-      name,
-      value: hundredthsText(value),
-      explain: `${name}: ${SCORE_EXPLANATIONS[key]}\n\n${scoreHere(key, scores, score, ai, combatant)}`,
-      from: value < 0 ? 50 - half : 50,
-      width: half,
-      colour: colour ?? (value < 0 ? 'var(--danger)' : 'var(--positive)'),
-    };
-  };
-  // Exposure and Caution add nothing to the Tile score themselves: they are the factors of Risk.
-  const factor = 'var(--text-secondary)';
-  return [
-    bar('score', 'Tile score', score.score),
-    bar('offence', 'Offence', score.offence),
-    bar('exposure', 'Exposure', score.exposure, greatest, factor),
-    bar('caution', 'Caution', scores.caution, greatestCaution, factor),
-    bar('risk', 'Risk', taken(riskOf(scores.caution, score))),
-    bar('travel', 'Travel', taken(score.travel)),
-    bar('pull', 'Pull', score.pull),
-    bar('spacing', 'Spacing', taken(score.spacing)),
-    bar('shelter', 'Shelter', score.shelter),
-    bar('fieldOfFire', 'Field of fire', fieldOfFireTerm(ai, score)),
-  ];
-}
-
 /**
  * CSIM2, Fight, Combatants: the heading of a side, a button with an arrow that folds its rows away. Folded, it also
  * reads how many Combatants of the side are Able to fight, e.g. "Agents' side · 5 of 6 Able to fight".
@@ -3795,39 +3433,6 @@ export function sideHeading(state: TacticalCombatState, side: Side, folded: bool
   }
   const own = state.combatants.filter((combatant) => combatant.side === side);
   return `▸ ${SIDE_NAMES[side]} · ${own.filter(ableToFight).length} of ${own.length} Able to fight`;
-}
-
-/**
- * CSIM2, Tile scores, Readout: the Tile score of a Candidate Tile with every term, e.g. "Tile score 0.82 = Offence 1.10
- * − Caution 1.20 × Exposure 0.33 − Travel 0.12 + Pull 0.30 − Spacing 0.06 + Shelter 0.00", which always ends with what
- * the Field of fire adds, e.g. " + 0.5 × Field of fire 0.40".
- */
-export function tileScoreLine(
-  score: TileScore,
-  caution: number,
-  candidate: boolean,
-  fieldOfFireWeight: number,
-): string {
-  const text = hundredthsText;
-  const seen = ` + ${pointsText(fieldOfFireWeight)} × Field of fire ${text(score.fieldOfFire)}`;
-  return `${candidate ? '' : 'No Candidate Tile · '}Tile score ${text(score.score)} = Offence ${text(score.offence)} ${MINUS} Caution ${text(caution)} × Exposure ${text(score.exposure)} ${MINUS} Travel ${text(score.travel)} + Pull ${text(score.pull)} ${MINUS} Spacing ${text(score.spacing)} + Shelter ${text(score.shelter)}${seen}`;
-}
-
-/**
- * CSIM2, Tile scores, Bounding: why the Combatant weighs the Tiles it does, with their number: "Bounding: 4 Candidate
- * Tiles" for one that has not made its move of the Bound, "Keeps its Tile to shoot" for one in a Firing position, "Keeps
- * its Tile until the Bound ends" for any other that keeps its Tile, and e.g. "86 Candidate Tiles" for every other one.
- */
-export function boundingLine(scores: TileScores): string {
-  if (scores.bound === 'firingPosition') {
-    return 'Keeps its Tile to shoot';
-  }
-  if (scores.bound === 'keepsTile') {
-    return 'Keeps its Tile until the Bound ends';
-  }
-  const count = scores.tiles.length;
-  const tiles = `${count} Candidate ${count === 1 ? 'Tile' : 'Tiles'}`;
-  return scores.bound === 'moveToMake' ? `Bounding: ${tiles}` : tiles;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3895,13 +3500,6 @@ export function sightShade(tiles: readonly SightTile[] | null, ofOne: boolean): 
   }));
 }
 
-/** CSIM2, Tile scores, Tint: the tints of the floor, which are those of the Tile scores shown. */
-export function floorTints(
-  scores: { readonly scores: TileScores; readonly term: ScoreTerm } | null,
-): TileTint[] {
-  return scores === null ? [] : tileScoreTints(scores.scores, scores.term);
-}
-
 /** The same list of shaded Tiles when it holds what another holds, so that the Map view writes the shade anew only on a change. */
 export function keptShade(kept: readonly ShadedTile[], next: readonly ShadedTile[]): readonly ShadedTile[] {
   const same =
@@ -3909,22 +3507,6 @@ export function keptShade(kept: readonly ShadedTile[], next: readonly ShadedTile
     kept.every((item, index) => {
       const other = next[index];
       return other !== undefined && sameTile(item.tile, other.tile) && item.opacity === other.opacity;
-    });
-  return same ? kept : next;
-}
-
-/** The same list of tints when it holds what another holds, so that the Map view writes its tints anew only on a change. */
-export function keptTints(kept: readonly TileTint[], next: readonly TileTint[]): readonly TileTint[] {
-  const same =
-    kept.length === next.length &&
-    kept.every((tint, index) => {
-      const other = next[index];
-      return (
-        other !== undefined &&
-        sameTile(tint.tile, other.tile) &&
-        tint.colour === other.colour &&
-        tint.strength === other.strength
-      );
     });
   return same ? kept : next;
 }
@@ -3961,14 +3543,10 @@ export function sightMapLines(
 
 /** What the Map view shows of a Tactical combat beside its figures and its shots, which the operations answered. */
 export interface ViewReadings {
-  /** The tinted Tiles: the Tile scores of the selected Combatant. */
+  /** The tinted Tiles, e.g. the Distance ring of the Shooting simulator. */
   readonly tints: readonly TileTint[];
   /** Sight: the Tiles in sight of the Combatants the Sight part names, which are shaded. */
   readonly shade: readonly ShadedTile[];
-  /** Tile scores, Candidate Tiles: the Tiles that are framed. */
-  readonly framed: readonly TilePosition[];
-  /** Tile scores, Choice: the Tile a decision would have the selected Combatant keep or take. */
-  readonly chosenTile: TilePosition | null;
   /** Sight: the Sight lines of the selected Combatant, while they are drawn. */
   readonly sightLines: readonly SightLine[];
   /** Orders by pointer, Path: the Tiles of the Path to the Tile under the pointer. */
@@ -4071,12 +3649,7 @@ export interface SideCommand {
   readonly stanceText: string | null;
   /** Whether "AI" follows: the Stance of each of them is left to the Tactical AI. */
   readonly ai: boolean;
-  /**
-   * Bounding overwatch: the half of the Fire teams that makes the Bound, e.g. "Odd Fire teams"; null until the side is
-   * in it.
-   */
-  readonly fireTeam: string | null;
-  /** Plans: what each Fire team of the side does, e.g. "Attack, Together · Search"; null on a side without Plans. */
+  /** Plans: what each Fire team of the side does, e.g. "Attack, Together · Search"; null where none has a Plan. */
   readonly plans: string | null;
   /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
   readonly retreating: boolean;
@@ -4097,13 +3670,12 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
       stanceSymbol: null,
       stanceText: null,
       ai: false,
-      fireTeam: null,
       plans: null,
       retreating: false,
     };
   }
   const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
-  const { bounding, plans } = state.tacticians[side];
+  const { plans } = state.tacticians[side];
   return {
     side,
     name: SIDE_NAMES[side],
@@ -4111,7 +3683,6 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
     stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
     stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
     ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
-    fireTeam: bounding === null ? null : bounding === 0 ? 'Odd Fire teams' : 'Even Fire teams',
     plans:
       plans.length === 0 || !state.aiOn[side]
         ? null
@@ -4150,14 +3721,14 @@ interface KnowledgeShown {
 function symbolOver(
   combatant: TacticalCombatant,
   opponent: boolean,
-): { readonly task: SymbolId; readonly colour: SymbolColour; readonly faded: boolean } | null {
+): { readonly task: SymbolId; readonly colour: SymbolColour } | null {
   const held: HeldBack | null = !opponent
     ? heldBackOf(combatant)
     : ableToFight(combatant) && combatant.contact === null && isDucking(combatant)
       ? 'ducking'
       : null;
   if (held !== null) {
-    return { task: HELD_BACK_SYMBOLS[held], colour: HELD_BACK_COLOURS[held], faded: false };
+    return { task: HELD_BACK_SYMBOLS[held], colour: HELD_BACK_COLOURS[held] };
   }
   return opponent || !ableToFight(combatant)
     ? null
@@ -4264,7 +3835,6 @@ function figureSymbols(
         at: standingPoint(pose),
         task: symbol?.task ?? null,
         colour: symbol?.colour ?? 'text',
-        faded: symbol?.faded ?? false,
         severity: exposure > 0 ? exposureSeverity(exposure, combatant.healthHundredths) : null,
         health:
           readings.healthBars && stands
@@ -4383,8 +3953,6 @@ function goToMarks(
 export const NO_READINGS: ViewReadings = {
   tints: [],
   shade: [],
-  framed: [],
-  chosenTile: null,
   sightLines: [],
   path: null,
   outlook: null,
@@ -4497,8 +4065,6 @@ export function combatViewAt(input: {
     shots: shotEffectsAt(state, time, input.shotOf, harms),
     tints: told ? readings.tints : [],
     shade: readings.shade,
-    framed: told ? readings.framed : [],
-    chosenTile: told ? readings.chosenTile : null,
     destinationTiles: told
       ? selectionCombatants(state, selection).flatMap((combatant) => goesTo(state, combatant) ?? [])
       : [],

@@ -45,7 +45,6 @@ variable `GAME_V5_PERF_STORE` names. `scripts/perf-records.ts` says what a recor
 npm run perf:tactical                              # the times of the Tactical combat benchmark
 npm run perf:tactical -- --profile --rounds 3      # also where the time goes: spans, functions, slowest Time Units
 npm run perf:tactical -- --parallel                # only the hash of each end state, in seconds; saves no record
-npm run perf:tactical -- --ai tileScores           # the same with Tile scores, the Tactical AI of before Plans
 npm run perf:browser -- --map large_100_suburb     # the frames of the Combat simulator V2 in a browser
 npm run perf:runs                                  # the saved runs; --compare <run> <run> compares two
 npm run perf:report                                # the newest profiled run as a page of HTML

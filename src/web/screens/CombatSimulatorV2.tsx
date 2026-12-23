@@ -34,12 +34,10 @@ import {
   SIDES,
   TASK_NAMES,
   type ShotType,
-  type Side,
   type SightTile,
   type SightTilesOf,
   type Stance,
   type StepType,
-  type TacticalAiVersion,
   type TacticalBody,
   type TacticalCombatState,
   type TacticalLogEntry,
@@ -109,17 +107,13 @@ import {
   replayStepLabel,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
-  scoreBars,
-  shownTileScore,
   sideCommand,
   STEP_KEY,
-  TILE_SCORES_KEY,
   LINE_OF_SIGHT_KEY,
   ableToFight,
   blastsRead,
   blastPreviewOf,
   blastReadout,
-  boundingLine,
   brokenColumnCount,
   explosiveMarked,
   nextPanelChoice,
@@ -134,14 +128,10 @@ import {
   combatantOn,
   facingToThe,
   sightShade,
-  candidateFrames,
-  isCandidateTile,
-  floorTints,
   goToLine,
   groundCovered,
   heardShotsFrom,
   keptShade,
-  keptTints,
   logLines,
   nextSightChoice,
   outlookHeading,
@@ -174,7 +164,6 @@ import {
   shotTypeInForce,
   shownMapOf,
   ticksOver,
-  tileScoreLine,
   pointedTile,
   tileUnder,
   sightAskedOf,
@@ -193,7 +182,7 @@ import { NO_ARCHETYPE_EDITS, keptArchetypeEdits, type ArchetypeEdits } from '../
 import type { BlastEffect, ScorchedTile } from '../combat-v2/blast-effects.ts';
 import { playBlastSounds } from '../combat-v2/blast-sounds.ts';
 import { playBlowSounds } from '../combat-v2/blow-sounds.ts';
-import type { ShadedTile, TileTint } from '../combat-v2/combat-view.ts';
+import type { ShadedTile } from '../combat-v2/combat-view.ts';
 import { STRAIN_BARS_KEY } from '../combat-v2/held-back.ts';
 import {
   CONTACTS_KEY,
@@ -333,11 +322,10 @@ import { GenerateMapDialog } from './GenerateMapDialog.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { PanelTabs } from './PanelTabs.tsx';
-import { DecisionsTab, DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
+import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
+import { tacticsMarksOf } from '../tactics/marks.ts';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
 import { FIRE_TEAMS_KEY, TACTICIAN_MARKS_KEY, TACTICS_HELP_PARTS } from '../tactics/help.ts';
-import { thinkingLine } from '../tactics/lines.ts';
-import { decisionTints, tacticsMarksOf } from '../tactics/marks.ts';
 import {
   OPENING_TACTICS_OPTIONS,
   SETUP_TABS,
@@ -387,7 +375,7 @@ const FIGURE_OUTLINE_LEGEND = figureOutlineLegendEntries(MAP_PALETTE);
 /** CSIM2, Layout: the legend shows the Exposure symbol at these severities, in percent. */
 const EXPOSURE_LEGEND = [0, 50, 100] as const;
 /** CSIM2, Symbols: the Tasks, in the order the legend names their symbols. */
-const TASKS = ['advancing', 'bounding', 'overwatching', 'flanking', 'holding', 'fallingBack'] as const;
+const TASKS = ['advancing', 'overwatching', 'flanking', 'holding', 'fallingBack'] as const;
 /** CSIM2, Symbols: while a fight runs, the Exposures and the Paths of the Go tos are asked for this often, in ms. */
 const SYMBOLS_INTERVAL = 120;
 /** CSIM2, Log lines: no line of the Tactical log is pressed, so the Map view marks no Combatant. */
@@ -540,8 +528,7 @@ export function CombatSimulatorV2({
     tacticsNow.current = { ...tacticsNow.current, ...change };
     storeOptions();
   };
-  const { cutWalls, legendExpanded, speed, tileScoresOn, scoreTerm, sightOf, sightLinesOn, aimLinesOn } =
-    options;
+  const { cutWalls, legendExpanded, speed, sightOf, sightLinesOn, aimLinesOn } = options;
   const { spreadConeOn, povOn, knowledge, contactsOn } = options;
   const { look, roofsShown, crownsShown, gridShown, voxelsShown } = options;
   /** Layout, Roofs: why its button is disabled, or null while it is enabled. */
@@ -826,11 +813,6 @@ export function CombatSimulatorV2({
     number: number;
     useExplosive: WaitingUseExplosive;
   } | null>(null);
-  // TSIM, Decisions: the pressed decision, by its place in the Decision trace, of the Tactical combat with that number.
-  const [pressedDecision, setPressedDecision] = useState<{
-    number: number;
-    index: number;
-  } | null>(null);
   // CSIM2, Log lines: the pressed line of the Tactical log, of the Tactical combat with that number.
   const [pressedLine, setPressedLine] = useState<{
     number: number;
@@ -971,12 +953,6 @@ export function CombatSimulatorV2({
     [teams, setupContent, mapPlain],
   );
   const tactical = fight?.combat ?? null;
-  const decisionEntry =
-    tactical === null || fight === null || pressedDecision?.number !== fight.number
-      ? undefined
-      : tactical.trace?.[pressedDecision.index];
-  /** TSIM, Decision marks: the decision of the pressed line of the Decisions tab; null while none is pressed. */
-  const decision = decisionEntry?.kind === 'decision' ? decisionEntry : null;
   /** The state shown: the Tactical combat as it stands, or as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
@@ -990,7 +966,7 @@ export function CombatSimulatorV2({
    */
   const acting = combatOpen && tactical !== null && !ended && !rewound;
   const fighting = acting && tactical.stage === 'fight';
-  /** Whether the fight or the replay shows, of which the Tile scores part and the Sight part are parts. */
+  /** Whether the fight or the replay shows, of which the Sight part is a part. */
   const reading = showing && shownState.stage !== 'placement';
   const actor = showing ? (shownState.combatants.find((item) => item.id === selected) ?? null) : null;
   const actorId = actor?.id ?? null;
@@ -998,19 +974,6 @@ export function CombatSimulatorV2({
   const hoverX = hover?.x ?? null;
   const hoverY = hover?.y ?? null;
 
-  // CSIM2, Tile scores: what `getTileScores` returns for the selected Combatant, once for each state shown.
-  const scores = useMemo(() => {
-    if (!reading || !tileScoresOn || actorId === null || !actorAble || shownState.stage !== 'fight') {
-      return null;
-    }
-    // The Tactician of a side that makes Plans weighs no Tile scores.
-    const side = shownState.combatants.find((item) => item.id === actorId)?.side;
-    if (side === undefined || shownState.aiVersions[side] === 'planning') {
-      return null;
-    }
-    const result = tools.getTileScores(shownState, actorId, options.scoresWhole);
-    return result.ok ? result.value : null;
-  }, [tools, reading, tileScoresOn, options.scoresWhole, actorId, actorAble, shownState]);
   // CSIM2, Symbols: the Exposures and the Paths of the Go tos follow the fight as it runs, a few times a second, so
   // that asking for them at every frame does not slow the Map view, and so does the shade of the Sight part. A
   // paused fight shows those of its state.
@@ -1025,14 +988,6 @@ export function CombatSimulatorV2({
     }
   }
   const plannedState = reading ? planned.current.state : null;
-  // TSIM, Tactician and Map view marks: what `getTacticians` returns for the planned state.
-  const outlooks = useMemo(() => {
-    if (!tacticsOn || plannedState === null) {
-      return null;
-    }
-    const result = tools.getTacticians(plannedState);
-    return result.ok ? result.value : null;
-  }, [tools, tacticsOn, plannedState]);
   // CSIM2, Fight, Strain and Attributes, and Symbols, Strain bars: what follows for each Combatant of the state shown.
   const strain = useMemo((): readonly TacticalStrain[] | null => {
     if (!reading || shownState === null) {
@@ -1294,16 +1249,6 @@ export function CombatSimulatorV2({
     return result.ok ? result.value : null;
   }, [tools, tactical, dragged, hoverX, hoverY]);
 
-  // The Map view writes its tints anew only when it is given another list, so the same tints stay the same list.
-  const tintsKept = useRef<readonly TileTint[]>([]);
-  tintsKept.current = keptTints(
-    tintsKept.current,
-    decision !== null
-      ? decisionTints(decision)
-      : floorTints(scores === null ? null : { scores, term: scoreTerm }),
-  );
-  // Tile scores, Candidate Tiles: where some Tile shown is no Candidate Tile, each Candidate Tile is framed.
-  const framed = useMemo(() => candidateFrames(scores), [scores]);
   const drawnState = preview ?? shownState;
   // CSIM2, Combatants on the Map view, Kneeling and Lean, and Aim: what the rules hold of the body of each Combatant
   // of the state drawn: how high it is while Kneeling, its Unsteadiness, and the Aim point of its Aim.
@@ -1398,10 +1343,8 @@ export function CombatSimulatorV2({
   const readings: ViewReadings = !reading
     ? NO_READINGS
     : {
-        tints: tintsKept.current,
+        tints: NO_READINGS.tints,
         shade: shadeKept.current,
-        framed,
-        chosenTile: scores?.chosen ?? null,
         sightLines,
         path: path === null || path.tiles.length === 0 ? null : path.tiles,
         outlook:
@@ -1474,7 +1417,7 @@ export function CombatSimulatorV2({
           blasts: blastsOf(fight.number, drawnState),
           scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
         });
-  // TSIM, Map view marks: the Fire team lines, the Tactician marks, and the Decision marks, in the fight and at the end.
+  // TSIM, Map view marks: the Fire team lines and the Tactician marks, in the fight and at the end.
   const drawnCombat =
     drawnPlain === null || !tacticsOn || !reading || drawnState === null || fight === null
       ? drawnPlain
@@ -1483,10 +1426,8 @@ export function CombatSimulatorV2({
           tactics: tacticsMarksOf({
             state: drawnState,
             time: drawnState.time + fight.extra,
-            outlooks,
             fireTeams: tacticsOptions.fireTeamsOn,
             tactician: tacticsOptions.tacticianMarksOn,
-            decision,
           }),
         };
   // CSIM2, PoV view: the fight as the side of the selected Combatant knows it, seen over the weapon of that Combatant.
@@ -1575,7 +1516,6 @@ export function CombatSimulatorV2({
     setDragged(null);
     setRejection(null);
     setPointerMark(NO_POINTER_MARK);
-    setPressedDecision(null);
   };
   /**
    * Makes another Selection; the message of a rejection goes with another selected Combatant, and so does what is
@@ -1706,7 +1646,6 @@ export function CombatSimulatorV2({
         seed: used,
         plainView: optionsNow.current.plainViewOn,
         values: tacticsValuesOf(valuesBase, valueEdits),
-        aiVersions: optionsNow.current.aiVersions,
       }),
     );
     if (!result.ok) {
@@ -1736,7 +1675,7 @@ export function CombatSimulatorV2({
     if (filled === null || valuesBase === null || shownTeams === null) {
       return null;
     }
-    const fight = { seed: used, plainView: first.plainView, aiVersions: first.aiVersions };
+    const fight = { seed: used, plainView: first.plainView };
     const started = tools.startTacticalCombat(
       tacticsOn
         ? drillSetup(filled, drill, first.map, { ...fight, values: tacticsValuesOf(valuesBase, valueEdits) })
@@ -1777,7 +1716,6 @@ export function CombatSimulatorV2({
       tacticalSetupOf(filled, map, shownTeams, {
         seed: used,
         plainView: optionsNow.current.plainViewOn,
-        aiVersions: optionsNow.current.aiVersions,
       }),
     );
     if (!result.ok) {
@@ -1933,7 +1871,6 @@ export function CombatSimulatorV2({
     }
     setRun(false);
     setRejection(null);
-    setPressedDecision(null);
     setHover(null);
     setPointerMark(NO_POINTER_MARK);
     newCourse([first]);
@@ -2655,7 +2592,7 @@ export function CombatSimulatorV2({
   // CSIM2, Layout: the P key presses Panel, the keys 1 to 6 select the Speeds, and the Backquote key pauses. Combat
   // panel: the Escape key deselects first. During Placement, the Left
   // arrow key and the Right arrow key press Rotate left and Rotate right. In the fight and at the end, the Space key
-  // presses Play, the H key the Tile scores checkbox, and the G key the Sight lines checkbox, and the V key steps
+  // presses Play, the G key the Sight lines checkbox, and the V key steps
   // through the Line of sight select; the Period key presses "+1 TU", and the Left arrow key and the Right arrow key
   // move the slider by 1 Time Unit, so that holding one down never lets the fight itself go on. A field or a select has its keys to itself, but for the
   // slider, whose keys are those of the replay.
@@ -2862,10 +2799,6 @@ export function CombatSimulatorV2({
       if (takeStep({ by: 1, unit: 'timeUnit' })) {
         playSound(SOUND.select);
       }
-    } else if (reading && key === TILE_SCORES_KEY) {
-      event.preventDefault();
-      playSound(SOUND.select);
-      setOptions({ tileScoresOn: !tileScoresOn });
     } else if (reading && key === LINE_OF_SIGHT_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -2989,30 +2922,6 @@ export function CombatSimulatorV2({
       setTacticsOptions(change.tactics);
     }
   };
-  const scoreReadout = (() => {
-    const score = shownTileScore(scores, hover);
-    // Readout: a Tile in reach that is no Candidate Tile says so before its Tile score.
-    return scores === null || score === null
-      ? null
-      : tileScoreLine(
-          score,
-          scores.caution,
-          isCandidateTile(scores, score),
-          shownState?.ai.fieldOfFireWeight ?? 0,
-        );
-  })();
-  const shownBars = (() => {
-    const score = shownTileScore(scores, hover);
-    return scores === null || score === null || shownState === null
-      ? null
-      : scoreBars(
-          scores,
-          score,
-          shownState.ai,
-          shownState.combatants.find((combatant) => combatant.id === actorId) ?? null,
-        );
-  })();
-
   // CSIM2, Setup: a change of what the setup holds takes the message of the rejection of the setup before away.
   const setSeedByHand = (next: string) => {
     setSeed(next);
@@ -3020,10 +2929,6 @@ export function CombatSimulatorV2({
   };
   const setPlainView = (on: boolean) => {
     setOptions({ plainViewOn: on });
-    setSetupMessage(null);
-  };
-  const setAiVersion = (side: Side, version: TacticalAiVersion) => {
-    setOptions({ aiVersions: { ...options.aiVersions, [side]: version } });
     setSetupMessage(null);
   };
   const setTeams = (next: TeamsSetup) => {
@@ -3078,8 +2983,6 @@ export function CombatSimulatorV2({
             onSeed={setSeedByHand}
             plainViewOn={options.plainViewOn}
             onPlainView={setPlainView}
-            aiVersions={options.aiVersions}
-            onAiVersion={setAiVersion}
             message={setupMessage}
             mapMissing={map === null}
             onPlace={place}
@@ -3099,8 +3002,6 @@ export function CombatSimulatorV2({
         onSeed={setSeedByHand}
         plainViewOn={options.plainViewOn}
         onPlainView={setPlainView}
-        aiVersions={options.aiVersions}
-        onAiVersion={setAiVersion}
         mapValid={mapValid}
         message={setupMessage}
         onPlace={place}
@@ -3380,7 +3281,7 @@ export function CombatSimulatorV2({
                 parts={tacticsOn ? TACTICS_HELP_PARTS : editing ? EDITOR_HELP_PARTS : HELP_PARTS}
                 groupsTitle={HELP_MARKS_TITLE}
                 groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi, tacticsOn)}
-                sectionsOf={(id) => (helpAi === null ? [] : switchHelp(id, helpAi))}
+                sectionsOf={switchHelp}
                 testId="sim2-help"
               />
             </div>
@@ -3555,7 +3456,7 @@ export function CombatSimulatorV2({
                           ))}
                         </ul>
                       ) : null}
-                      {/* Symbols: what the colour of a Task symbol tells, and the faded symbol of Bounding. */}
+                      {/* Symbols: what the colour of a Task symbol tells. */}
                       {taskSymbolsOn ? (
                         <ul data-testid="map-legend-symbol-looks" aria-label="Looks of a Task symbol">
                           {SYMBOL_LOOKS.map((look) => (
@@ -3791,23 +3692,9 @@ export function CombatSimulatorV2({
             }
             narrow={options.panel === 'narrow'}
             sight={{
-              tileScoresOn,
-              scoreTerm,
-              scoresWhole: options.scoresWhole,
-              onScoresWhole: (on) => {
-                setOptions({ scoresWhole: on });
-              },
-              boundingReadout: scores === null ? null : boundingLine(scores),
-              scoreReadout,
               sightOf,
               sightLinesOn,
               aimLinesOn,
-              onTileScores: (on) => {
-                setOptions({ tileScoresOn: on });
-              },
-              onScoreTerm: (term) => {
-                setOptions({ scoreTerm: term });
-              },
               onSightOf: (choice) => {
                 setOptions({ sightOf: choice });
               },
@@ -3825,7 +3712,6 @@ export function CombatSimulatorV2({
               onPov: (on) => {
                 setOptions({ povOn: on });
               },
-              scoreBars: shownBars,
               ordersByPointerOn,
               onOrdersByPointer: (on) => {
                 setOptions({ ordersByPointerOn: on });
@@ -3935,7 +3821,7 @@ export function CombatSimulatorV2({
                   </label>
                   <label
                     className="inline"
-                    title={`Mark the Tile each side is drawn toward and its Flank Tile (${TACTICIAN_MARKS_KEY})`}
+                    title={`Mark the Goal Tile of each Fire team and the Search Tile of each side (${TACTICIAN_MARKS_KEY})`}
                   >
                     <input
                       type="checkbox"
@@ -3972,34 +3858,10 @@ export function CombatSimulatorV2({
                       shownState === null ? null : tacticsOptions.tab === 'tactician' ? (
                         <TacticianTab
                           state={shownState}
-                          outlooks={outlooks}
                           onSelectTeam={(ids) => {
                             const first = ids[0];
                             if (first !== undefined) {
                               choose({ selected: first, combatants: ids });
-                            }
-                          }}
-                        />
-                      ) : tacticsOptions.tab === 'decisions' ? (
-                        <DecisionsTab
-                          state={tactical}
-                          thinking={thinkingLine(shownState, selected)}
-                          selected={selected}
-                          decisionsOf={tacticsOptions.decisionsOf}
-                          onDecisionsOf={(of) => {
-                            setTacticsOptions({ decisionsOf: of });
-                          }}
-                          pressed={decision === null ? null : (pressedDecision?.index ?? null)}
-                          onPress={(index, time, combatant) => {
-                            // Decisions, List: pressing a line again takes its marks and its detail away.
-                            if (fight === null || pressedDecision?.index === index) {
-                              setPressedDecision(null);
-                              return;
-                            }
-                            setPressedDecision({ number: fight.number, index });
-                            select(combatant);
-                            if (ended || rewound) {
-                              seekByHand(time);
                             }
                           }}
                         />

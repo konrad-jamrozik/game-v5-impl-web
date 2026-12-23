@@ -19,7 +19,6 @@ import {
   type CombatMap,
   type Direction,
   type Layout,
-  type Side,
   type TilePosition,
 } from '../../src/engine/mechanics/combat-v2/map.ts';
 import type { Attribute } from '../../src/engine/mechanics/combat-v2/attributes.ts';
@@ -50,7 +49,6 @@ import {
   tacticalDetectionRulesOf,
   tacticalRulesOf,
   tacticalStrainRulesOf,
-  type TacticalAiVersion,
   type TacticalCombatSetup,
   type TacticalCombatState,
   type TacticalCombatant,
@@ -129,71 +127,19 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   reactionDelay: 20,
   unseenReactionDelay: 80,
   rethinkTime: 200,
-  // With a decision_interval of 1 a side makes one decision in each Tick at most, and with so many
-  // most_candidate_tiles every Tile that the rules leave is weighed whatever its Rough score, unless a test sets them.
-  decisionInterval: 1,
-  reachTime: 600,
-  mostCandidateTiles: 100_000,
-  // With a fire_team_size of 4 and so wide a team_radius, the others of a Fire team weigh every Tile their Team leader
-  // could, unless a test sets it.
-  fireTeamSize: 4,
-  teamRadius: 1000,
   holdRadius: 3,
-  boundingOverwatchDistance: 25,
-  boundReach: 320,
-  boundPause: 100,
-  // With so great a bound_harm_share a move of the Bound takes any way, and with so great a firing_position_offence
-  // no Tile is a Firing position, unless a test sets them.
-  boundHarmShare: 10_000,
-  boundPatience: 100,
-  firingPositionOffence: 10_000,
-  commitmentMargin: 20,
-  fallBackHealthFraction: 35,
-  caution: 100,
-  woundedCaution: 150,
-  advanceCaution: 70,
-  holdPositionCaution: 100,
-  fallBackCaution: 250,
-  travelWeight: 1,
-  routeExposureWeight: 2,
-  pullWeight: 2,
-  // With no seen_step_weight every way is weighed by its time alone, unless a test sets one.
-  seenStepWeight: 0,
-  spacingPenalty: 15,
-  // With a spacing_distance of 1 only the Tiles around one of the others lose Spacing, and with no shelter_bonus
-  // and the least shelter_reach neither Shelter nor cover within reach plays a part, unless a test sets them.
-  spacingDistance: 1,
-  shelterBonus: 0,
-  shelterReach: 1,
-  // With no shelter_field_of_fire every Tile that shelters a Combatant is a Sheltered Tile, with no
-  // field_of_fire_weight the Field of fire adds nothing to a Tile score, with no foresight_weight the Exposure counts
-  // no Damage rate a few Tiles on, and with no bound_detour a move of the Bound takes no Tile further from where it
-  // is drawn, unless a test sets them.
-  shelterFieldOfFire: 0,
-  approachDistance: 8,
-  fieldOfFireWeight: 0,
-  foresightDistance: 3,
-  foresightWeight: 0,
-  boundDetour: 0,
+  // With so great an open_shot_offence nobody stops to shoot on its way, unless a test sets it.
+  openShotOffence: 10_000,
+  unspottedWeight: 100,
+  suppressionValue: 0,
+  stunWeight: 0,
   focusBonus: 15,
   friendlyFireWeight: 100,
-  // With a cautious_reach of 0 no Go to of a decision is made by Cautious steps, unless a test sets it.
-  cautiousReach: 0,
-  // With a body_offence_share of 1 a Tile is weighed with the first body that gives the greatest Offence, unless a
-  // test sets it.
-  bodyOffenceShare: 100,
   // With no expected_burns a Blast value counts the damage outcomes of the Blast alone, unless a test sets it.
   expectedBurns: 0,
-  // With the least flank_reach no Fire team goes round, with no stalled_offence none that deals anything is Stalled,
-  // with so many least_explosive_tokens no side runs out of Explosive tokens, and with no cover_value a Blast value
+  openShotDistance: 1000,
+  // With so many least_explosive_tokens no side runs out of Explosive tokens, and with no cover_value a Blast value
   // counts no cover it brings down, unless a test sets them.
-  flankAngle: 60,
-  flankReach: 1,
-  flankTime: 1500,
-  stalledTime: 0,
-  stalledOffence: 0,
-  flankHaltDistance: 1000,
-  flankLookTime: 100,
   leastExplosiveTokens: 1000,
   combatantsPerExplosiveToken: 1,
   explosiveTokenTime: 0,
@@ -213,13 +159,6 @@ export const AI_PARAMETERS: TacticalAiParametersGdr = {
   searchListenTime: 100,
   lostContactTime: 600,
   blindFireTime: 100,
-  // With these a Suppression makes nobody more cautious, an opponent that is Ducking or not Spotted counts as any
-  // other, and neither the Suppression of a shot nor a Stun is worth anything, unless a test sets them.
-  suppressedCaution: 0,
-  duckingThreat: 100,
-  unspottedWeight: 100,
-  suppressionValue: 0,
-  stunWeight: 0,
 };
 export const AI = tacticalAiRulesOf(AI_PARAMETERS);
 
@@ -273,8 +212,6 @@ export const STRAIN_PARAMETERS: TacticalStrainParametersGdr = {
   blastSuppression: 8000,
   blastReach: 200,
   suppressionFade: 80,
-  previousShotSuppression: 60,
-  previousSuppressionFade: 80,
   suppressionSpread: 100,
   suppressionSlowdown: 50,
   duckingStart: 5000,
@@ -306,7 +243,6 @@ export const NO_STRAIN = tacticalStrainRulesOf({
   blowEnergy: 0,
   fightExhaustion: 0,
   shotSuppression: 0,
-  previousShotSuppression: 0,
   blastSuppression: 0,
   fallMorale: 0,
   winMorale: 0,
@@ -764,16 +700,9 @@ export const SEED = 'tactical-test';
 /** What a test may ask of a Tactical combat besides its Combat map, its Combatants, and its seed. */
 export type Asked = Partial<Omit<TacticalCombatSetup, 'map' | 'agents' | 'enemies' | 'seed'>>;
 
-/** One version of the Tactical AI for both sides, as a setup names it. */
-export const bothHave = (version: TacticalAiVersion): Readonly<Record<Side, TacticalAiVersion>> => ({
-  agents: version,
-  enemies: version,
-});
-
 /**
  * A Tactical combat in Placement as the seed has it start: each Combatant on the Tile of the Starting area of its side
- * that the seed drew. It is in Plain view and both sides have Tile scores unless `asked` says otherwise: most scenes are
- * of rules that both versions of the Tactical AI share, and the others count on the decisions of that one.
+ * that the seed drew. It is in Plain view unless `asked` says otherwise.
  */
 export function startedAsDrawn(
   map: CombatMap,
@@ -783,7 +712,7 @@ export function startedAsDrawn(
   content: TacticalContent = CONTENT,
   asked: Asked = {},
 ): TacticalCombatState {
-  const usual: Asked = { plainView: true, aiVersions: bothHave('tileScores') };
+  const usual: Asked = { plainView: true };
   const state = startTacticalCombat(content, { map, agents, enemies, seed, ...usual, ...asked });
   if (isRejection(state)) {
     throw new Error(state.message);
@@ -811,7 +740,7 @@ export function startedWith(
     combatants: state.combatants.map((item) => {
       const tile = startingAreaTiles(layoutOf(map, content.pieces), item.side)[places[item.side]]!;
       places[item.side] += 1;
-      return { ...item, tile, taskTile: tile };
+      return { ...item, tile };
     }),
   };
 }
@@ -922,13 +851,13 @@ export function withValues(
   };
 }
 
-/** A state on which a Combatant stands on another Tile, having come to have its Stance there. */
+/** A state on which a Combatant stands on another Tile. */
 export const standing = (
   state: TacticalCombatState,
   id: string,
   tile: TilePosition,
   values: Partial<TacticalCombatant> = {},
-): TacticalCombatState => withValues(state, id, { tile, taskTile: tile, ...values });
+): TacticalCombatState => withValues(state, id, { tile, ...values });
 
 /** Where a scene has a Combatant stand, with what else the scene says of it, e.g. a raised weapon. */
 export interface Placed {
@@ -957,7 +886,7 @@ export function scene(
     ...state,
     combatants: state.combatants.map((item, place) => {
       const placed = all[place]!;
-      return { ...item, tile: placed.tile, taskTile: placed.tile, ...placed.values };
+      return { ...item, tile: placed.tile, ...placed.values };
     }),
   };
 }

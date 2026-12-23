@@ -130,9 +130,6 @@ export function distanceOf(dx: number, dy: number): number {
   return distance;
 }
 
-/** Below this a whole number, and so a sum or a product of whole numbers that stays below it, is held exactly. */
-export const EXACT = 2 ** 52;
-
 /**
  * NUMBERS, Round down, of the quotient of two whole numbers that are held exactly, `divisor` at least 1: the greatest
  * whole number that is at most `value` / `divisor`. The quotient itself is never formed, because a machine number

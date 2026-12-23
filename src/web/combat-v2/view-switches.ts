@@ -17,7 +17,6 @@ import {
   SIGHT_LINES_KEY,
   SPREAD_CONE_KEY,
   TASK_SYMBOLS_KEY,
-  TILE_SCORES_KEY,
   nextSightChoice,
 } from './combat-model.ts';
 import { STRAIN_BARS_KEY } from './held-back.ts';
@@ -33,14 +32,13 @@ interface SwitchLook {
 
 /** The View switches of the Combat simulator V2, in their order. */
 const VIEW_SWITCHES = {
-  tileScoresOn: { symbol: 'grid', name: 'Tile scores', key: TILE_SCORES_KEY },
   contactsOn: { symbol: 'question', name: 'Contacts', key: CONTACTS_KEY },
   sightOf: { symbol: 'cone', name: 'Line of sight', key: LINE_OF_SIGHT_KEY },
   sightLinesOn: { symbol: 'line', name: 'Sight lines', key: SIGHT_LINES_KEY },
   aimLinesOn: { symbol: 'aim', name: 'Aim lines', key: AIM_LINES_KEY },
   spreadConeOn: { symbol: 'spread', name: 'Spread cone', key: SPREAD_CONE_KEY },
   povOn: { symbol: 'sights', name: 'PoV', key: POV_KEY },
-  taskSymbolsOn: { symbol: TASK_SYMBOLS.bounding, name: 'Task symbols', key: TASK_SYMBOLS_KEY },
+  taskSymbolsOn: { symbol: TASK_SYMBOLS.advancing, name: 'Task symbols', key: TASK_SYMBOLS_KEY },
   exposureSymbolsOn: { symbol: 'triangle', name: 'Exposure symbols', key: EXPOSURE_SYMBOLS_KEY },
   healthBarsOn: { symbol: 'bar', name: 'Health bars', key: HEALTH_BARS_KEY },
   strainBarsOn: { symbol: 'bars', name: 'Strain bars', key: STRAIN_BARS_KEY },
@@ -88,10 +86,7 @@ function viewTurned(view: ViewOptions, id: ViewSwitchId, on: boolean): Partial<V
   if (id === 'sightOf') {
     return { sightOf: !on ? 'off' : view.sightOf === 'off' ? nextSightChoice('off') : view.sightOf };
   }
-  // The Tile scores also set their select to Tile score when they are turned on, so that the whole of it shows first.
-  return id === 'tileScoresOn' && on && !view.tileScoresOn
-    ? { tileScoresOn: true, scoreTerm: 'score' }
-    : { [id]: on };
+  return { [id]: on };
 }
 
 const onOrOff = (on: boolean): string => (on ? 'on' : 'off');

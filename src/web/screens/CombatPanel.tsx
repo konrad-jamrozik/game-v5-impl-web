@@ -24,18 +24,12 @@ import {
 import {
   BLAST_HELP,
   OUTLOOK_HELP,
-  SCORE_HELP_PARTS,
-  SCORE_HELP_TERMS,
-  SCORE_HELP_TERMS_TITLE,
-  SCORE_HELP_TITLE,
-  SCORE_TERMS,
   AIM_LINES_KEY,
   SIGHT_LINES_KEY,
   POV_KEY,
   SPREAD_CONE_KEY,
   STANCE_BUTTONS,
   STEP_TYPE_BUTTONS,
-  TILE_SCORES_KEY,
   SIGHT_CHOICES,
   LINE_OF_SIGHT_KEY,
   ableToFight,
@@ -50,7 +44,6 @@ import {
   doingLine,
   explosiveButtons,
   healthLine,
-  isPathfinder,
   markedLine,
   orderLine,
   outcomeLine,
@@ -67,7 +60,6 @@ import {
   type BlastReadout,
   type LogLine,
   type RotateSide,
-  type ScoreTerm,
   type Selection,
   type SightChoice,
   type StanceButton,
@@ -78,7 +70,6 @@ import {
   OUTLINES_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
-  type ScoreBar,
 } from '../combat-v2/combat-model.ts';
 import { STRAIN_BARS_KEY, heldBackTag } from '../combat-v2/held-back.ts';
 import {
@@ -96,14 +87,6 @@ import {
 } from '../combat-v2/strain-lines.ts';
 import { sliderFill } from '../slider.ts';
 import { Button, letGo } from '../ui.tsx';
-import { HelpNote, type HelpSymbol } from './HelpNote.tsx';
-
-/** CSIM2, Tile scores, Help: the terms of the Tile score, which stand in the note without a symbol. */
-const SCORE_HELP_SYMBOLS: readonly HelpSymbol[] = SCORE_HELP_TERMS.map((term) => ({
-  symbol: null,
-  accent: false,
-  ...term,
-}));
 
 /** CSIM2, Fight: the parts of the Combat panel, other than the rows of a side, that their heading folds away. */
 export type FoldedPart = 'sides' | 'selected' | 'strain';
@@ -186,7 +169,6 @@ function Combatants(props: {
             const condition = conditionLine(combatant);
             const tag = taskTag(combatant);
             const held = heldBackTag(combatant);
-            const pathfinder = isPathfinder(state, combatant);
             return (
               <button
                 key={combatant.id}
@@ -230,18 +212,11 @@ function Combatants(props: {
                         </span>
                       </>
                     )}
-                    {/* Its Task follows, in Accent for a Combatant that has not made its move of the Bound, or in its place
-                        what holds the Combatant back, e.g. "Ducking". "Winded" marks one that is, and "Pathfinder" the
-                        Pathfinder of its side. */}
+                    {/* Its Task follows, or in its place what holds the Combatant back, e.g. "Ducking". "Winded" marks one
+                        that is. */}
                     <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
-                      {held !== null ? (
-                        <span className={`tone-${held.tone}`}>{held.text}</span>
-                      ) : tag === null ? null : (
-                        <span className={tag.moveToMake ? 'combat-move-to-make' : undefined}>{tag.text}</span>
-                      )}
+                      {held !== null ? <span className={`tone-${held.tone}`}>{held.text}</span> : tag}
                       {combatant.winded ? `${held === null && tag === null ? '' : ' · '}Winded` : null}
-                      {(held !== null || tag !== null || combatant.winded) && pathfinder ? ' · ' : null}
-                      {pathfinder ? 'Pathfinder' : null}
                     </span>
                   </>
                 ) : null}
@@ -479,17 +454,8 @@ const TacticalLogLine = memo(function TacticalLogLine(props: {
   );
 });
 
-/** What the Tile scores part and the Sight part hold, and what their fields ask for. */
+/** What the Sight part holds, and what their fields ask for. */
 export interface SightControls {
-  readonly tileScoresOn: boolean;
-  readonly scoreTerm: ScoreTerm;
-  /** CSIM2, Tile scores: the "Whole Combat map" checkbox. */
-  readonly scoresWhole: boolean;
-  readonly onScoresWhole: (on: boolean) => void;
-  /** CSIM2, Tile scores, Bounding: why the selected Combatant weighs the Tiles it does; null while none are shown. */
-  readonly boundingReadout: string | null;
-  /** CSIM2, Tile scores, Readout: the line of the Candidate Tile under the pointer; null where there is none. */
-  readonly scoreReadout: string | null;
   readonly sightOf: SightChoice;
   readonly sightLinesOn: boolean;
   readonly aimLinesOn: boolean;
@@ -497,8 +463,6 @@ export interface SightControls {
   /** CSIM2, PoV view: the checkbox. */
   readonly povOn: boolean;
   readonly onPov: (on: boolean) => void;
-  /** CSIM2, Tile scores, Bars: the rows under the readout; null where there is no readout. */
-  readonly scoreBars: readonly ScoreBar[] | null;
   /** CSIM2, Orders by pointer: the checkbox. */
   readonly ordersByPointerOn: boolean;
   readonly onOrdersByPointer: (on: boolean) => void;
@@ -566,8 +530,6 @@ export interface SightControls {
   readonly onLogExpanded: (expanded: boolean) => void;
   readonly onGoToMarks: (on: boolean) => void;
   readonly onOutlines: (on: boolean) => void;
-  readonly onTileScores: (on: boolean) => void;
-  readonly onScoreTerm: (term: ScoreTerm) => void;
   readonly onSightOf: (choice: SightChoice) => void;
   readonly onSightLines: (on: boolean) => void;
   readonly onAimLines: (on: boolean) => void;
@@ -586,110 +548,10 @@ export interface TacticsParts {
   readonly tab: ReactNode | null;
 }
 
-/** CSIM2, Tile scores, and Sight: the two parts, which the fight and the end both hold. */
-function TileScoresAndSight(props: {
-  state: TacticalCombatState;
-  sight: SightControls;
-  combatant: TacticalCombatant | null;
-}) {
-  const { state, sight, combatant } = props;
+/** CSIM2, Sight: the part, which the fight and the end both hold. */
+function SightPart({ sight }: { sight: SightControls }) {
   return (
     <>
-      <section className="combat-panel-part" aria-label="Tile scores">
-        <div className="combat-panel-fields">
-          <label
-            className="inline"
-            title={`Show the Tile scores of the selected Combatant (${TILE_SCORES_KEY})`}
-          >
-            <input
-              type="checkbox"
-              data-testid="combat-tile-scores"
-              checked={sight.tileScoresOn}
-              onChange={(event) => {
-                sight.onTileScores(event.target.checked);
-                letGo(event);
-              }}
-            />
-            <span>Tile scores</span>
-            <kbd>{TILE_SCORES_KEY}</kbd>
-          </label>
-          <select
-            aria-label="What of the Tile scores is shown"
-            data-testid="combat-score-term"
-            value={sight.scoreTerm}
-            onChange={(event) => {
-              sight.onScoreTerm(event.target.value as ScoreTerm);
-              letGo(event);
-            }}
-          >
-            {SCORE_TERMS.map(({ term, label }) => (
-              <option key={term} value={term}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <label
-            className="inline"
-            title="Show the Tile scores on every Tile the selected Combatant can walk to, not only on those in its reach"
-          >
-            <input
-              type="checkbox"
-              data-testid="combat-score-whole"
-              checked={sight.scoresWhole}
-              onChange={(event) => {
-                sight.onScoresWhole(event.target.checked);
-                letGo(event);
-              }}
-            />
-            <span>Whole Combat map</span>
-          </label>
-          {/* Tile scores, Help: in the upper right corner of the part. */}
-          <span className="score-help">
-            <HelpNote
-              title={SCORE_HELP_TITLE}
-              parts={SCORE_HELP_PARTS}
-              symbolsTitle={SCORE_HELP_TERMS_TITLE}
-              symbols={SCORE_HELP_SYMBOLS}
-              testId="combat-score-help"
-            />
-          </span>
-        </div>
-        {!sight.tileScoresOn || sight.boundingReadout === null ? null : (
-          <p className="combat-panel-line secondary" data-testid="combat-score-bounding">
-            {sight.boundingReadout}
-          </p>
-        )}
-        {!sight.tileScoresOn ? null : (
-          <p className="combat-panel-line secondary" data-testid="combat-score-readout">
-            {combatant !== null && !ableToFight(combatant)
-              ? `${combatant.name} is not Able to fight, so it has no Tile scores.`
-              : combatant !== null && state.aiVersions[combatant.side] === 'planning'
-                ? `The ${SIDE_NAMES[combatant.side]} makes Plans, so ${combatant.name} has no Tile scores.`
-                : sight.scoreReadout}
-          </p>
-        )}
-        {/* Tile scores, Bars: one row each for the Tile score and its terms, with a bar that shows how great it is. */}
-        {!sight.tileScoresOn || sight.scoreBars === null ? null : (
-          <div className="score-bars" data-testid="combat-score-bars">
-            {sight.scoreBars.map((bar) => (
-              <div key={bar.key} className="score-bar-row" data-testid={`combat-score-bar-${bar.key}`}>
-                <span className="score-bar-name" title={bar.explain}>
-                  {bar.name}
-                </span>
-                <span className="score-bar-value num" title={bar.explain}>
-                  {bar.value}
-                </span>
-                <span className="score-bar score-bar-middle">
-                  <span
-                    className="score-bar-fill"
-                    style={{ left: `${bar.from}%`, width: `${bar.width}%`, background: bar.colour }}
-                  />
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
       <section className="combat-panel-part" aria-label="Sight">
         <div className="combat-panel-fields">
           <label
@@ -1208,7 +1070,7 @@ export function CombatPanel(props: {
                     <div className="combat-panel-buttons">
                       <StanceButtons
                         testId={`combat-side-stance-${side}`}
-                        buttons={STANCE_BUTTONS[state.aiVersions[side]]}
+                        buttons={STANCE_BUTTONS}
                         disabledReason={null}
                         marked={(button) => sideStanceButtonMarked(state, side, button)}
                         onStance={({ stance, flank }) => {
@@ -1322,7 +1184,7 @@ export function CombatPanel(props: {
                     <div className="combat-panel-buttons">
                       <StanceButtons
                         testId="combat-stance"
-                        buttons={STANCE_BUTTONS[state.aiVersions[combatant?.side ?? 'agents']]}
+                        buttons={STANCE_BUTTONS}
                         disabledReason={
                           combatant === null
                             ? 'No Combatant is selected'
@@ -1363,10 +1225,9 @@ export function CombatPanel(props: {
                       </Button>
                     </div>
                     {/* The Stances that name a Tile, each marked for the pointer. */}
-                    {combatant === null ||
-                    stanceMarkButtons(state, combatant, props.sight.stanceMarked).length === 0 ? null : (
+                    {combatant === null ? null : (
                       <div className="combat-panel-buttons" data-testid="combat-stance-marks">
-                        {stanceMarkButtons(state, combatant, props.sight.stanceMarked).map((button) => (
+                        {stanceMarkButtons(combatant, props.sight.stanceMarked).map((button) => (
                           <Button
                             key={button.stance}
                             testId={`combat-stance-mark-${button.stance}`}
@@ -1478,7 +1339,7 @@ export function CombatPanel(props: {
                 )}
               </section>
               <StrainAndAttributes state={state} combatant={combatant} sight={props.sight} />
-              <TileScoresAndSight state={state} sight={props.sight} combatant={combatant} />
+              <SightPart sight={props.sight} />
               <Readouts
                 combatant={combatant}
                 goTo={props.goToReadout}
@@ -1518,7 +1379,7 @@ export function CombatPanel(props: {
                 onMenu={props.onMenu}
               />
               <StrainAndAttributes state={shown} combatant={combatant} sight={props.sight} />
-              <TileScoresAndSight state={shown} sight={props.sight} combatant={combatant} />
+              <SightPart sight={props.sight} />
               <Readouts
                 combatant={combatant}
                 goTo={null}

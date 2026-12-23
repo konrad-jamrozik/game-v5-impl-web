@@ -5964,8 +5964,7 @@ label:has(> input[type='checkbox']:disabled) {
   height: 20px;
 }
 
-/* CSIM2, Tile scores, Bars: a row holds a name, a value, and a bar; the bar of the Tile score has a mark in its
-   middle, from which it runs. */
+/* CSIM2, Fight, Strain and Attributes: a row holds a name, a value, and a bar. */
 .score-bars {
   display: grid;
   gap: 4px;
@@ -6040,30 +6039,11 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
-/* CSIM2, Tile scores, Help: the "?" stands at the right end of the first line of the part. */
-.score-help {
-  margin-left: auto;
-}
-
-.score-help .tutorial-bubble.tutorial-bubble-inline {
-  margin: 0;
-}
-
 .score-bar {
   position: relative;
   height: 10px;
   border: 1px solid var(--border);
   background: var(--background);
-}
-
-.score-bar-middle::after {
-  content: '';
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  left: 50%;
-  width: 1px;
-  background: var(--text-secondary);
 }
 
 .score-bar-fill {
@@ -6293,34 +6273,6 @@ label:has(> input[type='checkbox']:disabled) {
 
 .help-dialog-body .help-entry:not(.help-entry-wide) .help-pictures {
   justify-content: center;
-}
-
-/* The sum of a Tile score: a row for each term with its bar, and under a line that of the Tile score. */
-.help-sum {
-  display: grid;
-  grid-template-columns: auto auto minmax(80px, 200px) minmax(0, 1fr);
-  gap: 6px 14px;
-  align-items: center;
-  color: var(--text-secondary);
-  font-size: 14.5px;
-}
-
-.help-sum > div {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-}
-
-.help-sum > .help-sum-total {
-  padding-top: 8px;
-  border-top: 1px solid var(--divider);
-}
-
-.help-sum strong,
-.help-sum .score-bar-value {
-  color: var(--text);
-  cursor: auto;
 }
 
 .help-pictures {
@@ -7559,11 +7511,6 @@ label:has(> input[type='checkbox']:disabled) {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* CSIM2, Fight, Combatants: the Task stands in Accent for a Combatant that has not made its move of the Bound. */
-.combat-move-to-make {
-  color: var(--accent-text);
 }
 
 /* CSIM2, Fight: the part with End combat stays in view while the panel scrolls. */
@@ -9178,23 +9125,7 @@ input.ssim-seed {
   font-variant-numeric: tabular-nums;
 }
 
-/* TSIM, Decisions, List: a pressed line is outlined in Accent. */
-.tsim-decision {
-  padding: 1px 4px;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tsim-decision.tsim-pressed {
-  border-color: var(--accent);
-}
-
-.tsim-list-part {
-  gap: 2px;
-}
-
-/* TSIM, Decisions, Detail: the row of the settled Tile in Accent. */
+/* TSIM, Values: the table of the values. */
 .tsim-table {
   border-collapse: collapse;
   font-size: 12px;
@@ -9217,10 +9148,6 @@ input.ssim-seed {
 
 .tsim-table .num {
   text-align: right;
-}
-
-.tsim-table tr.tsim-settled td {
-  color: var(--accent-text);
 }
 
 /* TSIM, Values: a value that differs from that of the Game build is marked, and a refused one in Warning. */

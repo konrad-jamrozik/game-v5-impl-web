@@ -342,7 +342,6 @@
           of that row itself; the pale part is in the rows under it.
         </p>
         <div class="pick" id="pick"></div>
-        <div id="tiles"></div>
         <div class="rows" id="breakdown"></div>
       </section>
       <section class="band">
@@ -533,9 +532,6 @@
                   document.querySelector(`[data-f="${fight.id}"]`).focus({ preventScroll: true });
                 }),
             );
-          $('tiles').innerHTML = f.tiles
-            ? `<p>A Combatant chooses a Tile ${f.tiles.choicesOfTimeUnit.toFixed(1)} times in a Time Unit. Each time it finds the Paths to <b>${n0(f.tiles.reached)}</b> Tiles, picks <b>${n0(f.tiles.candidates)}</b> Candidate Tiles of them, and works out the Tile score of <b>${f.tiles.weighed.toFixed(1)}</b>.</p>`
-            : '';
           $('breakdown').innerHTML =
             `<div class="row head"><span>Work</span><span></span><span>Share</span><span>Times in a Time Unit</span></div>` +
             f.breakdown

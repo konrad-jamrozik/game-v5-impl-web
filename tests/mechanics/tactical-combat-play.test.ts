@@ -105,7 +105,7 @@ describe('TCOMBAT: Combatants', () => {
         expect(startingAreaAt(layout(map), item.tile)).toBe(item.side);
         // Each faces the middle of the Starting area of the other side, its weapon lowered, with no Tactical order.
         expect(item.facing).toBe(item.side === 'agents' ? 'east' : 'west');
-        expect(item).toMatchObject({ raised: false, order: null, action: null, taskTile: item.tile });
+        expect(item).toMatchObject({ raised: false, order: null, action: null });
         // A Tile leaves it room: no Combatant stands on it or on any of the eight Tiles around it.
         for (const other of state.combatants) {
           if (other !== item) {
@@ -280,7 +280,7 @@ describe('TCOMBAT: Combatants', () => {
 describe('TCOMBAT: Placement', () => {
   it('Place: puts a Combatant on any free Tile of the Starting area of its side, with a Facing', () => {
     const state = applied(started(), { kind: 'place', combatant: A1, tile: at(1, 3), facing: 'south' });
-    expect(combatant(state, A1)).toMatchObject({ tile: at(1, 3), facing: 'south', taskTile: at(1, 3) });
+    expect(combatant(state, A1)).toMatchObject({ tile: at(1, 3), facing: 'south' });
     const place = (id: string, x: number, y: number, facing = 'south'): string =>
       rejected(state, { kind: 'place', combatant: id, tile: at(x, y), facing });
     expect(place(A1, 2, 0)).toBe('outside_starting_area');
@@ -830,9 +830,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(22);
+    expect(state.format).toBe(23);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [21, 20, 23]) {
+    for (const format of [22, 21, 24]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -1092,7 +1092,6 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const state = ok(simulator.advanceTacticalCombat(start, 20));
     expect(state.time).toBe(20 * TICK);
     const tile = combatant(state, A1).tile;
-    expect(ok(simulator.getTileScores(state, A1)).tiles[0]!.tile).toEqual(tile);
     expect(ok(simulator.getTacticalPath(state, A1, tile, 'standard'))).toEqual({ tiles: [], time: 0 });
     expect(ok(simulator.getTacticalShots(state, A1, tile))).toBeInstanceOf(Array);
     const outlook = ok(simulator.getTacticalOutlook(state, A1, tile));
