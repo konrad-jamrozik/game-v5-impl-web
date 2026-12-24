@@ -947,7 +947,7 @@ export interface WeaponHandlingGdr {
   /** The Shot types the Weapon offers, in the order the specification lists the Shot types. */
   readonly shotTypes: readonly ShotType[];
   /**
-   * TCOMBAT, Shot cost: how much time each of those Shot types takes of a Side turn, in the order of `shotTypes`; null
+   * TCOMBAT, Shot cost: how much time each of those Shot types takes of a Phase, in the order of `shotTypes`; null
    * for a Weapon handling given as a value that names none.
    */
   readonly shotCosts: readonly number[] | null;
@@ -1038,8 +1038,12 @@ export interface TacticalCombatParametersGdr {
   readonly burnDamage: number;
   /** How long a Tile burns before a Door on one of its Edges burns through. */
   readonly doorBurnTime: number;
-  /** How much time each Combatant has in a Side turn of a Turn-based Tactical combat. */
-  readonly sideTurnTime: number;
+  /** How much time each Combatant has in a Phase of a Turn-based Tactical combat. */
+  readonly phaseTime: number;
+  /** For how many Combat rounds flames burn in a Turn-based Tactical combat, that in which they start included. */
+  readonly burnRounds: number;
+  /** The share, in hundredths, of a Phase that a Combatant which was Ducking has when it starts. */
+  readonly duckingTimeShare: number;
   /** A Tactical combat that reaches this time ends Retreated. */
   readonly timeLimit: number;
 }

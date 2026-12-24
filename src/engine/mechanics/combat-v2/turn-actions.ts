@@ -1,10 +1,10 @@
 /**
- * TCOMBAT, Side turns: how a Combatant carries out a Tactical order in a Turn-based Tactical combat, how opponents
- * answer with Reaction shots, and how a Side turn ends. The rules make each Tactical action at once and whole, and each
+ * TCOMBAT, Phases: how a Combatant carries out a Tactical order in a Turn-based Tactical combat, how opponents
+ * answer with Reaction shots, and how a Phase ends. The rules make each Tactical action at once and whole, and each
  * takes effect by `takeEffect`, i.e. by the same rules as in a Simultaneous Tactical combat; `turn-changes.ts` settles
  * when it is shown.
  *
- * Every Combatant has the same time in a Side turn, `side_turn_time`. What it does takes of its Time left what it takes
+ * Every Combatant has the same time in a Phase, `phase_time`. What it does takes of its Time left what it takes
  * of the time in a Simultaneous Tactical combat, so one with a greater `speed` spends less on each Step; only a shot
  * takes its Shot cost instead, which holds raising the weapon, the whole Aim, and the Recover, so that the Spread is
  * what the whole Aim comes to and nothing is drawn as it narrows.
@@ -63,7 +63,7 @@ import {
   type Turns,
 } from './turn-changes.ts';
 
-/** How long nothing is shown between two Side turns, in Ticks, so that whoever watches sees that the side changes. */
+/** How long nothing is shown between two Phases, in Ticks, so that whoever watches sees that the side changes. */
 export const TURN_PAUSE = 25;
 
 /** The Recover of a shot as it is shown, at most: the rest of it is part of the Aim of the next shot. */
@@ -73,12 +73,12 @@ const SHOWN_RECOVER = 12;
 const REACTION_AIM = 35;
 const LEAST_AIM = 8;
 
-/** What a Combatant has left of the time of its last Side turn. */
+/** What a Combatant has left of the time of its last Phase. */
 export const timeLeftOf = (unit: Unit): number => unit.c.timeLeft ?? 0;
 
-/** The time of the rules for a Combatant of the side that acts: what it has spent of the Side turn has passed for it. */
+/** The time of the rules for a Combatant of the side that acts: what it has spent of the Phase has passed for it. */
 export const clockOf = (turns: Turns, unit: Unit): number =>
-  turns.number * turns.sim.rules.sideTurnTime - timeLeftOf(unit);
+  turns.number * turns.sim.rules.phaseTime - timeLeftOf(unit);
 
 /** The Combatants as they stand, for the effects of what is made next. */
 const standing = (sim: Sim): Standing[] => sim.units.map((unit) => standingOf(sim, unit));
@@ -125,25 +125,21 @@ function begins(turns: Turns): void {
 }
 
 /**
- * TCOMBAT, Side turns, Time left: a Combatant of the side that acts spends time, in which the strain of each Time Unit
- * and, on a Burning Tile, each burn comes to it. Returns whether it is Able to fight afterwards.
+ * TCOMBAT, Phases, Time left: a Combatant of the side that acts spends time, in which on a Burning Tile each burn
+ * comes to it. Returns whether it is Able to fight afterwards.
  */
 export function spend(turns: Turns, unit: Unit, time: number): boolean {
   const { sim } = turns;
-  const { sideTurnTime, burnInterval } = sim.rules;
+  const { phaseTime, burnInterval } = sim.rules;
   const before = standing(sim);
-  const spent = sideTurnTime - timeLeftOf(unit);
+  const spent = phaseTime - timeLeftOf(unit);
   const now = spent + time;
-  for (let units = Math.floor(now / TIME_UNIT) - Math.floor(spent / TIME_UNIT); units > 0; units -= 1) {
-    strainOfTimeUnit(sim, unit);
-  }
-  unit.c.timeLeft = sideTurnTime - now;
-  // The burn at the end of a Side turn is the one at the start of the next of its side.
-  const last = Math.floor(Math.min(now, sideTurnTime - 1) / burnInterval);
+  unit.c.timeLeft = phaseTime - now;
+  // The burn at the end of a Phase is the one at the start of the next of its side.
+  const last = Math.floor(Math.min(now, phaseTime - 1) / burnInterval);
   for (let burns = last - Math.floor(spent / burnInterval); burns > 0; burns -= 1) {
     burn(sim, unit, sim.time);
   }
-  settleDucking(sim, unit);
   if (!unit.able || isKnockedOut(unit)) {
     takesEffect(turns, null, null, clockOf(turns, unit), null, [], before);
   }
@@ -268,10 +264,10 @@ function tilesPassed(turns: Turns, from: VoxelPoint, to: VoxelPoint, into: Set<n
 }
 
 /**
- * TCOMBAT, Side turns, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent, with the
+ * TCOMBAT, Phases, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent, with the
  * Spread that the whole Aim comes to. It pays the Shot cost from its Time left. A Reaction shot is made at the time
  * `reactsAt` of the rules, that of the Combatant it answers, and no time passes for its shooter; `reactsAt` is null for
- * a shot in the Side turn of its own side.
+ * a shot in the Phase of its own side.
  */
 export function shoot(
   turns: Turns,
@@ -446,7 +442,7 @@ function makeBlow(
 }
 
 /**
- * TCOMBAT, Release: a Combatant sends an Explosive on its way. In a Side turn it bursts before anybody does anything
+ * TCOMBAT, Release: a Combatant sends an Explosive on its way. In a Phase it bursts before anybody does anything
  * else, whatever its fuse; it is shown on its way, and bursting, for as long as both take.
  */
 function makeRelease(
@@ -633,7 +629,7 @@ const spottedBy = (sim: Sim, side: Side): number =>
   );
 
 /**
- * TCOMBAT, Side turns: a Combatant of the side that acts carries out a Tactical order as far as its Time left goes, one
+ * TCOMBAT, Phases: a Combatant of the side that acts carries out a Tactical order as far as its Time left goes, one
  * Tactical action after another, with every Reaction shot that they draw. A raised weapon is lowered and a lowered one
  * raised at no cost: what that takes is part of each Shot cost.
  */
@@ -659,10 +655,6 @@ export function carryOut(
   };
   sim.time = clockOf(turns, unit);
   giveOrder(sim, unit, request, by, way);
-  if (request.kind === 'bomb' && by === 'ai' && unit.c.order !== null) {
-    // TAI, Explosive tokens: the Release spends one.
-    unit.c.order = { ...unit.c.order, token: true };
-  }
   // Each Tactical action spends of its Time left, and what spends nothing is made at most once, so this ends.
   for (;;) {
     if (!unit.able) {
@@ -692,7 +684,7 @@ export function carryOut(
         show(turns, freeFrom(turns, unit), made, [unit.place, ...opponentsShown(turns, unit, made)], []);
         return stop('found');
       }
-      // Ducking: it waits until it dares to raise its head.
+      // Freezing: it keeps its head down for the rest of its time.
       if (timeLeftOf(unit) < TIME_UNIT) {
         return stop('time');
       }
@@ -747,7 +739,7 @@ export function carryOut(
   }
 }
 
-/** What an Unnerved Combatant does with its Side turn, by itself (TSTRAIN, Losing one's nerve). */
+/** What an Unnerved Combatant does with its Phase, by itself (TSTRAIN, Losing one's nerve). */
 function actUnnerved(turns: Turns, unit: Unit): void {
   const { sim } = turns;
   // Each round spends of its Time left or is the last.
@@ -770,17 +762,24 @@ function actUnnerved(turns: Turns, unit: Unit): void {
 }
 
 /**
- * TCOMBAT, Side turns: starts the Side turn of `turns.side`: each of its Combatants has all its time again, those that
- * stand on a Burning Tile take a burn, and each Unnerved one does what it does.
+ * TCOMBAT, Phases: starts the Phase of `turns.side`: each of its Combatants has all its time again, or its
+ * `ducking_time_share` where it was Ducking, and is free of its Suppression; those that stand on a Burning Tile take a
+ * burn, and each Unnerved one does what it does.
  */
-export function startSideTurn(turns: Turns): void {
+export function startPhase(turns: Turns): void {
   const { sim, side } = turns;
   begins(turns);
-  const start = (turns.number - 1) * sim.rules.sideTurnTime;
+  const start = (turns.number - 1) * sim.rules.phaseTime;
   const before = standing(sim);
   for (const unit of sim.units) {
     if (unit.c.side === side) {
-      unit.c.timeLeft = sim.rules.sideTurnTime;
+      const { phaseTime, duckingTimeShare } = sim.rules;
+      unit.c.timeLeft = unit.c.ducking ? Math.floor((phaseTime * duckingTimeShare) / 100) : phaseTime;
+      if (unit.c.ducking) {
+        unit.c.ducking = false;
+        bodiesChanged(sim);
+      }
+      unit.c.suppressionHundredths = 0;
       if (unit.c.released === true) {
         unit.c.released = false;
       }
@@ -789,11 +788,11 @@ export function startSideTurn(turns: Turns): void {
   }
   takesEffect(turns, null, null, start, null, [], before);
   if (side === 'agents') {
-    // TAI, Retreat of the Agents' side: its Tactical AI sees at the start of each Side turn of it whether it is beaten.
+    // TAI, Retreat of the Agents' side: its Tactical AI sees at the start of each Phase of it whether it is beaten.
     retreatWhenBeaten(sim);
   }
   updateStances(sim);
-  sim.log.push({ time: start, kind: 'sideTurn', side, number: turns.number });
+  sim.log.push({ time: start, kind: 'phase', side, number: turns.number });
   checkEnd(sim);
   show(turns, turns.time, madeSince(turns), [], []);
   for (const unit of sim.units) {
@@ -804,44 +803,49 @@ export function startSideTurn(turns: Turns): void {
 }
 
 /**
- * TCOMBAT, Side turns: ends the Side turn under way and starts that of the other side. The rest of its time passes for
- * each Combatant of the side that acted, which keeps its Time left for Reaction shots. None passes for the other side,
- * whose own Side turn stands for the same time, so that the fire which presses on it still does so when it acts. Tiles
- * burn on, and what outlives its time ends.
+ * TCOMBAT, Phases: ends the Phase under way and starts that of the other side. Each Combatant of the side that
+ * acted has the strain of a whole Phase, e.g. it regains Energy, and keeps its Time left for Reaction shots, unless
+ * the fire that it came under has it Ducking from now on. The other side has the strain of its own Phase. Tiles burn
+ * on, and what outlives its time ends.
  */
-export function endSideTurn(turns: Turns): void {
+export function endPhase(turns: Turns): void {
   const { sim } = turns;
-  const { sideTurnTime, burnInterval } = sim.rules;
+  const { phaseTime, burnInterval } = sim.rules;
   begins(turns);
   const before = standing(sim);
-  const end = turns.number * sideTurnTime;
+  const end = turns.number * phaseTime;
   for (const unit of sim.units) {
     if (unit.c.side !== turns.side || (!unit.able && !unit.c.unconscious)) {
       continue;
     }
-    const rest = timeLeftOf(unit);
-    for (let units = Math.floor(rest / TIME_UNIT); units > 0; units -= 1) {
+    for (let units = Math.floor(phaseTime / TIME_UNIT); units > 0; units -= 1) {
       strainOfTimeUnit(sim, unit);
     }
-    const spent = sideTurnTime - rest;
-    // The burn at the end of a Side turn is the one at the start of the next of its side.
-    const burns = Math.ceil(sideTurnTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
+    const spent = phaseTime - timeLeftOf(unit);
+    // The burn at the end of a Phase is the one at the start of the next of its side.
+    const burns = Math.ceil(phaseTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
     for (let left = burns; left > 0; left -= 1) {
       burn(sim, unit, end);
     }
   }
   endFlames(sim, end);
-  burnThroughDoors(sim, end, sideTurnTime);
+  burnThroughDoors(sim, end, phaseTime);
   takesEffect(turns, null, null, end, null, [], before);
-  show(turns, turns.time, madeSince(turns), [], []);
   turns.quiet += 1;
   turns.side = otherSide(turns.side);
+  sim.acts = turns.side;
+  for (const unit of sim.units) {
+    if (unit.able) {
+      settleDucking(sim, unit);
+    }
+  }
+  show(turns, turns.time, madeSince(turns), [], []);
   turns.number += 1;
   turns.started = turns.time + TURN_PAUSE;
   turns.ended = false;
   turns.done = [];
   turns.later = [];
-  startSideTurn(turns);
+  startPhase(turns);
 }
 
 /**

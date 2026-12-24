@@ -6402,21 +6402,21 @@ label:has(> input[type='checkbox']:disabled) {
   text-transform: uppercase;
 }
 
-/* CSIM2, Fight, Side turn: between the two sides, whose Side turn it is, in the colour of the side, and the button that
+/* CSIM2, Fight, Phase: between the two sides, whose Phase it is, in the colour of the side, and the button that
    ends it. The line keeps its width as the sides take turns. */
-.sim2-side-turn {
+.sim2-phase {
   display: inline-flex;
   align-items: center;
   gap: 12px;
 }
 
-.sim2-side-turn .btn {
+.sim2-phase .btn {
   height: 24px;
   padding: 0 10px;
   font-size: 12px;
 }
 
-.sim2-side-turn-line {
+.sim2-phase-line {
   min-width: 180px;
   font-family: var(--font-heading);
   font-size: 16px;

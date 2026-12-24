@@ -58,7 +58,7 @@ export const middleOf = (tile: TilePosition): VoxelPoint => ({
 
 /** TCOMBAT, Release: why a Release cannot start, beyond the Facing and the weapon of the Combatant. */
 export type ReleaseRefusal =
-  /** In a Side turn a Combatant makes at most one Release. */
+  /** In a Phase a Combatant makes at most one Release. */
   | 'releasedAlready'
   /** The Combatant carries none of the Explosive. */
   | 'notCarried'

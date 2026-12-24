@@ -78,7 +78,7 @@ import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import { povMessage, povOf } from '../combat-v2/pov.ts';
 import {
   BAR_LOOKS,
-  END_SIDE_TURN_KEY,
+  END_PHASE_KEY,
   HELD_BACK_LOOKS,
   HELP_PARTS,
   HELP_TITLE,
@@ -102,8 +102,8 @@ import {
   spreadConeTarget,
   type SpreadConeShot,
   TIME_LEFT_LOOK,
-  endSideTurnDisabledReason,
-  sideTurnLine,
+  endPhaseDisabledReason,
+  phaseLine,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   NAMES_KEY,
@@ -1604,13 +1604,13 @@ export function CombatSimulatorV2({
   };
   /**
    * CSIM2, Orders by pointer: in a Turn-based Tactical combat the rules carry a Tactical order out at once, so a paused
-   * one runs on to show it; the Side turn then waits for the next.
+   * one runs on to show it; the Phase then waits for the next.
    */
   const runToShow = (inputs: readonly TacticalInput[], { turn, stage }: TacticalCombatState) => {
     if (
       turn !== null &&
       stage === 'fight' &&
-      inputs.some((input) => input.kind === 'endSideTurn' || (input.kind === 'order' && input.order !== null))
+      inputs.some((input) => input.kind === 'endPhase' || (input.kind === 'order' && input.order !== null))
     ) {
       setRun(true);
     }
@@ -2010,7 +2010,7 @@ export function CombatSimulatorV2({
     const passed = Math.min(LONGEST_FRAME_MILLISECONDS, milliseconds + waited.current);
     waited.current = 0;
     if (now.replay === null && isWaiting(now.combat)) {
-      // CSIM2, Run controls, End Side turn: a Side turn that no Tactical AI plays waits for Tactical orders.
+      // CSIM2, Run controls, End Phase: a Phase that no Tactical AI plays waits for Tactical orders.
       return;
     }
     const from = shownOf(now);
@@ -2121,9 +2121,9 @@ export function CombatSimulatorV2({
     };
   }, [running]);
 
-  /** CSIM2, Run controls, End Side turn: ends the Side turn of a side that no Tactical AI plays. */
-  const endSideTurn = () => {
-    act({ kind: 'endSideTurn' }, true);
+  /** CSIM2, Run controls, End Phase: ends the Phase of a side that no Tactical AI plays. */
+  const endPhase = () => {
+    act({ kind: 'endPhase' }, true);
   };
 
   const endCombat = () => {
@@ -2826,11 +2826,11 @@ export function CombatSimulatorV2({
         playSound(SOUND.main);
         togglePlay();
       }
-    } else if (reading && event.key === END_SIDE_TURN_KEY) {
+    } else if (reading && event.key === END_PHASE_KEY) {
       event.preventDefault();
-      if (!event.repeat && fighting && endSideTurnDisabledReason(tactical) === null) {
+      if (!event.repeat && fighting && endPhaseDisabledReason(tactical) === null) {
         playSound(SOUND.main);
-        endSideTurn();
+        endPhase();
       }
     } else if (reading && event.key === STEP_KEY) {
       event.preventDefault();
@@ -3366,26 +3366,26 @@ export function CombatSimulatorV2({
           {reading ? (
             <div className="sim2-sides" data-testid="sim2-sides">
               <SideLine command={sideCommand(shownState, 'agents')} testId="sim2-side" />
-              {/* Side turn: whose it is, and the button that ends it, in a Turn-based Tactical combat. */}
+              {/* Phase: whose it is, and the button that ends it, in a Turn-based Tactical combat. */}
               {shownState.turn === null || tactical === null ? null : (
-                <span className="sim2-side-turn" data-testid="sim2-side-turn">
+                <span className="sim2-phase" data-testid="sim2-phase">
                   <strong
-                    className="sim2-side-turn-line"
-                    data-testid="combat-side-turn"
+                    className="sim2-phase-line"
+                    data-testid="combat-round-phase"
                     style={{ color: MAP_PALETTE.areas[shownState.turn.side] }}
                   >
-                    {sideTurnLine(shownState)}
+                    {phaseLine(shownState)}
                   </strong>
                   <Button
-                    testId="combat-end-side-turn"
-                    keyHint={END_SIDE_TURN_KEY}
+                    testId="combat-end-phase"
+                    keyHint={END_PHASE_KEY}
                     tooltip="The other side acts next. What the Combatants have left of their time is for Reaction shots"
                     disabledReason={
-                      rewound ? 'An earlier moment of the fight shows' : endSideTurnDisabledReason(tactical)
+                      rewound ? 'An earlier moment of the fight shows' : endPhaseDisabledReason(tactical)
                     }
-                    onClick={endSideTurn}
+                    onClick={endPhase}
                   >
-                    End Side turn
+                    End Phase
                   </Button>
                 </span>
               )}
@@ -3552,7 +3552,7 @@ export function CombatSimulatorV2({
                       {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
                       {strainBarsOn || contactsOn || timeLeftBars ? (
                         <ul data-testid="map-legend-bars" aria-label="Bars and Contacts">
-                          {/* Side turns: the bar of the Time left stands under the Health bar. */}
+                          {/* Phases: the bar of the Time left stands under the Health bar. */}
                           {timeLeftBars ? (
                             <li>
                               <span

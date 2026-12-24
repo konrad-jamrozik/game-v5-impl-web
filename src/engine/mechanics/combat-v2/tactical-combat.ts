@@ -141,7 +141,7 @@ import {
   type TacticalInput,
   type TacticalOrderRequest,
   type TacticalRules,
-  type TacticalSideTurn,
+  type TacticalPhase,
   type TacticalStrainRules,
 } from './tactical-state.ts';
 import {
@@ -300,9 +300,9 @@ export interface TacticalPath {
   readonly tiles: readonly TilePosition[];
   /** The time of the Path. */
   readonly time: number;
-  /** TCOMBAT, Side turns: how many of its Tiles the Combatant comes to with its Time left; all in a Simultaneous one. */
+  /** TCOMBAT, Phases: how many of its Tiles the Combatant comes to with its Time left; all in a Simultaneous one. */
   readonly within: number;
-  /** TCOMBAT, Side turns: the Time left with which the Combatant would start along it; null in a Simultaneous one. */
+  /** TCOMBAT, Phases: the Time left with which the Combatant would start along it; null in a Simultaneous one. */
   readonly timeLeft: number | null;
 }
 
@@ -677,12 +677,12 @@ export function startTacticalCombat(
   }
   let { explosives } = content;
   if (turnBased) {
-    ({ rules, ai, strain, explosives } = lastingThroughSideTurns({ rules, ai, strain, explosives }));
+    ({ rules, ai, strain, explosives } = lastingThroughPhases({ rules, ai, strain, explosives }));
   }
   const placed = combatantsAtStart(map, { agents, enemies }, content, seed, { rules, ai, strain });
-  // TCOMBAT, Time left: before its first Side turn a Combatant has the time of a whole one for Reaction shots.
+  // TCOMBAT, Time left: before its first Phase a Combatant has the time of a whole one for Reaction shots.
   const combatants = turnBased
-    ? placed.map((combatant) => ({ ...combatant, timeLeft: rules.sideTurnTime }))
+    ? placed.map((combatant) => ({ ...combatant, timeLeft: rules.phaseTime }))
     : placed;
   const sim = simOf(
     {
@@ -729,23 +729,28 @@ export function startTacticalCombat(
 type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
 
 /**
- * TCOMBAT, Side turns: a Side turn of each side together stand for one span of time, while the time of the rules grows
- * with each of the two. So what lasts for a time whoever acts meanwhile lasts twice as long by it, e.g. the flames of a
- * Burning Tile, or how long a side goes on fighting an opponent that it has lost sight of.
+ * TCOMBAT, Phases: a Phase of each side together stand for one span of time, while the time of the rules grows
+ * with each of the two. So what lasts for a time whoever acts meanwhile lasts twice as long by it, e.g. how long a side
+ * goes on fighting an opponent that it has lost sight of. Flames burn for `burn_rounds` instead. And Suppression neither
+ * fades nor spoils anything little by little: it has a Combatant Ducking or not, and goes when its side acts.
  */
-function lastingThroughSideTurns({ rules, ai, strain, explosives }: Lasting): Lasting {
+function lastingThroughPhases({ rules, ai, strain, explosives }: Lasting): Lasting {
   // A state holds no longer time than this for any of them.
   const twice = (time: number): number => Math.min(10_000, 2 * time);
   return {
     rules: { ...rules, doorBurnTime: twice(rules.doorBurnTime) },
-    ai: {
-      ...ai,
-      explosiveTokenTime: twice(ai.explosiveTokenTime),
-      lostContactTime: twice(ai.lostContactTime),
+    ai: { ...ai, lostContactTime: twice(ai.lostContactTime) },
+    strain: {
+      ...strain,
+      unnervedTime: twice(strain.unnervedTime),
+      suppressionFade: 0,
+      suppressionSpread: 0,
+      suppressionSlowdown: 0,
     },
-    strain: { ...strain, unnervedTime: twice(strain.unnervedTime) },
     explosives: explosives.map((explosive) =>
-      explosive.burnTime === null ? explosive : { ...explosive, burnTime: twice(explosive.burnTime) },
+      explosive.burnTime === null
+        ? explosive
+        : { ...explosive, burnTime: twice(rules.burnRounds * rules.phaseTime) },
     ),
   };
 }
@@ -829,10 +834,10 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
   if (sim.turnBased) {
-    // Side turns: the Agents' side acts first.
-    sim.log.push({ time: 0, kind: 'sideTurn', side: 'agents', number: 1 });
+    // Phases: the Agents' side acts first.
+    sim.log.push({ time: 0, kind: 'phase', side: 'agents', number: 1 });
     checkEnd(sim);
-    return { ...stateOf(sim), turn: FIRST_SIDE_TURN };
+    return { ...stateOf(sim), turn: FIRST_PHASE };
   }
   checkEnd(sim);
   // TAI, Tactician of a side: it acts at Begin.
@@ -840,8 +845,8 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
   return stateOf(sim);
 }
 
-/** TCOMBAT, Side turns: the first Side turn, as Begin starts it. */
-const FIRST_SIDE_TURN: TacticalSideTurn = {
+/** TCOMBAT, Phases: the first Phase, as Begin starts it. */
+const FIRST_PHASE: TacticalPhase = {
   side: 'agents',
   number: 1,
   started: 0,
@@ -971,8 +976,8 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
       giveOrder(sim, unit, order, 'input');
       return { kind: 'order', combatant: unit.c.id, order };
     }
-    case 'endSideTurn':
-      return reject('no_side_turns', 'A Simultaneous Tactical combat has no Side turns.');
+    case 'endPhase':
+      return reject('no_phases', 'A Simultaneous Tactical combat has no Phases.');
     case 'setStance': {
       const stance = input['stance'];
       if (stance !== null && !isStance(stance)) {
@@ -1087,14 +1092,14 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
   }
 }
 
-/** Why a Combatant did nothing at all for a Tactical order that an Order input gave it in its Side turn. */
+/** Why a Combatant did nothing at all for a Tactical order that an Order input gave it in its Phase. */
 const notCarriedOut = (unit: Unit, stopped: Stopped): Rejection =>
   stopped === 'time'
     ? reject('time_left_not_enough', `${unit.c.name} has too little Time left for it.`)
     : reject('order_not_carried_out', `${unit.c.name} cannot do that from where it stands.`);
 
 /**
- * TCOMBAT, Side turns: applies a Tactical input to a Turn-based Tactical combat in the fight. The Combatant that an
+ * TCOMBAT, Phases: applies a Tactical input to a Turn-based Tactical combat in the fight. The Combatant that an
  * Order input names carries out its Tactical order at once, by the state after everything the rules have made, and it is
  * then shown with whatever else is under way.
  */
@@ -1127,7 +1132,7 @@ function appliedToTurns(
     const { unit, order } = asked;
     if (unit.c.side !== side || turns.ended) {
       return rejected(
-        reject('not_its_side_turn', `${unit.c.name} acts in a Side turn of the ${SIDE_NAMES[unit.c.side]}.`),
+        reject('not_its_phase', `${unit.c.name} acts in a Phase of the ${SIDE_NAMES[unit.c.side]}.`),
       );
     }
     if (order === null) {
@@ -1142,19 +1147,17 @@ function appliedToTurns(
       return notCarriedOut(unit, stopped);
     }
     turns.done = turns.done.filter((id) => id !== unit.c.id);
-  } else if (input['kind'] === 'endSideTurn') {
+  } else if (input['kind'] === 'endPhase') {
     if (sim.aiOn[side]) {
       return rejected(
-        reject('tactical_ai_is_on', `The Tactical AI of the ${SIDE_NAMES[side]} ends its Side turn.`),
+        reject('tactical_ai_is_on', `The Tactical AI of the ${SIDE_NAMES[side]} ends its Phase.`),
       );
     }
     if (turns.ended) {
-      return rejected(
-        reject('side_turn_ended', `The Side turn of the ${SIDE_NAMES[side]} has ended already.`),
-      );
+      return rejected(reject('phase_ended', `The Phase of the ${SIDE_NAMES[side]} has ended already.`));
     }
     turns.ended = true;
-    read = { kind: 'endSideTurn' };
+    read = { kind: 'endPhase' };
     sim.log.push({ time: turns.time, kind: 'input', input: read });
   } else {
     const applies = applyToFight(sim, input);
@@ -1163,7 +1166,7 @@ function appliedToTurns(
     }
     read = applies;
     sim.log.push({ time: turns.time, kind: 'input', input: read });
-    // TAI, Side turns: what its Combatants do in the rest of the Side turn is settled anew.
+    // TAI, Phases: what its Combatants do in the rest of the Phase is settled anew.
     turns.done = [];
     turns.later = [];
   }
@@ -1198,7 +1201,7 @@ function applied(
       case 'setTacticalAi':
       case 'startRetreat':
       case 'cancelRetreat':
-      case 'endSideTurn':
+      case 'endPhase':
         return reject('placement_not_ended', 'This Tactical input is made only in the fight.');
       default:
         return malformed('There is no such Tactical input.');
@@ -1375,19 +1378,19 @@ export function tacticalStateAt(
 }
 
 /**
- * TCOMBAT, Side turns: the state by which whoever gives a Tactical order sees what it would come to: that after
+ * TCOMBAT, Phases: the state by which whoever gives a Tactical order sees what it would come to: that after
  * everything the rules have made, since the Tactical order is carried out from there.
  */
 const settledSim = (state: TacticalCombatState, build: TacticalBuild): Sim =>
   simOf(withAllShown(state), build);
 
 /**
- * The time of the rules for a Combatant: in its own Side turn what it has spent of it has passed for it. In a
+ * The time of the rules for a Combatant: in its own Phase what it has spent of it has passed for it. In a
  * Simultaneous Tactical combat there is one time for all.
  */
 const timeFor = (state: TacticalCombatState, sim: Sim, unit: Unit): number =>
   state.turn !== null && state.turn.side === unit.c.side
-    ? sim.time + sim.rules.sideTurnTime - (unit.c.timeLeft ?? 0)
+    ? sim.time + sim.rules.phaseTime - (unit.c.timeLeft ?? 0)
     : sim.time;
 
 /** The Combatant an operation asks about, or why it names none. */
@@ -1455,7 +1458,7 @@ export function tacticalPath(
   if (!isStepType(stepType)) {
     return malformed('A Path is asked for a Step type.');
   }
-  // Side turns: getting up and leaning back take of the Time left before the first Step does.
+  // Phases: getting up and leaning back take of the Time left before the first Step does.
   const { turnBased, rules } = sim;
   const lead = turnBased
     ? (unit.c.kneeling ? rules.standUpTime : 0) + (unit.c.lean === null ? 0 : rules.leanTime)
@@ -1712,7 +1715,7 @@ export function tacticalBodies(
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
-    // Side turns, Shot cost: the rules have made the shot already, so its Spread is the one it was made with.
+    // Phases, Shot cost: the rules have made the shot already, so its Spread is the one it was made with.
     const spread =
       sighted === null
         ? null
@@ -1906,7 +1909,7 @@ function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive
   const { name } = unit.c;
   switch (reason) {
     case 'releasedAlready':
-      return `${name} has sent an Explosive in this Side turn already.`;
+      return `${name} has sent an Explosive in this Phase already.`;
     case 'notCarried':
       return `${name} carries no ${explosive.name}.`;
     case 'tileObject':

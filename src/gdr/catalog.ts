@@ -1214,7 +1214,9 @@ const schemas = {
       burn_interval: whole(1),
       burn_damage: whole(0),
       door_burn_time: whole(1),
-      side_turn_time: whole(1),
+      phase_time: whole(1),
+      burn_rounds: whole(1),
+      ducking_time_share: hundredths(0),
       time_limit: whole(1),
     })
     .transform((g) => ({
@@ -1256,7 +1258,9 @@ const schemas = {
       burnInterval: g.burn_interval,
       burnDamage: g.burn_damage,
       doorBurnTime: g.door_burn_time,
-      sideTurnTime: g.side_turn_time,
+      phaseTime: g.phase_time,
+      burnRounds: g.burn_rounds,
+      duckingTimeShare: g.ducking_time_share,
       timeLimit: g.time_limit,
     })),
   // TAI, TacticalAiParameters: each time is a whole number of Ticks of at least 1, and each weight and factor is read
@@ -1710,7 +1714,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['blow_time', parameters.blowTime],
     ['burn_interval', parameters.burnInterval],
     ['door_burn_time', parameters.doorBurnTime],
-    ['side_turn_time', parameters.sideTurnTime],
+    ['phase_time', parameters.phaseTime],
   ];
   const problems = longTimeProblems(owner, times);
   for (const [property, stepType] of stepTypes) {
@@ -1764,6 +1768,12 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
   }
   if (parameters.throwScatter > 100) {
     problems.push(`${owner}: throw_scatter must be from 0 to 1`);
+  }
+  if (parameters.duckingTimeShare > 100) {
+    problems.push(`${owner}: ducking_time_share must be from 0 to 1`);
+  }
+  if (2 * parameters.burnRounds * parameters.phaseTime > 10_000) {
+    problems.push(`${owner}: burn_rounds must come to at most 10000 Ticks, at 2 phase_time each`);
   }
   return problems;
 }
@@ -2268,7 +2278,9 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['burnInterval', 'burn_interval', 'whole'],
   ['burnDamage', 'burn_damage', 'whole'],
   ['doorBurnTime', 'door_burn_time', 'whole'],
-  ['sideTurnTime', 'side_turn_time', 'whole'],
+  ['phaseTime', 'phase_time', 'whole'],
+  ['burnRounds', 'burn_rounds', 'whole'],
+  ['duckingTimeShare', 'ducking_time_share', 'hundredths'],
   ['timeLimit', 'time_limit', 'whole'],
 ];
 

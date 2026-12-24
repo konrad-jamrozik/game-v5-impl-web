@@ -1315,6 +1315,9 @@ function blastsOf(sim: Sim): boolean {
     }
   }
   let burning: BurningTile[] | null = null;
+  // In a Turn-based Tactical combat flames burn for whole Phases, the one in which they start included.
+  const { phaseTime } = sim.rules;
+  const from = sim.turnBased ? Math.floor((sim.time - TICK) / phaseTime) * phaseTime : after;
   for (const blast of blasts) {
     const { burnRadius, burnTime } = blast.explosive;
     if (burnRadius === null || burnTime === null) {
@@ -1329,10 +1332,10 @@ function blastsOf(sim: Sim): boolean {
       const already = burning[place];
       if (already !== undefined) {
         // A Tile that burns already burns until the later of its two ends.
-        burning[place] = { ...already, until: Math.max(already.until, after + burnTime) };
+        burning[place] = { ...already, until: Math.max(already.until, from + burnTime) };
         continue;
       }
-      burning.push({ tile, since: after, until: after + burnTime });
+      burning.push({ tile, since: after, until: from + burnTime });
       // TAI, Decisions: the Tile on which a Combatant stands comes to be a Burning Tile.
       for (const unit of sim.units) {
         if (unit.able && unit.at === index) {

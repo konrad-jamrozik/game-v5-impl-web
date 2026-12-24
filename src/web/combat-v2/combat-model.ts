@@ -70,7 +70,7 @@ import {
   type TacticalRules,
   type TacticalPlan,
   type TacticalShotOption,
-  type TacticalSideTurn,
+  type TacticalPhase,
   type TacticalShotRecord,
   type TacticalSighting,
   type TacticalStrain,
@@ -191,8 +191,8 @@ export const PAUSE_KEY_CODE = 'Backquote';
 /** CSIM2, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
 export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
-/** CSIM2, Fight, End Side turn: the key that presses it in a Turn-based Tactical combat. */
-export const END_SIDE_TURN_KEY = 'Backspace';
+/** CSIM2, Fight, End Phase: the key that presses it in a Turn-based Tactical combat. */
+export const END_PHASE_KEY = 'Backspace';
 /** CSIM2, Sight: the keys of the select and of the checkbox. */
 export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
@@ -368,25 +368,28 @@ export function timeLine(time: number, running: boolean): string {
 }
 
 /**
- * CSIM2, Fight, Side turn: the Side turn under way in a Turn-based Tactical combat and whose it is, e.g.
- * "Side turn 5: Agents' side"; null in a Simultaneous one, which has none.
+ * CSIM2, Fight, Phase: the Phase under way in a Turn-based Tactical combat and its Combat round, e.g.
+ * "Combat round 3 · Agents' phase"; null in a Simultaneous one, which has none.
  */
-export function sideTurnLine({ turn }: Pick<TacticalCombatState, 'turn'>): string | null {
-  return turn === null ? null : `Side turn ${turn.number}: ${SIDE_NAMES[turn.side]}`;
+export function phaseLine({ turn }: Pick<TacticalCombatState, 'turn'>): string | null {
+  return turn === null ? null : phaseText(turn);
 }
 
+const phaseText = ({ side, number }: { readonly side: Side; readonly number: number }): string =>
+  `Combat round ${Math.ceil(number / 2)} · ${side === 'agents' ? "Agents' phase" : "Enemies' phase"}`;
+
 /**
- * CSIM2, Fight, End Side turn: why the button is disabled, e.g. since the Tactical AI plays the side that acts; null
- * while whoever plays that side may end its Side turn.
+ * CSIM2, Fight, End Phase: why the button is disabled, e.g. since the Tactical AI plays the side that acts; null
+ * while whoever plays that side may end its Phase.
  */
-export function endSideTurnDisabledReason({ turn, stage, aiOn }: TacticalCombatState): string | null {
+export function endPhaseDisabledReason({ turn, stage, aiOn }: TacticalCombatState): string | null {
   if (turn === null || stage !== 'fight') {
-    return 'No Side turn is under way';
+    return 'No Phase is under way';
   }
   if (aiOn[turn.side]) {
     return `The AI plays the ${SIDE_NAMES[turn.side]}. Untick "AI plays this side" to play it by hand`;
   }
-  return turn.ended ? 'The Side turn has ended' : null;
+  return turn.ended ? 'The Phase has ended' : null;
 }
 
 /**
@@ -400,13 +403,13 @@ export function timeLeftLine(state: TacticalCombatState, combatant: TacticalComb
 }
 
 /**
- * CSIM2, Fight, Selected Combatant: the Time left of a Combatant beside the time that each has in a Side turn, e.g.
+ * CSIM2, Fight, Selected Combatant: the Time left of a Combatant beside the time that each has in a Phase, e.g.
  * "Time left 12.6 / 50 TU"; null where `timeLeftLine` is null.
  */
 export function timeLeftOfWholeLine(state: TacticalCombatState, combatant: TacticalCombatant): string | null {
   return timeLeftLine(state, combatant) === null
     ? null
-    : `Time left ${timeUnitsText(combatant.timeLeft ?? 0)} / ${timeUnitsText(state.rules.sideTurnTime)} TU`;
+    : `Time left ${timeUnitsText(combatant.timeLeft ?? 0)} / ${timeUnitsText(state.rules.phaseTime)} TU`;
 }
 
 /** CSIM2, Fight, Combatants: current health over `health`, e.g. "24 / 30". */
@@ -956,7 +959,7 @@ export function explosiveButtons(
   const unable = !ableToFight(combatant)
     ? `${combatant.name} is not Able to fight`
     : combatant.released === true
-      ? `${combatant.name} has sent an Explosive in this Side turn already`
+      ? `${combatant.name} has sent an Explosive in this Phase already`
       : null;
   return state.explosives.flatMap((explosive): ExplosiveButton[] => {
     const count = combatant.explosives[explosive.id] ?? 0;
@@ -968,7 +971,7 @@ export function explosiveButtons(
     const taking =
       state.turn === null
         ? ''
-        : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant, which makes at most one in a Side turn`;
+        : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant, which makes at most one in a Phase`;
     // Set: the Explosive is set on the Tile the Combatant stands on, so a click on another Tile sends it there first.
     const click = set
       ? 'a click on the Tile the Combatant stands on gives it the Use explosive with it there, and a click on another Tile gives it the Go to that Tile and then the Use explosive'
@@ -1001,7 +1004,7 @@ export function explosiveMarked(
     return null;
   }
   if (combatant.released === true) {
-    // TCOMBAT, Release: it makes no other in this Side turn.
+    // TCOMBAT, Release: it makes no other in this Phase.
     return null;
   }
   const explosive = state.explosives.find((item) => item.id === marked);
@@ -1384,8 +1387,8 @@ export const STRAIN_HELP_LINE =
   'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
-export const SIDE_TURNS_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where they act one after the other, each in a Side turn, the Agents' side first. In a Side turn of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Side turn of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Side turn. End Side turn, or the Backspace key, ends the Side turn of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+export const PHASES_HELP_LINE =
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Phase of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. Fire that has it Ducking takes that Time left from it, and leaves it only a part of its time in the next Phase of its side; its Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1399,7 +1402,7 @@ export const VIEW_HELP_PART: { readonly heading: string; readonly text: string }
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
-  { heading: 'Side turns', text: SIDE_TURNS_HELP_LINE },
+  { heading: 'Phases', text: PHASES_HELP_LINE },
   { heading: 'Explosives', text: EXPLOSIVES_HELP_LINE },
   { heading: 'Blasts', text: BLAST_HELP_LINE },
   { heading: 'Line of sight', text: SIGHT_HELP_LINE },
@@ -1408,7 +1411,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Backspace: End Side turn. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
+    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
   VIEW_HELP_PART,
 ];
@@ -1594,8 +1597,8 @@ function inputText(state: TacticalCombatState, input: TacticalInput): string {
     }
     case 'setTacticalAi':
       return `The AI of the ${SIDE_NAMES[input.side]} is turned ${input.on ? 'on' : 'off'}`;
-    case 'endSideTurn':
-      return 'The Side turn is ended by hand';
+    case 'endPhase':
+      return 'The Phase is ended by hand';
   }
 }
 
@@ -1633,8 +1636,8 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
       return `${nameOf(state, entry.combatant)} comes to`;
     case 'collapsed':
       return `${nameOf(state, entry.combatant)} drops from exhaustion`;
-    case 'sideTurn':
-      return `Side turn ${entry.number}: ${SIDE_NAMES[entry.side]}`;
+    case 'phase':
+      return phaseText(entry);
   }
 }
 
@@ -1856,7 +1859,7 @@ export type StepOffer =
  * CSIM2, End and replay: what a step does at a time of a Tactical combat whose latest moment is `latest`. It moves the
  * replay, no further than the start or that moment. At that moment of a fight that has not ended, the steps of +1 Tick
  * and of +1 TU let the fight itself go on by as much, and the greater ones do nothing. Nor do those while the fight
- * `waits` for whoever plays the side whose Side turn it is.
+ * `waits` for whoever plays the side whose Phase it is.
  */
 export function stepOffer(
   step: ReplayStep,
@@ -1878,7 +1881,7 @@ export function stepOffer(
     return { kind: 'none', reason: 'This is the end of the fight' };
   }
   if (waits) {
-    return { kind: 'none', reason: 'The Side turn waits for a Tactical order or for End Side turn' };
+    return { kind: 'none', reason: 'The Phase waits for a Tactical order or for End Phase' };
   }
   return step.by === 1
     ? { kind: 'goOn', ticks: ticks / TICK }
@@ -3428,7 +3431,7 @@ export function blastsRead(
 
 /**
  * CSIM2, Blasts on the Map view, Flames: the Burning Tiles of a state, over each of which flames stand. In a Turn-based
- * Tactical combat a Tile burns by the time of the rules, which stands still while a Side turn is shown, so its flames
+ * Tactical combat a Tile burns by the time of the rules, which stands still while a Phase is shown, so its flames
  * are drawn as those of one that has burned for a while and burns on for what the rules leave it.
  */
 export function flamesOf(state: TacticalCombatState): FlameTile[] {
@@ -3826,9 +3829,13 @@ export function sideCommand(state: TacticalCombatState, side: Side): SideCommand
 }
 
 /**
- * CSIM2, Fight, Sides: how many Explosive tokens a side holds of those it held at Begin, e.g. "Explosive tokens 2 / 4".
+ * CSIM2, Fight, Sides: how many Explosive tokens a side holds of those it held at Begin, e.g. "Explosive tokens 2 / 4";
+ * null in a Turn-based Tactical combat, which has none.
  */
-export function explosiveTokensLine(state: TacticalCombatState, side: Side): string {
+export function explosiveTokensLine(state: TacticalCombatState, side: Side): string | null {
+  if (state.mode === 'turnBased') {
+    return null;
+  }
   const atBegin = explosiveTokensAtBegin(
     state.ai,
     state.combatants.filter((combatant) => combatant.side === side).length,
@@ -3982,7 +3989,7 @@ function figureSymbols(
         // What an opponent has left of its time is nothing that the side whose knowledge is shown knows.
         timeLeft:
           state.turn !== null && readings.healthBars && stands && !opponent
-            ? clamp01((combatant.timeLeft ?? 0) / state.rules.sideTurnTime)
+            ? clamp01((combatant.timeLeft ?? 0) / state.rules.phaseTime)
             : null,
         strain: strain === null || opponent ? [] : strainStrips(combatant, strainOf.get(combatant.id)),
       },
@@ -4021,11 +4028,11 @@ function figureLabels(
 }
 
 /**
- * CSIM2, Symbols, Go to marks: the Tiles that each Combatant still steps to in the Side turn shown, by its place among the
+ * CSIM2, Symbols, Go to marks: the Tiles that each Combatant still steps to in the Phase shown, by its place among the
  * Combatants, in their order: the rules have made these Steps, and they are shown one after another.
  */
 const stepsAhead = new WeakMap<object, ReadonlyMap<number, readonly TilePosition[]>>();
-function stepsAheadIn({ pending }: TacticalSideTurn): ReadonlyMap<number, readonly TilePosition[]> {
+function stepsAheadIn({ pending }: TacticalPhase): ReadonlyMap<number, readonly TilePosition[]> {
   let steps = stepsAhead.get(pending);
   if (steps === undefined) {
     const found = new Map<number, TilePosition[]>();
@@ -4051,7 +4058,7 @@ function stepsAheadIn({ pending }: TacticalSideTurn): ReadonlyMap<number, readon
  * CSIM2, Symbols, Go to marks: where the Job of a Combatant in a Plan has it go, while it is not there: that Tile, what
  * is left of its way, and the Tile of the way on which it waits for the others until they are ready. Null for a
  * Combatant that goes nowhere by a Job, e.g. one that has a Tactical order by hand. In a Turn-based Tactical combat: the
- * way it still goes in the Side turn shown, whoever gave it.
+ * way it still goes in the Phase shown, whoever gave it.
  */
 export function wayOfJob(
   state: TacticalCombatState,

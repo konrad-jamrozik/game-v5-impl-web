@@ -324,7 +324,7 @@ export interface FigureSymbols {
   /** Its Health bar; null while Health bars are off. */
   readonly health: HealthBar | null;
   /**
-   * How much of the time of a Side turn it has left, from 0 to 1, which has a bar under its Health bar in a Turn-based
+   * How much of the time of a Phase it has left, from 0 to 1, which has a bar under its Health bar in a Turn-based
    * Tactical combat; null in any other, and while Health bars are off.
    */
   readonly timeLeft: number | null;

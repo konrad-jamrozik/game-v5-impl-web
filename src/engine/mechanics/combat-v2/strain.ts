@@ -200,10 +200,21 @@ export const endsTimeUnit = (time: number): boolean => time % TIME_UNIT === 0;
 
 /**
  * TSTRAIN, Suppression: a Combatant is Ducking from the Tick in which its Suppression comes to be at least
- * `ducking_start` until it is at most `ducking_end`. Gives whether that changed.
+ * `ducking_start` until it is at most `ducking_end`. In a Turn-based Tactical combat it does not duck in a Phase of
+ * its own side but once that ends, it then loses its Time left, and it goes on Ducking until its side acts again. Gives
+ * whether that changed.
  */
 export function settleDucking(sim: Sim, unit: Unit): boolean {
   const { suppressionHundredths, ducking } = unit.c;
+  if (sim.turnBased) {
+    if (ducking || unit.c.side === sim.acts || suppressionHundredths < sim.strain.duckingStart) {
+      return false;
+    }
+    unit.c.ducking = true;
+    unit.c.timeLeft = 0;
+    bodiesChanged(sim);
+    return true;
+  }
   const now = ducking
     ? suppressionHundredths > sim.strain.duckingEnd
     : suppressionHundredths >= sim.strain.duckingStart;

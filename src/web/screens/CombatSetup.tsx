@@ -498,7 +498,7 @@ export function ArchetypesTab(props: {
 
 /** CSIM2, Setup, Combat mode: what the tooltip of the select says. */
 const COMBAT_MODE_TOOLTIP =
-  'Simultaneous: both sides act at the same time. Turn-based: one side acts, and then the other, each in a Side turn';
+  'Simultaneous: both sides act at the same time. Turn-based: one side acts, and then the other, each in a Phase';
 
 /**
  * CSIM2, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place. The Drill tab of the Tactics

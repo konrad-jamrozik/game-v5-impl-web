@@ -207930,7 +207930,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "burn_interval": 50,
         "burn_damage": 4,
         "door_burn_time": 220,
-        "side_turn_time": 500,
+        "phase_time": 500,
+        "burn_rounds": 2,
+        "ducking_time_share": {
+          "$decimal": "0.5"
+        },
         "time_limit": 60000
       }
     ]

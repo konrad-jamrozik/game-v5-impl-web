@@ -1,13 +1,13 @@
 /**
- * TCOMBAT, Side turns, Shown: how what the rules make in a Side turn comes to be shown. The rules make one Tactical
- * action after another, each by the state that the ones before it left, so the outcome of a Side turn never depends on
+ * TCOMBAT, Phases, Shown: how what the rules make in a Phase comes to be shown. The rules make one Tactical
+ * action after another, each by the state that the ones before it left, so the outcome of a Phase never depends on
  * what is shown when. Every Tactical action then becomes changes, each with the time from which it is shown, and
  * Tactical actions that do not depend on each other are shown at the same time: a change waits only for the changes made
  * before it that name one of its Combatants or one of its Tiles. So a hundred Combatants walk at once, while the second
  * of two that shoot at one opponent makes its Fire after that of the first has told, however long that one took to come.
  *
  * There are two times. The time of the Tactical combat is that of what is shown. What a rule lets last, e.g. how long a
- * Tile burns, counts the time of the rules instead, which grows by `side_turn_time` with each Side turn; see
+ * Tile burns, counts the time of the rules instead, which grows by `phase_time` with each Phase; see
  * `rulesTimeOf` in `tactical-state.ts`.
  */
 import type { EdgePosition } from './map.ts';
@@ -19,7 +19,7 @@ import type {
   TacticalCombatant,
   TacticalCombatState,
   TacticalLogEntry,
-  TacticalSideTurn,
+  TacticalPhase,
 } from './tactical-state.ts';
 import type { ShotRandom } from './tactical-ticks.ts';
 
@@ -42,8 +42,8 @@ export interface Turns {
   readonly shown: Shown;
   /** The time of the Tactical combat, i.e. of what is shown. */
   time: number;
-  /** See `TacticalSideTurn`. */
-  side: TacticalSideTurn['side'];
+  /** See `TacticalPhase`. */
+  side: TacticalPhase['side'];
   number: number;
   started: number;
   showedLast: number;

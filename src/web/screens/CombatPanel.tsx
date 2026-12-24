@@ -1096,12 +1096,14 @@ export function CombatPanel(props: {
                           });
                         }}
                       />
-                      <span
-                        className="combat-explosive-tokens"
-                        data-testid={`combat-explosive-tokens-${side}`}
-                      >
-                        {explosiveTokensLine(state, side)}
-                      </span>
+                      {explosiveTokensLine(state, side) === null ? null : (
+                        <span
+                          className="combat-explosive-tokens"
+                          data-testid={`combat-explosive-tokens-${side}`}
+                        >
+                          {explosiveTokensLine(state, side)}
+                        </span>
+                      )}
                       {side !== 'agents' ? null : (
                         <Button
                           testId="combat-retreat"

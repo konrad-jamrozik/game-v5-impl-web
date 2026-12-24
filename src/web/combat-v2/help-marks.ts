@@ -465,7 +465,7 @@ const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => ({
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
   ducking:
-    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. This symbol and the four after it stand in place of the Task symbol.',
+    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. In a Turn-based Tactical combat it makes no Reaction shot, and has less time in the next Phase of its side. This symbol and the four after it stand in place of the Task symbol.',
   freezing: 'the Combatant lost its nerve: it stays where it is with its head down.',
   fleeing: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
   firingWildly: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
@@ -569,7 +569,7 @@ const UNDER_GROUP: HelpGroup = {
     {
       heading: TIME_LEFT_LOOK.name,
       shownBy: 'healthBarsOn',
-      text: 'in a Turn-based Tactical combat, a thin green bar below the Health bar: how much of a Side turn the Combatant has left, to act with in its own Side turn, and for Reaction shots in that of the other side.',
+      text: 'in a Turn-based Tactical combat, a thin green bar below the Health bar: how much of a Phase the Combatant has left, to act with in its own Phase, and for Reaction shots in that of the other side.',
       pictures: HELP_VALUES.map((left) => ({
         key: String(left),
         caption: `${left}%`,

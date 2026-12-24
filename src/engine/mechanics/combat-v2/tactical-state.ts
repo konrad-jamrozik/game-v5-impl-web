@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 24;
+export const TACTICAL_COMBAT_FORMAT = 25;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -119,8 +119,12 @@ export interface TacticalRules extends ShotRules {
   readonly burnDamage: number;
   /** How long a Tile burns before a Door on one of its Edges burns through. */
   readonly doorBurnTime: number;
-  /** TCOMBAT, Side turns: how much time each Combatant has in a Side turn of a Turn-based Tactical combat. */
-  readonly sideTurnTime: number;
+  /** TCOMBAT, Phases: how much time each Combatant has in a Phase of a Turn-based Tactical combat. */
+  readonly phaseTime: number;
+  /** TCOMBAT, Burning Tiles: for how many Combat rounds flames burn in a Turn-based Tactical combat. */
+  readonly burnRounds: number;
+  /** TCOMBAT, Held back: the share, in hundredths, of its time that a Combatant which was Ducking has in a Phase. */
+  readonly duckingTimeShare: number;
   /** TCOMBAT, End of a Tactical combat: the time at which a Tactical combat ends whatever its state. */
   readonly timeLimit: number;
 }
@@ -675,12 +679,12 @@ export interface TacticalCombatant {
    */
   readonly left: { readonly tile: TilePosition; readonly at: number } | null;
   /**
-   * TCOMBAT, Time left: how much of its last Side turn the Combatant has not spent; absent in a Simultaneous Tactical
+   * TCOMBAT, Time left: how much of its last Phase the Combatant has not spent; absent in a Simultaneous Tactical
    * combat.
    */
   readonly timeLeft?: number;
   /**
-   * TCOMBAT, Release: whether it has made a Release since the last Side turn of its side started, so that it makes no
+   * TCOMBAT, Release: whether it has made a Release since the last Phase of its side started, so that it makes no
    * other in it; absent before its first.
    */
   readonly released?: boolean;
@@ -743,8 +747,8 @@ export type TacticalInput =
     ))
   /** Set Tactical AI: turns the Tactical AI of a side on or off. */
   | { readonly kind: 'setTacticalAi'; readonly side: Side; readonly on: boolean }
-  /** End Side turn: ends the Side turn under way, where whoever plays its side does it and not its Tactical AI. */
-  | { readonly kind: 'endSideTurn' };
+  /** End Phase: ends the Phase under way, where whoever plays its side does it and not its Tactical AI. */
+  | { readonly kind: 'endPhase' };
 
 /** A Tactical input made after Placement, with the time it was made at. */
 export interface TacticalInputRecord {
@@ -912,8 +916,8 @@ export type TacticalLogEntry =
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
   /** The retreat that the Tactical AI started. */
   | { readonly time: number; readonly kind: 'retreat' }
-  /** TCOMBAT, Side turns: a Side turn started, the `number`th of the Tactical combat, counted from 1. */
-  | { readonly time: number; readonly kind: 'sideTurn'; readonly side: Side; readonly number: number }
+  /** TCOMBAT, Phases: a Phase started, the `number`th of the Tactical combat, counted from 1. */
+  | { readonly time: number; readonly kind: 'phase'; readonly side: Side; readonly number: number }
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
 
 /**
@@ -932,7 +936,7 @@ export interface TacticalTraceEntry {
 export type ShownField = 'broken' | 'burning' | 'stage' | 'outcome';
 
 /**
- * TCOMBAT, Side turns, Shown: one change that the rules of a Turn-based Tactical combat have made and that the state
+ * TCOMBAT, Phases, Shown: one change that the rules of a Turn-based Tactical combat have made and that the state
  * does not show yet, e.g. a Step that a Combatant is still on its way to end. The rules make one Tactical action after
  * another, each by what the ones before it came to, and only then is it settled when each is shown, so that Tactical
  * actions which do not depend on each other are shown at the same time.
@@ -958,11 +962,11 @@ export interface TacticalChange {
   readonly log: readonly TacticalLogEntry[];
 }
 
-/** TCOMBAT, Side turns: the Side turn under way in a Turn-based Tactical combat. */
-export interface TacticalSideTurn {
+/** TCOMBAT, Phases: the Phase under way in a Turn-based Tactical combat. */
+export interface TacticalPhase {
   /** The side whose Combatants act in it. */
   readonly side: Side;
-  /** Its place among the Side turns of the Tactical combat, 1 for the first. */
+  /** Its place among the Phases of the Tactical combat, 1 for the first. */
   readonly number: number;
   /** The time of the Tactical combat from which it is shown, and that at which something of it was shown last. */
   readonly started: number;
@@ -971,10 +975,10 @@ export interface TacticalSideTurn {
   readonly ended: boolean;
   /** How many Tactical actions the rules have made; the random outcomes of the next derive from it. */
   readonly acts: number;
-  /** How many Side turns have gone by since a Combatant was last harmed, or since Begin. */
+  /** How many Phases have gone by since a Combatant was last harmed, or since Begin. */
   readonly quiet: number;
   /**
-   * TAI, Side turns: the Combatants of the side for which the Tactical AI has settled what they do in the Side turn, and
+   * TAI, Phases: the Combatants of the side for which the Tactical AI has settled what they do in the Phase, and
    * those that act once each that shoots at once has done so.
    */
   readonly done: readonly string[];
@@ -987,8 +991,8 @@ export interface TacticalCombatState {
   readonly format: typeof TACTICAL_COMBAT_FORMAT;
   /** TCOMBAT, Combat mode. */
   readonly mode: CombatMode;
-  /** The Side turn under way; null in a Simultaneous Tactical combat and during Placement. */
-  readonly turn: TacticalSideTurn | null;
+  /** The Phase under way; null in a Simultaneous Tactical combat and during Placement. */
+  readonly turn: TacticalPhase | null;
   /** The Combat map as it was at the start: a Door on it that is an Open Door is listed in `openDoors`. */
   readonly map: CombatMap;
   readonly rules: TacticalRules;
@@ -1171,7 +1175,9 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     burnInterval: parameters.burnInterval,
     burnDamage: parameters.burnDamage,
     doorBurnTime: parameters.doorBurnTime,
-    sideTurnTime: parameters.sideTurnTime,
+    phaseTime: parameters.phaseTime,
+    burnRounds: parameters.burnRounds,
+    duckingTimeShare: parameters.duckingTimeShare,
     timeLimit: parameters.timeLimit,
   };
 }
@@ -1381,7 +1387,7 @@ function rulesOf(value: unknown): TacticalRules | null {
   const standardStep = stepTypeTimesOf(value['standardStep']);
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
-  const { burnInterval, burnDamage, doorBurnTime, sideTurnTime } = value;
+  const { burnInterval, burnDamage, doorBurnTime, phaseTime, burnRounds, duckingTimeShare } = value;
   const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
   const { incapacitatedHealthShare } = value;
   const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
@@ -1432,7 +1438,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isWhole(unseenAttackerSpread, 1, 100) ||
     !isWhole(unspottedSpread, 100, 10_000) ||
     !isTime(blowTime, TICK, SPAN_MAX) ||
-    !isTime(sideTurnTime, TICK, SPAN_MAX) ||
+    !isTime(phaseTime, TICK, SPAN_MAX) ||
+    !isWhole(burnRounds, 1, SPAN_MAX) ||
+    !isWhole(duckingTimeShare, 0, 100) ||
     !isWhole(blowDamage, 0, 1000) ||
     !isWhole(strikeChance, 0, 100) ||
     !isWhole(leastStrikeChance, 0, strikeChance) ||
@@ -1471,7 +1479,9 @@ function rulesOf(value: unknown): TacticalRules | null {
     burnInterval,
     burnDamage,
     doorBurnTime,
-    sideTurnTime,
+    phaseTime,
+    burnRounds,
+    duckingTimeShare,
     timeLimit,
   };
 }
@@ -2140,7 +2150,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
   const { winded, ducking, unconscious, spotted, spottedBefore } = entry;
   const overlookedBy = looksOfValue(entry['overlookedBy']);
-  // TCOMBAT, Side turns, Shown: of what the rules have made, the later may be shown first, so what is shown of a
+  // TCOMBAT, Phases, Shown: of what the rules have made, the later may be shown first, so what is shown of a
   // Combatant may hold together only once all of it is shown. It is read as it is, or the rules would go on from less.
   const partlyShown = reading.mode === 'turnBased';
   const attributes = attributesOfValue(entry['attributes'], null);
@@ -2179,7 +2189,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     (spotted && contact !== null && !partlyShown) ||
     (invincible !== undefined && invincible !== true) ||
     (timeLeft === undefined) !== (reading.mode === 'simultaneous') ||
-    (timeLeft !== undefined && !isTime(timeLeft, 0, reading.rules.sideTurnTime)) ||
+    (timeLeft !== undefined && !isTime(timeLeft, 0, reading.rules.phaseTime)) ||
     (released !== undefined && (typeof released !== 'boolean' || reading.mode === 'simultaneous')) ||
     !names(entry['action']) ||
     !names(entry['order']) ||
@@ -2556,11 +2566,11 @@ function mapInOrder(value: unknown, pieces: PieceCatalog): CombatMap | null {
 }
 
 /**
- * The Side turn a value holds, or null. What it holds that is still to be shown is checked by its shape alone, since a
+ * The Phase a value holds, or null. What it holds that is still to be shown is checked by its shape alone, since a
  * screen takes a state at every frame and reads none of it; the rules check the Tactical combat that comes of it, as a
  * state is checked, before they go on from it (`turns.ts`).
  */
-function sideTurnOfValue(value: unknown): TacticalSideTurn | null {
+function phaseOfValue(value: unknown): TacticalPhase | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -2636,7 +2646,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
   const { plainView, mode } = value;
-  const turn = value['turn'] === null ? null : sideTurnOfValue(value['turn']);
+  const turn = value['turn'] === null ? null : phaseOfValue(value['turn']);
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
   const agentsTactician = tacticianOfValue(tacticians['agents'], map);
   const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
@@ -2649,7 +2659,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     typeof plainView !== 'boolean' ||
     !COMBAT_MODES.some((each) => each === mode) ||
     (value['turn'] !== null && turn === null) ||
-    // A Side turn is under way exactly from Begin on in a Turn-based Tactical combat.
+    // A Phase is under way exactly from Begin on in a Turn-based Tactical combat.
     (turn !== null) !== (mode === 'turnBased' && stage !== 'placement') ||
     log === null ||
     inputs === null ||
@@ -2762,30 +2772,30 @@ export function aimTargetOf({
 }
 
 /**
- * TCOMBAT, Side turns: the time of the rules in a Turn-based Tactical combat at the start of the Side turn under way,
- * which grows by `side_turn_time` with each Side turn; the time of the Tactical combat itself in a Simultaneous one.
+ * TCOMBAT, Phases: the time of the rules in a Turn-based Tactical combat at the start of the Phase under way,
+ * which grows by `phase_time` with each Phase; the time of the Tactical combat itself in a Simultaneous one.
  * How long ago something was that a state holds with its time, e.g. when a Contact was seen last, is counted from it.
  */
 export const rulesTimeOf = (state: Pick<TacticalCombatState, 'mode' | 'turn' | 'time' | 'rules'>): number =>
-  state.mode === 'simultaneous' ? state.time : ((state.turn?.number ?? 1) - 1) * state.rules.sideTurnTime;
+  state.mode === 'simultaneous' ? state.time : ((state.turn?.number ?? 1) - 1) * state.rules.phaseTime;
 
-/** TCOMBAT, Side turns: how long the time still goes on after the last that was shown, so that it is seen to its end. */
+/** TCOMBAT, Phases: how long the time still goes on after the last that was shown, so that it is seen to its end. */
 const PLAYS_ON = 10 * TIME_UNIT;
 
-/** Whether a Side turn waits at a time for whoever plays its side, whose Tactical AI is on or off; see `isWaiting`. */
-export const sideTurnWaits = (
-  turn: Pick<TacticalSideTurn, 'started' | 'shown' | 'ended' | 'pending'>,
+/** Whether a Phase waits at a time for whoever plays its side, whose Tactical AI is on or off; see `isWaiting`. */
+export const phaseWaits = (
+  turn: Pick<TacticalPhase, 'started' | 'shown' | 'ended' | 'pending'>,
   aiOn: boolean,
   time: number,
 ): boolean =>
   !aiOn && !turn.ended && turn.pending.length === 0 && time >= Math.max(turn.started, turn.shown + PLAYS_ON);
 
 /**
- * TCOMBAT, Side turns: whether a Turn-based Tactical combat waits for whoever plays the side that acts: its Tactical AI
- * is off, it has not ended its Side turn, and everything it did has been shown. Its time does not go on then.
+ * TCOMBAT, Phases: whether a Turn-based Tactical combat waits for whoever plays the side that acts: its Tactical AI
+ * is off, it has not ended its Phase, and everything it did has been shown. Its time does not go on then.
  */
 export const isWaiting = ({ turn, stage, aiOn, time }: TacticalCombatState): boolean =>
-  turn !== null && stage === 'fight' && sideTurnWaits(turn, aiOn[turn.side], time);
+  turn !== null && stage === 'fight' && phaseWaits(turn, aiOn[turn.side], time);
 
 /** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */
 export function timeUnitsOf(time: number): number {

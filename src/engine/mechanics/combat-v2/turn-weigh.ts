@@ -1,8 +1,8 @@
 /**
- * TAI, Side turns: what the Tactical AI of a side reads of a Turn-based Tactical combat to weigh what one of its
+ * TAI, Phases: what the Tactical AI of a side reads of a Turn-based Tactical combat to weigh what one of its
  * Combatants may do. The opponents stand still while the side acts, so it is told exactly, for each Tile, which of them
  * see it, which still have Time left for a Reaction shot at whoever comes there, what each could do there in its next
- * Side turn, also from around a corner, and how much a Tile is worth on the way to where a Combatant fights best.
+ * Phase, also from around a corner, and how much a Tile is worth on the way to where a Combatant fights best.
  *
  * Every harm is in hundredths of health, every worth a share of one Combatant put out of the fight, and every time in
  * Ticks. It reads only what the side knows, from the picture of the side, and all it keeps follows from that.
@@ -17,20 +17,20 @@ import { plansOf, type ShooterPlans } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, postureOf, type Sim, type Unit } from './tactical-sim.ts';
 import { isDucking, type TacticalRules } from './tactical-state.ts';
 
-/** The numbers the Tactical AI weighs a Side turn by; each worth is a share of one Combatant. */
+/** The numbers the Tactical AI weighs a Phase by; each worth is a share of one Combatant. */
 export const TURN_AI = {
   /** What of the worth of harm is the harm itself; the rest is the chance that it puts whoever takes it out. */
   hurt: 0.35,
   sure: 1.6,
   /** What the fall of one of its own counts for, where that of an opponent counts for 1. */
   caution: 1,
-  /** What of that is left with each Side turn in which nobody fights, after so many of them, and at the least. */
+  /** What of that is left with each Phase in which nobody fights, after so many of them, and at the least. */
   patience: 3,
   bolder: 0.8,
   boldest: 0.35,
   /** What counts of it for the Agents' side until the first shot: they have come to fight. */
   begins: 0.6,
-  /** How many Side turns a place counts for, and what a Side turn on the way to a better one costs. */
+  /** How many Phases a place counts for, and what a Phase on the way to a better one costs. */
   ahead: 1.6,
   way: 0.16,
   /** What an opponent does from a Tile to which it first has to go counts for, and one that is not Spotted. */
@@ -38,7 +38,7 @@ export const TURN_AI = {
   thought: 0.6,
   /** What of its estimated harm a Combatant deals on the move and takes: nothing is as sure as an estimate. */
   deals: 0.9,
-  /** What Time left at the end is worth for Reaction shots, for a whole Side turn of it. */
+  /** What Time left at the end is worth for Reaction shots, for a whole Phase of it. */
   watch: 0.1,
   /** What it takes from a place that it lies open all round, and that another of the side is right beside it. */
   open: 0.12,
@@ -50,9 +50,9 @@ export const TURN_AI = {
   watched: 40,
 };
 
-/** What a Reaction shot costs, about, i.e. a Snap shot of a Rifle, which takes about a third of a Side turn. */
-export const reactionCost = ({ sideTurnTime }: Pick<TacticalRules, 'sideTurnTime'>): number =>
-  Math.round(0.35 * sideTurnTime);
+/** What a Reaction shot costs, about, i.e. a Snap shot of a Rifle, which takes about a third of a Phase. */
+export const reactionCost = ({ phaseTime }: Pick<TacticalRules, 'phaseTime'>): number =>
+  Math.round(0.35 * phaseTime);
 
 /** The worths of harm by its share of what puts whoever takes it out, in steps of `1 / FINE` up to `MOST`. */
 const FINE = 64;
@@ -80,23 +80,23 @@ export function toughnessOf(sim: Sim, { c }: Unit): number {
   return Math.max(100, 100 * c.currentArmor + left);
 }
 
-/** From how many Tiles an opponent is taken to shoot in its next Side turn beside its own, i.e. one to each side. */
+/** From how many Tiles an opponent is taken to shoot in its next Phase beside its own, i.e. one to each side. */
 const POSTS = 8;
 
-/** What one opponent may do in its next Side turn: from where it stands, and from where it can go and still shoot. */
+/** What one opponent may do in its next Phase: from where it stands, and from where it can go and still shoot. */
 interface Threat {
-  /** The Tiles it may shoot from, and what counts of a whole Side turn of its fire from each. */
+  /** The Tiles it may shoot from, and what counts of a whole Phase of its fire from each. */
   readonly posts: readonly {
     readonly at: number;
     readonly x: number;
     readonly y: number;
     readonly share: number;
   }[];
-  /** The harm it would do in its Side turn, by `tile × 10 + posture`. */
+  /** The harm it would do in its Phase, by `tile × 10 + posture`. */
   readonly harm: Map<number, number>;
 }
 
-/** An opponent that the side knows of, as a Side turn weighs it. */
+/** An opponent that the side knows of, as a Phase weighs it. */
 export interface TurnFoe {
   readonly unit: Unit;
   readonly at: number;
@@ -111,7 +111,7 @@ export interface TurnFoe {
   readonly open: Int32Array;
   readonly range: number;
   readonly threat: Threat;
-  /** What of its next Side turn it can fight in, from 0 to 1: one under heavy fire keeps its head down first. */
+  /** What of its next Phase it can fight in, from 0 to 1: one that is Ducking has less time in it. */
   readonly fit: number;
   /** TCOMBAT, Reaction shot: the Time left it can answer with, 0 for one that cannot; and its cheapest Shot cost. */
   readonly left: number;
@@ -152,15 +152,15 @@ function remembered<T>(map: Map<string, T>, key: string, make: () => T, most = K
 
 const squareAt = (dx: number, dy: number): number => Math.min(2047, dx * dx + dy * dy);
 
-/** Where an opponent may shoot from in its next Side turn. */
+/** Where an opponent may shoot from in its next Phase. */
 function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number): Threat {
   const { ground } = sim;
   const { width } = ground;
-  const { sideTurnTime } = sim.rules;
+  const { phaseTime } = sim.rules;
   const x = unit.at % width;
   const y = Math.floor(unit.at / width);
   const posts = [{ at: unit.at, x, y, share: 1 }];
-  const field = pathField(ground, steps, unit.at, null, sideTurnTime - least);
+  const field = pathField(ground, steps, unit.at, null, phaseTime - least);
   // The Tile furthest off to each side, since from there it sees what it does not see from where it stands.
   const best: { at: number; far: number; time: number }[] = [];
   for (const at of field.reached) {
@@ -183,7 +183,7 @@ function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number): Threat
         at: post.at,
         x: post.at % width,
         y: Math.floor(post.at / width),
-        share: (TURN_AI.comes * (sideTurnTime - post.time)) / sideTurnTime,
+        share: (TURN_AI.comes * (phaseTime - post.time)) / phaseTime,
       });
     }
   }
@@ -198,20 +198,15 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[]): TurnFoe[] {
   return foes.map((unit) => {
     const { c, at } = unit;
     const plans = plansOf(sim, unit);
-    const least = plans.kneeling.reduce((time, plan) => Math.min(time, plan.time), rules.sideTurnTime);
+    const least = plans.kneeling.reduce((time, plan) => Math.min(time, plan.time), rules.phaseTime);
     const steps = stepTimesOf(sim, unit, 'standard');
     const spotted = isSpotted(sim, unit);
     const who = `${c.handling.weapon} ${plans.accuracy} ${plans.damage} ${unit.sightRange}`;
     const threat = remembered(threats, `${at} ${who} ${steps.straight}`, () =>
       threatOf(sim, unit, steps, least),
     );
-    // Suppression, Ducking: whoever ducks waits until its Suppression is down to `ducking_end`.
-    const { suppressionFade, duckingEnd } = sim.strain;
-    const waits = isDucking(c)
-      ? (Math.max(0, c.suppressionHundredths - duckingEnd) / suppressionFade) * TIME_UNIT
-      : 0;
     const reacts = !unit.standIn && c.unnerved === null && !isDucking(c);
-    const left = reacts ? (spotted ? (c.timeLeft ?? 0) : rules.sideTurnTime) : 0;
+    const left = reacts ? (spotted ? (c.timeLeft ?? 0) : rules.phaseTime) : 0;
     const counts = plans.kneeling.map((plan) => Math.floor(left / plan.time)).join(' ');
     return {
       unit,
@@ -227,7 +222,7 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[]): TurnFoe[] {
       threat,
       fit:
         (unit.standIn ? 0.4 : spotted ? 1 : 0.8) *
-        (c.unnerved === null ? Math.max(0, 1 - waits / rules.sideTurnTime) : 0.3),
+        (c.unnerved !== null ? 0.3 : c.ducking ? rules.duckingTimeShare / 100 : 1),
       left: left >= least ? left : 0,
       least,
       once: remembered(onces, `${at} ${c.facing} ${who} ${counts}`, () => new Map<number, number>()),
@@ -236,7 +231,7 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[]): TurnFoe[] {
 }
 
 /**
- * The harm that an opponent would do in its next Side turn, were it to fight nobody else, to a Combatant on a Tile with
+ * The harm that an opponent would do in its next Phase, were it to fight nobody else, to a Combatant on a Tile with
  * a body, a place in `POSTURES`: from the best of the Tiles it may shoot from, past what cover the Tile has.
  */
 export function threatAt(ground: Ground, time: number, foe: TurnFoe, tile: number, posture: number): number {
@@ -300,14 +295,14 @@ const LISTS = 8192;
 
 /**
  * What each Tile draws from `gains`, the worth of being on each Tile, NaN for a Tile that is worth nothing by itself:
- * the most that a Tile it can reach is worth, less `TURN_AI.way` for each Side turn of the way there by Standard steps.
+ * the most that a Tile it can reach is worth, less `TURN_AI.way` for each Phase of the way there by Standard steps.
  * `slow` gives for each Tile how much longer a Step onto it counts, as a share of its time.
  */
 export function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null): Draw {
   const { ground } = sim;
   const { size, stepTo, stepOpens } = ground;
   const { straight, diagonal, door } = ground.steps.standard;
-  const rate = TURN_AI.way / sim.rules.sideTurnTime;
+  const rate = TURN_AI.way / sim.rules.phaseTime;
   let greatest = -Infinity;
   for (let tile = 0; tile < size; tile += 1) {
     const gain = gains[tile] as number;
@@ -377,14 +372,14 @@ export function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null)
   }
   for (let tile = 0; tile < size; tile += 1) {
     const at = cost[tile] as number;
-    worth[tile] = at === UNREACHED ? greatest - 1000 * rate * sim.rules.sideTurnTime : greatest - rate * at;
+    worth[tile] = at === UNREACHED ? greatest - 1000 * rate * sim.rules.phaseTime : greatest - rate * at;
   }
   return { worth };
 }
 
 /**
  * Where a Combatant like `unit` fights best against `foes`: what each Tile from which it sees one of them is worth to it
- * for a whole Side turn there, i.e. what it deals to the one it deals the most to, past the cover that one has from
+ * for a whole Phase there, i.e. what it deals to the one it deals the most to, past the cover that one has from
  * there, less what those that see the Tile do to it behind the cover it has; and from there how much every Tile draws it
  * on, by ways that keep out of what the opponents see.
  */
@@ -410,7 +405,7 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
     key,
     () => {
       const open = openRatesOf(sim, unit);
-      const turn = sim.rules.sideTurnTime / TIME_UNIT;
+      const turn = sim.rules.phaseTime / TIME_UNIT;
       const best = new Float32Array(size);
       const sum = new Float32Array(size);
       const harm = new Float32Array(size);

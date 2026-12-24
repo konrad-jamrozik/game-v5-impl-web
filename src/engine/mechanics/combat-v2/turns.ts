@@ -1,8 +1,8 @@
 /**
- * TCOMBAT, Combat mode, Turn-based: how a Turn-based Tactical combat goes on. In each Side turn one side acts: its
+ * TCOMBAT, Combat mode, Turn-based: how a Turn-based Tactical combat goes on. In each Phase one side acts: its
  * Tactical AI settles what its Combatants do one after another, a decision or so a Tick while what was settled before is
  * shown, so that thinking about a hundred Combatants holds nobody up; or whoever plays the side gives its Combatants
- * Tactical orders and ends the Side turn. The next Side turn starts once all of this one has been shown.
+ * Tactical orders and ends the Phase. The next Phase starts once all of this one has been shown.
  *
  * What a decision comes to follows from the state alone, and how many are made in a Tick from nothing but the Tick, so a
  * Tactical combat played again from its seed and its Tactical inputs comes to the same.
@@ -10,7 +10,7 @@
 import { TICK } from './shots.ts';
 import { simOf } from './tactical-sim.ts';
 import {
-  sideTurnWaits,
+  phaseWaits,
   tacticalCombatStateOf,
   type TacticalBuild,
   type TacticalChange,
@@ -18,7 +18,7 @@ import {
   type TacticalTactician,
 } from './tactical-state.ts';
 import type { ShotRandom } from './tactical-ticks.ts';
-import { endSideTurn, showEnd } from './turn-actions.ts';
+import { endPhase, showEnd } from './turn-actions.ts';
 import { decideNext } from './turn-ai.ts';
 import { showDue, withAllShown, type Turns } from './turn-changes.ts';
 
@@ -162,7 +162,7 @@ export function stateShown(turns: Turns, before: TacticalCombatState): TacticalC
 export function advanceTurns(turns: Turns, ticks: number, each?: () => void): void {
   const { sim, shown } = turns;
   const waits = (): boolean =>
-    sideTurnWaits({ ...turns, shown: turns.showedLast }, sim.aiOn[turns.side], turns.time);
+    phaseWaits({ ...turns, shown: turns.showedLast }, sim.aiOn[turns.side], turns.time);
   for (let count = 0; count < ticks && shown.stage === 'fight' && !waits(); count += 1) {
     if (sim.stage === 'fight' && sim.aiOn[turns.side] && !turns.ended) {
       for (let made = 0; made < DECISIONS_A_TICK && sim.stage === 'fight' && !turns.ended; made += 1) {
@@ -173,7 +173,7 @@ export function advanceTurns(turns: Turns, ticks: number, each?: () => void): vo
     turns.time += TICK;
     showDue(turns);
     if (sim.stage === 'fight' && turns.ended && turns.pending.length === 0) {
-      endSideTurn(turns);
+      endPhase(turns);
       showEnd(turns);
       showDue(turns);
     }

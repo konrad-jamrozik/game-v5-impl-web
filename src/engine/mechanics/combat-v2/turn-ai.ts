@@ -1,12 +1,12 @@
 /**
- * TAI, Side turns: what the Tactical AI does with a Side turn. It settles one Tactical order at a time, each by what the
+ * TAI, Phases: what the Tactical AI does with a Phase. It settles one Tactical order at a time, each by what the
  * ones before it really came to: whoever does best to shoot, strike, or send an Explosive from where it stands does so
  * at once and is asked again, and only then the others go, those nearest to the opponents first. So a shot never waits
  * for a long walk, and whoever goes knows who still stands and who has spent its Time left on Reaction shots.
  *
  * For one Combatant it weighs every Tile that its Time left reaches with every body that it may have there: what its
  * shots from there come to, where it is once they are made, i.e. there or a Step back behind cover, what the Reaction
- * shots on the way cost it, what the opponents may do to it in their next Side turn, and how much nearer it is then to
+ * shots on the way cost it, what the opponents may do to it in their next Phase, and how much nearer it is then to
  * where it fights best (`turn-weigh.ts`). It carries out the first Tactical order of the best of these and then weighs
  * again.
  */
@@ -31,7 +31,6 @@ import {
   type Unit,
 } from './tactical-sim.ts';
 import {
-  isDucking,
   type FireTeam,
   type PlanKind,
   type TacticalOrderRequest,
@@ -62,7 +61,7 @@ const FAR = 46;
 const FIGHTS = 24;
 /** How many of the best shots are weighed again by what a Combatant really sees. */
 const LOOKED_AT = 8;
-/** How many Tiles are weighed as places to go to: about as many as a Side turn of Sprint steps reaches. */
+/** How many Tiles are weighed as places to go to: about as many as a Phase of Sprint steps reaches. */
 const TILES = 1000;
 /** What of its shots a Combatant hits with after a Step, and after a Sprint step, for the first of them. */
 const UNSTEADY = 0.85;
@@ -141,7 +140,7 @@ function cautionOf(turns: Turns): number {
   return TURN_AI.caution * begins * Math.max(TURN_AI.boldest, TURN_AI.bolder ** long);
 }
 
-/** TAI, Goal Tiles: at the start of a Side turn, what each Fire team of the side is to do, and where it goes. */
+/** TAI, Goal Tiles: at the start of a Phase, what each Fire team of the side is to do, and where it goes. */
 function settleFireTeams(turns: Turns): void {
   const { sim, side } = turns;
   const tactician = sim.tacticians[side];
@@ -303,7 +302,7 @@ function restOn(weighing: Weighing, tile: number, kneeling: boolean): number {
   let worth =
     TURN_AI.ahead * weighing.draw(tile) - TURN_AI.beside * beside - TURN_AI.open * kept.open.at(tile);
   if (picture.flames[tile] === 1) {
-    worth -= ((rules.sideTurnTime / rules.burnInterval) * rules.burnDamage * 100) / weighing.tough;
+    worth -= ((rules.phaseTime / rules.burnInterval) * rules.burnDamage * 100) / weighing.tough;
   }
   if (apart !== null) {
     // Stances that say where: it goes there first of all.
@@ -314,9 +313,9 @@ function restOn(weighing: Weighing, tile: number, kneeling: boolean): number {
   return place;
 }
 
-/** The harm that the opponents are taken to do in their next Side turn to the Combatant on a Tile with a body. */
+/** The harm that the opponents are taken to do in their next Phase to the Combatant on a Tile with a body. */
 function harmOn({ picture, foes, shared }: Weighing, tile: number, posture: number): number {
-  const time = picture.rules.sideTurnTime;
+  const time = picture.rules.phaseTime;
   let sum = 0;
   for (let k = 0; k < foes.length; k += 1) {
     const foe = foes[k] as TurnFoe;
@@ -357,8 +356,7 @@ function bestRest(
     const place = restOn(weighing, at, kneeling);
     let takes = kept.harm[place] as number;
     if (foe !== null && out > 0 && takes > 0) {
-      const its =
-        threatAt(ground, rules.sideTurnTime, foe, at, kneeling ? KNEELING : UPRIGHT) * foe.certainty;
+      const its = threatAt(ground, rules.phaseTime, foe, at, kneeling ? KNEELING : UPRIGHT) * foe.certainty;
       if (its > 0) {
         takes -= (out * its * its * its) / (its * its + (shared[foes.indexOf(foe)] as number));
       }
@@ -477,14 +475,6 @@ function bestShots(
   return best;
 }
 
-/** How long a Combatant that is Ducking waits until it raises its head. */
-function duckingTime(sim: Sim, { c }: Unit): number {
-  const { duckingEnd, suppressionFade } = sim.strain;
-  return isDucking(c)
-    ? Math.ceil(Math.max(0, c.suppressionHundredths - duckingEnd) / suppressionFade) * TIME_UNIT
-    : 0;
-}
-
 /** The best play of a Combatant, and what it was weighed by. */
 function bestPlay(turns: Turns, unit: Unit): { readonly play: Play; readonly weighing: Weighing } {
   const { sim, side } = turns;
@@ -506,7 +496,7 @@ function bestPlay(turns: Turns, unit: Unit): { readonly play: Play; readonly wei
   for (const other of others) {
     const posture = postureIndex(postureOf(other));
     foes.forEach((foe, k) => {
-      const harm = threatAt(ground, rules.sideTurnTime, foe, other.at, posture) * foe.certainty;
+      const harm = threatAt(ground, rules.phaseTime, foe, other.at, posture) * foe.certainty;
       shared[k] = (shared[k] as number) + harm * harm;
     });
   }
@@ -521,7 +511,7 @@ function bestPlay(turns: Turns, unit: Unit): { readonly play: Play; readonly wei
   if (goal !== null && known.every((foe) => squareOf(unit, foe.unit) > FIGHTS ** 2)) {
     const ways = waysFrom(ground, [goal]);
     look = tileAt(ground, goal);
-    draw = (tile) => (-TURN_AI.way * Math.min(ways.at(tile), 100_000)) / rules.sideTurnTime;
+    draw = (tile) => (-TURN_AI.way * Math.min(ways.at(tile), 100_000)) / rules.phaseTime;
   } else if (foes.length > 0) {
     const drawn: Draw = drawToFight(picture, unit, known.length > 0 ? known : foes, caution);
     draw = (tile) => drawn.worth[tile] as number;
@@ -572,7 +562,7 @@ function reachOf({ picture, unit, left, foes, closed, lists: kept }: Weighing): 
   const { c } = unit;
   const steps = stepTimesOf(picture, unit, 'standard');
   const sprint = stepTimesOf(picture, unit, 'sprint');
-  const fresh = isFresh(picture, unit) && !isDucking(c);
+  const fresh = isFresh(picture, unit);
   const lead = (c.kneeling ? rules.standUpTime : 0) + (c.lean === null ? 0 : rules.leanTime);
   const reacting = foes.filter((foe) => foe.left > 0);
   const { harm } = watchedGround(
@@ -652,7 +642,6 @@ function weighed(weighing: Weighing, near: readonly Unit[]): Play {
   const plans = plansOf(picture, unit);
   const times = plans.standing.map((each) => each.time);
   const least = Math.min(...times);
-  const waits = duckingTime(picture, unit);
 
   // To stay as it is, or to rest elsewhere.
   let best: Play = {
@@ -706,7 +695,7 @@ function weighed(weighing: Weighing, near: readonly Unit[]): Play {
 
   // Shots from where it stands, by what it really sees.
   const visible = foes.filter((foe) => !foe.unit.standIn);
-  if (left - waits >= least) {
+  if (left >= least) {
     for (const foe of visible) {
       const seen = lineOfFire(picture, unit, foe.unit);
       if (!seen.visible) {
@@ -723,7 +712,7 @@ function weighed(weighing: Weighing, near: readonly Unit[]): Play {
         foe,
         choices.map((choice) => (choice.worth * 100) / foe.certainty / TURN_AI.deals),
         choices.map((choice) => choice.time),
-        left - waits - turning,
+        left - turning,
         1,
         0,
       );
@@ -739,9 +728,7 @@ function weighed(weighing: Weighing, near: readonly Unit[]): Play {
       }
     }
   }
-  if (waits === 0) {
-    weighHandToHand(weighing, near, here, consider);
-  }
+  weighHandToHand(weighing, near, here, consider);
 
   // Shots from elsewhere, or with another body: by estimates first, and then by what it would really see.
   const found: {
@@ -764,7 +751,7 @@ function weighed(weighing: Weighing, near: readonly Unit[]): Play {
     const isHere = tile === unit.at;
     const facing = isHere ? c.facing : facingOfWay(ground, ways, tile);
     for (const posture of posturesAt(ground, tile)) {
-      if (isHere && (posture === here || waits > 0)) {
+      if (isHere && posture === here) {
         continue;
       }
       const ready = arrives + bodyTime(picture, isHere ? here : UPRIGHT, posture);
@@ -959,13 +946,10 @@ function firstOrder(
 /** Has a Combatant that is done look toward where the opponents are most likely to come from. */
 function lookOut(turns: Turns, { unit, foes, picture }: Weighing): void {
   const { c } = unit;
-  if (isDucking(c)) {
-    return;
-  }
   let toward: { readonly x: number; readonly y: number } | null = null;
   let most = -1;
   for (const foe of foes) {
-    const harm = threatAt(picture.ground, picture.rules.sideTurnTime, foe, unit.at, UPRIGHT);
+    const harm = threatAt(picture.ground, picture.rules.phaseTime, foe, unit.at, UPRIGHT);
     const score = harm + 1000 / (1 + squareOf(unit, foe.unit));
     if (score > most) {
       most = score;
@@ -992,10 +976,10 @@ function mayFightHere(picture: Sim, unit: Unit, foes: readonly Unit[]): boolean 
   );
 }
 
-/** TAI, Side turns: settles the next Tactical order of the side that acts, or ends its Side turn. */
+/** TAI, Phases: settles the next Tactical order of the side that acts, or ends its Phase. */
 export function decideNext(turns: Turns): void {
   const { sim, side } = turns;
-  const start = (turns.number - 1) * sim.rules.sideTurnTime;
+  const start = (turns.number - 1) * sim.rules.phaseTime;
   const plans = sim.tacticians[side].plans;
   if (plans.length === 0 || plans.some((plan) => plan.made !== start)) {
     sim.time = start;
@@ -1071,10 +1055,10 @@ export function decideNext(turns: Turns): void {
   }
 }
 
-/** TAI, Stance and Task: what a Combatant is doing once its Side turn is settled. */
+/** TAI, Stance and Task: what a Combatant is doing once its Phase is settled. */
 function taskOf(turns: Turns, unit: Unit): Task {
   const { c } = unit;
-  const start = (turns.number - 1) * turns.sim.rules.sideTurnTime;
+  const start = (turns.number - 1) * turns.sim.rules.phaseTime;
   if (c.stance === 'fallBack') {
     return 'fallingBack';
   }

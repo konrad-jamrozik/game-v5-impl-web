@@ -49,12 +49,14 @@ const percentOf = (part: number, whole: number): number =>
  * its current health, in Accent.
  */
 export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain): StrainBar[] {
+  // Only in a Turn-based Tactical combat has a Combatant a Time left.
+  const turnBased = combatant.timeLeft !== undefined;
   return [
     {
       key: 'energy',
       name: 'Energy',
       value: besideMost(combatant.energyHundredths, strain.energyCapacityHundredths),
-      explain: `Energy: what it has left for hard exertion right now, beside its Energy capacity. Steps, throws, and Blows take it, and it regains ${hundredthsText(strain.energyRecoveryHundredths)} in each Time Unit.${combatant.winded ? ' It is Winded, so it makes no Sprint step.' : ''}`,
+      explain: `Energy: what it has left for hard exertion right now, beside its Energy capacity. Steps, throws, and Blows take it, and it regains ${hundredthsText(strain.energyRecoveryHundredths)} ${turnBased ? 'for each Time Unit of a Phase once that has ended' : 'in each Time Unit'}.${combatant.winded ? ' It is Winded, so it makes no Sprint step.' : ''}`,
       width: percentOf(combatant.energyHundredths, strain.energyCapacityHundredths),
       colour: combatant.winded ? 'var(--danger)' : 'var(--beam)',
     },
@@ -71,8 +73,9 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       key: 'suppression',
       name: 'Suppression',
       value: tenthsText(combatant.suppressionHundredths),
-      explain:
-        'Suppression: how much the fire of its opponents presses on it at the moment, from 0 to 100. It spoils its shots and slows its steps, at its worst has it Ducking, and fades once no fire comes near.',
+      explain: turnBased
+        ? 'Suppression: how much the fire of its opponents has pressed on it since its side acted, from 0 to 100. Much of it has it Ducking: it loses its Time left, makes no Reaction shot, and has less time in its next Phase. It is gone once that starts.'
+        : 'Suppression: how much the fire of its opponents presses on it at the moment, from 0 to 100. It spoils its shots and slows its steps, at its worst has it Ducking, and fades once no fire comes near.',
       width: percentOf(combatant.suppressionHundredths, 10_000),
       colour: 'var(--warning)',
     },

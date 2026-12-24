@@ -780,7 +780,7 @@ function explosiveTargets(ground: Ground, foes: readonly Unit[]): number[] {
  * Whether the Tactical AI may give a Combatant a Use explosive: whether it carries an Explosive whose `delivery` is
  * not `set`, and, TAI, Explosive tokens, its side holds an Explosive token. A Use explosive that the Tactical AI gave
  * it and that spent one holds that one for it, and each that a decision of this Tick came to spends one
- * before it is given.
+ * before it is given. In a Turn-based Tactical combat there are none, and only its own last Release keeps it from one.
  */
 export function mayUseExplosive(sim: Sim, unit: Unit): boolean {
   const c = unit.c;
@@ -790,6 +790,9 @@ export function mayUseExplosive(sim: Sim, unit: Unit): boolean {
     )
   ) {
     return false;
+  }
+  if (sim.turnBased) {
+    return c.released !== true;
   }
   const order = c.order;
   const holds = order !== null && order.token === true && !order.fired;
