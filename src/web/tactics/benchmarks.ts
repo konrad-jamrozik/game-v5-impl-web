@@ -444,7 +444,6 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         beaten(16, 0.8),
         losing(1, 0.9),
       ],
-      allows: { bunched: 0.4 },
     },
     { width: 15, height: 20 },
     (ground) => ground.room(at(4, 4), at(9, 8)).edge(DOOR, at(7, 8), 'south'),
@@ -475,7 +474,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         losing(0, 0.4),
       ],
       // Once they are there, they have nothing more to do.
-      allows: { idle: 1, bystander: 0.2 },
+      allows: { idle: 1 },
     },
     { width: 18, height: 38 },
     (ground) =>
@@ -667,7 +666,6 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
         },
         losing(2, 0.8),
       ],
-      allows: { bunched: 0.4 },
     },
     { width: 24, height: 24 },
     (ground) =>
