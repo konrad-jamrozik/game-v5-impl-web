@@ -463,6 +463,7 @@ function makeRelease(
     return;
   }
   const at = clockOf(turns, unit);
+  unit.c.released = true;
   takesEffect(turns, unit, { ...action, started: at - TICK, ends: at }, at);
   const sent = madeSince(turns);
   const [underWay] = sim.underWay;
@@ -780,6 +781,9 @@ export function startSideTurn(turns: Turns): void {
   for (const unit of sim.units) {
     if (unit.c.side === side) {
       unit.c.timeLeft = sim.rules.sideTurnTime;
+      if (unit.c.released === true) {
+        unit.c.released = false;
+      }
       burn(sim, unit, start);
     }
   }
@@ -801,8 +805,9 @@ export function startSideTurn(turns: Turns): void {
 
 /**
  * TCOMBAT, Side turns: ends the Side turn under way and starts that of the other side. The rest of its time passes for
- * each Combatant of the side that acted, which keeps its Time left for Reaction shots, and a whole Side turn for each of
- * the other side; Tiles burn on, and what outlives its time ends.
+ * each Combatant of the side that acted, which keeps its Time left for Reaction shots. None passes for the other side,
+ * whose own Side turn stands for the same time, so that the fire which presses on it still does so when it acts. Tiles
+ * burn on, and what outlives its time ends.
  */
 export function endSideTurn(turns: Turns): void {
   const { sim } = turns;
@@ -811,20 +816,18 @@ export function endSideTurn(turns: Turns): void {
   const before = standing(sim);
   const end = turns.number * sideTurnTime;
   for (const unit of sim.units) {
-    if (!unit.able && !unit.c.unconscious) {
+    if (unit.c.side !== turns.side || (!unit.able && !unit.c.unconscious)) {
       continue;
     }
-    const rest = unit.c.side === turns.side ? timeLeftOf(unit) : sideTurnTime;
+    const rest = timeLeftOf(unit);
     for (let units = Math.floor(rest / TIME_UNIT); units > 0; units -= 1) {
       strainOfTimeUnit(sim, unit);
     }
-    if (unit.c.side === turns.side) {
-      const spent = sideTurnTime - rest;
-      // The burn at the end of a Side turn is the one at the start of the next of its side.
-      const burns = Math.ceil(sideTurnTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
-      for (let left = burns; left > 0; left -= 1) {
-        burn(sim, unit, end);
-      }
+    const spent = sideTurnTime - rest;
+    // The burn at the end of a Side turn is the one at the start of the next of its side.
+    const burns = Math.ceil(sideTurnTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
+    for (let left = burns; left > 0; left -= 1) {
+      burn(sim, unit, end);
     }
   }
   endFlames(sim, end);

@@ -679,6 +679,11 @@ export interface TacticalCombatant {
    * combat.
    */
   readonly timeLeft?: number;
+  /**
+   * TCOMBAT, Release: whether it has made a Release since the last Side turn of its side started, so that it makes no
+   * other in it; absent before its first.
+   */
+  readonly released?: boolean;
   readonly order: TacticalOrder | null;
   /** TAI, Glossary: the Stance it has. */
   readonly stance: Stance;
@@ -2131,10 +2136,13 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
       : null;
   const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
-  const { currentArmor, fireTeam, invincible, terror, timeLeft } = entry;
+  const { currentArmor, fireTeam, invincible, terror, timeLeft, released } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
   const { winded, ducking, unconscious, spotted, spottedBefore } = entry;
   const overlookedBy = looksOfValue(entry['overlookedBy']);
+  // TCOMBAT, Side turns, Shown: of what the rules have made, the later may be shown first, so what is shown of a
+  // Combatant may hold together only once all of it is shown. It is read as it is, or the rules would go on from less.
+  const partlyShown = reading.mode === 'turnBased';
   const attributes = attributesOfValue(entry['attributes'], null);
   const contact = contactOfValue(entry['contact'], map);
   const unnerved = unnervedOfValue(entry['unnerved']);
@@ -2168,10 +2176,11 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     (entry['unnerved'] !== null && unnerved === null) ||
     (entry['contact'] !== null && contact === null) ||
     // The Contact of one that is Spotted shows what is so.
-    (spotted && contact !== null) ||
+    (spotted && contact !== null && !partlyShown) ||
     (invincible !== undefined && invincible !== true) ||
     (timeLeft === undefined) !== (reading.mode === 'simultaneous') ||
     (timeLeft !== undefined && !isTime(timeLeft, 0, reading.rules.sideTurnTime)) ||
+    (released !== undefined && (typeof released !== 'boolean' || reading.mode === 'simultaneous')) ||
     !names(entry['action']) ||
     !names(entry['order']) ||
     tile === null ||
@@ -2230,8 +2239,8 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     winded,
     ducking,
     unnerved,
-    overlookedBy: able && !spotted ? overlookedBy : [],
-    spotted: able && spotted,
+    overlookedBy: partlyShown || (able && !spotted) ? overlookedBy : [],
+    spotted: spotted && (partlyShown || able),
     spottedBefore,
     contact,
     condition,
@@ -2248,6 +2257,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     lastStep,
     left,
     ...(timeLeft === undefined ? {} : { timeLeft }),
+    ...(released === undefined ? {} : { released }),
     order,
     stance,
     stanceChoice,

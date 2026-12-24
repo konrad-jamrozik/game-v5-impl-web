@@ -147,6 +147,28 @@ describe('TCOMBAT: Side turns', () => {
     expect(blast?.time).toBe(TEST_FRAG.releaseTime + 8 * TEST_FRAG.flightTime! + TEST_FRAG.fuse!);
   });
 
+  it('a Combatant makes at most one Release in a Side turn', () => {
+    const start = sideTurn([on(4, 2, {}, {}, { [TEST_FRAG.id]: 2 })], [on(12, 2, {}, LOOKS_AWAY)]);
+    const bomb = { kind: 'bomb', explosive: TEST_FRAG.id, tile: at(12, 2) } as const;
+    const thrown = ordered(start, A1, bomb);
+    expect(rejected(thrown, { kind: 'order', combatant: A1, order: bomb })).toBe('released_already');
+    const next = shown(applied(shown(applied(thrown, END)), END));
+    expect(next.turn).toMatchObject({ side: 'agents', number: 3 });
+    expect(combatant(shown(ordered(next, A1, bomb)), A1).explosives[TEST_FRAG.id] ?? 0).toBe(0);
+  });
+
+  it('Suppression stays until the side it presses on acts, and goes with the time of that Side turn', () => {
+    const { suppressionFade } = CONTENT.strain;
+    const pressed = 45 * suppressionFade;
+    const start = sideTurn([on(2, 2)], [on(20, 2, {}, { ...LOOKS_AWAY, suppressionHundredths: pressed })]);
+    const theirs = shown(applied(start, END));
+    expect(combatant(theirs, E1).suppressionHundredths).toBe(pressed);
+    const ours = shown(applied(theirs, END));
+    expect(combatant(ours, E1).suppressionHundredths).toBe(
+      pressed - (suppressionFade * SIDE_TURN) / TIME_UNIT,
+    );
+  });
+
   it('Burning Tiles: a burn at the start of its Side turn and at each burn_interval of it', () => {
     const start = sideTurn([on(2, 2)], [on(20, 2, {}, LOOKS_AWAY)]);
     const burning = {
@@ -242,6 +264,30 @@ describe('TCOMBAT: Side turns, Shown', () => {
     // A3 has long arrived by then, as if it had gone alone.
     const alone = shown(ordered(start, A3, goTo(at(7, 6))));
     expect(combatant(last, A3).lastStep).toEqual(combatant(alone, A3).lastStep);
+  });
+});
+
+describe('TCOMBAT: Side turns, Shown, in a state', () => {
+  it('keeps what is shown of a Combatant while the rest of what the rules made of it is still to be shown', () => {
+    const contact = {
+      tile: at(8, 1),
+      facing: 'west',
+      kneeling: false,
+      lean: null,
+      ducking: false,
+      healthHundredths: 100,
+      currentArmor: 0,
+      at: 0,
+      by: 'saw',
+      lookedBy: [],
+    } as const;
+    const partly = { spotted: true, contact, overlookedBy: [{ combatant: A1, chance: 0 }] };
+    const start = sideTurn([on(2, 1)], [on(9, 1)]);
+    const state: TacticalCombatState = {
+      ...start,
+      combatants: start.combatants.map((each) => (each.id === E1 ? { ...each, ...partly } : each)),
+    };
+    expect(combatant(after(state, TICK), E1)).toMatchObject(partly);
   });
 });
 

@@ -628,7 +628,8 @@ export function startTacticalCombat(
   if (isRejected(values)) {
     return values;
   }
-  const { handlings, rules } = values;
+  const { handlings } = values;
+  let { rules } = values;
   // TAI, Tactical AI in the Session API: TacticalAiParameters that the setup gives stand for this Tactical combat in
   // place of those of the Game build.
   let ai = content.ai;
@@ -662,7 +663,6 @@ export function startTacticalCombat(
   if (setup['plainView'] !== undefined && typeof setup['plainView'] !== 'boolean') {
     return malformed('Whether the Tactical combat is in Plain view is true or false.');
   }
-  const { explosives } = content;
   const agents = suppliedOf(setup['agents'], 'agents', room('agents'), handlings, content);
   if (!Array.isArray(agents)) {
     return agents;
@@ -674,6 +674,10 @@ export function startTacticalCombat(
   const seed = setup['seed'];
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
+  }
+  let { explosives } = content;
+  if (turnBased) {
+    ({ rules, ai, strain, explosives } = lastingThroughSideTurns({ rules, ai, strain, explosives }));
   }
   const placed = combatantsAtStart(map, { agents, enemies }, content, seed, { rules, ai, strain });
   // TCOMBAT, Time left: before its first Side turn a Combatant has the time of a whole one for Reaction shots.
@@ -719,6 +723,31 @@ export function startTacticalCombat(
     refreshed(sim, unit);
   }
   return stateOf(sim);
+}
+
+/** The values of a Tactical combat that say for how long something lasts whoever acts meanwhile. */
+type Lasting = Pick<TacticalContent, 'rules' | 'ai' | 'strain' | 'explosives'>;
+
+/**
+ * TCOMBAT, Side turns: a Side turn of each side together stand for one span of time, while the time of the rules grows
+ * with each of the two. So what lasts for a time whoever acts meanwhile lasts twice as long by it, e.g. the flames of a
+ * Burning Tile, or how long a side goes on fighting an opponent that it has lost sight of.
+ */
+function lastingThroughSideTurns({ rules, ai, strain, explosives }: Lasting): Lasting {
+  // A state holds no longer time than this for any of them.
+  const twice = (time: number): number => Math.min(10_000, 2 * time);
+  return {
+    rules: { ...rules, doorBurnTime: twice(rules.doorBurnTime) },
+    ai: {
+      ...ai,
+      explosiveTokenTime: twice(ai.explosiveTokenTime),
+      lostContactTime: twice(ai.lostContactTime),
+    },
+    strain: { ...strain, unnervedTime: twice(strain.unnervedTime) },
+    explosives: explosives.map((explosive) =>
+      explosive.burnTime === null ? explosive : { ...explosive, burnTime: twice(explosive.burnTime) },
+    ),
+  };
 }
 
 /**
@@ -898,6 +927,9 @@ function orderAskedOf(sim: Sim, input: Record<string, unknown>): OrderAsked | Re
     // would start, and the Use explosive fails where that does not hold.
     if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
       return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
+    }
+    if (unit.c.released === true) {
+      return reject('released_already', refusalMessage('releasedAlready', unit, explosive));
     }
   }
   if (order.kind === 'shoot' || order.kind === 'strike') {
@@ -1873,6 +1905,8 @@ export type TacticalBlast =
 function refusalMessage(reason: ReleaseRefusal, unit: Unit, explosive: Explosive): string {
   const { name } = unit.c;
   switch (reason) {
+    case 'releasedAlready':
+      return `${name} has sent an Explosive in this Side turn already.`;
     case 'notCarried':
       return `${name} carries no ${explosive.name}.`;
     case 'tileObject':

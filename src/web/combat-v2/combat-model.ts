@@ -401,7 +401,7 @@ export function timeLeftLine(state: TacticalCombatState, combatant: TacticalComb
 
 /**
  * CSIM2, Fight, Selected Combatant: the Time left of a Combatant beside the time that each has in a Side turn, e.g.
- * "Time left 12.6 / 20 TU"; null where `timeLeftLine` is null.
+ * "Time left 12.6 / 50 TU"; null where `timeLeftLine` is null.
  */
 export function timeLeftOfWholeLine(state: TacticalCombatState, combatant: TacticalCombatant): string | null {
   return timeLeftLine(state, combatant) === null
@@ -953,7 +953,11 @@ export function explosiveButtons(
   combatant: TacticalCombatant,
   marked: string | null,
 ): ExplosiveButton[] {
-  const unable = ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`;
+  const unable = !ableToFight(combatant)
+    ? `${combatant.name} is not Able to fight`
+    : combatant.released === true
+      ? `${combatant.name} has sent an Explosive in this Side turn already`
+      : null;
   return state.explosives.flatMap((explosive): ExplosiveButton[] => {
     const count = combatant.explosives[explosive.id] ?? 0;
     if (count <= 0) {
@@ -964,7 +968,7 @@ export function explosiveButtons(
     const taking =
       state.turn === null
         ? ''
-        : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant`;
+        : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant, which makes at most one in a Side turn`;
     // Set: the Explosive is set on the Tile the Combatant stands on, so a click on another Tile sends it there first.
     const click = set
       ? 'a click on the Tile the Combatant stands on gives it the Use explosive with it there, and a click on another Tile gives it the Go to that Tile and then the Use explosive'
@@ -994,6 +998,10 @@ export function explosiveMarked(
   marked: string | null,
 ): string | null {
   if (state === null || state.stage !== 'fight' || combatant === null || marked === null) {
+    return null;
+  }
+  if (combatant.released === true) {
+    // TCOMBAT, Release: it makes no other in this Side turn.
     return null;
   }
   const explosive = state.explosives.find((item) => item.id === marked);
@@ -1249,7 +1257,7 @@ function shotChances(shot: TacticalShotOption, costs: boolean): string {
 
 /**
  * CSIM2, Orders by pointer, Path: the time of the Path of a Go to in Ticks, e.g. "Go to: 137 Ticks", and in a Turn-based
- * Tactical combat what of the Time left `left` it takes, e.g. "Go to: 13.7 of 20 TU", or that it ends on the way.
+ * Tactical combat what of the Time left `left` it takes, e.g. "Go to: 13.7 of 50 TU", or that it ends on the way.
  */
 export function goToLine(time: number, left: number | null = null): string {
   if (left !== null) {
@@ -1377,7 +1385,7 @@ export const STRAIN_HELP_LINE =
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
 export const SIDE_TURNS_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where they act one after the other, each in a Side turn, the Agents' side first. In a Side turn of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Side turn of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices. End Side turn, or the Backspace key, ends the Side turn of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where they act one after the other, each in a Side turn, the Agents' side first. In a Side turn of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Side turn of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Side turn. End Side turn, or the Backspace key, ends the Side turn of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';

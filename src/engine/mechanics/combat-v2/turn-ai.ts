@@ -44,6 +44,7 @@ import {
   TURN_AI,
   drawToFight,
   reactionAt,
+  reactionCost,
   threatAt,
   toughnessOf,
   turnFoesOf,
@@ -61,10 +62,8 @@ const FAR = 46;
 const FIGHTS = 24;
 /** How many of the best shots are weighed again by what a Combatant really sees. */
 const LOOKED_AT = 8;
-/** What is kept back for a Reaction shot: about a Snap shot and a Rotation. */
-const RESERVE = 85;
-/** What a Reaction shot costs, about. */
-const REACTION = 70;
+/** How many Tiles are weighed as places to go to: about as many as a Side turn of Sprint steps reaches. */
+const TILES = 1000;
 /** What of its shots a Combatant hits with after a Step, and after a Sprint step, for the first of them. */
 const UNSTEADY = 0.85;
 const OUT_OF_BREATH = 0.7;
@@ -279,7 +278,8 @@ interface Weighing {
   readonly others: readonly Unit[];
   readonly closed: Uint8Array;
   readonly lists: Lists;
-  /** What Time left is worth here once it is no longer spent, up to `RESERVE`. */
+  /** What Time left is worth here once it is no longer spent, up to `reserve`: a Reaction shot and a Rotation. */
+  readonly reserve: number;
   readonly watch: number;
 }
 
@@ -303,7 +303,7 @@ function restOn(weighing: Weighing, tile: number, kneeling: boolean): number {
   let worth =
     TURN_AI.ahead * weighing.draw(tile) - TURN_AI.beside * beside - TURN_AI.open * kept.open.at(tile);
   if (picture.flames[tile] === 1) {
-    worth -= (4 * rules.burnDamage * 100) / weighing.tough;
+    worth -= ((rules.sideTurnTime / rules.burnInterval) * rules.burnDamage * 100) / weighing.tough;
   }
   if (apart !== null) {
     // Stances that say where: it goes there first of all.
@@ -330,7 +330,8 @@ function harmOn({ picture, foes, shared }: Weighing, tile: number, posture: numb
 }
 
 /** What Time left is worth once the Combatant rests: enough of it for a Reaction shot. */
-const watchWorth = ({ watch }: Weighing, left: number): number => watch * Math.min(1, left / RESERVE);
+const watchWorth = ({ watch, reserve }: Weighing, left: number): number =>
+  watch * Math.min(1, left / reserve);
 
 /**
  * The most that it is worth to rest from a Tile and a body with some Time left: as it is, behind its corner again,
@@ -440,7 +441,7 @@ function bestShots(
       if (takes > 0) {
         answers.push({
           harm: takes * other.certainty,
-          shots: Math.floor(other.left / Math.max(REACTION, other.least)),
+          shots: Math.floor(other.left / Math.max(reactionCost(picture.rules), other.least)),
           score: other.left * other.unit.c.attributes.reflexes,
         });
       }
@@ -543,6 +544,7 @@ function bestPlay(turns: Turns, unit: Unit): { readonly play: Play; readonly wei
     others,
     closed,
     lists: kept,
+    reserve: reactionCost(rules) + rules.rotationTime,
     watch: TURN_AI.watch * Math.max(0.2, Math.min(1, (36 - Math.sqrt(nearest)) / 12)),
   };
   reachOf(weighing);
@@ -591,9 +593,10 @@ function reachOf({ picture, unit, left, foes, closed, lists: kept }: Weighing): 
     closed,
     flames: picture.flames,
     limit: Math.round(2.4 * left),
-    most: 420,
+    most: TILES,
   });
   const m = reacting.length;
+  const reaction = reactionCost(rules);
   const used = new Uint8Array(m * ways.count);
   const run = new Int32Array(ways.count);
   time[unit.at] = 0;
@@ -624,7 +627,7 @@ function reachOf({ picture, unit, left, foes, closed, lists: kept }: Weighing): 
     for (let k = 0; k < m; k += 1) {
       const foe = reacting[k] as TurnFoe;
       const spent = used[before * m + k] as number;
-      const has = foe.left - spent * Math.max(REACTION, foe.least);
+      const has = foe.left - spent * Math.max(reaction, foe.least);
       used[place * m + k] = spent;
       if (has >= foe.least && has * foe.unit.c.attributes.reflexes > mine) {
         const takes = reactionAt(picture, foe, tile, UPRIGHT);
@@ -1058,7 +1061,7 @@ export function decideNext(turns: Turns): void {
       ownOf(sim, side)
         .filter(
           (other) =>
-            timeLeftOf(other) >= REACTION &&
+            timeLeftOf(other) >= reactionCost(sim.rules) &&
             found.some((foe) => hasSight(sim.ground, other.at, foe.at, other.sightRange)),
         )
         .map((other) => other.c.id),
@@ -1081,5 +1084,5 @@ function taskOf(turns: Turns, unit: Unit): Task {
   if (c.lastStep !== null && c.lastStep.at > start) {
     return 'advancing';
   }
-  return timeLeftOf(unit) >= REACTION ? 'overwatching' : 'holding';
+  return timeLeftOf(unit) >= reactionCost(turns.sim.rules) ? 'overwatching' : 'holding';
 }

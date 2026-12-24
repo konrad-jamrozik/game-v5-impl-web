@@ -15,7 +15,7 @@ import { TIME_UNIT } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
 import { plansOf, type ShooterPlans } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, postureOf, type Sim, type Unit } from './tactical-sim.ts';
-import { isDucking } from './tactical-state.ts';
+import { isDucking, type TacticalRules } from './tactical-state.ts';
 
 /** The numbers the Tactical AI weighs a Side turn by; each worth is a share of one Combatant. */
 export const TURN_AI = {
@@ -49,6 +49,10 @@ export const TURN_AI = {
   /** How much longer a Step counts on watched ground for each point of health a Reaction shot costs there. */
   watched: 40,
 };
+
+/** What a Reaction shot costs, about, i.e. a Snap shot of a Rifle, which takes about a third of a Side turn. */
+export const reactionCost = ({ sideTurnTime }: Pick<TacticalRules, 'sideTurnTime'>): number =>
+  Math.round(0.35 * sideTurnTime);
 
 /** The worths of harm by its share of what puts whoever takes it out, in steps of `1 / FINE` up to `MOST`. */
 const FINE = 64;
@@ -203,9 +207,9 @@ export function turnFoesOf(sim: Sim, foes: readonly Unit[]): TurnFoe[] {
     );
     // Suppression, Ducking: whoever ducks waits until its Suppression is down to `ducking_end`.
     const { suppressionFade, duckingEnd } = sim.strain;
-    const pressed = c.suppressionHundredths - (suppressionFade * rules.sideTurnTime) / TIME_UNIT;
-    const waits =
-      isDucking(c) && pressed > duckingEnd ? ((pressed - duckingEnd) / suppressionFade) * TIME_UNIT : 0;
+    const waits = isDucking(c)
+      ? (Math.max(0, c.suppressionHundredths - duckingEnd) / suppressionFade) * TIME_UNIT
+      : 0;
     const reacts = !unit.standIn && c.unnerved === null && !isDucking(c);
     const left = reacts ? (spotted ? (c.timeLeft ?? 0) : rules.sideTurnTime) : 0;
     const counts = plans.kneeling.map((plan) => Math.floor(left / plan.time)).join(' ');
@@ -277,7 +281,7 @@ export function reactionAt(sim: Sim, foe: TurnFoe, tile: number, posture: number
       // The Damage rate is that of its best Shot type, so one shot of it does the harm of its Shot cost.
       harm =
         ((foe.open[squareAt(dx, dy)] as number) *
-          Math.max(foe.least, 70) *
+          Math.max(foe.least, reactionCost(sim.rules)) *
           shownShare(ground, tile, directionOf(dx, dy), posture)) /
         (100 * TIME_UNIT);
     }

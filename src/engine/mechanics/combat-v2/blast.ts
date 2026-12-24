@@ -58,6 +58,8 @@ export const middleOf = (tile: TilePosition): VoxelPoint => ({
 
 /** TCOMBAT, Release: why a Release cannot start, beyond the Facing and the weapon of the Combatant. */
 export type ReleaseRefusal =
+  /** In a Side turn a Combatant makes at most one Release. */
+  | 'releasedAlready'
   /** The Combatant carries none of the Explosive. */
   | 'notCarried'
   /** `thrown`: the Tile holds a Tile object. */
@@ -91,6 +93,9 @@ export function releaseRefusal(
 ): ReleaseRefusal | null {
   if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
     return 'notCarried';
+  }
+  if (unit.c.released === true) {
+    return 'releasedAlready';
   }
   const far = (): boolean => tileDistance(unit.c.tile, tileAt(sim.ground, tile)) > reachOf(unit, explosive);
   switch (explosive.delivery) {
