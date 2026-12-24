@@ -32,6 +32,8 @@ export type SymbolId =
   | 'bars'
   | 'name'
   | 'goTo'
+  | 'flag'
+  | 'link'
   | 'person';
 
 /** One symbol: paths in the box, as the `d` of an SVG path. `stroke` is drawn as a line, and `fill` is filled. */
@@ -81,6 +83,8 @@ export const FIGURE_OUTLINE_RIM_PIXELS = 1.25;
 export const NAME_SHARE = 0.7;
 export const NAME_UNDER = 0.21;
 export const NAME_UNDER_STRIPS = 0.135;
+/** CSIM2, Plans and Jobs: how far apart the lines of text under a Combatant are, in heights of one. */
+export const TEXT_LINE = 1.06;
 /** Aim: the line from a weapon to the Aim point is this wide, and each of the two lines beside it this wide. */
 export const AIM_WIDTH = 0.03;
 export const AIM_SPREAD_WIDTH = 0.02;
@@ -163,6 +167,13 @@ export const SYMBOLS: Readonly<Record<SymbolId, SymbolShape>> = {
   },
   // Go to marks: a Path that bends on its way to a Tile, which is marked.
   goTo: { stroke: 'M3 20.5H9L13 13M10.5 3H21V13H10.5Z', fill: '' },
+  // Jobs: a flag, for what each Combatant is told to do.
+  flag: { stroke: 'M6 21.5V3.5H19L15 8.5L19 13.5H6', fill: '' },
+  // Fire teams: three Combatants and the lines from two of them to the third.
+  link: {
+    stroke: 'M12 6L5 18M12 6L19 18',
+    fill: 'M12 5.5m-3.2 0a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M5 18.5m-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0M19 18.5m-2.6 0a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0',
+  },
   // Aim lines: the sight of a weapon, a ring with four marks.
   aim: {
     stroke: 'M12 12m-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 2V8M12 16V22M2 12H8M16 12H22',

@@ -9176,6 +9176,21 @@ input.ssim-seed {
   font-variant-numeric: tabular-nums;
 }
 
+/* TSIM, Tactician: under the Plan of a Fire team, what each of its Combatants does. */
+.tsim-job {
+  display: block;
+  padding-left: 12px;
+  color: var(--text-secondary);
+}
+
+/* TSIM, Setup: what must come of a Tactical AI benchmark. */
+.tsim-expected {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
+}
+
 /* TSIM, Values: the table of the values. */
 .tsim-table {
   border-collapse: collapse;

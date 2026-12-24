@@ -67,13 +67,17 @@ import {
   type SightChoice,
   type StanceButton,
   EXPOSURE_SYMBOLS_KEY,
+  FIRE_TEAMS_KEY,
   HEALTH_BARS_KEY,
   GO_TO_MARKS_KEY,
+  JOBS_KEY,
   NAMES_KEY,
   OUTLINES_KEY,
+  TACTICIAN_MARKS_KEY,
   TASK_SYMBOLS_KEY,
   sideHeading,
 } from '../combat-v2/combat-model.ts';
+import { jobLine } from '../combat-v2/commands.ts';
 import { STRAIN_BARS_KEY, heldBackTag } from '../combat-v2/held-back.ts';
 import {
   CONTACTS_KEY,
@@ -228,7 +232,11 @@ function Combatants(props: {
                     )}
                     {/* Its Task follows, or in its place what holds the Combatant back, e.g. "Ducking". "Winded" marks one
                         that is. */}
-                    <span className="combat-row-tactician" data-testid={`combat-tactician-${combatant.id}`}>
+                    <span
+                      className="combat-row-tactician"
+                      title={jobLine(state, combatant) ?? undefined}
+                      data-testid={`combat-tactician-${combatant.id}`}
+                    >
                       {held !== null ? <span className={`tone-${held.tone}`}>{held.text}</span> : tag}
                       {combatant.winded ? `${held === null && tag === null ? '' : ' · '}Winded` : null}
                     </span>
@@ -532,6 +540,12 @@ export interface SightControls {
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
   readonly goToMarksOn: boolean;
+  readonly jobsOn: boolean;
+  readonly onJobs: (on: boolean) => void;
+  readonly fireTeamsOn: boolean;
+  readonly onFireTeams: (on: boolean) => void;
+  readonly tacticianMarksOn: boolean;
+  readonly onTacticianMarks: (on: boolean) => void;
   readonly outlinesOn: boolean;
   readonly onTaskSymbols: (on: boolean) => void;
   readonly onExposureSymbols: (on: boolean) => void;
@@ -548,8 +562,6 @@ export interface SightControls {
   readonly onSightLines: (on: boolean) => void;
   readonly onAimLines: (on: boolean) => void;
   readonly onSpreadCone: (on: boolean) => void;
-  /** TSIM, Tactics panel, Fight: what the Sight part of the Tactics simulator also holds; none elsewhere. */
-  readonly moreSight?: ReactNode;
 }
 
 /**
@@ -690,7 +702,6 @@ function SightPart({ sight }: { sight: SightControls }) {
             <span>PoV</span>
             <kbd>{POV_KEY}</kbd>
           </label>
-          {sight.moreSight ?? null}
         </div>
       </section>
       <section className="combat-panel-part" aria-label="Symbols">
@@ -787,6 +798,54 @@ function SightPart({ sight }: { sight: SightControls }) {
             />
             <span>Go to marks</span>
             <kbd>{GO_TO_MARKS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Show under each Combatant its Job, and under each Team leader the Plan of its Fire team (${JOBS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-jobs"
+              checked={sight.jobsOn}
+              onChange={(event) => {
+                sight.onJobs(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Jobs</span>
+            <kbd>{JOBS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Draw a line from each Combatant to the Team leader of its Fire team (${FIRE_TEAMS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-fire-teams"
+              checked={sight.fireTeamsOn}
+              onChange={(event) => {
+                sight.onFireTeams(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Fire teams</span>
+            <kbd>{FIRE_TEAMS_KEY}</kbd>
+          </label>
+          <label
+            className="inline"
+            title={`Mark the Goal Tile of each Fire team and the Search Tile of each side (${TACTICIAN_MARKS_KEY})`}
+          >
+            <input
+              type="checkbox"
+              data-testid="combat-tactician-marks"
+              checked={sight.tacticianMarksOn}
+              onChange={(event) => {
+                sight.onTacticianMarks(event.target.checked);
+                letGo(event);
+              }}
+            />
+            <span>Tactician marks</span>
+            <kbd>{TACTICIAN_MARKS_KEY}</kbd>
           </label>
           <label
             className="inline"
@@ -1189,6 +1248,12 @@ export function CombatPanel(props: {
                             ? null
                             : ` ${props.waitingUseExplosiveLine}`}
                         </p>
+                        {/* Its Job, with the Plan of its Fire team. */}
+                        {jobLine(state, combatant) === null ? null : (
+                          <p className="combat-panel-line" data-testid="combat-selected-job">
+                            {jobLine(state, combatant)}
+                          </p>
+                        )}
                         {/* Its Time left, in a Turn-based Tactical combat. */}
                         {timeLeftOfWholeLine(state, combatant) === null ? null : (
                           <p className="combat-panel-line num" data-testid="combat-selected-time-left">

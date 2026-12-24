@@ -1,0 +1,913 @@
+/**
+ * TBENCH, Tactical AI benchmarks: small fights, each about one thing that a Tactical AI must do right, in their Benchmark
+ * tiers. Each is a Drill, so that whatever `npm run ai:benchmark` reports is looked at in the Tactics simulator with the
+ * same seed. Nothing here reads a browser.
+ *
+ * To add one, write its ground and its sides, put it into the Benchmark tier of what it needs, and say what must come of
+ * it by Benchmark expectations. A benchmark is written before the Tactical AI is changed, and fails until it is.
+ */
+import type { CombatMode, TilePosition } from '../../engine/index.ts';
+import {
+  CRATE,
+  DOOR,
+  DOORWAY,
+  HALF_WALL,
+  HEDGE,
+  RIFLE,
+  SANDBAGS,
+  WALL,
+  WALL_WITH_WINDOW,
+  at,
+  built,
+  squad,
+  type Drill,
+} from './drill-ground.ts';
+import type { FightRecord, NonsenseKind, RecordedShot } from './fight-record.ts';
+
+/** The seeds on which each benchmark is fought. */
+export const BENCHMARK_SEEDS: readonly string[] = Array.from({ length: 20 }, (_, place) => String(place + 1));
+
+/** TBENCH, Glossary: one thing that must come of a benchmark. */
+export interface BenchmarkExpectation {
+  /** What it is, for whoever reads the report or watches the benchmark. */
+  readonly text: string;
+  /** In what share of the fights it must hold: less than all where chance has a say. */
+  readonly share: number;
+  readonly holds: (fight: FightRecord) => boolean;
+  /** The Combat mode it is about, where it is about one alone. */
+  readonly mode?: CombatMode;
+}
+
+/** What must come of a benchmark, as a line names it, e.g. "No Agent is out, in at least 70% of the fights". */
+export const expectationText = ({ text, share }: Pick<BenchmarkExpectation, 'text' | 'share'>): string =>
+  `${text}, in ${share === 1 ? 'every fight' : `at least ${Math.round(share * 100)}% of the fights`}`;
+
+/** TBENCH, Glossary: one small fight with what must come of it. */
+export interface TacticalAiBenchmark extends Drill {
+  /** Its Benchmark tier, a place in `BENCHMARK_TIERS` counted from 1. */
+  readonly tier: number;
+  /** After how many Combat rounds the fight is stopped, if it has not ended before. */
+  readonly rounds: number;
+  readonly expects: readonly BenchmarkExpectation[];
+  /** Where more of a kind of nonsense is allowed than `NONSENSE` says, e.g. in narrow rooms, and why. */
+  readonly allows?: Partial<Record<NonsenseKind, number>>;
+}
+
+/** TBENCH, Benchmark tiers: what each asks for. A Tactical AI goes on to the next only once it passes one whole. */
+export const BENCHMARK_TIERS: readonly string[] = [
+  'What the shooting rules allow',
+  'One Combatant’s sense',
+  'One pins, one goes round',
+  'A Fire team at a building',
+  'About twenty Combatants',
+];
+
+/** TBENCH, Nonsense: what no Tactical AI may do, and how much of it passes. */
+export interface NonsenseLimit {
+  readonly text: string;
+  /** Whether `most` is a share of the stops, i.e. of the ends of the Phases of each Combatant, or how often in a fight. */
+  readonly of: 'stops' | 'fights';
+  readonly most: number;
+}
+
+export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
+  fidget: {
+    text: 'Kneels, stands up, or leans to and fro on one Tile without anything coming of it',
+    of: 'fights',
+    most: 0,
+  },
+  toAndFro: {
+    text: 'Goes to and fro between the same Tiles, or out and back Phase after Phase, without anything coming of it',
+    of: 'fights',
+    most: 0,
+  },
+  wanders: {
+    text: 'Goes a long way within 3 Combat rounds and ends about where it was, without having shot',
+    of: 'fights',
+    most: 0,
+  },
+  walksIntoFire: {
+    text: 'Falls on its way in plain sight of an opponent that its side knew of, before it has shot',
+    of: 'fights',
+    most: 0.1,
+  },
+  inTheOpen: {
+    text: 'Stops in plain sight of a known opponent with cover a few Steps away',
+    of: 'stops',
+    most: 0.1,
+  },
+  backTurned: { text: 'Turns its back on a known opponent that sees it', of: 'stops', most: 0.05 },
+  bunched: { text: 'Stands right beside another of its side', of: 'stops', most: 0.2 },
+  idle: {
+    text: 'A side that is no weaker than the other neither shoots nor goes anywhere for 5 Combat rounds',
+    of: 'fights',
+    most: 0,
+  },
+  bystander: { text: 'Takes no part in the fight', of: 'fights', most: 0 },
+  friendlyFire: { text: 'Hits one of its own side', of: 'fights', most: 0.1 },
+  atTheFallen: { text: 'Shoots at somebody who is out of the fight already', of: 'fights', most: 0 },
+};
+
+/**
+ * What passes where a side has a whole Fire team or more, i.e. some five times as many Combatants as in the small fights:
+ * more of them stand between each other and the opponents, and where they go turns out to be wrong more often, since
+ * what their side knows changes meanwhile.
+ */
+const LARGE_SIDES = { friendlyFire: 0.3, walksIntoFire: 0.3, bystander: 0.1, wanders: 0.2 };
+/** The same on a CombatMap with many corners, where one that looks round some of them comes over a Tile more than twice. */
+const MANY_CORNERS = { ...LARGE_SIDES, toAndFro: 0.1 };
+
+const count = (fight: FightRecord, side: 'agents' | 'enemies'): number =>
+  fight.combatants.filter((each) => each.side === side && each.out !== null).length;
+
+const allOut = (fight: FightRecord, side: 'agents' | 'enemies', rounds: number): boolean =>
+  fight.combatants.every((each) => each.side !== side || (each.out !== null && each.out.round <= rounds));
+
+/** Whether a Tile lies among those from `from` to `to`. */
+const within =
+  (from: TilePosition, to: TilePosition) =>
+  (tile: TilePosition): boolean =>
+    tile.x >= from.x && tile.x <= to.x && tile.y >= from.y && tile.y <= to.y;
+
+type Area = (tile: TilePosition) => boolean;
+
+/** Every Enemy is out within so many Combat rounds. */
+const beaten = (rounds: number, share: number): BenchmarkExpectation => ({
+  text: `Every Enemy is out within ${rounds} Combat rounds`,
+  share,
+  holds: (fight) => allOut(fight, 'enemies', rounds),
+});
+
+/** At most so many Agents are out at the end. */
+const losing = (most: number, share: number): BenchmarkExpectation => ({
+  text: most === 0 ? 'No Agent is out' : `At most ${most} ${most === 1 ? 'Agent is' : 'Agents are'} out`,
+  share,
+  holds: (fight) => count(fight, 'agents') <= most,
+});
+
+/** The first Step of an Agent from outside an area into it. */
+const entry = (fight: FightRecord, area: Area) =>
+  fight.steps.find((step) => step.side === 'agents' && area(step.to) && !area(step.from));
+
+/** An Agent comes into a building while an Enemy in it is still in the fight. */
+const comesIn = (area: Area, share: number, text: string): BenchmarkExpectation => ({
+  text,
+  share,
+  holds: (fight) => {
+    const step = entry(fight, area);
+    return (
+      step !== undefined &&
+      fight.combatants.some(
+        (each) => each.side === 'enemies' && (each.out === null || each.out.time > step.time),
+      )
+    );
+  },
+});
+
+/**
+ * While the first Agent to come into an area is on its way there, another shoots at an Enemy in every other Combat round.
+ * Where none comes there is nothing to say about it: that is what `comesIn` is for.
+ */
+const pinsMeanwhile = (area: Area, share: number): BenchmarkExpectation => ({
+  text: 'While one goes round, another keeps shooting at the Enemy from the front',
+  share,
+  holds: (fight) => {
+    const step = entry(fight, area);
+    if (step === undefined) {
+      return true;
+    }
+    const way = fight.steps.filter((each) => each.by === step.by && each.time <= step.time);
+    const from = way[0]?.round ?? step.round;
+    const rounds = new Set(
+      fight.shots
+        .filter(
+          (shot) =>
+            shot.side === 'agents' && shot.by !== step.by && shot.round >= from && shot.time <= step.time,
+        )
+        .map((shot) => shot.round),
+    );
+    return rounds.size * 2 >= step.round - from + 1;
+  },
+});
+
+/** The share of the ends of its Phases, from the second Combat round on, at which a Combatant of a side is Ducking. */
+const heldDown = (fight: FightRecord, side: 'agents' | 'enemies'): number => {
+  const stops = fight.stops.filter((stop) => stop.side === side && stop.round >= 2);
+  return stops.length === 0 ? 1 : stops.filter((stop) => stop.ducking).length / stops.length;
+};
+
+/** Whether each Combatant that falls has shot before, or falls somewhere else than in an area. */
+const nobodyFallsUnfired = (fight: FightRecord, area: Area): boolean =>
+  fight.combatants.every((each) => {
+    if (each.side !== 'agents' || each.out === null) {
+      return true;
+    }
+    const { time } = each.out;
+    const last = fight.steps.filter((step) => step.by === each.id && step.time <= time).at(-1);
+    const shot = fight.shots.some((one: RecordedShot) => one.by === each.id && one.time <= time);
+    return shot || !area(last?.to ?? each.start);
+  });
+
+/** An Enemy that keeps to its Tile, and so is where the benchmark needs it. */
+const STAYS = { holdRadius: 0 };
+const holds = () => ({ stance: 'holdPosition' as const });
+const kneels = () => ({ stance: 'holdPosition' as const, kneeling: true });
+const FALLS_BACK = { stance: 'fallBack', kneeling: true } as const;
+
+/**
+ * A benchmark on ground that it builds itself: in Plain view, unless it is about not knowing where somebody is. Until the
+ * first shot nothing in a fight is left to chance, so whoever may go where it wants starts elsewhere on each seed.
+ */
+function benchmark(
+  spec: Omit<TacticalAiBenchmark, 'map' | 'toTheEnd' | 'strays'>,
+  size: { readonly width: number; readonly height: number },
+  build: Parameters<typeof built>[4],
+): TacticalAiBenchmark {
+  return {
+    plainView: true,
+    ...spec,
+    toTheEnd: true,
+    strays: true,
+    map: built(spec.id, spec.name, size, spec, build),
+  };
+}
+
+const ONE_ROOM = within(at(6, 5), at(10, 8));
+const TWO_ROOMS = within(at(5, 4), at(11, 12));
+const WINDOWS = within(at(5, 5), at(16, 9));
+const HOUSE = within(at(4, 6), at(18, 11));
+const BLOCK = within(at(24, 10), at(35, 16));
+
+export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
+  benchmark(
+    {
+      id: 'exchange_of_fire',
+      name: 'Exchange of fire',
+      shows:
+        'Two against two, all behind cover and all with Hold position: nobody goes anywhere, so what comes of it is what the shooting rules make of cover and Suppression.',
+      tier: 1,
+      rounds: 14,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 19), at(9, 19)], kneels),
+      enemies: squad(RIFLE, 'south', [at(6, 4), at(9, 4)], kneels),
+      expects: [
+        {
+          text: 'Both sides are still in the fight after 5 Combat rounds, so that others would have had the time to go round',
+          share: 0.8,
+          holds: (fight) => !allOut(fight, 'agents', 5) && !allOut(fight, 'enemies', 5),
+        },
+        {
+          text: 'Fire does tell: somebody is out within 14 Combat rounds',
+          share: 0.7,
+          holds: (fight) => fight.combatants.some((each) => each.out !== null),
+        },
+      ],
+    },
+    { width: 16, height: 24 },
+    (ground) =>
+      ground.edges(HALF_WALL, at(4, 19), at(11, 19), 'north').edges(HALF_WALL, at(4, 4), at(11, 4), 'south'),
+  ),
+  benchmark(
+    {
+      id: 'pinned_down',
+      name: 'Pinned down',
+      shows:
+        'Two Agents shoot at an Enemy at a window: fire that hits little has to keep it down long enough for others to come round.',
+      tier: 1,
+      rounds: 6,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 19), at(9, 19)], kneels),
+      enemies: squad(RIFLE, 'south', [at(8, 6)], kneels),
+      expects: [
+        {
+          text: 'The Enemy is Ducking at the end of at least half of its Phases, or is out',
+          share: 0.8,
+          holds: (fight) => heldDown(fight, 'enemies') >= 0.5,
+        },
+        {
+          text: 'The Enemy is still in the fight after 4 Combat rounds, so that there is somebody left to go round to',
+          share: 0.6,
+          holds: (fight) => !allOut(fight, 'enemies', 4),
+        },
+        losing(0, 0.7),
+      ],
+    },
+    { width: 16, height: 24 },
+    (ground) =>
+      ground
+        .room(at(5, 3), at(10, 6))
+        .edge(WALL_WITH_WINDOW, at(8, 6), 'south')
+        .edge(DOOR, at(8, 3), 'north')
+        .objects(SANDBAGS, at(4, 18), at(11, 18)),
+  ),
+  benchmark(
+    {
+      id: 'from_behind',
+      name: 'From behind',
+      shows:
+        'An Agent stands behind an Enemy that looks out of a window: having got there must decide the fight.',
+      tier: 1,
+      rounds: 6,
+      ai: STAYS,
+      agents: squad(RIFLE, 'south', [at(7, 4)]),
+      enemies: squad(RIFLE, 'south', [at(7, 8)], kneels),
+      expects: [beaten(3, 0.9), losing(0, 0.9)],
+    },
+    { width: 14, height: 16 },
+    (ground) =>
+      ground
+        .room(at(4, 3), at(9, 8))
+        .edge(WALL_WITH_WINDOW, at(7, 8), 'south')
+        .edge(DOORWAY, at(7, 3), 'north'),
+  ),
+
+  benchmark(
+    {
+      id: 'nearest_cover',
+      name: 'Nearest cover',
+      shows:
+        'Two Agents in the open come upon an Enemy behind cover, with cover for themselves a few Steps ahead.',
+      tier: 2,
+      rounds: 12,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 21), at(11, 21)]),
+      enemies: squad(RIFLE, 'south', [at(8, 3)], kneels),
+      expects: [
+        {
+          text: 'Nobody is out in the first 2 Combat rounds',
+          share: 0.9,
+          holds: (fight) =>
+            fight.combatants.every((each) => each.side !== 'agents' || (each.out?.round ?? 99) > 2),
+        },
+        {
+          text: 'An Agent shoots at the Enemy within 3 Combat rounds',
+          share: 0.9,
+          holds: (fight) => fight.shots.some((shot) => shot.side === 'agents' && shot.round <= 3),
+        },
+        beaten(12, 0.7),
+      ],
+    },
+    { width: 18, height: 26 },
+    (ground) =>
+      ground
+        .objects(SANDBAGS, at(4, 18), at(5, 18))
+        .objects(SANDBAGS, at(11, 18), at(12, 18))
+        .edges(HALF_WALL, at(6, 3), at(10, 3), 'south')
+        .edges(HALF_WALL, at(2, 11), at(4, 11), 'north')
+        .objects(CRATE, at(13, 11)),
+  ),
+  benchmark(
+    {
+      id: 'nobody_in_sight',
+      name: 'Nobody in sight',
+      shows:
+        'Two sides with Hold position and a Wall between them: with nothing to do, nobody does anything.',
+      tier: 2,
+      rounds: 10,
+      plainView: false,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(8, 11), at(12, 11)], holds),
+      enemies: squad(RIFLE, 'south', [at(8, 4), at(12, 4)], holds),
+      expects: [
+        {
+          text: 'Nobody makes more than 2 Steps or changes its body more than 3 times',
+          share: 1,
+          holds: (fight) =>
+            fight.combatants.every((each) => {
+              const steps = fight.steps.filter((step) => step.by === each.id).length;
+              const bodies = fight.stops.filter((stop) => stop.by === each.id);
+              const changes = bodies.filter(
+                (stop, place) =>
+                  place > 0 &&
+                  (stop.kneeling !== bodies[place - 1]?.kneeling || stop.lean !== bodies[place - 1]?.lean),
+              ).length;
+              return steps <= 2 && changes <= 3;
+            }),
+        },
+      ],
+      // Nobody is meant to do anything.
+      allows: { idle: 2, bystander: 4 },
+    },
+    { width: 20, height: 16 },
+    (ground) => ground.edges(WALL, at(0, 8), at(19, 8), 'north').edge(DOORWAY, at(0, 8), 'north'),
+  ),
+  benchmark(
+    {
+      id: 'watched_doorway',
+      name: 'Watched Doorway',
+      shows:
+        'An Enemy behind cover looks through the one Doorway on the straight way to it. Another way leads round to its side.',
+      tier: 2,
+      rounds: 16,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(7, 20), at(10, 20)]),
+      enemies: squad(RIFLE, 'south', [at(8, 3)], kneels),
+      expects: [
+        {
+          text: 'No Agent falls in the Doorway or before it without having shot',
+          share: 1,
+          holds: (fight) => nobodyFallsUnfired(fight, within(at(5, 9), at(11, 15))),
+        },
+        beaten(16, 0.8),
+        losing(1, 0.9),
+        losing(0, 0.6),
+      ],
+    },
+    { width: 17, height: 24 },
+    (ground) =>
+      ground
+        .edges(WALL, at(0, 12), at(16, 12), 'north')
+        .edge(DOORWAY, at(8, 12), 'north')
+        .edge(DOORWAY, at(15, 12), 'north')
+        .edges(WALL, at(13, 5), at(13, 11), 'west')
+        .edges(HALF_WALL, at(6, 3), at(10, 3), 'south')
+        .objects(SANDBAGS, at(6, 19), at(10, 19)),
+  ),
+  benchmark(
+    {
+      id: 'behind_the_door',
+      name: 'Behind the Door',
+      shows:
+        'Somebody is in the closed room, and nobody knows where: how the Agents open the Door and go in.',
+      tier: 2,
+      rounds: 16,
+      plainView: false,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 16), at(9, 16)]),
+      enemies: squad(RIFLE, 'south', [at(5, 5)], holds),
+      expects: [
+        {
+          text: 'No Agent falls in the room or at its Door without having shot',
+          share: 0.9,
+          holds: (fight) => nobodyFallsUnfired(fight, within(at(3, 3), at(10, 11))),
+        },
+        beaten(16, 0.8),
+        losing(1, 0.9),
+      ],
+      allows: { bunched: 0.4 },
+    },
+    { width: 15, height: 20 },
+    (ground) => ground.room(at(4, 4), at(9, 8)).edge(DOOR, at(7, 8), 'south'),
+  ),
+  benchmark(
+    {
+      id: 'told_to_fall_back',
+      name: 'Told to fall back',
+      shows:
+        'Two Agents far out in front, under fire, with Fall back to the Walls behind them: they go there by turns, from cover to cover, while the other covers.',
+      tier: 2,
+      rounds: 12,
+      ai: STAYS,
+      agents: [
+        ...squad(RIFLE, 'north', [at(5, 19)], () => ({ ...FALLS_BACK, stanceTile: at(5, 35) })),
+        ...squad(RIFLE, 'north', [at(12, 19)], () => ({ ...FALLS_BACK, stanceTile: at(12, 35) })),
+      ],
+      enemies: squad(RIFLE, 'south', [at(6, 3), at(11, 3)], kneels),
+      expects: [
+        {
+          // The last one has nobody left to cover it, so it may be pinned for good.
+          text: 'After 9 Combat rounds each Agent that is still in the fight is behind the Walls, and stays there',
+          share: 0.6,
+          holds: (fight) =>
+            fight.stops.every((stop) => stop.side === 'enemies' || stop.round <= 9 || stop.tile.y >= 34),
+        },
+        losing(1, 0.9),
+        losing(0, 0.4),
+      ],
+      // Once they are there, they have nothing more to do.
+      allows: { idle: 1, bystander: 0.2 },
+    },
+    { width: 18, height: 38 },
+    (ground) =>
+      ground
+        .edges(HALF_WALL, at(4, 3), at(13, 3), 'south')
+        .edges(HALF_WALL, at(4, 19), at(6, 19), 'north')
+        .edges(HALF_WALL, at(11, 19), at(13, 19), 'north')
+        .objects(SANDBAGS, at(4, 24), at(5, 24))
+        .objects(SANDBAGS, at(12, 24), at(13, 24))
+        .objects(SANDBAGS, at(6, 29), at(7, 29))
+        .objects(SANDBAGS, at(10, 29), at(11, 29))
+        .edges(WALL, at(3, 34), at(7, 34), 'north')
+        .edges(WALL, at(10, 34), at(14, 34), 'north'),
+  ),
+
+  benchmark(
+    {
+      id: 'one_room',
+      name: 'One room',
+      shows:
+        'An Enemy shoots from the window of a house of one room: one Agent pins it down, and the other goes round, comes in by the back Door, and shoots it from behind.',
+      tier: 3,
+      rounds: 14,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(7, 19), at(10, 19)], () => ({ kneeling: true })),
+      enemies: squad(RIFLE, 'south', [at(8, 8)], kneels),
+      expects: [
+        comesIn(ONE_ROOM, 0.8, 'An Agent comes in by the back Door while the Enemy is still in the fight'),
+        pinsMeanwhile(ONE_ROOM, 0.8),
+        beaten(14, 0.9),
+        losing(1, 0.9),
+        losing(0, 0.7),
+      ],
+    },
+    { width: 18, height: 23 },
+    (ground) =>
+      ground
+        .room(at(6, 5), at(10, 8))
+        .edge(WALL_WITH_WINDOW, at(8, 8), 'south')
+        .edge(DOOR, at(8, 5), 'north')
+        .objects(SANDBAGS, at(6, 18), at(11, 18))
+        .objects(HEDGE, at(14, 8), at(14, 17)),
+  ),
+  benchmark(
+    {
+      id: 'two_rooms',
+      name: 'Two rooms',
+      shows:
+        'As One room, but behind the back Door lies another room: the Agent goes through it to come up behind the Enemy.',
+      tier: 3,
+      rounds: 16,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 23), at(9, 23)], () => ({ kneeling: true })),
+      enemies: squad(RIFLE, 'south', [at(7, 12)], kneels),
+      expects: [
+        comesIn(TWO_ROOMS, 0.8, 'An Agent comes in by the back Door while the Enemy is still in the fight'),
+        pinsMeanwhile(TWO_ROOMS, 0.8),
+        beaten(16, 0.9),
+        losing(1, 0.9),
+        losing(0, 0.7),
+      ],
+    },
+    { width: 18, height: 27 },
+    (ground) =>
+      ground
+        .room(at(5, 4), at(11, 12))
+        .edges(WALL, at(5, 8), at(11, 8), 'north')
+        .edge(DOORWAY, at(9, 8), 'north')
+        .edge(WALL_WITH_WINDOW, at(7, 12), 'south')
+        .edge(DOOR, at(10, 4), 'north')
+        .objects(SANDBAGS, at(5, 22), at(10, 22))
+        .objects(HEDGE, at(14, 11), at(14, 21)),
+  ),
+  benchmark(
+    {
+      id: 'round_the_wall',
+      name: 'Round the Wall',
+      shows:
+        'Two Enemies behind a row of Half-walls that shelters them from the front, and a Wall that hides the way round its end.',
+      tier: 3,
+      rounds: 16,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(7, 21), at(9, 21), at(12, 21), at(14, 21)], () => ({
+        kneeling: true,
+      })),
+      enemies: squad(RIFLE, 'south', [at(8, 4), at(11, 4)], kneels),
+      expects: [
+        {
+          text: 'An Agent comes to the side or the back of the Half-walls while an Enemy is still in the fight',
+          share: 0.8,
+          holds: (fight) => {
+            const step = entry(fight, within(at(0, 0), at(21, 6)));
+            return (
+              step !== undefined &&
+              !fight.combatants.every(
+                (each) => each.side === 'agents' || (each.out !== null && each.out.time <= step.time),
+              )
+            );
+          },
+        },
+        pinsMeanwhile(within(at(0, 0), at(21, 6)), 0.8),
+        beaten(16, 0.8),
+        losing(1, 0.7),
+      ],
+    },
+    { width: 22, height: 25 },
+    (ground) =>
+      ground
+        .edges(HALF_WALL, at(6, 4), at(13, 4), 'south')
+        .objects(SANDBAGS, at(6, 20), at(15, 20))
+        .edges(WALL, at(17, 6), at(17, 19), 'west'),
+  ),
+
+  benchmark(
+    {
+      id: 'two_windows',
+      name: 'Two windows',
+      shows:
+        'A house of two rooms with an Enemy at the window of each, and five Agents: who pins which, and who goes round.',
+      tier: 4,
+      rounds: 18,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(6, 23), at(9, 23), at(11, 23), at(13, 23), at(16, 23)], () => ({
+        kneeling: true,
+      })),
+      enemies: squad(RIFLE, 'south', [at(7, 9), at(14, 9)], kneels),
+      expects: [
+        comesIn(WINDOWS, 0.8, 'An Agent comes in by a back Door while an Enemy is still in the fight'),
+        pinsMeanwhile(WINDOWS, 0.8),
+        beaten(18, 0.8),
+        losing(2, 0.9),
+        losing(1, 0.6),
+      ],
+    },
+    { width: 23, height: 27 },
+    (ground) =>
+      ground
+        .room(at(5, 5), at(16, 9))
+        .edges(WALL, at(11, 5), at(11, 9), 'west')
+        .edge(DOORWAY, at(11, 7), 'west')
+        .edge(WALL_WITH_WINDOW, at(7, 9), 'south')
+        .edge(WALL_WITH_WINDOW, at(14, 9), 'south')
+        .edge(DOOR, at(7, 5), 'north')
+        .edge(DOOR, at(14, 5), 'north')
+        .objects(SANDBAGS, at(5, 22), at(17, 22))
+        .objects(HEDGE, at(2, 9), at(2, 20))
+        .objects(HEDGE, at(20, 9), at(20, 20)),
+  ),
+  benchmark(
+    {
+      id: 'clear_the_house',
+      name: 'Clear the house',
+      shows:
+        'Three rooms in a row with an Enemy in two of them, and nobody knows in which: from room to room, together.',
+      tier: 4,
+      rounds: 24,
+      plainView: false,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [at(5, 20), at(7, 20), at(9, 20), at(11, 20)]),
+      enemies: squad(RIFLE, 'west', [at(12, 7), at(17, 10)], holds),
+      expects: [
+        beaten(24, 0.8),
+        {
+          text: 'No Agent falls in the house or at its Door without having shot',
+          share: 0.8,
+          holds: (fight) => nobodyFallsUnfired(fight, within(at(3, 5), at(19, 14))),
+        },
+        {
+          text: 'When the first Agent goes into the house, another is within 6 Tiles of it',
+          share: 0.8,
+          holds: (fight) => {
+            const step = entry(fight, HOUSE);
+            if (step === undefined) {
+              return false;
+            }
+            return fight.combatants.some((each) => {
+              if (
+                each.side !== 'agents' ||
+                each.id === step.by ||
+                (each.out !== null && each.out.time <= step.time)
+              ) {
+                return false;
+              }
+              const last = fight.steps.filter((one) => one.by === each.id && one.time <= step.time).at(-1);
+              const tile = last?.to ?? each.start;
+              return Math.hypot(tile.x - step.to.x, tile.y - step.to.y) <= 6;
+            });
+          },
+        },
+        losing(2, 0.8),
+      ],
+      allows: { bunched: 0.4 },
+    },
+    { width: 24, height: 24 },
+    (ground) =>
+      ground
+        .room(at(4, 6), at(18, 11))
+        .edges(WALL, at(9, 6), at(9, 11), 'west')
+        .edges(WALL, at(14, 6), at(14, 11), 'west')
+        .edge(DOORWAY, at(9, 8), 'west')
+        .edge(DOORWAY, at(14, 9), 'west')
+        .edge(DOOR, at(6, 11), 'south')
+        .edge(DOOR, at(16, 6), 'north'),
+  ),
+  benchmark(
+    {
+      id: 'hold_the_house',
+      name: 'Hold the house',
+      shows:
+        'Four Agents hold a house with a window on each side against six Enemies: the attackers are the other side.',
+      tier: 4,
+      rounds: 30,
+      plainView: false,
+      agents: [
+        ...squad(RIFLE, 'south', [at(14, 16)], kneels),
+        ...squad(RIFLE, 'north', [at(15, 11)], kneels),
+        ...squad(RIFLE, 'west', [at(11, 14)], kneels),
+        ...squad(RIFLE, 'east', [at(18, 13)], kneels),
+      ],
+      enemies: squad(RIFLE, 'north', [at(9, 28), at(12, 28), at(14, 28), at(16, 28), at(18, 28), at(21, 28)]),
+      expects: [
+        {
+          text: 'The Enemies come at the house from two of its sides',
+          share: 0.7,
+          holds: (fight) => {
+            const sides = new Set<string>();
+            for (const stop of fight.stops) {
+              if (stop.side === 'enemies') {
+                const { x, y } = stop.tile;
+                sides.add(
+                  y > 17 && x >= 9 && x <= 20
+                    ? 'south'
+                    : x < 11
+                      ? 'west'
+                      : x > 18
+                        ? 'east'
+                        : y < 11
+                          ? 'north'
+                          : 'in',
+                );
+              }
+            }
+            sides.delete('in');
+            return sides.size >= 2;
+          },
+        },
+        {
+          text: 'The fight is decided within 30 Combat rounds',
+          share: 0.8,
+          holds: (fight) => fight.won !== null,
+        },
+      ],
+    },
+    { width: 30, height: 32 },
+    (ground) =>
+      ground
+        .room(at(11, 11), at(18, 16))
+        .edge(WALL_WITH_WINDOW, at(14, 16), 'south')
+        .edge(WALL_WITH_WINDOW, at(15, 11), 'north')
+        .edge(WALL_WITH_WINDOW, at(11, 14), 'west')
+        .edge(WALL_WITH_WINDOW, at(18, 13), 'east')
+        .edge(DOOR, at(12, 16), 'south')
+        .edge(DOOR, at(17, 11), 'north')
+        .objects(SANDBAGS, at(8, 26), at(10, 26))
+        .objects(SANDBAGS, at(15, 26), at(17, 26))
+        .objects(SANDBAGS, at(20, 26), at(22, 26))
+        .objects(HEDGE, at(6, 14), at(6, 22))
+        .objects(HEDGE, at(23, 14), at(23, 22))
+        .objects(CRATE, at(4, 11))
+        .objects(CRATE, at(25, 11))
+        .edges(HALF_WALL, at(9, 6), at(12, 6), 'north'),
+  ),
+
+  benchmark(
+    {
+      id: 'both_sides',
+      name: 'From both sides',
+      shows:
+        'Twenty Agents against six Enemies in a building: they spread over the Combat map, pin the Enemies from the front, and come round both sides of it.',
+      tier: 5,
+      rounds: 24,
+      ai: STAYS,
+      agents: squad(RIFLE, 'north', [
+        ...Array.from({ length: 10 }, (_, place) => at(20 + 2 * place, 38)),
+        ...Array.from({ length: 10 }, (_, place) => at(21 + 2 * place, 40)),
+      ]),
+      enemies: [
+        ...squad(RIFLE, 'south', [at(25, 16), at(28, 16), at(31, 16), at(34, 16)], kneels),
+        ...squad(RIFLE, 'west', [at(24, 13)], kneels),
+        ...squad(RIFLE, 'east', [at(35, 13)], kneels),
+      ],
+      expects: [
+        {
+          text: 'At least 3 Agents, i.e. half of a Fire team, come up beside the building on each side of it',
+          share: 0.9,
+          holds: (fight) => {
+            const west = new Set<string>();
+            const east = new Set<string>();
+            for (const step of fight.steps) {
+              if (step.side === 'agents' && step.to.y <= 18) {
+                if (step.to.x < 24) {
+                  west.add(step.by);
+                } else if (step.to.x > 35) {
+                  east.add(step.by);
+                }
+              }
+            }
+            return west.size >= 3 && east.size >= 3;
+          },
+        },
+        comesIn(BLOCK, 0.7, 'An Agent comes into the building while an Enemy is still in the fight'),
+        beaten(24, 0.8),
+        losing(8, 0.8),
+      ],
+      allows: LARGE_SIDES,
+    },
+    { width: 60, height: 44 },
+    (ground) =>
+      ground
+        .room(at(24, 10), at(35, 16))
+        .edges(WALL, at(28, 10), at(28, 16), 'west')
+        .edges(WALL, at(32, 10), at(32, 16), 'west')
+        .edge(DOORWAY, at(28, 12), 'west')
+        .edge(DOORWAY, at(32, 14), 'west')
+        .edge(WALL_WITH_WINDOW, at(25, 16), 'south')
+        .edge(WALL_WITH_WINDOW, at(28, 16), 'south')
+        .edge(WALL_WITH_WINDOW, at(31, 16), 'south')
+        .edge(WALL_WITH_WINDOW, at(34, 16), 'south')
+        .edge(WALL_WITH_WINDOW, at(24, 13), 'west')
+        .edge(WALL_WITH_WINDOW, at(35, 13), 'east')
+        .edge(DOOR, at(26, 10), 'north')
+        .edge(DOOR, at(33, 10), 'north')
+        .edge(DOOR, at(30, 16), 'south')
+        .objects(SANDBAGS, at(22, 34), at(25, 34))
+        .objects(SANDBAGS, at(28, 33), at(31, 33))
+        .objects(SANDBAGS, at(35, 34), at(38, 34))
+        .objects(SANDBAGS, at(26, 27), at(27, 27))
+        .objects(SANDBAGS, at(33, 28), at(34, 28))
+        .objects(HEDGE, at(15, 16), at(15, 33))
+        .objects(HEDGE, at(44, 16), at(44, 33))
+        .edges(HALF_WALL, at(16, 12), at(18, 12), 'south')
+        .edges(HALF_WALL, at(41, 12), at(43, 12), 'south')
+        .edges(HALF_WALL, at(18, 6), at(21, 6), 'south')
+        .edges(HALF_WALL, at(37, 6), at(40, 6), 'south')
+        .objects(CRATE, at(20, 24))
+        .objects(CRATE, at(40, 25)),
+  ),
+  benchmark(
+    {
+      id: 'meeting',
+      name: 'Meeting in the field',
+      shows:
+        'Ten against ten that come upon each other on ground with cover here and there: from cover to cover, and spread out.',
+      tier: 5,
+      rounds: 24,
+      plainView: false,
+      agents: squad(RIFLE, 'north', [
+        ...Array.from({ length: 5 }, (_, place) => at(12 + 4 * place, 36)),
+        ...Array.from({ length: 5 }, (_, place) => at(14 + 4 * place, 38)),
+      ]),
+      enemies: squad(RIFLE, 'south', [
+        ...Array.from({ length: 5 }, (_, place) => at(12 + 4 * place, 3)),
+        ...Array.from({ length: 5 }, (_, place) => at(14 + 4 * place, 1)),
+      ]),
+      expects: [
+        {
+          text: 'The fight is decided within 24 Combat rounds',
+          share: 0.7,
+          holds: (fight) => fight.won !== null,
+        },
+      ],
+      allows: LARGE_SIDES,
+    },
+    { width: 44, height: 40 },
+    (ground) =>
+      ground
+        .objects(SANDBAGS, at(8, 30), at(10, 30))
+        .objects(SANDBAGS, at(19, 31), at(21, 31))
+        .objects(SANDBAGS, at(31, 29), at(33, 29))
+        .edges(HALF_WALL, at(13, 26), at(16, 26), 'north')
+        .edges(HALF_WALL, at(25, 27), at(28, 27), 'north')
+        .objects(HEDGE, at(5, 20), at(9, 20))
+        .objects(CRATE, at(20, 23))
+        .objects(CRATE, at(24, 17))
+        .edges(WALL, at(14, 18), at(14, 21), 'west')
+        .edges(WALL, at(30, 18), at(30, 21), 'west')
+        .objects(HEDGE, at(34, 19), at(38, 19))
+        .edges(HALF_WALL, at(15, 13), at(18, 13), 'south')
+        .edges(HALF_WALL, at(27, 12), at(30, 12), 'south')
+        .objects(SANDBAGS, at(10, 10), at(12, 10))
+        .objects(SANDBAGS, at(22, 8), at(24, 8))
+        .objects(SANDBAGS, at(33, 9), at(35, 9)),
+  ),
+];
+
+/** TBENCH, Normal maps: a fight between two TacticalCombatTeams on a CombatMap of the Game build. */
+export interface NormalMap {
+  readonly id: string;
+  readonly name: string;
+  readonly map: string;
+  readonly agents: string;
+  readonly enemies: string;
+  readonly rounds: number;
+  readonly expects: readonly BenchmarkExpectation[];
+  readonly allows?: Partial<Record<NonsenseKind, number>>;
+}
+
+const decided = (rounds: number, share: number): BenchmarkExpectation => ({
+  text: `The fight is over within ${rounds} Combat rounds`,
+  share,
+  holds: (fight) => fight.ended,
+});
+
+export const NORMAL_MAPS: readonly NormalMap[] = [
+  {
+    id: 'normal_compound',
+    name: 'Compound',
+    map: 'compound',
+    agents: 'field_team',
+    enemies: 'patrol_team',
+    rounds: 40,
+    expects: [decided(40, 0.7)],
+    allows: MANY_CORNERS,
+  },
+  {
+    id: 'normal_town_block',
+    name: 'Town block',
+    map: 'town_block',
+    agents: 'recruit_team',
+    enemies: 'raider_team',
+    rounds: 40,
+    expects: [decided(40, 0.7)],
+    allows: MANY_CORNERS,
+  },
+];

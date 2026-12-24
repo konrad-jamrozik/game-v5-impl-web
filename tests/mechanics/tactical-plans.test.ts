@@ -170,6 +170,8 @@ describe('TAI: Plans', () => {
     const state = planned(map, [{ tile: at(3, 4) }, { tile: at(3, 10) }], [{ tile: at(20, 7) }]);
     const job = (id: string, y: number, to: number, waits: number): TacticalJob => ({
       combatant: id,
+      kind: 'attack',
+      against: null,
       tile: at(to, y),
       kneeling: true,
       lean: null,
@@ -179,12 +181,14 @@ describe('TAI: Plans', () => {
       after: 0,
       health: 3000,
       ducking: false,
+      trail: [],
     });
     const plan: TacticalPlan = {
       fireTeam: 0,
       kind: 'attack',
       timing: 'together',
       goal: null,
+      round: null,
       made: 0,
       looked: 0,
       due: 100_000,

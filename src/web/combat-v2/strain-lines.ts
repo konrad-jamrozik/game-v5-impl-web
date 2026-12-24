@@ -74,7 +74,7 @@ export function strainBars(combatant: TacticalCombatant, strain: TacticalStrain)
       name: 'Suppression',
       value: tenthsText(combatant.suppressionHundredths),
       explain: turnBased
-        ? 'Suppression: how much the fire of its opponents has pressed on it since its side acted, from 0 to 100. Much of it has it Ducking: it loses its Time left, makes no Reaction shot, and has less time in its next Phase. It is gone once that starts.'
+        ? 'Suppression: how much the fire of its opponents has pressed on it since the last Phase of its side started, from 0 to 100. Much of it has it Ducking at once: it loses its Time left, makes no Reaction shot, and has less time in the next Phase of its side. It is gone once that starts.'
         : 'Suppression: how much the fire of its opponents presses on it at the moment, from 0 to 100. It spoils its shots and slows its steps, at its worst has it Ducking, and fades once no fire comes near.',
       width: percentOf(combatant.suppressionHundredths, 10_000),
       colour: 'var(--warning)',

@@ -1136,6 +1136,8 @@ describe('TCOMBAT: WeaponHandling and TacticalCombatParameters', () => {
       ['greatest_strike_chance', 1, true],
       ['greatest_strike_chance', 0, false],
       ['greatest_strike_chance', decimal('1.01'), false],
+      ['reaction_lead', 1, true],
+      ['reaction_lead', decimal('0.99'), false],
       ['phase_time', 1, true],
       ['phase_time', 0, false],
       ['phase_time', 10_001, false],

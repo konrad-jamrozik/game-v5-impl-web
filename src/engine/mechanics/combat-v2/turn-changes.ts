@@ -52,8 +52,8 @@ export interface Turns {
   quiet: number;
   /** Each of these lists is replaced and never changed, since a state that was handed out holds it. */
   done: readonly string[];
-  later: readonly string[];
   pending: readonly TacticalChange[];
+  looked: string;
   /** The Combatants as the changes recorded so far leave them, by their places, and the same of the ground. */
   readonly kept: TacticalCombatant[];
   readonly keptGround: {

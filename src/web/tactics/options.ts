@@ -12,7 +12,7 @@ import {
   type ViewOptions,
 } from '../combat-v2/view-options.ts';
 import type { TacticalParametersKind } from '../../engine/index.ts';
-import { DRILLS, OPENING_DRILL, drillOf } from './drills.ts';
+import { OPENING_DRILL, drillOf } from './drills.ts';
 import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 
 /** The Global configuration setting that holds the view options. */
@@ -40,8 +40,6 @@ export interface TacticsOptions {
   readonly drill: string;
   readonly setupTab: SetupTab;
   readonly tab: TacticsTab;
-  readonly fireTeamsOn: boolean;
-  readonly tacticianMarksOn: boolean;
   /** TSIM, Values: the select of the GDR whose properties show, and the values that differ from the Game build's. */
   readonly valuesOf: TacticalParametersKind;
   readonly values: ValueEdits;
@@ -51,8 +49,6 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
   drill: OPENING_DRILL,
   setupTab: 'drill',
   tab: 'fight',
-  fireTeamsOn: true,
-  tacticianMarksOn: true,
   valuesOf: 'ai',
   values: NO_VALUE_EDITS,
 };
@@ -82,8 +78,7 @@ function heldOf(value: unknown): Record<string, unknown> {
 function tacticsOf(value: unknown): TacticsOptions {
   const held = isRecord(value) ? value : {};
   const opening = OPENING_TACTICS_OPTIONS;
-  const onOff = (key: string, otherwise: boolean): boolean =>
-    typeof held[key] === 'boolean' ? held[key] : otherwise;
+  const { drill } = held;
   // Values stored while the tab held those of the Tactical AI alone were stored as `aiValues`.
   const values = isRecord(held['values']) ? held['values'] : { ai: held['aiValues'] };
   const editsOf = (kind: TacticalParametersKind): Readonly<Record<string, number>> => {
@@ -95,11 +90,9 @@ function tacticsOf(value: unknown): TacticsOptions {
     );
   };
   return {
-    drill: DRILLS.find((drill) => drill.id === held['drill'])?.id ?? opening.drill,
+    drill: typeof drill === 'string' && drillOf(drill).id === drill ? drill : opening.drill,
     setupTab: SETUP_TABS.find((item) => item.tab === held['setupTab'])?.tab ?? opening.setupTab,
     tab: TACTICS_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
-    fireTeamsOn: onOff('fireTeamsOn', opening.fireTeamsOn),
-    tacticianMarksOn: onOff('tacticianMarksOn', opening.tacticianMarksOn),
     valuesOf: VALUES_CHOICES.find((item) => item.kind === held['valuesOf'])?.kind ?? opening.valuesOf,
     values: { ai: editsOf('ai'), detection: editsOf('detection'), strain: editsOf('strain') },
   };

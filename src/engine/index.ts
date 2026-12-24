@@ -253,6 +253,7 @@ export {
   PLAN_KIND_NAMES,
   PLAN_TIMING_NAMES,
   type FlankSide,
+  type JobKind,
   type PlanKind,
   type PlanTiming,
   type StanceGiven,

@@ -106,8 +106,11 @@ import {
   endPhaseDisabledReason,
   phaseLine,
   EXPOSURE_SYMBOLS_KEY,
+  FIRE_TEAMS_KEY,
   HEALTH_BARS_KEY,
+  JOBS_KEY,
   NAMES_KEY,
+  TACTICIAN_MARKS_KEY,
   BACK_PHASE_KEY,
   FINISH_ACTION_KEY,
   FINISH_PHASE_KEY,
@@ -118,7 +121,6 @@ import {
   replayStepLabel,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
-  sideCommand,
   STEP_KEY,
   LINE_OF_SIGHT_KEY,
   ableToFight,
@@ -204,7 +206,7 @@ import {
 } from '../combat-v2/known-view.ts';
 import { HELP_MARKS_TITLE, helpGroups } from '../combat-v2/help-marks.ts';
 import { switchHelp } from '../combat-v2/switch-help.ts';
-import type { SwitchChange } from '../combat-v2/view-switches.ts';
+import { commandMarksOf, sideCommand } from '../combat-v2/commands.ts';
 import { TASK_SYMBOLS, dangerScaleHex, exposureOpacity } from '../combat-v2/symbols.ts';
 import {
   keptTeams,
@@ -334,9 +336,8 @@ import { CombatPanel } from './CombatPanel.tsx';
 import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { PanelTabs } from './PanelTabs.tsx';
 import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
-import { tacticsMarksOf } from '../tactics/marks.ts';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
-import { FIRE_TEAMS_KEY, TACTICIAN_MARKS_KEY, TACTICS_HELP_PARTS } from '../tactics/help.ts';
+import { TACTICS_HELP_PARTS } from '../tactics/help.ts';
 import {
   OPENING_TACTICS_OPTIONS,
   SETUP_TABS,
@@ -549,6 +550,7 @@ export function CombatSimulatorV2({
   const roofsOff = roofsDisabledReason(look, cutWalls);
   const { taskSymbolsOn, exposureSymbolsOn, healthBarsOn, strainBarsOn } = options;
   const { namesOn, goToMarksOn, outlinesOn, ordersByPointerOn } = options;
+  const { jobsOn, fireTeamsOn, tacticianMarksOn } = options;
   /** VIS, Screen limit: the checkbox of the row of controls sets it, as that of the Settings panel does. */
   const screenLimited = settingValue(configuration, SCREEN_LIMIT_SETTING) === true;
 
@@ -1434,17 +1436,19 @@ export function CombatSimulatorV2({
           blasts: blastsOf(fight.number, drawnState),
           scorched: scorchedKept.current?.number === fight.number ? scorchedKept.current.tiles : [],
         });
-  // TSIM, Map view marks: the Fire team lines and the Tactician marks, in the fight and at the end.
+  // CSIM2, Plans and Jobs: what the Tactical AI has the sides do, in the fight and at the end.
   const drawnCombat =
-    drawnPlain === null || !tacticsOn || !reading || drawnState === null || fight === null
+    drawnPlain === null || !reading || drawnState === null || fight === null
       ? drawnPlain
       : {
           ...drawnPlain,
-          tactics: tacticsMarksOf({
+          commands: commandMarksOf({
             state: drawnState,
             time: drawnState.time + fight.extra,
-            fireTeams: tacticsOptions.fireTeamsOn,
-            tactician: tacticsOptions.tacticianMarksOn,
+            knowledge,
+            fireTeams: fireTeamsOn,
+            tactician: tacticianMarksOn,
+            jobs: jobsOn,
           }),
         };
   // CSIM2, PoV view: the fight as the side of the selected Combatant knows it, seen over the weapon of that Combatant.
@@ -1677,6 +1681,7 @@ export function CombatSimulatorV2({
       drillSetup(filled, drill, map, {
         seed: used,
         plainView: optionsNow.current.plainViewOn,
+        mode: optionsNow.current.combatMode,
         values: tacticsValuesOf(valuesBase, valueEdits),
       }),
     );
@@ -2979,15 +2984,18 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       setOptions({ namesOn: !namesOn });
-    } else if (reading && tacticsOn && key === FIRE_TEAMS_KEY) {
-      // TSIM, Tactics panel, Fight: the K key presses the Fire teams checkbox, and the J key the Tactician marks one.
+    } else if (reading && key === JOBS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setTacticsOptions({ fireTeamsOn: !tacticsOptions.fireTeamsOn });
-    } else if (reading && tacticsOn && key === TACTICIAN_MARKS_KEY) {
+      setOptions({ jobsOn: !jobsOn });
+    } else if (reading && key === FIRE_TEAMS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
-      setTacticsOptions({ tacticianMarksOn: !tacticsOptions.tacticianMarksOn });
+      setOptions({ fireTeamsOn: !fireTeamsOn });
+    } else if (reading && key === TACTICIAN_MARKS_KEY) {
+      event.preventDefault();
+      playSound(SOUND.select);
+      setOptions({ tacticianMarksOn: !tacticianMarksOn });
     } else if (reading && key === GO_TO_MARKS_KEY) {
       event.preventDefault();
       playSound(SOUND.select);
@@ -3048,12 +3056,6 @@ export function CombatSimulatorV2({
   };
   /** Help dialog: the values of the Tactical AI it tells of: those of the Tactical combat shown, or of the Game build. */
   const helpAi = shownState?.ai ?? valuesBase?.ai ?? null;
-  const pressSwitch = (change: SwitchChange) => {
-    setOptions(change.view);
-    if (tacticsOn) {
-      setTacticsOptions(change.tactics);
-    }
-  };
   // CSIM2, Setup: a change of what the setup holds takes the message of the rejection of the setup before away.
   const setSeedByHand = (next: string) => {
     setSeed(next);
@@ -3111,6 +3113,10 @@ export function CombatSimulatorV2({
             content={setupContentWith(setupContent, archetypeEdits)}
             drill={drill}
             onDrill={selectDrill}
+            mode={options.combatMode}
+            onMode={(combatMode) => {
+              setOptions({ combatMode });
+            }}
             seed={seed}
             onSeed={setSeedByHand}
             plainViewOn={options.plainViewOn}
@@ -3465,7 +3471,7 @@ export function CombatSimulatorV2({
                 partsTitle={HELP_TITLE}
                 parts={tacticsOn ? TACTICS_HELP_PARTS : editing ? EDITOR_HELP_PARTS : HELP_PARTS}
                 groupsTitle={HELP_MARKS_TITLE}
-                groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi, tacticsOn)}
+                groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi)}
                 sectionsOf={switchHelp}
                 testId="sim2-help"
               />
@@ -3478,13 +3484,7 @@ export function CombatSimulatorV2({
             />
           </div>
           <div className="sim2-stack-row">
-            {reading ? (
-              <ViewSwitches
-                options={{ view: options, tactics: tacticsOn ? tacticsOptions : null }}
-                onPress={pressSwitch}
-                onHelp={showHelp}
-              />
-            ) : null}
+            {reading ? <ViewSwitches options={options} onPress={setOptions} onHelp={showHelp} /> : null}
             {/* CSIM2, Layout, Panel: steps the Combat panel through wide, narrow, and hidden. */}
             <Button
               testId="sim2-panel"
@@ -3508,7 +3508,7 @@ export function CombatSimulatorV2({
           {/* CSIM2, Symbols: what each side as a whole is commanded to do, in one line above the Map view. */}
           {reading ? (
             <div className="sim2-sides" data-testid="sim2-sides">
-              <SideLine command={sideCommand(shownState, 'agents')} testId="sim2-side" />
+              <SideLine command={sideCommand(shownState, 'agents', knowledge)} testId="sim2-side" />
               {/* Phase: whose it is, and the button that ends it, in a Turn-based Tactical combat. */}
               {shownState.turn === null || tactical === null ? null : (
                 <span className="sim2-phase" data-testid="sim2-phase">
@@ -3532,7 +3532,7 @@ export function CombatSimulatorV2({
                   </Button>
                 </span>
               )}
-              <SideLine command={sideCommand(shownState, 'enemies')} testId="sim2-side" />
+              <SideLine command={sideCommand(shownState, 'enemies', knowledge)} testId="sim2-side" />
             </div>
           ) : null}
           <section className="map-view" aria-label="Map view">
@@ -4013,46 +4013,21 @@ export function CombatSimulatorV2({
               onGoToMarks: (on) => {
                 setOptions({ goToMarksOn: on });
               },
+              jobsOn,
+              onJobs: (on) => {
+                setOptions({ jobsOn: on });
+              },
+              fireTeamsOn,
+              onFireTeams: (on) => {
+                setOptions({ fireTeamsOn: on });
+              },
+              tacticianMarksOn,
+              onTacticianMarks: (on) => {
+                setOptions({ tacticianMarksOn: on });
+              },
               onOutlines: (on) => {
                 setOptions({ outlinesOn: on });
               },
-              // TSIM, Tactics panel, Fight: the Sight part also holds the Fire teams and the Tactician marks checkboxes.
-              moreSight: tacticsOn ? (
-                <>
-                  <label
-                    className="inline"
-                    title={`Draw a line from each Combatant to the Team leader of its Fire team (${FIRE_TEAMS_KEY})`}
-                  >
-                    <input
-                      type="checkbox"
-                      data-testid="tsim-fire-teams"
-                      checked={tacticsOptions.fireTeamsOn}
-                      onChange={(event) => {
-                        setTacticsOptions({ fireTeamsOn: event.target.checked });
-                        event.currentTarget.blur();
-                      }}
-                    />
-                    <span>Fire teams</span>
-                    <kbd>{FIRE_TEAMS_KEY}</kbd>
-                  </label>
-                  <label
-                    className="inline"
-                    title={`Mark the Goal Tile of each Fire team and the Search Tile of each side (${TACTICIAN_MARKS_KEY})`}
-                  >
-                    <input
-                      type="checkbox"
-                      data-testid="tsim-tactician-marks"
-                      checked={tacticsOptions.tacticianMarksOn}
-                      onChange={(event) => {
-                        setTacticsOptions({ tacticianMarksOn: event.target.checked });
-                        event.currentTarget.blur();
-                      }}
-                    />
-                    <span>Tactician marks</span>
-                    <kbd>{TACTICIAN_MARKS_KEY}</kbd>
-                  </label>
-                </>
-              ) : undefined,
             }}
             tactics={
               !tacticsOn

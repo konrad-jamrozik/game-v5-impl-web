@@ -119,6 +119,7 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   phaseTime: 200,
   burnRounds: 2,
   duckingTimeShare: 50,
+  reactionLead: 100,
   timeLimit: 60000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);

@@ -33,6 +33,7 @@ import {
   NAME_SHARE,
   NAME_UNDER,
   NAME_UNDER_STRIPS,
+  TEXT_LINE,
   SELECTED_RING,
   STRIP_RIM,
   STRIP_THICK,
@@ -392,11 +393,17 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       SYMBOL_SIZE * METRE * (strips > 0 ? NAME_UNDER_STRIPS : NAME_UNDER)
     );
   };
+  const textsOf = (figure: (typeof figures)[number]): readonly string[] => [
+    ...(figure.name === undefined ? [] : [figure.name]),
+    ...(figure.texts ?? []),
+  ];
+  const textHeight = SYMBOL_SIZE * METRE * NAME_SHARE;
   const below = Math.max(
     left,
-    ...figures.map((figure) =>
-      figure.name === undefined ? 0 : nameTop(figure) + SYMBOL_SIZE * METRE * NAME_SHARE - height + 2,
-    ),
+    ...figures.map((figure) => {
+      const { length } = textsOf(figure);
+      return length === 0 ? 0 : nameTop(figure) + textHeight * (1 + (length - 1) * TEXT_LINE) - height + 2;
+    }),
   );
   const tiles: ReactNode[] = [];
   for (let x = 0; x <= wide; x += 1) {
@@ -477,16 +484,18 @@ export function HelpScene({ content }: { content: HelpSceneContent }) {
       {(content.aims ?? []).map((aim, index) => (
         <Aim key={index} {...aim} />
       ))}
-      {figures.map((figure, index) =>
-        figure.name === undefined ? null : (
+      {figures.flatMap((figure, index) =>
+        textsOf(figure).map((text, line) => (
           <Plate
-            key={index}
+            key={`${index}-${line}`}
             x={figure.at.x * METRE}
-            y={nameTop(figure)}
-            text={figure.name}
-            colour={MAP_PALETTE.highlight}
+            y={nameTop(figure) + line * textHeight * TEXT_LINE}
+            text={text}
+            colour={
+              line === 0 && figure.name !== undefined ? MAP_PALETTE.highlight : MAP_PALETTE.areas[figure.side]
+            }
           />
-        ),
+        )),
       )}
       {symbols.map((item, index) => (
         <Over

@@ -1217,6 +1217,7 @@ const schemas = {
       phase_time: whole(1),
       burn_rounds: whole(1),
       ducking_time_share: hundredths(0),
+      reaction_lead: hundredths(100),
       time_limit: whole(1),
     })
     .transform((g) => ({
@@ -1261,6 +1262,7 @@ const schemas = {
       phaseTime: g.phase_time,
       burnRounds: g.burn_rounds,
       duckingTimeShare: g.ducking_time_share,
+      reactionLead: g.reaction_lead,
       timeLimit: g.time_limit,
     })),
   // TAI, TacticalAiParameters: each time is a whole number of Ticks of at least 1, and each weight and factor is read
@@ -2281,6 +2283,7 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['phaseTime', 'phase_time', 'whole'],
   ['burnRounds', 'burn_rounds', 'whole'],
   ['duckingTimeShare', 'ducking_time_share', 'hundredths'],
+  ['reactionLead', 'reaction_lead', 'hundredths'],
   ['timeLimit', 'time_limit', 'whole'],
 ];
 

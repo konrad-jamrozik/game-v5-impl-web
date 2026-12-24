@@ -178,7 +178,8 @@ export const isWaking = (sim: Sim, unit: Unit): boolean =>
 
 /**
  * TSTRAIN: what happens to a Combatant once in each Time Unit, after the Tick that ends it: it regains its Energy
- * recovery, up to its Energy capacity, some of its Suppression and of its Stun goes, and its exhaustion rises.
+ * recovery, up to its Energy capacity, some of its Suppression and of its Stun goes, and its exhaustion rises. In a
+ * Turn-based Tactical combat its Suppression stays until a Phase of its side starts.
  */
 export function strainOfTimeUnit(sim: Sim, unit: Unit): void {
   if (unit.c.invincible === true) {
@@ -189,7 +190,9 @@ export function strainOfTimeUnit(sim: Sim, unit: Unit): void {
     energyCapacity(sim, unit),
     unit.c.energyHundredths + energyRecovery(sim, unit),
   );
-  unit.c.suppressionHundredths = Math.max(0, unit.c.suppressionHundredths - strain.suppressionFade);
+  if (!sim.turnBased) {
+    unit.c.suppressionHundredths = Math.max(0, unit.c.suppressionHundredths - strain.suppressionFade);
+  }
   unit.c.stunHundredths = Math.max(0, unit.c.stunHundredths - strain.stunFade);
   settleBreath(sim, unit);
   tire(sim, unit, strain.fightExhaustion, sim.time);
@@ -200,17 +203,19 @@ export const endsTimeUnit = (time: number): boolean => time % TIME_UNIT === 0;
 
 /**
  * TSTRAIN, Suppression: a Combatant is Ducking from the Tick in which its Suppression comes to be at least
- * `ducking_start` until it is at most `ducking_end`. In a Turn-based Tactical combat it does not duck in a Phase of
- * its own side but once that ends, it then loses its Time left, and it goes on Ducking until its side acts again. Gives
- * whether that changed.
+ * `ducking_start` until it is at most `ducking_end`. In a Turn-based Tactical combat it gets down behind its cover at
+ * once, in whichever Phase, loses its Time left, and goes on Ducking until it does something in a Phase of its own side
+ * (`carryOut`). Gives whether that changed.
  */
 export function settleDucking(sim: Sim, unit: Unit): boolean {
   const { suppressionHundredths, ducking } = unit.c;
   if (sim.turnBased) {
-    if (ducking || unit.c.side === sim.acts || suppressionHundredths < sim.strain.duckingStart) {
+    if (ducking || suppressionHundredths < sim.strain.duckingStart) {
       return false;
     }
     unit.c.ducking = true;
+    unit.c.kneeling = true;
+    unit.c.lean = null;
     unit.c.timeLeft = 0;
     bodiesChanged(sim);
     return true;

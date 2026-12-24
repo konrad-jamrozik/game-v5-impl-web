@@ -31,6 +31,7 @@ import {
   begunByHand,
   combatant,
   combatants,
+  face,
   field,
   firesOf,
   goTo,
@@ -158,19 +159,26 @@ describe('TCOMBAT: Phases', () => {
     expect(combatant(shown(ordered(next, A1, bomb)), A1).explosives[TEST_FRAG.id] ?? 0).toBe(0);
   });
 
-  it('Ducking: takes the Time left, leaves a share of the next Phase, and goes with the Suppression as that starts', () => {
+  it('Ducking: takes the Time left, leaves a share of the next Phase of its side, and lasts until it does something there', () => {
     const { duckingStart } = CONTENT.strain;
     const pressed = (suppressionHundredths: number): TacticalCombatState =>
       firstPhase([on(2, 2)], [on(20, 2, {}, { ...LOOKS_AWAY, suppressionHundredths })]);
-    // Under fire in the Phase of the other side: it is Ducking at once, and has less time in its own.
-    const start = pressed(duckingStart);
-    const during = shown(ordered(start, A1, goTo(at(3, 2))));
-    expect(combatant(during, E1)).toMatchObject({ ducking: true, timeLeft: 0 });
-    expect(combatant(shown(applied(during, END)), E1)).toMatchObject({
-      ducking: false,
+    // Under fire in the Phase of the other side: it is Ducking at once, and has less time in its own. Its Suppression
+    // stays until that starts.
+    const during = shown(ordered(pressed(duckingStart), A1, goTo(at(3, 2))));
+    expect(combatant(during, E1)).toMatchObject({
+      ducking: true,
+      kneeling: true,
+      suppressionHundredths: duckingStart,
+      timeLeft: 0,
+    });
+    const theirs = shown(applied(during, END));
+    expect(combatant(theirs, E1)).toMatchObject({
+      ducking: true,
       suppressionHundredths: 0,
       timeLeft: (PHASE * RULES.duckingTimeShare) / 100,
     });
+    expect(combatant(shown(ordered(theirs, E1, goTo(at(20, 3)))), E1).ducking).toBe(false);
     // With less Suppression it is not, and has all of it.
     expect(combatant(shown(applied(pressed(duckingStart - 1), END)), E1)).toMatchObject({
       ducking: false,
@@ -179,17 +187,14 @@ describe('TCOMBAT: Phases', () => {
     });
   });
 
-  it('Ducking: fire in the Phase of its own side has a Combatant Ducking once that ends', () => {
+  it('Ducking: comes at once in the Phase of its own side as well, and nobody answers one that is Ducking', () => {
     const { duckingStart } = CONTENT.strain;
-    const start = firstPhase(
-      [on(2, 2, {}, { suppressionHundredths: duckingStart })],
-      [on(20, 2, {}, LOOKS_AWAY)],
-    );
-    const gone = shown(ordered(start, A1, goTo(at(3, 2))));
-    expect(combatant(gone, A1)).toMatchObject({ ducking: false, timeLeft: PHASE - STEP });
-    const theirs = shown(applied(gone, END));
-    expect(combatant(theirs, A1)).toMatchObject({ ducking: true, timeLeft: 0 });
-    expect(timeLeft(shown(applied(theirs, END)), A1)).toBe((PHASE * RULES.duckingTimeShare) / 100);
+    const start = firstPhase([on(4, 2, {}, { suppressionHundredths: duckingStart })], [on(12, 2)]);
+    const gone = shown(ordered(start, A1, goTo(at(4, 5))));
+    expect(combatant(gone, A1)).toMatchObject({ tile: at(4, 3), ducking: true, timeLeft: 0 });
+    expect(firesOf(gone)).toEqual([]);
+    const next = shown(applied(shown(applied(gone, END)), END));
+    expect(timeLeft(next, A1)).toBe((PHASE * RULES.duckingTimeShare) / 100);
   });
 
   it('Energy comes back when the Phase of its side ends, and at no other time', () => {
@@ -225,6 +230,22 @@ describe('TCOMBAT: Phases', () => {
     const after2 = shown(applied(after1, END));
     expect(combatant(after2, E1).healthHundredths).toBe(
       health - 100 * PARAMETERS.burnDamage * (PHASE / PARAMETERS.burnInterval),
+    );
+  });
+
+  it('Burning Tiles: one that comes to be Ducking in the Phase of its side takes the burns of the time it loses', () => {
+    const { duckingStart } = CONTENT.strain;
+    const start = firstPhase(
+      [on(4, 2, {}, { suppressionHundredths: duckingStart })],
+      [on(20, 6, {}, LOOKS_AWAY)],
+    );
+    const burning = { ...start, burning: [{ tile: at(4, 2), since: 0, until: 10 * PHASE }] };
+    const down = shown(ordered(burning, A1, face('south')));
+    expect(combatant(down, A1)).toMatchObject({ ducking: true, timeLeft: 0 });
+    // The one of the start of the Phase came before the Tile burned.
+    expect(combatant(down, A1).healthHundredths).toBe(
+      combatant(start, A1).healthHundredths -
+        100 * PARAMETERS.burnDamage * (PHASE / PARAMETERS.burnInterval - 1),
     );
   });
 
@@ -272,6 +293,22 @@ describe('TCOMBAT: Reaction shot', () => {
     expect(timeLeft(state, E1)).toBe(PHASE);
     // With a little less it is above it once A1 has made the third Step.
     expect(firesOf(crossed({ reflexes: 249 })).length).toBeGreaterThan(0);
+  });
+
+  it('needs a lead of reaction_lead over what the Combatant that acts has left', () => {
+    // E1 has 200 Ticks left, and A1 has 120 after its second Step and 80 after its third.
+    const start = firstPhase([on(4, 2)], [on(12, 2)]);
+    const led = { ...start, rules: { ...start.rules, reactionLead: 200 } };
+    const state = shown(ordered(led, A1, goTo(at(4, 6))));
+    expect(firesOf(state).length).toBeGreaterThan(0);
+    expect(combatant(state, A1).tile).toEqual(at(4, 5));
+  });
+
+  it('is made at most once by each opponent for one thing that a Combatant does', () => {
+    // After its first shot E1 still has far more Time left times reflexes than A1.
+    const start = firstPhase([on(4, 2)], [on(12, 2, { reflexes: 400 })]);
+    const state = shown(ordered(start, A1, goTo(at(4, 3))));
+    expect(firesOf(state).filter(({ fire }) => fire === 0)).toHaveLength(1);
   });
 
   it('is made by nobody who looks away, is Ducking, or has no time left for a shot', () => {
@@ -341,12 +378,15 @@ describe('TAI: Phases', () => {
       startedWith(field(20, 12), combatants(3), combatants(3), SEED, CONTENT, {
         ...TURN_BASED,
         plainView: false,
+        trace: true,
       }),
     );
     const half = after(start, 60 * TIME_UNIT);
     const last = after(half, 340 * TIME_UNIT);
     expect(last.turn!.number).toBeGreaterThan(2);
     expect(firesOf(last).length).toBeGreaterThan(0);
+    // The Decision trace holds what each side settled, with the Job of each Combatant.
+    expect(new Set(last.trace!.filter(({ jobs }) => jobs.length > 0).map(({ side }) => side)).size).toBe(2);
     // It goes on the same from a state that was kept as text, and when it is played again from its start.
     const reopened = JSON.parse(JSON.stringify(half)) as TacticalCombatState;
     expect(after(reopened, 340 * TIME_UNIT)).toEqual(last);

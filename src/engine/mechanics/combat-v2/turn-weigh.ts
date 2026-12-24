@@ -7,15 +7,25 @@
  * Every harm is in hundredths of health, every worth a share of one Combatant put out of the fight, and every time in
  * Ticks. It reads only what the side knows, from the picture of the side, and all it keeps follows from that.
  */
-import { COVER_DIRECTIONS, directionOf, shownShare } from './estimate.ts';
-import { UNREACHED, hasSight, pathField, postureIndex, seenFrom, seerOn, type Ground } from './ground.ts';
+import { directionStep } from './bodies.ts';
+import { COVER_DIRECTIONS, LYING_LOW, OPEN_STEPS, directionOf, seenShare, shownShare } from './estimate.ts';
+import {
+  POSTURES,
+  UNREACHED,
+  hasSight,
+  pathField,
+  postureIndex,
+  seenFrom,
+  seerOn,
+  type Ground,
+} from './ground.ts';
 import type { StepTimes } from './movement.ts';
 import { openRatesOf } from './plan-ground.ts';
 import { TIME_UNIT } from './shots.ts';
 import { stepTimesOf } from './strain.ts';
-import { plansOf, type ShooterPlans } from './tactical-ai.ts';
+import { plansOf, type ShooterPlans, type ShotPlan } from './tactical-ai.ts';
 import { inFrontOf, isSpotted, postureOf, type Sim, type Unit } from './tactical-sim.ts';
-import { isDucking, type TacticalRules } from './tactical-state.ts';
+import { isDucking, type FlankSide, type TacticalRules } from './tactical-state.ts';
 
 /** The numbers the Tactical AI weighs a Phase by; each worth is a share of one Combatant. */
 export const TURN_AI = {
@@ -23,29 +33,94 @@ export const TURN_AI = {
   hurt: 0.35,
   sure: 1.6,
   /** What the fall of one of its own counts for, where that of an opponent counts for 1. */
-  caution: 1,
+  caution: 1.2,
   /** What of that is left with each Phase in which nobody fights, after so many of them, and at the least. */
-  patience: 3,
-  bolder: 0.8,
-  boldest: 0.35,
+  patience: 4,
+  bolder: 0.7,
+  boldest: 0.1,
   /** What counts of it for the Agents' side until the first shot: they have come to fight. */
   begins: 0.6,
   /** How many Phases a place counts for, and what a Phase on the way to a better one costs. */
   ahead: 1.6,
   way: 0.16,
-  /** What an opponent does from a Tile to which it first has to go counts for, and one that is not Spotted. */
+  /** What a Phase nearer to the Goal Tile is worth, or for one that falls back, to the Starting area of its side. */
+  goes: 0.256,
+  /** The same for one that falls back, and what its shots count for besides that they keep opponents from shooting at it. */
+  home: 0.8,
+  leaving: 0.3,
+  /** What a Phase nearer to where it goes round an opponent is worth, and what of the danger on the way there counts too. */
+  pull: 0.5,
+  danger: 0.25,
+  /**
+   * What a Phase that is still to go to a Tile from which it can pin costs, and what one that it goes now does, so that it
+   * takes one near by even where it could be at a better one in the same Phase; and what such a Tile must be worth at the
+   * least.
+   */
+  post: 0.5,
+  toPost: 0.2,
+  leastPost: -0.1,
+  /** What a place to fight from counts for that is good against others than the one that it is to attack. */
+  others: 0.3,
+  /** How much a Step counts for one that goes round, on and beside the way that it is on already. */
+  onWay: 0.85,
+  /** What a Phase away from where it stands costs one whose Job leads it nowhere. */
+  astray: 0.4,
+  /** What of its threat an opponent keeps whose Suppression has it Ducking, and one that only keeps its head down. */
+  pressed: 0.5,
+  low: 0.9,
+  /** What of the threat of an opponent it is worth to have it Ducking. */
+  pins: 0.6,
+  /**
+   * What an opponent does from a Tile to which it first has to go counts for, and what of that is left for one that has
+   * stayed where it is for so many Phases; and what one that is not Spotted does.
+   */
   comes: 0.55,
+  stays: 0.35,
+  stayed: 3,
   thought: 0.6,
+  /** How much the one on the Search Tile counts, and one that was in the fight a few Phases ago and is gone from sight. */
+  sought: 0.15,
+  gone: 0.45,
   /** What of its estimated harm a Combatant deals on the move and takes: nothing is as sure as an estimate. */
   deals: 0.9,
   /** What Time left at the end is worth for Reaction shots, for a whole Phase of it. */
   watch: 0.1,
-  /** What it takes from a place that it lies open all round, and that another of the side is right beside it. */
+  /** What it takes from a place that it lies open all round, and that somebody hidden steps out to shoot at it. */
   open: 0.12,
+  dark: 0.3,
+  /**
+   * How many opponents are taken to be hidden about where the side looks for them or knows of some, waiting for whoever
+   * comes along or stepping out in their next Phase, within how many Tiles of there, and how likely one is anywhere else
+   * beside that.
+   */
+  lurkers: 45,
+  about: 16,
+  anywhere: 0.05,
+  /**
+   * How likely one may wait on its way for a Combatant to dare to go there, and how much worse than to stay it may be to
+   * go on for one whose Job leads it on to do so all the same; and how much better another place ahead must be than the
+   * one for which it has set out.
+   */
+  dares: 0.1,
+  insists: 0.3,
+  keeps: 0.1,
+  /** What it costs to rest in plain sight of an opponent, however far off that one is; less for what cover hides. */
+  bare: 0.1,
+  /** What it takes that another of the side is right beside it, within so many Tiles, and near it at all. */
   beside: 0.3,
-  apart: 6,
-  /** What a Step costs, so that nobody walks for nothing. */
+  apart: 2.6,
+  near: 0.05,
+  nearby: 6,
+  /**
+   * What a Step costs, and what it costs one whose Job leads it nowhere to leave its place, so that nobody walks for
+   * nothing; more for one that has whom it pins in sight from there.
+   */
   step: 0.003,
+  leaves: 0.05,
+  leavesPost: 0.12,
+  /** What it costs to go back to where it came from in one of its last Phases, or to within so many Tiles of there. */
+  back: 0.15,
+  trail: 5,
   /** How much longer a Step counts on watched ground for each point of health a Reaction shot costs there. */
   watched: 40,
 };
@@ -74,10 +149,29 @@ export function worthOf(share: number): number {
   return low + (at - place) * ((worths[place + 1] as number) - low);
 }
 
-/** The harm that puts a Combatant out of the fight, in hundredths of health: its armor, then its health. */
+let lives: Float64Array | null = null;
+
+/** How likely a Combatant is still in the fight after some harm, by its share of what puts it out. */
+export function livesOf(share: number): number {
+  lives ??= Float64Array.from({ length: MOST * FINE + 2 }, (_, place) =>
+    Math.exp(-((place / FINE) ** TURN_AI.sure)),
+  );
+  if (share >= MOST) {
+    return 0;
+  }
+  const at = share * FINE;
+  const place = Math.floor(at);
+  const low = lives[place] as number;
+  return low + (at - place) * ((lives[place + 1] as number) - low);
+}
+
+/**
+ * The harm that puts a Combatant out of the fight, in hundredths of health: its armor, then its health, but not less than
+ * about what one hit does, since harm comes in whole hits.
+ */
 export function toughnessOf(sim: Sim, { c }: Unit): number {
   const left = c.healthHundredths - sim.rules.incapacitatedHealthShare * c.attributes.health;
-  return Math.max(100, 100 * c.currentArmor + left);
+  return Math.max(1000, 100 * c.currentArmor + left);
 }
 
 /** From how many Tiles an opponent is taken to shoot in its next Phase beside its own, i.e. one to each side. */
@@ -111,11 +205,16 @@ export interface TurnFoe {
   readonly open: Int32Array;
   readonly range: number;
   readonly threat: Threat;
-  /** What of its next Phase it can fight in, from 0 to 1: one that is Ducking has less time in it. */
+  /** What of its next Phase it can fight in, from 0 to 1: one whose Suppression has it Ducking has less time in it. */
   readonly fit: number;
+  /** TSTRAIN, Suppression: what it has, in hundredths, and whether it is Ducking. */
+  readonly pressed: number;
+  readonly down: boolean;
   /** TCOMBAT, Reaction shot: the Time left it can answer with, 0 for one that cannot; and its cheapest Shot cost. */
   readonly left: number;
   readonly least: number;
+  /** The shot it would answer with, the best that its Time left suffices for; null where it cannot answer. */
+  readonly answer: ShotPlan | null;
   /** The harm of one Reaction shot of it, by `tile × 10 + posture`. */
   readonly once: Map<number, number>;
 }
@@ -125,6 +224,7 @@ interface Kept {
   readonly threats: Map<string, Threat>;
   readonly onces: Map<string, Map<number, number>>;
   readonly draws: Map<string, Draw>;
+  readonly approaches: Map<string, Approach | null>;
 }
 const kept = new WeakMap<Ground, Kept>();
 const KEPT = 600;
@@ -132,7 +232,7 @@ const KEPT = 600;
 function keptOn(ground: Ground): Kept {
   let on = kept.get(ground);
   if (on === undefined) {
-    on = { threats: new Map(), onces: new Map(), draws: new Map() };
+    on = { threats: new Map(), onces: new Map(), draws: new Map(), approaches: new Map() };
     kept.set(ground, on);
   }
   return on;
@@ -152,14 +252,50 @@ function remembered<T>(map: Map<string, T>, key: string, make: () => T, most = K
 
 const squareAt = (dx: number, dy: number): number => Math.min(2047, dx * dx + dy * dy);
 
-/** Where an opponent may shoot from in its next Phase. */
-function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number): Threat {
+/** The place in `POSTURES` of a body that is Kneeling and has no Lean. */
+export const KNEELING = 5;
+
+/** The Tile over which each body of `POSTURES` leans, as Steps east and south. */
+const LEANS = POSTURES.map(({ lean }) => (lean === null ? { x: 0, y: 0 } : directionStep(lean)));
+
+/** The Tile over which a body on a Tile leans; the Tile itself for one without a Lean. */
+function leansOver({ width }: Ground, tile: number, posture: number): number {
+  const { x, y } = LEANS[posture] as { readonly x: number; readonly y: number };
+  return tile + y * width + x;
+}
+
+/** Up to how far apart, as a square of Tiles, two Combatants see over the cover between them. */
+const CLOSE_BY = 10;
+
+/**
+ * What of a body on a Tile shows to a shooter on another, `dx` and `dy` away from it, in hundredths: by the Cover table,
+ * i.e. by level lines, and from close by, where a shooter looks down over a Half-wall, by what it would really see.
+ */
+export function shownFrom(
+  ground: Ground,
+  from: number,
+  tile: number,
+  dx: number,
+  dy: number,
+  posture: number,
+): number {
+  const share = shownShare(ground, tile, directionOf(dx, dy), posture);
+  return share === 100 || dx * dx + dy * dy > CLOSE_BY
+    ? share
+    : Math.max(share, seenShare(ground, from, 0, tile, posture));
+}
+
+/** Where an opponent may shoot from in its next Phase, where `comes` is what counts of its shots from other Tiles. */
+function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number, comes: number): Threat {
   const { ground } = sim;
   const { width } = ground;
   const { phaseTime } = sim.rules;
   const x = unit.at % width;
   const y = Math.floor(unit.at / width);
   const posts = [{ at: unit.at, x, y, share: 1 }];
+  if (comes === 0) {
+    return { posts, harm: new Map() };
+  }
   const field = pathField(ground, steps, unit.at, null, phaseTime - least);
   // The Tile furthest off to each side, since from there it sees what it does not see from where it stands.
   const best: { at: number; far: number; time: number }[] = [];
@@ -183,49 +319,76 @@ function threatOf(sim: Sim, unit: Unit, steps: StepTimes, least: number): Threat
         at: post.at,
         x: post.at % width,
         y: Math.floor(post.at / width),
-        share: (TURN_AI.comes * (phaseTime - post.time)) / phaseTime,
+        share: (comes * (phaseTime - post.time)) / phaseTime,
       });
     }
   }
   return { posts, harm: new Map() };
 }
 
-/** The opponents that a side knows of and that are Able to fight, as `sim`, the picture of the side, has them. */
-export function turnFoesOf(sim: Sim, foes: readonly Unit[]): TurnFoe[] {
+/**
+ * The opponents that a side knows of and that are Able to fight, as `sim`, the picture of the side, has them. The one
+ * on the Search Tile counts as armed as the first of the side is, and for more where `gone`, i.e. where the side has just
+ * lost sight of one.
+ */
+export function turnFoesOf(sim: Sim, foes: readonly Unit[], gone = false): TurnFoe[] {
   const { ground, rules } = sim;
   const { width } = ground;
   const { threats, onces } = keptOn(ground);
   return foes.map((unit) => {
     const { c, at } = unit;
-    const plans = plansOf(sim, unit);
+    const armed = unit.standIn
+      ? (sim.units.find((other) => other.able && other.c.side !== c.side) ?? unit)
+      : unit;
+    const plans = plansOf(sim, armed);
     const least = plans.kneeling.reduce((time, plan) => Math.min(time, plan.time), rules.phaseTime);
     const steps = stepTimesOf(sim, unit, 'standard');
     const spotted = isSpotted(sim, unit);
-    const who = `${c.handling.weapon} ${plans.accuracy} ${plans.damage} ${unit.sightRange}`;
-    const threat = remembered(threats, `${at} ${who} ${steps.straight}`, () =>
-      threatOf(sim, unit, steps, least),
+    const who = `${armed.c.handling.weapon} ${plans.accuracy} ${plans.damage} ${unit.sightRange}`;
+    const isPressed = c.suppressionHundredths >= sim.strain.duckingStart;
+    const down = isDucking(c);
+    // One that keeps its head down stays where it is, and one that has long been where it is most likely does.
+    const since = sim.time - (c.lastStep?.at ?? 0);
+    const comes = down
+      ? 0
+      : TURN_AI.comes * (spotted && since > TURN_AI.stayed * rules.phaseTime ? TURN_AI.stays : 1);
+    const threat = remembered(threats, `${at} ${who} ${steps.straight} ${comes}`, () =>
+      threatOf(sim, unit, steps, least, comes),
     );
     const reacts = !unit.standIn && c.unnerved === null && !isDucking(c);
     const left = reacts ? (spotted ? (c.timeLeft ?? 0) : rules.phaseTime) : 0;
-    const counts = plans.kneeling.map((plan) => Math.floor(left / plan.time)).join(' ');
+    // The longest shot that it has the time for is that of the most Fires, or the best aimed.
+    const answer = plans.kneeling.reduce<ShotPlan | null>(
+      (best, plan) =>
+        plan.time <= left && (best === null || plan.places.length > best.places.length) ? plan : best,
+      null,
+    );
+    const counts = answer === null ? '' : String(plans.kneeling.indexOf(answer));
     return {
       unit,
       at,
       x: at % width,
       y: Math.floor(at / width),
       posture: postureIndex(postureOf(unit)),
-      certainty: spotted ? 1 : unit.standIn ? 0.3 : TURN_AI.thought,
+      certainty: spotted ? 1 : unit.standIn ? (gone ? TURN_AI.gone : TURN_AI.sought) : TURN_AI.thought,
       tough: toughnessOf(sim, unit),
       plans,
-      open: openRatesOf(sim, unit),
+      open: openRatesOf(sim, armed),
       range: unit.sightRange,
       threat,
       fit:
-        (unit.standIn ? 0.4 : spotted ? 1 : 0.8) *
-        (c.unnerved !== null ? 0.3 : c.ducking ? rules.duckingTimeShare / 100 : 1),
-      left: left >= least ? left : 0,
+        (spotted || unit.standIn ? 1 : 0.8) *
+        (c.unnerved !== null ? 0.3 : isPressed ? TURN_AI.pressed : down ? TURN_AI.low : 1),
+      pressed: c.suppressionHundredths,
+      down,
+      left: answer === null ? 0 : left,
       least,
-      once: remembered(onces, `${at} ${c.facing} ${who} ${counts}`, () => new Map<number, number>()),
+      answer,
+      once: remembered(
+        onces,
+        `${at} ${spotted ? c.facing : ''} ${who} ${counts}`,
+        () => new Map<number, number>(),
+      ),
     };
   });
 }
@@ -242,6 +405,7 @@ export function threatAt(ground: Ground, time: number, foe: TurnFoe, tile: numbe
     most = 0;
     const x = tile % ground.width;
     const y = Math.floor(tile / ground.width);
+    const over = leansOver(ground, tile, posture);
     for (const post of posts) {
       if (post.at === tile) {
         continue;
@@ -249,8 +413,12 @@ export function threatAt(ground: Ground, time: number, foe: TurnFoe, tile: numbe
       const dx = post.x - x;
       const dy = post.y - y;
       const could = (foe.open[squareAt(dx, dy)] as number) * post.share;
-      if (could > most && hasSight(ground, post.at, tile, foe.range)) {
-        most = Math.max(most, (could * shownShare(ground, tile, directionOf(dx, dy), posture)) / 100);
+      if (
+        could > most &&
+        (hasSight(ground, post.at, tile, foe.range) ||
+          (over !== tile && hasSight(ground, post.at, over, foe.range)))
+      ) {
+        most = Math.max(most, (could * shownFrom(ground, post.at, tile, dx, dy, posture)) / 100);
       }
     }
     harm.set(key, most);
@@ -258,10 +426,35 @@ export function threatAt(ground: Ground, time: number, foe: TurnFoe, tile: numbe
   return (most * foe.fit * time) / TIME_UNIT;
 }
 
-/** Whether an opponent, as it stands, has a Tile in sight and in front of it. */
+/** What of a body on a Tile shows to the opponent that sees the most of it from where it stands, from 0 to 1. */
+export function barest(ground: Ground, foes: readonly TurnFoe[], tile: number, posture: number): number {
+  const x = tile % ground.width;
+  const y = Math.floor(tile / ground.width);
+  let most = 0;
+  for (const foe of foes) {
+    if (
+      foe.certainty > most &&
+      foe.at !== tile &&
+      !foe.unit.standIn &&
+      hasSight(ground, foe.at, tile, foe.range)
+    ) {
+      most = Math.max(
+        most,
+        (foe.certainty * shownFrom(ground, foe.at, tile, foe.x - x, foe.y - y, posture)) / 100,
+      );
+    }
+  }
+  return most;
+}
+
+/**
+ * Whether an opponent, as it stands, has a Tile in sight and in front of it. One that the side does not see may have
+ * turned any way since.
+ */
 export const watches = (sim: Sim, foe: TurnFoe, tile: number): boolean =>
   hasSight(sim.ground, foe.at, tile, foe.range) &&
-  inFrontOf(sim, foe.unit, { x: tile % sim.ground.width, y: Math.floor(tile / sim.ground.width) });
+  (foe.certainty < 1 ||
+    inFrontOf(sim, foe.unit, { x: tile % sim.ground.width, y: Math.floor(tile / sim.ground.width) }));
 
 /** TCOMBAT, Reaction shot: the harm that one of an opponent would do to a Combatant on a Tile with a body. */
 export function reactionAt(sim: Sim, foe: TurnFoe, tile: number, posture: number): number {
@@ -269,15 +462,20 @@ export function reactionAt(sim: Sim, foe: TurnFoe, tile: number, posture: number
   let harm = foe.once.get(key);
   if (harm === undefined) {
     harm = 0;
-    if (foe.at !== tile && watches(sim, foe, tile)) {
-      const { ground } = sim;
+    const { ground } = sim;
+    const over = leansOver(ground, tile, posture);
+    if (
+      foe.at !== tile &&
+      foe.answer !== null &&
+      (watches(sim, foe, tile) || (over !== tile && watches(sim, foe, over)))
+    ) {
       const dx = foe.x - (tile % ground.width);
       const dy = foe.y - Math.floor(tile / ground.width);
       // The Damage rate is that of its best Shot type, so one shot of it does the harm of its Shot cost.
       harm =
         ((foe.open[squareAt(dx, dy)] as number) *
-          Math.max(foe.least, reactionCost(sim.rules)) *
-          shownShare(ground, tile, directionOf(dx, dy), posture)) /
+          foe.answer.time *
+          shownFrom(ground, foe.at, tile, dx, dy, posture)) /
         (100 * TIME_UNIT);
     }
     foe.once.set(key, harm);
@@ -285,42 +483,63 @@ export function reactionAt(sim: Sim, foe: TurnFoe, tile: number, posture: number
   return harm;
 }
 
-/** How much each Tile draws a Combatant on, as a worth: what the best place to fight from is worth, less the way there. */
-export interface Draw {
-  readonly worth: Float32Array;
+/** TSTRAIN, Suppression: about what one shot of a Shot type adds to another so many Tiles away, in hundredths. */
+export function pressOf(sim: Sim, shooter: Unit, { places }: ShotPlan, at: Unit, distance: number): number {
+  // What passes right by it adds all of it, and the wider the shots go, the less of them comes near.
+  const most = (sim.strain.shotSuppression * shooter.c.weaponDamage * 100) / at.factors.composure;
+  let sum = 0;
+  for (let fire = 0; fire < places.length; fire += 1) {
+    const wide = distance * 2 ** ((places[fire] as number) / OPEN_STEPS);
+    sum += most / (1 + 0.45 * wide ** 1.5);
+  }
+  return sum;
+}
+
+/**
+ * How likely an opponent has the Suppression that makes it Ducking and takes Time from its next Phase, once shots have
+ * added `more` to what it has, both in hundredths, as far as that can be told ahead.
+ */
+export function downAt(sim: Sim, pressed: number, more: number): number {
+  const { duckingStart } = sim.strain;
+  if (pressed >= duckingStart) {
+    return 1;
+  }
+  return Math.max(0, Math.min(1, (pressed + more - 0.6 * duckingStart) / (0.6 * duckingStart)));
+}
+
+/** The ways from every Tile to the nearest of some Tiles. */
+export interface Field {
+  /** What the way costs, in Ticks, where a Step onto watched ground counts longer; `UNREACHED` where there is none. */
+  readonly cost: Int32Array;
+  /** The time of that way, in Ticks, and the next Tile on it; -1 at its end. */
+  readonly time: Int32Array;
+  readonly next: Int32Array;
 }
 
 /** What a list of Tiles with costs is taken from in the order of the costs: a list for each of so many Ticks. */
 const LISTS = 8192;
 
 /**
- * What each Tile draws from `gains`, the worth of being on each Tile, NaN for a Tile that is worth nothing by itself:
- * the most that a Tile it can reach is worth, less `TURN_AI.way` for each Phase of the way there by Standard steps.
- * `slow` gives for each Tile how much longer a Step onto it counts, as a share of its time.
+ * The ways from every Tile to the Tiles of `starts`, each of which counts as some Ticks further off than it is. `slow`
+ * gives for each Tile how much longer a Step onto it counts, as a share of its time.
  */
-export function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null): Draw {
-  const { ground } = sim;
-  const { size, stepTo, stepOpens } = ground;
-  const { straight, diagonal, door } = ground.steps.standard;
-  const rate = TURN_AI.way / sim.rules.phaseTime;
-  let greatest = -Infinity;
-  for (let tile = 0; tile < size; tile += 1) {
-    const gain = gains[tile] as number;
-    if (gain > greatest) {
-      greatest = gain;
-    }
-  }
+function fieldTo(
+  { size, stepTo, stepOpens, steps }: Ground,
+  starts: Iterable<{ readonly tile: number; readonly at: number }>,
+  slow: Float32Array | null,
+): Field {
+  const { straight, diagonal, door } = steps.standard;
   const cost = new Int32Array(size).fill(UNREACHED);
-  const worth = new Float32Array(size);
-  if (greatest === -Infinity) {
-    return { worth };
-  }
+  const time = new Int32Array(size);
+  const next = new Int32Array(size).fill(-1);
   const lists: (number[] | undefined)[] = new Array<number[] | undefined>(LISTS);
   let waiting = 0;
   let furthest = 0;
-  const put = (tile: number, at: number): void => {
+  const put = (tile: number, at: number, takes: number, to: number): void => {
     if (at < (cost[tile] as number)) {
       cost[tile] = at;
+      time[tile] = takes;
+      next[tile] = to;
       furthest = Math.max(furthest, at);
       const place = at % LISTS;
       const list = lists[place];
@@ -332,19 +551,8 @@ export function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null)
       waiting += 1;
     }
   };
-  // Every place starts as many Ticks later as it is worth less than the best one.
-  const starts: { tile: number; at: number }[] = [];
-  for (let tile = 0; tile < size; tile += 1) {
-    const gain = gains[tile] as number;
-    if (gain > -Infinity) {
-      const at = Math.round((greatest - gain) / rate);
-      if (at < LISTS - 1000) {
-        starts.push({ tile, at });
-      }
-    }
-  }
   for (const { tile, at } of starts) {
-    put(tile, at);
+    put(tile, Math.min(LISTS - 1, at), 0, -1);
   }
   for (let now = 0; waiting > 0 && now <= furthest; now += 1) {
     const place = now % LISTS;
@@ -359,35 +567,376 @@ export function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null)
       if ((list[entry + 1] as number) !== now || (cost[tile] as number) !== now) {
         continue;
       }
-      // The way leads from the next Tile to this one, so it is this one's ground that slows it.
+      // The way leads from the other Tile to this one, so it is this one's ground that slows it.
       const slower = slow === null ? 1 : 1 + (slow[tile] as number);
+      const after = time[tile] as number;
       for (let at = tile * 8; at < tile * 8 + 8; at += 1) {
-        const next = stepTo[at] as number;
-        if (next >= 0) {
-          const time = at % 2 === 1 ? diagonal : straight + (stepOpens[at] === 1 ? door : 0);
-          put(next, now + Math.min(LISTS - 1, Math.round(time * slower)));
+        const other = stepTo[at] as number;
+        if (other >= 0) {
+          const takes = at % 2 === 1 ? diagonal : straight + (stepOpens[at] === 1 ? door : 0);
+          put(other, now + Math.min(LISTS - 1, Math.round(takes * slower)), after + takes, tile);
         }
       }
     }
   }
+  return { cost, time, next };
+}
+
+/** How much each Tile draws a Combatant on, as a worth: what the best place to fight from is worth, less the way there. */
+export interface Draw {
+  readonly worth: Float32Array;
+}
+
+/**
+ * What each Tile draws from `gains`, the worth of being on each Tile, −∞ for a Tile that is worth nothing by itself:
+ * the most that a Tile it can reach is worth, less `way` for each Phase of the way there by Standard steps.
+ */
+function drawTo(sim: Sim, gains: Float32Array, slow: Float32Array | null, way: number): Draw {
+  const { ground } = sim;
+  const { size } = ground;
+  const rate = way / sim.rules.phaseTime;
+  let greatest = -Infinity;
+  for (let tile = 0; tile < size; tile += 1) {
+    const gain = gains[tile] as number;
+    if (gain > greatest) {
+      greatest = gain;
+    }
+  }
+  const worth = new Float32Array(size);
+  if (greatest === -Infinity) {
+    return { worth };
+  }
+  // Every place starts as many Ticks later as it is worth less than the best one.
+  const starts: { tile: number; at: number }[] = [];
+  for (let tile = 0; tile < size; tile += 1) {
+    const gain = gains[tile] as number;
+    if (gain > -Infinity) {
+      const at = Math.round((greatest - gain) / rate);
+      if (at < LISTS - 1000) {
+        starts.push({ tile, at });
+      }
+    }
+  }
+  const { cost } = fieldTo(ground, starts, slow);
   for (let tile = 0; tile < size; tile += 1) {
     const at = cost[tile] as number;
-    worth[tile] = at === UNREACHED ? greatest - 1000 * rate * sim.rules.phaseTime : greatest - rate * at;
+    worth[tile] = at === UNREACHED ? greatest - 1000 * way : greatest - rate * at;
   }
   return { worth };
+}
+
+/** How far off what comes into view counts, in Tiles. */
+export const IN_VIEW = 10;
+const comesKept = new WeakMap<Ground, Map<number, readonly number[]>>();
+
+/** The Tiles near a Tile that come into view with a Step onto it from the Tile beside it. */
+export function comesIntoView(ground: Ground, from: number, tile: number): readonly number[] {
+  let steps = comesKept.get(ground);
+  if (steps === undefined) {
+    steps = new Map();
+    comesKept.set(ground, steps);
+  }
+  const key = from * ground.size + tile;
+  let comes = steps.get(key);
+  if (comes === undefined) {
+    const before = new Set(seenFrom(ground, seerOn(ground, from, IN_VIEW + 1)));
+    comes = [...seenFrom(ground, seerOn(ground, tile, IN_VIEW))].filter((beyond) => !before.has(beyond));
+    steps.set(key, comes);
+  }
+  return comes;
+}
+
+/** What tells an opponent apart for what is worked out of the ways to it. */
+const stateOf = (foe: TurnFoe): string =>
+  `${foe.unit.place}:${foe.at}:${foe.posture}:${Math.round(4 * foe.certainty)}:${Math.round(4 * foe.fit)}:${Math.round(foe.tough / 1000)}`;
+
+/** How tough a Combatant is as far as ways and places go, so that a scratch changes none of them. */
+const roughly = (sim: Sim, unit: Unit): number =>
+  Math.max(1000, 1000 * Math.round(toughnessOf(sim, unit) / 1000));
+
+/** TAI, Plans, Flank: the side on which to go round some opponents, as seen from where the others are. */
+export interface Round {
+  readonly side: FlankSide;
+  /** From where, and round what: the middle of the opponents. */
+  readonly from: { readonly x: number; readonly y: number };
+  readonly middle: { readonly x: number; readonly y: number };
+  /** From how far on that side on, in Tiles, a Tile lies round them, and not in front of them. */
+  readonly least: number;
+}
+
+/** How far a Tile lies on the side on which to go round, in Tiles; less than 0 on the other. */
+export function asideOf({ side, from, middle }: Omit<Round, 'least'>, x: number, y: number): number {
+  const ax = from.x - middle.x;
+  const ay = from.y - middle.y;
+  const length = Math.hypot(ax, ay);
+  const across = length === 0 ? 0 : (ax * (y - middle.y) - ay * (x - middle.x)) / length;
+  return side === 'right' ? -across : across;
+}
+
+/** The numbers by which the open side of an opponent is found. */
+const OPEN_SIDE = {
+  /** From how near, in Tiles, and how much must show there of one that is Kneeling and of one Lying low, in hundredths. */
+  reach: 16,
+  shows: 55,
+  /** What of a Phase is left to shoot in once it is there. */
+  time: 0.6,
+  /** What a Tile must be worth at the least, and how much less than the best one it may be. */
+  least: 0.3,
+  less: 0.3,
+  /** How much longer a Step counts on ground that the opponents watch, for harm that puts it out, and at the most. */
+  watched: 5,
+  longest: 6,
+  /** What of the harm of the opponent it goes for counts on the way: somebody else keeps its head down. */
+  pinned: 0.5,
+};
+
+/** The ways to where an opponent has no cover. */
+export interface Approach extends Field {
+  readonly foe: TurnFoe;
+}
+
+/**
+ * TAI, Jobs, Go round: the ways to the Tiles from which an opponent shows itself to a Combatant like `unit`, i.e. to
+ * its side, its back, or the room behind it, by ground that the opponents do not watch as far as there is any; null
+ * where it shows itself from nowhere. With `round` only the Tiles on that side of the opponents count. With `kept`, the
+ * way that somebody is on already, a Step near it counts for less, so that nobody turns back for a way that is as good.
+ */
+export function approachTo(
+  sim: Sim,
+  unit: Unit,
+  foe: TurnFoe,
+  foes: readonly TurnFoe[],
+  round: Round | null,
+  kept: readonly number[] = [],
+): Approach | null {
+  const { ground } = sim;
+  const { width, size } = ground;
+  const plans = plansOf(sim, unit);
+  const tough = roughly(sim, unit);
+  const key = [
+    unit.c.handling.weapon,
+    plans.accuracy,
+    plans.damage,
+    tough,
+    foe.unit.place,
+    round === null
+      ? ''
+      : `${round.side} ${Math.round(round.least)} ${Math.round(round.from.x)} ${Math.round(round.from.y)} ${Math.round(round.middle.x)} ${Math.round(round.middle.y)}`,
+    ...foes.map(stateOf),
+    'by',
+    ...kept,
+  ].join(' ');
+  return remembered(
+    keptOn(ground).approaches,
+    key,
+    () => {
+      const open = openRatesOf(sim, unit);
+      const turn = sim.rules.phaseTime / TIME_UNIT;
+      const harm = new Float32Array(size);
+      const slow = new Float32Array(size);
+      for (const other of foes) {
+        // Who keeps its head down now may look out again before a Fire team is all the way round.
+        const counts = (turn * (round === null ? other.fit : 1) * other.certainty) / tough;
+        const pinned = other === foe ? OPEN_SIDE.pinned : 1;
+        for (const tile of seenFrom(ground, seerOn(ground, other.at, other.range))) {
+          const dx = (tile % width) - other.x;
+          const dy = Math.floor(tile / width) - other.y;
+          const rate = (other.open[squareAt(dx, dy)] as number) * counts;
+          slow[tile] = (slow[tile] as number) + rate * pinned;
+          if (other !== foe && (dx !== 0 || dy !== 0)) {
+            harm[tile] =
+              (harm[tile] as number) + (rate * shownFrom(ground, other.at, tile, -dx, -dy, KNEELING)) / 100;
+          }
+        }
+      }
+      const found: { readonly tile: number; readonly gain: number }[] = [];
+      let best = -Infinity;
+      for (const tile of seenFrom(
+        ground,
+        seerOn(ground, foe.at, Math.min(OPEN_SIDE.reach, unit.sightRange)),
+      )) {
+        const x = tile % width;
+        const y = Math.floor(tile / width);
+        const dx = x - foe.x;
+        const dy = y - foe.y;
+        if ((dx === 0 && dy === 0) || ground.open[tile] !== 1) {
+          continue;
+        }
+        const shows = shownFrom(ground, tile, foe.at, dx, dy, KNEELING);
+        if (
+          shows < OPEN_SIDE.shows ||
+          (round !== null && asideOf(round, x, y) < round.least) ||
+          // It keeps its head down as soon as anybody shoots, so what its cover hides then is no open side.
+          seenShare(ground, tile, 0, foe.at, LYING_LOW) < OPEN_SIDE.shows
+        ) {
+          continue;
+        }
+        const deals = ((open[squareAt(dx, dy)] as number) * turn * OPEN_SIDE.time * shows) / 100;
+        const gain = foe.certainty * worthOf(deals / foe.tough) - worthOf(0.5 * (harm[tile] as number));
+        found.push({ tile, gain });
+        best = Math.max(best, gain);
+      }
+      if (best < OPEN_SIDE.least * foe.certainty) {
+        return null;
+      }
+      for (let tile = 0; tile < size; tile += 1) {
+        const aside =
+          round === null
+            ? 0
+            : Math.max(0, round.least - 4 - asideOf(round, tile % width, Math.floor(tile / width)));
+        slow[tile] = Math.min(OPEN_SIDE.longest, OPEN_SIDE.watched * (slow[tile] as number) + aside);
+      }
+      for (const tile of besideWay(ground, kept)) {
+        slow[tile] = TURN_AI.onWay * (1 + (slow[tile] as number)) - 1;
+      }
+      const starts = found
+        .filter(({ gain }) => gain >= best - OPEN_SIDE.less)
+        .map(({ tile, gain }) => ({
+          tile,
+          at: Math.round(((best - gain) / OPEN_SIDE.less) * sim.rules.phaseTime),
+        }));
+      return { ...fieldTo(ground, starts, slow), foe };
+    },
+    60,
+  );
+}
+
+/** How far beside a way a Tile still counts as on it, in Tiles. */
+const BESIDE = 2;
+
+/** The Tiles on and beside a way. */
+function besideWay({ width, height }: Ground, way: readonly number[]): Set<number> {
+  const tiles = new Set<number>();
+  for (const at of way) {
+    const x = at % width;
+    const y = Math.floor(at / width);
+    for (let ty = Math.max(0, y - BESIDE); ty <= Math.min(height - 1, y + BESIDE); ty += 1) {
+      for (let tx = Math.max(0, x - BESIDE); tx <= Math.min(width - 1, x + BESIDE); tx += 1) {
+        tiles.add(ty * width + tx);
+      }
+    }
+  }
+  return tiles;
+}
+
+/** How far a Combatant still has to go by a field, in Phases, where the danger on the way counts as well. */
+export function phasesTo(sim: Sim, { cost, time }: Field, tile: number): number {
+  const costs = cost[tile] as number;
+  if (costs === UNREACHED) {
+    return 20;
+  }
+  const takes = time[tile] as number;
+  return Math.min(20, (takes + TURN_AI.danger * (costs - takes)) / sim.rules.phaseTime);
+}
+
+/** The Tiles of the way from a Tile by a field, both ends among them. */
+export function wayBy({ cost, next }: Field, from: number): number[] {
+  const way = [from];
+  if ((cost[from] as number) !== UNREACHED) {
+    for (let at = next[from] as number; at >= 0; at = next[at] as number) {
+      way.push(at);
+    }
+  }
+  return way;
+}
+
+/** What of the fire of all opponents one of some Combatants that face them together is taken to draw on itself. */
+const firedAt = (together: number): number => 0.7 / Math.sqrt(Math.max(1, together));
+
+/**
+ * TAI, Jobs, Pin: how much every Tile draws a Combatant like `unit` on to where it can keep an opponent's head
+ * down: from where it has that opponent in sight, near enough for its shots to pass close by, and is in cover from all
+ * of them itself. `together` is how many of its side face them, itself among them.
+ */
+export function drawToPin(
+  sim: Sim,
+  unit: Unit,
+  foe: TurnFoe,
+  foes: readonly TurnFoe[],
+  caution: number,
+  together: number,
+): Draw {
+  const { ground } = sim;
+  const { width, size } = ground;
+  const plans = plansOf(sim, unit);
+  const tough = roughly(sim, unit);
+  const key = [
+    'pin',
+    unit.c.handling.weapon,
+    plans.accuracy,
+    plans.damage,
+    unit.sightRange,
+    tough,
+    Math.round(20 * caution),
+    together,
+    foe.unit.place,
+    ...foes.map(stateOf),
+  ].join(' ');
+  return remembered(
+    keptOn(ground).draws,
+    key,
+    () => {
+      const turn = sim.rules.phaseTime / TIME_UNIT;
+      const harm = new Float32Array(size);
+      const slow = new Float32Array(size);
+      for (const other of foes) {
+        const counts = (turn * other.fit * other.certainty) / tough;
+        for (const tile of seenFrom(ground, seerOn(ground, other.at, other.range))) {
+          const dx = (tile % width) - other.x;
+          const dy = Math.floor(tile / width) - other.y;
+          if (dx !== 0 || dy !== 0) {
+            const rate = (other.open[squareAt(dx, dy)] as number) * counts;
+            harm[tile] =
+              (harm[tile] as number) + (rate * shownFrom(ground, other.at, tile, -dx, -dy, KNEELING)) / 100;
+            slow[tile] = Math.min(4, (slow[tile] as number) + 2 * rate);
+          }
+        }
+      }
+      const gains = new Float32Array(size).fill(-Infinity);
+      const start = sim.strain.duckingStart;
+      for (const tile of seenFrom(ground, seerOn(ground, foe.at, unit.sightRange))) {
+        const dx = (tile % width) - foe.x;
+        const dy = Math.floor(tile / width) - foe.y;
+        const off = Math.hypot(dx, dy);
+        if (off < 1 || ground.open[tile] !== 1) {
+          continue;
+        }
+        const press = plans.kneeling.reduce(
+          (most, plan) =>
+            Math.max(
+              most,
+              pressOf(sim, unit, plan, foe.unit, off) * Math.floor(sim.rules.phaseTime / plan.time),
+            ),
+          0,
+        );
+        gains[tile] =
+          0.4 * Math.min(1, press / start) - caution * worthOf(firedAt(together) * (harm[tile] as number));
+      }
+      return drawTo(sim, gains, slow, TURN_AI.post);
+    },
+    60,
+  );
 }
 
 /**
  * Where a Combatant like `unit` fights best against `foes`: what each Tile from which it sees one of them is worth to it
  * for a whole Phase there, i.e. what it deals to the one it deals the most to, past the cover that one has from
  * there, less what those that see the Tile do to it behind the cover it has; and from there how much every Tile draws it
- * on, by ways that keep out of what the opponents see.
+ * on, by ways that keep out of what the opponents see. `together` is how many of its side face them, itself among them.
+ * With `about`, the one it is to attack, the others count for less.
  */
-export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caution: number): Draw {
+export function drawToFight(
+  sim: Sim,
+  unit: Unit,
+  foes: readonly TurnFoe[],
+  about: TurnFoe | undefined,
+  caution: number,
+  together: number,
+): Draw {
   const { ground } = sim;
   const { width, size } = ground;
   const plans = plansOf(sim, unit);
-  const tough = Math.max(1000, 1000 * Math.round(toughnessOf(sim, unit) / 1000));
+  const tough = roughly(sim, unit);
   const key = [
     unit.c.handling.weapon,
     plans.accuracy,
@@ -395,10 +944,9 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
     unit.sightRange,
     tough,
     Math.round(20 * caution),
-    ...foes.map(
-      (foe) =>
-        `${foe.unit.place}:${foe.at}:${foe.posture}:${Math.round(4 * foe.certainty)}:${Math.round(4 * foe.fit)}:${Math.round(foe.tough / 1000)}`,
-    ),
+    together,
+    about?.unit.place ?? -1,
+    ...foes.map(stateOf),
   ].join(' ');
   return remembered(
     keptOn(ground).draws,
@@ -415,6 +963,7 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
           shownShare(ground, foe.at, direction, foe.posture),
         );
         const taken = turn * foe.fit * foe.certainty;
+        const counts = about === undefined || foe === about ? 1 : TURN_AI.others;
         for (const tile of seenFrom(ground, seerOn(ground, foe.at, Math.max(foe.range, unit.sightRange)))) {
           const dx = (tile % width) - foe.x;
           const dy = Math.floor(tile / width) - foe.y;
@@ -427,9 +976,12 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
             const deals =
               (open[Math.min(2047, square)] as number) *
               turn *
-              ((shown[direction] as number) / 100) *
+              ((square > CLOSE_BY
+                ? (shown[direction] as number)
+                : shownFrom(ground, tile, foe.at, dx, dy, foe.posture)) /
+                100) *
               TURN_AI.deals;
-            const worth = foe.certainty * worthOf(deals / foe.tough);
+            const worth = counts * foe.certainty * worthOf(deals / foe.tough);
             sum[tile] = (sum[tile] as number) + worth;
             if (worth > (best[tile] as number)) {
               best[tile] = worth;
@@ -440,7 +992,7 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
               (harm[tile] as number) +
               ((foe.open[Math.min(2047, square)] as number) *
                 taken *
-                shownShare(ground, tile, directionOf(-dx, -dy), 5)) /
+                shownFrom(ground, foe.at, tile, -dx, -dy, KNEELING)) /
                 100;
           }
         }
@@ -454,11 +1006,10 @@ export function drawToFight(sim: Sim, unit: Unit, foes: readonly TurnFoe[], caut
           gains[tile] =
             (best[tile] as number) +
             0.15 * Math.min(1, (sum[tile] as number) - (best[tile] as number)) -
-            // Its opponents fight others as well.
-            caution * worthOf(0.6 * share);
+            caution * worthOf(firedAt(together) * share);
         }
       }
-      return drawTo(sim, gains, slow);
+      return drawTo(sim, gains, slow, TURN_AI.way);
     },
     60,
   );

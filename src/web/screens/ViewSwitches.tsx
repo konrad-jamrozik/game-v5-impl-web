@@ -4,13 +4,8 @@
  * and opens the help of the button.
  */
 import { useEffect, useRef } from 'react';
-import {
-  showAllSwitch,
-  shownSwitches,
-  type SwitchChange,
-  type SwitchId,
-  type SwitchedOptions,
-} from '../combat-v2/view-switches.ts';
+import type { ViewOptions } from '../combat-v2/view-options.ts';
+import { showAllSwitch, shownSwitches, type SwitchId } from '../combat-v2/view-switches.ts';
 import { useAltHeld } from '../key-held.ts';
 import { SymbolIcon } from './SymbolIcon.tsx';
 
@@ -18,8 +13,8 @@ import { SymbolIcon } from './SymbolIcon.tsx';
 const HELP_HINT = ' · Alt+click: help';
 
 export function ViewSwitches(props: {
-  options: SwitchedOptions;
-  onPress: (change: SwitchChange) => void;
+  options: ViewOptions;
+  onPress: (change: Partial<ViewOptions>) => void;
   /** Opens the Help dialog: that of one View switch, or, for "Show all", the whole of it. */
   onHelp: (shown: SwitchId | 'all') => void;
 }) {

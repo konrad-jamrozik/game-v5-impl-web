@@ -457,7 +457,7 @@ describe('TDETECT: How a Contact ends', () => {
     return until(withValues(seen, A1, { facing: 'west' }), (now) => !combatant(now, E1).spotted);
   };
 
-  it('Seen to fall: the Contact of a Combatant that falls while it is Spotted ends, and that of one whose fall nobody sees does not', () => {
+  it('Fallen: the Contact of a Combatant ends as it falls, whether or not anybody sees it', () => {
     const state = hidden(
       field(),
       [{ tile: at(0, 3), values: { facing: 'east', raised: true } }],
@@ -466,10 +466,11 @@ describe('TDETECT: How a Contact ends', () => {
     const seen = until(state, isSpotted(E1));
     const shot = after(ordered(seen, A1, shootAt(E1)), TEST_RIFLE.aimHalfTime + TICK, fixedShots(true, 5));
     expect(combatant(shot, E1)).toMatchObject({ condition: 'dead', spotted: false, contact: null });
-    // One that bleeds out where nobody sees it goes on as a Contact.
-    const unseen = after(withValues(lostSight(), E1, { healthHundredths: 0 }), TICK);
-    expect(combatant(unseen, E1).condition).toBe('dead');
-    expect(combatant(unseen, E1).contact).not.toBeNull();
+    const lost = lostSight();
+    expect(combatant(lost, E1).contact).not.toBeNull();
+    const burning = [{ tile: at(6, 3), since: 0, until: 10 * TIME_UNIT }];
+    const burned = after({ ...withValues(lost, E1, { healthHundredths: 400 }), burning }, 6 * TIME_UNIT);
+    expect(combatant(burned, E1)).toMatchObject({ condition: 'dead', spotted: false, contact: null });
   });
 
   it('Found gone: the Contact ends once an opponent notices that nobody is on its Tile, and not while the Combatant is there', () => {

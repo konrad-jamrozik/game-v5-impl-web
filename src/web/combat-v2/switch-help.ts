@@ -18,7 +18,12 @@ const words = (title: string, text: string): readonly HelpSection[] => [
 
 const TASK_SYMBOLS_HELP = words(
   'Which Task a Combatant has',
-  'The Tactician makes a Plan for each Fire team, and gives each of its Combatants a Job in it: the Tile that it takes, the way there, and where it waits for the others. Its Task tells how far it is: Advancing or Flanking on its way, and Overwatching or Holding on its Tile.',
+  'Its Task tells how far a Combatant is with its Job: Advancing or Flanking on its way, and Overwatching or Holding on its Tile. The Job itself is shown by the button Jobs.',
+);
+
+const JOBS_HELP = words(
+  'Who decides what',
+  'The Tactician of a side says what each Fire team does: Search, Move up, Hold, Attack, Flank, or Fall back. Then each Combatant of the Fire team has a Job, e.g. to pin an opponent or to go round it: in a Turn-based fight the Team leader gives it, and in a Simultaneous one the Tactician does. How it does its Job, each Combatant decides by itself, e.g. from which Tile it shoots, whether it looks past a Doorway before it goes through, and when it steps back behind its cover.',
 );
 
 /** CSIM2, Help of one View switch: the sections of words of one View switch, in their order; none for most. */
@@ -26,6 +31,8 @@ export function switchHelp(id: SwitchId): readonly HelpSection[] {
   switch (id) {
     case 'taskSymbolsOn':
       return TASK_SYMBOLS_HELP;
+    case 'jobsOn':
+      return JOBS_HELP;
     case 'contactsOn':
       return words('What each side knows', KNOWLEDGE_HELP_LINE);
     case 'sightOf':

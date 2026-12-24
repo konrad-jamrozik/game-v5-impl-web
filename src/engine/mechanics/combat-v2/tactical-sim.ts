@@ -47,6 +47,7 @@ import {
   type TacticalDetectionRules,
   type TacticalInputRecord,
   type TacticalLogEntry,
+  type TacticalPlan,
   type TacticalRules,
   type TacticalStrainRules,
   type TacticalTactician,
@@ -331,7 +332,7 @@ const copied = <T extends object>(now: T, before: T | undefined): T =>
   before !== undefined && holdsSame(before, now) ? before : { ...now };
 
 /** A copy of a list that the work only adds to, or `before`, the list as it was earlier, where nothing was added. */
-const copiedList = <T>(now: readonly T[], before: readonly T[]): readonly T[] =>
+export const copiedList = <T>(now: readonly T[], before: readonly T[]): readonly T[] =>
   now.length === before.length ? before : [...now];
 
 /**
@@ -555,9 +556,18 @@ export function setBurning(sim: Sim, burning: readonly BurningTile[]): void {
   sim.flames = flamesOf(sim.ground, burning);
 }
 
-/** TAI, Tactical AI in the Session API, Decision trace: records what a Tactician settled, where the trace is kept. */
-export function traced(sim: Sim, entry: TacticalTraceEntry): void {
-  sim.trace?.push(entry);
+/** TAI, Tactical AI in the Session API, Decision trace: records a Plan of a side, where the trace is kept. */
+export function traced(sim: Sim, time: number, side: Side, plan: TacticalPlan): void {
+  const { fireTeam, kind, timing, round, jobs } = plan;
+  sim.trace?.push({
+    time,
+    side,
+    fireTeam,
+    plan: kind,
+    timing,
+    round,
+    jobs: jobs.map((job) => ({ combatant: job.combatant, kind: job.kind, against: job.against })),
+  });
 }
 
 /** The index of the Tile toward which a Combatant leans; -1 while it has no Lean. */

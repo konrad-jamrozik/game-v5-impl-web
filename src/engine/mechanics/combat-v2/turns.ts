@@ -8,7 +8,7 @@
  * Tactical combat played again from its seed and its Tactical inputs comes to the same.
  */
 import { TICK } from './shots.ts';
-import { simOf } from './tactical-sim.ts';
+import { copiedList, simOf } from './tactical-sim.ts';
 import {
   phaseWaits,
   tacticalCombatStateOf,
@@ -87,7 +87,7 @@ export function openTurns(
     acts: turn.acts,
     quiet: turn.quiet,
     done: turn.done,
-    later: turn.later,
+    looked: turn.looked,
     pending: turn.pending,
     kept: sim.units.map((unit) => ({ ...unit.c })),
     keptGround: { doors: sim.openDoors.length, broken: sim.broken, burning: sim.burning },
@@ -133,7 +133,7 @@ export function stateShown(turns: Turns, before: TacticalCombatState): TacticalC
       acts: turns.acts,
       quiet: turns.quiet,
       done: turns.done,
-      later: turns.later,
+      looked: turns.looked,
       pending: turns.pending,
     },
     stage: shown.stage,
@@ -152,9 +152,10 @@ export function stateShown(turns: Turns, before: TacticalCombatState): TacticalC
     aiMayRetreat: sim.aiMayRetreat,
     startRating: sim.startRating,
     shots: sim.shots,
-    inputs: sim.inputs.length === before.inputs.length ? before.inputs : [...sim.inputs],
+    inputs: copiedList(sim.inputs, before.inputs),
     outcome: shown.outcome,
     log: shown.log,
+    trace: sim.trace === null ? null : copiedList(sim.trace, before.trace ?? []),
   };
 }
 

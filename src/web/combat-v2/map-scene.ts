@@ -46,6 +46,7 @@ import {
   type FloorBar,
   type FloorPoint,
   type ScenePoint,
+  type Segment,
   type ShotMark,
   type Solid,
   type TileTint,
@@ -84,6 +85,7 @@ import {
   NAME_SHARE,
   NAME_UNDER,
   NAME_UNDER_STRIPS,
+  TEXT_LINE,
   GHOST_OPACITY,
   GO_TO_OUTLINE,
   GO_TO_PATH_WIDTH,
@@ -2414,8 +2416,16 @@ export async function mountMapScene(
   const nameSprites: Three.Sprite[] = [];
   let namesPut = 0;
   const nameHeight = (): number => symbolSize() * NAME_SHARE;
-  /** `under` says how far down the strips under the Combatant reach, as `putStrips` gives it. */
-  const putName = (at: FloorPoint, name: string, under: number, onFloor = false): void => {
+  /**
+   * `under` says how far down the strips under the Combatant reach, as `putStrips` gives it, `line` which line of text
+   * under the Combatant it is, from 0, and `side` in whose colour it is; a name is in Text.
+   */
+  const putName = (
+    at: FloorPoint,
+    name: string,
+    under: number,
+    { onFloor = false, line = 0, side = null as Side | null } = {},
+  ): void => {
     let sprite = nameSprites[namesPut];
     if (sprite === undefined) {
       sprite = new THREE.Sprite(
@@ -2431,7 +2441,7 @@ export async function mountMapScene(
       sprite.material.map = texture;
       sprite.material.needsUpdate = true;
     }
-    sprite.material.color.copy(combatColours.text);
+    sprite.material.color.copy(side === null ? combatColours.text : combatColours.areas[side]);
     sprite.userData['aspect'] = aspect;
     sprite.userData['onFloor'] = onFloor;
     // The top edge of the name stands a little under the feet, and under the strips where some are drawn. PCAT, All
@@ -2439,7 +2449,7 @@ export async function mountMapScene(
     // in front of it hides it, so that it is read as the name of the Piece behind it and of no other.
     sprite.center.set(
       0.5,
-      onFloor ? 0 : 1 + (under > 0 ? under + NAME_UNDER_STRIPS : NAME_UNDER) / NAME_SHARE,
+      onFloor ? 0 : 1 + line * TEXT_LINE + (under > 0 ? under + NAME_UNDER_STRIPS : NAME_UNDER) / NAME_SHARE,
     );
     sprite.material.depthTest = onFloor;
     const high = onFloor ? FLOOR_NAME_HEIGHT : nameHeight();
@@ -2898,18 +2908,14 @@ export async function mountMapScene(
         }
       }
       // Symbols, and Log lines: the name under a Combatant, and the frame around one that a pressed line names.
+      const underAt = (at: FloorPoint): number =>
+        strips.find((item) => item.at.x === at.x && item.at.z === at.z)?.under ?? 0;
       for (const label of view.labels) {
         if (label.framed) {
           putFrame(label.at);
         }
         if (label.name !== null) {
-          const { at } = label;
-          putName(
-            at,
-            label.name,
-            strips.find((item) => item.at.x === at.x && item.at.z === at.z)?.under ?? 0,
-            label.onFloor === true,
-          );
+          putName(label.at, label.name, underAt(label.at), { onFloor: label.onFloor === true });
         }
       }
       // What each side knows: a question mark over the Tile of each Contact of a Combatant that is not Spotted, in the
@@ -2947,11 +2953,12 @@ export async function mountMapScene(
       for (const tile of view.destinationTiles) {
         putGoToMark(tile, combatColours.destination);
       }
-      // TSIM, Map view marks: the lines on the floor, and the Tiles outlined.
-      const tactics = view.tactics ?? null;
-      if (tactics !== null) {
-        for (const line of tactics.lines) {
-          for (const stretch of floorLineStretches(line.from, line.to, false)) {
+      // Plans and Jobs: the lines and the ways on the floor, the Tiles outlined, and the lines of text, which
+      // stand under the name of the Combatant where that is shown.
+      const commands = view.commands ?? null;
+      if (commands !== null) {
+        const putThin = (stretches: readonly Segment[], side: Side): void => {
+          for (const stretch of stretches) {
             putSolid(
               pools.over,
               {
@@ -2964,14 +2971,30 @@ export async function mountMapScene(
                 turn: stretch.turn,
                 pitch: 0,
               },
-              combatColours.areas[line.side],
+              combatColours.areas[side],
             );
           }
+        };
+        for (const { from, to, dashed, side } of commands.lines) {
+          putThin(floorLineStretches(from, to, dashed), side);
         }
-        for (const mark of tactics.outlines) {
+        for (const { segments, side } of commands.paths) {
+          putThin(segments, side);
+        }
+        for (const mark of commands.outlines) {
           for (const bar of tileOutline(mark.tile)) {
             putFloorBar(bar, FLOOR_MARK_LIFT, combatColours.areas[mark.side]);
           }
+        }
+        for (const { at, lines, side } of commands.texts) {
+          const first = view.labels.some(
+            (label) => label.name !== null && label.at.x === at.x && label.at.z === at.z,
+          )
+            ? 1
+            : 0;
+          lines.forEach((text, place) => {
+            putName(at, text, underAt(at), { line: first + place, side });
+          });
         }
       }
       for (const stretch of view.path) {

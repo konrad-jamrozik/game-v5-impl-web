@@ -1,22 +1,14 @@
 /**
  * TSIM, Drills: the situations the Tactics simulator sets up, each with the Combat map it builds, which is not content,
  * or the CombatMap of the Game build it names, and the Combatants of both sides with their Tiles, Facings, and Stances.
- * The Starting area of each side holds the Tiles of its Combatants and those around them that hold no Tile object.
  * Nothing here reads a browser.
  */
 import {
   STARTING_AREA_LETTERS,
   combatantOfArchetype,
-  edgeOf,
-  emptyCombatMap,
-  layoutOf,
-  tileObjectAt,
-  withEdgePiece,
-  withTileObject,
   type CombatMap,
+  type CombatMode,
   type CombatantArchetypeGdr,
-  type Direction,
-  type Facing,
   type PieceKinds,
   type Side,
   type Stance,
@@ -26,178 +18,35 @@ import {
   type TacticalInput,
   type TilePosition,
 } from '../../engine/index.ts';
+import { hash } from '../combat-replay-shots.ts';
 import { placeInputs, type PlaceInput } from '../combat-v2/placing.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
+import { TACTICAL_AI_BENCHMARKS } from './benchmarks.ts';
+import {
+  COMBAT_PISTOL,
+  CRATE,
+  DOOR,
+  DOORWAY,
+  FENCE,
+  HALF_WALL,
+  HATCHBACK,
+  HEDGE,
+  MACHINE_GUN,
+  RIFLE,
+  SANDBAGS,
+  SEDAN,
+  SHOTGUN,
+  VAN,
+  WALL,
+  WALL_WITH_WINDOW,
+  at,
+  built,
+  placedBySeed,
+  squad,
+  type Drill,
+  type DrillCombatant,
+} from './drill-ground.ts';
 import type { TacticsValues } from './values.ts';
-
-/** TSIM, Drills: one Combatant of a Drill. */
-export interface DrillCombatant {
-  readonly weapon: string;
-  /** The identifier of its Combatant archetype; that of `DRILL_ARCHETYPES` where the Drill names none. */
-  readonly archetype?: string;
-  /** Its current health as a share of its `health`, in hundredths; full where the Drill says nothing. */
-  readonly health?: number;
-  /** Its Tile and Facing; where the Drill names none, the seed places it in the Starting area of its side. */
-  readonly tile?: TilePosition;
-  readonly facing?: Facing;
-  /** The Stance a Set Stance input of Begin gives it; none where the Drill sets none. */
-  readonly stance?: Stance;
-  readonly kneeling?: boolean;
-}
-
-/** TSIM, Drills: one Drill: its Combat map, by the kinds of Piece of the Game build, and its two sides. */
-export interface Drill {
-  readonly id: string;
-  readonly name: string;
-  /** TSIM, Tactics panel, Setup: the line of what the Drill shows. */
-  readonly shows: string;
-  /** Whether the Plain view checkbox opens checked, so that nothing hides the one behaviour that the Drill isolates. */
-  readonly plainView?: boolean;
-  /** The Combat map it builds, or the identifier of a CombatMap of the Game build. */
-  readonly map: ((kinds: PieceKinds) => CombatMap) | { readonly content: string };
-  readonly agents: readonly DrillCombatant[];
-  readonly enemies: readonly DrillCombatant[];
-  /** The sides the Tactical AI does not play; it plays both in every Drill so far. */
-  readonly byHand?: readonly Side[];
-}
-
-const RIFLE = 'rifle';
-const MACHINE_GUN = 'machine_gun';
-const SHOTGUN = 'shotgun';
-const COMBAT_PISTOL = 'combat_pistol';
-
-/** The kinds of Piece of the Game build that the Drills build their ground of. */
-const WALL = 'wall';
-const HALF_WALL = 'half_wall';
-const WALL_WITH_WINDOW = 'wall_with_window';
-const DOOR = 'door';
-const DOORWAY = 'doorway';
-const SANDBAGS = 'sandbags';
-const FENCE = 'fence';
-const HEDGE = 'hedge';
-const SEDAN = 'sedan';
-const HATCHBACK = 'hatchback';
-const VAN = 'van';
-const CRATE = 'crate';
-
-const at = (x: number, y: number): TilePosition => ({ x, y });
-
-/** A Combat map being built: each step returns the next one. */
-class Ground {
-  private map: CombatMap;
-  private readonly kinds: PieceKinds;
-
-  constructor(map: CombatMap, kinds: PieceKinds) {
-    this.map = map;
-    this.kinds = kinds;
-  }
-
-  /** A Piece on the Edge on the `direction` side of each Tile from `from` to `to`, a column or a row of them. */
-  edges(kind: string, from: TilePosition, to: TilePosition, direction: Direction): this {
-    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y += 1) {
-      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x += 1) {
-        this.map = withEdgePiece(this.map, edgeOf(at(x, y), direction), { kind, variant: null });
-      }
-    }
-    return this;
-  }
-
-  /** A Tile object on each Tile from `from` to `to`, or one that fills several Tiles from `from`. */
-  objects(kind: string, from: TilePosition, to: TilePosition = from, turns: 0 | 1 | 2 | 3 = 0): this {
-    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y += 1) {
-      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x += 1) {
-        this.map = withTileObject(this.map, this.kinds, at(x, y), { kind, turns });
-      }
-    }
-    return this;
-  }
-
-  /**
-   * A small house: Walls round the Tiles from `from` to `to`, with a Door on one side and a Wall with window on
-   * each other side, in the middle of each.
-   */
-  house(from: TilePosition, to: TilePosition, door: Direction): this {
-    const middleX = Math.floor((from.x + to.x) / 2);
-    const middleY = Math.floor((from.y + to.y) / 2);
-    const sides: readonly { direction: Direction; a: TilePosition; b: TilePosition; middle: TilePosition }[] =
-      [
-        { direction: 'north', a: at(from.x, from.y), b: at(to.x, from.y), middle: at(middleX, from.y) },
-        { direction: 'south', a: at(from.x, to.y), b: at(to.x, to.y), middle: at(middleX, to.y) },
-        { direction: 'west', a: at(from.x, from.y), b: at(from.x, to.y), middle: at(from.x, middleY) },
-        { direction: 'east', a: at(to.x, from.y), b: at(to.x, to.y), middle: at(to.x, middleY) },
-      ];
-    for (const side of sides) {
-      this.edges(WALL, side.a, side.b, side.direction);
-      this.edges(side.direction === door ? DOOR : WALL_WITH_WINDOW, side.middle, side.middle, side.direction);
-    }
-    return this;
-  }
-
-  /** The Combat map with the Starting area of each side round the Tiles of its Combatants. */
-  done(drill: Pick<Drill, 'agents' | 'enemies'>): CombatMap {
-    return withAreasAround(this.map, this.kinds, drill);
-  }
-}
-
-/** How many Tiles round the Tile of each Combatant of a Drill its Starting area holds. */
-const AREA_MARGIN = 1;
-
-/**
- * The Combat map with the Starting area of each side: the Tiles of its Combatants and those around them that hold no
- * Tile object, so that a Combatant may start right behind one.
- */
-function withAreasAround(
-  map: CombatMap,
-  kinds: PieceKinds,
-  drill: Pick<Drill, 'agents' | 'enemies'>,
-): CombatMap {
-  const layout = layoutOf(map, kinds);
-  const rows = map.startingAreas.map((row) => row.split(''));
-  const mark = (combatants: readonly DrillCombatant[], side: Side) => {
-    for (const combatant of combatants) {
-      if (combatant.tile === undefined) {
-        continue;
-      }
-      for (let dy = -AREA_MARGIN; dy <= AREA_MARGIN; dy += 1) {
-        for (let dx = -AREA_MARGIN; dx <= AREA_MARGIN; dx += 1) {
-          const x = combatant.tile.x + dx;
-          const y = combatant.tile.y + dy;
-          const row = rows[y];
-          if (row !== undefined && x >= 0 && x < row.length && tileObjectAt(layout, at(x, y)) === null) {
-            row[x] = STARTING_AREA_LETTERS[side];
-          }
-        }
-      }
-    }
-  };
-  mark(drill.agents, 'agents');
-  mark(drill.enemies, 'enemies');
-  return { ...map, startingAreas: rows.map((row) => row.join('')) };
-}
-
-/** A Drill whose Combat map is bare floor of a size, on which `build` puts its Pieces. */
-const built =
-  (
-    id: string,
-    name: string,
-    size: { readonly width: number; readonly height: number },
-    sides: Pick<Drill, 'agents' | 'enemies'>,
-    build: (ground: Ground) => Ground = (ground) => ground,
-  ) =>
-  (kinds: PieceKinds): CombatMap =>
-    build(new Ground(emptyCombatMap(`drill_${id}`, name, size.width, size.height), kinds)).done(sides);
-
-/** Combatants with one Weapon and Facing on some Tiles, each with what `more` adds. */
-const squad = (
-  weapon: string,
-  facing: Facing,
-  tiles: readonly TilePosition[],
-  more: (index: number) => Partial<DrillCombatant> = () => ({}),
-): DrillCombatant[] => tiles.map((tile, index) => ({ weapon, facing, tile, ...more(index) }));
-
-/** Combatants that the seed places, each with one Weapon. */
-const placedBySeed = (weapon: string, count: number, stance?: Stance): DrillCombatant[] =>
-  Array.from({ length: count }, () => (stance === undefined ? { weapon } : { weapon, stance }));
 
 // Open ground and the Drills that have its sides: 4 Agents to the south and 2 Enemies that Hold position 36 Tiles
 // north of them.
@@ -572,8 +421,9 @@ export const DRILLS: readonly [Drill, ...Drill[]] = [
 /** TSIM, Tactics panel, Setup: the Drill select opens at the first Drill. */
 export const OPENING_DRILL = DRILLS[0].id;
 
-/** The Drill of an identifier, or the first one where no Drill has it. */
-export const drillOf = (id: string): Drill => DRILLS.find((drill) => drill.id === id) ?? DRILLS[0];
+/** The Drill of an identifier, a Tactical AI benchmark among them, or the first one where no Drill has it. */
+export const drillOf = (id: string): Drill =>
+  [...DRILLS, ...TACTICAL_AI_BENCHMARKS].find((drill) => drill.id === id) ?? DRILLS[0];
 
 /** The Combat map of a Drill: the one it builds, or the CombatMap of the Game build it names; null where none has it. */
 export function drillMap(drill: Drill, kinds: PieceKinds, builtIn: readonly CombatMap[]): CombatMap | null {
@@ -641,6 +491,8 @@ export const drillLines = (content: SetupContent, drill: Drill, side: Side): Dri
 
 /** TSIM, Tactics panel, Setup: what the setup sets of the Tactical combat of a Drill. */
 export interface DrillFight {
+  /** The Combat mode; Simultaneous where none is named. */
+  readonly mode?: CombatMode;
   readonly seed: string;
   readonly plainView: boolean;
   readonly values: TacticsValues;
@@ -674,10 +526,47 @@ export function drillSetup(
     seed: fight.seed,
     plainView: fight.plainView,
     trace: true,
-    aiParameters: fight.values.ai,
+    mode: fight.mode ?? 'simultaneous',
+    aiParameters: { ...fight.values.ai, ...drill.ai },
     detectionParameters: fight.values.detection,
     strainParameters: fight.values.strain,
   };
+}
+
+/**
+ * TBENCH: where the Combatants of a side start: each on its Tile, and in a Drill that `strays`, one that may go where it
+ * wants on that Tile or on one of its Starting area beside it, by the seed.
+ */
+function drillTiles(
+  drill: Drill,
+  side: Side,
+  state: TacticalCombatState,
+): readonly (TilePosition | undefined)[] {
+  const combatants = drill[side];
+  const seed = Number(state.seed);
+  if (drill.strays !== true || state.seed === '1') {
+    return combatants.map((combatant) => combatant.tile);
+  }
+  const keyOf = ({ x, y }: TilePosition): string => `${x},${y}`;
+  const taken = new Set(combatants.flatMap(({ tile }) => (tile === undefined ? [] : [keyOf(tile)])));
+  return combatants.map(({ tile, stance }, index) => {
+    if (tile === undefined || stance === 'holdPosition') {
+      return tile;
+    }
+    const beside = [-1, 0, 1]
+      .flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: tile.x + dx, y: tile.y + dy })))
+      .filter(
+        (other) =>
+          keyOf(other) === keyOf(tile) ||
+          (state.map.startingAreas[other.y]?.[other.x] === STARTING_AREA_LETTERS[side] &&
+            !taken.has(keyOf(other))),
+      );
+    const chosen =
+      beside[Math.floor(hash(Number.isFinite(seed) ? seed : 0, index + 1) * beside.length)] ?? tile;
+    taken.delete(keyOf(tile));
+    taken.add(keyOf(chosen));
+    return chosen;
+  });
 }
 
 /** TSIM, Tactics panel, Setup, Place: the Place inputs that put each Combatant on its Tile with its Facing. */
@@ -685,13 +574,15 @@ export function drillPlaceInputs(drill: Drill, state: TacticalCombatState): Tact
   const places: PlaceInput[] = [];
   for (const side of ['agents', 'enemies'] as const) {
     const ids = state.combatants.filter((item) => item.side === side).map((item) => item.id);
+    const tiles = drillTiles(drill, side, state);
     drill[side].forEach((combatant, index) => {
       const id = ids[index];
-      if (id !== undefined && combatant.tile !== undefined) {
+      const tile = tiles[index];
+      if (id !== undefined && tile !== undefined) {
         places.push({
           kind: 'place',
           combatant: id,
-          tile: combatant.tile,
+          tile,
           facing: combatant.facing ?? 'north',
           ...(combatant.kneeling === true ? { kneeling: true } : {}),
         });
@@ -712,9 +603,14 @@ export function drillBeginInputs(drill: Drill, state: TacticalCombatState): Tact
     drill[side].forEach((combatant, index) => {
       const id = ids[index];
       if (id !== undefined && combatant.stance !== undefined) {
-        inputs.push({ kind: 'setStance', combatant: id, stance: combatant.stance });
+        const { stance, stanceTile: tile } = combatant;
+        inputs.push({ kind: 'setStance', combatant: id, stance, ...(tile === undefined ? {} : { tile }) });
       }
     });
+  }
+  if (drill.toTheEnd === true) {
+    // After a Cancel retreat input the Tactical AI starts no retreat.
+    inputs.push({ kind: 'startRetreat' }, { kind: 'cancelRetreat' });
   }
   for (const side of drill.byHand ?? []) {
     inputs.push({ kind: 'setTacticalAi', side, on: false });

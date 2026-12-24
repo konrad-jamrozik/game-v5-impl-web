@@ -855,7 +855,7 @@ const FIRST_PHASE: TacticalPhase = {
   acts: 0,
   quiet: 0,
   done: [],
-  later: [],
+  looked: '',
   pending: [],
 };
 
@@ -1168,7 +1168,6 @@ function appliedToTurns(
     sim.log.push({ time: turns.time, kind: 'input', input: read });
     // TAI, Phases: what its Combatants do in the rest of the Phase is settled anew.
     turns.done = [];
-    turns.later = [];
   }
   sim.inputs.push({ time: turns.time, input: read });
   show(turns, turns.time, madeSince(turns), [], []);

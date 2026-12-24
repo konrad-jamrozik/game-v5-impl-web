@@ -1,12 +1,14 @@
 /**
- * Tests of TSIM, Drills, on the module that decides them without a browser: each Drill gives a valid Combat map on
- * which its Combatants are placed where it says and Begin gives each the Stance it sets.
+ * Tests of TSIM, Drills, on the module that decides them without a browser: each Drill, and each Tactical AI benchmark,
+ * which is one, gives a valid Combat map on which its Combatants are placed where it says and Begin gives each the
+ * Stance it sets.
  */
 import { describe, expect, it } from 'vite-plus/test';
 import { mapChecks } from '../../src/web/combat-v2/map-editor.ts';
 import { pieceCatalogOfTools } from '../../src/web/combat-v2/map-model.ts';
 import { placeInputs, placesOf } from '../../src/web/combat-v2/placing.ts';
 import { setupContentOf } from '../../src/web/combat-v2/team-rows.ts';
+import { TACTICAL_AI_BENCHMARKS } from '../../src/web/tactics/benchmarks.ts';
 import {
   DRILLS,
   drillBeginInputs,
@@ -19,6 +21,8 @@ import type { Engine, TacticalCombatState } from '../../src/engine/index.ts';
 import { ok, startEngine } from '../helpers/engine.ts';
 
 type Tools = Engine['session']['combatSimulator'];
+
+const ALL = [...DRILLS, ...TACTICAL_AI_BENCHMARKS];
 
 /** The Tactics values of the Game build. */
 const valuesOfTools = (tools: Tools): TacticsValues => ({
@@ -35,7 +39,8 @@ describe('TSIM: Drills', () => {
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
     const values = valuesOfTools(tools);
-    for (const drill of DRILLS) {
+    expect(new Set(ALL.map(({ id }) => id)).size).toBe(ALL.length);
+    for (const drill of ALL) {
       const map = drillMap(drill, pieces, builtIn);
       expect(map, drill.id).not.toBeNull();
       expect(
@@ -65,6 +70,11 @@ describe('TSIM: Drills', () => {
         drill[side].forEach((combatant, index) => {
           if (combatant.stance !== undefined) {
             expect(placed[index]!.stance, `${drill.id} ${side} ${index}`).toBe(combatant.stance);
+          }
+          if (combatant.stanceTile !== undefined) {
+            expect(placed[index]!.stanceGiven?.tile, `${drill.id} ${side} ${index}`).toEqual(
+              combatant.stanceTile,
+            );
           }
         });
       }
@@ -100,7 +110,7 @@ describe('TSIM: Drills', () => {
     const pieces = pieceCatalogOfTools(tools);
     const builtIn = ok(tools.getCombatMaps());
     const values = valuesOfTools(tools);
-    for (const drill of DRILLS) {
+    for (const drill of ALL) {
       const map = drillMap(drill, pieces, builtIn)!;
       for (const seed of ['2', '3', '4', '5', '6', '7', '8']) {
         const fight = { seed, plainView: drill.plainView === true, values };
@@ -111,7 +121,12 @@ describe('TSIM: Drills', () => {
         const placed = state.combatants.filter((item) => item.side === 'agents');
         drill.agents.forEach((combatant, index) => {
           if (combatant.tile !== undefined) {
-            expect(placed[index]!.tile, `${drill.id} seed ${seed} ${index}`).toEqual(combatant.tile);
+            const { x, y } = placed[index]!.tile;
+            const off = Math.max(Math.abs(x - combatant.tile.x), Math.abs(y - combatant.tile.y));
+            // In a benchmark the seed has each start up to a Tile beside its own.
+            expect(off, `${drill.id} seed ${seed} ${index}`).toBeLessThanOrEqual(
+              drill.strays === true ? 1 : 0,
+            );
           }
         });
       }

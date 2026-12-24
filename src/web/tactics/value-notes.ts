@@ -100,11 +100,12 @@ const STRAIN_NOTES: Readonly<Record<string, string>> = {
   collapse_exhaustion:
     'the exhaustion at which a Combatant is Incapacitated, however much health it has left',
   shot_suppression:
-    'the Suppression that a shot which passes at no distance adds for each point of its damage: 16.8 for a Rifle',
+    'the Suppression that a shot which passes at no distance adds for each point of its damage: 28 for a Rifle',
   suppression_radius: 'the distance, in Tiles, beyond which a shot adds no Suppression',
   blast_suppression: 'the Suppression that a Blast adds at its Blast point',
   blast_reach: 'how many times the blast_radius of an Explosive the Suppression of its Blast reaches',
-  suppression_fade: 'the Suppression that a Combatant loses in each Time Unit: from 100 to nothing in 50',
+  suppression_fade:
+    'the Suppression that a Combatant loses in each Time Unit of a Simultaneous Tactical combat: from 100 to nothing in 50',
   suppression_spread:
     'how much a Suppression of 100 adds to the Spread factor: at 1 the Spread is twice as wide',
   suppression_slowdown:

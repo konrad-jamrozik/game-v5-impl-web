@@ -10,8 +10,19 @@ import {
   combatViewAt,
   combatantOn,
 } from '../../src/web/combat-v2/combat-model.ts';
+import { commandMarksOf, sideCommand } from '../../src/web/combat-v2/commands.ts';
 import { stateShown, type KnowledgeChoice } from '../../src/web/combat-v2/known-view.ts';
-import { PIECES, at, begunByHand, combatant, field, scene, withValues } from '../helpers/tactical-combat.ts';
+import {
+  PIECES,
+  after,
+  at,
+  begun,
+  begunByHand,
+  combatant,
+  field,
+  scene,
+  withValues,
+} from '../helpers/tactical-combat.ts';
 
 const A1 = 'agents-1';
 /** An Enemy that the Agents' side has Spotted. */
@@ -101,6 +112,28 @@ describe('CSIM2: What each side knows', () => {
     expect(outlined('everything', true)).toEqual([A1, SPOTTED, MOVED, UNKNOWN]);
     expect(outlined('agents', true)).toEqual([A1, SPOTTED, MOVED]);
     expect(outlined('everything', false)).toEqual([]);
+  });
+
+  it('tells the Plans and Jobs of a side unless only what the other side knows is shown', () => {
+    const state = after(begun(placing()), 200);
+    const told = (knowledge: KnowledgeChoice): readonly string[] => {
+      const marks = commandMarksOf({
+        state,
+        time: state.time,
+        knowledge,
+        fireTeams: true,
+        tactician: true,
+        jobs: true,
+      });
+      const marked = [...(marks?.lines ?? []), ...(marks?.outlines ?? []), ...(marks?.texts ?? [])];
+      const lines = (['agents', 'enemies'] as const).filter(
+        (side) => sideCommand(state, side, knowledge).plans !== null,
+      );
+      return [...new Set([...marked.map(({ side }) => side), ...lines])].sort();
+    };
+    expect(told('everything')).toEqual(['agents', 'enemies']);
+    expect(told('agents')).toEqual(['agents']);
+    expect(told('enemies')).toEqual(['enemies']);
   });
 
   it('shows everything during Placement', () => {

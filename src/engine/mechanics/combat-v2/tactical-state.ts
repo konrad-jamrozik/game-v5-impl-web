@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 25;
+export const TACTICAL_COMBAT_FORMAT = 26;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -125,6 +125,11 @@ export interface TacticalRules extends ShotRules {
   readonly burnRounds: number;
   /** TCOMBAT, Held back: the share, in hundredths, of its time that a Combatant which was Ducking has in a Phase. */
   readonly duckingTimeShare: number;
+  /**
+   * TCOMBAT, Reaction shots: how many times what the Combatant that acts has of its Time left times its `reflexes` an
+   * opponent must have to answer it, in hundredths.
+   */
+  readonly reactionLead: number;
   /** TCOMBAT, End of a Tactical combat: the time at which a Tactical combat ends whatever its state. */
   readonly timeLimit: number;
 }
@@ -289,10 +294,28 @@ export const PLAN_TIMING_NAMES: Readonly<Record<PlanTiming, string>> = {
   covered: 'Covered',
 };
 
+/** TAI, Glossary: the Job kinds, i.e. what a Team leader may have a Combatant of its Fire team do. */
+export const JOB_KINDS = [
+  'attack',
+  'pin',
+  'goRound',
+  'goIn',
+  'watch',
+  'hold',
+  'moveUp',
+  'search',
+  'fallBack',
+] as const;
+
+export type JobKind = (typeof JOB_KINDS)[number];
+
 /** TAI, Plans: what one Combatant does in a Plan. */
 export interface TacticalJob {
   /** The Combatant, by its id. */
   readonly combatant: string;
+  readonly kind: JobKind;
+  /** The opponent it is about, by its id, e.g. the one that it pins; null where it is about none. */
+  readonly against: string | null;
   /** The Tile it takes, and the body it has there. */
   readonly tile: TilePosition;
   readonly kneeling: boolean;
@@ -317,7 +340,15 @@ export interface TacticalJob {
    */
   readonly health: number;
   readonly ducking: boolean;
+  /**
+   * TAI, Phases: the Tiles on which it was at the start of the last Phases in which it went somewhere, by their indexes,
+   * the latest first, so that it does not go back on itself; empty in a Simultaneous Tactical combat.
+   */
+  readonly trail: readonly number[];
 }
+
+/** How many Tiles `TacticalJob.trail` holds at the most. */
+export const TRAIL = 3;
 
 /** TAI, Plans: a Plan of the Tactician of a side for one Fire team. */
 export interface TacticalPlan {
@@ -326,6 +357,8 @@ export interface TacticalPlan {
   readonly timing: PlanTiming;
   /** TAI, Goal Tiles: the index of the Goal Tile of the Fire team; null while it has somebody to fight. */
   readonly goal: number | null;
+  /** TAI, Plans, Flank: on which side of the opponents it goes round; null where it goes round on none. */
+  readonly round: FlankSide | null;
   /** When it was made, when it was last looked at, and when the Tactician looks at it again at the latest. */
   readonly made: number;
   readonly looked: number;
@@ -930,6 +963,8 @@ export interface TacticalTraceEntry {
   readonly fireTeam: FireTeam;
   readonly plan: PlanKind;
   readonly timing: PlanTiming;
+  readonly round: FlankSide | null;
+  readonly jobs: readonly Pick<TacticalJob, 'combatant' | 'kind' | 'against'>[];
 }
 
 /** What of a Turn-based Tactical combat, beside its Combatants, is shown only when the time for it has come. */
@@ -977,12 +1012,13 @@ export interface TacticalPhase {
   readonly acts: number;
   /** How many Phases have gone by since a Combatant was last harmed, or since Begin. */
   readonly quiet: number;
-  /**
-   * TAI, Phases: the Combatants of the side for which the Tactical AI has settled what they do in the Phase, and
-   * those that act once each that shoots at once has done so.
-   */
+  /** TAI, Phases: the Combatants of the side for which the Tactical AI has settled what they do in the Phase. */
   readonly done: readonly string[];
-  readonly later: readonly string[];
+  /**
+   * TAI, Phases: the Tiles that those of the side that have acted in the Phase had in sight in it, as `TacticalSearch`
+   * holds them; empty for none and in Plain view. No opponent moves meanwhile, so nobody is there whom they did not see.
+   */
+  readonly looked: string;
   /** What the rules have made and the state does not show yet, in the order they made it. */
   readonly pending: readonly TacticalChange[];
 }
@@ -1178,6 +1214,7 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     phaseTime: parameters.phaseTime,
     burnRounds: parameters.burnRounds,
     duckingTimeShare: parameters.duckingTimeShare,
+    reactionLead: parameters.reactionLead,
     timeLimit: parameters.timeLimit,
   };
 }
@@ -1387,7 +1424,8 @@ function rulesOf(value: unknown): TacticalRules | null {
   const standardStep = stepTypeTimesOf(value['standardStep']);
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
-  const { burnInterval, burnDamage, doorBurnTime, phaseTime, burnRounds, duckingTimeShare } = value;
+  const { burnInterval, burnDamage, doorBurnTime, phaseTime, burnRounds, duckingTimeShare, reactionLead } =
+    value;
   const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
   const { incapacitatedHealthShare } = value;
   const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
@@ -1441,6 +1479,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isTime(phaseTime, TICK, SPAN_MAX) ||
     !isWhole(burnRounds, 1, SPAN_MAX) ||
     !isWhole(duckingTimeShare, 0, 100) ||
+    !isWhole(reactionLead, 100, FACTOR_MAX) ||
     !isWhole(blowDamage, 0, 1000) ||
     !isWhole(strikeChance, 0, 100) ||
     !isWhole(leastStrikeChance, 0, strikeChance) ||
@@ -1482,6 +1521,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     phaseTime,
     burnRounds,
     duckingTimeShare,
+    reactionLead,
     timeLimit,
   };
 }
@@ -2305,11 +2345,13 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
     if (!isRecord(one)) {
       return null;
     }
-    const { combatant, kneeling, lean, facing, waits, after, health, ducking } = one;
+    const { combatant, kind, against, kneeling, lean, facing, waits, after, health, ducking, trail } = one;
     const tile = tileOf(one['tile'], map);
     const way = wayOfValue(one['way'], map);
     if (
       typeof combatant !== 'string' ||
+      !JOB_KINDS.includes(kind as JobKind) ||
+      (against !== null && typeof against !== 'string') ||
       tile === null ||
       typeof kneeling !== 'boolean' ||
       !isLean(lean) ||
@@ -2319,12 +2361,17 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
       (waits !== null && !isWhole(waits, 0, way.length - 1)) ||
       !isTime(after, 0) ||
       !isWhole(health, 0) ||
-      typeof ducking !== 'boolean'
+      typeof ducking !== 'boolean' ||
+      !Array.isArray(trail) ||
+      trail.length > TRAIL ||
+      !trail.every((each) => isWhole(each, 0, map.width * map.height - 1))
     ) {
       return null;
     }
     jobs.push({
       combatant,
+      kind: kind as JobKind,
+      against,
       tile,
       kneeling,
       lean,
@@ -2334,6 +2381,7 @@ function jobsOfValue(value: unknown, map: CombatMap): readonly TacticalJob[] | n
       after,
       health,
       ducking,
+      trail: [...trail],
     });
   }
   return jobs;
@@ -2350,7 +2398,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       return null;
     }
     const { fireTeam, kind, timing, made, looked, due, value: worth, went, since, engaged, against } = one;
-    const { goal } = one;
+    const { goal, round } = one;
     const jobs = jobsOfValue(one['jobs'], map);
     if (
       jobs === null ||
@@ -2359,6 +2407,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       !PLAN_KINDS.includes(kind as PlanKind) ||
       !PLAN_TIMINGS.includes(timing as PlanTiming) ||
       (goal !== null && !isWhole(goal, 0, map.width * map.height - 1)) ||
+      (round !== null && !FLANK_SIDES.includes(round as FlankSide)) ||
       !isTime(made, 0) ||
       !isTime(looked, 0) ||
       !isTime(due, 0) ||
@@ -2384,6 +2433,7 @@ function plansOfValue(value: unknown, map: CombatMap | null): readonly TacticalP
       kind: kind as PlanKind,
       timing: timing as PlanTiming,
       goal,
+      round: round as FlankSide | null,
       made,
       looked,
       due,
@@ -2574,7 +2624,7 @@ function phaseOfValue(value: unknown): TacticalPhase | null {
   if (!isRecord(value)) {
     return null;
   }
-  const { side, number, started, shown, ended, acts, quiet, done, later, pending } = value;
+  const { side, number, started, shown, ended, acts, quiet, done, looked, pending } = value;
   const names = (list: unknown): list is string[] =>
     Array.isArray(list) && (list as unknown[]).every((id) => typeof id === 'string');
   const places = (list: unknown): boolean =>
@@ -2588,7 +2638,8 @@ function phaseOfValue(value: unknown): TacticalPhase | null {
     !isWhole(acts, 0) ||
     !isWhole(quiet, 0) ||
     !names(done) ||
-    !names(later) ||
+    typeof looked !== 'string' ||
+    !/^[0-9a-f]*$/.test(looked) ||
     !Array.isArray(pending) ||
     !(pending as unknown[]).every(
       (change) =>
@@ -2616,7 +2667,7 @@ function phaseOfValue(value: unknown): TacticalPhase | null {
     acts,
     quiet,
     done,
-    later,
+    looked,
     pending: pending as TacticalChange[],
   };
 }

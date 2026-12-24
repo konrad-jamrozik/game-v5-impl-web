@@ -53,6 +53,7 @@ import { isSpotted, postureOf, steppingTo, type Sim, type Unit } from './tactica
 import {
   PLAN_TIMINGS,
   type FireTeam,
+  type JobKind,
   type PlanKind,
   type PlanTiming,
   type TacticalJob,
@@ -1351,6 +1352,15 @@ const greatestOf = (list: Float64Array): number => {
   return most;
 };
 
+/** Of each opponent, whether some of a Fire team come to shoot past its cover while others have it behind that cover. */
+const flankedOf = (picks: readonly PlanOption[], foes: Team['foes']): boolean[] =>
+  foes.map(
+    (_, k) =>
+      picks.some(
+        (option) => (option.deal[k] as number) > 0 && option.over[k] === 0 && option.way.length > 1,
+      ) && picks.some((option) => (option.deal[k] as number) > 0 && option.over[k] === 1),
+  );
+
 /** What a Plan is about, for whoever looks on. */
 function kindOf(team: Team, draft: Draft, searching: boolean): PlanKind {
   if (searching) {
@@ -1365,14 +1375,48 @@ function kindOf(team: Team, draft: Draft, searching: boolean): PlanKind {
   if (attacks.length === 0) {
     return 'hold';
   }
-  // Somebody shoots past the cover of an opponent that another has in front of that cover.
-  const flanks = foes.some(
-    (_, k) =>
-      goes.some(
-        (option) => (option.deal[k] as number) > 0 && option.over[k] === 0 && option.way.length > 1,
-      ) && goes.some((option) => (option.deal[k] as number) > 0 && option.over[k] === 1),
-  );
-  return flanks ? 'flank' : 'attack';
+  return flankedOf(goes, foes).includes(true) ? 'flank' : 'attack';
+}
+
+/**
+ * TAI, Jobs: what one of a Fire team is there for, for whoever looks on: against the opponent from which it takes
+ * most of those that the others go round, where there is one, and of all of them otherwise.
+ */
+function jobKindOf(
+  plan: PlanKind,
+  option: PlanOption,
+  foes: Team['foes'],
+  flanked: readonly boolean[],
+): Pick<TacticalJob, 'kind' | 'against'> {
+  const goes = option.way.length > 1;
+  if (plan === 'hold') {
+    return { kind: 'hold', against: null };
+  }
+  if (greatestOf(option.deal) <= 0) {
+    const kind: JobKind =
+      plan === 'search' ? 'search' : !goes ? 'watch' : plan === 'flank' ? 'goRound' : 'moveUp';
+    return { kind, against: null };
+  }
+  let most = -1;
+  for (let k = 0; k < foes.length; k += 1) {
+    const isMore =
+      most < 0 ||
+      (flanked[k] === flanked[most]
+        ? (option.deal[k] as number) > (option.deal[most] as number)
+        : flanked[k] === true && (option.deal[k] as number) > 0);
+    most = isMore ? k : most;
+  }
+  const foe = foes[most]?.unit;
+  const against = foe === undefined || foe.standIn ? null : foe.c.id;
+  const kind: JobKind =
+    flanked[most] !== true || (option.deal[most] as number) <= 0
+      ? 'attack'
+      : option.over[most] === 1
+        ? 'pin'
+        : goes
+          ? 'goRound'
+          : 'attack';
+  return { kind, against };
 }
 
 /** What a Combatant has left to run with: below a third of its Energy it walks where nobody sees it. */
@@ -1960,19 +2004,23 @@ function finished(
     about.middle.x,
     about.middle.y,
   );
+  const plan = kindOf(team, draft, about.searching);
+  const flanked = plan === 'flank' ? flankedOf(picks, team.foes) : team.foes.map(() => false);
   const jobs = units.map((one, i): TacticalJob => {
     const option = picks[i] as PlanOption;
     const before = kept?.jobs.find((job) => job.combatant === one.unit.c.id);
     const tile = tileAt(ground, option.tile);
     const health = one.unit.c.healthHundredths;
     const { ducking } = one.unit.c;
+    const what = jobKindOf(plan, option, team.foes, flanked);
     if (before !== undefined && before.tile.x === tile.x && before.tile.y === tile.y) {
-      return { ...before, health, ducking };
+      return { ...before, ...what, health, ducking };
     }
     const body = POSTURES[option.posture] as (typeof POSTURES)[number];
     const at = waits.get(one);
     return {
       combatant: one.unit.c.id,
+      ...what,
       tile,
       kneeling: body.kneeling,
       lean: body.lean,
@@ -1982,14 +2030,16 @@ function finished(
       after: at === undefined ? 0 : startAfter(timing, option.run, longest),
       health,
       ducking,
+      trail: [],
     };
   });
   const { was } = about;
   return {
     fireTeam,
-    kind: kindOf(team, draft, about.searching),
+    kind: plan,
     timing,
     goal: null,
+    round: null,
     since: jobs.every((job) => job.waits === null)
       ? null
       : was !== null && was.went === null && was.since !== null
@@ -2275,6 +2325,8 @@ function goalPlan(
     const leaning = leans.get(target);
     return {
       combatant: one.unit.c.id,
+      kind: covering.includes(one) || isStuck(one) ? 'watch' : kind === 'moveUp' ? 'moveUp' : 'search',
+      against: null,
       tile: tileAt(ground, target),
       kneeling: true,
       lean: leaning === undefined ? null : (DIRECTIONS[leaning.lean] as Direction),
@@ -2284,6 +2336,7 @@ function goalPlan(
       after: 0,
       health: one.unit.c.healthHundredths,
       ducking: one.unit.c.ducking,
+      trail: [],
     };
   });
   return {
@@ -2291,6 +2344,7 @@ function goalPlan(
     kind,
     timing: 'alone',
     goal,
+    round: null,
     made: sim.time,
     looked: sim.time,
     value: 0,
@@ -2323,6 +2377,8 @@ function retreatPlan(
     held.add(target);
     return {
       combatant: unit.c.id,
+      kind: 'fallBack',
+      against: null,
       tile: tileAt(ground, target),
       kneeling: true,
       lean: null,
@@ -2332,12 +2388,14 @@ function retreatPlan(
       after: 0,
       health: unit.c.healthHundredths,
       ducking: unit.c.ducking,
+      trail: [],
     };
   });
   return {
     fireTeam,
     kind: 'fallBack',
     goal: null,
+    round: null,
     since: null,
     timing: 'alone',
     made: sim.time,

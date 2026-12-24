@@ -9,12 +9,15 @@ import {
   SIDES,
   SIDE_NAMES,
   STANCE_NAMES,
+  type CombatMode,
   type TacticalCombatState,
   type TacticalParametersKind,
 } from '../../engine/index.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import type { SetupContent } from '../combat-v2/team-rows.ts';
-import { DRILLS, drillLines, type Drill } from '../tactics/drills.ts';
+import { BENCHMARK_TIERS, TACTICAL_AI_BENCHMARKS, expectationText } from '../tactics/benchmarks.ts';
+import type { Drill } from '../tactics/drill-ground.ts';
+import { DRILLS, drillLines } from '../tactics/drills.ts';
 import { tacticianBlock, tacticianEntries, tacticianEntryLine } from '../tactics/lines.ts';
 import {
   NO_VALUE_EDITS,
@@ -31,15 +34,43 @@ import {
 import { Button, letGo } from '../ui.tsx';
 import { SetupFoot } from './CombatSetup.tsx';
 
+/** TSIM, Drills: the Drills as the select lists them: those that show a behaviour, and the benchmarks of each tier. */
+const DRILL_GROUPS: readonly { readonly label: string; readonly drills: readonly Drill[] }[] = [
+  { label: 'Drills', drills: DRILLS },
+  ...BENCHMARK_TIERS.map((tier, place) => ({
+    label: `Benchmark tier ${place + 1}: ${tier}`,
+    drills: TACTICAL_AI_BENCHMARKS.filter((benchmark) => benchmark.tier === place + 1),
+  })),
+];
+
+/** TBENCH: what must come of a benchmark in a Combat mode, under its name; nothing for another Drill. */
+function Expected({ drill, mode }: { drill: Drill; mode: CombatMode }) {
+  const benchmark = TACTICAL_AI_BENCHMARKS.find((item) => item.id === drill.id);
+  return benchmark === undefined ? null : (
+    <>
+      <h3 className="label">Benchmark expectations, {benchmark.rounds} Combat rounds</h3>
+      <ul className="tsim-expected" data-testid="tsim-expected">
+        {benchmark.expects
+          .filter((expectation) => expectation.mode === undefined || expectation.mode === mode)
+          .map((expectation) => (
+            <li key={expectation.text}>{expectationText(expectation)}</li>
+          ))}
+      </ul>
+    </>
+  );
+}
+
 /**
  * TSIM, Tactics panel, Setup, Drill tab: the Drill select with the line of what the Drill shows, the Combatants of each
- * side, the Seed field, the Plain view checkbox, and Place.
+ * side, the Combat mode select, the Seed field, the Plain view checkbox, and Place.
  */
 export function DrillTab(props: {
   /** What the Combatants are filled from, with the Combatant archetypes of the Tactics values. */
   content: SetupContent;
   drill: Drill;
   onDrill: (id: string) => void;
+  mode: CombatMode;
+  onMode: (mode: CombatMode) => void;
   seed: string;
   onSeed: (seed: string) => void;
   plainViewOn: boolean;
@@ -62,16 +93,21 @@ export function DrillTab(props: {
               letGo(event);
             }}
           >
-            {DRILLS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
+            {DRILL_GROUPS.map(({ label, drills }) => (
+              <optgroup key={label} label={label}>
+                {drills.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
         <p className="combat-panel-line secondary" data-testid="tsim-drill-shows">
           {drill.shows}
         </p>
+        <Expected drill={drill} mode={props.mode} />
       </section>
       <section className="combat-panel-part" aria-label="Combatants">
         {SIDES.map((side) => (
@@ -90,6 +126,7 @@ export function DrillTab(props: {
         ))}
       </section>
       <SetupFoot
+        mode={{ value: props.mode, onChoose: props.onMode }}
         seed={props.seed}
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}
@@ -126,14 +163,8 @@ export function TacticianTab(props: {
             <dl className="tsim-facts">
               <dt>Search</dt>
               <dd data-testid={`tsim-search-${side}`}>{block.search}</dd>
-              <dt>Plans</dt>
-              <dd data-testid={`tsim-plans-${side}`}>
-                {block.plans.map((line) => (
-                  <div key={line}>{line}</div>
-                ))}
-              </dd>
             </dl>
-            <div className="tsim-teams" aria-label="Fire teams">
+            <div className="tsim-teams" aria-label="Fire teams" data-testid={`tsim-plans-${side}`}>
               {block.fireTeams.map((team) => (
                 <button
                   key={team.number}
@@ -147,13 +178,10 @@ export function TacticianTab(props: {
                     letGo(event);
                   }}
                 >
-                  <strong>Fire team {team.number}</strong>
-                  {': '}
-                  {team.combatants.map((item, place) => (
-                    <span key={item.id}>
-                      {place === 0 ? '' : ', '}
-                      {item.leader ? <strong>★ {item.name}</strong> : item.name}
-                      {item.task === '' ? '' : ` ${item.task}`}
+                  <strong>{team.heading}</strong>
+                  {team.combatants.map((item) => (
+                    <span key={item.id} className="tsim-job">
+                      {item.leader ? `★ ${item.name}` : item.name} {item.does}
                     </span>
                   ))}
                 </button>
@@ -166,7 +194,7 @@ export function TacticianTab(props: {
               ) : (
                 entries.map((entry, place) => (
                   <p key={place} className="combat-panel-line">
-                    {tacticianEntryLine(entry)}
+                    {tacticianEntryLine(state, entry)}
                   </p>
                 ))
               )}

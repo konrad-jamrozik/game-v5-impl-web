@@ -13,13 +13,8 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
-import {
-  BAR_LOOKS,
-  HELD_BACK_LOOKS,
-  SYMBOL_LOOKS,
-  TIME_LEFT_LOOK,
-  type SideCommand,
-} from './combat-model.ts';
+import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, TIME_LEFT_LOOK } from './combat-model.ts';
+import type { SideCommand } from './commands.ts';
 import {
   chanceOpacity,
   shadeOpacity,
@@ -66,6 +61,8 @@ export interface HelpSceneContent {
     /** Whether it is turned the other way, to the left of the picture. */
     readonly turned?: boolean;
     readonly name?: string;
+    /** Plans and Jobs: the lines of text under its name, in the colour of its side. */
+    readonly texts?: readonly string[];
     readonly strips?: readonly HelpStrip[];
   }[];
   readonly symbols?: readonly {
@@ -465,7 +462,7 @@ const taskTexts = (ai: TacticalAiRules): Readonly<Record<Task, string>> => ({
 
 const HELD_BACK_TEXTS: Readonly<Record<HeldBack, string>> = {
   ducking:
-    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. In a Turn-based Tactical combat it makes no Reaction shot, and has less time in the next Phase of its side. This symbol and the four after it stand in place of the Task symbol.',
+    'the fire of its opponents holds the Combatant down: it kneels, keeps its head down, and neither aims nor leans out until its Suppression has fallen. In a Turn-based Tactical combat it stays down until it does something in a Phase of its side: its Time left is gone, so it makes no Reaction shot, and that Phase gives it less time. This symbol and the four after it stand in place of the Task symbol.',
   freezing: 'the Combatant lost its nerve: it stays where it is with its head down.',
   fleeing: 'the Combatant lost its nerve: it runs back to the Starting area of its side.',
   firingWildly: 'the Combatant lost its nerve: it shoots at the nearest opponent as fast as it can.',
@@ -679,8 +676,11 @@ const LINE_GROUP: HelpGroup = {
         },
         {
           key: 'plans',
-          caption: 'At the end: the Plan of each Fire team, with its Timing.',
-          shows: command('agents', 'advance', { ai: true, plans: 'Attack, Together · Search' }),
+          caption: 'At the end: the Plan of each Fire team, with its Timing where its Combatants wait.',
+          shows: command('agents', 'advance', {
+            ai: true,
+            plans: 'Fire team 1: Attack · Fire teams 2, 3: Flank left',
+          }),
         },
         { key: 'flank', caption: 'The side is Flanking.', shows: command('enemies', 'flank') },
         {
@@ -703,10 +703,53 @@ const LINE_GROUP: HelpGroup = {
   ],
 };
 
-/** TSIM, Help: the group of the Tactics simulator. */
-const TACTICS_GROUP: HelpGroup = {
-  heading: 'Marks of the Tactics simulator',
+/** Plans and Jobs: what the Tactical AI has the Combatants do. */
+const COMMANDS_GROUP: HelpGroup = {
+  heading: 'Plans and Jobs',
   entries: [
+    {
+      heading: 'Jobs',
+      shownBy: 'jobsOn',
+      text: 'what each Combatant is there for, under it, and under the Team leader of a Fire team, after a star, what the whole Fire team does. A dashed line leads from one that pins an opponent to that opponent, and a line from one that goes round an opponent along its way to the Tile outlined at its end.',
+      pictures: [
+        {
+          key: 'pins',
+          caption: 'The Team leader of Fire team 1 pins an opponent, so that others can go round it.',
+          shows: {
+            wide: 4,
+            deep: 3,
+            figures: [
+              {
+                at: at(1, 2),
+                side: 'agents',
+                pose: 'raised',
+                name: 'Agent 1',
+                texts: ['pins', '★ Fire team 1: Attack'],
+              },
+              { at: at(3, 0), side: 'enemies', turned: true },
+            ],
+            lines: [{ from: at(1, 2), to: at(3, 0), colour: areas.agents, dashed: true }],
+          },
+        },
+        {
+          key: 'goesRound',
+          caption: 'One that goes round an opponent, with the way it still has before it.',
+          shows: {
+            wide: 4,
+            deep: 3,
+            figures: [
+              { at: at(0, 2), side: 'agents', name: 'Agent 2', texts: ['goes round'] },
+              { at: at(2, 0), side: 'enemies', turned: true },
+            ],
+            lines: [
+              { from: at(0, 2), to: at(3, 2), colour: areas.agents, dashed: false },
+              { from: at(3, 2), to: at(3, 0), colour: areas.agents, dashed: false },
+            ],
+            outlines: [{ tile: tile(3, 0), colour: areas.agents }],
+          },
+        },
+      ],
+    },
     {
       heading: 'Fire teams',
       shownBy: 'fireTeamsOn',
@@ -743,16 +786,16 @@ const TACTICS_GROUP: HelpGroup = {
 };
 
 /**
- * CSIM2 and TSIM, Help dialog: the groups of Symbols and marks, in their order, that of the Tactics simulator first
- * where that is the screen. What they say of the Tactical AI is by the values in force.
+ * CSIM2 and TSIM, Help dialog: the groups of Symbols and marks, in their order. What they say of the Tactical AI is by
+ * the values in force.
  */
-export const helpGroups = (ai: TacticalAiRules, tactics: boolean): readonly HelpGroup[] => [
-  ...(tactics ? [TACTICS_GROUP] : []),
+export const helpGroups = (ai: TacticalAiRules): readonly HelpGroup[] => [
   AROUND_GROUP,
   FLOOR_GROUP,
   LINES_GROUP,
   symbolGroup(ai),
   UNDER_GROUP,
+  COMMANDS_GROUP,
   CORNER_GROUP,
   LINE_GROUP,
 ];

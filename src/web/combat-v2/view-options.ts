@@ -76,8 +76,8 @@ export interface ViewOptions {
   readonly knowledge: KnowledgeChoice;
   readonly contactsOn: boolean;
   /**
-   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, the Names, the Go to marks,
-   * and the Combatant outlines checkboxes.
+   * Symbols: the Task symbols, the Exposure symbols, the Health bars, the Strain bars, the Names, the Go to marks, the
+   * Jobs, the Fire teams, the Tactician marks, and the Combatant outlines checkboxes.
    */
   readonly taskSymbolsOn: boolean;
   readonly exposureSymbolsOn: boolean;
@@ -85,6 +85,9 @@ export interface ViewOptions {
   readonly strainBarsOn: boolean;
   readonly namesOn: boolean;
   readonly goToMarksOn: boolean;
+  readonly jobsOn: boolean;
+  readonly fireTeamsOn: boolean;
+  readonly tacticianMarksOn: boolean;
   readonly outlinesOn: boolean;
   /** Orders by pointer: whether a click on the Map view gives a Tactical order. */
   readonly ordersByPointerOn: boolean;
@@ -139,6 +142,9 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   strainBarsOn: true,
   namesOn: false,
   goToMarksOn: true,
+  jobsOn: true,
+  fireTeamsOn: true,
+  tacticianMarksOn: true,
   outlinesOn: true,
   ordersByPointerOn: false,
   agentsFolded: false,
@@ -229,6 +235,9 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     strainBarsOn: onOff(held['strainBarsOn'], opening.strainBarsOn),
     namesOn: onOff(held['namesOn'], opening.namesOn),
     goToMarksOn: onOff(held['goToMarksOn'], goToMarksOpening(held)),
+    jobsOn: onOff(held['jobsOn'], opening.jobsOn),
+    fireTeamsOn: onOff(held['fireTeamsOn'], opening.fireTeamsOn),
+    tacticianMarksOn: onOff(held['tacticianMarksOn'], opening.tacticianMarksOn),
     outlinesOn: onOff(held['outlinesOn'], opening.outlinesOn),
     ordersByPointerOn: onOff(held['ordersByPointerOn'], opening.ordersByPointerOn),
     agentsFolded: onOff(held['agentsFolded'], opening.agentsFolded),

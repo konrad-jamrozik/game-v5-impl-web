@@ -1965,7 +1965,7 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await id(page, 'combat-replay-step-on-1').click();
   await expect(id(page, 'combat-time')).toHaveText('1 TU');
   // Layout, View switches: each button presses what the Combat panel holds, and is marked while that is on.
-  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(14);
+  await expect(id(page, 'sim2-switches').locator('button')).toHaveCount(17);
   await id(page, 'sim2-switch-sight-lines').click();
   await expect(id(page, 'combat-sight-lines')).not.toBeChecked();
   await id(page, 'sim2-switch-sight-lines').click();
@@ -2036,9 +2036,9 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   // Show all turns every other button on, and then every one off.
   const others = id(page, 'sim2-switches').locator('button:not([data-testid="sim2-switch-all"])');
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(13);
+  await expect(others.and(page.locator('[aria-pressed="true"]'))).toHaveCount(16);
   await id(page, 'sim2-switch-all').click();
-  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(13);
+  await expect(others.and(page.locator('[aria-pressed="false"]'))).toHaveCount(16);
   await id(page, 'sim2-switch-all').click();
   await id(page, 'sim2-switch-pov').click();
   await id(page, 'sim2-switch-spread-cone').click();

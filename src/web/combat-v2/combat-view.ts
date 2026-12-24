@@ -407,7 +407,7 @@ export interface FloorBar {
   readonly sizeZ: number;
 }
 
-/** CSIM2, Go to marks, and TSIM, Tactician marks: the outline of a Tile is this wide, and lies this far inside the Tile. */
+/** CSIM2, Go to marks, and Plans and Jobs: the outline of a Tile is this wide, and lies this far inside the Tile. */
 export const OUTLINE_WIDTH = 0.07;
 export const OUTLINE_INSET = 0.04;
 
@@ -710,8 +710,8 @@ export interface CombatView {
   readonly blastPreview: BlastPreview | null;
   /** Sight, Spread cone: the Spread cone of the selected Combatant, or null while none is drawn. */
   readonly cone?: SpreadCone | null;
-  /** TSIM, Map view marks: what the Tactics simulator marks of the Tacticians; none elsewhere. */
-  readonly tactics?: TacticsMarks | null;
+  /** Plans and Jobs: what is marked of what the Tactical AI has the sides do; none where left out. */
+  readonly commands?: CommandMarks | null;
   /**
    * PoV view: the point among the Combatants from which the view is seen, so that no shot is drawn right before it;
    * left out where the Combat map is seen from above.
@@ -719,10 +719,25 @@ export interface CombatView {
   readonly eye?: ScenePoint;
 }
 
-/** TSIM, Map view marks: the Fire team lines on the floor, and the Tiles outlined, each in the colour of a side. */
-export interface TacticsMarks {
-  readonly lines: readonly { readonly from: FloorPoint; readonly to: FloorPoint; readonly side: Side }[];
+/**
+ * CSIM2, Plans and Jobs: what is marked of what the Tactical AI has the sides do, each in the colour of a side:
+ * straight lines and ways on the floor, the Tiles outlined, and the lines of text under Combatants.
+ */
+export interface CommandMarks {
+  readonly lines: readonly {
+    readonly from: FloorPoint;
+    readonly to: FloorPoint;
+    readonly dashed: boolean;
+    readonly side: Side;
+  }[];
+  readonly paths: readonly { readonly segments: readonly Segment[]; readonly side: Side }[];
   readonly outlines: readonly { readonly tile: TilePosition; readonly side: Side }[];
+  /** `at` is where the Combatant stands on the floor. */
+  readonly texts: readonly {
+    readonly at: FloorPoint;
+    readonly lines: readonly string[];
+    readonly side: Side;
+  }[];
 }
 
 /** The stretches of a line on the floor, dashed as a dashed Sight line is. */

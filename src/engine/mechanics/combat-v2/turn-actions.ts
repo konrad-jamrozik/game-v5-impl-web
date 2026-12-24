@@ -18,6 +18,7 @@ import { hasSight, tileAt, tileIndex } from './ground.ts';
 import { otherSide, type Side } from './map.ts';
 import { actOnNerve } from './nerve.ts';
 import { TICK, TIME_UNIT, aimTime, aimedSpread, shotTime, type ShotType } from './shots.ts';
+import { withSight } from './search.ts';
 import { isKnockedOut, settleDucking, strainOfTimeUnit } from './strain.ts';
 import { holdsFire, shotChoices } from './tactical-ai.ts';
 import { giveOrder, nextOf } from './tactical-orders.ts';
@@ -84,6 +85,41 @@ export const clockOf = (turns: Turns, unit: Unit): number =>
 const standing = (sim: Sim): Standing[] => sim.units.map((unit) => standingOf(sim, unit));
 
 /**
+ * TCOMBAT, Burning Tiles: how many burns come to a Combatant on a Burning Tile while it has spent from `from` to `to` of
+ * a Phase. The one at the end of a Phase is the one at the start of the next of its side.
+ */
+const burnsBetween = ({ rules: { phaseTime, burnInterval } }: Sim, from: number, to: number): number =>
+  Math.floor(Math.min(to, phaseTime - 1) / burnInterval) - Math.floor(from / burnInterval);
+
+/**
+ * TCOMBAT, Held back: a Combatant that comes to be Ducking in a Phase of its own side loses its Time left, and on a
+ * Burning Tile the burns of that time come to it at once. `lefts` is what each Combatant had left before.
+ */
+function burnWhereDown(turns: Turns, lefts: readonly number[], at: number): void {
+  const { sim } = turns;
+  const { phaseTime } = sim.rules;
+  const down = sim.units.filter(
+    (unit) =>
+      unit.able &&
+      unit.c.ducking &&
+      unit.c.side === turns.side &&
+      sim.flames[unit.at] === 1 &&
+      (lefts[unit.place] as number) > timeLeftOf(unit),
+  );
+  if (down.length === 0) {
+    return;
+  }
+  const before = standing(sim);
+  for (const unit of down) {
+    const spent = phaseTime - (lefts[unit.place] as number);
+    for (let burns = burnsBetween(sim, spent, phaseTime); burns > 0; burns -= 1) {
+      burn(sim, unit, at);
+    }
+  }
+  takesEffect(turns, null, null, at, null, [], before);
+}
+
+/**
  * Has one Tactical action of a Combatant take effect, or with none only what follows from the state, e.g. from a
  * Combatant that has just burned to death. The time of the rules is `at` afterwards. `before` is each Combatant before
  * it, where something has already happened that the effects are to count.
@@ -99,6 +135,7 @@ function takesEffect(
 ): void {
   const { sim } = turns;
   const stood = sim.units.map(stoodOf);
+  const lefts = sim.burning.length === 0 ? null : sim.units.map(timeLeftOf);
   sim.time = at - TICK;
   sim.acting = unit;
   if (unit !== null) {
@@ -116,6 +153,9 @@ function takesEffect(
     unit.c.action = null;
   }
   sim.acting = null;
+  if (lefts !== null) {
+    burnWhereDown(turns, lefts, at);
+  }
 }
 
 /** Starts another Tactical action of the rules, from whose number its random outcomes derive. */
@@ -130,14 +170,12 @@ function begins(turns: Turns): void {
  */
 export function spend(turns: Turns, unit: Unit, time: number): boolean {
   const { sim } = turns;
-  const { phaseTime, burnInterval } = sim.rules;
+  const { phaseTime } = sim.rules;
   const before = standing(sim);
   const spent = phaseTime - timeLeftOf(unit);
   const now = spent + time;
   unit.c.timeLeft = phaseTime - now;
-  // The burn at the end of a Phase is the one at the start of the next of its side.
-  const last = Math.floor(Math.min(now, phaseTime - 1) / burnInterval);
-  for (let burns = last - Math.floor(spent / burnInterval); burns > 0; burns -= 1) {
+  for (let burns = burnsBetween(sim, spent, now); burns > 0; burns -= 1) {
     burn(sim, unit, sim.time);
   }
   if (!unit.able || isKnockedOut(unit)) {
@@ -566,25 +604,26 @@ export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
 
 /**
  * TCOMBAT, Reaction shot: once a Combatant has made a Tactical action, the opponents that see it answer: the one with
- * the greatest Time left times `reflexes` shoots where that is more than what the Combatant itself has, and so on until
- * none has more. Nobody answers a Reaction shot. Returns whether anybody shot.
+ * the greatest Time left times `reflexes` shoots where that is more than `reaction_lead` times what the Combatant itself
+ * has, then the next, each at most once, until none has that much or the Combatant is Ducking, as there is nothing to
+ * answer any more. So whoever has all of its time does the first of what it does before anybody answers, e.g. it leans
+ * round a corner and shoots. Nobody answers a Reaction shot. Returns whether anybody shot.
  */
 export function react(turns: Turns, unit: Unit): boolean {
   const { sim } = turns;
   const at = clockOf(turns, unit);
-  let shot = false;
-  // Each Reaction shot spends of a Time left that nothing gives back, so this ends.
+  const answered = new Set<Unit>();
+  // Each opponent answers at most once, so this ends.
   for (;;) {
-    if (!unit.able) {
-      return shot;
+    if (!unit.able || unit.c.ducking) {
+      return answered.size > 0;
     }
     sim.time = at;
-    const least = reactionOf(unit);
-    let most = least;
+    let most = (sim.rules.reactionLead * reactionOf(unit)) / 100;
     let answer: { readonly by: Unit; readonly shotType: ShotType } | null = null;
     for (const other of sim.units) {
       const reaction = reactionOf(other);
-      if (reaction <= most || !mayReact(sim, other, unit)) {
+      if (reaction <= most || answered.has(other) || !mayReact(sim, other, unit)) {
         continue;
       }
       const shotType = reactionShot(sim, other, unit);
@@ -594,10 +633,10 @@ export function react(turns: Turns, unit: Unit): boolean {
       }
     }
     if (answer === null) {
-      return shot;
+      return answered.size > 0;
     }
     shoot(turns, answer.by, unit, answer.shotType, at);
-    shot = true;
+    answered.add(answer.by);
   }
 }
 
@@ -631,7 +670,7 @@ const spottedBy = (sim: Sim, side: Side): number =>
 /**
  * TCOMBAT, Phases: a Combatant of the side that acts carries out a Tactical order as far as its Time left goes, one
  * Tactical action after another, with every Reaction shot that they draw. A raised weapon is lowered and a lowered one
- * raised at no cost: what that takes is part of each Shot cost.
+ * raised at no cost: what that takes is part of each Shot cost. One that is Ducking comes up as soon as it does something.
  */
 export function carryOut(
   turns: Turns,
@@ -644,8 +683,17 @@ export function carryOut(
   const { side } = unit.c;
   let acted = false;
   const order = orderShown(request, by);
+  const { ducking } = unit.c;
+  if (ducking) {
+    unit.c.ducking = false;
+    bodiesChanged(sim);
+  }
   const stop = (stopped: Stopped): Carried => {
     unit.c.order = null;
+    if (ducking && !acted) {
+      unit.c.ducking = true;
+      bodiesChanged(sim);
+    }
     if (sim.stage === 'fight') {
       checkEnd(sim);
     }
@@ -728,6 +776,7 @@ export function carryOut(
         if (!unit.able) {
           return stop('fell');
         }
+        turns.looked = withSight(sim, unit, turns.looked);
         if (shotAt && request.kind === 'goTo') {
           return stop('shotAt');
         }
@@ -763,8 +812,8 @@ function actUnnerved(turns: Turns, unit: Unit): void {
 
 /**
  * TCOMBAT, Phases: starts the Phase of `turns.side`: each of its Combatants has all its time again, or its
- * `ducking_time_share` where it was Ducking, and is free of its Suppression; those that stand on a Burning Tile take a
- * burn, and each Unnerved one does what it does.
+ * `ducking_time_share` where its Suppression is one that has it Ducking, and is free of its Suppression; those that
+ * stand on a Burning Tile take a burn, and each Unnerved one does what it does.
  */
 export function startPhase(turns: Turns): void {
   const { sim, side } = turns;
@@ -774,11 +823,8 @@ export function startPhase(turns: Turns): void {
   for (const unit of sim.units) {
     if (unit.c.side === side) {
       const { phaseTime, duckingTimeShare } = sim.rules;
-      unit.c.timeLeft = unit.c.ducking ? Math.floor((phaseTime * duckingTimeShare) / 100) : phaseTime;
-      if (unit.c.ducking) {
-        unit.c.ducking = false;
-        bodiesChanged(sim);
-      }
+      const isPressed = unit.c.suppressionHundredths >= sim.strain.duckingStart;
+      unit.c.timeLeft = isPressed ? Math.floor((phaseTime * duckingTimeShare) / 100) : phaseTime;
       unit.c.suppressionHundredths = 0;
       if (unit.c.released === true) {
         unit.c.released = false;
@@ -810,7 +856,7 @@ export function startPhase(turns: Turns): void {
  */
 export function endPhase(turns: Turns): void {
   const { sim } = turns;
-  const { phaseTime, burnInterval } = sim.rules;
+  const { phaseTime } = sim.rules;
   begins(turns);
   const before = standing(sim);
   const end = turns.number * phaseTime;
@@ -822,9 +868,7 @@ export function endPhase(turns: Turns): void {
       strainOfTimeUnit(sim, unit);
     }
     const spent = phaseTime - timeLeftOf(unit);
-    // The burn at the end of a Phase is the one at the start of the next of its side.
-    const burns = Math.ceil(phaseTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
-    for (let left = burns; left > 0; left -= 1) {
+    for (let burns = burnsBetween(sim, spent, phaseTime); burns > 0; burns -= 1) {
       burn(sim, unit, end);
     }
   }
@@ -844,7 +888,7 @@ export function endPhase(turns: Turns): void {
   turns.started = turns.time + TURN_PAUSE;
   turns.ended = false;
   turns.done = [];
-  turns.later = [];
+  turns.looked = '';
   startPhase(turns);
 }
 

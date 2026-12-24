@@ -1,5 +1,5 @@
 /** CSIM2, Symbols: what one side as a whole is commanded to do, as the line above the Map view reads it. */
-import type { SideCommand } from '../combat-v2/combat-model.ts';
+import type { SideCommand } from '../combat-v2/commands.ts';
 import { MAP_PALETTE } from '../combat-v2/palette.ts';
 import { SymbolIcon } from './SymbolIcon.tsx';
 

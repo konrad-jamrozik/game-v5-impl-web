@@ -207935,6 +207935,9 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "ducking_time_share": {
           "$decimal": "0.5"
         },
+        "reaction_lead": {
+          "$decimal": "1.4"
+        },
         "time_limit": 60000
       }
     ]
@@ -208364,9 +208367,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "$decimal": "0.5"
         },
         "collapse_exhaustion": 100,
-        "shot_suppression": {
-          "$decimal": "1.2"
-        },
+        "shot_suppression": 2,
         "suppression_radius": {
           "$decimal": "1.5"
         },

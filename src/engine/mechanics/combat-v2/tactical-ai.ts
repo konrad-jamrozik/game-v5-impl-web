@@ -896,14 +896,22 @@ const namedOf = ({ opponents }: Pick<Standpoint, 'opponents'>): Unit[] =>
  *     (hit chance × certainty − friendly_fire_weight × own side chance) / 1000 × effective weapon damage
  *       + suppression_value × Suppression it brings
  */
-function fireWorth(sim: Sim, unit: Unit, foe: Unit, seen: Seen): (spread: number, own: number) => number {
+function fireWorth(
+  sim: Sim,
+  unit: Unit,
+  foe: Unit,
+  seen: Seen,
+  presses = true,
+): (spread: number, own: number) => number {
   const { ai, strain } = sim;
   const c = unit.c;
   const certainty = certaintyOf(sim, foe) / 100;
   // What is as near to the target as suppression_radius, as a share of the distance to it; and what the Suppression of
   // a shot that passes so near counts for.
   const near = strain.suppressionRadius / 100 / Math.hypot(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y);
-  const pressing = (ai.suppressionValue / 100) * (strain.shotSuppression / 100) * c.weaponDamage * HALF_WAY;
+  const pressing = presses
+    ? (ai.suppressionValue / 100) * (strain.shotSuppression / 100) * c.weaponDamage * HALF_WAY
+    : 0;
   return (spread, own) => {
     const hits = hitChanceOf(seen, spread) * certainty - (ai.friendlyFireWeight / 100) * own;
     return (hits / 1000) * c.weaponDamage + (pressing === 0 ? 0 : pressing * chanceToPass(spread, near));
@@ -929,14 +937,16 @@ export interface ShotChoice {
   readonly time: number;
   /** The Spread of the shot of its first Fire, in degrees. */
   readonly spread: number;
+  /** The own side chances of its Fires, added up, in thousandths. */
+  readonly own: number;
 }
 
 /**
  * TAI, Tactical order of a decision, shot value: each Shot type that the Weapon handling of a Combatant offers, in the
  * order it names them, with what its Fires at a target would add together to a shot value, where the Combatant has the
- * Line of fire `seen` to that target.
+ * Line of fire `seen` to that target. The Suppression that they bring counts only where `presses` says so.
  */
-export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen): ShotChoice[] {
+export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen, presses = true): ShotChoice[] {
   const { rules } = sim;
   const c = unit.c;
   const conditions: AimConditions = {
@@ -948,7 +958,7 @@ export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen): ShotCh
     unseenAttacker: !inFrontOf(sim, foe, c.tile),
     unspotted: !isSpotted(sim, foe),
   };
-  const worthOfFire = fireWorth(sim, unit, foe, seen);
+  const worthOfFire = fireWorth(sim, unit, foe, seen, presses);
   return c.handling.shotTypes.map((shotType) => {
     const spreads = fireSpreads(rules, c.handling, shotType, conditions);
     const own = ownSideChances(sim, unit, seen, spreads);
@@ -956,7 +966,13 @@ export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen): ShotCh
     spreads.forEach((spread, fire) => {
       worth += worthOfFire(spread, own[fire] as number);
     });
-    return { shotType, worth, time: shotTime(rules, c.handling, shotType), spread: spreads[0] as number };
+    return {
+      shotType,
+      worth,
+      time: shotTime(rules, c.handling, shotType),
+      spread: spreads[0] as number,
+      own: own.reduce((sum, chance) => sum + chance, 0),
+    };
   });
 }
 

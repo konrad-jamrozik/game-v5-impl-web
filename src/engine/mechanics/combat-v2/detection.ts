@@ -366,13 +366,13 @@ function endContact(sim: Sim, unit: Unit): void {
 }
 
 /**
- * TDETECT, How a Contact ends, Seen to fall: a Combatant ceased to be Able to fight. Where it was Spotted the Contact
- * of it ends, and otherwise the other side goes on with the Contact it has, or with none.
+ * TDETECT, How a Contact ends, Fallen: a Combatant ceased to be Able to fight. The Contact of it ends, whether or not
+ * anybody saw it fall, so that nobody goes on looking for it or shooting at it, e.g. through a Hedge.
  */
 export function fallFromSight(sim: Sim, unit: Unit): void {
   const { c } = unit;
   c.overlookedBy = [];
-  if (c.spotted) {
+  if (c.spotted || c.contact !== null) {
     c.spotted = false;
     endContact(sim, unit);
   }
@@ -392,12 +392,12 @@ export function showInPlainView(sim: Sim, unit: Unit): void {
 
 /**
  * TDETECT, Hearing: each Noise of a Tick that an opponent of a Combatant which is not Spotted hears gives the side of
- * that opponent a Contact of it. It is heard where nobody sees it, whether or not it outlives the Tick.
+ * that opponent a Contact of it. It is heard where nobody sees it, unless it falls in the same Tick.
  */
 function hear(sim: Sim, noises: readonly Noise[]): void {
   for (const noise of noises) {
     const { maker } = noise;
-    if (maker.c.spotted) {
+    if (maker.c.spotted || !maker.able) {
       continue;
     }
     let nearest: Unit | null = null;

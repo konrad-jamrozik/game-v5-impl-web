@@ -4,9 +4,10 @@
  * runs side by side is timed.
  *
  * A script hands its jobs to `sideBySide` with the file of a worker, and that worker serves each job with `serveJobs`,
- * e.g. by playing a fight of `tactical-benchmark.ts` and counting what happened in it. A job and its result must be
- * values that a worker thread can pass, i.e. that the structured clone copies, e.g. plain objects of numbers and
- * strings. The results come back in the order of the jobs, however the workers finish.
+ * e.g. by playing a fight of `tactical-benchmark.ts` and counting what happened in it. A script that has several lots of
+ * jobs, each settled by what came of the one before, opens the threads once with `openThreads`, since each takes a while
+ * to start. A job and its result must be values that a worker thread can pass, i.e. that the structured clone copies,
+ * e.g. plain objects of numbers and strings. The results come back in the order of the jobs, however the workers finish.
  */
 import { availableParallelism } from 'node:os';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
@@ -19,10 +20,70 @@ type Reply<R> =
   | { readonly index: number; readonly result: R }
   | { readonly index: number; readonly error: string };
 
+/** Worker threads that serve one lot of jobs after another. */
+export interface Threads<R> {
+  /**
+   * Runs each job and returns the results in the order of the jobs. `done` is called with each result as soon as it and
+   * every result before it have come back, so that a script prints them in order while the rest still run.
+   */
+  readonly run: (jobs: readonly unknown[], done?: (result: R, index: number) => void) => Promise<R[]>;
+  /** Lets the threads end, once nothing runs any more. */
+  readonly close: () => Promise<void>;
+}
+
+/** Opens worker threads of `worker`, by default one for each core. A job that fails ends them all. */
+export function openThreads<R>(worker: URL, count = availableParallelism()): Threads<R> {
+  const threads = Array.from({ length: Math.max(1, count) }, () => new Worker(worker));
+  const ends = threads.map((thread) => new Promise<void>((ended) => thread.once('exit', () => ended())));
+  return {
+    run: async (jobs, done) => {
+      const results: (R | undefined)[] = Array.from({ length: jobs.length });
+      const finished: boolean[] = jobs.map(() => false);
+      let next = 0;
+      let reported = 0;
+      const serve = async (thread: Worker): Promise<void> => {
+        while (next < jobs.length) {
+          const index = next;
+          next += 1;
+          results[index] = await new Promise<R>((resolve, reject) => {
+            thread.once('error', reject);
+            thread.once('message', (reply: Reply<R>) => {
+              thread.off('error', reject);
+              if ('error' in reply) {
+                reject(new Error(`Job ${reply.index} failed: ${reply.error}`));
+              } else {
+                resolve(reply.result);
+              }
+            });
+            thread.postMessage({ index, job: jobs[index] } satisfies Request);
+          });
+          finished[index] = true;
+          while (reported < jobs.length && finished[reported] === true) {
+            done?.(results[reported] as R, reported);
+            reported += 1;
+          }
+        }
+      };
+      try {
+        await Promise.all(threads.map(serve));
+      } catch (error) {
+        await Promise.all(threads.map((thread) => thread.terminate()));
+        throw error;
+      }
+      return results as R[];
+    },
+    close: async () => {
+      for (const thread of threads) {
+        thread.postMessage({ index: null } satisfies Request);
+      }
+      await Promise.all(ends);
+    },
+  };
+}
+
 /**
  * Runs each job in a worker thread of `worker`, at most `threads` of them at once, by default one for each core up to
- * the number of jobs, and returns the results in the order of the jobs. `done` is called with each result as soon as
- * it and every result before it have come back, so that a script prints them in order while the rest still run.
+ * the number of jobs, as `run` of `openThreads` does, and lets the threads end.
  */
 export async function sideBySide<R>(
   worker: URL,
@@ -30,60 +91,17 @@ export async function sideBySide<R>(
   done?: (result: R, index: number) => void,
   threads = availableParallelism(),
 ): Promise<R[]> {
-  const results: (R | undefined)[] = Array.from({ length: jobs.length });
-  const finished: boolean[] = jobs.map(() => false);
-  let next = 0;
-  let reported = 0;
-  const count = Math.max(1, Math.min(threads, jobs.length));
-  await Promise.all(
-    Array.from(
-      { length: jobs.length === 0 ? 0 : count },
-      () =>
-        new Promise<void>((resolve, reject) => {
-          const thread = new Worker(worker);
-          let failed = false;
-          const send = () => {
-            if (next >= jobs.length) {
-              thread.postMessage({ index: null } satisfies Request);
-              return;
-            }
-            const index = next;
-            next += 1;
-            thread.postMessage({ index, job: jobs[index] } satisfies Request);
-          };
-          thread.on('message', (reply: Reply<R>) => {
-            if ('error' in reply) {
-              failed = true;
-              reject(new Error(`Job ${reply.index} failed: ${reply.error}`));
-              void thread.terminate();
-              return;
-            }
-            results[reply.index] = reply.result;
-            finished[reply.index] = true;
-            while (reported < jobs.length && finished[reported] === true) {
-              done?.(results[reported] as R, reported);
-              reported += 1;
-            }
-            send();
-          });
-          thread.on('error', (error: Error) => {
-            failed = true;
-            reject(error);
-          });
-          thread.on('exit', () => {
-            if (!failed) {
-              resolve();
-            }
-          });
-          send();
-        }),
-    ),
-  );
-  return results as R[];
+  if (jobs.length === 0) {
+    return [];
+  }
+  const opened = openThreads<R>(worker, Math.min(threads, jobs.length));
+  const results = await opened.run(jobs, done);
+  await opened.close();
+  return results;
 }
 
 /**
- * Serves the jobs that `sideBySide` sends this worker thread with `serve`, one at a time, until it is told to end. It
+ * Serves the jobs that `openThreads` sends this worker thread with `serve`, one at a time, until it is told to end. It
  * does nothing on the main thread, so a worker file may also be run by itself.
  */
 export function serveJobs(serve: (job: never) => unknown): void {

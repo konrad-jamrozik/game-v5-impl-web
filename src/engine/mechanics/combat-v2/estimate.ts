@@ -326,8 +326,8 @@ const BODY_WORD = 0;
 
 /**
  * TCOMBAT, Pieces: the Pieces beside a Tile, i.e. the Edge piece of each of its Edges and the Tile object of each Tile
- * that shares an Edge with it, and their standing Voxels that stop a shot as high as a body reaches; null where none
- * has such a Voxel.
+ * that shares an Edge or a corner with it, and their standing Voxels that stop a shot as high as a body reaches; null
+ * where none has such a Voxel.
  */
 function besideOf(ground: Ground, tile: number): Beside | null {
   const { width } = ground;
@@ -345,10 +345,11 @@ function besideOf(ground: Ground, tile: number): Beside | null {
   add(placedOnEdge(fire, { line: 'north', x, y: y + 1 }));
   add(placedOnEdge(fire, { line: 'west', x, y }));
   add(placedOnEdge(fire, { line: 'west', x: x + 1, y }));
-  add(placedOnTile(fire, x, y - 1));
-  add(placedOnTile(fire, x + 1, y));
-  add(placedOnTile(fire, x, y + 1));
-  add(placedOnTile(fire, x - 1, y));
+  for (let row = y - 1; row <= y + 1; row += 1) {
+    for (let column = x - 1; column <= x + 1; column += 1) {
+      add(placedOnTile(fire, column, row));
+    }
+  }
   if (pieces.length === 0) {
     return null;
   }
@@ -482,7 +483,7 @@ function stoppedOn(beside: Beside, x: number, y: number, direction: number): num
     ) {
       return stopped;
     }
-    if (cx >= minX && cy >= minY) {
+    if (cx >= minX && cx < maxX && cy >= minY && cy < maxY) {
       stopped |= stops[(cy - minY) * columns + (cx - minX)] as number;
     }
   }

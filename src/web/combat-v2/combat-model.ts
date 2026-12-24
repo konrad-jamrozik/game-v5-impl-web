@@ -12,8 +12,6 @@ import {
   BODY_HEIGHTS,
   DIRECTIONS,
   FACING_NAMES,
-  PLAN_KIND_NAMES,
-  PLAN_TIMING_NAMES,
   SHOT_TYPE_NAMES,
   bodyBuildOf,
   SIDES,
@@ -69,7 +67,6 @@ import {
   type TacticalOrderRequest,
   type TacticalOutlook,
   type TacticalRules,
-  type TacticalPlan,
   type TacticalShotOption,
   type TacticalPhase,
   type TacticalShotRecord,
@@ -132,7 +129,6 @@ import { groupDigits } from '../format.ts';
 import { playedOn } from './tactical-runner.ts';
 import {
   HELD_BACK_SYMBOLS,
-  STANCE_SYMBOLS,
   TASK_SYMBOLS,
   exposureSeverity,
   type FigureLabel,
@@ -206,6 +202,10 @@ export const SPREAD_CONE_KEY = 'S';
 export const POV_KEY = 'Z';
 /** CSIM2, Symbols: the 0 key presses the Combatant outlines checkbox. */
 export const OUTLINES_KEY = '0';
+/** CSIM2, Plans and Jobs: the keys of the Jobs, the Fire teams, and the Tactician marks checkboxes. */
+export const JOBS_KEY = 'H';
+export const FIRE_TEAMS_KEY = 'K';
+export const TACTICIAN_MARKS_KEY = 'J';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Time
@@ -1393,7 +1393,7 @@ export const STRAIN_HELP_LINE =
 
 /** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
 export const PHASES_HELP_LINE =
-  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Phase of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. Fire that has it Ducking takes that Time left from it, and leaves it only a part of its time in the next Phase of its side; its Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where each Combat round has an Agents' phase and then an Enemies' phase. In a Phase of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Phase of the other side: it answers each thing that an opponent does in sight and in front of it with one shot at the most, once its Time left times its Reflexes is clearly more than that of the opponent, and it never answers one that is Ducking. Enough Suppression gets a Combatant down at once, in whichever Phase: it is Ducking, its Time left is gone, and it stays down until it does something in a Phase of its side. That Phase gives it only a part of its time, and its Suppression is then gone. Energy comes back when the Phase of its side ends. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices, but at most one Use explosive in a Phase. End Phase, or the Backspace key, ends the Phase of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
 
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
@@ -1401,7 +1401,7 @@ export const HELP_TITLE = 'Pointer and keys';
 /** CSIM2, Help dialog: the keys of the view, which it lists also while the Map editor is open. */
 export const VIEW_HELP_PART: { readonly heading: string; readonly text: string } = {
   heading: 'View',
-  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
+  text: `W: Walls. F: Look. R: Roofs. Y: Crowns. M: Map editor. P: Panel. L: Legend. V: Line of sight. G: Sight lines. A: Aim lines. S: Spread cone. ${POV_KEY}: PoV. ${KNOWLEDGE_KEY}: Show. ${CONTACTS_KEY}: Contacts. T: Task symbols. X: Exposure symbols. B: Health bars. ${STRAIN_BARS_KEY}: Strain bars. N: Names. O: Go to marks. ${JOBS_KEY}: Jobs. ${FIRE_TEAMS_KEY}: Fire teams. ${TACTICIAN_MARKS_KEY}: Tactician marks. ${OUTLINES_KEY}: Combatant outlines. Q, E: turn the camera. Escape: take the mark of an Explosive or of a Stance away, then empty the Selection.`,
 };
 
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
@@ -3803,66 +3803,6 @@ export const HEALTH_BARS_KEY = 'B';
 export const NAMES_KEY = 'N';
 /** CSIM2, Symbols: the O key presses the Go to marks checkbox. */
 export const GO_TO_MARKS_KEY = 'O';
-
-/** CSIM2, Symbols: what the line above the Map view tells of one side. */
-export interface SideCommand {
-  readonly side: Side;
-  readonly name: string;
-  /**
-   * The Stance that every Combatant of the side Able to fight has, `mixed` where their Stances differ, and null for a
-   * side with no Combatant Able to fight, which reads its name alone.
-   */
-  readonly stance: Stance | 'mixed' | null;
-  /** The symbol and the name of that Stance; null without one. */
-  readonly stanceSymbol: SymbolId | null;
-  readonly stanceText: string | null;
-  /** Whether "AI" follows: the Stance of each of them is left to the Tactical AI. */
-  readonly ai: boolean;
-  /** Plans: what each Fire team of the side does, e.g. "Attack, Together · Search"; null where none has a Plan. */
-  readonly plans: string | null;
-  /** Whether "Retreating" follows: it is the Agents' side, and it is retreating. */
-  readonly retreating: boolean;
-}
-
-/** TAI, Plans: a Plan as a line names it: its kind, and its Timing where its Fire team waits, e.g. "Attack, Together". */
-export const planText = ({ kind, timing }: Pick<TacticalPlan, 'kind' | 'timing'>): string =>
-  `${PLAN_KIND_NAMES[kind]}${timing === 'alone' ? '' : `, ${PLAN_TIMING_NAMES[timing]}`}`;
-
-export function sideCommand(state: TacticalCombatState, side: Side): SideCommand {
-  const own = state.combatants.filter((combatant) => combatant.side === side && ableToFight(combatant));
-  const first = own[0];
-  if (first === undefined) {
-    return {
-      side,
-      name: SIDE_NAMES[side],
-      stance: null,
-      stanceSymbol: null,
-      stanceText: null,
-      ai: false,
-      plans: null,
-      retreating: false,
-    };
-  }
-  const stance = own.every((combatant) => combatant.stance === first.stance) ? first.stance : 'mixed';
-  const { plans } = state.tacticians[side];
-  return {
-    side,
-    name: SIDE_NAMES[side],
-    stance,
-    stanceSymbol: stance === 'mixed' ? null : STANCE_SYMBOLS[stance],
-    stanceText: stance === 'mixed' ? 'Mixed Stances' : STANCE_NAMES[stance],
-    ai: stance !== 'mixed' && own.every((combatant) => combatant.stanceChoice === null),
-    plans:
-      plans.length === 0 || !state.aiOn[side]
-        ? null
-        : [...plans]
-            .sort((a, b) => a.fireTeam - b.fireTeam)
-            .map(planText)
-            .filter((text, at, all) => all.indexOf(text) === at)
-            .join(' · '),
-    retreating: side === 'agents' && state.retreating,
-  };
-}
 
 /**
  * CSIM2, Fight, Sides: how many Explosive tokens a side holds of those it held at Begin, e.g. "Explosive tokens 2 / 4";

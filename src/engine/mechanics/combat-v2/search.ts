@@ -16,12 +16,20 @@ import {
   type Unit,
 } from './tactical-sim.ts';
 
-/** The Tiles that a side has had in sight, 1 for each, as the state holds them: a hexadecimal digit for four Tiles. */
-export const marksOf = (seen: string, size: number): Uint8Array =>
-  Uint8Array.from({ length: size }, (_, tile) => {
-    const digit = Number.parseInt(seen[tile >> 2] as string, 16);
-    return (digit >> (3 - (tile & 3))) & 1;
-  });
+/**
+ * The Tiles that a side has had in sight, 1 for each, by what the state holds of them: a hexadecimal digit for four
+ * Tiles, or nothing at all for none.
+ */
+export function marksOf(seen: string, size: number): Uint8Array {
+  const marks = new Uint8Array(size);
+  for (let place = 0; place < seen.length; place += 1) {
+    const digit = Number.parseInt(seen[place] as string, 16);
+    for (let tile = 0; digit > 0 && tile < 4; tile += 1) {
+      marks[4 * place + tile] = (digit >> (3 - tile)) & 1;
+    }
+  }
+  return marks;
+}
 
 function seenOf(marks: Uint8Array): string {
   let seen = '';
@@ -54,6 +62,16 @@ function markInSight(sim: Sim, unit: Unit, marks: Uint8Array): void {
       }
     }
   }
+}
+
+/** TAI, Phases: the Tiles of `looked` and those that a Combatant has in sight, in the form in which the state holds them. */
+export function withSight(sim: Sim, unit: Unit, looked: string): string {
+  if (sim.from.plainView) {
+    return looked;
+  }
+  const marks = marksOf(looked, sim.ground.size);
+  markInSight(sim, unit, marks);
+  return seenOf(marks);
 }
 
 /**
@@ -90,10 +108,10 @@ export function endSearch(sim: Sim, side: Side): void {
 /**
  * TAI, Search: what the Tactician of a side settles of its search, where `own` are its Combatants Able to fight: while
  * the side has no Contact it starts a search, and once in each Time Unit it counts what the side has in sight and picks
- * the next Search Tile where that was among it. In a Turn-based Tactical combat it does so whenever it is asked, and
- * `own` are those of whom something changed.
+ * the next Search Tile where that was among it. In a Turn-based Tactical combat it does so whenever it is asked,
+ * `own` are those of whom something changed, and `looked` is what the side has had in sight in its Phase.
  */
-export function keepSearch(sim: Sim, side: Side, own: readonly Unit[]): void {
+export function keepSearch(sim: Sim, side: Side, own: readonly Unit[], looked = ''): void {
   if (opponentsOf(sim, side).length > 0) {
     endSearch(sim, side);
     return;
@@ -112,6 +130,9 @@ export function keepSearch(sim: Sim, side: Side, own: readonly Unit[]): void {
     return;
   }
   const seen = marksOf(search.seen, ground.size);
+  marksOf(looked, ground.size).forEach((mark, tile) => {
+    seen[tile] = (seen[tile] as number) | mark;
+  });
   for (const unit of own) {
     markInSight(sim, unit, seen);
   }

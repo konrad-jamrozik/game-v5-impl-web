@@ -1044,6 +1044,8 @@ export interface TacticalCombatParametersGdr {
   readonly burnRounds: number;
   /** The share, in hundredths, of a Phase that a Combatant which was Ducking has when it starts. */
   readonly duckingTimeShare: number;
+  /** How many times what the Combatant that acts has an opponent must have to answer it, in hundredths. */
+  readonly reactionLead: number;
   /** A Tactical combat that reaches this time ends Retreated. */
   readonly timeLimit: number;
 }

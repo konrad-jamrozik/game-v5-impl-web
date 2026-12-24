@@ -323,8 +323,7 @@ export function commandPlans(sim: Sim, side: Side, own: readonly Unit[]): void {
       was.timing !== plan.timing ||
       plan.jobs.some((job) => before.get(job.combatant)?.way !== job.way)
     ) {
-      const { kind, timing } = plan;
-      traced(sim, { time: sim.time, side, fireTeam, plan: kind, timing });
+      traced(sim, sim.time, side, plan);
     }
     for (const job of plan.jobs) {
       const unit = sim.byId.get(job.combatant);

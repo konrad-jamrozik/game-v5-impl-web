@@ -501,13 +501,12 @@ const COMBAT_MODE_TOOLTIP =
   'Simultaneous: both sides act at the same time. Turn-based: one side acts, and then the other, each in a Phase';
 
 /**
- * CSIM2, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place. The Drill tab of the Tactics
- * simulator has them too, but for the select, since a Drill shows the Tactical AI of a Simultaneous Tactical combat. They
- * stay at the bottom of the Combat panel while what is over them scrolls, so that Place is in reach of a long team and of
- * the Combatant archetypes.
+ * CSIM2, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place, which the Drill tab of the
+ * Tactics simulator has too. They stay at the bottom of the Combat panel while what is over them scrolls, so that Place is
+ * in reach of a long team and of the Combatant archetypes.
  */
 export function SetupFoot(props: {
-  mode?: { readonly value: CombatMode; readonly onChoose: (mode: CombatMode) => void };
+  mode: { readonly value: CombatMode; readonly onChoose: (mode: CombatMode) => void };
   seed: string;
   onSeed: (seed: string) => void;
   plainViewOn: boolean;
@@ -526,28 +525,26 @@ export function SetupFoot(props: {
         </p>
       )}
       <div className="combat-setup-place">
-        {props.mode === undefined ? null : (
-          <label className="combat-seed combat-mode" title={COMBAT_MODE_TOOLTIP}>
-            <span className="label">Combat mode</span>
-            <select
-              data-testid="combat-mode"
-              value={props.mode.value}
-              onChange={(event) => {
-                const chosen = COMBAT_MODES.find((mode) => mode === event.target.value);
-                if (chosen !== undefined) {
-                  props.mode?.onChoose(chosen);
-                }
-                letGo(event);
-              }}
-            >
-              {COMBAT_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {COMBAT_MODE_NAMES[mode]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="combat-seed combat-mode" title={COMBAT_MODE_TOOLTIP}>
+          <span className="label">Combat mode</span>
+          <select
+            data-testid="combat-mode"
+            value={props.mode.value}
+            onChange={(event) => {
+              const chosen = COMBAT_MODES.find((mode) => mode === event.target.value);
+              if (chosen !== undefined) {
+                props.mode.onChoose(chosen);
+              }
+              letGo(event);
+            }}
+          >
+            {COMBAT_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {COMBAT_MODE_NAMES[mode]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="combat-seed">
           <span className="label">Seed</span>
           <input
