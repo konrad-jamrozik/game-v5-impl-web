@@ -99,14 +99,14 @@ describe('CSIM2: Fight', () => {
     expect(ticksOver(0, 1000, 0.25).ticks).toBe(ticksASecond / 4);
   });
 
-  it('Run controls: the Speed select offers 0.1× to 4×, and the Map view plays on for 10 Time Units past the end', () => {
-    expect(SPEEDS).toEqual([0.1, 0.25, 0.5, 1, 2, 4]);
+  it('Run controls: the Speed select offers 0.1× to 16×, and the Map view plays on for 10 Time Units past the end', () => {
+    expect(SPEEDS).toEqual([0.1, 0.25, 0.5, 1, 2, 4, 8, 16]);
     expect(PLAY_ON_TIME).toBe(10 * TIME_UNIT);
   });
 
-  it('Run controls: the keys 1 to 6 select the Speeds in their order, and no other key selects one', () => {
-    expect(['1', '2', '3', '4', '5', '6'].map(speedOfKey)).toEqual([0.1, 0.25, 0.5, 1, 2, 4]);
-    expect(speedOfKey('7')).toBeNull();
+  it('Run controls: the keys 1 to 8 select the Speeds in their order, and no other key selects one', () => {
+    expect(['1', '2', '3', '4', '5', '6', '7', '8'].map(speedOfKey)).toEqual(SPEEDS);
+    expect(speedOfKey('9')).toBeNull();
     expect(speedOfKey('0')).toBeNull();
     expect(speedOfKey('p')).toBeNull();
   });

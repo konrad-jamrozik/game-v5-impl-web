@@ -6,6 +6,7 @@
  * answers the replay with the state it kept of the time asked for, taking on only where it keeps none.
  */
 import {
+  TICK,
   createTacticalTools,
   prepareTacticalCombats,
   setTacticalProbes,
@@ -21,6 +22,7 @@ import {
   type TacticalAnswer,
   type TacticalRequest,
 } from './tactical-runner.ts';
+import { finished } from './phase-steps.ts';
 import { fireVolleys } from '../shooting/fire.ts';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
@@ -137,6 +139,17 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
   if (request.kind === 'advance') {
     const result = recorded.advanceTacticalCombat(from, request.ticks);
     answer(request.id, started, from, result.ok ? result.value : null, result.ok ? '' : result.error.message);
+    return;
+  }
+  if (request.kind === 'finish') {
+    // In a replay it reads the states it kept, and takes a state on only where it keeps none.
+    const { inputs, latest, what, course } = request;
+    const state = finished(from, latest, what, (before) => {
+      const target = before.time + TICK;
+      const known = latest === null ? null : recording.latest(course, inputs, before.time, target);
+      return known ?? playedOn(recorded, inputs, before, target);
+    });
+    answer(request.id, started, from, state, 'The Tactical combat cannot be played on.', latest !== null);
     return;
   }
   // End and replay: from the latest state kept of a time up to the one asked for, which is mostly that time itself.

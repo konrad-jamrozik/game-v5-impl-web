@@ -2242,6 +2242,47 @@ test('CSIM2, Combat panel: a Tactical combat is set up, placed, run, steered, an
   await expect(id(page, 'sim2-edit-map')).toBeEnabled();
 });
 
+test('CSIM2, End and replay: a Turn-based Tactical combat goes on and back by its Phases and by what one Combatant does', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.goto('/?combat-simulator-v2');
+  await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);
+  await id(page, 'combat-mode').selectOption('turnBased');
+  await id(page, 'combat-place').click();
+  await id(page, 'combat-begin').click();
+  const phase = id(page, 'combat-round-phase');
+  await expect(phase).toHaveText("Combat round 1 · Agents' phase");
+  // The two controls of Phases, the one of a Combatant, and the four smallest steps of time; no greater ones.
+  await expect(id(page, 'combat-replay-steps').locator('button')).toHaveCount(7);
+  await expect(id(page, 'combat-replay-step-on-1-tick')).toBeEnabled();
+  await expect(id(page, 'combat-replay-step-on-10')).toHaveCount(0);
+  await expect(id(page, 'combat-phase-back')).toBeDisabled();
+  // What the selected Combatant does next is finished at once, and the fight stays paused.
+  await id(page, 'combat-row-agents-1').click();
+  await id(page, 'combat-finish-action').click();
+  await expect.poll(() => combatTime(page)).toBeGreaterThan(0);
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+  await id(page, 'combat-finish-phase').click();
+  await expect(phase).toHaveText("Combat round 1 · Enemies' phase");
+  await page.keyboard.press('End');
+  await expect(phase).toHaveText("Combat round 2 · Agents' phase");
+  // Back to the start of the Phase before, and on again to the latest moment.
+  await id(page, 'combat-phase-back').click();
+  await expect(id(page, 'combat-rewound')).toBeVisible();
+  await expect(phase).toHaveText("Combat round 1 · Enemies' phase");
+  await page.keyboard.press('Home');
+  await expect(phase).toHaveText("Combat round 1 · Agents' phase");
+  await expect(id(page, 'combat-replay-time')).toHaveText(/^0\.0\//);
+  await id(page, 'combat-finish-action').click();
+  await expect(id(page, 'combat-replay-time')).not.toHaveText(/^0\.0\//);
+  await id(page, 'combat-finish-phase').click();
+  await expect(phase).toHaveText("Combat round 1 · Enemies' phase");
+  await id(page, 'combat-finish-phase').click();
+  await expect(id(page, 'combat-fight')).toBeVisible();
+  await expect(phase).toHaveText("Combat round 2 · Agents' phase");
+});
+
 test('CSIM2, Setup: no Tactical combat is fought on a Combat map that is not valid', async ({ page }) => {
   await page.goto('/?combat-simulator-v2');
   await expect(id(page, 'sim2-map').locator('option:checked')).toHaveText(/./);

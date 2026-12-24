@@ -7652,6 +7652,11 @@ label:has(> input[type='checkbox']:disabled) {
   white-space: nowrap;
 }
 
+/* A sign alone, and the two that are pressed most in a Turn-based fight. */
+.sim2-steps .sim2-phase-step {
+  min-width: 40px;
+}
+
 .combat-log-line {
   width: 100%;
   padding: 0;

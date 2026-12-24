@@ -26,6 +26,7 @@ import {
   STEP_TYPE_NAMES,
   TASK_NAMES,
   TICK,
+  isWaiting,
   TILE_VOXELS,
   TIME_UNIT,
   UNNERVED_NAMES,
@@ -179,7 +180,7 @@ export function panelButtonLabel(choice: PanelChoice): string {
 }
 
 /**
- * CSIM2, Layout, Run controls: the keys 1 to 6 select the Speeds in their order, and the Backquote key, by its code,
+ * CSIM2, Layout, Run controls: the keys 1 to 8 select the Speeds in their order, and the Backquote key, by its code,
  * pauses. The Speed a key selects; null for any other key.
  */
 export function speedOfKey(key: string): number | null {
@@ -193,6 +194,10 @@ export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
 /** CSIM2, Fight, End Phase: the key that presses it in a Turn-based Tactical combat. */
 export const END_PHASE_KEY = 'Backspace';
+/** CSIM2, End and replay: the keys of the run controls that go by what is done in a Turn-based Tactical combat. */
+export const BACK_PHASE_KEY = 'Home';
+export const FINISH_PHASE_KEY = 'End';
+export const FINISH_ACTION_KEY = '/';
 /** CSIM2, Sight: the keys of the select and of the checkbox. */
 export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
@@ -209,7 +214,7 @@ export const OUTLINES_KEY = '0';
 export const TIME_UNITS_A_SECOND = 10;
 
 /** CSIM2, Fight, Run controls: the Speeds of the select, and the one it opens at. */
-export const SPEEDS: readonly number[] = [0.1, 0.25, 0.5, 1, 2, 4];
+export const SPEEDS: readonly number[] = [0.1, 0.25, 0.5, 1, 2, 4, 8, 16];
 export const OPENING_SPEED = 1;
 
 export function speedLabel(speed: number): string {
@@ -1411,7 +1416,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
+    text: 'Space: Play or Pause. 1 to 8: the Speeds, from 0.1× to 16×. Backquote: Pause. Period: +1 TU. In a Turn-based fight, Home: back to the start of the Phase, or of the one before it; End: finish the Phase at once; Slash: finish at once what the selected Combatant does next, i.e. all of its way, or one Fire, Blow, or Release; Backspace: End Phase. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
   VIEW_HELP_PART,
 ];
@@ -1840,6 +1845,9 @@ export const REPLAY_STEPS: readonly ReplayStep[] = [
   { by: 100, unit: 'timeUnit' },
 ];
 
+/** CSIM2, End and replay: the steps of time that stand beside the other run controls of a Turn-based one. */
+export const PHASE_REPLAY_STEPS: readonly ReplayStep[] = REPLAY_STEPS.filter(({ by }) => Math.abs(by) === 1);
+
 /** How many Ticks a step of the replay moves its slider by. */
 export const replayStepTicks = ({ by, unit }: ReplayStep): number => (unit === 'tick' ? by : by * TIME_UNIT);
 
@@ -1886,6 +1894,34 @@ export function stepOffer(
   return step.by === 1
     ? { kind: 'goOn', ticks: ticks / TICK }
     : { kind: 'none', reason: 'This is the latest moment of the fight' };
+}
+
+/**
+ * CSIM2, End and replay: why a run control that finishes something at once does nothing at the state `shown` of a
+ * Tactical combat whose latest moment is `latest`; null where it does something.
+ */
+export function finishDisabledReason(latest: TacticalCombatState, shown: TacticalCombatState): string | null {
+  const offer = stepOffer(
+    { by: 1, unit: 'tick' },
+    shown.time,
+    latest.time,
+    latest.stage === 'ended',
+    isWaiting(latest),
+  );
+  return offer.kind === 'none' ? offer.reason : null;
+}
+
+/** The same for the one that finishes what the selected Combatant does next; null for `combatant` where none is selected. */
+export function finishActionDisabledReason(
+  latest: TacticalCombatState,
+  shown: TacticalCombatState,
+  combatant: TacticalCombatant | null,
+): string | null {
+  return combatant === null
+    ? 'No Combatant is selected'
+    : ableToFight(combatant)
+      ? finishDisabledReason(latest, shown)
+      : `${combatant.name} is not Able to fight`;
 }
 
 /** The operations of `session.combatSimulator` that the replay shows a Tactical combat by. */

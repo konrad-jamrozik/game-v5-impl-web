@@ -34,6 +34,7 @@ import {
 } from '../../engine/index.ts';
 import { fireVolleys, type FireOrder, type FiredVolley } from '../shooting/fire.ts';
 import { inEngine } from './frame-profile.ts';
+import { finished, type FinishWhat } from './phase-steps.ts';
 
 /** How many of the states it handed out last the Worker keeps. */
 export const STATES_KEPT = 16;
@@ -61,6 +62,16 @@ export type TacticalRequest =
       readonly from: StateRef;
       readonly inputs: readonly TacticalInputRecord[];
       readonly target: number;
+      readonly course: number;
+    }
+  /** End and replay: the state in which `what` is finished, in a replay no later than `latest`; see `finished`. */
+  | {
+      readonly id: number;
+      readonly kind: 'finish';
+      readonly from: StateRef;
+      readonly inputs: readonly TacticalInputRecord[];
+      readonly latest: number | null;
+      readonly what: FinishWhat;
       readonly course: number;
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
@@ -692,17 +703,7 @@ export class TacticalRunner {
     course: number,
   ): Promise<Result<Worked>> {
     if (this.worker === null) {
-      return Promise.resolve(
-        this.local(() => {
-          const state = playedOn(this.session, inputs, from, target);
-          return state === null
-            ? {
-                ok: false,
-                error: { code: 'rejected', message: 'The replay cannot be played on.', reason: null },
-              }
-            : { ok: true, value: state, autosaveFailures: [] };
-        }),
-      );
+      return this.localState(() => playedOn(this.session, inputs, from, target));
     }
     return this.ask(from, {
       id: this.next++,
@@ -710,6 +711,33 @@ export class TacticalRunner {
       from: this.refOf(from),
       inputs,
       target,
+      course,
+    });
+  }
+
+  /**
+   * The Tactical combat `from`, of the course `course`, taken on until `what` is finished, with the Tactical inputs
+   * `inputs`, and no later than `latest` in a replay; see `finished`.
+   */
+  finish(
+    from: TacticalCombatState,
+    inputs: readonly TacticalInputRecord[],
+    latest: number | null,
+    what: FinishWhat,
+    course: number,
+  ): Promise<Result<Worked>> {
+    if (this.worker === null) {
+      return this.localState(() =>
+        finished(from, latest, what, (state) => playedOn(this.session, inputs, state, state.time + TICK)),
+      );
+    }
+    return this.ask(from, {
+      id: this.next++,
+      kind: 'finish',
+      from: this.refOf(from),
+      inputs,
+      latest,
+      what,
       course,
     });
   }
@@ -837,6 +865,21 @@ export class TacticalRunner {
           autosaveFailures: [],
         }
       : result;
+  }
+
+  /** The same for a state played on, or null where the rules refuse it. */
+  private localState(run: () => TacticalCombatState | null): Promise<Result<Worked>> {
+    return Promise.resolve(
+      this.local(() => {
+        const state = run();
+        return state === null
+          ? {
+              ok: false,
+              error: { code: 'rejected', message: 'The Tactical combat cannot be played on.', reason: null },
+            }
+          : { ok: true, value: state, autosaveFailures: [] };
+      }),
+    );
   }
 
   /** Asks the Worker for a state worked out from the state `from`, which `request` names. */

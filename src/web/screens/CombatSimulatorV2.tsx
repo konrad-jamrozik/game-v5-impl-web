@@ -47,6 +47,7 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { endFrame, inWorker, profiles, restartFrame, startFrameProfile } from '../combat-v2/frame-profile.ts';
+import { phaseBack, phaseOn, type FinishWhat } from '../combat-v2/phase-steps.ts';
 import { TacticalRunner, type Worked } from '../combat-v2/tactical-runner.ts';
 import {
   CATALOGUE_KEY,
@@ -107,7 +108,13 @@ import {
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   NAMES_KEY,
+  BACK_PHASE_KEY,
+  FINISH_ACTION_KEY,
+  FINISH_PHASE_KEY,
+  PHASE_REPLAY_STEPS,
   REPLAY_STEPS,
+  finishActionDisabledReason,
+  finishDisabledReason,
   replayStepLabel,
   GO_TO_MARKS_KEY,
   TASK_SYMBOLS_KEY,
@@ -422,6 +429,9 @@ interface Ask {
 const NO_MARKS: readonly TilePosition[] = [];
 
 const shownOf = (fight: Fight): TacticalCombatState => fight.replay ?? fight.combat;
+
+/** CSIM2, Run controls: why those that finish something at once are disabled while one of them does. */
+const FINISHING = 'What comes next is being worked out';
 
 /** Runs `work` once the browser has nothing else to do, or soon where it cannot tell; what it returns cancels it. */
 function whenIdle(work: () => void): () => void {
@@ -1926,6 +1936,75 @@ export function CombatSimulatorV2({
       }
     });
   };
+  /** Whether the Worker finishes something at once, which it may take a moment for in a great fight. */
+  const [finishing, setFinishing] = useState(false);
+  /**
+   * CSIM2, End and replay: finishes at once the Phase under way, or what a Combatant does next, and pauses there: from
+   * the latest moment of the fight by letting it go on, and in a replay up to that moment.
+   */
+  const finish = (what: FinishWhat): boolean => {
+    const now = fightNow.current;
+    if (now === null || shownOf(now).turn === null) {
+      return false;
+    }
+    const from = shownOf(now);
+    const reason =
+      what.kind === 'phase'
+        ? finishDisabledReason(now.combat, from)
+        : finishActionDisabledReason(
+            now.combat,
+            from,
+            from.combatants.find(({ id }) => id === what.combatant) ?? null,
+          );
+    if (reason !== null) {
+      return false;
+    }
+    if (what.kind === 'phase' && now.replay !== null) {
+      seekByHand(phaseOn(now.combat, from.time));
+      return true;
+    }
+    setRun(false);
+    if (runner.current === null || asked.current !== null) {
+      return false;
+    }
+    const ask: Ask = { kind: 'step', fight: now.number, from, leftover: 0, before: 0, time: 0 };
+    asked.current = ask;
+    setFinishing(true);
+    const latest = now.replay === null ? null : now.combat.time;
+    void runner.current.finish(from, now.combat.inputs, latest, what, course.current).then((result) => {
+      setFinishing(false);
+      const later = accepted(ask, result);
+      if (later !== null && result.ok) {
+        const { state } = result.value;
+        if (later.replay === null) {
+          keyframes.current = withKeyframe(keyframes.current, state);
+          showFight({ ...later, combat: state, extra: 0 });
+        } else {
+          showFight({ ...later, replay: state.time >= later.combat.time ? null : state, extra: 0 });
+        }
+      }
+      // End and replay: the slider was moved while the Worker was awaited.
+      const wanted = sought.current;
+      sought.current = null;
+      if (wanted !== null) {
+        seek(wanted);
+      }
+    });
+    return true;
+  };
+  /** CSIM2, End and replay: goes back to the start of the Phase that shows, or, there, to that of the one before it. */
+  const backPhase = (): boolean => {
+    const now = fightNow.current;
+    if (now === null) {
+      return false;
+    }
+    const start = phaseBack(now.combat, sought.current ?? shownOf(now).time);
+    if (start === null) {
+      return false;
+    }
+    seekByHand(start);
+    return true;
+  };
   /**
    * CSIM2, Run controls: takes a step, which first pauses what runs. The answer is whether the step does anything where
    * the replay stands; with `replayOnly`, one that would let the fight itself go on does nothing.
@@ -2621,7 +2700,7 @@ export function CombatSimulatorV2({
   // CSIM2, Opening the Combat simulator V2: the Escape key never shows the Main menu again. Camera, Turn: the Q key and
   // the E key turn the camera. Layout: the W key presses Walls. MAPED: the M key opens and closes the Map editor, Ctrl+Z
   // and Ctrl+Y press Undo and Redo, and the Escape key during a Stroke drops the Stroke and leaves the screen open.
-  // CSIM2, Layout: the P key presses Panel, the keys 1 to 6 select the Speeds, and the Backquote key pauses. Combat
+  // CSIM2, Layout: the P key presses Panel, the keys 1 to 8 select the Speeds, and the Backquote key pauses. Combat
   // panel: the Escape key deselects first. During Placement, the Left
   // arrow key and the Right arrow key press Rotate left and Rotate right. In the fight and at the end, the Space key
   // presses Play, the G key the Sight lines checkbox, and the V key steps
@@ -2799,7 +2878,7 @@ export function CombatSimulatorV2({
       !event.altKey &&
       speedOfKey(event.key) !== null
     ) {
-      // Layout, Run controls: the keys 1 to 6 select the Speeds, and let a paused Tactical combat or replay run.
+      // Layout, Run controls: the keys 1 to 8 select the Speeds, and let a paused Tactical combat or replay run.
       event.preventDefault();
       if (!event.repeat) {
         playSound(SOUND.select);
@@ -2835,6 +2914,21 @@ export function CombatSimulatorV2({
     } else if (reading && event.key === STEP_KEY) {
       event.preventDefault();
       if (takeStep({ by: 1, unit: 'timeUnit' })) {
+        playSound(SOUND.select);
+      }
+    } else if (
+      reading &&
+      tactical?.turn != null &&
+      (event.key === BACK_PHASE_KEY || event.key === FINISH_PHASE_KEY || event.key === FINISH_ACTION_KEY)
+    ) {
+      event.preventDefault();
+      const does =
+        event.key === BACK_PHASE_KEY
+          ? backPhase()
+          : event.key === FINISH_PHASE_KEY
+            ? finish({ kind: 'phase' })
+            : actorId !== null && finish({ kind: 'action', combatant: actorId });
+      if (does) {
         playSound(SOUND.select);
       }
     } else if (reading && key === LINE_OF_SIGHT_KEY) {
@@ -3129,7 +3223,23 @@ export function CombatSimulatorV2({
             {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
                 the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
             <div className="sim2-steps" data-testid="combat-replay-steps">
-              {REPLAY_STEPS.map((step) => {
+              {/* In a Turn-based Tactical combat they go by what is done, and only the smallest steps of time stay. */}
+              {tactical.turn === null ? null : (
+                <Button
+                  testId="combat-phase-back"
+                  className="sim2-phase-step"
+                  sound="select"
+                  keyHint={BACK_PHASE_KEY}
+                  tooltip="Back to the start of this Phase, or at its start to that of the Phase before it"
+                  disabledReason={
+                    phaseBack(tactical, shownState.time) === null ? 'This is the start of the fight' : null
+                  }
+                  onClick={backPhase}
+                >
+                  |&lt;
+                </Button>
+              )}
+              {(tactical.turn === null ? REPLAY_STEPS : PHASE_REPLAY_STEPS).map((step) => {
                 const offer = stepOffer(step, shownState.time, tactical.time, ended, isWaiting(tactical));
                 return (
                   <Button
@@ -3146,6 +3256,39 @@ export function CombatSimulatorV2({
                   </Button>
                 );
               })}
+              {tactical.turn === null ? null : (
+                <>
+                  <Button
+                    testId="combat-finish-action"
+                    sound="select"
+                    keyHint={FINISH_ACTION_KEY}
+                    tooltip={`Finish at once what ${actor?.name ?? 'the selected Combatant'} does next: all of its way, or one Fire, Blow, or Release`}
+                    disabledReason={
+                      finishing ? FINISHING : finishActionDisabledReason(tactical, shownState, actor)
+                    }
+                    onClick={() => {
+                      if (actorId !== null) {
+                        finish({ kind: 'action', combatant: actorId });
+                      }
+                    }}
+                  >
+                    Finish action
+                  </Button>
+                  <Button
+                    testId="combat-finish-phase"
+                    className="sim2-phase-step"
+                    sound="select"
+                    keyHint={FINISH_PHASE_KEY}
+                    tooltip="Finish this Phase at once"
+                    disabledReason={finishing ? FINISHING : finishDisabledReason(tactical, shownState)}
+                    onClick={() => {
+                      finish({ kind: 'phase' });
+                    }}
+                  >
+                    &gt;|
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         ) : null}
