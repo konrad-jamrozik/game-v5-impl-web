@@ -242,6 +242,12 @@ export {
   type VoxelPoint,
 } from './mechanics/combat-v2/bodies.ts';
 export {
+  COMBAT_MODES,
+  COMBAT_MODE_NAMES,
+  type CombatMode,
+  type TacticalSideTurn,
+  isWaiting,
+  rulesTimeOf,
   STANCES,
   STANCE_NAMES,
   PLAN_KIND_NAMES,

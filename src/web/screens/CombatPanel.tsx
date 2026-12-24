@@ -56,6 +56,9 @@ import {
   stanceInput,
   stanceLine,
   stanceMarkButtons,
+  strikeTooltip,
+  timeLeftLine,
+  timeLeftOfWholeLine,
   weaponStateLine,
   type BlastReadout,
   type LogLine,
@@ -167,6 +170,7 @@ function Combatants(props: {
             const joined = !chosen && props.inSelection.includes(combatant.id);
             const armor = armorLine(combatant);
             const condition = conditionLine(combatant);
+            const timeLeft = props.doing ? timeLeftLine(state, combatant) : null;
             const tag = taskTag(combatant);
             const held = heldBackTag(combatant);
             return (
@@ -194,6 +198,16 @@ function Combatants(props: {
                   {healthLine(combatant)}
                   {armor === null || props.narrow === true ? null : (
                     <span className="combat-row-armor"> {armor}</span>
+                  )}
+                  {/* CSIM2, Fight, Combatants: its Time left, in a Turn-based Tactical combat. */}
+                  {timeLeft === null ? null : (
+                    <span
+                      className="combat-row-time"
+                      title="Time left"
+                      data-testid={`combat-time-left-${combatant.id}`}
+                    >
+                      {timeLeft}
+                    </span>
                   )}
                 </span>
                 {condition !== null ? (
@@ -1173,6 +1187,12 @@ export function CombatPanel(props: {
                             ? null
                             : ` ${props.waitingUseExplosiveLine}`}
                         </p>
+                        {/* Its Time left, in a Turn-based Tactical combat. */}
+                        {timeLeftOfWholeLine(state, combatant) === null ? null : (
+                          <p className="combat-panel-line num" data-testid="combat-selected-time-left">
+                            {timeLeftOfWholeLine(state, combatant)}
+                          </p>
+                        )}
                         {/* While the Selection holds more Combatants, a line says how many. */}
                         {moreSelectedLine(group.length - 1) === null ? null : (
                           <p className="combat-panel-line" data-testid="combat-selected-more">
@@ -1266,7 +1286,7 @@ export function CombatPanel(props: {
                       <>
                         {/* The Shot type that a Shoot by pointer names, of those the Weapon handling offers, or a Strike. */}
                         <div className="combat-panel-buttons" data-testid="combat-shot-types">
-                          {shotTypeButtons(combatant).map(({ shotType, label }) => (
+                          {shotTypeButtons(combatant).map(({ shotType, label, tooltip }) => (
                             <Button
                               key={shotType}
                               testId={`combat-shot-type-${shotType}`}
@@ -1276,7 +1296,7 @@ export function CombatPanel(props: {
                                   ? 'combat-marked'
                                   : ''
                               }
-                              tooltip={`A Shoot given by pointer names the ${label}`}
+                              tooltip={tooltip}
                               onClick={() => {
                                 props.sight.onShotType(shotType);
                               }}
@@ -1288,7 +1308,7 @@ export function CombatPanel(props: {
                             testId="combat-strike"
                             sound="select"
                             className={props.sight.strikeMarked ? 'combat-marked' : ''}
-                            tooltip="A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant"
+                            tooltip={strikeTooltip(state)}
                             onClick={props.sight.onStrikeMark}
                           >
                             Strike
@@ -1296,7 +1316,11 @@ export function CombatPanel(props: {
                         </div>
                         {/* The body of the Combatant: each button gives it the Face with the rest as it is. */}
                         <div className="combat-panel-buttons" data-testid="combat-body">
-                          {bodyButtons(combatant, props.sight.ownOutlook).map((button) => (
+                          {bodyButtons(
+                            combatant,
+                            props.sight.ownOutlook,
+                            state.turn === null ? null : state.rules,
+                          ).map((button) => (
                             <Button
                               key={button.key}
                               testId={`combat-body-${button.key}`}

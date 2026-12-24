@@ -702,7 +702,7 @@ describe('TCOMBAT: Blast, Breaking', () => {
     expect(pathOf(state).tiles.length).toBeGreaterThan(4);
     expect(pathOf(state).tiles.at(-2)).toEqual(at(7, 5));
     // After it the Path leads straight east, over the Edge on which the Half-wall stood.
-    expect(pathOf(burst)).toEqual({
+    expect(pathOf(burst)).toMatchObject({
       tiles: [at(3, 5), at(4, 5), at(5, 5), tile],
       time: 4 * RULES.standardStep.stepTime,
     });

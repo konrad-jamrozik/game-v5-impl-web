@@ -85,8 +85,8 @@ function duckOf(sim: Sim, unit: Unit): Next | null {
 
 /**
  * TCOMBAT, Tactical orders, Go to: the Tiles of the Path of a Step type and of the least time from the Tile of a
- * Combatant to a Tile, in order, with the time of the Path; null when no Path leads there. `closed` is that of
- * `tilesInUse` for the other Combatants.
+ * Combatant to a Tile, in order, with the time of the Path and that at which it comes to each of them; null when no
+ * Path leads there. `closed` is that of `tilesInUse` for the other Combatants.
  */
 export function pathOfGoTo(
   sim: Sim,
@@ -94,16 +94,19 @@ export function pathOfGoTo(
   target: number,
   stepType: StepType,
   closed: Uint8Array,
-): { readonly tiles: readonly number[]; readonly time: number } | null {
+): { readonly tiles: readonly number[]; readonly time: number; readonly times: Int32Array } | null {
   if (unit.at === target) {
-    return { tiles: [], time: 0 };
+    return { tiles: [], time: 0, times: NO_TIMES };
   }
   const steps = stepTimesOf(sim, unit, stepTypeNow(unit, stepType));
   // Burning Tiles, Steps: a Step goes to a Burning Tile only from a Burning Tile.
   const field = pathField(sim.ground, steps, unit.at, closed, undefined, target, sim.flames);
   const tiles = pathTo(field, target);
-  return tiles.length === 0 ? null : { tiles, time: field.time[target] as number };
+  return tiles.length === 0 ? null : { tiles, time: field.time[target] as number, times: field.time };
 }
+
+/** The times of a Path without a Tile. */
+const NO_TIMES = new Int32Array(0);
 
 /**
  * TCOMBAT, Tactical orders: what a Combatant that makes no Tactical action does next for a Tactical order before the

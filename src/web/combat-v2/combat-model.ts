@@ -34,6 +34,7 @@ import {
   isDucking,
   otherSide,
   rotatedFacing,
+  rulesTimeOf,
   sameCombatMap,
   stanceOf,
   timeUnitsOf,
@@ -66,8 +67,10 @@ import {
   type TacticalLogEntry,
   type TacticalOrderRequest,
   type TacticalOutlook,
+  type TacticalRules,
   type TacticalPlan,
   type TacticalShotOption,
+  type TacticalSideTurn,
   type TacticalShotRecord,
   type TacticalSighting,
   type TacticalStrain,
@@ -188,6 +191,8 @@ export const PAUSE_KEY_CODE = 'Backquote';
 /** CSIM2, Run controls: the Space key presses Play, and the Period key presses "+1 TU". */
 export const PLAY_KEY = ' ';
 export const STEP_KEY = '.';
+/** CSIM2, Fight, End Side turn: the key that presses it in a Turn-based Tactical combat. */
+export const END_SIDE_TURN_KEY = 'Backspace';
 /** CSIM2, Sight: the keys of the select and of the checkbox. */
 export const LINE_OF_SIGHT_KEY = 'V';
 export const SIGHT_LINES_KEY = 'G';
@@ -360,6 +365,48 @@ export const timeUnitsText = (ticks: number): string => pointsText(ticks * 10);
  */
 export function timeLine(time: number, running: boolean): string {
   return `${running ? wholeTimeUnits(time) : timeUnitsText(time)} TU`;
+}
+
+/**
+ * CSIM2, Fight, Side turn: the Side turn under way in a Turn-based Tactical combat and whose it is, e.g.
+ * "Side turn 5: Agents' side"; null in a Simultaneous one, which has none.
+ */
+export function sideTurnLine({ turn }: Pick<TacticalCombatState, 'turn'>): string | null {
+  return turn === null ? null : `Side turn ${turn.number}: ${SIDE_NAMES[turn.side]}`;
+}
+
+/**
+ * CSIM2, Fight, End Side turn: why the button is disabled, e.g. since the Tactical AI plays the side that acts; null
+ * while whoever plays that side may end its Side turn.
+ */
+export function endSideTurnDisabledReason({ turn, stage, aiOn }: TacticalCombatState): string | null {
+  if (turn === null || stage !== 'fight') {
+    return 'No Side turn is under way';
+  }
+  if (aiOn[turn.side]) {
+    return `The AI plays the ${SIDE_NAMES[turn.side]}. Untick "AI plays this side" to play it by hand`;
+  }
+  return turn.ended ? 'The Side turn has ended' : null;
+}
+
+/**
+ * CSIM2, Fight, Combatants: the Time left of a Combatant Able to fight in a Turn-based Tactical combat, e.g. "12.6 TU";
+ * null for any other Combatant, and in a Simultaneous Tactical combat.
+ */
+export function timeLeftLine(state: TacticalCombatState, combatant: TacticalCombatant): string | null {
+  return state.turn === null || !ableToFight(combatant)
+    ? null
+    : `${timeUnitsText(combatant.timeLeft ?? 0)} TU`;
+}
+
+/**
+ * CSIM2, Fight, Selected Combatant: the Time left of a Combatant beside the time that each has in a Side turn, e.g.
+ * "Time left 12.6 / 20 TU"; null where `timeLeftLine` is null.
+ */
+export function timeLeftOfWholeLine(state: TacticalCombatState, combatant: TacticalCombatant): string | null {
+  return timeLeftLine(state, combatant) === null
+    ? null
+    : `Time left ${timeUnitsText(combatant.timeLeft ?? 0)} / ${timeUnitsText(state.rules.sideTurnTime)} TU`;
 }
 
 /** CSIM2, Fight, Combatants: current health over `health`, e.g. "24 / 30". */
@@ -609,6 +656,9 @@ export const BAR_LOOKS: readonly Pick<SymbolLook, 'key' | 'colour' | 'name'>[] =
   { key: 'stun', colour: 'var(--accent)', name: 'Stun' },
 ];
 
+/** CSIM2, Layout: what the legend shows of the Time left bar of a Turn-based Tactical combat. */
+export const TIME_LEFT_LOOK = { colour: 'var(--positive-bright)', name: 'Time left' } as const;
+
 /** CSIM2, Fight, Sides and Selected Combatant: one button of a Stance; that of AI leaves it to the Tactical AI. */
 export interface StanceButton {
   readonly key: string;
@@ -751,12 +801,27 @@ export const OPENING_SHOT_TYPE: ShotType = 'snapShot';
 
 /**
  * CSIM2, Fight, Selected Combatant: the row of buttons that set the Shot type that a Shoot by pointer names: one for
- * each Shot type that the Weapon handling of the Combatant offers, each named as the Glossary names its Shot type.
+ * each Shot type that the Weapon handling of the Combatant offers, each named as the Glossary names its Shot type, and
+ * in a Turn-based Tactical combat followed by its Shot cost, e.g. "Snap shot · 5 TU".
  */
-export function shotTypeButtons(
-  combatant: TacticalCombatant,
-): { readonly shotType: ShotType; readonly label: string }[] {
-  return combatant.handling.shotTypes.map((shotType) => ({ shotType, label: SHOT_TYPE_NAMES[shotType] }));
+export function shotTypeButtons(combatant: TacticalCombatant): {
+  readonly shotType: ShotType;
+  readonly label: string;
+  readonly tooltip: string;
+}[] {
+  const { shotTypes, shotCosts } = combatant.handling;
+  return shotTypes.map((shotType, place) => {
+    const name = SHOT_TYPE_NAMES[shotType];
+    const cost = shotCosts?.[place];
+    const tooltip = `A Shoot given by pointer names the ${name}`;
+    return cost === undefined
+      ? { shotType, label: name, tooltip }
+      : {
+          shotType,
+          label: `${name} · ${timeUnitsText(cost)} TU`,
+          tooltip: `${tooltip}, which takes ${timeUnitsText(cost)} TU of its Time left`,
+        };
+  });
 }
 
 /**
@@ -811,7 +876,14 @@ export function faceInForce(combatant: TacticalCombatant): {
  * which the one of the Lean it has is marked and takes that Lean away. A Lean button is disabled where `outlook`, the
  * outlook of the Combatant on its Tile, says that the rules allow no Lean out that way; without an outlook none is.
  */
-export function bodyButtons(combatant: TacticalCombatant, outlook: TacticalOutlook | null): BodyButton[] {
+export function bodyButtons(
+  combatant: TacticalCombatant,
+  outlook: TacticalOutlook | null,
+  costs: Pick<TacticalRules, 'kneelTime' | 'standUpTime' | 'leanTime'> | null = null,
+): BodyButton[] {
+  // In a Turn-based Tactical combat, whose rules are `costs`: what of its Time left it takes.
+  const taking = (time: number | undefined): string =>
+    time === undefined ? '' : `, which takes ${timeUnitsText(time)} TU of its Time left`;
   const unable = ableToFight(combatant) ? null : `${combatant.name} is not Able to fight`;
   const rest = faceInForce(combatant);
   const face = (kneeling: boolean, lean: Direction | null): TacticalInput => ({
@@ -826,8 +898,8 @@ export function bodyButtons(combatant: TacticalCombatant, outlook: TacticalOutlo
       marked: combatant.kneeling,
       disabledReason: unable,
       tooltip: combatant.kneeling
-        ? 'Give the Combatant the Face in which it is not Kneeling, with its Facing and its Lean as they are'
-        : 'Give the Combatant the Face in which it is Kneeling, with its Facing and its Lean as they are',
+        ? `Give the Combatant the Face in which it is not Kneeling, with its Facing and its Lean as they are${taking(costs?.standUpTime)}`
+        : `Give the Combatant the Face in which it is Kneeling, with its Facing and its Lean as they are${taking(costs?.kneelTime)}`,
       input: face(!combatant.kneeling, rest.lean),
     },
     ...DIRECTIONS.map((direction): BodyButton => {
@@ -839,14 +911,20 @@ export function bodyButtons(combatant: TacticalCombatant, outlook: TacticalOutlo
         marked: has,
         disabledReason:
           unable ?? (allowed ? null : `The rules allow no Lean out to the ${direction} from this Tile`),
-        tooltip: has
-          ? 'Give the Combatant the Face without a Lean, with its Facing as it is'
-          : `Give the Combatant the Face with the Lean to the ${direction}, with its Facing as it is`,
+        tooltip: `${
+          has
+            ? 'Give the Combatant the Face without a Lean, with its Facing as it is'
+            : `Give the Combatant the Face with the Lean to the ${direction}, with its Facing as it is`
+        }${taking(costs?.leanTime)}`,
         input: face(rest.kneeling, has ? null : direction),
       };
     }),
   ];
 }
+
+/** CSIM2, Fight, Selected Combatant: the tooltip of Strike, in a Turn-based Tactical combat with what a Blow takes. */
+export const strikeTooltip = ({ turn, rules }: TacticalCombatState): string =>
+  `A click that would give a Shoot gives a Strike, which reaches an opponent beside the Combatant${turn === null ? '' : ` and takes ${timeUnitsText(rules.blowTime)} TU of its Time left`}`;
 
 /** CSIM2, Fight, Selected Combatant: one button of the last row: an Explosive the Combatant carries. */
 export interface ExplosiveButton {
@@ -883,6 +961,10 @@ export function explosiveButtons(
     }
     const set = explosive.delivery === 'set';
     const isMarked = marked === explosive.id;
+    const taking =
+      state.turn === null
+        ? ''
+        : `. Its Release takes ${timeUnitsText(explosive.releaseTime)} TU of the Time left of the Combatant`;
     // Set: the Explosive is set on the Tile the Combatant stands on, so a click on another Tile sends it there first.
     const click = set
       ? 'a click on the Tile the Combatant stands on gives it the Use explosive with it there, and a click on another Tile gives it the Go to that Tile and then the Use explosive'
@@ -894,8 +976,8 @@ export function explosiveButtons(
         marked: isMarked,
         disabledReason: unable,
         tooltip: isMarked
-          ? `The ${explosive.name} is marked: ${click}. Press again, or Escape, to take the mark away`
-          : `Mark the ${explosive.name}: the Map view then shows what its Blast would do at the Tile under the pointer, and ${click}`,
+          ? `The ${explosive.name} is marked: ${click}. Press again, or Escape, to take the mark away${taking}`
+          : `Mark the ${explosive.name}: the Map view then shows what its Blast would do at the Tile under the pointer, and ${click}${taking}`,
       },
     ];
   });
@@ -1150,9 +1232,9 @@ const shotWord = (shotType: ShotType): string => SHOT_TYPE_NAMES[shotType].repla
 
 /**
  * CSIM2, Orders by pointer, Outlook: the Hit chance of a shot, for a Shot type of several Fires that of its first and
- * of its last, e.g. "Snap 26.6%" or "Burst 26.6% to 9.1%".
+ * of its last, e.g. "Snap 26.6%" or "Burst 26.6% to 9.1%", and with `costs` its Shot cost, e.g. "Snap 26.6% for 5 TU".
  */
-function shotChances(shot: TacticalShotOption): string {
+function shotChances(shot: TacticalShotOption, costs: boolean): string {
   const first = shot.fires[0];
   const last = shot.fires.at(-1);
   if (first === undefined || last === undefined) {
@@ -1162,11 +1244,19 @@ function shotChances(shot: TacticalShotOption): string {
     shot.fires.length === 1
       ? thousandthsText(first.hitChance)
       : `${thousandthsText(first.hitChance)} to ${thousandthsText(last.hitChance)}`;
-  return `${shotWord(shot.shotType)} ${chances}`;
+  return `${shotWord(shot.shotType)} ${chances}${costs ? ` for ${timeUnitsText(shot.time)} TU` : ''}`;
 }
 
-/** CSIM2, Orders by pointer, Path: the time of the Path of a Go to in Ticks, e.g. "Go to: 137 Ticks". */
-export function goToLine(time: number): string {
+/**
+ * CSIM2, Orders by pointer, Path: the time of the Path of a Go to in Ticks, e.g. "Go to: 137 Ticks", and in a Turn-based
+ * Tactical combat what of the Time left `left` it takes, e.g. "Go to: 13.7 of 20 TU", or that it ends on the way.
+ */
+export function goToLine(time: number, left: number | null = null): string {
+  if (left !== null) {
+    return time <= left
+      ? `Go to: ${timeUnitsText(time)} of ${timeUnitsText(left)} TU`
+      : `Go to: ${timeUnitsText(time)} TU, Time left ${timeUnitsText(left)} TU, so it stops on the way`;
+  }
   return `Go to: ${groupDigits(time)} ${time === 1 ? 'Tick' : 'Ticks'}`;
 }
 
@@ -1185,10 +1275,11 @@ export function sightingLine(
   sighting: TacticalSighting | null,
   shots: readonly TacticalShotOption[],
   known: string | null = null,
+  costs = false,
 ): string {
   const share = sighting === null ? 0 : Math.round(sighting.share * 100);
   const outside = sighting !== null && !sighting.inFrontOfIt ? ', not facing it' : '';
-  const chances = shots.map((shot) => ` · ${shotChances(shot)}`);
+  const chances = shots.map((shot) => ` · ${shotChances(shot, costs)}`);
   return `${name}: sees ${share}% of ${selectedName}${outside}${known === null ? '' : ` · ${known}`}${chances.join('')}`;
 }
 
@@ -1241,6 +1332,7 @@ export function outlookLines(
       sighting,
       shotsAt(id),
       knownAs(state.combatants.find((combatant) => combatant.id === id)),
+      state.turn !== null,
     );
   return [
     ...outlook.sighted.map((sighting) => line(sighting.combatant, sighting)),
@@ -1283,6 +1375,10 @@ export const POV_HELP_LINE =
 export const STRAIN_HELP_LINE =
   'Running, throwing, and striking take Energy, the more the heavier the load, and rest brings it back; a Winded Combatant cannot sprint. Shots and Blasts that pass close bring Suppression, which spoils its shots and slows its steps until it fades, and at its worst has it Ducking. Wounds, the fall of others of its side, and the sight of a terrible opponent lower Morale, and a Combatant with little of it may lose its nerve: it freezes, flees, or fires wildly for a while. A stun grenade and a Blow bring Stun, which knocks a Combatant Unconscious once it reaches its current health. The Strain and Attributes part under Selected Combatant shows all of it, and what each value is.';
 
+/** CSIM2, Setup, Combat mode, and Fight: the help line of a Turn-based Tactical combat. */
+export const SIDE_TURNS_HELP_LINE =
+  "The Combat mode in the setup says how a Tactical combat goes: Simultaneous, where both sides act at the same time, or Turn-based, where they act one after the other, each in a Side turn, the Agents' side first. In a Side turn of its side each Combatant has the same Time left, and all it does takes of it: each Step, which takes the less the greater its Speed, each change of its body, each throw and Strike, and each shot its Shot cost, which holds the whole Aim. What it keeps is for Reaction shots in the next Side turn of the other side: it shoots at an opponent that does something in sight and in front of it, while its Time left times its Reflexes is more than that of the opponent. An order by pointer is carried out at once, and a Combatant may be given one after another while its Time left suffices. End Side turn, or the Backspace key, ends the Side turn of a side that the AI does not play. The green bar under a Combatant is its Time left. What Combatants do one after the other is shown at the same time wherever the one does not depend on the other.";
+
 /** CSIM2, Help dialog: its first part tells what the pointer does, and lists the keys of the screen. */
 export const HELP_TITLE = 'Pointer and keys';
 
@@ -1295,6 +1391,7 @@ export const VIEW_HELP_PART: { readonly heading: string; readonly text: string }
 export const HELP_PARTS: readonly { readonly heading: string; readonly text: string }[] = [
   { heading: 'Placement', text: PLACEMENT_HELP_LINE },
   { heading: 'Fight', text: ORDERS_HELP_LINE },
+  { heading: 'Side turns', text: SIDE_TURNS_HELP_LINE },
   { heading: 'Explosives', text: EXPLOSIVES_HELP_LINE },
   { heading: 'Blasts', text: BLAST_HELP_LINE },
   { heading: 'Line of sight', text: SIGHT_HELP_LINE },
@@ -1303,7 +1400,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {
     heading: 'Run',
-    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
+    text: 'Space: Play or Pause. 1 to 6: the Speeds, from 0.1× to 4×. Backquote: Pause. Period: +1 TU. Backspace: End Side turn. Left arrow, Right arrow: Rotate in Placement, and after it the slider of the replay, up to the latest moment of the fight.',
   },
   VIEW_HELP_PART,
 ];
@@ -1344,10 +1441,11 @@ function shotsByCombatant(entry: TacticalFireRecord): Map<string, TacticalShotRe
 /**
  * CSIM2, Log lines: the line of a Fire, e.g. "Agent 1 → Soldier 2: Snap shot, Spread 7.8°, 26.6%, hits: armor −4,
  * health −9", or, for a Fire of several shots, "…, 26.6%, 3 of 8 hit: armor −4, health −9; 1 hits Soldier 5: health
- * −3". A Fire that leaves a Combatant it hit dead or Incapacitated ends by saying so.
+ * −3". A Fire that leaves a Combatant it hit dead or Incapacitated ends by saying so. That of a Reaction shot says that
+ * it is one, e.g. "Soldier 2 → Agent 1: Reaction shot, Snap shot, Spread 7.8°, …".
  */
 function fireText(state: TacticalCombatState, pieces: PieceCatalog, entry: TacticalFireRecord): string {
-  const head = `${nameOf(state, entry.shooter)} → ${nameOf(state, entry.target)}: ${SHOT_TYPE_NAMES[entry.shotType]}`;
+  const head = `${nameOf(state, entry.shooter)} → ${nameOf(state, entry.target)}: ${entry.reaction === true ? 'Reaction shot, ' : ''}${SHOT_TYPE_NAMES[entry.shotType]}`;
   const [first] = entry.shots;
   if (first === undefined || entry.spread === null || entry.hitChance === null) {
     return `${head}, no shot`;
@@ -1488,6 +1586,8 @@ function inputText(state: TacticalCombatState, input: TacticalInput): string {
     }
     case 'setTacticalAi':
       return `The AI of the ${SIDE_NAMES[input.side]} is turned ${input.on ? 'on' : 'off'}`;
+    case 'endSideTurn':
+      return 'The Side turn is ended by hand';
   }
 }
 
@@ -1525,6 +1625,8 @@ export function logText(state: TacticalCombatState, pieces: PieceCatalog, entry:
       return `${nameOf(state, entry.combatant)} comes to`;
     case 'collapsed':
       return `${nameOf(state, entry.combatant)} drops from exhaustion`;
+    case 'sideTurn':
+      return `Side turn ${entry.number}: ${SIDE_NAMES[entry.side]}`;
   }
 }
 
@@ -1745,9 +1847,16 @@ export type StepOffer =
 /**
  * CSIM2, End and replay: what a step does at a time of a Tactical combat whose latest moment is `latest`. It moves the
  * replay, no further than the start or that moment. At that moment of a fight that has not ended, the steps of +1 Tick
- * and of +1 TU let the fight itself go on by as much, and the greater ones do nothing.
+ * and of +1 TU let the fight itself go on by as much, and the greater ones do nothing. Nor do those while the fight
+ * `waits` for whoever plays the side whose Side turn it is.
  */
-export function stepOffer(step: ReplayStep, time: number, latest: number, ended: boolean): StepOffer {
+export function stepOffer(
+  step: ReplayStep,
+  time: number,
+  latest: number,
+  ended: boolean,
+  waits = false,
+): StepOffer {
   const ticks = replayStepTicks(step);
   if (ticks < 0) {
     return time <= 0
@@ -1759,6 +1868,9 @@ export function stepOffer(step: ReplayStep, time: number, latest: number, ended:
   }
   if (ended) {
     return { kind: 'none', reason: 'This is the end of the fight' };
+  }
+  if (waits) {
+    return { kind: 'none', reason: 'The Side turn waits for a Tactical order or for End Side turn' };
   }
   return step.by === 1
     ? { kind: 'goOn', ticks: ticks / TICK }
@@ -3306,14 +3418,22 @@ export function blastsRead(
   return { entries: state.log.length, effects, before, open };
 }
 
-/** CSIM2, Blasts on the Map view, Flames: the Burning Tiles of a state, over each of which flames stand. */
+/**
+ * CSIM2, Blasts on the Map view, Flames: the Burning Tiles of a state, over each of which flames stand. In a Turn-based
+ * Tactical combat a Tile burns by the time of the rules, which stands still while a Side turn is shown, so its flames
+ * are drawn as those of one that has burned for a while and burns on for what the rules leave it.
+ */
 export function flamesOf(state: TacticalCombatState): FlameTile[] {
+  const rules = rulesTimeOf(state);
   return state.burning.map(({ tile, since, until }) => ({
     tile,
-    since: since / TIME_UNIT,
-    until: until / TIME_UNIT,
+    since: (state.turn === null ? since : Math.min(since, state.time - FLAMES_FLARED)) / TIME_UNIT,
+    until: (state.turn === null ? until : state.time + until - rules) / TIME_UNIT,
   }));
 }
+
+/** For how long a Tile burns until its flames are at their full height, in hundredths of a Time Unit. */
+const FLAMES_FLARED = 10 * TIME_UNIT;
 
 /**
  * CSIM2, Blasts on the Map view, Flames: the Tiles of a Tactical combat that burn or have burned, each with the time
@@ -3331,7 +3451,9 @@ export function scorchedTiles(
   const key = (tile: TilePosition): number => tile.y * state.map.width + tile.x;
   const known = new Map((kept ?? []).map((tile) => [key(tile.tile), tile]));
   let changed = false;
-  for (const { tile, since } of state.burning) {
+  for (const { tile, since: burnsSince } of state.burning) {
+    // In a Turn-based Tactical combat: from when a state first shows that it burns.
+    const since = state.turn === null ? burnsSince : state.time;
     const had = known.get(key(tile));
     if (had === undefined || had.since > since / TIME_UNIT) {
       known.set(key(tile), { tile, since: since / TIME_UNIT });
@@ -3703,7 +3825,13 @@ export function explosiveTokensLine(state: TacticalCombatState, side: Side): str
     state.ai,
     state.combatants.filter((combatant) => combatant.side === side).length,
   );
-  const held = explosiveTokensHeld(state.ai, state.combatants, side, state.tacticians[side], state.time);
+  const held = explosiveTokensHeld(
+    state.ai,
+    state.combatants,
+    side,
+    state.tacticians[side],
+    rulesTimeOf(state),
+  );
   return `Explosive tokens ${held} / ${atBegin}`;
 }
 
@@ -3843,6 +3971,11 @@ function figureSymbols(
                 armor: combatant.effectiveArmor > 0 ? clamp01(currentArmor / combatant.effectiveArmor) : null,
               }
             : null,
+        // What an opponent has left of its time is nothing that the side whose knowledge is shown knows.
+        timeLeft:
+          state.turn !== null && readings.healthBars && stands && !opponent
+            ? clamp01((combatant.timeLeft ?? 0) / state.rules.sideTurnTime)
+            : null,
         strain: strain === null || opponent ? [] : strainStrips(combatant, strainOf.get(combatant.id)),
       },
     ];
@@ -3880,9 +4013,37 @@ function figureLabels(
 }
 
 /**
+ * CSIM2, Symbols, Go to marks: the Tiles that each Combatant still steps to in the Side turn shown, by its place among the
+ * Combatants, in their order: the rules have made these Steps, and they are shown one after another.
+ */
+const stepsAhead = new WeakMap<object, ReadonlyMap<number, readonly TilePosition[]>>();
+function stepsAheadIn({ pending }: TacticalSideTurn): ReadonlyMap<number, readonly TilePosition[]> {
+  let steps = stepsAhead.get(pending);
+  if (steps === undefined) {
+    const found = new Map<number, TilePosition[]>();
+    for (const { combatants } of pending) {
+      for (const { place, now } of combatants) {
+        if (now.tile !== undefined) {
+          const tiles = found.get(place);
+          if (tiles === undefined) {
+            found.set(place, [now.tile]);
+          } else {
+            tiles.push(now.tile);
+          }
+        }
+      }
+    }
+    steps = found;
+    stepsAhead.set(pending, steps);
+  }
+  return steps;
+}
+
+/**
  * CSIM2, Symbols, Go to marks: where the Job of a Combatant in a Plan has it go, while it is not there: that Tile, what
  * is left of its way, and the Tile of the way on which it waits for the others until they are ready. Null for a
- * Combatant that goes nowhere by a Job, e.g. one that has a Tactical order by hand.
+ * Combatant that goes nowhere by a Job, e.g. one that has a Tactical order by hand. In a Turn-based Tactical combat: the
+ * way it still goes in the Side turn shown, whoever gave it.
  */
 export function wayOfJob(
   state: TacticalCombatState,
@@ -3893,6 +4054,12 @@ export function wayOfJob(
   readonly waits: TilePosition | null;
 } | null {
   const { side, order, tile } = combatant;
+  if (state.turn !== null) {
+    const place = state.combatants.findIndex((item) => item.id === combatant.id);
+    const path = stepsAheadIn(state.turn).get(place) ?? [];
+    const last = path.at(-1);
+    return last === undefined ? null : { tile: last, path, waits: null };
+  }
   if (!state.aiOn[side] || !ableToFight(combatant) || (order !== null && order.by !== 'ai')) {
     return null;
   }
@@ -3915,7 +4082,8 @@ export function wayOfJob(
 
 /** CSIM2, Symbols, Go to marks: the Tile that a Combatant goes to, by its Job or by its Go to; null for one that stays. */
 const goesTo = (state: TacticalCombatState, combatant: TacticalCombatant): TilePosition | null =>
-  wayOfJob(state, combatant)?.tile ?? (combatant.order?.kind === 'goTo' ? combatant.order.tile : null);
+  wayOfJob(state, combatant)?.tile ??
+  (combatant.order?.kind === 'goTo' && state.turn === null ? combatant.order.tile : null);
 
 /**
  * CSIM2, Symbols, Go to marks: where each Combatant Able to fight goes, on the floor, but for none of the opponents of

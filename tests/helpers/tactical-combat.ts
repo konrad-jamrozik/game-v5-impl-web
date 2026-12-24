@@ -116,6 +116,7 @@ export const PARAMETERS: TacticalCombatParametersGdr = {
   burnInterval: 50,
   burnDamage: 4,
   doorBurnTime: 220,
+  sideTurnTime: 200,
   timeLimit: 60000,
 };
 export const RULES = tacticalRulesOf(PARAMETERS);
@@ -321,6 +322,14 @@ export const TEST_SCOPED_RIFLE: WeaponHandling = {
   pellets: null,
   pelletSpread: null,
 };
+
+/** The Fixture Weapon handlings as a Turn-based Tactical combat holds them, i.e. with their Shot costs, in Ticks. */
+const TURN_BASED_HANDLINGS: readonly WeaponHandling[] = [
+  { ...TEST_RIFLE, shotCosts: [50, 70, 120, 90] },
+  { ...TEST_CARBINE, shotCosts: [30, 50] },
+  { ...TEST_SHOTGUN, shotCosts: [40, 70] },
+  { ...TEST_SCOPED_RIFLE, shotCosts: [70, 100, 150, 200] },
+];
 
 /**
  * Fixture Explosives, each time in Ticks and each radius in hundredths of a Tile. The Test frag grenade has the values
@@ -583,6 +592,7 @@ export const CONTENT: TacticalContent = {
   archetypes: gdrs.combatantArchetypes,
   teams: gdrs.tacticalCombatTeams,
   handlings: [TEST_RIFLE, TEST_CARBINE, TEST_SHOTGUN, TEST_SCOPED_RIFLE],
+  turnBasedHandlings: TURN_BASED_HANDLINGS,
   explosives: [TEST_FRAG, TEST_INCENDIARY, TEST_ROCKET, TEST_CHARGE],
   // The Weapons and the Armors of the Game build, and the Fixture ones.
   weapons: new Map([...gdrs.weapons, ...TEST_WEAPONS.map((weapon) => [weapon.id, weapon] as const)]),

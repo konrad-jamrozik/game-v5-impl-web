@@ -69,6 +69,7 @@ import {
   TICK,
   aimTime,
   fireSpreads,
+  shotTime,
   tileDistance,
   weaponHandlingOf,
   type AimConditions,
@@ -102,6 +103,7 @@ import {
   type Unit,
 } from './tactical-sim.ts';
 import {
+  COMBAT_MODES,
   NO_TACTICIAN,
   TACTICAL_COMBAT_FORMAT,
   aimTargetOf,
@@ -130,13 +132,16 @@ import {
   tacticalRulesOf,
   tacticalStrainRulesOf,
   tileOf,
+  type CombatMode,
   type TacticalAiRules,
   type TacticalBuild,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalDetectionRules,
   type TacticalInput,
+  type TacticalOrderRequest,
   type TacticalRules,
+  type TacticalSideTurn,
   type TacticalStrainRules,
 } from './tactical-state.ts';
 import {
@@ -150,6 +155,9 @@ import {
 } from './tactical-ticks.ts';
 import { divideByPlace, takeJobs } from './plan-side.ts';
 import { command, stanceOf, updateStances } from './tactician.ts';
+import { carryOut, showEnd, type Stopped } from './turn-actions.ts';
+import { madeSince, show, showDue, withAllShown } from './turn-changes.ts';
+import { advanceTurns, keepTurns, openTurns, stateOfTurns, stateShown } from './turns.ts';
 import { topOfSide } from './voxels.ts';
 
 /** What a Tactical combat reads of a Game build. */
@@ -167,6 +175,8 @@ export interface TacticalContent extends TacticalBuild {
   readonly teams: readonly TacticalCombatTeamGdr[];
   /** TCOMBAT, WeaponHandling: the Weapon handlings, in their authored order. */
   readonly handlings: readonly WeaponHandling[];
+  /** The same Weapon handlings as a Turn-based Tactical combat holds them, i.e. with their Shot costs. */
+  readonly turnBasedHandlings: readonly WeaponHandling[];
   /** TCOMBAT, Explosive: the Explosives, in their authored order. */
   readonly explosives: readonly Explosive[];
   /** The Armors of the Game build, by their identifiers: the Combatants wear them. */
@@ -184,7 +194,8 @@ export function tacticalContentOf(gdrs: GdrCatalog): TacticalContent {
     strain: tacticalStrainRulesOf(gdrs.tacticalStrainParameters),
     archetypes: gdrs.combatantArchetypes,
     teams: gdrs.tacticalCombatTeams,
-    handlings: gdrs.weaponHandlings.map(weaponHandlingOf),
+    handlings: gdrs.weaponHandlings.map((gdr) => weaponHandlingOf(gdr)),
+    turnBasedHandlings: gdrs.weaponHandlings.map((gdr) => weaponHandlingOf(gdr, true)),
     explosives: gdrs.explosives.map(explosiveOf),
     weapons: gdrs.weapons,
     armors: gdrs.armors,
@@ -201,8 +212,10 @@ export function shootingValuesOf(
   content: TacticalContent,
   handlingsValue: unknown,
   parametersValue: unknown,
+  turnBased = false,
 ): { readonly handlings: readonly WeaponHandling[]; readonly rules: TacticalRules } | Rejection {
-  let handlings = content.handlings;
+  const built = turnBased ? content.turnBasedHandlings : content.handlings;
+  let handlings = built;
   if (handlingsValue !== undefined) {
     if (!Array.isArray(handlingsValue)) {
       return malformed(
@@ -213,12 +226,10 @@ export function shootingValuesOf(
     if (!Array.isArray(read)) {
       return reject('value_not_permitted', `${read.problem}.`);
     }
-    const given = read.map(weaponHandlingOf);
+    const given = read.map((gdr) => weaponHandlingOf(gdr, turnBased));
     handlings = [
-      ...content.handlings.map(
-        (handling) => given.find((item) => item.weapon === handling.weapon) ?? handling,
-      ),
-      ...given.filter((item) => !content.handlings.some((handling) => handling.weapon === item.weapon)),
+      ...built.map((handling) => given.find((item) => item.weapon === handling.weapon) ?? handling),
+      ...given.filter((item) => !built.some((handling) => handling.weapon === item.weapon)),
     ];
   }
   let rules = content.rules;
@@ -244,6 +255,8 @@ export interface TacticalShotOption {
   readonly shotType: ShotType;
   /** The time of its Aim. */
   readonly aimTime: number;
+  /** The time from it to the next such shot, i.e. its Shot cost in a Turn-based Tactical combat. */
+  readonly time: number;
   /** Each of its Fires, in their order. */
   readonly fires: readonly TacticalFireOption[];
   /** The distance to the target, in Tiles. */
@@ -287,6 +300,10 @@ export interface TacticalPath {
   readonly tiles: readonly TilePosition[];
   /** The time of the Path. */
   readonly time: number;
+  /** TCOMBAT, Side turns: how many of its Tiles the Combatant comes to with its Time left; all in a Simultaneous one. */
+  readonly within: number;
+  /** TCOMBAT, Side turns: the Time left with which the Combatant would start along it; null in a Simultaneous one. */
+  readonly timeLeft: number | null;
 }
 
 const malformed = (message: string): Rejection => reject('malformed_input', message, 'invalid_input');
@@ -596,12 +613,18 @@ export function startTacticalCombat(
       `The Combat map is not valid: ${problems.map((problem) => problem.message).join(' ')}`,
     );
   }
+  // TCOMBAT, Combat mode: Simultaneous unless the setup says otherwise.
+  const mode = setup['mode'] ?? 'simultaneous';
+  if (!COMBAT_MODES.some((each): each is CombatMode => each === mode)) {
+    return malformed('The Combat mode of a setup is Simultaneous or Turn-based.');
+  }
+  const turnBased = mode === 'turnBased';
   const layout = layoutOf(map, content.pieces);
   const room = (side: Side): number => startingAreaTiles(layout, side).length;
   // Tactical combat in the Session API: the Weapon handlings and the TacticalCombatParameters that the setup gives
   // stand for this Tactical combat in place of those of the Game build. The state holds them, so that every rule of
   // it, and the Tactical combat played again, reads them.
-  const values = shootingValuesOf(content, setup['weaponHandlings'], setup['parameters']);
+  const values = shootingValuesOf(content, setup['weaponHandlings'], setup['parameters'], turnBased);
   if (isRejected(values)) {
     return values;
   }
@@ -652,10 +675,16 @@ export function startTacticalCombat(
   if (!isPermittedSeed(seed)) {
     return reject('seed_not_permitted', 'The seed must be a permitted Campaign seed.');
   }
-  const combatants = combatantsAtStart(map, { agents, enemies }, content, seed, { rules, ai, strain });
+  const placed = combatantsAtStart(map, { agents, enemies }, content, seed, { rules, ai, strain });
+  // TCOMBAT, Time left: before its first Side turn a Combatant has the time of a whole one for Reaction shots.
+  const combatants = turnBased
+    ? placed.map((combatant) => ({ ...combatant, timeLeft: rules.sideTurnTime }))
+    : placed;
   const sim = simOf(
     {
       format: TACTICAL_COMBAT_FORMAT,
+      mode: mode as CombatMode,
+      turn: null,
       map,
       rules,
       ai,
@@ -770,11 +799,31 @@ function begin(state: TacticalCombatState, build: TacticalBuild): TacticalCombat
     unit.c.ai = { decided: 0, decideAt: 0, reactAt: null };
   }
   sim.log.push({ time: 0, kind: 'input', input: { kind: 'begin' } });
+  if (sim.turnBased) {
+    // Side turns: the Agents' side acts first.
+    sim.log.push({ time: 0, kind: 'sideTurn', side: 'agents', number: 1 });
+    checkEnd(sim);
+    return { ...stateOf(sim), turn: FIRST_SIDE_TURN };
+  }
   checkEnd(sim);
   // TAI, Tactician of a side: it acts at Begin.
   command(sim);
   return stateOf(sim);
 }
+
+/** TCOMBAT, Side turns: the first Side turn, as Begin starts it. */
+const FIRST_SIDE_TURN: TacticalSideTurn = {
+  side: 'agents',
+  number: 1,
+  started: 0,
+  shown: 0,
+  ended: false,
+  acts: 0,
+  quiet: 0,
+  done: [],
+  later: [],
+  pending: [],
+};
 
 /** The Combatant a Tactical input names, when it is Able to fight, or why the input is not allowed. */
 function actorOf(sim: Sim, id: unknown): Unit | Rejection {
@@ -810,6 +859,62 @@ function targetOf(sim: Sim, unit: Unit, id: string): Unit | Rejection {
     : reject('target_not_able_to_fight', `${target.c.name} is not Able to fight.`);
 }
 
+/** What an Order input asks for: the Combatant it names, with the Tactical order it gives, or null to take one. */
+interface OrderAsked {
+  readonly unit: Unit;
+  readonly order: TacticalOrderRequest | null;
+}
+
+/** TCOMBAT, Tactical inputs, Order: what an Order input asks for, or why the rules do not allow it. */
+function orderAskedOf(sim: Sim, input: Record<string, unknown>): OrderAsked | Rejection {
+  const unit = actorOf(sim, input['combatant']);
+  if (isRejected(unit)) {
+    return unit;
+  }
+  if (unit.c.unnerved !== null) {
+    return reject('unnerved', `${unit.c.name} is Unnerved and takes no Tactical order.`);
+  }
+  if (input['order'] === null) {
+    return unit.c.order === null
+      ? reject('no_tactical_order', `${unit.c.name} has no Tactical order.`)
+      : { unit, order: null };
+  }
+  const order = orderRequestOf(input['order'], sim.from.map);
+  if (order === null) {
+    return malformed(
+      'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Strike with a target, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
+    );
+  }
+  // The ground as it stands: a Tile whose Tile object fell holds none.
+  if (order.kind === 'goTo' && sim.ground.open[tileIndex(sim.ground, order.tile)] !== 1) {
+    return reject('tile_not_open', 'A Combatant goes to a Tile that holds no Tile object.');
+  }
+  if (order.kind === 'bomb') {
+    const explosive = sim.explosives.get(order.explosive);
+    if (explosive === undefined) {
+      return reject('unknown_explosive', 'The Tactical combat has no such Explosive.');
+    }
+    // Use explosive: it names an Explosive the Combatant carries. What else its Release asks is read when the Release
+    // would start, and the Use explosive fails where that does not hold.
+    if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
+      return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
+    }
+  }
+  if (order.kind === 'shoot' || order.kind === 'strike') {
+    const target = targetOf(sim, unit, order.target);
+    if (isRejected(target)) {
+      return target;
+    }
+  }
+  if (order.kind === 'shoot' && !unit.c.handling.shotTypes.includes(order.shotType)) {
+    return reject(
+      'shot_type_not_offered',
+      `The Weapon handling of ${unit.c.name} offers no ${SHOT_TYPE_NAMES[order.shotType]}.`,
+    );
+  }
+  return { unit, order };
+}
+
 /**
  * TCOMBAT, Tactical inputs, and TAI, Combatants the Tactical AI decides for: a Tactical input made in the fight: Order,
  * Start retreat, Cancel retreat, Set Stance, and Set Tactical AI. Returns the Tactical input as the rules read it, or
@@ -819,59 +924,23 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
   const time = sim.time;
   switch (input['kind']) {
     case 'order': {
-      const unit = actorOf(sim, input['combatant']);
-      if (isRejected(unit)) {
-        return unit;
+      const asked = orderAskedOf(sim, input);
+      if (isRejected(asked)) {
+        return asked;
       }
-      if (unit.c.unnerved !== null) {
-        return reject('unnerved', `${unit.c.name} is Unnerved and takes no Tactical order.`);
-      }
-      // Order: takes from the Combatant the Tactical order it has, so a decision falls due for it at once.
-      if (input['order'] === null) {
-        if (unit.c.order === null) {
-          return reject('no_tactical_order', `${unit.c.name} has no Tactical order.`);
-        }
+      const { unit, order } = asked;
+      if (order === null) {
+        // Order: takes from the Combatant the Tactical order it has, so a decision falls due for it at once.
         unit.c.order = null;
         decideBy(unit, time);
         breakOff(unit);
         return { kind: 'order', combatant: unit.c.id, order: null };
       }
-      const order = orderRequestOf(input['order'], sim.from.map);
-      if (order === null) {
-        return malformed(
-          'A Tactical order is a Go to with a Tile and a Step type, a Shoot with a target and a Shot type, a Strike with a target, a Face with a Facing, whether to be Kneeling, and a Lean or none, or a Use explosive with an Explosive and a Tile.',
-        );
-      }
-      // The ground as it stands: a Tile whose Tile object fell holds none.
-      if (order.kind === 'goTo' && sim.ground.open[tileIndex(sim.ground, order.tile)] !== 1) {
-        return reject('tile_not_open', 'A Combatant goes to a Tile that holds no Tile object.');
-      }
-      if (order.kind === 'bomb') {
-        const explosive = sim.explosives.get(order.explosive);
-        if (explosive === undefined) {
-          return reject('unknown_explosive', 'The Tactical combat has no such Explosive.');
-        }
-        // Use explosive: it names an Explosive the Combatant carries. What else its Release asks is read when the Release
-        // would start, and the Use explosive fails where that does not hold.
-        if ((unit.c.explosives[explosive.id] ?? 0) < 1) {
-          return reject('explosive_not_carried', `${unit.c.name} carries no ${explosive.name}.`);
-        }
-      }
-      if (order.kind === 'shoot' || order.kind === 'strike') {
-        const target = targetOf(sim, unit, order.target);
-        if (isRejected(target)) {
-          return target;
-        }
-      }
-      if (order.kind === 'shoot' && !unit.c.handling.shotTypes.includes(order.shotType)) {
-        return reject(
-          'shot_type_not_offered',
-          `The Weapon handling of ${unit.c.name} offers no ${SHOT_TYPE_NAMES[order.shotType]}.`,
-        );
-      }
       giveOrder(sim, unit, order, 'input');
       return { kind: 'order', combatant: unit.c.id, order };
     }
+    case 'endSideTurn':
+      return reject('no_side_turns', 'A Simultaneous Tactical combat has no Side turns.');
     case 'setStance': {
       const stance = input['stance'];
       if (stance !== null && !isStance(stance)) {
@@ -986,6 +1055,93 @@ function applyToFight(sim: Sim, input: Record<string, unknown>): TacticalInput |
   }
 }
 
+/** Why a Combatant did nothing at all for a Tactical order that an Order input gave it in its Side turn. */
+const notCarriedOut = (unit: Unit, stopped: Stopped): Rejection =>
+  stopped === 'time'
+    ? reject('time_left_not_enough', `${unit.c.name} has too little Time left for it.`)
+    : reject('order_not_carried_out', `${unit.c.name} cannot do that from where it stands.`);
+
+/**
+ * TCOMBAT, Side turns: applies a Tactical input to a Turn-based Tactical combat in the fight. The Combatant that an
+ * Order input names carries out its Tactical order at once, by the state after everything the rules have made, and it is
+ * then shown with whatever else is under way.
+ */
+function appliedToTurns(
+  state: TacticalCombatState,
+  input: Record<string, unknown>,
+  build: TacticalBuild,
+): TacticalCombatState | Rejection {
+  const turns = openTurns(state, build, seededShotRandom);
+  if (turns === null) {
+    return malformed(NOT_A_STATE);
+  }
+  const { sim, side } = turns;
+  /** Nothing has changed, so the Tactical combat goes on from the same state. */
+  const rejected = (rejection: Rejection): Rejection => {
+    keepTurns(turns, state);
+    return rejection;
+  };
+  if (sim.stage === 'ended') {
+    return rejected(
+      reject('tactical_combat_ended', 'The Tactical combat has ended, so it takes no Tactical input.'),
+    );
+  }
+  let read: TacticalInput;
+  if (input['kind'] === 'order') {
+    const asked = orderAskedOf(sim, input);
+    if (isRejected(asked)) {
+      return rejected(asked);
+    }
+    const { unit, order } = asked;
+    if (unit.c.side !== side || turns.ended) {
+      return rejected(
+        reject('not_its_side_turn', `${unit.c.name} acts in a Side turn of the ${SIDE_NAMES[unit.c.side]}.`),
+      );
+    }
+    if (order === null) {
+      return rejected(reject('no_tactical_order', `${unit.c.name} has no Tactical order.`));
+    }
+    read = { kind: 'order', combatant: unit.c.id, order };
+    sim.log.push({ time: turns.time, kind: 'input', input: read });
+    show(turns, turns.time, madeSince(turns), [], []);
+    const { acted, stopped } = carryOut(turns, unit, order, 'input');
+    if (!acted && stopped !== 'done' && stopped !== 'found') {
+      // The working form holds what it tried, so the Tactical combat is opened again from the state.
+      return notCarriedOut(unit, stopped);
+    }
+    turns.done = turns.done.filter((id) => id !== unit.c.id);
+  } else if (input['kind'] === 'endSideTurn') {
+    if (sim.aiOn[side]) {
+      return rejected(
+        reject('tactical_ai_is_on', `The Tactical AI of the ${SIDE_NAMES[side]} ends its Side turn.`),
+      );
+    }
+    if (turns.ended) {
+      return rejected(
+        reject('side_turn_ended', `The Side turn of the ${SIDE_NAMES[side]} has ended already.`),
+      );
+    }
+    turns.ended = true;
+    read = { kind: 'endSideTurn' };
+    sim.log.push({ time: turns.time, kind: 'input', input: read });
+  } else {
+    const applies = applyToFight(sim, input);
+    if (isRejected(applies)) {
+      return rejected(applies);
+    }
+    read = applies;
+    sim.log.push({ time: turns.time, kind: 'input', input: read });
+    // TAI, Side turns: what its Combatants do in the rest of the Side turn is settled anew.
+    turns.done = [];
+    turns.later = [];
+  }
+  sim.inputs.push({ time: turns.time, input: read });
+  show(turns, turns.time, madeSince(turns), [], []);
+  showEnd(turns);
+  showDue(turns);
+  return stateOfTurns(turns, state);
+}
+
 /** Applies a Tactical input to a state that `tacticalCombatStateOf` passed. */
 function applied(
   state: TacticalCombatState,
@@ -1010,10 +1166,14 @@ function applied(
       case 'setTacticalAi':
       case 'startRetreat':
       case 'cancelRetreat':
+      case 'endSideTurn':
         return reject('placement_not_ended', 'This Tactical input is made only in the fight.');
       default:
         return malformed('There is no such Tactical input.');
     }
+  }
+  if (state.mode === 'turnBased') {
+    return appliedToTurns(state, input, build);
   }
   const sim = simOf(state, build);
   const read = applyToFight(sim, input);
@@ -1074,6 +1234,14 @@ export function advanceTacticalCombat(
   if (state.stage === 'ended' || ticks === 0) {
     return state;
   }
+  if (state.mode === 'turnBased') {
+    const turns = openTurns(state, build, randomOf);
+    if (turns === null) {
+      return malformed(NOT_A_STATE);
+    }
+    advanceTurns(turns, ticks, each === undefined ? undefined : () => each(stateShown(turns, state)));
+    return stateOfTurns(turns, state);
+  }
   const read = probing.on ? probeStart('state.read') : 0;
   const sim = takeUp(state, build);
   if (probing.on) {
@@ -1118,10 +1286,25 @@ export function tacticalStateAt(
       'The time must be a whole number of Ticks from 0 to the time of the state.',
     );
   }
+  /** The state after the Ticks from the time of `from` to the time `to`. */
+  const goneOn = (from: TacticalCombatState, to: number): TacticalCombatState | null => {
+    if (from.mode === 'turnBased') {
+      const turns = openTurns(from, build, seededShotRandom);
+      if (turns === null) {
+        return null;
+      }
+      advanceTurns(turns, (to - from.time) / TICK);
+      return stateOfTurns(turns, from);
+    }
+    const sim = simOf(from, build);
+    advance(sim, (to - from.time) / TICK, seededShotRandom);
+    return stateOf(sim);
+  };
   let at = begin(
     {
       ...state,
       stage: 'placement',
+      turn: null,
       time: 0,
       openDoors: [],
       broken: [],
@@ -1146,9 +1329,8 @@ export function tacticalStateAt(
     if (record.time > time) {
       break;
     }
-    const sim = simOf(at, build);
-    advance(sim, (record.time - at.time) / TICK, seededShotRandom);
-    const next = applied(stateOf(sim), record.input, build);
+    const then = goneOn(at, record.time);
+    const next = then === null ? malformed(NOT_A_STATE) : applied(then, record.input, build);
     if (isRejected(next)) {
       return reject(
         'tactical_combat_not_replayed',
@@ -1157,10 +1339,24 @@ export function tacticalStateAt(
     }
     at = next;
   }
-  const sim = simOf(at, build);
-  advance(sim, (time - at.time) / TICK, seededShotRandom);
-  return stateOf(sim);
+  return goneOn(at, time) ?? malformed(NOT_A_STATE);
 }
+
+/**
+ * TCOMBAT, Side turns: the state by which whoever gives a Tactical order sees what it would come to: that after
+ * everything the rules have made, since the Tactical order is carried out from there.
+ */
+const settledSim = (state: TacticalCombatState, build: TacticalBuild): Sim =>
+  simOf(withAllShown(state), build);
+
+/**
+ * The time of the rules for a Combatant: in its own Side turn what it has spent of it has passed for it. In a
+ * Simultaneous Tactical combat there is one time for all.
+ */
+const timeFor = (state: TacticalCombatState, sim: Sim, unit: Unit): number =>
+  state.turn !== null && state.turn.side === unit.c.side
+    ? sim.time + sim.rules.sideTurnTime - (unit.c.timeLeft ?? 0)
+    : sim.time;
 
 /** The Combatant an operation asks about, or why it names none. */
 function combatantOf(sim: Sim, id: unknown): Unit | Rejection {
@@ -1215,7 +1411,7 @@ export function tacticalPath(
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
-  const sim = simOf(state, build);
+  const sim = settledSim(state, build);
   const unit = combatantOf(sim, id);
   if (isRejected(unit)) {
     return unit;
@@ -1227,15 +1423,30 @@ export function tacticalPath(
   if (!isStepType(stepType)) {
     return malformed('A Path is asked for a Step type.');
   }
+  // Side turns: getting up and leaning back take of the Time left before the first Step does.
+  const { turnBased, rules } = sim;
+  const lead = turnBased
+    ? (unit.c.kneeling ? rules.standUpTime : 0) + (unit.c.lean === null ? 0 : rules.leanTime)
+    : 0;
   if (!unit.able || sim.ground.open[tileIndex(sim.ground, tile)] !== 1) {
     return null;
   }
   const known = pictureOf(sim, unit.c.side);
   const { closed } = tilesInUse(known, unit);
   const path = pathOfGoTo(known, unit, tileIndex(sim.ground, tile), stepType, closed);
-  return path === null
-    ? null
-    : { tiles: path.tiles.map((index) => tileAt(sim.ground, index)), time: path.time };
+  if (path === null) {
+    return null;
+  }
+  const { tiles, time, times } = path;
+  const timeLeft = turnBased ? (unit.c.timeLeft ?? 0) : null;
+  const beyond =
+    timeLeft === null ? -1 : tiles.findIndex((index) => (times[index] as number) + lead > timeLeft);
+  return {
+    tiles: tiles.map((index) => tileAt(sim.ground, index)),
+    time: time + (time > 0 ? lead : 0),
+    within: beyond < 0 ? tiles.length : beyond,
+    timeLeft,
+  };
 }
 
 /**
@@ -1276,7 +1487,7 @@ export function tacticalShots(
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
-  const real = simOf(state, build);
+  const real = settledSim(state, build);
   const shooter = combatantOf(real, id);
   if (isRejected(shooter)) {
     return shooter;
@@ -1326,7 +1537,7 @@ export function tacticalShots(
           ? { stepType: step.stepType, since: 0 }
           : c.lastStep === null
             ? null
-            : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
+            : { stepType: c.lastStep.stepType, since: timeFor(state, real, shooter) - c.lastStep.at },
       spreadFactor: spreadFactor(sim, shooter),
       unseenAttacker,
       unspotted: !isSpotted(sim, target),
@@ -1336,6 +1547,7 @@ export function tacticalShots(
         target: target.c.id,
         shotType,
         aimTime: aimTime(sim.rules, c.handling, shotType),
+        time: shotTime(sim.rules, c.handling, shotType),
         fires: fireSpreads(sim.rules, c.handling, shotType, conditions).map((spread) => ({
           spread,
           hitChance: hitChanceOf(seen, spread),
@@ -1371,7 +1583,7 @@ export function tacticalOutlook(
   if (tile === null) {
     return malformed('An outlook is asked for a Combatant and a Tile of the Combat map.');
   }
-  const sim = simOf(state, build);
+  const sim = settledSim(state, build);
   const unit = combatantOf(sim, id);
   if (isRejected(unit)) {
     return unit;
@@ -1436,7 +1648,7 @@ export interface TacticalBody {
    * TCOMBAT, Tactical combat in the Session API: during an Aim the Spreads of a shot, in degrees, between which `spread`
    * narrows: that in the Tick in which the Aim started, or null where the state does not hold it, and that of its first
    * Fire, were the target to make no Step and nothing else to change until then; null outside an Aim and wherever
-   * `aimPoint` is null.
+   * `aimPoint` is null. In a Turn-based Tactical combat nothing narrows, so all three are the Spread of that Fire.
    */
   readonly aim: { readonly startSpread: number | null; readonly fireSpread: number } | null;
 }
@@ -1468,7 +1680,13 @@ export function tacticalBodies(
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
-    const spread = sighted === null ? null : fireSpreadOf(known, unit, sighted, found);
+    // Side turns, Shot cost: the rules have made the shot already, so its Spread is the one it was made with.
+    const spread =
+      sighted === null
+        ? null
+        : sim.turnBased
+          ? (c.settled?.spread ?? null)
+          : fireSpreadOf(known, unit, sighted, found);
     return {
       combatant: c.id,
       kneelsUp,
@@ -1480,10 +1698,14 @@ export function tacticalBodies(
       aim:
         sighted === null || c.action?.kind !== 'aim'
           ? null
-          : {
-              startSpread: c.action.startSpread,
-              fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends),
-            },
+          : sim.turnBased
+            ? spread === null
+              ? null
+              : { startSpread: spread, fireSpread: spread }
+            : {
+                startSpread: c.action.startSpread,
+                fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends),
+              },
     };
   });
 }
@@ -1684,7 +1906,7 @@ export function tacticalBlast(
   if (state === null) {
     return malformed(NOT_A_STATE);
   }
-  const sim = simOf(state, build);
+  const sim = settledSim(state, build);
   const unit = actorOf(sim, id);
   if (isRejected(unit)) {
     return unit;

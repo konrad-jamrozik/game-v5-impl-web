@@ -1409,6 +1409,7 @@ describe('TCOMBAT: the shots a Combatant would have from a Tile', () => {
       target: E1,
       shotType: 'snapShot',
       aimTime: 30,
+      time: 30 + TICK + TEST_RIFLE.recover,
       fires: [{ spread: snap.fires[0]!.spread, hitChance: snap.fires[0]!.hitChance }],
       distance: 10,
       unseenAttacker: false,

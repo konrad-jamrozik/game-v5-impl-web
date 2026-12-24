@@ -782,7 +782,7 @@ function explosiveTargets(ground: Ground, foes: readonly Unit[]): number[] {
  * it and that spent one holds that one for it, and each that a decision of this Tick came to spends one
  * before it is given.
  */
-function mayUseExplosive(sim: Sim, unit: Unit): boolean {
+export function mayUseExplosive(sim: Sim, unit: Unit): boolean {
   const c = unit.c;
   if (
     !Array.from(sim.explosives.values()).some(
@@ -805,7 +805,7 @@ function mayUseExplosive(sim: Sim, unit: Unit): boolean {
 }
 
 /** A Tactical order with what it is worth, in health per Time Unit; 0 for none. */
-interface Worth {
+export interface Worth {
   readonly order: TacticalOrderRequest | null;
   readonly value: number;
 }
@@ -816,7 +816,11 @@ interface Worth {
  *
  *     Strike value = Strike chance × (blow_damage + stun_weight × blow_stun) × 10 / blow_time
  */
-function bestStrikeOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth & { readonly foe: Unit | null } {
+export function bestStrikeOf(
+  sim: Sim,
+  unit: Unit,
+  foes: readonly Unit[],
+): Worth & { readonly foe: Unit | null } {
   const { rules, ai, strain } = sim;
   let struck: Unit | null = null;
   let greatest = 0;
@@ -866,7 +870,7 @@ function bestShotOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
  * Tile it stands on, at the Tile of each opponent and at each Tile beside it, where that is above 0, and that Blast
  * value; 0 where none is above 0.
  */
-function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
+export function bestExplosiveOf(sim: Sim, unit: Unit, foes: readonly Unit[]): Worth {
   if (!mayUseExplosive(sim, unit)) {
     return { order: null, value: 0 };
   }
@@ -913,6 +917,46 @@ export function holdsFire(sim: Sim, unit: Unit, foe: Unit, seen: Seen, spread: n
   return own > 0 && fireWorth(sim, unit, foe, seen)(spread, own) <= 0;
 }
 
+/** One Shot type that a Combatant may make at an opponent from where it stands. */
+export interface ShotChoice {
+  readonly shotType: ShotType;
+  /** What its Fires add to its shot value together, before it is divided by the time. */
+  readonly worth: number;
+  /** The time from it to the next such shot, i.e. its Shot cost in a Turn-based Tactical combat. */
+  readonly time: number;
+  /** The Spread of the shot of its first Fire, in degrees. */
+  readonly spread: number;
+}
+
+/**
+ * TAI, Tactical order of a decision, shot value: each Shot type that the Weapon handling of a Combatant offers, in the
+ * order it names them, with what its Fires at a target would add together to a shot value, where the Combatant has the
+ * Line of fire `seen` to that target.
+ */
+export function shotChoices(sim: Sim, unit: Unit, foe: Unit, seen: Seen): ShotChoice[] {
+  const { rules } = sim;
+  const c = unit.c;
+  const conditions: AimConditions = {
+    accuracy: unit.factors.shootingAccuracy,
+    kneeling: c.kneeling,
+    settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
+    lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
+    spreadFactor: spreadFactor(sim, unit),
+    unseenAttacker: !inFrontOf(sim, foe, c.tile),
+    unspotted: !isSpotted(sim, foe),
+  };
+  const worthOfFire = fireWorth(sim, unit, foe, seen);
+  return c.handling.shotTypes.map((shotType) => {
+    const spreads = fireSpreads(rules, c.handling, shotType, conditions);
+    const own = ownSideChances(sim, unit, seen, spreads);
+    let worth = 0;
+    spreads.forEach((spread, fire) => {
+      worth += worthOfFire(spread, own[fire] as number);
+    });
+    return { shotType, worth, time: shotTime(rules, c.handling, shotType), spread: spreads[0] as number };
+  });
+}
+
 /**
  * TAI, Tactical order of a decision, the Tile it stands on, with a target: of the Shot types that the Weapon handling
  * of a Combatant offers, the first with the greatest shot value at a target to which it has the Line of fire `seen`,
@@ -932,18 +976,8 @@ function bestShotAt(
   foe: Unit,
   seen: Seen,
 ): { readonly shotType: ShotType; readonly value: number } {
-  const { rules, ai } = sim;
+  const { ai } = sim;
   const c = unit.c;
-  const conditions: AimConditions = {
-    accuracy: unit.factors.shootingAccuracy,
-    kneeling: c.kneeling,
-    settled: c.settled !== null && c.settled.target === foe.c.id ? c.settled.spread : null,
-    lastStep: c.lastStep === null ? null : { stepType: c.lastStep.stepType, since: sim.time - c.lastStep.at },
-    spreadFactor: spreadFactor(sim, unit),
-    unseenAttacker: !inFrontOf(sim, foe, c.tile),
-    unspotted: !isSpotted(sim, foe),
-  };
-  const worthOfFire = fireWorth(sim, unit, foe, seen);
   const focused = sim.units.some((other) => {
     if (other === unit || !other.able || other.c.side !== c.side) {
       return false;
@@ -952,15 +986,8 @@ function bestShotAt(
     return order !== null && order.kind === 'shoot' && order.target === foe.c.id;
   });
   let best: { shotType: ShotType; value: number } | null = null;
-  for (const shotType of c.handling.shotTypes) {
-    const spreads = fireSpreads(rules, c.handling, shotType, conditions);
-    const own = ownSideChances(sim, unit, seen, spreads);
-    let sum = 0;
-    spreads.forEach((spread, fire) => {
-      sum += worthOfFire(spread, own[fire] as number);
-    });
-    const value =
-      (sum * TIME_UNIT * (focused ? 1 + ai.focusBonus / 100 : 1)) / shotTime(rules, c.handling, shotType);
+  for (const { shotType, worth, time } of shotChoices(sim, unit, foe, seen)) {
+    const value = (worth * TIME_UNIT * (focused ? 1 + ai.focusBonus / 100 : 1)) / time;
     if (best === null || value > best.value) {
       best = { shotType, value };
     }

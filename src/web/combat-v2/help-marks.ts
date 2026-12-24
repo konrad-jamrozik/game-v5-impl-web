@@ -13,7 +13,13 @@ import {
   type TilePosition,
 } from '../../engine/index.ts';
 import { HELD_BACK_NAMES } from './held-back.ts';
-import { BAR_LOOKS, HELD_BACK_LOOKS, SYMBOL_LOOKS, type SideCommand } from './combat-model.ts';
+import {
+  BAR_LOOKS,
+  HELD_BACK_LOOKS,
+  SYMBOL_LOOKS,
+  TIME_LEFT_LOOK,
+  type SideCommand,
+} from './combat-model.ts';
 import {
   chanceOpacity,
   shadeOpacity,
@@ -557,6 +563,19 @@ const UNDER_GROUP: HelpGroup = {
         shows: oneBar([
           { share: health / 100, colour: combat.flash.armor, thick: false },
           { share: health / 100, colour: healthBarHex(health / 100), thick: true },
+        ]),
+      })),
+    },
+    {
+      heading: TIME_LEFT_LOOK.name,
+      shownBy: 'healthBarsOn',
+      text: 'in a Turn-based Tactical combat, a thin green bar below the Health bar: how much of a Side turn the Combatant has left, to act with in its own Side turn, and for Reaction shots in that of the other side.',
+      pictures: HELP_VALUES.map((left) => ({
+        key: String(left),
+        caption: `${left}%`,
+        shows: oneBar([
+          { share: 1, colour: healthBarHex(1), thick: true },
+          { share: left / 100, colour: TIME_LEFT_LOOK.colour, thick: false },
         ]),
       })),
     },

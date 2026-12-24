@@ -215,7 +215,7 @@ interface Post {
  * TAI, Stances that say where: how far a Tile is from those where a Combatant was told to be: 0 for each of these, and
  * more the further away. `has` says that the Combatant is there or on its way there already, where more fits.
  */
-type Apart = (tile: number, has: boolean) => number;
+export type Apart = (tile: number, has: boolean) => number;
 
 /** A Combatant of the Fire team as a Plan reads it. */
 interface PlanUnit extends Fighter {
@@ -564,7 +564,7 @@ interface Place {
 }
 
 /** The bodies a Combatant may have on a Tile: upright, Kneeling, and either with each Lean past a corner. */
-function posturesAt(ground: Ground, tile: number): number[] {
+export function posturesAt(ground: Ground, tile: number): number[] {
   const postures = [KNEELING, UPRIGHT];
   for (let direction = 0; direction < DIRECTIONS.length; direction += 1) {
     if (hasCornerLean(ground, tile, direction)) {
@@ -859,7 +859,11 @@ export const isSent = ({ c }: Unit): boolean =>
  * the Tile that the Set Stance input named, or that it stood on then where it is to hold its position; in its Starting
  * area where it is to fall back; or to one side of the opponents, as seen from where it stood then.
  */
-function apartOf(sim: Sim, unit: Unit, middle: { readonly x: number; readonly y: number }): Apart | null {
+export function apartOf(
+  sim: Sim,
+  unit: Unit,
+  middle: { readonly x: number; readonly y: number },
+): Apart | null {
   const { c } = unit;
   const given = c.stanceGiven;
   if (given === null || !isSent(unit)) {
@@ -1372,7 +1376,7 @@ function kindOf(team: Team, draft: Draft, searching: boolean): PlanKind {
 }
 
 /** What a Combatant has left to run with: below a third of its Energy it walks where nobody sees it. */
-const isFresh = (sim: Sim, unit: Unit): boolean =>
+export const isFresh = (sim: Sim, unit: Unit): boolean =>
   !unit.c.winded && 3 * unit.c.energyHundredths > energyCapacity(sim, unit);
 
 /**

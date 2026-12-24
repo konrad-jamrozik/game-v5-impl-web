@@ -946,6 +946,11 @@ export interface WeaponHandlingGdr {
   readonly range: number;
   /** The Shot types the Weapon offers, in the order the specification lists the Shot types. */
   readonly shotTypes: readonly ShotType[];
+  /**
+   * TCOMBAT, Shot cost: how much time each of those Shot types takes of a Side turn, in the order of `shotTypes`; null
+   * for a Weapon handling given as a value that names none.
+   */
+  readonly shotCosts: readonly number[] | null;
   /** How many shots one Fire of the Weapon makes; null for a Weapon that makes one. */
   readonly pellets: number | null;
   /** The least Spread of each of those shots, in hundredths of a degree; null exactly when `pellets` is. */
@@ -1033,6 +1038,8 @@ export interface TacticalCombatParametersGdr {
   readonly burnDamage: number;
   /** How long a Tile burns before a Door on one of its Edges burns through. */
   readonly doorBurnTime: number;
+  /** How much time each Combatant has in a Side turn of a Turn-based Tactical combat. */
+  readonly sideTurnTime: number;
   /** A Tactical combat that reaches this time ends Retreated. */
   readonly timeLimit: number;
 }

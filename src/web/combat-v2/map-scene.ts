@@ -2328,8 +2328,8 @@ export async function mountMapScene(
   };
   /**
    * The strips under a Combatant, one under the other on a dark ground: the thin one of its armor, the thicker one of
-   * its health, and the thin ones of its strain, each only where it has it. Gives how far down they reach, as a share of
-   * the size of a symbol: 0 where it has none.
+   * its health, and the thin ones of its Time left and of its strain, each only where it has it. Gives how far down
+   * they reach, as a share of the size of a symbol: 0 where it has none.
    */
   const putStrips = (item: FigureSymbols): number => {
     const strips: { readonly share: number; readonly high: number; readonly colour: Three.Color | string }[] =
@@ -2346,6 +2346,9 @@ export async function mountMapScene(
         high: STRIP_THICK,
         colour: healthBarHex(item.health.health),
       });
+    }
+    if (item.timeLeft !== null) {
+      strips.push({ share: item.timeLeft, high: STRIP_THIN, colour: combatColours.outlookBar });
     }
     item.strain.forEach(thin);
     if (strips.length === 0) {

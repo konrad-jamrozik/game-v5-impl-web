@@ -1093,6 +1093,7 @@ const schemas = {
       tracking: hundredths(1),
       range: whole(1),
       shot_types: z.array(z.string()).min(1),
+      shot_costs: z.array(whole(1)).optional(),
       weight: hundredths(0),
       pellets: z.int().min(2).max(30).optional(),
       pellet_spread: hundredths(1).optional(),
@@ -1127,6 +1128,7 @@ const schemas = {
         tracking: g.tracking,
         range: g.range,
         shotTypes,
+        shotCosts: g.shot_costs ?? null,
         weight: g.weight,
         pellets: g.pellets ?? null,
         pelletSpread: g.pellet_spread ?? null,
@@ -1212,6 +1214,7 @@ const schemas = {
       burn_interval: whole(1),
       burn_damage: whole(0),
       door_burn_time: whole(1),
+      side_turn_time: whole(1),
       time_limit: whole(1),
     })
     .transform((g) => ({
@@ -1253,6 +1256,7 @@ const schemas = {
       burnInterval: g.burn_interval,
       burnDamage: g.burn_damage,
       doorBurnTime: g.door_burn_time,
+      sideTurnTime: g.side_turn_time,
       timeLimit: g.time_limit,
     })),
   // TAI, TacticalAiParameters: each time is a whole number of Ticks of at least 1, and each weight and factor is read
@@ -1706,6 +1710,7 @@ function tacticalCombatParametersProblems(parameters: TacticalCombatParametersGd
     ['blow_time', parameters.blowTime],
     ['burn_interval', parameters.burnInterval],
     ['door_burn_time', parameters.doorBurnTime],
+    ['side_turn_time', parameters.sideTurnTime],
   ];
   const problems = longTimeProblems(owner, times);
   for (const [property, stepType] of stepTypes) {
@@ -2049,8 +2054,8 @@ function tacticalStrainParametersProblems(parameters: TacticalStrainParametersGd
 
 /**
  * TCOMBAT, WeaponHandling: each names a Weapon, no two the same one, each time is a whole number of Ticks and at most
- * 10,000, a Spread is at most 90°, the best Spread is at most the one the Weapon starts with, and `pellet_spread` is
- * present exactly when `pellets` is.
+ * 10,000, a Spread is at most 90°, the best Spread is at most the one the Weapon starts with, `shot_costs` names one
+ * Shot cost for each of the `shot_types`, and `pellet_spread` is present exactly when `pellets` is.
  */
 function weaponHandlingProblems(
   handlings: readonly WeaponHandlingGdr[],
@@ -2072,8 +2077,12 @@ function weaponHandlingProblems(
       ['lower', handling.lower],
       ['recover', handling.recover],
       ['aim_half_time', handling.aimHalfTime],
+      ...(handling.shotCosts ?? []).map((cost): readonly [string, number] => ['shot_costs', cost]),
     ];
     problems.push(...longTimeProblems(owner, times));
+    if (handling.shotCosts !== null && handling.shotCosts.length !== handling.shotTypes.length) {
+      problems.push(`${owner}: shot_costs must hold one Shot cost for each of the shot_types`);
+    }
     if (handling.startSpread > 9000) {
       problems.push(`${owner}: start_spread must be more than 0 and at most 90`);
     }
@@ -2169,6 +2178,7 @@ const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
   ['tracking', 'tracking', 'hundredths'],
   ['range', 'range', 'whole'],
   ['shotTypes', 'shot_types', 'other'],
+  ['shotCosts', 'shot_costs', 'other'],
   ['weight', 'weight', 'hundredths'],
   ['pellets', 'pellets', 'whole'],
   ['pelletSpread', 'pellet_spread', 'hundredths'],
@@ -2178,8 +2188,8 @@ const WEAPON_HANDLING_PROPERTIES: PropertyTable = [
  * TCOMBAT, Tactical combat in the Session API, `startTacticalCombat`: Weapon handlings given as values with the
  * properties of a WeaponHandling as a Tactical combat holds them, e.g. as `getWeaponHandlings` returns them, each read
  * by the schema the WeaponHandling GDRs of a Game build are read by, and all of them checked by the same rules as
- * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets` and a `pellet_spread` of
- * null stand for none.
+ * those GDRs, against the Weapon GDRs `weapons`; otherwise the first problem. A `pellets`, a `pellet_spread`, and a
+ * `shot_costs` of null stand for none.
  */
 export function weaponHandlingsOfValues(
   values: readonly unknown[],
@@ -2196,6 +2206,9 @@ export function weaponHandlingsOfValues(
     }
     if (given['pelletSpread'] === null) {
       delete given['pelletSpread'];
+    }
+    if (given['shotCosts'] === null) {
+      delete given['shotCosts'];
     }
     if (Array.isArray(given['shotTypes'])) {
       given['shotTypes'] = (given['shotTypes'] as unknown[]).map((shotType) =>
@@ -2255,6 +2268,7 @@ const TACTICAL_COMBAT_PARAMETERS_PROPERTIES: PropertyTable = [
   ['burnInterval', 'burn_interval', 'whole'],
   ['burnDamage', 'burn_damage', 'whole'],
   ['doorBurnTime', 'door_burn_time', 'whole'],
+  ['sideTurnTime', 'side_turn_time', 'whole'],
   ['timeLimit', 'time_limit', 'whole'],
 ];
 

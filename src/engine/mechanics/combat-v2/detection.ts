@@ -167,6 +167,13 @@ export const openDetectionChance = (sim: Sim, seer: Unit, tile: TilePosition): n
   );
 
 /**
+ * Whether a Step of a Combatant has just taken effect. In a Turn-based Tactical combat each Combatant counts its own
+ * time, so there only the one whose Tactical action takes effect has just made one.
+ */
+const hasJustStepped = (sim: Sim, unit: Unit): boolean =>
+  unit.c.lastStep?.at === sim.time && (!sim.turnBased || sim.acting === unit);
+
+/**
  * TDETECT, Detection chance, Motion: that of the Step that a Combatant is making, of the one that took effect in this
  * Tick, or of none.
  */
@@ -174,7 +181,7 @@ function motionOf(sim: Sim, unit: Unit): number {
   const { action, lastStep } = unit.c;
   const { sprintDetection, standardDetection, cautiousDetection } = sim.detection;
   const step =
-    action !== null && action.kind === 'step' ? action : lastStep?.at === sim.time ? lastStep : null;
+    action !== null && action.kind === 'step' ? action : hasJustStepped(sim, unit) ? lastStep : null;
   return step?.stepType === 'sprint'
     ? sprintDetection
     : step?.stepType === 'standard'
@@ -248,7 +255,7 @@ function look(sim: Sim, seer: Unit, sighted: Sighted, greatest: number | undefin
   const succeeds =
     chance >= 100 ||
     (chance > 0 &&
-      seededRandom(seedRng(`${sim.from.seed}#${of}#${sim.time}#${unit.c.id}#${seer.c.id}`), []).chance(
+      seededRandom(seedRng(`${sim.seed}#${of}#${sim.time}#${unit.c.id}#${seer.c.id}`), []).chance(
         `tdetect.${of}`,
         ratio(chance, 100),
       ));
@@ -444,7 +451,7 @@ interface Looking {
  */
 function lookFor(sim: Sim, unit: Unit, looking: Looking, throws: boolean, first: Unit[]): void {
   const { c } = unit;
-  if (c.lastStep?.at === sim.time) {
+  if (hasJustStepped(sim, unit)) {
     // New to it: a Step of the Combatant took effect, so what was rolled for it on the Tile before counts no more.
     c.overlookedBy = [];
   }

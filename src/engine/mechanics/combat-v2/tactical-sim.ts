@@ -37,6 +37,7 @@ import { floorDiv, unsteadinessOf, withinRange } from './shots.ts';
 import {
   conditionOf,
   isDucking,
+  rulesTimeOf,
   type TacticalAction,
   type TacticalAiRules,
   type TacticalBuild,
@@ -87,6 +88,18 @@ export interface Sim {
   readonly ai: TacticalAiRules;
   readonly detection: TacticalDetectionRules;
   readonly strain: TacticalStrainRules;
+  /** TCOMBAT, Combat mode: whether the Tactical combat is Turn-based. */
+  readonly turnBased: boolean;
+  /**
+   * What the next random outcomes derive from: the seed of the Tactical combat and, in a Turn-based one, the number of
+   * the Tactical action that the rules are making.
+   */
+  seed: string;
+  /**
+   * TCOMBAT, Side turns: the Combatant whose Tactical action is taking effect in a Turn-based Tactical combat, since
+   * the time that has passed is its own; null at every other time and in a Simultaneous one.
+   */
+  acting: Unit | null;
   /** The Tactical combat as each side knows it; null during Placement, in which nothing is hidden from who places. */
   readonly pictures: Readonly<Record<Side, Sim>> | null;
   /**
@@ -209,11 +222,14 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
     ai: state.ai,
     detection: state.detection,
     strain: state.strain,
+    turnBased: state.mode === 'turnBased',
+    seed: state.seed,
+    acting: null,
     pictures: null,
     learned: { agents: 0, enemies: 0 },
     ground,
     stage: state.stage,
-    time: state.time,
+    time: rulesTimeOf(state),
     openDoors: [...state.openDoors],
     explosives: new Map(state.explosives.map((explosive) => [explosive.id, explosive])),
     broken: state.broken,
@@ -248,6 +264,8 @@ export function simOf(state: TacticalCombatState, build: TacticalBuild): Sim {
 export function stateOf(sim: Sim): TacticalCombatState {
   return {
     format: sim.from.format,
+    mode: sim.from.mode,
+    turn: sim.from.turn,
     map: sim.from.map,
     rules: sim.rules,
     ai: sim.ai,
@@ -816,6 +834,10 @@ export const hasGoTo = (unit: Unit): boolean => unit.c.order !== null && unit.c.
  */
 export function tileBehind(sim: Sim, unit: Unit): number {
   const left = unit.c.left;
+  if (sim.turnBased) {
+    // There it steps back into cover after its shots, and what it does in a Side turn comes to an end by its Time left.
+    return -1;
+  }
   return left !== null && sim.time < left.at + sim.ai.rethinkTime ? tileIndex(sim.ground, left.tile) : -1;
 }
 

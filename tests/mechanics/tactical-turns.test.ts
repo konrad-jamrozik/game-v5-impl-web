@@ -1,0 +1,265 @@
+/**
+ * Tests of TCOMBAT, Combat mode and Side turns: the Time left, the Shot cost, the Reaction shot, what is shown when, and
+ * the end of a Side turn; and of TAI, Side turns: that the Tactical AI of both sides plays a Turn-based Tactical combat.
+ *
+ * As in the tests of a Simultaneous Tactical combat, the times are Fixture values. Nobody in these scenes can be
+ * brought down by a few shots, so that no scene depends on where a shot goes.
+ */
+import { describe, expect, it } from 'vite-plus/test';
+import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
+import {
+  startTacticalCombat,
+  tacticalStateAt,
+} from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
+import {
+  isWaiting,
+  type TacticalCombatState,
+  type TacticalCombatant,
+  type TacticalInput,
+} from '../../src/engine/mechanics/combat-v2/tactical-state.ts';
+import {
+  CONTENT,
+  PARAMETERS,
+  RULES,
+  SEED,
+  TEST_FRAG,
+  after,
+  applied,
+  at,
+  begun,
+  begunByHand,
+  combatant,
+  combatants,
+  field,
+  firesOf,
+  goTo,
+  ordered,
+  reasonOf,
+  rejected,
+  scene,
+  shootAt,
+  started,
+  startedWith,
+  type Asked,
+  type CombatantValues,
+  type Placed,
+} from '../helpers/tactical-combat.ts';
+
+const A1 = 'agents-1';
+const A2 = 'agents-2';
+const A3 = 'agents-3';
+const E1 = 'enemies-1';
+
+const SIDE_TURN = RULES.sideTurnTime;
+const STEP = RULES.standardStep.stepTime;
+
+/** The Shot costs of the Test rifle, which every Combatant of these scenes holds. */
+const [, SNAP_COST, , BURST_COST] = [50, 70, 120, 90] as const;
+
+const TURN_BASED: Asked = { mode: 'turnBased' };
+const END: TacticalInput = { kind: 'endSideTurn' };
+
+/** A Combatant on a Tile that no few shots bring down, with the Attributes and the values that a scene is about. */
+const on = (
+  x: number,
+  y: number,
+  attributes: CombatantValues['attributes'] = {},
+  values: Partial<TacticalCombatant> = {},
+  explosives: CombatantValues['explosives'] = {},
+): Placed => ({
+  tile: at(x, y),
+  setup: { attributes: { health: 1000, ...attributes }, explosives },
+  values,
+});
+
+/** The first Side turn, that of the Agents' side, of a Turn-based fight on open ground in which no Tactical AI decides. */
+const sideTurn = (agents: readonly Placed[], enemies: readonly Placed[]): TacticalCombatState =>
+  begunByHand(scene(field(24), agents, enemies, SEED, CONTENT, TURN_BASED));
+
+/** The state once everything that the rules have made has been shown, and the Side turn waits for whoever plays it. */
+const shown = (state: TacticalCombatState): TacticalCombatState => {
+  const next = after(state, 5000);
+  expect(isWaiting(next)).toBe(true);
+  return next;
+};
+
+const timeLeft = (state: TacticalCombatState, id: string): number | undefined =>
+  combatant(state, id).timeLeft;
+
+/** One who looks the other way, so that it answers nothing. */
+const LOOKS_AWAY = { facing: 'east' } as const;
+
+describe('TCOMBAT: Side turns', () => {
+  it('Combat mode: a setup says it, and it is Simultaneous where the setup does not', () => {
+    const setup = { map: field(), agents: combatants(1), enemies: combatants(1), seed: SEED };
+    expect(started()).toMatchObject({ mode: 'simultaneous', turn: null });
+    expect(started().combatants.every((item) => item.timeLeft === undefined)).toBe(true);
+    expect(startTacticalCombat(CONTENT, { ...setup, ...TURN_BASED })).toMatchObject({ mode: 'turnBased' });
+    expect(reasonOf(startTacticalCombat(CONTENT, { ...setup, mode: 'other' }))).toBe('malformed_input');
+    expect(rejected(begunByHand(started()), END)).toBe('no_side_turns');
+  });
+
+  it('Time left: the same for everybody, of which a Step takes less from a Combatant of greater speed', () => {
+    const start = sideTurn([on(2, 1), on(2, 5, { speed: 400 })], [on(20, 6, {}, LOOKS_AWAY)]);
+    expect(start.combatants.map((item) => item.timeLeft)).toEqual([SIDE_TURN, SIDE_TURN, SIDE_TURN]);
+    // The Attribute factor of a speed of 400 is 2, so its Steps last half as long.
+    const gone = shown(ordered(ordered(start, A1, goTo(at(5, 1))), A2, goTo(at(5, 5))));
+    expect(combatant(gone, A1)).toMatchObject({ tile: at(5, 1), timeLeft: SIDE_TURN - 3 * STEP });
+    expect(combatant(gone, A2)).toMatchObject({ tile: at(5, 5), timeLeft: SIDE_TURN - (3 * STEP) / 2 });
+    // A Go to ends where the Time left does not suffice for the next Step, and then nothing more starts.
+    const spent = shown(ordered(start, A1, goTo(at(16, 1))));
+    expect(combatant(spent, A1)).toMatchObject({
+      tile: at(2 + Math.floor(SIDE_TURN / STEP), 1),
+      timeLeft: 0,
+    });
+    expect(rejected(spent, { kind: 'order', combatant: A1, order: goTo(at(16, 1)) })).toBe(
+      'time_left_not_enough',
+    );
+  });
+
+  it('Shot cost: what a shot of each Shot type takes of the Time left, without which it is not made', () => {
+    const start = sideTurn([on(4, 2)], [on(10, 2, {}, LOOKS_AWAY)]);
+    const snap = ordered(start, A1, shootAt(E1, 'snapShot'));
+    const both = ordered(snap, A1, shootAt(E1, 'burst'));
+    expect(timeLeft(shown(snap), A1)).toBe(SIDE_TURN - SNAP_COST);
+    expect(timeLeft(shown(both), A1)).toBe(SIDE_TURN - SNAP_COST - BURST_COST);
+    expect(firesOf(shown(both)).map((fire) => fire.shotType)).toEqual([
+      'snapShot',
+      'burst',
+      'burst',
+      'burst',
+    ]);
+    expect(rejected(both, { kind: 'order', combatant: A1, order: shootAt(E1, 'snapShot') })).toBe(
+      'time_left_not_enough',
+    );
+  });
+
+  it('a Release takes its release_time, and its Blast comes before whatever the rules make next', () => {
+    const start = sideTurn([on(4, 2, {}, {}, { [TEST_FRAG.id]: 1 })], [on(12, 2, {}, LOOKS_AWAY)]);
+    const bomb = { kind: 'bomb', explosive: TEST_FRAG.id, tile: at(12, 2) } as const;
+    const thrown = ordered(start, A1, bomb);
+    const last = shown(thrown);
+    expect(timeLeft(last, A1)).toBe(SIDE_TURN - TEST_FRAG.releaseTime);
+    expect(last.underWay).toEqual([]);
+    expect(combatant(last, E1).healthHundredths).toBeLessThan(combatant(start, E1).healthHundredths);
+    // It is shown to fly, and to lie there for its fuse.
+    const blast = last.log.find((entry) => entry.kind === 'blast');
+    expect(blast?.time).toBe(TEST_FRAG.releaseTime + 8 * TEST_FRAG.flightTime! + TEST_FRAG.fuse!);
+  });
+
+  it('Burning Tiles: a burn at the start of its Side turn and at each burn_interval of it', () => {
+    const start = sideTurn([on(2, 2)], [on(20, 2, {}, LOOKS_AWAY)]);
+    const burning = {
+      ...start,
+      burning: [{ tile: at(20, 2), since: 0, until: 10 * SIDE_TURN }],
+    };
+    const health = combatant(start, E1).healthHundredths;
+    const after1 = shown(applied(burning, END));
+    expect(combatant(after1, E1).healthHundredths).toBe(health - 100 * PARAMETERS.burnDamage);
+    const after2 = shown(applied(after1, END));
+    expect(combatant(after2, E1).healthHundredths).toBe(
+      health - 100 * PARAMETERS.burnDamage * (SIDE_TURN / PARAMETERS.burnInterval),
+    );
+  });
+
+  it('End Side turn: the other side has all its time again, and the side that acted keeps what it has left', () => {
+    const start = sideTurn([on(2, 2)], [on(20, 2, {}, LOOKS_AWAY)]);
+    const gone = ordered(start, A1, goTo(at(4, 2)));
+    const ended = applied(gone, END);
+    expect(rejected(ended, END)).toBe('side_turn_ended');
+    // The next Side turn starts once all of this one has been shown.
+    expect(after(ended, 2 * STEP - TICK).turn).toMatchObject({ side: 'agents', number: 1 });
+    const next = shown(ended);
+    expect(next.turn).toMatchObject({ side: 'enemies', number: 2, pending: [] });
+    expect(next.combatants.map((item) => item.timeLeft)).toEqual([SIDE_TURN - 2 * STEP, SIDE_TURN]);
+    expect(rejected(next, { kind: 'order', combatant: A1, order: goTo(at(5, 2)) })).toBe('not_its_side_turn');
+    // The time stands still while the Side turn waits for whoever plays it.
+    expect(after(next, 5000).time).toBe(next.time);
+    const third = shown(applied(next, END));
+    expect(third.turn).toMatchObject({ side: 'agents', number: 3 });
+    expect(timeLeft(third, A1)).toBe(SIDE_TURN);
+  });
+});
+
+describe('TCOMBAT: Reaction shot', () => {
+  /** A1 goes three Tiles sideways in front of E1, which has all its time. */
+  const crossed = (
+    mover: CombatantValues['attributes'],
+    watcher: Partial<TacticalCombatant> = {},
+  ): TacticalCombatState =>
+    shown(ordered(sideTurn([on(4, 2, mover)], [on(12, 2, {}, watcher)]), A1, goTo(at(4, 5))));
+
+  it('is made where the Time left times reflexes of who watches is above that of who acts, and stops a Go to', () => {
+    // A1 has less Time left than E1 from its first Step on.
+    const state = crossed({});
+    expect(firesOf(state).length).toBeGreaterThan(0);
+    expect(firesOf(state).every((fire) => fire.shooter === E1)).toBe(true);
+    expect(combatant(state, A1)).toMatchObject({ tile: at(4, 3), timeLeft: SIDE_TURN - STEP });
+    expect(timeLeft(state, E1)).toBeLessThan(SIDE_TURN);
+  });
+
+  it('is not made where it is not above it', () => {
+    // After three Steps A1 has 80 Ticks left: with a reflexes of 250 it comes to as much as the 200 of E1 with 100.
+    const state = crossed({ reflexes: 250 });
+    expect(firesOf(state)).toEqual([]);
+    expect(combatant(state, A1)).toMatchObject({ tile: at(4, 5), timeLeft: SIDE_TURN - 3 * STEP });
+    expect(timeLeft(state, E1)).toBe(SIDE_TURN);
+    // With a little less it is above it once A1 has made the third Step.
+    expect(firesOf(crossed({ reflexes: 249 })).length).toBeGreaterThan(0);
+  });
+
+  it('is made by nobody who looks away, is Ducking, or has no time left for a shot', () => {
+    const { duckingStart } = CONTENT.strain;
+    for (const watcher of [
+      LOOKS_AWAY,
+      { suppressionHundredths: duckingStart },
+      { timeLeft: SNAP_COST / 7 },
+    ]) {
+      const state = crossed({}, watcher);
+      expect(firesOf(state)).toEqual([]);
+      expect(combatant(state, A1).tile).toEqual(at(4, 5));
+    }
+  });
+});
+
+describe('TCOMBAT: Side turns, Shown', () => {
+  it('shows what does not depend on each other at once, and a second shot at one opponent after the first', () => {
+    // The rules have A1 go and shoot first, then A2 shoot from where it stands, and then A3 go.
+    const start = sideTurn([on(3, 1), on(3, 3), on(3, 6)], [on(12, 2, {}, LOOKS_AWAY)]);
+    let state = ordered(start, A1, goTo(at(5, 1)));
+    state = ordered(state, A1, shootAt(E1));
+    state = ordered(state, A2, shootAt(E1));
+    state = ordered(state, A3, goTo(at(7, 6)));
+    const walking = after(state, STEP / 2);
+    expect(combatant(walking, A1).action?.kind).toBe('step');
+    expect(combatant(walking, A3).action?.kind).toBe('step');
+    expect(firesOf(walking)).toEqual([]);
+    const last = shown(state);
+    const [first, second] = firesOf(last);
+    expect([first?.shooter, second?.shooter]).toEqual([A1, A2]);
+    expect(first!.time).toBeGreaterThan(2 * STEP);
+    expect(second!.time).toBeGreaterThan(first!.time);
+    // A3 has long arrived by then, as if it had gone alone.
+    const alone = shown(ordered(start, A3, goTo(at(7, 6))));
+    expect(combatant(last, A3).lastStep).toEqual(combatant(alone, A3).lastStep);
+  });
+});
+
+describe('TAI: Side turns', () => {
+  it('the Tactical AI of both sides plays a Turn-based Tactical combat, the same however it is taken on', () => {
+    const start = begun(
+      startedWith(field(20, 12), combatants(3), combatants(3), SEED, CONTENT, {
+        ...TURN_BASED,
+        plainView: false,
+      }),
+    );
+    const half = after(start, 60 * TIME_UNIT);
+    const last = after(half, 340 * TIME_UNIT);
+    expect(last.turn!.number).toBeGreaterThan(2);
+    expect(firesOf(last).length).toBeGreaterThan(0);
+    // It goes on the same from a state that was kept as text, and when it is played again from its start.
+    const reopened = JSON.parse(JSON.stringify(half)) as TacticalCombatState;
+    expect(after(reopened, 340 * TIME_UNIT)).toEqual(last);
+    expect(tacticalStateAt(CONTENT, last, half.time)).toEqual(half);
+  });
+});

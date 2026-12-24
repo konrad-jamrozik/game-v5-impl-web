@@ -1,0 +1,860 @@
+/**
+ * TCOMBAT, Side turns: how a Combatant carries out a Tactical order in a Turn-based Tactical combat, how opponents
+ * answer with Reaction shots, and how a Side turn ends. The rules make each Tactical action at once and whole, and each
+ * takes effect by `takeEffect`, i.e. by the same rules as in a Simultaneous Tactical combat; `turn-changes.ts` settles
+ * when it is shown.
+ *
+ * Every Combatant has the same time in a Side turn, `side_turn_time`. What it does takes of its Time left what it takes
+ * of the time in a Simultaneous Tactical combat, so one with a greater `speed` spends less on each Step; only a shot
+ * takes its Shot cost instead, which holds raising the weapon, the whole Aim, and the Recover, so that the Spread is
+ * what the whole Aim comes to and nothing is drawn as it narrows.
+ */
+import { timeToBlast } from './blast.ts';
+import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
+import { hiddenOn, stoodOf } from './detection.ts';
+import type { ExplosiveUnderWay } from './explosives.ts';
+import { facingNearest, inFront, type Facing } from './geometry.ts';
+import { hasSight, tileAt, tileIndex } from './ground.ts';
+import { otherSide, type Side } from './map.ts';
+import { actOnNerve } from './nerve.ts';
+import { TICK, TIME_UNIT, aimTime, aimedSpread, shotTime, type ShotType } from './shots.ts';
+import { isKnockedOut, settleDucking, strainOfTimeUnit } from './strain.ts';
+import { holdsFire, shotChoices } from './tactical-ai.ts';
+import { giveOrder, nextOf } from './tactical-orders.ts';
+import {
+  bodiesChanged,
+  hasUnitInSight,
+  isSpotted,
+  lineOfFire,
+  pictureOf,
+  tilesInUse,
+  type Sim,
+  type Unit,
+} from './tactical-sim.ts';
+import {
+  isDucking,
+  type TacticalAction,
+  type TacticalOrder,
+  type TacticalOrderRequest,
+  type TacticalSource,
+} from './tactical-state.ts';
+import {
+  burn,
+  burnThroughDoors,
+  checkEnd,
+  endFlames,
+  fireSpreadOf,
+  retreatWhenBeaten,
+  standingOf,
+  takeEffect,
+  type Standing,
+} from './tactical-ticks.ts';
+import { updateStances } from './tactician.ts';
+import {
+  allShownAt,
+  drawAlso,
+  drawn,
+  freeFrom,
+  madeSince,
+  opponentsShown,
+  show,
+  tileFreeFrom,
+  type Made,
+  type Turns,
+} from './turn-changes.ts';
+
+/** How long nothing is shown between two Side turns, in Ticks, so that whoever watches sees that the side changes. */
+export const TURN_PAUSE = 25;
+
+/** The Recover of a shot as it is shown, at most: the rest of it is part of the Aim of the next shot. */
+const SHOWN_RECOVER = 12;
+
+/** The Aim of a Reaction shot as it is shown: at most this long, and never shorter than the least Aim shown. */
+const REACTION_AIM = 35;
+const LEAST_AIM = 8;
+
+/** What a Combatant has left of the time of its last Side turn. */
+export const timeLeftOf = (unit: Unit): number => unit.c.timeLeft ?? 0;
+
+/** The time of the rules for a Combatant of the side that acts: what it has spent of the Side turn has passed for it. */
+export const clockOf = (turns: Turns, unit: Unit): number =>
+  turns.number * turns.sim.rules.sideTurnTime - timeLeftOf(unit);
+
+/** The Combatants as they stand, for the effects of what is made next. */
+const standing = (sim: Sim): Standing[] => sim.units.map((unit) => standingOf(sim, unit));
+
+/**
+ * Has one Tactical action of a Combatant take effect, or with none only what follows from the state, e.g. from a
+ * Combatant that has just burned to death. The time of the rules is `at` afterwards. `before` is each Combatant before
+ * it, where something has already happened that the effects are to count.
+ */
+function takesEffect(
+  turns: Turns,
+  unit: Unit | null,
+  action: TacticalAction | null,
+  at: number,
+  facing: Facing | null = null,
+  bumped: Unit[] = [],
+  before: readonly Standing[] = standing(turns.sim),
+): void {
+  const { sim } = turns;
+  const stood = sim.units.map(stoodOf);
+  sim.time = at - TICK;
+  sim.acting = unit;
+  if (unit !== null) {
+    unit.c.action = action;
+  }
+  takeEffect(
+    sim,
+    stood,
+    before,
+    sim.ground,
+    { facings: unit === null || facing === null ? [] : [[unit, facing]], bumped },
+    turns.randomOf,
+  );
+  if (unit !== null) {
+    unit.c.action = null;
+  }
+  sim.acting = null;
+}
+
+/** Starts another Tactical action of the rules, from whose number its random outcomes derive. */
+function begins(turns: Turns): void {
+  turns.acts += 1;
+  turns.sim.seed = `${turns.sim.from.seed}#${turns.acts}`;
+}
+
+/**
+ * TCOMBAT, Side turns, Time left: a Combatant of the side that acts spends time, in which the strain of each Time Unit
+ * and, on a Burning Tile, each burn comes to it. Returns whether it is Able to fight afterwards.
+ */
+export function spend(turns: Turns, unit: Unit, time: number): boolean {
+  const { sim } = turns;
+  const { sideTurnTime, burnInterval } = sim.rules;
+  const before = standing(sim);
+  const spent = sideTurnTime - timeLeftOf(unit);
+  const now = spent + time;
+  for (let units = Math.floor(now / TIME_UNIT) - Math.floor(spent / TIME_UNIT); units > 0; units -= 1) {
+    strainOfTimeUnit(sim, unit);
+  }
+  unit.c.timeLeft = sideTurnTime - now;
+  // The burn at the end of a Side turn is the one at the start of the next of its side.
+  const last = Math.floor(Math.min(now, sideTurnTime - 1) / burnInterval);
+  for (let burns = last - Math.floor(spent / burnInterval); burns > 0; burns -= 1) {
+    burn(sim, unit, sim.time);
+  }
+  settleDucking(sim, unit);
+  if (!unit.able || isKnockedOut(unit)) {
+    takesEffect(turns, null, null, clockOf(turns, unit), null, [], before);
+  }
+  return unit.able;
+}
+
+/** The Tactical order a Combatant is shown with while it carries it out. */
+const orderShown = (request: TacticalOrderRequest, by: TacticalSource): TacticalOrder => ({
+  ...request,
+  by,
+  given: 0,
+  fired: false,
+});
+
+/**
+ * Whether whoever watches would count on a Combatant to answer what comes onto a Tile: it is shown with time enough for
+ * a shot and does not look away; and whether it has still to come to be Spotted, which must not follow the arrival of
+ * somebody who sees it.
+ */
+function seemsToWatch(turns: Turns, other: Unit, tile: number): boolean {
+  const { sim, shown } = turns;
+  const was = shown.combatants[other.place] ?? other.c;
+  const { handling } = other.c;
+  return (
+    was.spotted !== other.c.spotted ||
+    ((was.facing !== other.c.facing || inFront(was.tile, was.facing, tileAt(sim.ground, tile))) &&
+      handling.shotTypes.some((shotType) => shotTime(sim.rules, handling, shotType) <= (was.timeLeft ?? 0)))
+  );
+}
+
+/**
+ * When a Combatant may be shown to come into the view that opponents have of a Tile: not before what was made earlier
+ * with any that seems to watch it, e.g. the shot that felled it, or the one with which it answered somebody else.
+ */
+function viewFreeFrom(turns: Turns, unit: Unit, tile: number, from: number): number {
+  const { sim } = turns;
+  let free = from;
+  for (const other of sim.units) {
+    const busy = turns.busyUnits[other.place] ?? 0;
+    if (
+      busy > free &&
+      other.c.side !== unit.c.side &&
+      hasSight(sim.ground, tile, other.at, other.sightRange) &&
+      seemsToWatch(turns, other, tile)
+    ) {
+      free = busy;
+    }
+  }
+  return free;
+}
+
+/** A Step, or another Tactical action of the body: a Rotation, a Kneel, a Stand up, a Lean out, or a Lean back. */
+function makeMove(
+  turns: Turns,
+  unit: Unit,
+  order: TacticalOrder,
+  action: TacticalAction,
+  facing: Facing | null,
+): void {
+  const { sim } = turns;
+  const lasts = action.ends - action.started;
+  const from = unit.at;
+  const to = action.kind === 'step' ? tileIndex(sim.ground, action.to) : from;
+  begins(turns);
+  if (!spend(turns, unit, lasts)) {
+    show(turns, freeFrom(turns, unit), madeSince(turns), [unit.place], []);
+    return;
+  }
+  const at = clockOf(turns, unit);
+  const times = { started: at - TICK, ends: at };
+  takesEffect(
+    turns,
+    unit,
+    action.kind === 'step'
+      ? { ...action, ...times, doorOpensAt: action.door === null ? null : at - TICK }
+      : { ...action, ...times },
+    at,
+    facing,
+  );
+  const made = madeSince(turns);
+  let ends = freeFrom(turns, unit) + lasts;
+  if (action.kind === 'step') {
+    ends = Math.max(ends, tileFreeFrom(turns, to));
+  }
+  if (action.kind === 'step' || action.kind === 'leanOut' || action.kind === 'standUp') {
+    ends = viewFreeFrom(turns, unit, to, ends);
+  }
+  const starts = ends - lasts;
+  const shown: TacticalAction =
+    action.kind === 'step'
+      ? {
+          ...action,
+          started: starts,
+          ends,
+          doorOpensAt: action.door === null ? null : starts + sim.rules.doorOpeningTime,
+        }
+      : { ...action, started: starts, ends };
+  show(
+    turns,
+    starts,
+    drawn(unit, { action: shown, order, raised: unit.c.raised, ...(facing === null ? {} : { facing }) }),
+    [unit.place],
+    [],
+  );
+  drawAlso(made, unit, { action: null, order: null });
+  show(turns, ends, made, [unit.place, ...opponentsShown(turns, unit, made)], [from, to]);
+}
+
+/** The Tiles that a shot passes over, from the Weapon voxel it leaves to where it ends. */
+function tilesPassed(turns: Turns, from: VoxelPoint, to: VoxelPoint, into: Set<number>): void {
+  const { ground } = turns.sim;
+  const { width, height } = turns.sim.from.map;
+  const reach = Math.hypot(to.x - from.x, to.y - from.y);
+  const samples = Math.max(1, Math.ceil(reach / (TILE_VOXELS / 2)));
+  for (let sample = 0; sample <= samples; sample += 1) {
+    const x = Math.floor((from.x + ((to.x - from.x) * sample) / samples) / TILE_VOXELS);
+    const y = Math.floor((from.y + ((to.y - from.y) * sample) / samples) / TILE_VOXELS);
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      into.add(tileIndex(ground, { x, y }));
+    }
+  }
+}
+
+/**
+ * TCOMBAT, Side turns, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent, with the
+ * Spread that the whole Aim comes to. It pays the Shot cost from its Time left. A Reaction shot is made at the time
+ * `reactsAt` of the rules, that of the Combatant it answers, and no time passes for its shooter; `reactsAt` is null for
+ * a shot in the Side turn of its own side.
+ */
+export function shoot(
+  turns: Turns,
+  unit: Unit,
+  target: Unit,
+  shotType: ShotType,
+  reactsAt: number | null,
+): void {
+  const { sim } = turns;
+  const { rules } = sim;
+  const { c } = unit;
+  const { handling } = c;
+  const reaction = reactsAt !== null;
+  begins(turns);
+  const cost = shotTime(rules, handling, shotType);
+  const picture = pictureOf(sim, c.side);
+  const known = picture.byId.get(target.c.id) ?? target;
+  const wasRaised = c.raised;
+  c.raised = true;
+  c.facing = facingNearest(known.c.tile.x - c.tile.x, known.c.tile.y - c.tile.y);
+  bodiesChanged(sim);
+  const aim = aimTime(rules, handling, shotType);
+  const spread = aimedSpread(rules, handling, shotType, unit.factors.shootingAccuracy, c.kneeling);
+  const order: TacticalOrder = orderShown({ kind: 'shoot', target: target.c.id, shotType }, 'ai');
+  c.settled = { target: target.c.id, spread };
+  c.order = order;
+  const base = reactsAt ?? clockOf(turns, unit);
+  sim.time = base + aim;
+  // Whoever draws the Aim shows the Spread that its first Fire has.
+  const shownSpread = fireSpreadOf(picture, unit, known, known.c);
+  const moments: Made[] = [];
+  const { fires } = rules.shotTypes[shotType];
+  for (let fire = 0; fire < fires && (fire === 0 || (target.able && unit.able)); fire += 1) {
+    const at = base + aim + TICK + fire * rules.burstInterval;
+    takesEffect(
+      turns,
+      unit,
+      { kind: 'fire', started: at - TICK, ends: at, target: target.c.id, shotType, fire },
+      at,
+    );
+    const made = madeSince(turns);
+    moments.push(made);
+    if (!made.log.some((entry) => entry.kind === 'fire' && entry.shots.length > 0)) {
+      // It has nothing to shoot at any more.
+      break;
+    }
+  }
+  c.order = null;
+  c.settled = null;
+  if (reaction) {
+    c.timeLeft = timeLeftOf(unit) - cost;
+  } else {
+    spend(turns, unit, cost);
+  }
+  const paid = madeSince(turns);
+
+  // Shown: the first Fire waits for what was made before with its shooter, its target, whom it hit, and what its shots
+  // passed over, and the Aim before it is drawn over whatever goes on meanwhile.
+  const last = moments.length - 1;
+  const recover = Math.min(handling.recover, SHOWN_RECOVER);
+  const whole = Math.max(LEAST_AIM, cost - TICK - last * rules.burstInterval - recover);
+  const aims = reaction ? Math.max(LEAST_AIM, Math.min(whole, REACTION_AIM)) : whole;
+  const free = freeFrom(turns, unit);
+  let first = Math.max(free + (reaction ? LEAST_AIM : aims), freeFrom(turns, target) + TICK);
+  const passed = moments.map(() => new Set<number>([target.at]));
+  const concerned = moments.map(
+    (made) => new Set<number>([unit.place, target.place, ...opponentsShown(turns, unit, made)]),
+  );
+  for (const [place, made] of moments.entries()) {
+    const later = place * rules.burstInterval;
+    for (const [at, entry] of made.log.entries()) {
+      if (entry.kind !== 'fire') {
+        continue;
+      }
+      if (reaction) {
+        made.log[at] = { ...entry, reaction: true };
+      }
+      for (const shot of entry.shots) {
+        if (entry.muzzle !== null) {
+          tilesPassed(turns, entry.muzzle, shot.at, passed[place] as Set<number>);
+        }
+        const struck = shot.combatant === null ? undefined : sim.byId.get(shot.combatant);
+        if (struck !== undefined) {
+          (concerned[place] as Set<number>).add(struck.place);
+        }
+      }
+    }
+    for (const each of concerned[place] as Set<number>) {
+      if (each !== unit.place) {
+        first = Math.max(first, (turns.busyUnits[each] ?? 0) + TICK - later);
+      }
+    }
+    for (const tile of passed[place] as Set<number>) {
+      first = Math.max(first, (turns.busyTiles.get(tile) ?? 0) - later);
+    }
+  }
+  const starts = Math.max(free, first - aims);
+  const settled = { target: target.c.id, spread: shownSpread };
+  const raise = wasRaised ? 0 : Math.min(handling.raise, Math.floor((first - starts) / 2));
+  const aimed: TacticalAction = {
+    kind: 'aim',
+    started: starts + raise,
+    ends: first - TICK,
+    target: target.c.id,
+    shotType,
+    startSpread: shownSpread,
+  };
+  const { facing } = c;
+  if (raise > 0) {
+    const raises: TacticalAction = { kind: 'raise', started: starts, ends: starts + raise };
+    show(turns, starts, drawn(unit, { action: raises, order, facing }), [unit.place], []);
+  }
+  show(
+    turns,
+    starts + raise,
+    drawn(unit, { action: aimed, order, facing, raised: true, settled }),
+    [unit.place],
+    [],
+  );
+  for (const [place, made] of moments.entries()) {
+    const at = first + place * rules.burstInterval;
+    const record = made.log.find((entry) => entry.kind === 'fire');
+    drawAlso(made, unit, {
+      settled: { target: target.c.id, spread: record?.kind === 'fire' ? (record.spread ?? spread) : spread },
+      action:
+        place === last
+          ? { kind: 'recover', started: at, ends: at + recover }
+          : {
+              kind: 'fire',
+              started: at,
+              ends: at + rules.burstInterval,
+              target: target.c.id,
+              shotType,
+              fire: place + 1,
+            },
+    });
+    show(turns, at, made, concerned[place] as Set<number>, passed[place] as Set<number>);
+  }
+  drawAlso(paid, unit, { action: null, order: null, settled: null });
+  show(turns, first + last * rules.burstInterval + recover, paid, [unit.place], []);
+}
+
+/** TCOMBAT, Strikes: a Combatant makes a Blow at the opponent beside it. */
+function makeBlow(
+  turns: Turns,
+  unit: Unit,
+  order: TacticalOrder,
+  action: TacticalAction & { kind: 'blow' },
+): void {
+  const { sim } = turns;
+  const lasts = action.ends - action.started;
+  const target = sim.byId.get(action.target);
+  begins(turns);
+  if (!spend(turns, unit, lasts) || target === undefined) {
+    show(turns, freeFrom(turns, unit), madeSince(turns), [unit.place], []);
+    return;
+  }
+  const at = clockOf(turns, unit);
+  takesEffect(turns, unit, { ...action, started: at - TICK, ends: at }, at);
+  const made = madeSince(turns);
+  const ends = Math.max(freeFrom(turns, unit) + lasts, freeFrom(turns, target) + TICK);
+  const shown: TacticalAction = { ...action, started: ends - lasts, ends };
+  show(turns, ends - lasts, drawn(unit, { action: shown, order }), [unit.place], []);
+  drawAlso(made, unit, { action: null, order: null });
+  show(
+    turns,
+    ends,
+    made,
+    [unit.place, target.place, ...opponentsShown(turns, unit, made)],
+    [unit.at, target.at],
+  );
+}
+
+/**
+ * TCOMBAT, Release: a Combatant sends an Explosive on its way. In a Side turn it bursts before anybody does anything
+ * else, whatever its fuse; it is shown on its way, and bursting, for as long as both take.
+ */
+function makeRelease(
+  turns: Turns,
+  unit: Unit,
+  order: TacticalOrder,
+  action: TacticalAction & { kind: 'release' },
+): void {
+  const { sim } = turns;
+  const lasts = action.ends - action.started;
+  begins(turns);
+  if (!spend(turns, unit, lasts)) {
+    show(turns, freeFrom(turns, unit), madeSince(turns), [unit.place], []);
+    return;
+  }
+  const at = clockOf(turns, unit);
+  takesEffect(turns, unit, { ...action, started: at - TICK, ends: at }, at);
+  const sent = madeSince(turns);
+  const [underWay] = sim.underWay;
+  const explosive = sim.explosives.get(action.explosive);
+  if (underWay === undefined || explosive === undefined) {
+    show(turns, freeFrom(turns, unit) + lasts, sent, [unit.place], []);
+    return;
+  }
+  const flies = timeToBlast(explosive, underWay.from, underWay.point);
+  sim.underWay = [{ ...underWay, bursts: at + TICK }];
+  takesEffect(turns, null, null, at + TICK);
+  sim.underWay = [];
+  const blast = madeSince(turns);
+
+  // Shown: the Blast waits for what was made before with everybody it reaches, and on every Tile it reaches.
+  const reached = [...blast.combatants.keys()];
+  const reach = Math.max(explosive.blastRadius, explosive.burnRadius ?? 0) / 100 + 1;
+  const tiles: number[] = [];
+  const { x, y } = underWay.over;
+  for (let tile = 0; tile < sim.ground.size; tile += 1) {
+    const on = tileAt(sim.ground, tile);
+    if (Math.hypot(on.x - x, on.y - y) <= reach) {
+      tiles.push(tile);
+    }
+  }
+  let bursts = freeFrom(turns, unit) + lasts + flies;
+  for (const place of reached) {
+    bursts = Math.max(bursts, (turns.busyUnits[place] ?? 0) + TICK);
+  }
+  for (const tile of tiles) {
+    bursts = Math.max(bursts, turns.busyTiles.get(tile) ?? 0);
+  }
+  const released = bursts - flies;
+  const shown: ExplosiveUnderWay = { ...underWay, released, bursts };
+  show(
+    turns,
+    released - lasts,
+    drawn(unit, {
+      action: { ...action, started: released - lasts, ends: released },
+      order,
+      facing: unit.c.facing,
+      raised: unit.c.raised,
+    }),
+    [unit.place],
+    [],
+  );
+  drawAlso(sent, unit, { action: null, order: null });
+  const log = sent.log.map((entry) => (entry.kind === 'release' ? { ...entry, bursts } : entry));
+  show(
+    turns,
+    released,
+    { ...sent, log, sent: shown },
+    [unit.place, ...opponentsShown(turns, unit, sent)],
+    [],
+  );
+  show(turns, bursts, { ...blast, burst: shown }, reached, tiles);
+}
+
+/**
+ * TCOMBAT, Reaction shot: whether a Combatant may answer what an opponent does: it is Able to fight, neither Ducking
+ * nor Unnerved, its side sees that opponent, and so does it itself, in front of it.
+ */
+export const mayReact = (sim: Sim, unit: Unit, to: Unit): boolean =>
+  unit.able &&
+  unit.c.side !== to.c.side &&
+  timeLeftOf(unit) > 0 &&
+  unit.c.unnerved === null &&
+  !isDucking(unit.c) &&
+  isSpotted(sim, to) &&
+  hasUnitInSight(sim, unit, to);
+
+/** TCOMBAT, Reaction shot: what is compared of two Combatants: the Time left of one times its `reflexes`. */
+export const reactionOf = (unit: Unit): number => timeLeftOf(unit) * unit.c.attributes.reflexes;
+
+/**
+ * TCOMBAT, Reaction shot: the shot with which a Combatant answers an opponent: of the Shot types that its Time left
+ * suffices for the one that is worth most over as many shots as it suffices for, and of two worth about the same the
+ * cheaper; null where it has none, or none is worth anything.
+ */
+export function reactionShot(sim: Sim, unit: Unit, to: Unit): ShotType | null {
+  const picture = pictureOf(sim, unit.c.side);
+  const known = picture.byId.get(to.c.id);
+  if (known === undefined || !known.able) {
+    return null;
+  }
+  const seen = lineOfFire(picture, unit, known);
+  if (!seen.visible) {
+    return null;
+  }
+  const left = timeLeftOf(unit);
+  let best: { readonly shotType: ShotType; readonly worth: number; readonly time: number } | null = null;
+  for (const { shotType, worth, time, spread } of shotChoices(picture, unit, known, seen)) {
+    const shots = Math.floor(left / time);
+    if (shots === 0 || worth <= 0 || holdsFire(picture, unit, known, seen, spread)) {
+      continue;
+    }
+    const all = worth * shots;
+    if (best === null || all > best.worth * 1.1 || (all > best.worth * 0.9 && time < best.time)) {
+      best = { shotType, worth: all, time };
+    }
+  }
+  return best?.shotType ?? null;
+}
+
+/**
+ * TCOMBAT, Reaction shot: once a Combatant has made a Tactical action, the opponents that see it answer: the one with
+ * the greatest Time left times `reflexes` shoots where that is more than what the Combatant itself has, and so on until
+ * none has more. Nobody answers a Reaction shot. Returns whether anybody shot.
+ */
+export function react(turns: Turns, unit: Unit): boolean {
+  const { sim } = turns;
+  const at = clockOf(turns, unit);
+  let shot = false;
+  // Each Reaction shot spends of a Time left that nothing gives back, so this ends.
+  for (;;) {
+    if (!unit.able) {
+      return shot;
+    }
+    sim.time = at;
+    const least = reactionOf(unit);
+    let most = least;
+    let answer: { readonly by: Unit; readonly shotType: ShotType } | null = null;
+    for (const other of sim.units) {
+      const reaction = reactionOf(other);
+      if (reaction <= most || !mayReact(sim, other, unit)) {
+        continue;
+      }
+      const shotType = reactionShot(sim, other, unit);
+      if (shotType !== null) {
+        most = reaction;
+        answer = { by: other, shotType };
+      }
+    }
+    if (answer === null) {
+      return shot;
+    }
+    shoot(turns, answer.by, unit, answer.shotType, at);
+    shot = true;
+  }
+}
+
+/** Why a Combatant stopped carrying out a Tactical order. */
+export type Stopped =
+  /** It is carried out. */
+  | 'done'
+  /** The rules do not let it go on, or somebody stands in its way. */
+  | 'failed'
+  /** Its Time left does not suffice for what comes next. */
+  | 'time'
+  /** A Go to stops when its side comes to see another opponent, and when somebody shoots at the Combatant. */
+  | 'found'
+  | 'shotAt'
+  /** It is Able to fight no more. */
+  | 'fell';
+
+export interface Carried {
+  /** Whether it did anything at all. */
+  readonly acted: boolean;
+  readonly stopped: Stopped;
+}
+
+/** How many opponents a side sees. */
+const spottedBy = (sim: Sim, side: Side): number =>
+  sim.units.reduce(
+    (count, unit) => count + (unit.able && unit.c.side !== side && isSpotted(sim, unit) ? 1 : 0),
+    0,
+  );
+
+/**
+ * TCOMBAT, Side turns: a Combatant of the side that acts carries out a Tactical order as far as its Time left goes, one
+ * Tactical action after another, with every Reaction shot that they draw. A raised weapon is lowered and a lowered one
+ * raised at no cost: what that takes is part of each Shot cost.
+ */
+export function carryOut(
+  turns: Turns,
+  unit: Unit,
+  request: TacticalOrderRequest,
+  by: TacticalSource,
+  way?: readonly number[],
+): Carried {
+  const { sim } = turns;
+  const { side } = unit.c;
+  let acted = false;
+  const order = orderShown(request, by);
+  const stop = (stopped: Stopped): Carried => {
+    unit.c.order = null;
+    if (sim.stage === 'fight') {
+      checkEnd(sim);
+    }
+    // What no Tactical action showed, e.g. the energy spent in waiting: the state holds all that the rules have made.
+    show(turns, freeFrom(turns, unit), madeSince(turns), [unit.place], []);
+    return { acted, stopped };
+  };
+  sim.time = clockOf(turns, unit);
+  giveOrder(sim, unit, request, by, way);
+  if (request.kind === 'bomb' && by === 'ai' && unit.c.order !== null) {
+    // TAI, Explosive tokens: the Release spends one.
+    unit.c.order = { ...unit.c.order, token: true };
+  }
+  // Each Tactical action spends of its Time left, and what spends nothing is made at most once, so this ends.
+  for (;;) {
+    if (!unit.able) {
+      return stop('fell');
+    }
+    if (unit.c.order === null) {
+      return stop('done');
+    }
+    sim.time = clockOf(turns, unit);
+    const picture = pictureOf(sim, side);
+    const { held } = tilesInUse(sim, null);
+    const { closed } = tilesInUse(picture, null);
+    const next = nextOf(picture, unit, held, closed);
+    if (next.kind === 'done' || next.kind === 'failed') {
+      return stop(next.kind);
+    }
+    if (next.kind === 'wait') {
+      if (next.for !== undefined) {
+        const hidden = hiddenOn(sim, side, next.for);
+        if (hidden === undefined) {
+          return stop('failed');
+        }
+        // TDETECT, Given away: it would walk into an opponent that its side does not see.
+        begins(turns);
+        takesEffect(turns, unit, null, clockOf(turns, unit), null, [hidden]);
+        const made = madeSince(turns);
+        show(turns, freeFrom(turns, unit), made, [unit.place, ...opponentsShown(turns, unit, made)], []);
+        return stop('found');
+      }
+      // Ducking: it waits until it dares to raise its head.
+      if (timeLeftOf(unit) < TIME_UNIT) {
+        return stop('time');
+      }
+      acted = true;
+      spend(turns, unit, TIME_UNIT);
+      continue;
+    }
+    const { action, facing } = next;
+    if (action.kind === 'raise' || action.kind === 'lower') {
+      unit.c.raised = action.kind === 'raise';
+      bodiesChanged(sim);
+      continue;
+    }
+    const cost =
+      action.kind === 'aim' || action.kind === 'fire'
+        ? shotTime(sim.rules, unit.c.handling, action.shotType)
+        : action.ends - action.started;
+    if (timeLeftOf(unit) < cost) {
+      return stop('time');
+    }
+    acted = true;
+    const saw = spottedBy(sim, side);
+    switch (action.kind) {
+      case 'aim':
+      case 'fire':
+        shoot(turns, unit, sim.byId.get(action.target) as Unit, action.shotType, null);
+        react(turns, unit);
+        return stop(unit.able ? 'done' : 'fell');
+      case 'blow':
+        makeBlow(turns, unit, order, action);
+        react(turns, unit);
+        return stop(unit.able ? 'done' : 'fell');
+      case 'release':
+        makeRelease(turns, unit, order, action);
+        react(turns, unit);
+        return stop(unit.able ? 'done' : 'fell');
+      default: {
+        makeMove(turns, unit, order, action, facing);
+        const answers = action.kind === 'step' || action.kind === 'leanOut' || action.kind === 'standUp';
+        const shotAt = answers && react(turns, unit);
+        if (!unit.able) {
+          return stop('fell');
+        }
+        if (shotAt && request.kind === 'goTo') {
+          return stop('shotAt');
+        }
+        if (request.kind === 'goTo' && spottedBy(sim, side) > saw) {
+          return stop('found');
+        }
+      }
+    }
+  }
+}
+
+/** What an Unnerved Combatant does with its Side turn, by itself (TSTRAIN, Losing one's nerve). */
+function actUnnerved(turns: Turns, unit: Unit): void {
+  const { sim } = turns;
+  // Each round spends of its Time left or is the last.
+  for (;;) {
+    if (!unit.able || unit.c.unnerved === null || sim.stage !== 'fight') {
+      return;
+    }
+    sim.time = clockOf(turns, unit);
+    actOnNerve(sim, [unit]);
+    const { order } = unit.c;
+    unit.c.order = null;
+    if (order === null) {
+      return;
+    }
+    const { acted, stopped } = carryOut(turns, unit, order, 'nerve');
+    if (!acted || stopped === 'failed' || stopped === 'time') {
+      return;
+    }
+  }
+}
+
+/**
+ * TCOMBAT, Side turns: starts the Side turn of `turns.side`: each of its Combatants has all its time again, those that
+ * stand on a Burning Tile take a burn, and each Unnerved one does what it does.
+ */
+export function startSideTurn(turns: Turns): void {
+  const { sim, side } = turns;
+  begins(turns);
+  const start = (turns.number - 1) * sim.rules.sideTurnTime;
+  const before = standing(sim);
+  for (const unit of sim.units) {
+    if (unit.c.side === side) {
+      unit.c.timeLeft = sim.rules.sideTurnTime;
+      burn(sim, unit, start);
+    }
+  }
+  takesEffect(turns, null, null, start, null, [], before);
+  if (side === 'agents') {
+    // TAI, Retreat of the Agents' side: its Tactical AI sees at the start of each Side turn of it whether it is beaten.
+    retreatWhenBeaten(sim);
+  }
+  updateStances(sim);
+  sim.log.push({ time: start, kind: 'sideTurn', side, number: turns.number });
+  checkEnd(sim);
+  show(turns, turns.time, madeSince(turns), [], []);
+  for (const unit of sim.units) {
+    if (unit.c.side === side) {
+      actUnnerved(turns, unit);
+    }
+  }
+}
+
+/**
+ * TCOMBAT, Side turns: ends the Side turn under way and starts that of the other side. The rest of its time passes for
+ * each Combatant of the side that acted, which keeps its Time left for Reaction shots, and a whole Side turn for each of
+ * the other side; Tiles burn on, and what outlives its time ends.
+ */
+export function endSideTurn(turns: Turns): void {
+  const { sim } = turns;
+  const { sideTurnTime, burnInterval } = sim.rules;
+  begins(turns);
+  const before = standing(sim);
+  const end = turns.number * sideTurnTime;
+  for (const unit of sim.units) {
+    if (!unit.able && !unit.c.unconscious) {
+      continue;
+    }
+    const rest = unit.c.side === turns.side ? timeLeftOf(unit) : sideTurnTime;
+    for (let units = Math.floor(rest / TIME_UNIT); units > 0; units -= 1) {
+      strainOfTimeUnit(sim, unit);
+    }
+    if (unit.c.side === turns.side) {
+      const spent = sideTurnTime - rest;
+      // The burn at the end of a Side turn is the one at the start of the next of its side.
+      const burns = Math.ceil(sideTurnTime / burnInterval) - 1 - Math.floor(spent / burnInterval);
+      for (let left = burns; left > 0; left -= 1) {
+        burn(sim, unit, end);
+      }
+    }
+  }
+  endFlames(sim, end);
+  burnThroughDoors(sim, end, sideTurnTime);
+  takesEffect(turns, null, null, end, null, [], before);
+  show(turns, turns.time, madeSince(turns), [], []);
+  turns.quiet += 1;
+  turns.side = otherSide(turns.side);
+  turns.number += 1;
+  turns.started = turns.time + TURN_PAUSE;
+  turns.ended = false;
+  turns.done = [];
+  turns.later = [];
+  startSideTurn(turns);
+}
+
+/**
+ * Settles that the end of the Tactical combat is shown once everything before it has been, where the rules have come to
+ * it and that is not settled yet.
+ */
+export function showEnd(turns: Turns): void {
+  const { sim } = turns;
+  if (
+    sim.stage !== 'ended' ||
+    turns.shown.stage === 'ended' ||
+    turns.pending.some((change) => change.now.stage !== undefined)
+  ) {
+    return;
+  }
+  const made = madeSince(turns);
+  const now = { ...made.now, stage: sim.stage, outcome: sim.outcome };
+  show(turns, allShownAt(turns) + TURN_PAUSE, { ...made, now }, [], []);
+}

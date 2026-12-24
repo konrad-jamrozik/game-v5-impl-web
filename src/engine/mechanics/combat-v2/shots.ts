@@ -49,6 +49,12 @@ export interface WeaponHandling {
   readonly range: number;
   /** The Shot types the Weapon offers, in the order of `SHOT_TYPES`. */
   readonly shotTypes: readonly ShotType[];
+  /**
+   * TCOMBAT, Shot cost: in a Turn-based Tactical combat, how much time each of the `shotTypes` takes, in their order,
+   * from raising the weapon to the next shot. A Weapon handling of a Simultaneous Tactical combat holds none, since
+   * there the time of a shot is that of its Aim, its Fires, and its Recover.
+   */
+  readonly shotCosts?: readonly number[];
   /** What the Weapon weighs, in hundredths of a kilogram. */
   readonly weight: number;
   /** How many shots one Fire makes; null for a Weapon that makes one. */
@@ -57,8 +63,9 @@ export interface WeaponHandling {
   readonly pelletSpread: number | null;
 }
 
-/** A WeaponHandling GDR as a Tactical combat holds it. */
-export function weaponHandlingOf(gdr: WeaponHandlingGdr): WeaponHandling {
+/** A WeaponHandling GDR as a Tactical combat holds it, with its Shot costs where the Tactical combat is Turn-based. */
+export function weaponHandlingOf(gdr: WeaponHandlingGdr, turnBased = false): WeaponHandling {
+  const costs = turnBased ? gdr.shotCosts : null;
   return {
     weapon: gdr.weapon,
     raise: gdr.raise,
@@ -71,6 +78,13 @@ export function weaponHandlingOf(gdr: WeaponHandlingGdr): WeaponHandling {
     tracking: gdr.tracking,
     range: gdr.range,
     shotTypes: SHOT_TYPES.filter((shotType) => gdr.shotTypes.includes(shotType)),
+    ...(costs === null
+      ? {}
+      : {
+          shotCosts: SHOT_TYPES.filter((shotType) => gdr.shotTypes.includes(shotType)).map(
+            (shotType) => costs[gdr.shotTypes.indexOf(shotType)] ?? 1,
+          ),
+        }),
     weight: gdr.weight,
     pellets: gdr.pellets,
     pelletSpread: gdr.pelletSpread,
@@ -152,9 +166,13 @@ export function fireTime(rules: ShotRules, fire: number): number {
 
 /**
  * TAI, Damage rate, Time: the time of the Aim, of the Fires, and of the Recover of a Shot type, i.e. the time from one
- * such shot to the next.
+ * such shot to the next; in a Turn-based Tactical combat its Shot cost.
  */
 export function shotTime(rules: ShotRules, handling: WeaponHandling, shotType: ShotType): number {
+  const cost = handling.shotCosts?.[handling.shotTypes.indexOf(shotType)];
+  if (cost !== undefined) {
+    return cost;
+  }
   const { fires } = rules.shotTypes[shotType];
   return aimTime(rules, handling, shotType) + TICK + (fires - 1) * rules.burstInterval + handling.recover;
 }
@@ -288,6 +306,28 @@ export interface AimConditions extends ShotCircumstances {
 }
 
 /**
+ * TCOMBAT, Spread: the Spread a weapon has once the whole Aim of a Shot type has narrowed it from `spread`, at a target
+ * that makes no Step. In a Turn-based Tactical combat a shot is always made with it, from `start`.
+ */
+export function aimedSpread(
+  rules: ShotRules,
+  handling: WeaponHandling,
+  shotType: ShotType,
+  accuracy: number,
+  kneeling: boolean,
+  spread = startSpread(handling, accuracy),
+): number {
+  const best = bestSpread(handling, accuracy);
+  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
+  const aim = aimTime(rules, handling, shotType);
+  let aimed = spread;
+  for (let tick = 0; tick < aim; tick += 1) {
+    aimed = narrowed(aimed, best, pace, handling);
+  }
+  return aimed;
+}
+
+/**
  * TCOMBAT, Spread: the Spread of the shots of each Fire of a Shot type, in degrees, were its Aim to start now at a
  * target that makes no Step and nothing to disturb it: the Aim narrows the Spread of the weapon Tick by Tick as the
  * fight would, each Fire has the Unsteadiness of the Tick in which it takes effect, and each Fire but the last is
@@ -301,15 +341,16 @@ export function fireSpreads(
 ): number[] {
   const { accuracy, kneeling, lastStep } = conditions;
   const start = startSpread(handling, accuracy);
-  const best = bestSpread(handling, accuracy);
-  const pace = aimPace(rules, handling, accuracy, kneeling, 0);
-  const aim = aimTime(rules, handling, shotType);
-  let spread = aimStart(conditions.settled, start);
-  for (let tick = 0; tick < aim; tick += 1) {
-    spread = narrowed(spread, best, pace, handling);
-  }
+  let spread = aimedSpread(
+    rules,
+    handling,
+    shotType,
+    accuracy,
+    kneeling,
+    aimStart(conditions.settled, start),
+  );
   const spreads: number[] = [];
-  let sinceAim = aim;
+  let sinceAim = aimTime(rules, handling, shotType);
   for (let fire = 0; fire < rules.shotTypes[shotType].fires; fire += 1) {
     sinceAim += fireTime(rules, fire);
     const unsteadiness =

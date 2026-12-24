@@ -69,7 +69,18 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 23;
+export const TACTICAL_COMBAT_FORMAT = 24;
+
+/** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
+export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
+
+export type CombatMode = (typeof COMBAT_MODES)[number];
+
+/** The Combat modes as the Glossary names them. */
+export const COMBAT_MODE_NAMES: Readonly<Record<CombatMode, string>> = {
+  simultaneous: 'Simultaneous',
+  turnBased: 'Turn-based',
+};
 
 /** The CombatParameters of the Game build, which a Tactical combat reads for the damage outcome, and its kinds of Piece. */
 export interface TacticalBuild {
@@ -108,6 +119,8 @@ export interface TacticalRules extends ShotRules {
   readonly burnDamage: number;
   /** How long a Tile burns before a Door on one of its Edges burns through. */
   readonly doorBurnTime: number;
+  /** TCOMBAT, Side turns: how much time each Combatant has in a Side turn of a Turn-based Tactical combat. */
+  readonly sideTurnTime: number;
   /** TCOMBAT, End of a Tactical combat: the time at which a Tactical combat ends whatever its state. */
   readonly timeLimit: number;
 }
@@ -661,6 +674,11 @@ export interface TacticalCombatant {
    * it straight back; null before its first Step.
    */
   readonly left: { readonly tile: TilePosition; readonly at: number } | null;
+  /**
+   * TCOMBAT, Time left: how much of its last Side turn the Combatant has not spent; absent in a Simultaneous Tactical
+   * combat.
+   */
+  readonly timeLeft?: number;
   readonly order: TacticalOrder | null;
   /** TAI, Glossary: the Stance it has. */
   readonly stance: Stance;
@@ -719,7 +737,9 @@ export type TacticalInput =
       | { readonly side: Side }
     ))
   /** Set Tactical AI: turns the Tactical AI of a side on or off. */
-  | { readonly kind: 'setTacticalAi'; readonly side: Side; readonly on: boolean };
+  | { readonly kind: 'setTacticalAi'; readonly side: Side; readonly on: boolean }
+  /** End Side turn: ends the Side turn under way, where whoever plays its side does it and not its Tactical AI. */
+  | { readonly kind: 'endSideTurn' };
 
 /** A Tactical input made after Placement, with the time it was made at. */
 export interface TacticalInputRecord {
@@ -768,6 +788,8 @@ export interface TacticalFireRecord {
   readonly hitChance: number | null;
   /** Each shot the Fire made: none for a Fire with nothing to shoot at, and several with `pellets`. */
   readonly shots: readonly TacticalShotRecord[];
+  /** Whether it is a Fire of a Reaction shot; absent for any other. */
+  readonly reaction?: true;
 }
 
 /** TCOMBAT, Tactical log, Blasts: one Piece of which a Blast broke a Voxel column. */
@@ -885,6 +907,8 @@ export type TacticalLogEntry =
   | { readonly time: number; readonly kind: 'input'; readonly input: TacticalInput }
   /** The retreat that the Tactical AI started. */
   | { readonly time: number; readonly kind: 'retreat' }
+  /** TCOMBAT, Side turns: a Side turn started, the `number`th of the Tactical combat, counted from 1. */
+  | { readonly time: number; readonly kind: 'sideTurn'; readonly side: Side; readonly number: number }
   | { readonly time: number; readonly kind: 'end'; readonly outcome: CombatOutcome };
 
 /**
@@ -899,8 +923,67 @@ export interface TacticalTraceEntry {
   readonly timing: PlanTiming;
 }
 
+/** What of a Turn-based Tactical combat, beside its Combatants, is shown only when the time for it has come. */
+export type ShownField = 'broken' | 'burning' | 'stage' | 'outcome';
+
+/**
+ * TCOMBAT, Side turns, Shown: one change that the rules of a Turn-based Tactical combat have made and that the state
+ * does not show yet, e.g. a Step that a Combatant is still on its way to end. The rules make one Tactical action after
+ * another, each by what the ones before it came to, and only then is it settled when each is shown, so that Tactical
+ * actions which do not depend on each other are shown at the same time.
+ */
+export interface TacticalChange {
+  /** The time of the Tactical combat from which it is shown. */
+  readonly at: number;
+  /**
+   * The Combatants, by their places, and the Tiles, by their indices, that it concerns: whatever the rules make after it
+   * with one of them is shown no sooner than it.
+   */
+  readonly units: readonly number[];
+  readonly tiles: readonly number[];
+  /** What it makes of Combatants, each with its place. */
+  readonly combatants: readonly { readonly place: number; readonly now: Partial<TacticalCombatant> }[];
+  /** What it makes of the Tactical combat, and the Edges of the Doors it opens. */
+  readonly now: Partial<Pick<TacticalCombatState, ShownField>>;
+  readonly doors: readonly EdgePosition[];
+  /** The Explosive whose Release it is, under way from then on, and the one whose Blast it is, under way no more. */
+  readonly sent: ExplosiveUnderWay | null;
+  readonly burst: ExplosiveUnderWay | null;
+  /** Its entries in the Tactical log, each with the time from which it is shown. */
+  readonly log: readonly TacticalLogEntry[];
+}
+
+/** TCOMBAT, Side turns: the Side turn under way in a Turn-based Tactical combat. */
+export interface TacticalSideTurn {
+  /** The side whose Combatants act in it. */
+  readonly side: Side;
+  /** Its place among the Side turns of the Tactical combat, 1 for the first. */
+  readonly number: number;
+  /** The time of the Tactical combat from which it is shown, and that at which something of it was shown last. */
+  readonly started: number;
+  readonly shown: number;
+  /** Whether its side has ended it, so that the next one starts once all of it has been shown. */
+  readonly ended: boolean;
+  /** How many Tactical actions the rules have made; the random outcomes of the next derive from it. */
+  readonly acts: number;
+  /** How many Side turns have gone by since a Combatant was last harmed, or since Begin. */
+  readonly quiet: number;
+  /**
+   * TAI, Side turns: the Combatants of the side for which the Tactical AI has settled what they do in the Side turn, and
+   * those that act once each that shoots at once has done so.
+   */
+  readonly done: readonly string[];
+  readonly later: readonly string[];
+  /** What the rules have made and the state does not show yet, in the order they made it. */
+  readonly pending: readonly TacticalChange[];
+}
+
 export interface TacticalCombatState {
   readonly format: typeof TACTICAL_COMBAT_FORMAT;
+  /** TCOMBAT, Combat mode. */
+  readonly mode: CombatMode;
+  /** The Side turn under way; null in a Simultaneous Tactical combat and during Placement. */
+  readonly turn: TacticalSideTurn | null;
   /** The Combat map as it was at the start: a Door on it that is an Open Door is listed in `openDoors`. */
   readonly map: CombatMap;
   readonly rules: TacticalRules;
@@ -1008,6 +1091,8 @@ export interface TacticalCombatSetup {
   readonly enemies: readonly TacticalCombatantSetup[];
   /** A permitted Campaign seed. */
   readonly seed: string;
+  /** TCOMBAT, Combat mode: Simultaneous unless this says otherwise. */
+  readonly mode?: CombatMode;
   /**
    * TCOMBAT, Tactical combat in the Session API: Weapon handlings that stand for this Tactical combat in place of
    * those of the Game build: each in place of the one of the Game build for the same Weapon, or as the Weapon handling
@@ -1081,6 +1166,7 @@ export function tacticalRulesOf(parameters: TacticalCombatParametersGdr): Tactic
     burnInterval: parameters.burnInterval,
     burnDamage: parameters.burnDamage,
     doorBurnTime: parameters.doorBurnTime,
+    sideTurnTime: parameters.sideTurnTime,
     timeLimit: parameters.timeLimit,
   };
 }
@@ -1290,7 +1376,7 @@ function rulesOf(value: unknown): TacticalRules | null {
   const standardStep = stepTypeTimesOf(value['standardStep']);
   const sprintStep = stepTypeTimesOf(value['sprintStep']);
   const { doorOpeningTime, rotationTime, kneelTime, standUpTime, leanTime, timeLimit } = value;
-  const { burnInterval, burnDamage, doorBurnTime } = value;
+  const { burnInterval, burnDamage, doorBurnTime, sideTurnTime } = value;
   const { burstInterval, scopedSightAngle, sightRange, referenceAttribute, attributeExponent } = value;
   const { incapacitatedHealthShare } = value;
   const { kneelingAimFactor, kneelingKickFactor, unseenAttackerSpread, unspottedSpread } = value;
@@ -1341,6 +1427,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     !isWhole(unseenAttackerSpread, 1, 100) ||
     !isWhole(unspottedSpread, 100, 10_000) ||
     !isTime(blowTime, TICK, SPAN_MAX) ||
+    !isTime(sideTurnTime, TICK, SPAN_MAX) ||
     !isWhole(blowDamage, 0, 1000) ||
     !isWhole(strikeChance, 0, 100) ||
     !isWhole(leastStrikeChance, 0, strikeChance) ||
@@ -1379,6 +1466,7 @@ function rulesOf(value: unknown): TacticalRules | null {
     burnInterval,
     burnDamage,
     doorBurnTime,
+    sideTurnTime,
     timeLimit,
   };
 }
@@ -1732,7 +1820,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     return null;
   }
   const { weapon, raise, lower, recover, startSpread, bestSpread, aimHalfTime, kick, tracking } = value;
-  const { range, shotTypes, weight, pellets, pelletSpread } = value;
+  const { range, shotTypes, shotCosts, weight, pellets, pelletSpread } = value;
   if (
     typeof weapon !== 'string' ||
     !isTime(raise, TICK, SPAN_MAX) ||
@@ -1753,6 +1841,10 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
         isShotType(shotType) &&
         (place === 0 || SHOT_TYPES.indexOf(all[place - 1] as ShotType) < SHOT_TYPES.indexOf(shotType)),
     ) ||
+    (shotCosts !== undefined &&
+      (!Array.isArray(shotCosts) ||
+        shotCosts.length !== shotTypes.length ||
+        !(shotCosts as unknown[]).every((cost) => isTime(cost, TICK, SPAN_MAX)))) ||
     (pellets === null ? pelletSpread !== null : !isWhole(pellets, 2, 30) || !isWhole(pelletSpread, 1, 9000))
   ) {
     return null;
@@ -1769,6 +1861,7 @@ function handlingOfValue(value: unknown): WeaponHandling | null {
     tracking,
     range,
     shotTypes: shotTypes as ShotType[],
+    ...(shotCosts === undefined ? {} : { shotCosts: shotCosts as number[] }),
     weight,
     pellets: pellets as number | null,
     pelletSpread: pelletSpread as number | null,
@@ -2012,6 +2105,7 @@ interface CombatantReading {
   readonly explosives: readonly Explosive[];
   readonly rules: TacticalRules;
   readonly strain: TacticalStrainRules;
+  readonly mode: CombatMode;
 }
 
 function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCombatant | null {
@@ -2037,7 +2131,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
       : null;
   const { id, side, name, weapon, facing, kneeling, lean, raised, stance, stanceChoice, task, ai } = entry;
   const { healthHundredths, exhaustionHundredths, weaponDamage, armor, effectiveArmor } = entry;
-  const { currentArmor, fireTeam, invincible, terror } = entry;
+  const { currentArmor, fireTeam, invincible, terror, timeLeft } = entry;
   const { energyHundredths, suppressionHundredths, moraleHundredths, stunHundredths } = entry;
   const { winded, ducking, unconscious, spotted, spottedBefore } = entry;
   const overlookedBy = looksOfValue(entry['overlookedBy']);
@@ -2076,6 +2170,8 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     // The Contact of one that is Spotted shows what is so.
     (spotted && contact !== null) ||
     (invincible !== undefined && invincible !== true) ||
+    (timeLeft === undefined) !== (reading.mode === 'simultaneous') ||
+    (timeLeft !== undefined && !isTime(timeLeft, 0, reading.rules.sideTurnTime)) ||
     !names(entry['action']) ||
     !names(entry['order']) ||
     tile === null ||
@@ -2151,6 +2247,7 @@ function combatantOfValue(entry: unknown, reading: CombatantReading): TacticalCo
     settled,
     lastStep,
     left,
+    ...(timeLeft === undefined ? {} : { timeLeft }),
     order,
     stance,
     stanceChoice,
@@ -2329,6 +2426,7 @@ function begunOfValue(value: unknown, reading: CombatantReading): TacticalCombat
     Object.isFrozen(value) &&
     read.build === reading.build &&
     read.map === reading.map &&
+    read.mode === reading.mode &&
     deepEqual(read.explosives, reading.explosives) &&
     deepEqual(read.rules, reading.rules) &&
     deepEqual(read.strain, reading.strain)
@@ -2448,6 +2546,62 @@ function mapInOrder(value: unknown, pieces: PieceCatalog): CombatMap | null {
 }
 
 /**
+ * The Side turn a value holds, or null. What it holds that is still to be shown is checked by its shape alone, since a
+ * screen takes a state at every frame and reads none of it; the rules check the Tactical combat that comes of it, as a
+ * state is checked, before they go on from it (`turns.ts`).
+ */
+function sideTurnOfValue(value: unknown): TacticalSideTurn | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const { side, number, started, shown, ended, acts, quiet, done, later, pending } = value;
+  const names = (list: unknown): list is string[] =>
+    Array.isArray(list) && (list as unknown[]).every((id) => typeof id === 'string');
+  const places = (list: unknown): boolean =>
+    Array.isArray(list) && (list as unknown[]).every((place) => isWhole(place, 0));
+  if (
+    !isSide(side) ||
+    !isWhole(number, 1) ||
+    !isTime(started, 0) ||
+    !isTime(shown, 0) ||
+    typeof ended !== 'boolean' ||
+    !isWhole(acts, 0) ||
+    !isWhole(quiet, 0) ||
+    !names(done) ||
+    !names(later) ||
+    !Array.isArray(pending) ||
+    !(pending as unknown[]).every(
+      (change) =>
+        isRecord(change) &&
+        isTime(change['at'], 0) &&
+        places(change['units']) &&
+        places(change['tiles']) &&
+        isRecord(change['now']) &&
+        Array.isArray(change['doors']) &&
+        Array.isArray(change['log']) &&
+        Array.isArray(change['combatants']) &&
+        (change['combatants'] as unknown[]).every(
+          (each) => isRecord(each) && isWhole(each['place'], 0) && isRecord(each['now']),
+        ),
+    )
+  ) {
+    return null;
+  }
+  return {
+    side,
+    number,
+    started,
+    shown,
+    ended,
+    acts,
+    quiet,
+    done,
+    later,
+    pending: pending as TacticalChange[],
+  };
+}
+
+/**
  * The Tactical combat state a value handed to an operation is, or null when it is not one. It checks what the rules
  * rely on, e.g. that every Combatant stands on a Tile of the Combat map and no two that are Able to fight on one, so
  * that a state that passes can be acted on without a defect. What follows from other values, e.g. whether a Combatant
@@ -2471,7 +2625,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const log = timedOf(value['log'], null) as TacticalLogEntry[] | null;
   const inputs = timedOf(value['inputs'], 'input') as TacticalInputRecord[] | null;
   const { seed, openDoors, stage, time, aiOn, retreating, aiMayRetreat, startRating, shots, outcome } = value;
-  const { plainView } = value;
+  const { plainView, mode } = value;
+  const turn = value['turn'] === null ? null : sideTurnOfValue(value['turn']);
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
   const agentsTactician = tacticianOfValue(tacticians['agents'], map);
   const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
@@ -2482,6 +2637,10 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     detection === null ||
     strain === null ||
     typeof plainView !== 'boolean' ||
+    !COMBAT_MODES.some((each) => each === mode) ||
+    (value['turn'] !== null && turn === null) ||
+    // A Side turn is under way exactly from Begin on in a Turn-based Tactical combat.
+    (turn !== null) !== (mode === 'turnBased' && stage !== 'placement') ||
     log === null ||
     inputs === null ||
     agentsTactician === null ||
@@ -2514,7 +2673,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   if (explosives === null || broken === null || burning === null || underWay === null) {
     return null;
   }
-  const reading: CombatantReading = { map, build, explosives, rules, strain };
+  const reading: CombatantReading = { map, build, explosives, rules, strain, mode: mode as CombatMode };
   const combatants = combatantsOfValue(value['combatants'], reading);
   const begun = value['begun'] === null ? null : begunOfValue(value['begun'], reading);
   if (combatants === null || (value['begun'] !== null && begun === null)) {
@@ -2533,6 +2692,8 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   }
   return {
     format: TACTICAL_COMBAT_FORMAT,
+    mode: mode as CombatMode,
+    turn,
     map,
     rules,
     ai,
@@ -2589,6 +2750,32 @@ export function aimTargetOf({
       return null;
   }
 }
+
+/**
+ * TCOMBAT, Side turns: the time of the rules in a Turn-based Tactical combat at the start of the Side turn under way,
+ * which grows by `side_turn_time` with each Side turn; the time of the Tactical combat itself in a Simultaneous one.
+ * How long ago something was that a state holds with its time, e.g. when a Contact was seen last, is counted from it.
+ */
+export const rulesTimeOf = (state: Pick<TacticalCombatState, 'mode' | 'turn' | 'time' | 'rules'>): number =>
+  state.mode === 'simultaneous' ? state.time : ((state.turn?.number ?? 1) - 1) * state.rules.sideTurnTime;
+
+/** TCOMBAT, Side turns: how long the time still goes on after the last that was shown, so that it is seen to its end. */
+const PLAYS_ON = 10 * TIME_UNIT;
+
+/** Whether a Side turn waits at a time for whoever plays its side, whose Tactical AI is on or off; see `isWaiting`. */
+export const sideTurnWaits = (
+  turn: Pick<TacticalSideTurn, 'started' | 'shown' | 'ended' | 'pending'>,
+  aiOn: boolean,
+  time: number,
+): boolean =>
+  !aiOn && !turn.ended && turn.pending.length === 0 && time >= Math.max(turn.started, turn.shown + PLAYS_ON);
+
+/**
+ * TCOMBAT, Side turns: whether a Turn-based Tactical combat waits for whoever plays the side that acts: its Tactical AI
+ * is off, it has not ended its Side turn, and everything it did has been shown. Its time does not go on then.
+ */
+export const isWaiting = ({ turn, stage, aiOn, time }: TacticalCombatState): boolean =>
+  turn !== null && stage === 'fight' && sideTurnWaits(turn, aiOn[turn.side], time);
 
 /** TCOMBAT, Time: a time in whole Time Units, rounded down, e.g. 55 for 552 Ticks. */
 export function timeUnitsOf(time: number): number {

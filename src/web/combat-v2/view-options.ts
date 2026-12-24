@@ -3,7 +3,7 @@
  * to, which the Global configuration setting Combat simulator V2 view options holds, so that the screen opens as it
  * was last left. The setting holds them as the text of a JSON object, and empty text for the Game build default.
  */
-import {} from '../../engine/index.ts';
+import { COMBAT_MODES, type CombatMode } from '../../engine/index.ts';
 import { NO_ARCHETYPE_EDITS, archetypeEditsOf, type ArchetypeEdits } from './archetypes.ts';
 import {
   OPENING_PANEL_CHOICE,
@@ -41,6 +41,8 @@ export interface ViewOptions {
   readonly seed: string;
   /** Setup: whether the Tactical combat is started in Plain view. */
   readonly plainViewOn: boolean;
+  /** Setup: the Combat mode in which the Tactical combat is started. */
+  readonly combatMode: CombatMode;
   /** Log lines: whether the Tactical log part takes the whole height of the Combat panel. */
   readonly logExpanded: boolean;
   /** Layout, Walls: whether walls are cut down. */
@@ -111,6 +113,7 @@ export const OPENING_VIEW_OPTIONS: ViewOptions = {
   archetypes: NO_ARCHETYPE_EDITS,
   seed: OPENING_SEED,
   plainViewOn: false,
+  combatMode: 'simultaneous',
   logExpanded: false,
   cutWalls: true,
   look: 'textured',
@@ -199,6 +202,7 @@ export function viewOptionsOf(value: unknown): ViewOptions {
     archetypes: archetypeEditsOf(held['archetypes']),
     seed: textOr(held['seed'], opening.seed),
     plainViewOn: onOff(held['plainViewOn'], opening.plainViewOn),
+    combatMode: COMBAT_MODES.find((mode) => mode === held['combatMode']) ?? opening.combatMode,
     logExpanded: onOff(held['logExpanded'], opening.logExpanded),
     cutWalls: onOff(held['cutWalls'], opening.cutWalls),
     look: lookOf(held),

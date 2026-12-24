@@ -384,7 +384,7 @@ describe('TCOMBAT: Step', () => {
     expect(combatant(after(going, path.time - TICK), A1).tile).not.toEqual(at(5, 2));
     expect(combatant(after(going, path.time), A1)).toMatchObject({ tile: at(5, 2), order: null });
     // The Tile it stands on needs no Step, and no Path leads to a Tile on which a Combatant stands.
-    expect(tacticalPath(CONTENT, state, A1, at(0, 0), 'standard')).toEqual({ tiles: [], time: 0 });
+    expect(tacticalPath(CONTENT, state, A1, at(0, 0), 'standard')).toMatchObject({ tiles: [], time: 0 });
     expect(tacticalPath(CONTENT, state, A1, combatant(state, E1).tile, 'standard')).toBeNull();
     expect(reasonOf(tacticalPath(CONTENT, state, 'agents-9', at(1, 1), 'standard'))).toBe(
       'unknown_combatant',
@@ -830,9 +830,9 @@ describe('TCOMBAT: Kneeling and Lean', () => {
   });
 
   it('a state of an older format is no state of a Tactical combat', () => {
-    expect(state.format).toBe(23);
+    expect(state.format).toBe(24);
     expect(isRejection(advanceTacticalCombat(CONTENT, state, 1))).toBe(false);
-    for (const format of [22, 21, 24]) {
+    for (const format of [23, 22, 25]) {
       expect(reasonOf(advanceTacticalCombat(CONTENT, { ...state, format }, 1))).toBe('malformed_input');
     }
     // Each Combatant of a state says whether it is Kneeling and which Lean it has.
@@ -1092,7 +1092,7 @@ describe('TCOMBAT: Tactical combat in the Session API', () => {
     const state = ok(simulator.advanceTacticalCombat(start, 20));
     expect(state.time).toBe(20 * TICK);
     const tile = combatant(state, A1).tile;
-    expect(ok(simulator.getTacticalPath(state, A1, tile, 'standard'))).toEqual({ tiles: [], time: 0 });
+    expect(ok(simulator.getTacticalPath(state, A1, tile, 'standard'))).toMatchObject({ tiles: [], time: 0 });
     expect(ok(simulator.getTacticalShots(state, A1, tile))).toBeInstanceOf(Array);
     const outlook = ok(simulator.getTacticalOutlook(state, A1, tile));
     expect(outlook.sides.north).toEqual({ top: expect.any(Number), leanOut: expect.any(Boolean) });

@@ -23,6 +23,7 @@ import {
   TICK,
   TIME_UNIT,
   aimTargetOf,
+  isWaiting,
   mapScoreOf,
   regenerateRectangle,
   resizedCombatMap,
@@ -31,7 +32,6 @@ import {
   type CombatantExposure,
   type CombatSimulatorContent,
   type Explosive,
-  SIDES,
   TASK_NAMES,
   type ShotType,
   type SightTile,
@@ -78,6 +78,7 @@ import { keyTurnDirection, type TurnKeys } from '../combat-v2/camera.ts';
 import { povMessage, povOf } from '../combat-v2/pov.ts';
 import {
   BAR_LOOKS,
+  END_SIDE_TURN_KEY,
   HELD_BACK_LOOKS,
   HELP_PARTS,
   HELP_TITLE,
@@ -100,6 +101,9 @@ import {
   spreadConeLabel,
   spreadConeTarget,
   type SpreadConeShot,
+  TIME_LEFT_LOOK,
+  endSideTurnDisabledReason,
+  sideTurnLine,
   EXPOSURE_SYMBOLS_KEY,
   HEALTH_BARS_KEY,
   NAMES_KEY,
@@ -968,6 +972,8 @@ export function CombatSimulatorV2({
   const fighting = acting && tactical.stage === 'fight';
   /** Whether the fight or the replay shows, of which the Sight part is a part. */
   const reading = showing && shownState.stage !== 'placement';
+  /** CSIM2, Combatants on the Map view: whether the bars of the Time left show, as in a Turn-based Tactical combat. */
+  const timeLeftBars = reading && shownState.turn !== null && options.healthBarsOn;
   const actor = showing ? (shownState.combatants.find((item) => item.id === selected) ?? null) : null;
   const actorId = actor?.id ?? null;
   const actorAble = actor !== null && ableToFight(actor);
@@ -1346,7 +1352,8 @@ export function CombatSimulatorV2({
         tints: NO_READINGS.tints,
         shade: shadeKept.current,
         sightLines,
-        path: path === null || path.tiles.length === 0 ? null : path.tiles,
+        // In a Turn-based Tactical combat: the part of the Path that the Time left of the Combatant suffices for.
+        path: path === null || path.within === 0 ? null : path.tiles.slice(0, path.within),
         outlook:
           outlook === null || outlookX === null || outlookY === null
             ? null
@@ -1560,6 +1567,7 @@ export function CombatSimulatorV2({
     if (result.ok) {
       dropWaitingUseExplosive([input]);
       showFight({ ...now, combat: result.value });
+      runToShow([input], result.value);
     } else if (telling) {
       setRejection(result.error.message);
     }
@@ -1590,8 +1598,22 @@ export function CombatSimulatorV2({
     if (made) {
       dropWaitingUseExplosive(inputs);
       showFight({ ...now, combat });
+      runToShow(inputs, combat);
     }
     return made;
+  };
+  /**
+   * CSIM2, Orders by pointer: in a Turn-based Tactical combat the rules carry a Tactical order out at once, so a paused
+   * one runs on to show it; the Side turn then waits for the next.
+   */
+  const runToShow = (inputs: readonly TacticalInput[], { turn, stage }: TacticalCombatState) => {
+    if (
+      turn !== null &&
+      stage === 'fight' &&
+      inputs.some((input) => input.kind === 'endSideTurn' || (input.kind === 'order' && input.order !== null))
+    ) {
+      setRun(true);
+    }
   };
   /** Orders by pointer, Set: another Order input for the Combatant drops the Use explosive it waits to give. */
   const dropWaitingUseExplosive = (inputs: readonly TacticalInput[]) => {
@@ -1675,7 +1697,7 @@ export function CombatSimulatorV2({
     if (filled === null || valuesBase === null || shownTeams === null) {
       return null;
     }
-    const fight = { seed: used, plainView: first.plainView };
+    const fight = { seed: used, plainView: first.plainView, mode: first.mode };
     const started = tools.startTacticalCombat(
       tacticsOn
         ? drillSetup(filled, drill, first.map, { ...fight, values: tacticsValuesOf(valuesBase, valueEdits) })
@@ -1716,6 +1738,7 @@ export function CombatSimulatorV2({
       tacticalSetupOf(filled, map, shownTeams, {
         seed: used,
         plainView: optionsNow.current.plainViewOn,
+        mode: optionsNow.current.combatMode,
       }),
     );
     if (!result.ok) {
@@ -1913,7 +1936,7 @@ export function CombatSimulatorV2({
       return false;
     }
     const at = sought.current ?? shownOf(now).time;
-    const offer = stepOffer(step, at, now.combat.time, now.combat.stage === 'ended');
+    const offer = stepOffer(step, at, now.combat.time, now.combat.stage === 'ended', isWaiting(now.combat));
     if (offer.kind === 'none' || (offer.kind === 'goOn' && replayOnly)) {
       return false;
     }
@@ -1986,6 +2009,10 @@ export function CombatSimulatorV2({
     }
     const passed = Math.min(LONGEST_FRAME_MILLISECONDS, milliseconds + waited.current);
     waited.current = 0;
+    if (now.replay === null && isWaiting(now.combat)) {
+      // CSIM2, Run controls, End Side turn: a Side turn that no Tactical AI plays waits for Tactical orders.
+      return;
+    }
     const from = shownOf(now);
     const before = from.time + now.extra;
     const over = ticksOver(now.extra, passed, speed);
@@ -2093,6 +2120,11 @@ export function CombatSimulatorV2({
       keepSoundOutputOpen(false);
     };
   }, [running]);
+
+  /** CSIM2, Run controls, End Side turn: ends the Side turn of a side that no Tactical AI plays. */
+  const endSideTurn = () => {
+    act({ kind: 'endSideTurn' }, true);
+  };
 
   const endCombat = () => {
     setRun(false);
@@ -2794,6 +2826,12 @@ export function CombatSimulatorV2({
         playSound(SOUND.main);
         togglePlay();
       }
+    } else if (reading && event.key === END_SIDE_TURN_KEY) {
+      event.preventDefault();
+      if (!event.repeat && fighting && endSideTurnDisabledReason(tactical) === null) {
+        playSound(SOUND.main);
+        endSideTurn();
+      }
     } else if (reading && event.key === STEP_KEY) {
       event.preventDefault();
       if (takeStep({ by: 1, unit: 'timeUnit' })) {
@@ -2998,6 +3036,10 @@ export function CombatSimulatorV2({
         onTeams={setTeams}
         edits={archetypeEdits}
         onEdits={setArchetypeEdits}
+        mode={options.combatMode}
+        onMode={(combatMode) => {
+          setOptions({ combatMode });
+        }}
         seed={seed}
         onSeed={setSeedByHand}
         plainViewOn={options.plainViewOn}
@@ -3088,7 +3130,7 @@ export function CombatSimulatorV2({
                 the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
             <div className="sim2-steps" data-testid="combat-replay-steps">
               {REPLAY_STEPS.map((step) => {
-                const offer = stepOffer(step, shownState.time, tactical.time, ended);
+                const offer = stepOffer(step, shownState.time, tactical.time, ended, isWaiting(tactical));
                 return (
                   <Button
                     key={replayStepLabel(step)}
@@ -3323,10 +3365,31 @@ export function CombatSimulatorV2({
           {/* CSIM2, Symbols: what each side as a whole is commanded to do, in one line above the Map view. */}
           {reading ? (
             <div className="sim2-sides" data-testid="sim2-sides">
-              {SIDES.map((side) => {
-                const command = sideCommand(shownState, side);
-                return <SideLine key={side} command={command} testId="sim2-side" />;
-              })}
+              <SideLine command={sideCommand(shownState, 'agents')} testId="sim2-side" />
+              {/* Side turn: whose it is, and the button that ends it, in a Turn-based Tactical combat. */}
+              {shownState.turn === null || tactical === null ? null : (
+                <span className="sim2-side-turn" data-testid="sim2-side-turn">
+                  <strong
+                    className="sim2-side-turn-line"
+                    data-testid="combat-side-turn"
+                    style={{ color: MAP_PALETTE.areas[shownState.turn.side] }}
+                  >
+                    {sideTurnLine(shownState)}
+                  </strong>
+                  <Button
+                    testId="combat-end-side-turn"
+                    keyHint={END_SIDE_TURN_KEY}
+                    tooltip="The other side acts next. What the Combatants have left of their time is for Reaction shots"
+                    disabledReason={
+                      rewound ? 'An earlier moment of the fight shows' : endSideTurnDisabledReason(tactical)
+                    }
+                    onClick={endSideTurn}
+                  >
+                    End Side turn
+                  </Button>
+                </span>
+              )}
+              <SideLine command={sideCommand(shownState, 'enemies')} testId="sim2-side" />
             </div>
           ) : null}
           <section className="map-view" aria-label="Map view">
@@ -3487,8 +3550,18 @@ export function CombatSimulatorV2({
                         </ul>
                       ) : null}
                       {/* Strain bars, and What each side knows: the colour of each bar, and the mark of a Contact. */}
-                      {strainBarsOn || contactsOn ? (
-                        <ul data-testid="map-legend-bars" aria-label="Strain bars and Contacts">
+                      {strainBarsOn || contactsOn || timeLeftBars ? (
+                        <ul data-testid="map-legend-bars" aria-label="Bars and Contacts">
+                          {/* Side turns: the bar of the Time left stands under the Health bar. */}
+                          {timeLeftBars ? (
+                            <li>
+                              <span
+                                className="map-legend-colour map-legend-bar"
+                                style={{ color: TIME_LEFT_LOOK.colour }}
+                              />
+                              {TIME_LEFT_LOOK.name}
+                            </li>
+                          ) : null}
                           {(strainBarsOn ? BAR_LOOKS : []).map((bar) => (
                             <li key={bar.key}>
                               <span
@@ -3678,7 +3751,7 @@ export function CombatSimulatorV2({
             }
             weaponName={weaponName}
             rejection={rejection}
-            goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time)}
+            goToReadout={path === null || path.tiles.length === 0 ? null : goToLine(path.time, path.timeLeft)}
             blastReadout={blast?.readout ?? null}
             outlookReadout={
               shownState === null || outlook === null || actorId === null || !actorAble

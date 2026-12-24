@@ -8,6 +8,7 @@ import {
   ATTRIBUTE_NAMES,
   SIDE_NAMES,
   otherSide,
+  rulesTimeOf,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalStrain,
@@ -152,7 +153,7 @@ export function knownLine(state: TacticalCombatState, combatant: TacticalCombata
   const other = SIDE_NAMES[otherSide(combatant.side)];
   const { contact } = combatant;
   if (contact !== null) {
-    const ago = wholeTimeUnits(Math.max(0, state.time - contact.at));
+    const ago = wholeTimeUnits(Math.max(0, rulesTimeOf(state) - contact.at));
     return `Contact of the ${other}: ${contact.by === 'saw' ? 'seen' : 'heard'} at ${tileName(contact.tile)}, ${ago} TU ago`;
   }
   if (!ableToFight(combatant)) {

@@ -9,6 +9,7 @@ import {
   combatantOfArchetype,
   startingAreaTiles,
   type CombatMap,
+  type CombatMode,
   type CombatantArchetypeGdr,
   type CombatantSide,
   type Engine,
@@ -320,6 +321,7 @@ export function tacticalSetupOf(
   fight: {
     readonly seed: string;
     readonly plainView?: boolean;
+    readonly mode?: CombatMode;
   },
 ): TacticalCombatSetup {
   const names = combatantNames(content, teams);
@@ -342,5 +344,6 @@ export function tacticalSetupOf(
     enemies: combatantsOf('enemies'),
     seed: fight.seed,
     ...(fight.plainView === true ? { plainView: true } : {}),
+    ...(fight.mode === undefined ? {} : { mode: fight.mode }),
   };
 }

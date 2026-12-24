@@ -44,6 +44,7 @@ import {
   stepNoise,
   stoodOf,
   type Noise,
+  type Stood,
 } from './detection.ts';
 import {
   brokenColumnsOf,
@@ -158,7 +159,7 @@ const sameEdge = (a: EdgePosition, b: EdgePosition): boolean =>
 type FireAction = TacticalAction & { readonly kind: 'fire' };
 
 /** Where a Combatant stood, how it looked, what it was making, and how it fared, as a Tick found it. */
-interface Standing {
+export interface Standing {
   readonly at: number;
   readonly able: boolean;
   /** Whether the other side saw it, so that it knew what the Combatant was making. */
@@ -171,7 +172,7 @@ interface Standing {
   readonly exhaustion: number;
 }
 
-const standingOf = (sim: Sim, unit: Unit): Standing => ({
+export const standingOf = (sim: Sim, unit: Unit): Standing => ({
   at: unit.at,
   able: unit.able,
   spotted: isSpotted(sim, unit),
@@ -314,7 +315,8 @@ function firesOf(sim: Sim, found: readonly Standing[]): FireOfTick[] {
     if (seen !== null && seen.visible) {
       const standing = found[target.place];
       const spread = fireSpreadOf(picture, shooter, known, standing?.spotted === true ? standing : known.c);
-      held = decidesFor(sim, shooter) && holdsFire(picture, shooter, known, seen, spread);
+      // In a Turn-based Tactical combat whether a shot is held is settled before it costs anything.
+      held = !sim.turnBased && decidesFor(sim, shooter) && holdsFire(picture, shooter, known, seen, spread);
       const owners = sim.units.filter((unit) => unit.able && unit !== shooter);
       sighted = held
         ? null
@@ -361,7 +363,7 @@ function releasesOf(sim: Sim): ReleaseOfTick[] {
     if (explosive !== undefined) {
       let landing: TilePosition | null = null;
       if (explosive.delivery === 'thrown') {
-        const roll = seededRandom(seedRng(`${sim.from.seed}#throw#${sim.time}#${unit.c.id}`), []);
+        const roll = seededRandom(seedRng(`${sim.seed}#throw#${sim.time}#${unit.c.id}`), []);
         const turn = roll.uniform('tcombat.throw.bearing', 0, 359_999) / 360_000;
         const share = roll.uniform('tcombat.throw.distance', 0, 999_999) / 1_000_000;
         landing = landingOf(
@@ -660,7 +662,7 @@ function settleAtStart(unit: Unit, action: TacticalAction): void {
 }
 
 /** What the Tactical actions that start in a Tick bring with them. */
-interface Started {
+export interface Started {
   /**
    * The Facings that they give their Combatants, e.g. that of the direction a Step goes. The Tick gives them once it
    * has read its Fires, its Releases, and its Blows, which are made by the state it found.
@@ -717,7 +719,7 @@ function startActions(sim: Sim, found: readonly Standing[]): Started {
   const stopped = new Set<Unit>();
   for (const [to, units] of contested) {
     if (units.length > 1) {
-      const roll = seededRandom(seedRng(`${sim.from.seed}#step#${sim.time}#${to}`), []);
+      const roll = seededRandom(seedRng(`${sim.seed}#step#${sim.time}#${to}`), []);
       const goes = units[roll.uniform('tcombat.step', 0, units.length - 1)];
       for (const unit of units) {
         if (unit !== goes) {
@@ -1115,7 +1117,7 @@ function resolveBlows(sim: Sim, blows: readonly BlowOfTick[]): void {
   for (const { striker, target, from, to, chance } of blows) {
     let harm: TacticalHarmRecord | null = null;
     if (chance !== null) {
-      const random = seededRandom(seedRng(`${sim.from.seed}#blow#${sim.time}#${striker.c.id}`), []);
+      const random = seededRandom(seedRng(`${sim.seed}#blow#${sim.time}#${striker.c.id}`), []);
       if (random.chance('tcombat.blow', ratio(chance, 1000))) {
         const hit = resolveHit(
           {
@@ -1166,7 +1168,7 @@ function resolveShots(
     }
     const shots: TacticalShotRecord[] = [];
     if (sighted !== null) {
-      const random = randomOf(sim.from.seed, sim.shots);
+      const random = randomOf(sim.seed, sim.shots);
       // A Weapon handling with `pellets` makes that many shots at the one Aim point, each with its own direction.
       const count = shooter.c.handling.pellets ?? 1;
       for (let shot = 0; shot < count; shot += 1) {
@@ -1359,17 +1361,16 @@ function blastsOf(sim: Sim): boolean {
 }
 
 /**
- * TCOMBAT, Burning Tiles: what the flames do in this Tick, after its Blasts. A Door that is no Open Door, on an Edge
- * of a Tile that has burned for `door_burn_time`, burns through: all its Voxel columns break. And in each Tick whose
- * time is a multiple of `burn_interval`, each Combatant Able to fight that stands on a Burning Tile takes a damage
- * outcome of `burn_damage`. The time of a Tick is the time it leaves. Returns whether a Voxel column broke.
+ * TCOMBAT, Burning Tiles: a Door that is no Open Door, on an Edge of a Tile that has burned for `door_burn_time`, burns
+ * through: all its Voxel columns break. It does so for the Tiles that come to have burned so long in the `span` that
+ * ends at the time `after`. Returns whether a Voxel column broke.
  */
-function flamesOf(sim: Sim): boolean {
-  const after = sim.time + TICK;
-  const { burnInterval, burnDamage, doorBurnTime } = sim.rules;
+export function burnThroughDoors(sim: Sim, after: number, span: number): boolean {
+  const { doorBurnTime } = sim.rules;
   const doors: BrokenPiece[] = [];
   for (const { tile, since } of sim.burning) {
-    if (after - since !== doorBurnTime) {
+    const burned = after - since;
+    if (burned < doorBurnTime || burned - span >= doorBurnTime) {
       continue;
     }
     for (const direction of DIRECTIONS) {
@@ -1400,14 +1401,43 @@ function flamesOf(sim: Sim): boolean {
     sim.broken = [...broken, ...doors];
     regrounded(sim);
   }
-  if (burnDamage > 0 && after % burnInterval === 0) {
+  return doors.length > 0;
+}
+
+/**
+ * TCOMBAT, Burning Tiles: a burn of a Combatant, where it is Able to fight and stands on a Burning Tile: a damage
+ * outcome of `burn_damage`.
+ */
+export function burn(sim: Sim, unit: Unit, time: number): void {
+  if (sim.rules.burnDamage > 0 && unit.able && sim.flames[unit.at] === 1) {
+    sim.log.push({ time, kind: 'burn', ...harm(sim, unit, sim.rules.burnDamage) });
+  }
+}
+
+/** TCOMBAT, Burning Tiles: a Tile burns until just before the time `until`, so at that time it burns no more. */
+export function endFlames(sim: Sim, time: number): void {
+  if (sim.burning.some((tile) => tile.until <= time)) {
+    setBurning(
+      sim,
+      sim.burning.filter((tile) => tile.until > time),
+    );
+  }
+}
+
+/**
+ * TCOMBAT, Burning Tiles: what the flames do in this Tick, after its Blasts: Doors burn through, and in each Tick whose
+ * time is a multiple of `burn_interval` each Combatant on a Burning Tile takes a burn. The time of a Tick is the time
+ * it leaves. Returns whether a Voxel column broke.
+ */
+function flamesOf(sim: Sim): boolean {
+  const after = sim.time + TICK;
+  const burned = burnThroughDoors(sim, after, TICK);
+  if (after % sim.rules.burnInterval === 0) {
     for (const unit of sim.units) {
-      if (unit.able && sim.flames[unit.at] === 1) {
-        sim.log.push({ time: after, kind: 'burn', ...harm(sim, unit, burnDamage) });
-      }
+      burn(sim, unit, after);
     }
   }
-  return doors.length > 0;
+  return burned;
 }
 
 /**
@@ -1416,13 +1446,7 @@ function flamesOf(sim: Sim): boolean {
  * more in the Tick that leaves that time. Returns whether a Voxel column broke, so that the ground is another.
  */
 function burst(sim: Sim): boolean {
-  const after = sim.time + TICK;
-  if (sim.burning.some((tile) => tile.until <= after)) {
-    setBurning(
-      sim,
-      sim.burning.filter((tile) => tile.until > after),
-    );
-  }
+  endFlames(sim, sim.time + TICK);
   const blew = sim.underWay.length > 0 && blastsOf(sim);
   const burned = sim.burning.length > 0 && flamesOf(sim);
   return blew || burned;
@@ -1712,34 +1736,37 @@ function agentsAiTurnedOnAt(sim: Sim, time: number): boolean {
   return false;
 }
 
-/** TCOMBAT, Time: takes a Tactical combat in the fight on by one Tick. */
-export function tick(sim: Sim, randomOf: ShotRandom): void {
-  const ticked = probing.on ? probeStart('tick') : 0;
-  const found = sim.time;
-  let started = probing.on ? probeStart('tick.start') : 0;
-  // TDETECT, A better look: an Aim that follows its target turns the Combatant in this Tick already.
-  const stood = sim.units.map(stoodOf);
-  followTargets(sim);
-  const before = sim.units.map((unit) => standingOf(sim, unit));
-  const known = { agents: knownTo(sim, 'agents'), enemies: knownTo(sim, 'enemies') };
-  const learned = { ...sim.learned };
-  const groundBefore = sim.ground;
-  if (probing.on) {
-    probeEnd('tick.start', started);
-    started = probeStart('tick.decisions');
-  }
+/** What came of the Tactical actions that took effect together, for what is decided by it. */
+export interface Effects {
+  /** Whether a Combatant ended a Step, so that it stands on another Tile. */
+  readonly moved: boolean;
+  /** Whether a Door opened or a Voxel column broke, so that the ground is another. */
+  readonly regrounded: boolean;
+  /** The Combatants whose Go to that a decision gave them ended on the Tile it names. */
+  readonly arrived: readonly Unit[];
+  /** The Combatants that ceased to be Able to fight, each with whether it was Spotted. */
+  readonly fallen: readonly { readonly unit: Unit; readonly spotted: boolean }[];
+}
 
-  decideAll(sim);
-  if (probing.on) {
-    probeEnd('tick.decisions', started);
-    started = probeStart('tick.actions');
-  }
-  actOnNerve(sim);
-  const { facings, bumped } = startActions(sim, before);
-  if (probing.on) {
-    probeEnd('tick.actions', started);
-    started = probeStart('tick.progress');
-  }
+/**
+ * TCOMBAT, Time: the Tactical actions that end one Tick after the time of the Tactical combat take effect together,
+ * and with them all that follows from them, e.g. a Combatant they fell, one that comes to be Spotted, and one that
+ * loses its nerve. The time is then a Tick later. Both the Tick of a Simultaneous Tactical combat and each Tactical
+ * action of a Turn-based one take effect here, so the rules of an effect are the same in both.
+ *
+ * `stood` is from where each Combatant looked, `before` is each of them as the Tick found it, and `groundBefore` the
+ * ground then. In a Turn-based Tactical combat time passes for one Combatant at a time (`turns.ts`), so what goes by the
+ * time alone, i.e. the strain of a Time Unit and what the flames do, is not made here.
+ */
+export function takeEffect(
+  sim: Sim,
+  stood: readonly Stood[],
+  before: readonly Standing[],
+  groundBefore: Ground,
+  { facings, bumped }: Started,
+  randomOf: ShotRandom,
+): Effects {
+  let started = probing.on ? probeStart('tick.progress') : 0;
   const fires = firesOf(sim, before);
   const releases = releasesOf(sim);
   const blows = blowsOf(sim, before);
@@ -1760,7 +1787,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     regrounded(sim);
   }
   // Blast: it takes effect after the Fires of the Tick, on the ground as the Tactical actions of the Tick left it.
-  const broke = burst(sim);
+  const broke = sim.turnBased ? sim.underWay.length > 0 && blastsOf(sim) : burst(sim);
   if (probing.on) {
     probeEnd('tick.blasts', started);
     started = probeStart('tick.strain');
@@ -1776,7 +1803,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
       sim.log.push({ time: sim.time, kind: 'unconscious', combatant: unit.c.id });
     }
   }
-  if (endsTimeUnit(sim.time)) {
+  if (!sim.turnBased && endsTimeUnit(sim.time)) {
     for (const unit of sim.units) {
       if (unit.able || unit.c.unconscious) {
         strainOfTimeUnit(sim, unit);
@@ -1820,8 +1847,60 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
   }
   if (probing.on) {
     probeEnd('tick.strain', started);
-    started = probeStart('tick.afterEffects');
   }
+  return { moved: done.moved, regrounded: done.doorOpened || broke, arrived: done.arrived, fallen };
+}
+
+/**
+ * TAI, Retreat of the Agents' side: starts the retreat of a side of Agents that its Tactical AI plays when the
+ * Retreated check of a Combat holds for the Combat rating of the Agents' side as it stands and that of the opponents it
+ * knows of.
+ */
+export function retreatWhenBeaten(sim: Sim): void {
+  if (!sim.aiMayRetreat || sim.retreating || !sim.aiOn.agents) {
+    return;
+  }
+  const holds = retreatedCheckHolds(
+    ratingOf(sim, 'agents'),
+    ratingOf(pictureOf(sim, 'agents'), 'enemies'),
+    sim.startRating,
+    sim.build.combatParameters,
+  );
+  if (holds) {
+    sim.retreating = true;
+    sim.log.push({ time: sim.time, kind: 'retreat' });
+  }
+}
+
+/** TCOMBAT, Time: takes a Tactical combat in the fight on by one Tick. */
+export function tick(sim: Sim, randomOf: ShotRandom): void {
+  const ticked = probing.on ? probeStart('tick') : 0;
+  const found = sim.time;
+  let started = probing.on ? probeStart('tick.start') : 0;
+  // TDETECT, A better look: an Aim that follows its target turns the Combatant in this Tick already.
+  const stood = sim.units.map(stoodOf);
+  followTargets(sim);
+  const before = sim.units.map((unit) => standingOf(sim, unit));
+  const known = { agents: knownTo(sim, 'agents'), enemies: knownTo(sim, 'enemies') };
+  const learned = { ...sim.learned };
+  const groundBefore = sim.ground;
+  if (probing.on) {
+    probeEnd('tick.start', started);
+    started = probeStart('tick.decisions');
+  }
+
+  decideAll(sim);
+  if (probing.on) {
+    probeEnd('tick.decisions', started);
+    started = probeStart('tick.actions');
+  }
+  actOnNerve(sim);
+  const starts = startActions(sim, before);
+  if (probing.on) {
+    probeEnd('tick.actions', started);
+  }
+  const done = takeEffect(sim, stood, before, groundBefore, starts, randomOf);
+  started = probing.on ? probeStart('tick.afterEffects') : 0;
   // TAI, Decisions: a decision falls due at once when a Go to that a decision gave a Combatant ends, so that it takes
   // the body that its Tile asks for before it shoots.
   for (const unit of done.arrived) {
@@ -1831,8 +1910,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     decideBy(unit, sim.time);
   }
   // TAI, Retreat of the Agents' side: while its Tactical AI is on, it starts the retreat after the first Tick after
-  // which the Retreated check of a Combat holds for the Combat rating of the Agents' side as it then stands and that of
-  // the opponents it knows of. What either follows from changes in few Ticks, so the check is made after a Tick that
+  // which its check holds. What the check follows from changes in few Ticks, so it is made after a Tick that
   // changed some of it, after the first Tick, and after the first Tick with that Tactical AI turned on.
   if (
     sim.aiMayRetreat &&
@@ -1847,19 +1925,10 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
       found === 0 ||
       agentsAiTurnedOnAt(sim, found))
   ) {
-    const holds = retreatedCheckHolds(
-      ratingOf(sim, 'agents'),
-      ratingOf(pictureOf(sim, 'agents'), 'enemies'),
-      sim.startRating,
-      sim.build.combatParameters,
-    );
-    if (holds) {
-      sim.retreating = true;
-      sim.log.push({ time: sim.time, kind: 'retreat' });
-    }
+    retreatWhenBeaten(sim);
   }
   updateStances(sim);
-  if (done.moved || done.doorOpened || broke || SIDES.some((side) => sim.learned[side] !== learned[side])) {
+  if (done.moved || done.regrounded || SIDES.some((side) => sim.learned[side] !== learned[side])) {
     const noticing = probing.on ? probeStart('tick.sightChanges') : 0;
     noticeSightChanges(sim, before, known, groundBefore);
     if (probing.on) {
@@ -1867,7 +1936,7 @@ export function tick(sim: Sim, randomOf: ShotRandom): void {
     }
   }
   if (
-    fallen.length > 0 ||
+    done.fallen.length > 0 ||
     SIDES.some((side) => sim.learned[side] !== learned[side]) ||
     sim.units.some((unit) => {
       const was = before[unit.place];

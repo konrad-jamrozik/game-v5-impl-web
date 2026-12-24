@@ -6402,6 +6402,29 @@ label:has(> input[type='checkbox']:disabled) {
   text-transform: uppercase;
 }
 
+/* CSIM2, Fight, Side turn: between the two sides, whose Side turn it is, in the colour of the side, and the button that
+   ends it. The line keeps its width as the sides take turns. */
+.sim2-side-turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sim2-side-turn .btn {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.sim2-side-turn-line {
+  min-width: 180px;
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
 /* CSIM2, Symbols: a symbol in the text is as high as a line of it. */
 .symbol-icon {
   flex: none;
@@ -7286,6 +7309,10 @@ label:has(> input[type='checkbox']:disabled) {
   grid-template-columns: minmax(0, 1fr) max-content 108px;
 }
 
+.combat-panel-narrow .combat-row:has(.combat-row-time) {
+  grid-template-columns: minmax(0, 1fr) max-content 84px;
+}
+
 .combat-panel-part {
   display: grid;
   gap: 8px;
@@ -7428,6 +7455,11 @@ label:has(> input[type='checkbox']:disabled) {
   margin: 0;
 }
 
+/* CSIM2, Setup: the Combat mode select, before the Seed field. */
+.combat-mode {
+  grid-template-columns: max-content max-content;
+}
+
 /* CSIM2, Fight, Combatants: a row is pressed to select its Combatant, and stands beside the colour of its side on
    the Map view. */
 .combat-side {
@@ -7485,6 +7517,11 @@ label:has(> input[type='checkbox']:disabled) {
   grid-template-columns: minmax(0, 1fr) max-content 132px 98px 132px;
 }
 
+/* In a Turn-based Tactical combat a row holds the Time left too, for which the columns after it make room. */
+.combat-row:has(.combat-row-time) {
+  grid-template-columns: minmax(0, 1fr) max-content 116px 76px 92px;
+}
+
 .combat-row.fallen {
   color: var(--text-muted);
 }
@@ -7501,6 +7538,15 @@ label:has(> input[type='checkbox']:disabled) {
 
 .combat-row-armor {
   color: var(--text-muted);
+}
+
+/* CSIM2, Fight, Combatants: the Time left of a Combatant in a Turn-based Tactical combat, in the colour of its bar on
+   the Map view. It keeps its width, so that what stands before it does not move as it falls. */
+.combat-row-time {
+  display: inline-block;
+  min-width: 64px;
+  color: var(--positive-bright);
+  text-align: right;
 }
 
 .combat-row-doing,

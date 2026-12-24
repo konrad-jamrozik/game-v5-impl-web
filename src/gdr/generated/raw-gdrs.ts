@@ -207930,6 +207930,7 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "burn_interval": 50,
         "burn_damage": 4,
         "door_burn_time": 220,
+        "side_turn_time": 200,
         "time_limit": 60000
       }
     ]
@@ -207959,6 +207960,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot"
         ],
+        "shot_costs": [
+          30,
+          50,
+          80
+        ],
         "weight": 1
       },
       {
@@ -207984,6 +207990,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
+        ],
+        "shot_costs": [
+          30,
+          50,
+          90
         ],
         "weight": {
           "$decimal": "1.3"
@@ -208012,6 +208023,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "aimed_shot",
           "burst"
         ],
+        "shot_costs": [
+          50,
+          70,
+          120,
+          90
+        ],
         "weight": {
           "$decimal": "4.5"
         }
@@ -208037,6 +208054,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "aimed_shot",
           "scoped_shot",
           "burst"
+        ],
+        "shot_costs": [
+          50,
+          70,
+          110,
+          170,
+          90
         ],
         "weight": 5
       },
@@ -208064,6 +208088,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "burst",
           "full_auto"
+        ],
+        "shot_costs": [
+          70,
+          90,
+          100,
+          130
         ],
         "weight": 10
       },
@@ -208093,6 +208123,13 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "burst",
           "full_auto"
         ],
+        "shot_costs": [
+          30,
+          50,
+          90,
+          60,
+          90
+        ],
         "weight": 3
       },
       {
@@ -208111,6 +208148,10 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
         "shot_types": [
           "hip_shot",
           "snap_shot"
+        ],
+        "shot_costs": [
+          40,
+          70
         ],
         "weight": 4,
         "pellets": 8,
@@ -208139,6 +208180,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "aimed_shot",
           "scoped_shot"
         ],
+        "shot_costs": [
+          70,
+          100,
+          150,
+          200
+        ],
         "weight": 7
       },
       {
@@ -208162,6 +208209,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "hip_shot",
           "snap_shot",
           "aimed_shot"
+        ],
+        "shot_costs": [
+          30,
+          50,
+          90
         ],
         "weight": {
           "$decimal": "1.5"
@@ -208189,6 +208241,11 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot"
         ],
+        "shot_costs": [
+          50,
+          70,
+          120
+        ],
         "weight": 5
       },
       {
@@ -208215,6 +208272,12 @@ export const RAW_GDR_FILES: readonly { readonly path: string; readonly gdrs: rea
           "snap_shot",
           "aimed_shot",
           "scoped_shot"
+        ],
+        "shot_costs": [
+          50,
+          70,
+          110,
+          170
         ],
         "weight": {
           "$decimal": "5.5"

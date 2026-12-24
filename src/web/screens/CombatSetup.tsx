@@ -1,14 +1,17 @@
 /**
  * CSIM2, Setup: what the Combat panel shows while no Tactical combat is under way: the Teams tab, which says who fights,
- * the Combatant archetypes tab, which the Tactics simulator has too, and under either the seed, the Plain view
- * checkbox, and Place. What a row and a field hold is decided in `combat-v2/team-rows.ts` and in
+ * the Combatant archetypes tab, which the Tactics simulator has too, and under either the Combat mode, the seed, the
+ * Plain view checkbox, and Place. What a row and a field hold is decided in `combat-v2/team-rows.ts` and in
  * `combat-v2/archetypes.ts`.
  */
 import { useMemo, useState } from 'react';
 import {
+  COMBAT_MODES,
+  COMBAT_MODE_NAMES,
   EXPLOSIVES_CARRIED_MAX,
   SIDES,
   SIDE_NAMES,
+  type CombatMode,
   type CombatantArchetypeGdr,
   type Side,
 } from '../../engine/index.ts';
@@ -493,12 +496,18 @@ export function ArchetypesTab(props: {
   );
 }
 
+/** CSIM2, Setup, Combat mode: what the tooltip of the select says. */
+const COMBAT_MODE_TOOLTIP =
+  'Simultaneous: both sides act at the same time. Turn-based: one side acts, and then the other, each in a Side turn';
+
 /**
- * CSIM2, Setup: the Seed field, the Plain view checkbox, and Place, which
- * the Drill tab of the Tactics simulator also has. They stay at the bottom of the Combat panel while what is over them
- * scrolls, so that Place is in reach of a long team and of the Combatant archetypes.
+ * CSIM2, Setup: the Combat mode select, the Seed field, the Plain view checkbox, and Place. The Drill tab of the Tactics
+ * simulator has them too, but for the select, since a Drill shows the Tactical AI of a Simultaneous Tactical combat. They
+ * stay at the bottom of the Combat panel while what is over them scrolls, so that Place is in reach of a long team and of
+ * the Combatant archetypes.
  */
 export function SetupFoot(props: {
+  mode?: { readonly value: CombatMode; readonly onChoose: (mode: CombatMode) => void };
   seed: string;
   onSeed: (seed: string) => void;
   plainViewOn: boolean;
@@ -517,6 +526,28 @@ export function SetupFoot(props: {
         </p>
       )}
       <div className="combat-setup-place">
+        {props.mode === undefined ? null : (
+          <label className="combat-seed combat-mode" title={COMBAT_MODE_TOOLTIP}>
+            <span className="label">Combat mode</span>
+            <select
+              data-testid="combat-mode"
+              value={props.mode.value}
+              onChange={(event) => {
+                const chosen = COMBAT_MODES.find((mode) => mode === event.target.value);
+                if (chosen !== undefined) {
+                  props.mode?.onChoose(chosen);
+                }
+                letGo(event);
+              }}
+            >
+              {COMBAT_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {COMBAT_MODE_NAMES[mode]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="combat-seed">
           <span className="label">Seed</span>
           <input
@@ -567,6 +598,8 @@ export function CombatSetup(props: {
   /** CSIM2, Combatant archetypes: the values changed, and a change of one. */
   edits: ArchetypeEdits;
   onEdits: (edits: ArchetypeEdits) => void;
+  mode: CombatMode;
+  onMode: (mode: CombatMode) => void;
   seed: string;
   onSeed: (seed: string) => void;
   plainViewOn: boolean;
@@ -600,6 +633,7 @@ export function CombatSetup(props: {
         <ArchetypesTab content={content} edits={edits} onEdits={props.onEdits} />
       )}
       <SetupFoot
+        mode={{ value: props.mode, onChoose: props.onMode }}
         seed={props.seed}
         onSeed={props.onSeed}
         plainViewOn={props.plainViewOn}

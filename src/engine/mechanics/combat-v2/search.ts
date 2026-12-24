@@ -90,7 +90,8 @@ export function endSearch(sim: Sim, side: Side): void {
 /**
  * TAI, Search: what the Tactician of a side settles of its search, where `own` are its Combatants Able to fight: while
  * the side has no Contact it starts a search, and once in each Time Unit it counts what the side has in sight and picks
- * the next Search Tile where that was among it.
+ * the next Search Tile where that was among it. In a Turn-based Tactical combat it does so whenever it is asked, and
+ * `own` are those of whom something changed.
  */
 export function keepSearch(sim: Sim, side: Side, own: readonly Unit[]): void {
   if (opponentsOf(sim, side).length > 0) {
@@ -107,7 +108,7 @@ export function keepSearch(sim: Sim, side: Side, own: readonly Unit[]): void {
     setStandIn(sim, side, tile);
     return;
   }
-  if (!endsTimeUnit(sim.time)) {
+  if (!sim.turnBased && !endsTimeUnit(sim.time)) {
     return;
   }
   const seen = marksOf(search.seen, ground.size);

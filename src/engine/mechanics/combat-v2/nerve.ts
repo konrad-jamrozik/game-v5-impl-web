@@ -41,7 +41,7 @@ export function checkNerve(sim: Sim, unit: Unit): void {
   if (short <= 0 || !unit.able || unit.c.unnerved !== null) {
     return;
   }
-  const random = seededRandom(seedRng(`${sim.from.seed}#nerve#${sim.time}#${unit.c.id}`), []);
+  const random = seededRandom(seedRng(`${sim.seed}#nerve#${sim.time}#${unit.c.id}`), []);
   let outcome: UnnervedKind | null = null;
   if (random.chance('tstrain.nerve', ratio(short, nerveMorale))) {
     const kinds: readonly (readonly [UnnervedKind, number])[] = [
@@ -123,10 +123,10 @@ function wildTarget(sim: Sim, unit: Unit): Unit | undefined {
  * TSTRAIN, Losing one's nerve: at the start of a Tick, what each Unnerved Combatant does gives it the Tactical order it
  * asks for, by the state the Tick found: one that is Freezing none; one that is Fleeing a Go to back to the Starting
  * area of its side, and it is Freezing once it is there or cannot get there; and one that is Firing wildly one Shoot
- * after another.
+ * after another. In a Turn-based Tactical combat it is asked for the Combatants in `units`, one after another.
  */
-export function actOnNerve(sim: Sim): void {
-  for (const unit of sim.units) {
+export function actOnNerve(sim: Sim, units: readonly Unit[] = sim.units): void {
+  for (const unit of units) {
     const { unnerved, side, order } = unit.c;
     if (!unit.able || unnerved === null || unnerved.kind === 'freezing') {
       continue;
