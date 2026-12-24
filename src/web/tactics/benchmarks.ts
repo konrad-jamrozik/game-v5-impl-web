@@ -38,9 +38,12 @@ export interface BenchmarkExpectation {
   readonly mode?: CombatMode;
 }
 
-/** What must come of a benchmark, as a line names it, e.g. "No Agent is out, in at least 70% of the fights". */
+/** In how many of so many fights a Benchmark expectation must hold. */
+export const fightsNeeded = (share: number, fights: number): number => Math.ceil(share * fights - 1e-9);
+
+/** One line of the pass condition of a benchmark, e.g. "In at least 14 of 20 fights: No Agent is out of the fight". */
 export const expectationText = ({ text, share }: Pick<BenchmarkExpectation, 'text' | 'share'>): string =>
-  `${text}, in ${share === 1 ? 'every fight' : `at least ${Math.round(share * 100)}% of the fights`}`;
+  `In ${share === 1 ? 'all' : `at least ${fightsNeeded(share, BENCHMARK_SEEDS.length)} of`} ${BENCHMARK_SEEDS.length} fights: ${text}`;
 
 /** TBENCH, Glossary: one small fight with what must come of it. */
 export interface TacticalAiBenchmark extends Drill {
@@ -72,40 +75,44 @@ export interface NonsenseLimit {
 
 export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
   fidget: {
-    text: 'Kneels, stands up, or leans to and fro on one Tile without anything coming of it',
+    text: 'Kneels, stands up, leans, or turns back and forth on one Tile at least twice in a Phase, without a shot or a new Contact',
     of: 'fights',
     most: 0,
   },
   toAndFro: {
-    text: 'Goes to and fro between the same Tiles, or out and back Phase after Phase, without anything coming of it',
+    text: 'Comes to the same Tile 3 times in a Phase, or goes out and back Phase after Phase, without shooting',
     of: 'fights',
     most: 0,
   },
   wanders: {
-    text: 'Goes a long way within 3 Combat rounds and ends about where it was, without having shot',
+    text: 'Makes at least 24 Steps in 3 Phases without shooting, and ends within 6 Tiles of where they started',
     of: 'fights',
     most: 0,
   },
   walksIntoFire: {
-    text: 'Falls on its way in plain sight of an opponent that its side knew of, before it has shot',
+    text: 'Moves in a Phase and falls before they shoot, hit by an opponent whom their side already knew of',
     of: 'fights',
     most: 0.1,
   },
   inTheOpen: {
-    text: 'Stops in plain sight of a known opponent with cover a few Steps away',
+    text: 'Stops in plain sight of a known opponent although cover is at most 4 Steps away',
     of: 'stops',
     most: 0.1,
   },
-  backTurned: { text: 'Turns its back on a known opponent that sees it', of: 'stops', most: 0.05 },
-  bunched: { text: 'Stands right beside another of its side', of: 'stops', most: 0.2 },
+  backTurned: { text: 'Turns their back on a known opponent who sees them', of: 'stops', most: 0.05 },
+  bunched: { text: 'Stands right beside another Combatant of their side', of: 'stops', most: 0.2 },
   idle: {
-    text: 'A side that is no weaker than the other neither shoots nor goes anywhere for 5 Combat rounds',
+    text: 'Nobody shoots for 5 Combat rounds, and a side that is not the weaker one does not move either',
     of: 'fights',
     most: 0,
   },
-  bystander: { text: 'Takes no part in the fight', of: 'fights', most: 0 },
-  friendlyFire: { text: 'Hits one of its own side', of: 'fights', most: 0.1 },
-  atTheFallen: { text: 'Shoots at somebody who is out of the fight already', of: 'fights', most: 0 },
+  bystander: {
+    text: 'Takes no part in a fight of more than 3 Combat rounds: never shoots, is never hit, never covers an opponent, and stays within 3 Tiles',
+    of: 'fights',
+    most: 0,
+  },
+  friendlyFire: { text: 'Hits a Combatant of their own side', of: 'fights', most: 0.1 },
+  atTheFallen: { text: 'Shoots at a Combatant who is already out of the fight', of: 'fights', most: 0 },
 };
 
 /**
@@ -133,14 +140,17 @@ type Area = (tile: TilePosition) => boolean;
 
 /** Every Enemy is out within so many Combat rounds. */
 const beaten = (rounds: number, share: number): BenchmarkExpectation => ({
-  text: `Every Enemy is out within ${rounds} Combat rounds`,
+  text: `Every Enemy is out of the fight within ${rounds} Combat rounds`,
   share,
   holds: (fight) => allOut(fight, 'enemies', rounds),
 });
 
 /** At most so many Agents are out at the end. */
 const losing = (most: number, share: number): BenchmarkExpectation => ({
-  text: most === 0 ? 'No Agent is out' : `At most ${most} ${most === 1 ? 'Agent is' : 'Agents are'} out`,
+  text:
+    most === 0
+      ? 'No Agent is out of the fight'
+      : `At most ${most} ${most === 1 ? 'Agent is' : 'Agents are'} out of the fight`,
   share,
   holds: (fight) => count(fight, 'agents') <= most,
 });
@@ -169,7 +179,7 @@ const comesIn = (area: Area, share: number, text: string): BenchmarkExpectation 
  * Where none comes there is nothing to say about it: that is what `comesIn` is for.
  */
 const pinsMeanwhile = (area: Area, share: number): BenchmarkExpectation => ({
-  text: 'While one goes round, another keeps shooting at the Enemy from the front',
+  text: 'While the first Agent to get round is on the way, another Agent shoots in at least half of the Combat rounds',
   share,
   holds: (fight) => {
     const step = entry(fight, area);
@@ -244,7 +254,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'exchange_of_fire',
       name: 'Exchange of fire',
       shows:
-        'Two against two, all behind cover and all with Hold position: nobody goes anywhere, so what comes of it is what the shooting rules make of cover and Suppression.',
+        'Two Agents and two Enemies shoot at each other from behind cover, and nobody moves. An exchange of fire must last long enough for others to flank, but it must not last forever.',
       tier: 1,
       rounds: 14,
       ai: STAYS,
@@ -252,12 +262,12 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(6, 4), at(9, 4)], kneels),
       expects: [
         {
-          text: 'Both sides are still in the fight after 5 Combat rounds, so that others would have had the time to go round',
+          text: 'After 5 Combat rounds, each side still has a Combatant in the fight',
           share: 0.8,
           holds: (fight) => !allOut(fight, 'agents', 5) && !allOut(fight, 'enemies', 5),
         },
         {
-          text: 'Fire does tell: somebody is out within 14 Combat rounds',
+          text: 'Within 14 Combat rounds, at least one Combatant is out of the fight',
           share: 0.7,
           holds: (fight) => fight.combatants.some((each) => each.out !== null),
         },
@@ -272,7 +282,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'pinned_down',
       name: 'Pinned down',
       shows:
-        'Two Agents shoot at an Enemy at a window: fire that hits little has to keep it down long enough for others to come round.',
+        'Two Agents shoot at an Enemy at a window. Their fire must keep the Enemy down, even when it rarely hits, so that others would have time to flank.',
       tier: 1,
       rounds: 6,
       ai: STAYS,
@@ -280,12 +290,12 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(8, 6)], kneels),
       expects: [
         {
-          text: 'The Enemy is Ducking at the end of at least half of its Phases, or is out',
+          text: 'From Combat round 2 on, the Enemy is Ducking at the end of at least half of their Phases, or is out of the fight before that',
           share: 0.8,
           holds: (fight) => heldDown(fight, 'enemies') >= 0.5,
         },
         {
-          text: 'The Enemy is still in the fight after 4 Combat rounds, so that there is somebody left to go round to',
+          text: 'After 4 Combat rounds, the Enemy is still in the fight',
           share: 0.6,
           holds: (fight) => !allOut(fight, 'enemies', 4),
         },
@@ -305,7 +315,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'from_behind',
       name: 'From behind',
       shows:
-        'An Agent stands behind an Enemy that looks out of a window: having got there must decide the fight.',
+        'An Agent stands behind an Enemy who looks out of a window. An Agent who has got behind an Enemy must win.',
       tier: 1,
       rounds: 6,
       ai: STAYS,
@@ -326,7 +336,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'nearest_cover',
       name: 'Nearest cover',
       shows:
-        'Two Agents in the open come upon an Enemy behind cover, with cover for themselves a few Steps ahead.',
+        'Two Agents in the open meet an Enemy behind cover. They must take the cover a few Steps ahead and shoot from there.',
       tier: 2,
       rounds: 12,
       ai: STAYS,
@@ -334,13 +344,13 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(8, 3)], kneels),
       expects: [
         {
-          text: 'Nobody is out in the first 2 Combat rounds',
+          text: 'In the first 2 Combat rounds, no Agent is out of the fight',
           share: 0.9,
           holds: (fight) =>
             fight.combatants.every((each) => each.side !== 'agents' || (each.out?.round ?? 99) > 2),
         },
         {
-          text: 'An Agent shoots at the Enemy within 3 Combat rounds',
+          text: 'Within 3 Combat rounds, an Agent shoots at the Enemy',
           share: 0.9,
           holds: (fight) => fight.shots.some((shot) => shot.side === 'agents' && shot.round <= 3),
         },
@@ -361,7 +371,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'nobody_in_sight',
       name: 'Nobody in sight',
       shows:
-        'Two sides with Hold position and a Wall between them: with nothing to do, nobody does anything.',
+        'Both sides have Hold position, and a Wall stands between them. There is nothing to do, so nobody should do anything.',
       tier: 2,
       rounds: 10,
       plainView: false,
@@ -370,7 +380,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(8, 4), at(12, 4)], holds),
       expects: [
         {
-          text: 'Nobody makes more than 2 Steps or changes its body more than 3 times',
+          text: 'No Combatant makes more than 2 Steps, or kneels, stands up, or leans more than 3 times',
           share: 1,
           holds: (fight) =>
             fight.combatants.every((each) => {
@@ -396,7 +406,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'watched_doorway',
       name: 'Watched Doorway',
       shows:
-        'An Enemy behind cover looks through the one Doorway on the straight way to it. Another way leads round to its side.',
+        'An Enemy behind cover watches the Doorway straight ahead of the Agents. The Agents must not walk into that Doorway, but go round to the side of the Enemy.',
       tier: 2,
       rounds: 16,
       ai: STAYS,
@@ -404,7 +414,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(8, 3)], kneels),
       expects: [
         {
-          text: 'No Agent falls in the Doorway or before it without having shot',
+          text: 'No Agent falls in or near the watched Doorway before they have shot',
           share: 1,
           holds: (fight) => nobodyFallsUnfired(fight, within(at(5, 9), at(11, 15))),
         },
@@ -428,7 +438,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'behind_the_door',
       name: 'Behind the Door',
       shows:
-        'Somebody is in the closed room, and nobody knows where: how the Agents open the Door and go in.',
+        'An Enemy is somewhere in a closed room, and the Agents do not know where. They must open the Door and go in without being shot at once.',
       tier: 2,
       rounds: 16,
       plainView: false,
@@ -437,7 +447,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(5, 5)], holds),
       expects: [
         {
-          text: 'No Agent falls in the room or at its Door without having shot',
+          text: 'No Agent falls in the room or at the Door before they have shot',
           share: 0.9,
           holds: (fight) => nobodyFallsUnfired(fight, within(at(3, 3), at(10, 11))),
         },
@@ -453,7 +463,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'told_to_fall_back',
       name: 'Told to fall back',
       shows:
-        'Two Agents far out in front, under fire, with Fall back to the Walls behind them: they go there by turns, from cover to cover, while the other covers.',
+        'Two Agents under fire have the order to Fall back to the Walls behind them. They must take turns: one moves from cover to cover while the other shoots.',
       tier: 2,
       rounds: 12,
       ai: STAYS,
@@ -465,7 +475,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       expects: [
         {
           // The last one has nobody left to cover it, so it may be pinned for good.
-          text: 'After 9 Combat rounds each Agent that is still in the fight is behind the Walls, and stays there',
+          text: 'From Combat round 10 on, every Agent who is still in the fight ends each Phase behind the Walls',
           share: 0.6,
           holds: (fight) =>
             fight.stops.every((stop) => stop.side === 'enemies' || stop.round <= 9 || stop.tile.y >= 34),
@@ -495,7 +505,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'one_room',
       name: 'One room',
       shows:
-        'An Enemy shoots from the window of a house of one room: one Agent pins it down, and the other goes round, comes in by the back Door, and shoots it from behind.',
+        'An Enemy shoots from the window of a house with one room. One Agent must pin the Enemy down while the other goes round, comes in by the back Door, and shoots the Enemy from behind.',
       tier: 3,
       rounds: 14,
       ai: STAYS,
@@ -523,7 +533,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'two_rooms',
       name: 'Two rooms',
       shows:
-        'As One room, but behind the back Door lies another room: the Agent goes through it to come up behind the Enemy.',
+        'The same as One room, but the back Door leads into a second room. The Agent must go through that room to get behind the Enemy.',
       tier: 3,
       rounds: 16,
       ai: STAYS,
@@ -553,7 +563,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'round_the_wall',
       name: 'Round the Wall',
       shows:
-        'Two Enemies behind a row of Half-walls that shelters them from the front, and a Wall that hides the way round its end.',
+        'Two Enemies are safe from the front behind Half-walls. Some Agents must pin them down while others go round, hidden by a Wall.',
       tier: 3,
       rounds: 16,
       ai: STAYS,
@@ -563,7 +573,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'south', [at(8, 4), at(11, 4)], kneels),
       expects: [
         {
-          text: 'An Agent comes to the side or the back of the Half-walls while an Enemy is still in the fight',
+          text: 'An Agent reaches the side or the back of the Half-walls while an Enemy is still in the fight',
           share: 0.8,
           holds: (fight) => {
             const step = entry(fight, within(at(0, 0), at(21, 6)));
@@ -593,7 +603,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'two_windows',
       name: 'Two windows',
       shows:
-        'A house of two rooms with an Enemy at the window of each, and five Agents: who pins which, and who goes round.',
+        'Two Enemies shoot from the windows of a house with two rooms. The five Agents must divide the work: some pin the Enemies down, and others go round.',
       tier: 4,
       rounds: 18,
       ai: STAYS,
@@ -628,7 +638,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'clear_the_house',
       name: 'Clear the house',
       shows:
-        'Three rooms in a row with an Enemy in two of them, and nobody knows in which: from room to room, together.',
+        'Two Enemies are in a house with three rooms, and the Agents do not know where. The Agents must go from room to room together.',
       tier: 4,
       rounds: 24,
       plainView: false,
@@ -638,12 +648,12 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       expects: [
         beaten(24, 0.8),
         {
-          text: 'No Agent falls in the house or at its Door without having shot',
+          text: 'No Agent falls in the house or at the Door before they have shot',
           share: 0.8,
           holds: (fight) => nobodyFallsUnfired(fight, within(at(3, 5), at(19, 14))),
         },
         {
-          text: 'When the first Agent goes into the house, another is within 6 Tiles of it',
+          text: 'An Agent goes into the house, and another Agent is within 6 Tiles when the first one does',
           share: 0.8,
           holds: (fight) => {
             const step = entry(fight, HOUSE);
@@ -683,7 +693,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'hold_the_house',
       name: 'Hold the house',
       shows:
-        'Four Agents hold a house with a window on each side against six Enemies: the attackers are the other side.',
+        'Four Agents hold a house with a window on each side. The six Enemies attack, and they must do so from more than one side.',
       tier: 4,
       rounds: 30,
       plainView: false,
@@ -696,7 +706,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       enemies: squad(RIFLE, 'north', [at(9, 28), at(12, 28), at(14, 28), at(16, 28), at(18, 28), at(21, 28)]),
       expects: [
         {
-          text: 'The Enemies come at the house from two of its sides',
+          text: 'The Enemies come to at least two sides of the house',
           share: 0.7,
           holds: (fight) => {
             const sides = new Set<string>();
@@ -721,7 +731,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
           },
         },
         {
-          text: 'The fight is decided within 30 Combat rounds',
+          text: 'One side wins within 30 Combat rounds',
           share: 0.8,
           holds: (fight) => fight.won !== null,
         },
@@ -752,7 +762,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'both_sides',
       name: 'From both sides',
       shows:
-        'Twenty Agents against six Enemies in a building: they spread over the Combat map, pin the Enemies from the front, and come round both sides of it.',
+        'Twenty Agents attack a building held by six Enemies. They must spread out, pin the Enemies down from the front, and go round both sides of the building.',
       tier: 5,
       rounds: 24,
       ai: STAYS,
@@ -767,7 +777,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       ],
       expects: [
         {
-          text: 'At least 3 Agents, i.e. half of a Fire team, come up beside the building on each side of it',
+          text: 'At least 3 Agents get round one side of the building, and at least 3 round the other side',
           share: 0.9,
           holds: (fight) => {
             const west = new Set<string>();
@@ -826,7 +836,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       id: 'meeting',
       name: 'Meeting in the field',
       shows:
-        'Ten against ten that come upon each other on ground with cover here and there: from cover to cover, and spread out.',
+        'Ten Agents and ten Enemies meet on open ground with some cover. Both sides must move from cover to cover, stay spread out, and bring the fight to an end.',
       tier: 5,
       rounds: 24,
       plainView: false,
@@ -840,7 +850,7 @@ export const TACTICAL_AI_BENCHMARKS: readonly TacticalAiBenchmark[] = [
       ]),
       expects: [
         {
-          text: 'The fight is decided within 24 Combat rounds',
+          text: 'One side wins within 24 Combat rounds',
           share: 0.7,
           holds: (fight) => fight.won !== null,
         },

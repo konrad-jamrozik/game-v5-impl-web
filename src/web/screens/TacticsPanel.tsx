@@ -48,13 +48,14 @@ function Expected({ drill, mode }: { drill: Drill; mode: CombatMode }) {
   const benchmark = TACTICAL_AI_BENCHMARKS.find((item) => item.id === drill.id);
   return benchmark === undefined ? null : (
     <>
-      <h3 className="label">Benchmark expectations, {benchmark.rounds} Combat rounds</h3>
+      <h3 className="label">Passes when all of these hold</h3>
       <ul className="tsim-expected" data-testid="tsim-expected">
         {benchmark.expects
           .filter((expectation) => expectation.mode === undefined || expectation.mode === mode)
           .map((expectation) => (
             <li key={expectation.text}>{expectationText(expectation)}</li>
           ))}
+        <li>In all fights together: no more Nonsense than is allowed</li>
       </ul>
     </>
   );

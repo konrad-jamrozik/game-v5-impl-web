@@ -78,13 +78,17 @@ function figure({ spec, fight, marks }: Drawn): string {
     fight.combatants.filter((each) => each.side === side).length;
   const sides = `${counted(of('agents'), 'Agent', 'Agents')} against ${counted(of('enemies'), 'Enemy', 'Enemies')}, up to ${spec.rounds} Combat rounds`;
   const more = Object.entries(spec.allows ?? {}) as [NonsenseKind, number][];
-  const listed = (lines: readonly string[]): string =>
-    `<ul>\n${lines.map((line) => `<li>${escaped(line)}</li>`).join('\n')}\n</ul>`;
-  const expected = spec.expects
+  const lines = spec.expects
     .filter(({ mode }) => mode === undefined || mode === MODE)
-    .map(expectationText);
+    .map((expectation) => `<li>${escaped(expectationText(expectation))}</li>`);
   const allowed = more.map(
-    ([kind, most]) => `${NONSENSE[kind].text}: ${limitText(NONSENSE[kind], most).toLowerCase()}`,
+    ([kind, most]) =>
+      `<li>${escaped(`${NONSENSE[kind].text}: ${limitText(NONSENSE[kind], most).toLowerCase()}`)}</li>`,
+  );
+  lines.push(
+    `<li>In all ${BENCHMARK_SEEDS.length} fights together: no more <a href="#nonsense">Nonsense</a> than is allowed${
+      allowed.length === 0 ? '' : `, with these higher limits here:\n<ul>\n${allowed.join('\n')}\n</ul>\n`
+    }</li>`,
   );
   return `<figure id="${spec.id}">
 <svg viewBox="0 0 ${DRAWING.width} ${DRAWING.height}" role="img" aria-label="${escaped(spec.name)}, seen from above">
@@ -94,8 +98,10 @@ ${marks}
 <h3>${escaped(spec.name)}</h3>
 <div class="sides">${sides}</div>
 ${'shows' in spec ? `<p>${escaped(spec.shows)}</p>` : ''}
-${listed(expected)}
-${more.length === 0 ? '' : `<details><summary>More Nonsense is allowed here than elsewhere</summary>\n${listed(allowed)}\n</details>`}
+<h4>Passes when all of these hold, and fails otherwise:</h4>
+<ul>
+${lines.join('\n')}
+</ul>
 </figcaption>
 </figure>`;
 }

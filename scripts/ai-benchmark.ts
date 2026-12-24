@@ -17,6 +17,7 @@ import {
   NONSENSE,
   NORMAL_MAPS,
   TACTICAL_AI_BENCHMARKS,
+  fightsNeeded,
   type NormalMap,
   type TacticalAiBenchmark,
 } from '../src/web/tactics/benchmarks.ts';
@@ -54,7 +55,7 @@ function judge(spec: Judged, results: readonly BenchmarkResult[]): readonly stri
   spec.expects.forEach(({ text, share }, place) => {
     const counted = results.filter((each) => each.held[place] !== null);
     const failed = counted.filter((each) => each.held[place] === false);
-    const least = Math.ceil(share * counted.length - 1e-9);
+    const least = fightsNeeded(share, counted.length);
     if (counted.length - failed.length < least) {
       wrong.push(
         `${counted.length - failed.length} of ${counted.length}, needs ${least}: ${text} · not on seed ${failed.map((each) => each.seed).join(', ')}`,
