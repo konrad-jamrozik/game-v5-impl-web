@@ -61,10 +61,10 @@ function drawn(spec: TacticalAiBenchmark | NormalMap): Drawn {
   return { spec, fight, marks: drawnFight(map, arena.pieces, fight) };
 }
 
-/** How much of a kind of Nonsense passes, as the page names it. */
+/** How much of a kind of Nonsense is allowed, as the page names it. */
 function limitText({ of }: NonsenseLimit, most: number): string {
   if (most === 0) {
-    return 'Nothing';
+    return 'Never';
   }
   return of === 'stops'
     ? `At most ${Math.round(100 * most)}% of the ends of a Phase`
@@ -95,7 +95,7 @@ ${marks}
 <div class="sides">${sides}</div>
 ${'shows' in spec ? `<p>${escaped(spec.shows)}</p>` : ''}
 ${listed(expected)}
-${more.length === 0 ? '' : `<details><summary>More Nonsense passes here than elsewhere</summary>\n${listed(allowed)}\n</details>`}
+${more.length === 0 ? '' : `<details><summary>More Nonsense is allowed here than elsewhere</summary>\n${listed(allowed)}\n</details>`}
 </figcaption>
 </figure>`;
 }
