@@ -308,7 +308,7 @@ export interface AimConditions extends ShotCircumstances {
 
 /**
  * TCOMBAT, Spread: the Spread a weapon has once the whole Aim of a Shot type has narrowed it from `spread`, at a target
- * that makes no Step. In a Turn-based Tactical combat a shot is always made with it, from `start`.
+ * that makes no Step.
  */
 export function aimedSpread(
   rules: ShotRules,

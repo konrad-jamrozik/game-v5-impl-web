@@ -83,7 +83,7 @@ export interface Made {
  * keeps, which nothing here reads, and those which say what a Combatant is doing. The rules have done that at once, so
  * they are given their values for whoever draws the Combatant, with `starts` and with the end of what it does.
  */
-const NOT_COMPARED = new Set<string>(['ai', 'action', 'order', 'settled']);
+const NOT_COMPARED = new Set<string>(['ai', 'action', 'order']);
 
 /**
  * What the rules have changed since they were asked last. The entries they added to the Tactical log are taken out of

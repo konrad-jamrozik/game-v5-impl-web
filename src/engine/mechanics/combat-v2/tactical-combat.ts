@@ -67,8 +67,10 @@ import { endSearch } from './search.ts';
 import {
   SHOT_TYPE_NAMES,
   TICK,
+  aimPace,
   aimTime,
   fireSpreads,
+  narrowed,
   shotTime,
   tileDistance,
   weaponHandlingOf,
@@ -1685,9 +1687,32 @@ export interface TacticalBody {
    * TCOMBAT, Tactical combat in the Session API: during an Aim the Spreads of a shot, in degrees, between which `spread`
    * narrows: that in the Tick in which the Aim started, or null where the state does not hold it, and that of its first
    * Fire, were the target to make no Step and nothing else to change until then; null outside an Aim and wherever
-   * `aimPoint` is null. In a Turn-based Tactical combat nothing narrows, so all three are the Spread of that Fire.
+   * `aimPoint` is null.
    */
   readonly aim: { readonly startSpread: number | null; readonly fireSpread: number } | null;
+}
+
+/**
+ * TCOMBAT, Phases; Spread, Narrowing: the Spread that a shot of a Combatant would have as a Turn-based Tactical combat
+ * shows it. The state holds the Spread with which its Aim starts and, as that of the weapon, the one of its first Fire,
+ * and between them each Tick of the Aim narrows it as the rule does. An Aim that is shown longer or shorter than it
+ * takes goes through the same course in that time.
+ */
+function shownSpreadOf(sim: Sim, { c, factors }: Unit): number | null {
+  const { action, settled, handling } = c;
+  if (settled === null || action?.kind !== 'aim' || action.startSpread === null) {
+    return settled?.spread ?? null;
+  }
+  const lasts = aimTime(sim.rules, handling, action.shotType);
+  const pace = aimPace(sim.rules, handling, factors.shootingAccuracy, c.kneeling, 0);
+  const leftAfter = (ticks: number): number => narrowed(1, 0, pace * ticks, handling);
+  const atEnd = leftAfter(lasts);
+  if (atEnd >= 1) {
+    return settled.spread;
+  }
+  const share = Math.min(1, Math.max(0, (sim.from.time - action.started) / (action.ends - action.started)));
+  const left = (leftAfter(lasts * share) - atEnd) / (1 - atEnd);
+  return settled.spread + (action.startSpread - settled.spread) * left;
 }
 
 /**
@@ -1717,12 +1742,12 @@ export function tacticalBodies(
     const seen = target === undefined || !unit.able || !target.able ? null : lineOfFire(known, unit, target);
     const sighted = seen === null || !seen.visible || target === undefined ? null : target;
     const found = sighted === null ? undefined : { facing: sighted.c.facing, action: sighted.c.action };
-    // Phases, Shot cost: the rules have made the shot already, so its Spread is the one it was made with.
+    // Phases: the rules have made the shot already, so its Spread is on its way to the one it was made with.
     const spread =
       sighted === null
         ? null
         : sim.turnBased
-          ? (c.settled?.spread ?? null)
+          ? shownSpreadOf(sim, unit)
           : fireSpreadOf(known, unit, sighted, found);
     return {
       combatant: c.id,
@@ -1736,9 +1761,9 @@ export function tacticalBodies(
         sighted === null || c.action?.kind !== 'aim'
           ? null
           : sim.turnBased
-            ? spread === null
+            ? c.settled === null
               ? null
-              : { startSpread: spread, fireSpread: spread }
+              : { startSpread: c.action.startSpread, fireSpread: c.settled.spread }
             : {
                 startSpread: c.action.startSpread,
                 fireSpread: firstFireSpreadOf(known, unit, sighted, found, c.action.ends),

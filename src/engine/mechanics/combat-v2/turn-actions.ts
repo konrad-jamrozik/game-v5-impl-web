@@ -4,10 +4,10 @@
  * takes effect by `takeEffect`, i.e. by the same rules as in a Simultaneous Tactical combat; `turn-changes.ts` settles
  * when it is shown.
  *
- * Every Combatant has the same time in a Phase, `phase_time`. What it does takes of its Time left what it takes
- * of the time in a Simultaneous Tactical combat, so one with a greater `speed` spends less on each Step; only a shot
- * takes its Shot cost instead, which holds raising the weapon, the whole Aim, and the Recover, so that the Spread is
- * what the whole Aim comes to and nothing is drawn as it narrows.
+ * Every Combatant has the same time in a Phase, `phase_time`. What they do takes of their Time left what it takes of
+ * the time in a Simultaneous Tactical combat, so one with a greater `speed` spends less on each Step. An Aim is that of
+ * a Simultaneous Tactical combat too, except that time passes for the shooter alone. Only what a Volley takes of the
+ * Time left differs: it is the Shot cost, which stands for raising the weapon, the Aim, and the Recover.
  */
 import { hypot } from '../../../kernel/index.ts';
 import { timeToBlast } from './blast.ts';
@@ -18,7 +18,16 @@ import { facingNearest, inFront, type Facing } from './geometry.ts';
 import { hasSight, tileAt, tileIndex } from './ground.ts';
 import { otherSide, type Side } from './map.ts';
 import { actOnNerve } from './nerve.ts';
-import { TICK, TIME_UNIT, aimTime, aimedSpread, shotTime, type ShotType } from './shots.ts';
+import {
+  TICK,
+  TIME_UNIT,
+  aimStart,
+  aimTime,
+  aimedSpread,
+  shotTime,
+  startSpread,
+  type ShotType,
+} from './shots.ts';
 import { withSight } from './search.ts';
 import { isKnockedOut, settleDucking, strainOfTimeUnit } from './strain.ts';
 import { holdsFire, shotChoices } from './tactical-ai.ts';
@@ -47,6 +56,7 @@ import {
   endFlames,
   fireSpreadOf,
   retreatWhenBeaten,
+  settleAtStart,
   standingOf,
   takeEffect,
   type Standing,
@@ -68,10 +78,10 @@ import {
 /** How long nothing is shown between two Phases, in Ticks, so that whoever watches sees that the side changes. */
 export const TURN_PAUSE = 25;
 
-/** The Recover of a shot as it is shown, at most: the rest of it is part of the Aim of the next shot. */
-const SHOWN_RECOVER = 12;
-
-/** The Aim of a Reaction shot as it is shown: at most this long, and never shorter than the least Aim shown. */
+/**
+ * The Aim of a Reaction shot as it is shown: at most this long, since whoever it answers waits for it. No Aim is shown
+ * shorter than the least one, so that a Hip shot, whose Aim takes no time, is seen to come.
+ */
 const REACTION_AIM = 35;
 const LEAST_AIM = 8;
 
@@ -141,6 +151,9 @@ function takesEffect(
   sim.acting = unit;
   if (unit !== null) {
     unit.c.action = action;
+    if (action !== null) {
+      settleAtStart(unit, action);
+    }
   }
   takeEffect(
     sim,
@@ -303,10 +316,11 @@ function tilesPassed(turns: Turns, from: VoxelPoint, to: VoxelPoint, into: Set<n
 }
 
 /**
- * TCOMBAT, Phases, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent, with the
- * Spread that the whole Aim comes to. It pays the Shot cost from its Time left. A Reaction shot is made at the time
- * `reactsAt` of the rules, that of the Combatant it answers, and no time passes for its shooter; `reactsAt` is null for
- * a shot in the Phase of its own side.
+ * TCOMBAT, Phases, Shot cost and Reaction shot: a Combatant makes a shot of a Shot type at an opponent. The Aim is that
+ * of a Simultaneous Tactical combat: it starts from where the weapon is settled, narrows the Spread for as long, and
+ * leaves the weapon settled for the next shot. The Combatant pays the Shot cost from their Time left. A Reaction shot is
+ * made at the time `reactsAt` of the rules, that of the Combatant it answers, and no time passes for its shooter;
+ * `reactsAt` is null for a shot in the Phase of its own side.
  */
 export function shoot(
   turns: Turns,
@@ -329,15 +343,25 @@ export function shoot(
   c.facing = facingNearest(known.c.tile.x - c.tile.x, known.c.tile.y - c.tile.y);
   bodiesChanged(sim);
   const aim = aimTime(rules, handling, shotType);
-  const spread = aimedSpread(rules, handling, shotType, unit.factors.shootingAccuracy, c.kneeling);
+  const accuracy = unit.factors.shootingAccuracy;
+  const weaponAtStart = aimStart(
+    c.settled !== null && c.settled.target === target.c.id ? c.settled.spread : null,
+    startSpread(handling, accuracy),
+  );
   const order: TacticalOrder = orderShown({ kind: 'shoot', target: target.c.id, shotType }, 'ai');
-  c.settled = { target: target.c.id, spread };
   c.order = order;
   const base = reactsAt ?? clockOf(turns, unit);
+  // Whoever draws the Aim shows how it narrows from the Spread it starts with to that of its first Fire.
+  sim.time = base;
+  c.settled = { target: target.c.id, spread: weaponAtStart };
+  const spreadAtStart = fireSpreadOf(picture, unit, known, known.c);
   sim.time = base + aim;
-  // Whoever draws the Aim shows the Spread that its first Fire has.
-  const shownSpread = fireSpreadOf(picture, unit, known, known.c);
+  const spread = aimedSpread(rules, handling, shotType, accuracy, c.kneeling, weaponAtStart);
+  c.settled = { target: target.c.id, spread };
+  const spreadAtFire = fireSpreadOf(picture, unit, known, known.c);
   const moments: Made[] = [];
+  /** The Spread that the kick of each Fire leaves. */
+  const spreadsAfter: number[] = [];
   const { fires } = rules.shotTypes[shotType];
   for (let fire = 0; fire < fires && (fire === 0 || (target.able && unit.able)); fire += 1) {
     const at = base + aim + TICK + fire * rules.burstInterval;
@@ -349,13 +373,13 @@ export function shoot(
     );
     const made = madeSince(turns);
     moments.push(made);
+    spreadsAfter.push(fireSpreadOf(picture, unit, known, known.c));
     if (!made.log.some((entry) => entry.kind === 'fire' && entry.shots.length > 0)) {
       // It has nothing to shoot at any more.
       break;
     }
   }
   c.order = null;
-  c.settled = null;
   if (reaction) {
     c.timeLeft = timeLeftOf(unit) - cost;
   } else {
@@ -364,11 +388,14 @@ export function shoot(
   const paid = madeSince(turns);
 
   // Shown: the first Fire waits for what was made before with its shooter, its target, whom it hit, and what its shots
-  // passed over, and the Aim before it is drawn over whatever goes on meanwhile.
+  // passed over, and the Raise and the Aim before it, as long as in a Simultaneous Tactical combat, are drawn over whatever
+  // goes on meanwhile. What the Shot cost takes beyond them is not shown.
   const last = moments.length - 1;
-  const recover = Math.min(handling.recover, SHOWN_RECOVER);
-  const whole = Math.max(LEAST_AIM, cost - TICK - last * rules.burstInterval - recover);
-  const aims = reaction ? Math.max(LEAST_AIM, Math.min(whole, REACTION_AIM)) : whole;
+  const { recover } = handling;
+  const raises = wasRaised ? 0 : handling.raise;
+  const aims = reaction
+    ? Math.max(LEAST_AIM, Math.min(raises + aim + TICK, REACTION_AIM))
+    : raises + Math.max(LEAST_AIM, aim) + TICK;
   const free = freeFrom(turns, unit);
   let first = Math.max(free + (reaction ? LEAST_AIM : aims), freeFrom(turns, target) + TICK);
   const passed = moments.map(() => new Set<number>([target.at]));
@@ -404,20 +431,20 @@ export function shoot(
     }
   }
   const starts = Math.max(free, first - aims);
-  const settled = { target: target.c.id, spread: shownSpread };
-  const raise = wasRaised ? 0 : Math.min(handling.raise, Math.floor((first - starts) / 2));
+  const settled = { target: target.c.id, spread: spreadAtFire };
+  const raise = reaction ? Math.min(raises, Math.floor((first - starts) / 2)) : raises;
   const aimed: TacticalAction = {
     kind: 'aim',
     started: starts + raise,
     ends: first - TICK,
     target: target.c.id,
     shotType,
-    startSpread: shownSpread,
+    startSpread: spreadAtStart,
   };
   const { facing } = c;
   if (raise > 0) {
-    const raises: TacticalAction = { kind: 'raise', started: starts, ends: starts + raise };
-    show(turns, starts, drawn(unit, { action: raises, order, facing }), [unit.place], []);
+    const raising: TacticalAction = { kind: 'raise', started: starts, ends: starts + raise };
+    show(turns, starts, drawn(unit, { action: raising, order, facing }), [unit.place], []);
   }
   show(
     turns,
@@ -428,9 +455,8 @@ export function shoot(
   );
   for (const [place, made] of moments.entries()) {
     const at = first + place * rules.burstInterval;
-    const record = made.log.find((entry) => entry.kind === 'fire');
     drawAlso(made, unit, {
-      settled: { target: target.c.id, spread: record?.kind === 'fire' ? (record.spread ?? spread) : spread },
+      settled: { target: target.c.id, spread: spreadsAfter[place] ?? spread },
       action:
         place === last
           ? { kind: 'recover', started: at, ends: at + recover }
@@ -445,7 +471,8 @@ export function shoot(
     });
     show(turns, at, made, concerned[place] as Set<number>, passed[place] as Set<number>);
   }
-  drawAlso(paid, unit, { action: null, order: null, settled: null });
+  // What was drawn is the Spread of the shot. From here on the weapon has its own again, with which the rules go on.
+  drawAlso(paid, unit, { action: null, order: null, settled: c.settled });
   show(turns, first + last * rules.burstInterval + recover, paid, [unit.place], []);
 }
 
@@ -743,6 +770,7 @@ export function carryOut(
     }
     const { action, facing } = next;
     if (action.kind === 'raise' || action.kind === 'lower') {
+      settleAtStart(unit, action);
       unit.c.raised = action.kind === 'raise';
       bodiesChanged(sim);
       continue;

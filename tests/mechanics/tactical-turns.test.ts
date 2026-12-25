@@ -9,7 +9,9 @@ import { describe, expect, it } from 'vite-plus/test';
 import { TICK, TIME_UNIT } from '../../src/engine/mechanics/combat-v2/shots.ts';
 import {
   startTacticalCombat,
+  tacticalBodies,
   tacticalStateAt,
+  type TacticalBody,
 } from '../../src/engine/mechanics/combat-v2/tactical-combat.ts';
 import {
   isWaiting,
@@ -60,6 +62,8 @@ const [, SNAP_COST, , BURST_COST] = [50, 70, 120, 90] as const;
 
 const TURN_BASED: Asked = { mode: 'turnBased' };
 const END: TacticalInput = { kind: 'endPhase' };
+/** Ticks in which two Snap shots are over in either Combat mode. */
+const BOTH_SHOTS = 200;
 
 /** A Combatant on a Tile that no few shots bring down, with the Attributes and the values that a scene is about. */
 const on = (
@@ -134,6 +138,41 @@ describe('TCOMBAT: Phases', () => {
     expect(rejected(both, { kind: 'order', combatant: A1, order: shootAt(E1, 'snapShot') })).toBe(
       'time_left_not_enough',
     );
+  });
+
+  it('Aim: narrows the Spread as in a Simultaneous fight, Tick by Tick, and a second shot goes on from where the first left it', () => {
+    const aimsOf = (turnBased: boolean) => {
+      const asked = turnBased ? TURN_BASED : {};
+      const start = begunByHand(
+        scene(field(24), [on(4, 2)], [on(12, 2, {}, LOOKS_AWAY)], SEED, CONTENT, asked),
+      );
+      let state = ordered(start, A1, shootAt(E1, 'snapShot'));
+      let shots = 1;
+      const spreads: number[] = [];
+      for (let tick = 0; tick < BOTH_SHOTS; tick += 1) {
+        const shooter = combatant(state, A1);
+        if (shots < 2 && firesOf(state).length === 1 && shooter.order === null) {
+          state = ordered(state, A1, shootAt(E1, 'snapShot'));
+          shots += 1;
+        }
+        const bodies = tacticalBodies(CONTENT, state) as readonly TacticalBody[];
+        const { action } = combatant(state, A1);
+        if (action?.kind === 'aim' && state.time > action.started && state.time < action.ends) {
+          spreads.push(bodies[0]!.spread!);
+        }
+        state = after(state, TICK);
+      }
+      return { spreads, fires: firesOf(state).map((fire) => fire.spread!) };
+    };
+    const byTurns = aimsOf(true);
+    const atOnce = aimsOf(false);
+    expect(byTurns.fires).toEqual(atOnce.fires);
+    expect(byTurns.spreads).toHaveLength(atOnce.spreads.length);
+    byTurns.spreads.forEach((spread, tick) => {
+      expect(spread).toBeCloseTo(atOnce.spreads[tick]!, 6);
+    });
+    expect(byTurns.spreads.at(-1)).toBeLessThan(byTurns.spreads[0]!);
+    expect(byTurns.fires[1]).toBeLessThan(byTurns.fires[0]!);
   });
 
   it('a Release takes its release_time, and its Blast comes before whatever the rules make next', () => {

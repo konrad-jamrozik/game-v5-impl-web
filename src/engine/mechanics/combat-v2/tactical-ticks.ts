@@ -638,7 +638,7 @@ function markUseExplosive(unit: Unit, byDecision: boolean): void {
  * settles the weapon on its target with a Spread of `start`. The Fire of an Aim that lasts no time starts as that Aim
  * does.
  */
-function settleAtStart(unit: Unit, action: TacticalAction): void {
+export function settleAtStart(unit: Unit, action: TacticalAction): void {
   const c = unit.c;
   switch (action.kind) {
     case 'step':
