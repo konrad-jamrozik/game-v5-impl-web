@@ -1676,7 +1676,7 @@ export interface TacticalBody {
   readonly kneelsUp: boolean;
   /** TCOMBAT, Held back: whether it lies low, so that a shot meets less of it than whoever aims at it sees. */
   readonly low: boolean;
-  /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, 20 kneeling up, 11 lying low. */
+  /** TCOMBAT, Bodies, Height: how high its body is, in Voxels: 27 standing, 17 Kneeling, 20 kneeling up, 12 lying low. */
   readonly height: number;
   /** TCOMBAT, Unsteadiness: its Unsteadiness at the time of the state. */
   readonly unsteadiness: number;

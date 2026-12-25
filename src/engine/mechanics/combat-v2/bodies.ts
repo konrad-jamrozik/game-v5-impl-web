@@ -29,13 +29,13 @@ export type LookingStance = (typeof LOOKING_STANCES)[number];
 
 /**
  * TCOMBAT, Bodies, Height: a standing body is 27 Voxels high, a Kneeling one 17, one that kneels up 20, and one that
- * lies low 11.
+ * lies low 12.
  */
 export const BODY_HEIGHTS: Readonly<Record<BodyStance, number>> = {
   standing: 27,
   kneeling: 17,
   kneelingUp: 20,
-  low: 11,
+  low: 12,
 };
 
 /** TCOMBAT, Bodies, Height: a standing body is 27 Voxels high. */

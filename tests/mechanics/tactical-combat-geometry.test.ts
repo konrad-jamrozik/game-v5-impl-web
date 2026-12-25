@@ -515,9 +515,9 @@ describe('TCOMBAT: Bodies', () => {
     [true, true],
   ];
 
-  it('Height: a standing body is 27 Voxels high, a Kneeling one 17, one that kneels up 20, and one that lies low 11, whatever its Facing', () => {
+  it('Height: a standing body is 27 Voxels high, a Kneeling one 17, one that kneels up 20, and one that lies low 12, whatever its Facing', () => {
     expect(TILE_VOXELS).toBe(15);
-    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20, low: 11 });
+    expect(BODY_HEIGHTS).toEqual({ standing: 27, kneeling: 17, kneelingUp: 20, low: 12 });
     for (const facing of FACINGS) {
       expect(bodyOf(tile, UPRIGHT, facing, false).shape.top).toBe(BODY_HEIGHTS.standing);
       expect(bodyOf(tile, kneeling, facing, false).shape.top).toBe(BODY_HEIGHTS.kneeling);
