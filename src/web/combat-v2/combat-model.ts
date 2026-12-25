@@ -383,7 +383,7 @@ export function phaseLine({ turn }: Pick<TacticalCombatState, 'turn'>): string |
   return turn === null ? null : phaseText(turn);
 }
 
-const phaseText = ({ side, number }: { readonly side: Side; readonly number: number }): string =>
+export const phaseText = ({ side, number }: { readonly side: Side; readonly number: number }): string =>
   `Combat round ${Math.ceil(number / 2)} · ${side === 'agents' ? "Agents' phase" : "Enemies' phase"}`;
 
 /**
@@ -1393,7 +1393,11 @@ export const KNOWLEDGE_HELP_LINE =
 
 /** CSIM2, PoV view and Combatant menu: the help line of the PoV view. */
 export const POV_HELP_LINE =
-  'Right-click a Combatant, or their row, and press PoV to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
+  'Right-click a Combatant, or their row, and press PoV in the menu to see the fight with their eyes, over their raised weapon, with walls and roofs as they stand and the other side as their own side knows it. From the start of their Aim to the end of their Recover a circle shows the Spread of their shot, a dashed circle half of that Spread, within which half the shots fall, and a cross the Aim point: the circles narrow as the Combatant aims and widen with each Fire. Its head names the Shot type, and tells how much of the Aim has passed and how much is left. Press Aim circles there to see two more circles during an Aim: the Spread as the Aim started, and the Spread that its first Fire will have if the target makes no Step. The mouse wheel zooms in. The PoV view shows the selected Combatant, so a click on another one shows the view of that one, and while it is open the Spread cone is drawn on the Map view too. With Orders by pointer on, a right-click on a Combatant of the other side is a Tactical order, and their row opens the menu.';
+
+/** CSIM2, Combatant menu: the help line of what it tells besides opening the PoV view. */
+export const COMBATANT_MENU_HELP_LINE =
+  'Right-click a Combatant, or their row, to see what holds them back or wears them down at the moment, e.g. their Suppression or that they are Winded. In a Turn-based Tactical combat it also lists all that they do with the Time left that the last Phase of their side gave them, with the Time Units each takes: a tick marks what is done, a triangle what is under way, and a ring what is still to come. A Combatant settles their whole Phase at its start, so what is to come is known before it shows. The Shot cost of a shot holds its Raise, its Aim, and its Recover. Under it stand their Reaction shots in the Phase of the other side, which take of the same Time left. The menu tells everything about either side, as the Combat panel does.';
 
 /** CSIM2, Fight, Strain: the help line of what a fight does to a Combatant besides wounding it. */
 export const STRAIN_HELP_LINE =
@@ -1420,6 +1424,7 @@ export const HELP_PARTS: readonly { readonly heading: string; readonly text: str
   { heading: 'Blasts', text: BLAST_HELP_LINE },
   { heading: 'Line of sight', text: SIGHT_HELP_LINE },
   { heading: 'What each side knows', text: KNOWLEDGE_HELP_LINE },
+  { heading: 'Combatant menu', text: COMBATANT_MENU_HELP_LINE },
   { heading: 'PoV', text: POV_HELP_LINE },
   { heading: 'Strain', text: STRAIN_HELP_LINE },
   {

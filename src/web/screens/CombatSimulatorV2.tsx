@@ -380,6 +380,7 @@ import {
   type TacticsOptions,
 } from '../tactics/options.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
+import { effectsOn, phaseNotes } from '../combat-v2/combatant-notes.ts';
 import { CombatantMenu } from './CombatantMenu.tsx';
 import { HelpDialog, type HelpShown } from './HelpDialog.tsx';
 import { SideLine } from './SideLine.tsx';
@@ -4469,11 +4470,18 @@ export function CombatSimulatorV2({
         ) : null}
       </div>
 
-      {/* CSIM2, Combatant menu: PoV selects the Combatant and opens the PoV view on it, or closes it. */}
-      {menu === null || menuOf === null ? null : (
+      {/* CSIM2, Combatant menu: PoV selects the Combatant and opens the PoV view on it, or closes it. What it tells
+          besides goes by the state shown, so it keeps up with the fight and with the replay. */}
+      {menu === null || menuOf === null || shownState === null ? null : (
         <CombatantMenu
           at={menu.at}
           name={menuOf.name}
+          effects={effectsOn(
+            shownState,
+            menuOf,
+            strain?.find((each) => each.combatant === menuOf.id),
+          )}
+          phase={phaseNotes(shownState, menuOf)}
           entries={[
             povOn && selected === menuOf.id
               ? {

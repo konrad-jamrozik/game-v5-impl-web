@@ -15,6 +15,7 @@ import type { Sim, Unit } from './tactical-sim.ts';
 import type { ExplosiveUnderWay } from './explosives.ts';
 import type {
   ShownField,
+  TacticalAction,
   TacticalChange,
   TacticalCombatant,
   TacticalCombatState,
@@ -53,6 +54,8 @@ export interface Turns {
   /** Each of these lists is replaced and never changed, since a state that was handed out holds it. */
   done: readonly string[];
   pending: readonly TacticalChange[];
+  /** See `TacticalCombatState`; replaced and never changed as well. */
+  made: TacticalCombatState['made'];
   looked: string;
   /** The Combatants as the changes recorded so far leave them, by their places, and the same of the ground. */
   readonly kept: TacticalCombatant[];
@@ -219,6 +222,17 @@ export const drawn = (unit: Pick<Unit, 'place'>, now: Partial<TacticalCombatant>
   doors: [],
   log: [],
 });
+
+/** Keeps what a Combatant has made of their Time left; `action` has the times at which it is shown. */
+export function keepMade(
+  turns: Turns,
+  unit: Unit,
+  action: TacticalAction,
+  cost: number,
+  reaction = false,
+): void {
+  turns.made = [...turns.made, { combatant: unit.c.id, action, cost, reaction }];
+}
 
 /** Adds to a moment how one Combatant is drawn from then on. */
 export function drawAlso(made: Made, unit: Pick<Unit, 'place'>, now: Partial<TacticalCombatant>): void {

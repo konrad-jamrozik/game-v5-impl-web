@@ -272,6 +272,7 @@ export function stateOf(sim: Sim): TacticalCombatState {
     format: sim.from.format,
     mode: sim.from.mode,
     turn: sim.from.turn,
+    made: sim.from.made,
     map: sim.from.map,
     rules: sim.rules,
     ai: sim.ai,

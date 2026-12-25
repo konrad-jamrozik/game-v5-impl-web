@@ -252,6 +252,7 @@ export {
   COMBAT_MODES,
   COMBAT_MODE_NAMES,
   type CombatMode,
+  type PhaseAction,
   type TacticalPhase,
   isWaiting,
   rulesTimeOf,

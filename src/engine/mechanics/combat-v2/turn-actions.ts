@@ -69,6 +69,7 @@ import {
   drawAlso,
   drawn,
   freeFrom,
+  keepMade,
   madeSince,
   opponentsShown,
   show,
@@ -302,6 +303,7 @@ function makeMove(
           doorOpensAt: action.door === null ? null : starts + sim.rules.doorOpeningTime,
         }
       : { ...action, started: starts, ends };
+  keepMade(turns, unit, shown, lasts);
   show(
     turns,
     starts,
@@ -462,6 +464,8 @@ export function shoot(
     startSpread: spreadAtStart,
   };
   const { facing } = c;
+  const over = first + last * rules.burstInterval + recover;
+  keepMade(turns, unit, { ...aimed, started: starts, ends: over }, cost, reaction);
   if (raise > 0) {
     const raising: TacticalAction = {
       kind: WEAPON_CARRIES.indexOf(carry) > WEAPON_CARRIES.indexOf(carried) ? 'raise' : 'lower',
@@ -498,7 +502,7 @@ export function shoot(
   }
   // What was drawn is the Spread of the shot. From here on the weapon has its own again, with which the rules go on.
   drawDone(paid, unit, { settled: c.settled });
-  show(turns, first + last * rules.burstInterval + recover, paid, [unit.place], []);
+  show(turns, over, paid, [unit.place], []);
 }
 
 /** TCOMBAT, Strikes: a Combatant makes a Blow at the opponent beside it. */
@@ -521,6 +525,7 @@ function makeBlow(
   const made = madeSince(turns);
   const ends = Math.max(freeFrom(turns, unit) + lasts, freeFrom(turns, target) + TICK);
   const shown: TacticalAction = { ...action, started: ends - lasts, ends };
+  keepMade(turns, unit, shown, lasts);
   show(turns, ends - lasts, doing(unit, { action: shown, order }), [unit.place], []);
   drawDone(made, unit);
   show(
@@ -585,11 +590,13 @@ function makeRelease(
   }
   const released = bursts - flies;
   const shown: ExplosiveUnderWay = { ...underWay, released, bursts };
+  const releases: TacticalAction = { ...action, started: released - lasts, ends: released };
+  keepMade(turns, unit, releases, lasts);
   show(
     turns,
     released - lasts,
     doing(unit, {
-      action: { ...action, started: released - lasts, ends: released },
+      action: releases,
       order,
       facing: unit.c.facing,
       carry: unit.c.carry,
@@ -870,6 +877,7 @@ export function startPhase(turns: Turns): void {
   begins(turns);
   const start = (turns.number - 1) * sim.rules.phaseTime;
   const before = standing(sim);
+  turns.made = turns.made.filter(({ combatant }) => sim.byId.get(combatant)?.c.side !== side);
   for (const unit of sim.units) {
     if (unit.c.side === side) {
       const { phaseTime, duckingTimeShare } = sim.rules;

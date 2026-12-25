@@ -6603,6 +6603,9 @@ label:has(> input[type='checkbox']:disabled) {
   z-index: 21;
   display: grid;
   min-width: 140px;
+  max-width: 460px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
   padding: 4px 0;
   border: 1px solid var(--border);
   background: var(--raised);
@@ -6624,6 +6627,60 @@ label:has(> input[type='checkbox']:disabled) {
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* What the menu tells: the effects on the Combatant, and then what they do in the Phase. */
+.combatant-menu-part {
+  display: grid;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 8px 12px 6px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.combatant-menu-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.combatant-menu-effect,
+.combatant-menu-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.combatant-menu-effect .bad {
+  color: var(--danger);
+}
+
+.combatant-menu-effect .warning {
+  color: var(--warning);
+}
+
+.combatant-menu-mark {
+  flex: none;
+  width: 12px;
+}
+
+/* The mark stands close before its line, and what the line takes at the far end. */
+.combatant-menu-text {
+  flex: 1;
+  margin-left: -10px;
+}
+
+.combatant-menu-line.done {
+  color: var(--text-secondary);
+}
+
+.combatant-menu-line.done .combatant-menu-mark {
+  color: var(--positive);
+}
+
+.combatant-menu-line.underWay {
+  color: var(--accent);
 }
 
 .combatant-menu-entry:hover,

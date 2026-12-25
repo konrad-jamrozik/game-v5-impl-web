@@ -198,6 +198,36 @@ describe('TCOMBAT: Phases', () => {
     expect(combatant(shown(ordered(next, A1, bomb)), A1).explosives[TEST_FRAG.id] ?? 0).toBe(0);
   });
 
+  it('Time left: what each Combatant spent it on is kept until their next Phase, Reaction shots too', () => {
+    const start = firstPhase([on(4, 2)], [on(10, 2)]);
+    const spent = (state: TacticalCombatState, id: string): (readonly [string, number, boolean])[] =>
+      state.made
+        .filter((each) => each.combatant === id)
+        .map(({ action, cost, reaction }) => [action.kind, cost, reaction] as const);
+    const all = (state: TacticalCombatState, id: string): number =>
+      spent(state, id).reduce((sum, [, cost]) => sum + cost, 0);
+    // It is kept as soon as the rules have made it, with the times at which it is then shown.
+    const ordered1 = ordered(ordered(start, A1, shootAt(E1, 'snapShot')), A1, goTo(at(3, 2)));
+    expect(spent(ordered1, A1)).toEqual([
+      ['aim', SNAP_COST, false],
+      ['step', STEP, false],
+    ]);
+    expect(ordered1.made.every(({ action }) => action.ends > ordered1.time)).toBe(true);
+    const done = shown(ordered1);
+    expect(done.made).toEqual(ordered1.made);
+    expect(done.made.every(({ action }) => action.ends <= done.time)).toBe(true);
+    expect(all(done, A1)).toBe(PHASE - (timeLeft(done, A1) ?? 0));
+    // The opponent has answered of the Time left with which the fight began.
+    expect(spent(done, E1).every(([kind, , reaction]) => kind === 'aim' && reaction)).toBe(true);
+    expect(all(done, E1)).toBe(PHASE - (timeLeft(done, E1) ?? 0));
+    expect(all(done, E1)).toBeGreaterThan(0);
+    // In the Phase of the other side it stays, and goes once the next of their own starts.
+    const theirs = shown(applied(done, END));
+    expect(spent(theirs, E1)).toEqual([]);
+    expect(spent(theirs, A1).slice(0, 2)).toEqual(spent(done, A1));
+    expect(spent(shown(applied(theirs, END)), A1)).toEqual([]);
+  });
+
   it('Ducking: takes the Time left, leaves a share of the next Phase of its side, and lasts until it does something there', () => {
     const { duckingStart } = CONTENT.strain;
     const pressed = (suppressionHundredths: number): TacticalCombatState =>

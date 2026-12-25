@@ -69,7 +69,7 @@ import {
 } from './shots.ts';
 
 /** The version of the shape of a Tactical combat state as a JSON value. */
-export const TACTICAL_COMBAT_FORMAT = 27;
+export const TACTICAL_COMBAT_FORMAT = 28;
 
 /** TCOMBAT, Glossary, Combat mode: whether both sides act at once, or one side after the other. */
 export const COMBAT_MODES = ['simultaneous', 'turnBased'] as const;
@@ -999,6 +999,20 @@ export interface TacticalChange {
   readonly log: readonly TacticalLogEntry[];
 }
 
+/** TCOMBAT, Phases, Time left: one Tactical action, or one whole Volley, on which a Combatant spent Time left. */
+export interface PhaseAction {
+  readonly combatant: string;
+  /**
+   * What they made, with the times of the Tactical combat from which and until which it is shown. That of a Volley is
+   * its Aim, and lasts from its Raise to its Recover.
+   */
+  readonly action: TacticalAction;
+  /** What of their Time left they spent on it. */
+  readonly cost: number;
+  /** Whether it is a Reaction shot, i.e. made in the Phase of the other side. */
+  readonly reaction: boolean;
+}
+
 /** TCOMBAT, Phases: the Phase under way in a Turn-based Tactical combat. */
 export interface TacticalPhase {
   /** The side whose Combatants act in it. */
@@ -1031,6 +1045,13 @@ export interface TacticalCombatState {
   readonly mode: CombatMode;
   /** The Phase under way; null in a Simultaneous Tactical combat and during Placement. */
   readonly turn: TacticalPhase | null;
+  /**
+   * TCOMBAT, Phases: what each Combatant has made since the last Phase of their own side started, i.e. of the Time left
+   * that it gave them, in the order the rules made it, whether it has been shown yet or not; empty in a Simultaneous
+   * Tactical combat. No rule reads it. It stands beside `turn`, which is another one at every Tick, so that it crosses
+   * from the Worker to the screen only when it has changed.
+   */
+  readonly made: readonly PhaseAction[];
   /** The Combat map as it was at the start: a Door on it that is an Open Door is listed in `openDoors`. */
   readonly map: CombatMap;
   readonly rules: TacticalRules;
@@ -2682,6 +2703,22 @@ function phaseOfValue(value: unknown): TacticalPhase | null {
   };
 }
 
+/** What the Combatants made of their Time left as a value holds it, or null. */
+function madeOfValue(value: unknown, map: CombatMap | null): PhaseAction[] | null {
+  const wellFormed =
+    map !== null &&
+    Array.isArray(value) &&
+    (value as unknown[]).every(
+      (each) =>
+        isRecord(each) &&
+        typeof each['combatant'] === 'string' &&
+        actionOfValue(each['action'], map) !== null &&
+        isWhole(each['cost'], 0) &&
+        typeof each['reaction'] === 'boolean',
+    );
+  return wellFormed ? (value as PhaseAction[]) : null;
+}
+
 /**
  * The Tactical combat state a value handed to an operation is, or null when it is not one. It checks what the rules
  * rely on, e.g. that every Combatant stands on a Tile of the Combat map and no two that are Able to fight on one, so
@@ -2709,6 +2746,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
   const { plainView, mode } = value;
   const turn = value['turn'] === null ? null : phaseOfValue(value['turn']);
   const tacticians = isRecord(value['tacticians']) ? value['tacticians'] : {};
+  const made = madeOfValue(value['made'], map);
   const agentsTactician = tacticianOfValue(tacticians['agents'], map);
   const enemiesTactician = tacticianOfValue(tacticians['enemies'], map);
   if (
@@ -2722,6 +2760,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     (value['turn'] !== null && turn === null) ||
     // A Phase is under way exactly from Begin on in a Turn-based Tactical combat.
     (turn !== null) !== (mode === 'turnBased' && stage !== 'placement') ||
+    made === null ||
     log === null ||
     inputs === null ||
     agentsTactician === null ||
@@ -2775,6 +2814,7 @@ export function tacticalCombatStateOf(value: unknown, build: TacticalBuild): Tac
     format: TACTICAL_COMBAT_FORMAT,
     mode: mode as CombatMode,
     turn,
+    made,
     map,
     rules,
     ai,
