@@ -8,6 +8,7 @@
  *
  * Every worth is a share of one Combatant put out of the fight (`turn-weigh.ts`).
  */
+import { exp, hypot, pow } from '../../../kernel/index.ts';
 import { LYING_LOW, estimateOf, openChance, seenEstimateOf, seenShare, type Estimate } from './estimate.ts';
 import { FACINGS, facingNearest, inFront, type Facing } from './geometry.ts';
 import {
@@ -212,7 +213,7 @@ export const squareOf = (a: Unit, b: Unit): number =>
 function careOf({ sim, side, quiet }: Turns): number {
   const begins = side === 'agents' && sim.shots === 0 ? TURN_AI.begins : 1;
   const long = Math.max(0, quiet - TURN_AI.patience);
-  return begins * Math.max(TURN_AI.boldest, TURN_AI.bolder ** long);
+  return begins * Math.max(TURN_AI.boldest, pow(TURN_AI.bolder, long));
 }
 
 /** Whether a side that knows of no opponent has lost sight of one a few Phases ago. */
@@ -457,7 +458,7 @@ function darkAt(weighing: Weighing, tile: number): number {
         }
       }
     }
-    kept.dark[tile] = 1 - Math.exp((-TURN_AI.lurkers * most) / unknown);
+    kept.dark[tile] = 1 - exp((-TURN_AI.lurkers * most) / unknown);
   }
   return kept.dark[tile] as number;
 }
@@ -571,7 +572,7 @@ function harmsOf(plans: readonly ShotPlan[], damage: number, { table, length, sh
 function isInTheWay({ others }: Weighing, x: number, y: number, foe: TurnFoe): boolean {
   const dx = foe.x - x;
   const dy = foe.y - y;
-  const length = Math.hypot(dx, dy);
+  const length = hypot(dx, dy);
   return others.some(({ c }) => {
     const along = ((c.tile.x - x) * dx + (c.tile.y - y) * dy) / length;
     const aside = Math.abs((c.tile.x - x) * dy - (c.tile.y - y) * dx) / length;
@@ -598,7 +599,7 @@ function stopsOn({ picture, unit }: Weighing, foe: TurnFoe, tile: number): numbe
     return 0;
   }
   const { width } = picture.ground;
-  const off = Math.hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
+  const off = hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
   return (
     foe.certainty *
     downAt(
@@ -665,7 +666,7 @@ function bestShots(
     }
   }
   const pin = weighing.pins[foes.indexOf(foe)] as number;
-  const off = Math.hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
+  const off = hypot(foe.x - (tile % width), foe.y - Math.floor(tile / width));
   // One that has the Suppression for it already is not pinned any better by more shots.
   const wasDown = downAt(picture, foe.pressed, 0);
   let best: { worth: number; shot: number } | null = null;
@@ -693,7 +694,7 @@ function bestShots(
       const isDown = downAt(picture, foe.pressed, pressed);
       down = Math.max(down, isDown);
       const share = dealt / foe.tough;
-      const out = share <= 0 ? 0 : 1 - Math.exp(-(share ** TURN_AI.sure));
+      const out = share <= 0 ? 0 : 1 - exp(-pow(share, TURN_AI.sure));
       for (const answer of answers) {
         const has = answer.score - (shots - 1 + answer.given) * answer.each;
         if (has >= answer.each && has > lead * (left - shots * time) * reflexes) {
@@ -1153,7 +1154,7 @@ function reachOf(weighing: Weighing): void {
         waits +=
           (1 - waits) *
           Math.min(1, 2 * weighing.care) *
-          (1 - Math.exp((-TURN_AI.lurkers * unseen) / weighing.unknown));
+          (1 - exp((-TURN_AI.lurkers * unseen) / weighing.unknown));
       }
     }
     lurk[tile] = waits;

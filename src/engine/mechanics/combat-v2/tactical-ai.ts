@@ -9,6 +9,7 @@
  * Estimated Hit chance, in thousandths, from the tables of `estimate.ts`, and only a shot value reads the Hit chance
  * itself.
  */
+import { exp2, hypot } from '../../../kernel/index.ts';
 import {
   blastHarm,
   blastPlaceOf,
@@ -158,7 +159,7 @@ function planOf(
   const aim = aimTime(rules, handling, shotType);
   const fires = rules.shotTypes[shotType].fires;
   const places = new Float64Array(fires);
-  let spread = best + (start - best) * Math.pow(0.5, (aim * pace) / handling.aimHalfTime);
+  let spread = best + (start - best) * exp2((-aim * pace) / handling.aimHalfTime);
   for (let fire = 0; fire < fires; fire += 1) {
     places[fire] = spreadPlace(shotSpread(rules, handling, spread, 1, PLAIN_SHOT));
     spread = kicked(rules, handling, spread, start, kneeling);
@@ -510,7 +511,7 @@ function ownSideChances(sim: Sim, unit: Unit, seen: Seen, spreads: readonly numb
     const held = bodyOfUnit(sim, other);
     // Only a body in front of the Weapon voxel that reaches into a Spread can be hit. No Voxel of a body lies farther
     // from the middle of its Tile than the farthest corner of the rectangle of its Voxel columns.
-    const reach = Math.hypot(
+    const reach = hypot(
       Math.max(held.midX - held.x, held.x + held.shape.width - held.midX),
       Math.max(held.midY - held.y, held.y + held.shape.depth - held.midY),
     );
@@ -649,7 +650,7 @@ function useExplosiveOf(
         if (
           own.some(
             ({ at, c: { tile: from } }) =>
-              Math.hypot(from.x - tile.x, from.y - tile.y) <= unsafe &&
+              hypot(from.x - tile.x, from.y - tile.y) <= unsafe &&
               hasSight(ground, target, at, sim.rules.sightRange),
           )
         ) {
@@ -908,7 +909,7 @@ function fireWorth(
   const certainty = certaintyOf(sim, foe) / 100;
   // What is as near to the target as suppression_radius, as a share of the distance to it; and what the Suppression of
   // a shot that passes so near counts for.
-  const near = strain.suppressionRadius / 100 / Math.hypot(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y);
+  const near = strain.suppressionRadius / 100 / hypot(foe.c.tile.x - c.tile.x, foe.c.tile.y - c.tile.y);
   const pressing = presses
     ? (ai.suppressionValue / 100) * (strain.shotSuppression / 100) * c.weaponDamage * HALF_WAY
     : 0;

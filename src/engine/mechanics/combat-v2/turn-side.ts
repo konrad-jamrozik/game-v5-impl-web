@@ -4,6 +4,7 @@
  * others go round them, one to each side, so that the opponents have cover from some of them and not from the others.
  * What each Combatant of a Fire team does for that is up to its leader (`turn-team.ts`).
  */
+import { hypot } from '../../../kernel/index.ts';
 import { goalTile } from './plan-goal.ts';
 import { watchedGround } from './plan-ground.ts';
 import { isInFight, isLookedFor } from './planner.ts';
@@ -34,7 +35,7 @@ const MOVED = 2.5;
 
 /** How far apart two Tiles are, by their indexes on a Combat map of some width. */
 const tilesApart = (width: number, a: number, b: number): number =>
-  Math.hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));
+  hypot((a % width) - (b % width), Math.floor(a / width) - Math.floor(b / width));
 
 /** The middle of where some Combatants stand. */
 function middleOf(units: readonly Unit[]): { readonly x: number; readonly y: number } {
@@ -100,7 +101,7 @@ function divideFight(teams: readonly Seen[], known: readonly Unit[]): Map<FireTe
   const middle = middleOf(fought);
   const farOf = ({ units }: Seen): number => {
     const at = middleOf(units);
-    return Math.hypot(at.x - middle.x, at.y - middle.y);
+    return hypot(at.x - middle.x, at.y - middle.y);
   };
   // The one that faces them stays the one that does.
   const facing =

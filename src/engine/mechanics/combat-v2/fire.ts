@@ -16,6 +16,7 @@
  * columns, seen from above, so each Voxel column on the way is met once for the whole slice: a run of Voxels in it
  * stops the slopes that pass through it.
  */
+import { asin, cos, hypot, sin, tan } from '../../../kernel/index.ts';
 import { holdsWeapon, type Body, type VoxelPoint } from './bodies.ts';
 import type { EdgePosition, TilePosition } from './map.ts';
 import { TILE_VOXELS } from './pieces.ts';
@@ -338,7 +339,7 @@ function hidden(weapon: VoxelPoint, forwardX: number, forwardY: number, hiddenBy
 function forwardOf(weapon: VoxelPoint, body: Body): { x: number; y: number; distance: number } {
   const dx = body.midX - weapon.x;
   const dy = body.midY - weapon.y;
-  const distance = Math.hypot(dx, dy);
+  const distance = hypot(dx, dy);
   return distance === 0 ? { x: 1, y: 0, distance } : { x: dx / distance, y: dy / distance, distance };
 }
 
@@ -349,7 +350,7 @@ function forwardOf(weapon: VoxelPoint, body: Body): { x: number; y: number; dist
 const NEAREST_AHEAD = 0.25;
 
 /** How far sideways, upward, and downward, as a tangent, a body that is so cut is looked at: 80° to any side. */
-const WIDEST_ASIDE = Math.tan((80 * Math.PI) / 180);
+const WIDEST_ASIDE = tan((80 * Math.PI) / 180);
 
 /** How many bits of a word are set. */
 function bitsOf(word: number): number {
@@ -889,7 +890,7 @@ export function sightOf(
 
 /** The radius, in the plane, of the disc in which a shot of a Spread in degrees lies around its Aim point. */
 export function spreadRadius(spread: number): number {
-  return Math.tan((Math.min(Math.max(spread, 0), WIDEST_SPREAD) * Math.PI) / 180);
+  return tan((Math.min(Math.max(spread, 0), WIDEST_SPREAD) * Math.PI) / 180);
 }
 
 /** How many places a row of `seenBelow` has for each slice: one for each slope, and one past the last. */
@@ -1544,7 +1545,7 @@ export function chanceToPass(spread: number, reach: number): number {
   /** The part of a disc that lies within a distance of the line through its middle, a share of its radius. */
   const strip = (share: number): number => {
     const t = Math.min(1, share);
-    return (2 / Math.PI) * (Math.asin(t) + t * Math.sqrt(1 - t * t));
+    return (2 / Math.PI) * (asin(t) + t * Math.sqrt(1 - t * t));
   };
   return (2 * strip(reach / radius) + strip((2 * reach) / radius)) / 3;
 }
@@ -1575,8 +1576,8 @@ export const strayOf = (inner: boolean, part: number): number =>
 export function shotLine(seen: Seen, spread: number, distance: number, bearing: number): ShotLine {
   const aim = aimOf(seen, spread);
   const radius = spreadRadius(spread) * distance;
-  const a = aim.a + radius * Math.cos(bearing);
-  const b = aim.b + radius * Math.sin(bearing);
+  const a = aim.a + radius * cos(bearing);
+  const b = aim.b + radius * sin(bearing);
   return { dx: seen.forwardX - a * seen.forwardY, dy: seen.forwardY + a * seen.forwardX, dz: b };
 }
 

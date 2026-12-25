@@ -70,8 +70,9 @@ import type {
 import type { CombatantArchetypeGdr, TacticalCombatTeamGdr } from '../gdr/index.ts';
 import type { BodyFigure, BodyStance, VoxelPoint } from './mechanics/combat-v2/bodies.ts';
 import type { BrokenPiece, Explosive } from './mechanics/combat-v2/explosives.ts';
+import { recordFight, type RecordedFight } from './mechanics/combat-v2/fight-record.ts';
 import type { Facing } from './mechanics/combat-v2/geometry.ts';
-import type { CombatMap, Direction, TilePosition } from './mechanics/combat-v2/map.ts';
+import type { CombatMap, Direction, Side, TilePosition } from './mechanics/combat-v2/map.ts';
 import {
   generateCombatMap,
   type Biome,
@@ -95,19 +96,21 @@ import type {
 } from './mechanics/combat-v2/shooting.ts';
 import type { TacticalStrain } from './mechanics/combat-v2/strain.ts';
 import type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
-import type {
-  BodyVoxels,
-  SightLine,
-  TacticalBlast,
-  TacticalBlastBreak,
-  TacticalBody,
-  TacticalOutlook,
-  TacticalPath,
-  TacticalShotOption,
-  SightTile,
-  SightTilesOf,
+import {
+  tacticalContentOf,
+  type BodyVoxels,
+  type SightLine,
+  type TacticalBlast,
+  type TacticalBlastBreak,
+  type TacticalBody,
+  type TacticalOutlook,
+  type TacticalPath,
+  type TacticalShotOption,
+  type SightTile,
+  type SightTilesOf,
 } from './mechanics/combat-v2/tactical-combat.ts';
 import type {
+  TacticalBuild,
   TacticalCombatSetup,
   TacticalCombatState,
   TacticalInput,
@@ -357,6 +360,18 @@ export {
   type ShootingGroundOptions,
 } from './mechanics/combat-v2/shooting-ground.ts';
 export type { CombatantExposure } from './mechanics/combat-v2/tactical-ai.ts';
+export {
+  isBunched,
+  isInTheOpen,
+  type FightRecord,
+  type NonsenseKind,
+  type RecordedCombatant,
+  type RecordedFight,
+  type RecordedNonsense,
+  type RecordedShot,
+  type RecordedStep,
+  type RecordedStop,
+} from './mechanics/combat-v2/fight-record.ts';
 export {
   DRAFTS_MAX,
   GENERATED_SIZE_MAX,
@@ -1013,6 +1028,43 @@ export function createTacticalTools(): WorkerTacticalTools {
     getExposures: (state) => run<readonly CombatantExposure[]>('getExposures', { state }),
     getSightTiles: (state, who) => run<readonly SightTile[]>('getSightTiles', { state, who }),
   };
+}
+
+/** What the recorder of a fight reads of the Game build, once a fight has been recorded. */
+let recorderBuild: TacticalBuild | null = null;
+
+/**
+ * TAITEST, Test run: plays a Tactical combat of the Game build from `begun`, its state right after Begin, until it ends
+ * or `rounds` Combat rounds are over, by the operation `advanceTacticalCombat` of `tools`, and records what came of it;
+ * see `recordFight`.
+ */
+export function recordTacticalFight(
+  tools: Pick<TacticalTools, 'advanceTacticalCombat'>,
+  begun: TacticalCombatState,
+  options: { readonly rounds: number; readonly still?: readonly Side[] },
+): Result<RecordedFight> {
+  recorderBuild ??= tacticalContentOf(bootstrapGdrCatalog());
+  let refused: Result<never> | null = null;
+  try {
+    return ok(
+      recordFight(
+        recorderBuild,
+        (state, ticks) => {
+          const result = tools.advanceTacticalCombat(state, ticks);
+          if (!result.ok) {
+            refused = result;
+            throw new Error(result.error.message);
+          }
+          return result.value;
+        },
+        begun,
+        options,
+      ),
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return refused ?? fail('engine_defect', `Engine defect: ${message}`);
+  }
 }
 
 /** MAPGEN: what `createMapGeneratorTools` offers. */

@@ -12,18 +12,22 @@
  * Tick, so that every other operation of the screen then takes it with no copy and no check.
  *
  * CSIM2, End and replay: the Worker keeps the state of each Tick it worked out, in a `TacticalRecording`, so that the
- * replay shows a time the fight went through with no Tick worked out again.
+ * replay shows a time the fight went through with no Tick worked out again. TSUITE, The same fight: a fight of a Test run
+ * is played whole in it, by the code of the Test run, before any of it shows, so that what is watched is what was judged.
  */
 import {
   TICK,
   deepEqual,
   deepFreeze,
   deepFreezeWhole,
+  recordTacticalFight,
   sameCombatMap,
   type CombatMap,
   type CombatantExposure,
+  type FightRecord,
   type ProbeTotal,
   type Result,
+  type Side,
   type SightTile,
   type SightTilesOf,
   type TacticalCombatState,
@@ -38,6 +42,12 @@ import { finished, type FinishWhat } from './phase-steps.ts';
 
 /** How many of the states it handed out last the Worker keeps. */
 export const STATES_KEPT = 16;
+
+/** When a fight that is recorded is over, though it has not ended, and which sides hold their Tiles in it. */
+export interface RecordOptions {
+  readonly rounds: number;
+  readonly still: readonly Side[];
+}
 
 /** A state as a request names it: by the number the Worker gave it, or in full. */
 export type StateRef =
@@ -72,6 +82,14 @@ export type TacticalRequest =
       readonly inputs: readonly TacticalInputRecord[];
       readonly latest: number | null;
       readonly what: FinishWhat;
+      readonly course: number;
+    }
+  /** TSUITE, The same fight: the fight played from right after Begin until it is over; see `recordTacticalFight`. */
+  | {
+      readonly id: number;
+      readonly kind: 'record';
+      readonly from: StateRef;
+      readonly options: RecordOptions;
       readonly course: number;
     }
   | { readonly id: number; readonly kind: 'exposures'; readonly from: StateRef }
@@ -178,8 +196,9 @@ export function withChanges(from: TacticalCombatState, changes: StateChanges): T
 const sameMap = (a: CombatMap, b: CombatMap): boolean => a.id === b.id && sameCombatMap(a, b);
 
 /**
- * What the Worker answers: a state with the number it gave it, as its changes from the state the request named, or
- * the Exposures or the Line of sight of a state, with how long it took and the probes of that time.
+ * What the Worker answers: a state with the number it gave it, as its changes from the state the request named, and for
+ * a fight that it recorded what came of it, or the Exposures or the Line of sight of a state, with how long it took and
+ * the probes of that time.
  */
 export type TacticalAnswer =
   | {
@@ -188,6 +207,7 @@ export type TacticalAnswer =
       readonly kind: 'state';
       readonly number: number;
       readonly changes: StateChanges;
+      readonly record: FightRecord | null;
       readonly milliseconds: number;
       readonly probes: Readonly<Record<string, ProbeTotal>> | null;
     }
@@ -229,9 +249,13 @@ export interface SightTilesRead {
   readonly probes: Readonly<Record<string, ProbeTotal>> | null;
 }
 
-/** A state the Worker took a fight to, as the screen holds it, with the time the Worker took and its probes. */
+/**
+ * A state the Worker took a fight to, as the screen holds it, with what came of a fight that was recorded, null for any
+ * other, and with the time the Worker took and its probes.
+ */
 export interface Worked {
   readonly state: TacticalCombatState;
+  readonly record: FightRecord | null;
   readonly milliseconds: number;
   readonly probes: Readonly<Record<string, ProbeTotal>> | null;
 }
@@ -742,6 +766,27 @@ export class TacticalRunner {
     });
   }
 
+  /**
+   * TSUITE, The same fight: the Tactical combat `begun`, which stands right after Begin, of the course `course`, played
+   * until it is over, and what came of it; see `recordTacticalFight`. The Worker keeps its states for the replay.
+   */
+  record(begun: TacticalCombatState, options: RecordOptions, course: number): Promise<Result<Worked>> {
+    if (this.worker === null) {
+      const started = performance.now();
+      const played = recordTacticalFight(this.session, begun, options);
+      return Promise.resolve(
+        played.ok
+          ? {
+              ok: true,
+              value: { ...played.value, milliseconds: performance.now() - started, probes: null },
+              autosaveFailures: [],
+            }
+          : played,
+      );
+    }
+    return this.ask(begun, { id: this.next++, kind: 'record', from: this.refOf(begun), options, course });
+  }
+
   /** The Exposures of the Combatants of `state`, as `session.combatSimulator.getExposures` gives them. */
   exposures(state: TacticalCombatState): Promise<Result<ExposuresRead>> {
     if (this.worker === null) {
@@ -861,7 +906,12 @@ export class TacticalRunner {
     return result.ok
       ? {
           ok: true,
-          value: { state: result.value, milliseconds: performance.now() - started, probes: null },
+          value: {
+            state: result.value,
+            record: null,
+            milliseconds: performance.now() - started,
+            probes: null,
+          },
           autosaveFailures: [],
         }
       : result;
@@ -907,7 +957,12 @@ export class TacticalRunner {
         this.newest = Math.max(this.newest, answer.number);
         resolve({
           ok: true,
-          value: { state: adopted.value, milliseconds: answer.milliseconds, probes: answer.probes },
+          value: {
+            state: adopted.value,
+            record: answer.record,
+            milliseconds: answer.milliseconds,
+            probes: answer.probes,
+          },
           autosaveFailures: [],
         });
       });

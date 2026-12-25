@@ -1898,16 +1898,15 @@ export function stepOffer(
 
 /**
  * CSIM2, End and replay: why a run control that finishes something at once does nothing at the state `shown` of a
- * Tactical combat whose latest moment is `latest`; null where it does something.
+ * Tactical combat whose latest moment is `latest`; null where it does something. `ended` tells whether it goes no
+ * further than that moment.
  */
-export function finishDisabledReason(latest: TacticalCombatState, shown: TacticalCombatState): string | null {
-  const offer = stepOffer(
-    { by: 1, unit: 'tick' },
-    shown.time,
-    latest.time,
-    latest.stage === 'ended',
-    isWaiting(latest),
-  );
+export function finishDisabledReason(
+  latest: TacticalCombatState,
+  shown: TacticalCombatState,
+  ended = latest.stage === 'ended',
+): string | null {
+  const offer = stepOffer({ by: 1, unit: 'tick' }, shown.time, latest.time, ended, isWaiting(latest));
   return offer.kind === 'none' ? offer.reason : null;
 }
 
@@ -1916,11 +1915,12 @@ export function finishActionDisabledReason(
   latest: TacticalCombatState,
   shown: TacticalCombatState,
   combatant: TacticalCombatant | null,
+  ended = latest.stage === 'ended',
 ): string | null {
   return combatant === null
     ? 'No Combatant is selected'
     : ableToFight(combatant)
-      ? finishDisabledReason(latest, shown)
+      ? finishDisabledReason(latest, shown, ended)
       : `${combatant.name} is not Able to fight`;
 }
 

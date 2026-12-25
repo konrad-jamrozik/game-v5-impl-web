@@ -9,6 +9,7 @@
  * takes its Shot cost instead, which holds raising the weapon, the whole Aim, and the Recover, so that the Spread is
  * what the whole Aim comes to and nothing is drawn as it narrows.
  */
+import { hypot } from '../../../kernel/index.ts';
 import { timeToBlast } from './blast.ts';
 import { TILE_VOXELS, type VoxelPoint } from './bodies.ts';
 import { hiddenOn, stoodOf } from './detection.ts';
@@ -290,7 +291,7 @@ function makeMove(
 function tilesPassed(turns: Turns, from: VoxelPoint, to: VoxelPoint, into: Set<number>): void {
   const { ground } = turns.sim;
   const { width, height } = turns.sim.from.map;
-  const reach = Math.hypot(to.x - from.x, to.y - from.y);
+  const reach = hypot(to.x - from.x, to.y - from.y);
   const samples = Math.max(1, Math.ceil(reach / (TILE_VOXELS / 2)));
   for (let sample = 0; sample <= samples; sample += 1) {
     const x = Math.floor((from.x + ((to.x - from.x) * sample) / samples) / TILE_VOXELS);
@@ -519,7 +520,7 @@ function makeRelease(
   const { x, y } = underWay.over;
   for (let tile = 0; tile < sim.ground.size; tile += 1) {
     const on = tileAt(sim.ground, tile);
-    if (Math.hypot(on.x - x, on.y - y) <= reach) {
+    if (hypot(on.x - x, on.y - y) <= reach) {
       tiles.push(tile);
     }
   }

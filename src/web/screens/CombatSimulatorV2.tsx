@@ -15,11 +15,15 @@
  *
  * PCAT: the Piece catalogue is a way of using this screen too. While it is open, the Map view shows what
  * `PieceCatalogue.tsx` hands this component, and its panel stands in the place of the Combat panel.
+ *
+ * TSIM and TSUITE: the Tactics simulator and the Test suite screen are this screen with grounds and a panel of their own.
+ * On the Test suite screen a fight is played whole first, by the code of the Test run, and only its replay is watched.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ADVANCE_MAX_TICKS,
   SHOT_PICTURE_SPREAD_MOST,
+  SIDES,
   TICK,
   TIME_UNIT,
   aimTargetOf,
@@ -29,9 +33,11 @@ import {
   resizedCombatMap,
   sameCombatMap,
   type CombatMap,
+  type CombatMode,
   type CombatantExposure,
   type CombatSimulatorContent,
   type Explosive,
+  type FightRecord,
   TASK_NAMES,
   type ShotType,
   type SightTile,
@@ -134,6 +140,7 @@ import {
   stepOffer,
   type ReplayStep,
   replayTimeLine,
+  sideShotsLine,
   speedLabel,
   speedOfKey,
   timeLine,
@@ -335,16 +342,40 @@ import { GenerateMapDialog } from './GenerateMapDialog.tsx';
 import { CombatPanel } from './CombatPanel.tsx';
 import { ArchetypesTab, CombatSetup, OPENING_SETUP_TAB, type CombatSetupTab } from './CombatSetup.tsx';
 import { PanelTabs } from './PanelTabs.tsx';
+import { FightTimeline } from './FightTimeline.tsx';
 import { DrillTab, TacticianTab, ValuesTab } from './TacticsPanel.tsx';
+import { FightOutcome, TestsTab } from './TestSuitePanel.tsx';
 import { drillBeginInputs, drillMap, drillOf, drillPlaceInputs, drillSetup } from '../tactics/drills.ts';
-import { TACTICS_HELP_PARTS } from '../tactics/help.ts';
+import { SUITE_HELP_PARTS, TACTICS_HELP_PARTS } from '../tactics/help.ts';
+import {
+  aboutText,
+  courseOf,
+  eventsOf,
+  fightAfter,
+  fightName,
+  type FightEvent,
+} from '../tactics/suite-lines.ts';
+import { testFightAddress } from '../tactics/test-address.ts';
+import {
+  begunFight,
+  playOptionsOf,
+  resultOf,
+  suiteMapOf,
+  suiteTestOf,
+  type Arena,
+  type TestFight,
+  type TestResult,
+} from '../tactics/test-fights.ts';
+import { testJudges } from '../tactics/test-judges.ts';
 import {
   OPENING_TACTICS_OPTIONS,
   SETUP_TABS,
+  SUITE_TABS,
   TACTICS_TABS,
   TACTICS_VIEW_OPTIONS_SETTING,
   tacticsViewOptionsOf,
   tacticsViewOptionsText,
+  type SuiteOptions,
   type TacticsOptions,
 } from '../tactics/options.ts';
 import { NO_VALUE_EDITS, keptValueEdits, tacticsValuesOf, type TacticsValues } from '../tactics/values.ts';
@@ -451,42 +482,67 @@ function whenIdle(work: () => void): () => void {
 /** CSIM2, Fight, Selected Combatant: nothing is marked for the pointer. */
 const NO_POINTER_MARK = { explosive: null, stance: null };
 
+/** TSUITE: the fight of the suite that is watched: which it is, by its number too, and what came of it once it is played out. */
+interface Watched {
+  readonly number: number;
+  readonly fight: TestFight;
+  readonly record: FightRecord | null;
+  readonly result: TestResult | null;
+}
+
+/** TSUITE: how long before something happened its replay starts when it is asked for, in Ticks. */
+const BEFORE_EVENT = 2 * TIME_UNIT;
+
+/** TSUITE: why the run controls are disabled until the fight has been played out. */
+const PLAYING_OUT = 'The fight is being played out';
+
+const NO_EVENTS: readonly FightEvent[] = [];
+const NO_SHOTS: FightRecord['shots'] = [];
+
 /**
  * `musicShown`: whether the Music control on the Map view is shown. `variant`: TSIM, the Tactics simulator, which is
- * this screen with a Drill in place of the setup and of the Combat map select, and with the Tactics panel.
+ * this screen with a Drill in place of the setup and of the Combat map select, and with the Tactics panel; or TSUITE, the
+ * Test suite screen, on which the fights of the Tactical AI test suite are watched. `opening`: the fight that the Test
+ * suite screen opens with, and the time in it at which it stands, or null for a fight that is played from its start.
  */
 export function CombatSimulatorV2({
   musicShown,
   onClose,
   variant,
+  opening = null,
 }: {
   musicShown: boolean;
   onClose: () => void;
-  variant?: 'tactics';
+  variant?: 'tactics' | 'tests';
+  opening?: { readonly fight: TestFight; readonly time: number | null } | null;
 }) {
   const tacticsOn = variant === 'tactics';
+  const testsOn = variant === 'tests';
+  /** Whether the fights bring their Combat maps, so that nothing on the screen selects or edits one. */
+  const ownGround = tacticsOn || testsOn;
   const { session } = theEngine();
   const tools = session.combatSimulator;
   /** CSIM2, Fight: the Web Worker in which the Ticks of a running Tactical combat are worked out. */
   const runner = useRef<TacticalRunner | null>(null);
-  useEffect(() => {
+  const openRunner = useCallback(() => {
+    runner.current?.close();
     const made = new TacticalRunner(tools);
     runner.current = made;
     // PERF, Profiling a Tactical combat, In the browser: the parameter `profile` of the address turns it on, in the
     // Worker as well.
-    const profiling = profiles(window.location.search);
-    if (profiling) {
+    if (profiles(window.location.search)) {
       made.profile(true);
     }
-    const stopProfile = profiling ? startFrameProfile() : undefined;
+  }, [tools]);
+  useEffect(() => {
+    openRunner();
+    const stopProfile = profiles(window.location.search) ? startFrameProfile() : undefined;
     return () => {
       stopProfile?.();
-      made.close();
-      if (runner.current === made) {
-        runner.current = null;
-      }
+      runner.current?.close();
+      runner.current = null;
     };
-  }, [tools]);
+  }, [openRunner]);
   const builtIn = useMemo<readonly CombatMap[]>(() => {
     const result = tools.getCombatMaps();
     return result.ok ? result.value : [];
@@ -512,14 +568,15 @@ export function CombatSimulatorV2({
   // CSIM2, View options: the screen opens as it was last left, by the Global configuration setting that holds what
   // each of these controls was last set to.
   // TSIM, Layout: the Tactics simulator keeps view options of its own, with what only it has.
-  const optionsSetting = tacticsOn ? TACTICS_VIEW_OPTIONS_SETTING : VIEW_OPTIONS_SETTING;
+  // TSUITE: the Test suite screen shares them.
+  const optionsSetting = ownGround ? TACTICS_VIEW_OPTIONS_SETTING : VIEW_OPTIONS_SETTING;
   const optionsValue = settingValue(configuration, optionsSetting);
   const allOptions = useMemo(
     () =>
-      tacticsOn
+      ownGround
         ? tacticsViewOptionsOf(optionsValue)
         : { view: viewOptionsOf(optionsValue), tactics: OPENING_TACTICS_OPTIONS },
-    [optionsValue, tacticsOn],
+    [optionsValue, ownGround],
   );
   const options = allOptions.view;
   const tacticsOptions = allOptions.tactics;
@@ -530,7 +587,7 @@ export function CombatSimulatorV2({
   const storeOptions = () => {
     void setSetting(
       optionsSetting,
-      tacticsOn
+      ownGround
         ? tacticsViewOptionsText(optionsNow.current, tacticsNow.current)
         : viewOptionsText(optionsNow.current),
     );
@@ -542,6 +599,9 @@ export function CombatSimulatorV2({
   const setTacticsOptions = (change: Partial<TacticsOptions>) => {
     tacticsNow.current = { ...tacticsNow.current, ...change };
     storeOptions();
+  };
+  const setSuiteOptions = (change: Partial<SuiteOptions>) => {
+    setTacticsOptions({ suite: { ...tacticsNow.current.suite, ...change } });
   };
   const { cutWalls, legendExpanded, speed, sightOf, sightLinesOn, aimLinesOn } = options;
   const { spreadConeOn, povOn, knowledge, contactsOn } = options;
@@ -854,9 +914,28 @@ export function CombatSimulatorV2({
     () => (valuesBase === null ? NO_VALUE_EDITS : keptValueEdits(valuesBase, tacticsOptions.values)),
     [valuesBase, tacticsOptions.values],
   );
-  const map = tacticsOn
-    ? drillGround
-    : ([...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null);
+  // TSUITE: what the fights of the suite are begun with, which is what the Game build gives and never the Tactics
+  // values, so that a fight is the one of the Test run whatever was tried in the Tactics simulator.
+  const arena = useMemo(
+    (): Arena | null =>
+      !testsOn || setupContent === null || valuesBase === null
+        ? null
+        : { tools, content: setupContent, pieces, maps: builtIn, values: valuesBase, grounds: new Map() },
+    [testsOn, tools, setupContent, pieces, builtIn, valuesBase],
+  );
+  /** TSUITE: the fight of the suite that is watched, and what came of it; null before the first. */
+  const [watchedFight, setWatchedFight] = useState<Watched | null>(null);
+  const suite = tacticsOptions.suite;
+  const suiteFight: TestFight = watchedFight?.fight ?? suite;
+  const suiteGround = useMemo(
+    () => (arena === null ? null : suiteMapOf(suiteTestOf(suiteFight.id), arena)),
+    [arena, suiteFight.id],
+  );
+  const map = testsOn
+    ? suiteGround
+    : tacticsOn
+      ? drillGround
+      : ([...builtIn, ...customs].find((item) => item.id === mapId) ?? builtIn[0] ?? customs[0] ?? null);
   const custom = map !== null && customs.some((item) => item.id === map.id);
   const drawing = editing && custom;
   /** MAPED, Regions: the Region marked, as much of it as lies on the Combat map shown, e.g. after Undo of a Resize. */
@@ -969,11 +1048,16 @@ export function CombatSimulatorV2({
     [teams, setupContent, mapPlain],
   );
   const tactical = fight?.combat ?? null;
+  /** TSUITE: a fight of the suite is over where the Test run stopped it, also when it has not ended. */
+  const isOver = (combat: TacticalCombatState): boolean => testsOn || combat.stage === 'ended';
+  const watched = watchedFight !== null && watchedFight.number === fight?.number ? watchedFight : null;
+  /** TSUITE: whether the fight is still played out, before which none of it can be watched. */
+  const playingOut = testsOn && (watched?.result ?? null) === null;
   /** The state shown: the Tactical combat as it stands, or as it stood at the time of the slider. */
   const shownState = fight === null ? null : shownOf(fight);
   /** CSIM2, Combatants on the Map view: while the panel shows a Tactical combat, the Map view shows it too. */
   const showing = combatOpen && shownState !== null;
-  const ended = tactical !== null && tactical.stage === 'ended';
+  const ended = tactical !== null && isOver(tactical);
   /** CSIM2, End and replay: whether an earlier moment shows of a Tactical combat that has not ended. */
   const rewound = fight !== null && fight.replay !== null && !ended;
   /**
@@ -1549,6 +1633,13 @@ export function CombatSimulatorV2({
     }
     setSelection(next);
   };
+  /** TSIM, Tactician: pressing a Fire team selects its Combatants. */
+  const selectTeam = (ids: readonly string[]) => {
+    const first = ids[0];
+    if (first !== undefined) {
+      choose({ selected: first, combatants: ids });
+    }
+  };
   /** Makes the Selection one Combatant alone, or empties it. */
   const select = (id: string | null) => {
     if (id !== selected || selection.combatants.length > 1) {
@@ -1573,7 +1664,7 @@ export function CombatSimulatorV2({
    */
   const act = (input: TacticalInput, telling = false): boolean => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'ended' || now.replay !== null) {
+    if (now === null || isOver(now.combat) || now.replay !== null) {
       return false;
     }
     setRejection(null);
@@ -1593,7 +1684,7 @@ export function CombatSimulatorV2({
    */
   const actAll = (inputs: readonly TacticalInput[]): boolean => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'ended' || now.replay !== null || inputs.length === 0) {
+    if (now === null || isOver(now.combat) || now.replay !== null || inputs.length === 0) {
       return false;
     }
     let combat = now.combat;
@@ -1874,7 +1965,7 @@ export function CombatSimulatorV2({
    */
   const togglePlay = () => {
     const now = fightNow.current;
-    if (now === null || now.combat.stage === 'placement') {
+    if (now === null || now.combat.stage === 'placement' || playingOut) {
       return;
     }
     if (running) {
@@ -1882,7 +1973,7 @@ export function CombatSimulatorV2({
       return;
     }
     // End and replay: the replay opens at the end, from where Play starts it over.
-    if (now.combat.stage === 'ended' && now.replay === null) {
+    if (isOver(now.combat) && now.replay === null) {
       seek(0);
     }
     setRun(true);
@@ -1955,11 +2046,12 @@ export function CombatSimulatorV2({
     const from = shownOf(now);
     const reason =
       what.kind === 'phase'
-        ? finishDisabledReason(now.combat, from)
+        ? finishDisabledReason(now.combat, from, isOver(now.combat))
         : finishActionDisabledReason(
             now.combat,
             from,
             from.combatants.find(({ id }) => id === what.combatant) ?? null,
+            isOver(now.combat),
           );
     if (reason !== null) {
       return false;
@@ -2020,7 +2112,7 @@ export function CombatSimulatorV2({
       return false;
     }
     const at = sought.current ?? shownOf(now).time;
-    const offer = stepOffer(step, at, now.combat.time, now.combat.stage === 'ended', isWaiting(now.combat));
+    const offer = stepOffer(step, at, now.combat.time, isOver(now.combat), isWaiting(now.combat));
     if (offer.kind === 'none' || (offer.kind === 'goOn' && replayOnly)) {
       return false;
     }
@@ -2067,6 +2159,7 @@ export function CombatSimulatorV2({
     showFight(next);
     if (shown.stage === 'ended' && next.extra >= PLAY_ON_TIME) {
       setRun(false);
+      goOnToNext();
     }
   };
   /**
@@ -2101,7 +2194,7 @@ export function CombatSimulatorV2({
     const before = from.time + now.extra;
     const over = ticksOver(now.extra, passed, speed);
     const worker = runner.current;
-    if (now.combat.stage === 'fight' && now.replay === null) {
+    if (!isOver(now.combat) && now.replay === null) {
       if (over.ticks === 0 || worker === null) {
         moveOn({ ...now, extra: over.ticks === 0 ? over.leftover : now.extra }, before);
         return;
@@ -2148,6 +2241,7 @@ export function CombatSimulatorV2({
       );
       if (toSteer) {
         setRun(false);
+        goOnToNext();
       }
     };
     const start = replayStart(now.combat, [...keyframes.current, from], target);
@@ -2209,6 +2303,155 @@ export function CombatSimulatorV2({
   const endPhase = () => {
     act({ kind: 'endPhase' }, true);
   };
+
+  /** TSUITE: the number of the fight that the Worker plays out; null while it plays none. */
+  const playedOut = useRef<number | null>(null);
+  /**
+   * TSUITE, The same fight: begins a fight of the suite as the Test run does, has the Worker play it whole with the code
+   * of the Test run, and only then shows its replay: standing at the time `at`, or, where that is null, from its start,
+   * played at once.
+   */
+  const watchFight = (next: TestFight, at: number | null) => {
+    if (arena === null) {
+      return;
+    }
+    const { id, mode, seed: used } = next;
+    const sameTest = watchedFight?.fight.id === id;
+    setSuiteOptions({ id, mode, seed: used });
+    setRun(false);
+    if (playedOut.current !== null) {
+      // Nobody waits for the fight that is still played out, so its Worker makes room for this one.
+      openRunner();
+      asked.current = null;
+      sightAsked.current = false;
+      exposuresAsked.current = false;
+    }
+    let begun: TacticalCombatState;
+    try {
+      begun = begunFight(arena, next);
+    } catch (error) {
+      testJudges.fail(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    if (!sameTest) {
+      setSelection(NO_SELECTION);
+    }
+    setHover(null);
+    setRejection(null);
+    newCourse([begun]);
+    forgetBlasts();
+    fights.current += 1;
+    const number = fights.current;
+    showFight({ number, combat: begun, replay: null, extra: 0 });
+    setWatchedFight({ number, fight: next, record: null, result: null });
+    playedOut.current = number;
+    void runner.current?.record(begun, playOptionsOf(suiteTestOf(id)), course.current).then((played) => {
+      if (playedOut.current !== number) {
+        return;
+      }
+      playedOut.current = null;
+      if (!played.ok || played.value.record === null) {
+        testJudges.fail(played.ok ? 'The Worker gave no record of the fight.' : played.error.message);
+        return;
+      }
+      inWorker(played.value.milliseconds, played.value.probes);
+      const { state, record } = played.value;
+      const result = resultOf(next, record);
+      testJudges.add(result);
+      setWatchedFight({ number, fight: next, record, result });
+      showFight({ number, combat: state, replay: begun, extra: 0 });
+      if (at === null) {
+        setRun(true);
+      } else {
+        seek(at);
+      }
+    });
+  };
+  const watchNow = useRef(watchFight);
+  watchNow.current = watchFight;
+  /** TSUITE: when the replay has come to its end, the next fight of the suite is played where that is asked for. */
+  const goOnToNext = () => {
+    const next = testsOn && tacticsNow.current.suite.playsOn ? fightAfter(suiteFight, 1) : null;
+    if (next !== null) {
+      watchNow.current(next, null);
+    }
+  };
+  // TSUITE, Opening: the screen opens with the fight of the address, or, paused at its start, with the one that was
+  // watched last.
+  const openingFight = useRef(opening);
+  useEffect(() => {
+    if (testsOn) {
+      const { id, mode, seed: last } = tacticsNow.current.suite;
+      const first = openingFight.current ?? { fight: { id, mode, seed: last }, time: 0 };
+      watchNow.current(first.fight, first.time);
+    }
+    return () => {
+      playedOut.current = null;
+    };
+  }, [testsOn]);
+  // TSUITE, Tests: the fights of the chosen test are judged without being asked for, and none once the screen closes.
+  useEffect(() => {
+    if (testsOn) {
+      testJudges.judge(suiteTestOf(suiteFight.id), suiteFight.mode);
+    }
+  }, [testsOn, suiteFight.id, suiteFight.mode]);
+  useEffect(
+    () => () => {
+      if (testsOn) {
+        testJudges.close();
+      }
+    },
+    [testsOn],
+  );
+  // What the Tests tab and the timeline ask for stays one function each, so that a frame draws neither of them anew.
+  const watchCell = useCallback((next: TestFight) => {
+    watchNow.current(next, null);
+  }, []);
+  const chooseTest = useCallback((id: string) => {
+    const { mode, seed: same } = tacticsNow.current.suite;
+    watchNow.current({ id, mode, seed: same }, 0);
+  }, []);
+  const chooseMode = useCallback((mode: CombatMode) => {
+    const { id, seed: same } = tacticsNow.current.suite;
+    watchNow.current({ id, mode, seed: same }, 0);
+  }, []);
+  /** TSUITE, Fight: takes the replay to shortly before something happened, playing or paused as it was, and selects who did it. */
+  const showEvent = (event: FightEvent) => {
+    const wasRunning = running;
+    seekByHand(Math.max(0, event.time - BEFORE_EVENT));
+    if (event.combatant !== null) {
+      select(event.combatant);
+    }
+    if (wasRunning) {
+      setRun(true);
+    }
+  };
+  const showEventNow = useRef(showEvent);
+  showEventNow.current = showEvent;
+  const pressEvent = useCallback((event: FightEvent) => {
+    showEventNow.current(event);
+  }, []);
+  const watchedRecord = watched?.record ?? null;
+  const events = useMemo(
+    () => (watchedRecord === null ? NO_EVENTS : eventsOf(suiteTestOf(suiteFight.id), watchedRecord)),
+    [watchedRecord, suiteFight.id],
+  );
+  const watchedState = testsOn ? tactical : null;
+  const fightCourse = useMemo(() => (watchedState === null ? null : courseOf(watchedState)), [watchedState]);
+  const watchedShots = useMemo(
+    () => (watchedState === null ? '' : SIDES.map((side) => sideShotsLine(watchedState, side)).join(' · ')),
+    [watchedState],
+  );
+  const testsTab =
+    arena === null ? null : (
+      <TestsTab
+        watched={suiteFight}
+        about={aboutText(suiteTestOf(suiteFight.id), arena)}
+        onMode={chooseMode}
+        onChoose={chooseTest}
+        onWatch={watchCell}
+      />
+    );
 
   const endCombat = () => {
     setRun(false);
@@ -2851,14 +3094,21 @@ export function CombatSimulatorV2({
       event.preventDefault();
       playSound(SOUND.select);
       catalogue.turn();
-    } else if (key === EDIT_MAP_KEY && !tacticsOn) {
+    } else if (testsOn && (event.key === 'PageUp' || event.key === 'PageDown')) {
+      event.preventDefault();
+      const next = fightAfter(suiteFight, event.key === 'PageUp' ? -1 : 1);
+      if (next !== null) {
+        playSound(SOUND.select);
+        watchFight(next, null);
+      }
+    } else if (key === EDIT_MAP_KEY && !ownGround) {
       event.preventDefault();
       // MAPED, Opening the Map editor: its button is disabled from Place until the Tactical combat is dropped.
       if (tactical === null) {
         playSound(SOUND.select);
         toggleEditor();
       }
-    } else if (key === CATALOGUE_KEY && !tacticsOn) {
+    } else if (key === CATALOGUE_KEY && !ownGround) {
       event.preventDefault();
       // PCAT, Opening the Piece catalogue: its button is disabled from Place until the Tactical combat is dropped.
       if (tactical === null) {
@@ -3094,7 +3344,10 @@ export function CombatSimulatorV2({
     );
   /** CSIM2, Setup, and TSIM, Tactics panel, Setup: the setup, while no Tactical combat is under way. */
   const setup =
-    tactical !== null || setupContent === null || shownTeams === null ? null : tacticsOn ? (
+    tactical !== null || setupContent === null || shownTeams === null ? null : testsOn ? (
+      // TSUITE: a fight shows at once, unless the Game build does not allow it, which the Tests tab then says.
+      testsTab
+    ) : tacticsOn ? (
       <>
         <PanelTabs
           testId="tsim"
@@ -3153,12 +3406,14 @@ export function CombatSimulatorV2({
   return (
     <main
       className="simulator simulator-v2"
-      data-testid={tacticsOn ? 'tactics-simulator' : 'combat-simulator-v2'}
+      data-testid={testsOn ? 'test-suite' : tacticsOn ? 'tactics-simulator' : 'combat-simulator-v2'}
     >
       {/* CSIM2, Layout: one row of controls, two lines high, whose controls stand in stacks of two. */}
       <div className="sim2-bar">
         <div className="sim2-stack">
-          <h1>{tacticsOn ? 'Tactics simulator' : 'Combat simulator V2'}</h1>
+          <h1>
+            {testsOn ? 'Tactical AI test suite' : tacticsOn ? 'Tactics simulator' : 'Combat simulator V2'}
+          </h1>
           {/* Run controls, Time line: under the title. */}
           {reading && tactical !== null && shownState !== null ? (
             <>
@@ -3184,7 +3439,13 @@ export function CombatSimulatorV2({
         {reading && tactical !== null && shownState !== null ? (
           <div className="sim2-stack sim2-run" data-testid="sim2-run" data-stage={tactical.stage}>
             <div className="sim2-stack-row">
-              <Button kind="primary" testId="combat-play" keyHint="Space" onClick={togglePlay}>
+              <Button
+                kind="primary"
+                testId="combat-play"
+                keyHint="Space"
+                disabledReason={playingOut ? PLAYING_OUT : null}
+                onClick={togglePlay}
+              >
                 {running ? 'Pause' : 'Play'}
               </Button>
               {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
@@ -3204,27 +3465,67 @@ export function CombatSimulatorV2({
                   </option>
                 ))}
               </select>
-              {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
-              <Button
-                testId="combat-restart"
-                sound="select"
-                tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
-                onClick={() => {
-                  restart(false);
-                }}
-              >
-                Restart combat
-              </Button>
-              <Button
-                testId="combat-restart-new-seed"
-                sound="select"
-                tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
-                onClick={() => {
-                  restart(true);
-                }}
-              >
-                Restart with new seed
-              </Button>
+              {testsOn ? (
+                <>
+                  {/* TSUITE: the fights of the suite one after another, also by themselves. */}
+                  {([-1, 1] as const).map((by) => {
+                    const next = fightAfter(suiteFight, by);
+                    return (
+                      <Button
+                        key={by}
+                        testId={by < 0 ? 'suite-previous' : 'suite-next'}
+                        sound="select"
+                        keyHint={by < 0 ? 'Page Up' : 'Page Down'}
+                        tooltip={next === null ? undefined : fightName(next)}
+                        disabledReason={next === null ? 'The suite has no fight there' : null}
+                        onClick={() => {
+                          if (next !== null) {
+                            watchFight(next, null);
+                          }
+                        }}
+                      >
+                        {by < 0 ? 'Previous fight' : 'Next fight'}
+                      </Button>
+                    );
+                  })}
+                  <label className="inline" title="When a fight is over, the next one is played">
+                    <input
+                      type="checkbox"
+                      data-testid="suite-plays-on"
+                      checked={suite.playsOn}
+                      onChange={(event) => {
+                        setSuiteOptions({ playsOn: event.target.checked });
+                        event.currentTarget.blur();
+                      }}
+                    />
+                    <span>Play on</span>
+                  </label>
+                </>
+              ) : (
+                <>
+                  {/* Run controls, Restart combat: the Tactical combat again as it stood right after Begin. */}
+                  <Button
+                    testId="combat-restart"
+                    sound="select"
+                    tooltip={`The same fight from its start, with the same seed, ${tactical.seed}`}
+                    onClick={() => {
+                      restart(false);
+                    }}
+                  >
+                    Restart combat
+                  </Button>
+                  <Button
+                    testId="combat-restart-new-seed"
+                    sound="select"
+                    tooltip={`The same Combatants on the same Tiles, with a new random seed in place of ${tactical.seed}`}
+                    onClick={() => {
+                      restart(true);
+                    }}
+                  >
+                    Restart with new seed
+                  </Button>
+                </>
+              )}
             </div>
             {/* Run controls: in the fight and at its end, also while it runs, a button for each step moves the slider of
                 the replay, and at the latest moment of the fight the two smallest let the fight go on. */}
@@ -3238,7 +3539,11 @@ export function CombatSimulatorV2({
                   keyHint={BACK_PHASE_KEY}
                   tooltip="Back to the start of this Phase, or at its start to that of the Phase before it"
                   disabledReason={
-                    phaseBack(tactical, shownState.time) === null ? 'This is the start of the fight' : null
+                    playingOut
+                      ? PLAYING_OUT
+                      : phaseBack(tactical, shownState.time) === null
+                        ? 'This is the start of the fight'
+                        : null
                   }
                   onClick={backPhase}
                 >
@@ -3253,7 +3558,7 @@ export function CombatSimulatorV2({
                     testId={`combat-replay-step-${step.by < 0 ? 'back' : 'on'}-${Math.abs(step.by)}${step.unit === 'tick' ? '-tick' : ''}`}
                     sound="select"
                     {...(step.by === 1 && step.unit === 'timeUnit' ? { keyHint: STEP_KEY } : {})}
-                    disabledReason={offer.kind === 'none' ? offer.reason : null}
+                    disabledReason={playingOut ? PLAYING_OUT : offer.kind === 'none' ? offer.reason : null}
                     onClick={() => {
                       takeStep(step);
                     }}
@@ -3270,7 +3575,11 @@ export function CombatSimulatorV2({
                     keyHint={FINISH_ACTION_KEY}
                     tooltip={`Finish at once what ${actor?.name ?? 'the selected Combatant'} does next: all of their way, or one Fire, Blow, or Release`}
                     disabledReason={
-                      finishing ? FINISHING : finishActionDisabledReason(tactical, shownState, actor)
+                      playingOut
+                        ? PLAYING_OUT
+                        : finishing
+                          ? FINISHING
+                          : finishActionDisabledReason(tactical, shownState, actor, ended)
                     }
                     onClick={() => {
                       if (actorId !== null) {
@@ -3286,7 +3595,13 @@ export function CombatSimulatorV2({
                     sound="select"
                     keyHint={FINISH_PHASE_KEY}
                     tooltip="Finish this Phase at once"
-                    disabledReason={finishing ? FINISHING : finishDisabledReason(tactical, shownState)}
+                    disabledReason={
+                      playingOut
+                        ? PLAYING_OUT
+                        : finishing
+                          ? FINISHING
+                          : finishDisabledReason(tactical, shownState, ended)
+                    }
                     onClick={() => {
                       finish({ kind: 'phase' });
                     }}
@@ -3299,8 +3614,8 @@ export function CombatSimulatorV2({
           </div>
         ) : null}
         {/* TSIM, Layout: the Combat map select and the button of the Map editor are not shown, since a Drill brings its
-            Combat map. */}
-        {tacticsOn ? null : (
+            Combat map, and so does a fight of the Tactical AI test suite. */}
+        {ownGround ? null : (
           <div className="sim2-stack">
             {/* The select stands without a label, so that the row keeps to two lines: its tooltip names it. */}
             <select
@@ -3344,7 +3659,7 @@ export function CombatSimulatorV2({
         )}
         <div className="sim2-stack">
           {/* PCAT, Opening the Piece catalogue: after the button of the Map editor, a stack of two with Walls. */}
-          {tacticsOn ? null : (
+          {ownGround ? null : (
             <Button
               testId="sim2-catalogue"
               sound="select"
@@ -3469,7 +3784,15 @@ export function CombatSimulatorV2({
                 shown={helpShown}
                 onShow={showHelp}
                 partsTitle={HELP_TITLE}
-                parts={tacticsOn ? TACTICS_HELP_PARTS : editing ? EDITOR_HELP_PARTS : HELP_PARTS}
+                parts={
+                  testsOn
+                    ? SUITE_HELP_PARTS
+                    : tacticsOn
+                      ? TACTICS_HELP_PARTS
+                      : editing
+                        ? EDITOR_HELP_PARTS
+                        : HELP_PARTS
+                }
                 groupsTitle={HELP_MARKS_TITLE}
                 groups={helpAi === null || helpShown === null ? [] : helpGroups(helpAi)}
                 sectionsOf={switchHelp}
@@ -3519,17 +3842,19 @@ export function CombatSimulatorV2({
                   >
                     {phaseLine(shownState)}
                   </strong>
-                  <Button
-                    testId="combat-end-phase"
-                    keyHint={END_PHASE_KEY}
-                    tooltip="The other side acts next. What the Combatants have left of their time is for Reaction shots"
-                    disabledReason={
-                      rewound ? 'An earlier moment of the fight shows' : endPhaseDisabledReason(tactical)
-                    }
-                    onClick={endPhase}
-                  >
-                    End Phase
-                  </Button>
+                  {testsOn ? null : (
+                    <Button
+                      testId="combat-end-phase"
+                      keyHint={END_PHASE_KEY}
+                      tooltip="The other side acts next. What the Combatants have left of their time is for Reaction shots"
+                      disabledReason={
+                        rewound ? 'An earlier moment of the fight shows' : endPhaseDisabledReason(tactical)
+                      }
+                      onClick={endPhase}
+                    >
+                      End Phase
+                    </Button>
+                  )}
                 </span>
               )}
               <SideLine command={sideCommand(shownState, 'enemies', knowledge)} testId="sim2-side" />
@@ -3745,6 +4070,23 @@ export function CombatSimulatorV2({
               </div>
             )}
           </section>
+          {/* TSUITE, Fight: the whole fight under the Map view, whatever the Combat panel shows. */}
+          {watched === null || tactical === null || shownState === null || fightCourse === null ? null : (
+            <FightTimeline
+              fight={watched.fight}
+              result={watched.result}
+              shots={watched.record?.shots ?? NO_SHOTS}
+              events={events}
+              course={fightCourse}
+              time={shownState.time}
+              end={tactical.time}
+              onSeek={seekByHand}
+              onEvent={pressEvent}
+              link={() =>
+                `${window.location.origin}${window.location.pathname}${testFightAddress(watched.fight, shownState.time)}`
+              }
+            />
+          )}
         </div>
 
         {/* MAPED, Opening the Map editor: while it is open, its panel stands at the right side of the Map view. */}
@@ -3867,7 +4209,7 @@ export function CombatSimulatorV2({
             setup={setup}
             wide={
               tactical === null
-                ? !tacticsOn || tacticsOptions.setupTab === 'archetypes'
+                ? !ownGround || (tacticsOn && tacticsOptions.setupTab === 'archetypes')
                 : tacticsOn && tactical.stage !== 'placement' && tacticsOptions.tab === 'archetypes'
             }
             state={tactical}
@@ -4030,38 +4372,57 @@ export function CombatSimulatorV2({
               },
             }}
             tactics={
-              !tacticsOn
-                ? undefined
-                : {
+              testsOn
+                ? {
                     tabs: (
                       <PanelTabs
-                        testId="tsim"
-                        tabs={TACTICS_TABS}
-                        current={tacticsOptions.tab}
+                        testId="suite"
+                        tabs={SUITE_TABS}
+                        current={suite.tab}
                         onTab={(tab) => {
-                          setTacticsOptions({ tab });
+                          setSuiteOptions({ tab });
                         }}
                       />
                     ),
                     tab:
-                      tacticsOptions.tab === 'fight' ||
-                      tactical === null ||
-                      shownState === null ? null : tacticsOptions.tab === 'tactician' ? (
-                        <TacticianTab
-                          state={shownState}
-                          onSelectTeam={(ids) => {
-                            const first = ids[0];
-                            if (first !== undefined) {
-                              choose({ selected: first, combatants: ids });
-                            }
+                      suite.tab === 'tests' ? (
+                        testsTab
+                      ) : suite.tab === 'tactician' && shownState !== null ? (
+                        <TacticianTab state={shownState} onSelectTeam={selectTeam} />
+                      ) : null,
+                    watched: (
+                      <FightOutcome
+                        result={watched?.result ?? null}
+                        shots={watchedShots}
+                        events={events}
+                        onEvent={pressEvent}
+                      />
+                    ),
+                  }
+                : !tacticsOn
+                  ? undefined
+                  : {
+                      tabs: (
+                        <PanelTabs
+                          testId="tsim"
+                          tabs={TACTICS_TABS}
+                          current={tacticsOptions.tab}
+                          onTab={(tab) => {
+                            setTacticsOptions({ tab });
                           }}
                         />
-                      ) : tacticsOptions.tab === 'values' ? (
-                        valuesTab
-                      ) : (
-                        archetypesTab
                       ),
-                  }
+                      tab:
+                        tacticsOptions.tab === 'fight' ||
+                        tactical === null ||
+                        shownState === null ? null : tacticsOptions.tab === 'tactician' ? (
+                          <TacticianTab state={shownState} onSelectTeam={selectTeam} />
+                        ) : tacticsOptions.tab === 'values' ? (
+                          valuesTab
+                        ) : (
+                          archetypesTab
+                        ),
+                    }
             }
             onSelect={selectWith}
             onMenu={openMenu}

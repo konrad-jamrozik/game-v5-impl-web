@@ -9242,3 +9242,295 @@ input.ssim-seed {
   display: grid;
   gap: 2px;
 }
+
+/* TSUITE: how a fight or a line of a pass condition came out, told by its symbol and by its colour. */
+.suite-held,
+.suite-passed {
+  color: var(--positive);
+}
+
+.suite-nonsense {
+  color: var(--warning);
+}
+
+.suite-failed {
+  color: var(--danger);
+}
+
+.suite-unjudged {
+  color: var(--text-muted);
+}
+
+.suite-mark {
+  font-family: var(--font-figure);
+}
+
+/* TSUITE, Tests: the button of the Test run is as high as the select beside it. */
+.suite-run .btn {
+  height: 28px;
+}
+
+/* TSUITE, Tests: each test beside its fights, by their seeds. */
+.suite-table {
+  gap: 6px;
+}
+
+.suite-step {
+  display: grid;
+  gap: 1px;
+}
+
+.suite-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+}
+
+.suite-name {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 20px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.suite-name:hover {
+  color: var(--accent-text);
+}
+
+.suite-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.suite-chosen .suite-name {
+  font-weight: 700;
+}
+
+.suite-cells {
+  display: flex;
+  gap: 1px;
+}
+
+.suite-cell {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: var(--raised);
+  font-family: var(--font-figure);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.suite-cell:hover {
+  border-color: var(--text-muted);
+}
+
+.suite-cell.suite-failed {
+  background: var(--danger-border);
+}
+
+.suite-cell.suite-watched {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.suite-head .suite-name,
+.suite-head .suite-cell {
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  cursor: default;
+}
+
+/* In a narrow Combat panel the fights of a test stand under its name. */
+.combat-panel-narrow .suite-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+
+.combat-panel-narrow .suite-head .suite-name {
+  display: none;
+}
+
+.combat-panel-narrow .suite-cells {
+  gap: 0;
+}
+
+.combat-panel-narrow .suite-cell {
+  width: 14px;
+  font-size: 10px;
+}
+
+.combat-panel-narrow .suite-head .suite-cell {
+  font-size: 8px;
+}
+
+/* TSUITE, Tests: brought into view, the heading of the chosen test stands below the tabs, which stay at the top. */
+.suite-asks {
+  scroll-margin-top: 44px;
+}
+
+/* TSUITE, Tests: the pass condition of the chosen test, a line for each thing it asks for. */
+.suite-condition {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.suite-condition th,
+.suite-condition td {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--raised);
+  text-align: left;
+  vertical-align: top;
+}
+
+.suite-condition thead th {
+  border-bottom-color: var(--border);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.suite-condition-mark {
+  width: 20px;
+}
+
+.suite-condition-all {
+  width: 104px;
+}
+
+.suite-condition-here {
+  width: 92px;
+}
+
+.combat-panel-narrow .suite-condition-all,
+.combat-panel-narrow .suite-condition-here {
+  width: 62px;
+}
+
+/* TSUITE, Fight: what happened in the watched fight, in the order of its time. */
+.suite-events {
+  display: grid;
+  gap: 1px;
+  max-height: 210px;
+  overflow: auto;
+}
+
+.suite-event {
+  display: grid;
+  grid-template-columns: 62px 12px minmax(0, 1fr);
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* TSUITE, Fight: the whole fight under the Map view. */
+.fight-timeline {
+  display: grid;
+  gap: 2px;
+}
+
+.fight-timeline-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  font-size: 14px;
+}
+
+.fight-timeline-head .btn {
+  height: 24px;
+  margin-left: auto;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+/* The lane of the Agents' side stands over the slider, and that of the Enemies' side under it. */
+.fight-track {
+  position: relative;
+  height: 74px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+/* The track of a slider spans the travel of its thumb, i.e. it leaves half of one at each end. */
+.fight-marks {
+  position: absolute;
+  inset: 0 7px;
+}
+
+.fight-round {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 3px;
+  border-left: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 13px;
+}
+
+.fight-shots {
+  position: absolute;
+  top: 13px;
+  left: 0;
+  width: 100%;
+  height: 58px;
+}
+
+.fight-track .slider {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  left: 0;
+}
+
+.fight-event {
+  position: absolute;
+  z-index: 1;
+  width: 14px;
+  height: 16px;
+  margin-left: -7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  text-shadow:
+    0 0 3px var(--background),
+    0 0 3px var(--background);
+  cursor: pointer;
+}
+
+.fight-event[data-kind='nonsense'] {
+  color: var(--warning);
+}
+
+.fight-event:hover {
+  filter: brightness(1.4);
+}
+
+.fight-event-agents {
+  top: 14px;
+}
+
+.fight-event-enemies {
+  bottom: 1px;
+}

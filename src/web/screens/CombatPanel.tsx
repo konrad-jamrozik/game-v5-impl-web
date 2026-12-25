@@ -565,13 +565,18 @@ export interface SightControls {
 }
 
 /**
- * TSIM, Tactics panel: what the Tactics simulator puts in the Combat panel: the tabs that stand at its top in the
- * fight and at the end, and what a tab other than Fight shows in place of the parts of the fight or the end, or null
- * while the Fight tab shows.
+ * TSIM, Tactics panel, and TSUITE: what the Tactics simulator or the Test suite screen puts in the Combat panel: the tabs
+ * that stand at its top in the fight and at the end, and what a tab other than Fight shows in place of the parts of the
+ * fight or the end, or null while the Fight tab shows.
  */
 export interface TacticsParts {
   readonly tabs: ReactNode;
   readonly tab: ReactNode | null;
+  /**
+   * TSUITE, Fight: what came of a fight that is only watched. It stands in place of the Combat outcome and of the slider,
+   * and nothing in the panel steers the fight, also where the fight was stopped before its end.
+   */
+  readonly watched?: ReactNode;
 }
 
 /** CSIM2, Sight: the part, which the fight and the end both hold. */
@@ -977,7 +982,7 @@ export function CombatPanel(props: {
   /** CSIM2, End and replay: moves the slider to a time, in hundredths of a Time Unit. */
   onSeek: (time: number) => void;
   onNewCombat: () => void;
-  /** TSIM, Tactics panel: what the Tactics simulator puts in it; none in the Combat simulator V2. */
+  /** What the Tactics simulator or the Test suite screen puts in it; none in the Combat simulator V2. */
   tactics?: TacticsParts | undefined;
 }) {
   const { state } = props;
@@ -995,8 +1000,9 @@ export function CombatPanel(props: {
     pressNow.current(line);
   }, []);
   const expandedClass = logExpanded ? ' combat-log-expanded' : '';
+  const watched = props.tactics?.watched;
   // CSIM2, End and replay: the fight is steered only where its latest moment shows; else the panel shows the replay.
-  const live = state !== null && state.stage === 'fight' && shown === state;
+  const live = state !== null && state.stage === 'fight' && shown === state && watched === undefined;
   return (
     <aside
       className={`combat-panel${state === null ? ' combat-panel-setup' : ''}${
@@ -1086,7 +1092,9 @@ export function CombatPanel(props: {
           className={`${live ? 'combat-fight' : 'combat-ended'}${expandedClass}`}
           data-testid={live ? 'combat-fight' : state.stage === 'fight' ? 'combat-rewound' : 'combat-ended'}
         >
-          {state.stage !== 'ended' ? null : (
+          {watched !== undefined ? (
+            watched
+          ) : state.stage !== 'ended' ? null : (
             <section className="combat-panel-part" aria-label="Combat outcome">
               <p className="combat-panel-phase" data-testid="combat-outcome">
                 {outcomeLine(state)}
@@ -1100,25 +1108,27 @@ export function CombatPanel(props: {
           )}
           {/* End and replay: one slider for the fight and its replay, so that a drag of it goes on as the parts under it
               change. */}
-          <section className="combat-panel-part" aria-label="Replay" data-testid="combat-replay">
-            <span
-              className="slider combat-replay-slider"
-              style={{ '--fill': sliderFill(shown.time, 0, Math.max(state.time, TICK)) } as CSSProperties}
-            >
-              <input
-                type="range"
-                aria-label="Time of the replay"
-                data-testid="combat-replay-slider"
-                min={0}
-                max={state.time}
-                step={TICK}
-                value={shown.time}
-                onChange={(event) => {
-                  props.onSeek(Number(event.currentTarget.value));
-                }}
-              />
-            </span>
-          </section>
+          {watched !== undefined ? null : (
+            <section className="combat-panel-part" aria-label="Replay" data-testid="combat-replay">
+              <span
+                className="slider combat-replay-slider"
+                style={{ '--fill': sliderFill(shown.time, 0, Math.max(state.time, TICK)) } as CSSProperties}
+              >
+                <input
+                  type="range"
+                  aria-label="Time of the replay"
+                  data-testid="combat-replay-slider"
+                  min={0}
+                  max={state.time}
+                  step={TICK}
+                  value={shown.time}
+                  onChange={(event) => {
+                    props.onSeek(Number(event.currentTarget.value));
+                  }}
+                />
+              </span>
+            </section>
+          )}
           {live ? (
             <>
               <section className="combat-panel-part" aria-label="Sides">
@@ -1488,19 +1498,21 @@ export function CombatPanel(props: {
                 expanded={logExpanded}
                 onExpand={setLogExpanded}
               />
-              <section className="combat-panel-part combat-panel-end" aria-label="End">
-                <div className="combat-panel-buttons">
-                  {state.stage === 'ended' ? (
-                    <Button kind="primary" testId="combat-new" onClick={props.onNewCombat}>
-                      New combat
-                    </Button>
-                  ) : (
-                    <Button testId="combat-end" onClick={props.onEndCombat}>
-                      End combat
-                    </Button>
-                  )}
-                </div>
-              </section>
+              {watched !== undefined ? null : (
+                <section className="combat-panel-part combat-panel-end" aria-label="End">
+                  <div className="combat-panel-buttons">
+                    {state.stage === 'ended' ? (
+                      <Button kind="primary" testId="combat-new" onClick={props.onNewCombat}>
+                        New combat
+                      </Button>
+                    ) : (
+                      <Button testId="combat-end" onClick={props.onEndCombat}>
+                        End combat
+                      </Button>
+                    )}
+                  </div>
+                </section>
+              )}
             </>
           )}
         </div>

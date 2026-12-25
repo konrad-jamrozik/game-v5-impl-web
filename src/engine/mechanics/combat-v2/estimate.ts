@@ -25,6 +25,7 @@
  * shooter looks, and reads the nearest of the set. A body is one of the places of `POSTURES`, Kneeling or not and with
  * a Lean or none, on its Tile, where a Kneeling one kneels up as the Tile says.
  */
+import { atan, atan2, cos, exp2, log2, sin } from '../../../kernel/index.ts';
 import {
   LOOKING_STANCES,
   TILE_VOXELS,
@@ -90,10 +91,10 @@ const DIRECTION_Y = new Float64Array(COVER_DIRECTIONS);
 for (let direction = 0; direction < COVER_DIRECTIONS; direction += 1) {
   const angle = (2 * Math.PI * direction) / COVER_DIRECTIONS;
   // Toward east and toward south.
-  DIRECTION_X[direction] = Math.cos(angle);
-  DIRECTION_Y[direction] = Math.sin(angle);
+  DIRECTION_X[direction] = cos(angle);
+  DIRECTION_Y[direction] = sin(angle);
   DIRECTION_FACING[direction] = FACINGS.indexOf(
-    facingNearest(Math.round(1e6 * Math.cos(angle)), Math.round(1e6 * Math.sin(angle))),
+    facingNearest(Math.round(1e6 * cos(angle)), Math.round(1e6 * sin(angle))),
   );
 }
 
@@ -103,7 +104,7 @@ const FAR = 127;
 const DIRECTION_OF = new Uint8Array((2 * FAR + 1) * (2 * FAR + 1));
 for (let dy = -FAR; dy <= FAR; dy += 1) {
   for (let dx = -FAR; dx <= FAR; dx += 1) {
-    const turn = Math.atan2(dy, dx) / (2 * Math.PI);
+    const turn = atan2(dy, dx) / (2 * Math.PI);
     DIRECTION_OF[(dy + FAR) * (2 * FAR + 1) + dx + FAR] =
       ((Math.round(turn * COVER_DIRECTIONS) % COVER_DIRECTIONS) + COVER_DIRECTIONS) % COVER_DIRECTIONS;
   }
@@ -114,7 +115,7 @@ export function directionOf(dx: number, dy: number): number {
   if (Math.abs(dx) <= FAR && Math.abs(dy) <= FAR) {
     return DIRECTION_OF[(dy + FAR) * (2 * FAR + 1) + dx + FAR] as number;
   }
-  const turn = Math.atan2(dy, dx) / (2 * Math.PI);
+  const turn = atan2(dy, dx) / (2 * Math.PI);
   return ((Math.round(turn * COVER_DIRECTIONS) % COVER_DIRECTIONS) + COVER_DIRECTIONS) % COVER_DIRECTIONS;
 }
 
@@ -170,8 +171,8 @@ export function openTable(body: number, direction: number): Uint16Array {
   const seen = sightOf(null, weapon, placed, []);
   const table = new Uint16Array(OPEN_SIZE);
   for (let place = 0; place < OPEN_SIZE; place += 1) {
-    const width = OPEN_LEAST * 2 ** (place / OPEN_STEPS);
-    table[place] = hitChanceOf(seen, (Math.atan(width / OPEN_DISTANCE) * 180) / Math.PI);
+    const width = OPEN_LEAST * exp2(place / OPEN_STEPS);
+    table[place] = hitChanceOf(seen, (atan(width / OPEN_DISTANCE) * 180) / Math.PI);
   }
   openTables[key] = table;
   if (probing.on) {
@@ -213,7 +214,7 @@ export function prepareTacticalCombats(most: number): boolean {
  * part of the place that the Spread gives, `OPEN_STEPS × log2(the radius of the Spread at a length of one Voxel)`,
  * to which `lengthPlace` adds the part of the length.
  */
-export const spreadPlace = (spread: number): number => OPEN_STEPS * Math.log2(spreadRadius(spread));
+export const spreadPlace = (spread: number): number => OPEN_STEPS * log2(spreadRadius(spread));
 
 /** `lengthPlace` by the square of the distance between two Tiles in Tiles; NaN while not worked out. */
 const lengthPlaces: number[] = [];
@@ -228,7 +229,7 @@ export const lengthPlace = (dx: number, dy: number): number => lengthPlaceOf(dx 
 export function lengthPlaceOf(square: number): number {
   let place = lengthPlaces[square];
   if (place === undefined) {
-    place = OPEN_STEPS * Math.log2((TILE_VOXELS * Math.sqrt(square)) / OPEN_LEAST);
+    place = OPEN_STEPS * log2((TILE_VOXELS * Math.sqrt(square)) / OPEN_LEAST);
     lengthPlaces[square] = place;
   }
   return place;

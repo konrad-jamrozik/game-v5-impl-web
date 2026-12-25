@@ -5,11 +5,11 @@
 import {
   layoutOf,
   type CombatMap,
+  type FightRecord,
   type PieceKinds,
   type Side,
   type TilePosition,
 } from '../src/engine/index.ts';
-import type { FightRecord } from '../src/web/tactics/fight-record.ts';
 
 /** The size of a drawing, in the units of its `viewBox`, and what stays free along its border. */
 export const DRAWING = { width: 224, height: 150 } as const;

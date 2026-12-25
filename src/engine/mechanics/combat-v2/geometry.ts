@@ -5,7 +5,7 @@
  * whole numbers, so that it is the same on every machine. The Pieces handed in are those of the ground as it stands:
  * an Open Door is a Piece of the kind its Door opens as.
  */
-import { must } from '../../../kernel/index.ts';
+import { atan2, cos, hypot, must } from '../../../kernel/index.ts';
 import {
   edgePieceAt,
   edgePieceOn,
@@ -422,7 +422,7 @@ export function inFrontScoped(
   const tx = target.x - tile.x;
   const ty = target.y - tile.y;
   const dot = dx * tx + dy * ty;
-  const cosine = Math.cos((degrees * Math.PI) / 180);
+  const cosine = cos((degrees * Math.PI) / 180);
   // The Tile of the target lies in it whatever a machine number rounds: there the two sides are the same product.
   return dot > 0 && dot * dot >= cosine * cosine * (dx * dx + dy * dy) * (tx * tx + ty * ty) - 1e-9;
 }
@@ -440,9 +440,9 @@ export function angleBetween(
   const uy = aY - fromY;
   const vx = bX - fromX;
   const vy = bY - fromY;
-  const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  const lengths = hypot(ux, uy) * hypot(vx, vy);
   if (lengths === 0) {
     return 0;
   }
-  return (Math.atan2(Math.abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180) / Math.PI;
+  return (atan2(Math.abs(ux * vy - uy * vx), ux * vx + uy * vy) * 180) / Math.PI;
 }

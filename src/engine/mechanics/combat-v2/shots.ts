@@ -7,6 +7,7 @@
  * not an amount of the game, so they are floating-point numbers that no rule rounds (TCOMBAT, Spread). The values of
  * the content that they are formed from are held as the content gives them, in whole hundredths.
  */
+import { exp2 } from '../../../kernel/index.ts';
 import { SHOT_TYPES, type ShotType, type WeaponHandlingGdr } from '../../../gdr/index.ts';
 import type { AttributeRules } from './attributes.ts';
 import type { TilePosition } from './map.ts';
@@ -215,7 +216,7 @@ export const stepCrossing = (angle: number, stepTime: number): number => angle /
  * `spread = best + (spread − best) × 0.5 ^ (pace / aim_half_time)`.
  */
 export function narrowed(spread: number, best: number, pace: number, handling: WeaponHandling): number {
-  return best + (spread - best) * Math.pow(0.5, pace / handling.aimHalfTime);
+  return best + (spread - best) * exp2(-pace / handling.aimHalfTime);
 }
 
 /**
@@ -253,7 +254,7 @@ export function unsteadinessOf(rules: ShotRules, stepType: StepType | null, sinc
     return 1;
   }
   const left = stepTypeTimes(rules, stepType).unsteadiness / 100 - 1;
-  return 1 + left * Math.pow(0.5, Math.max(0, since) / rules.unsteadinessHalfTime);
+  return 1 + left * exp2(-Math.max(0, since) / rules.unsteadinessHalfTime);
 }
 
 /** What the Spread of a shot has besides that of the weapon and the Unsteadiness of the shooter. */

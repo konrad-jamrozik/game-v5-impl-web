@@ -15,8 +15,14 @@ import { configureSounds, installButtonSounds } from './sound-player.ts';
 import { soundSettings } from './sounds.ts';
 import { installTableContextMenu } from './table-context-menu.ts';
 import { installScreenLimitKey } from './screen-limit-key.ts';
-import { opensAtShootingSimulator, opensAtTacticsSimulator, type Simulator } from './simulators.ts';
+import {
+  opensAtShootingSimulator,
+  opensAtTacticsSimulator,
+  opensAtTestSuite,
+  type Simulator,
+} from './simulators.ts';
 import { dismissNotice, type Notice, useNotices, useSnapshot } from './store.ts';
+import { testFightOfAddress } from './tactics/test-address.ts';
 
 export function App() {
   const snapshot = useSnapshot();
@@ -24,8 +30,11 @@ export function App() {
   const [simulator, setSimulator] = useState<Simulator | null>(() =>
     openingSimulator(window.location.search),
   );
+  // TSUITE, Opening: the fight that the address names, which the Test suite screen shows until it is closed.
+  const [openingFight, setOpeningFight] = useState(() => testFightOfAddress(window.location.search));
   const closeSimulator = () => {
     setSimulator(null);
+    setOpeningFight(null);
   };
 
   // MUSIC, Playback: one player for the whole page, so changing screen never restarts the Current Track; Start: the
@@ -82,6 +91,13 @@ export function App() {
             onClose={closeSimulator}
             variant="tactics"
           />
+        ) : simulator === 'testSuite' ? (
+          <CombatSimulatorV2
+            musicShown={musicControlShownAt(window.location.search)}
+            onClose={closeSimulator}
+            variant="tests"
+            opening={openingFight}
+          />
         ) : simulator === 'shootingSimulator' ? (
           <ShootingSimulator onClose={closeSimulator} />
         ) : simulator === 'combatSimulator' ? (
@@ -108,7 +124,8 @@ export function App() {
  * none of the settings its button waits for. CSIM, Opening the Combat simulator: an address whose query holds
  * `combat-simulator`; CSIM2, Opening the Combat simulator V2: one whose query holds `combat-simulator-v2`; SSIM,
  * Opening the Shooting simulator: one whose query holds `shooting-simulator`; TSIM, Opening the Tactics simulator: one
- * whose query holds `tactics-simulator`.
+ * whose query holds `tactics-simulator`; TSUITE, Opening the Test suite screen: one whose query holds
+ * `tactical-ai-tests`.
  */
 function openingSimulator(search: string): Simulator | null {
   if (opensAtCombatSimulatorV2(search)) {
@@ -119,6 +136,9 @@ function openingSimulator(search: string): Simulator | null {
   }
   if (opensAtTacticsSimulator(search)) {
     return 'tacticsSimulator';
+  }
+  if (opensAtTestSuite(search)) {
+    return 'testSuite';
   }
   return new URLSearchParams(search).has('combat-simulator') ? 'combatSimulator' : null;
 }

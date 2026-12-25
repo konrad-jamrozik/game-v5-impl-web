@@ -2,6 +2,7 @@
  * ATTR, The twelve Attributes, and TCOMBAT, Attribute factors: what a Combatant is good at, and the one number every
  * rule reads of it. A Tactical combat alone reads any of it.
  */
+import { pow } from '../../../kernel/index.ts';
 import { ATTRIBUTES, type Attribute } from '../../../gdr/index.ts';
 
 export { ATTRIBUTES, type Attribute };
@@ -85,7 +86,7 @@ function powerOf(rules: AttributeRules, attribute: number, health: number, maxHe
   const left = BigInt(q) ** a;
   const right = 100n ** b * BigInt(p) ** a;
   const reached = (k: number) => BigInt(k) ** b * left <= right;
-  let factor = Math.max(1, Math.floor(100 * Math.pow(p / q, rules.attributeExponent / 100)));
+  let factor = Math.max(1, Math.floor(100 * pow(p / q, rules.attributeExponent / 100)));
   while (factor > 1 && !reached(factor)) {
     factor -= 1;
   }

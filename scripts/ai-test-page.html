@@ -87,6 +87,9 @@
         color: var(--quiet);
         font-size: 13px;
       }
+      .watch {
+        font-size: 13px;
+      }
       figcaption p {
         margin: 4px 0 6px;
         font-size: 14px;
@@ -135,17 +138,22 @@
       come of those 20 fights. The test passes when every line holds, and fails when any line does not.
     </p>
     <p>
-      Each drawing shows one
+      Each drawing shows the
       <!--MODE-->
-      fight from above, with the Agents starting on the left. The lines show the move paths and the shots of
-      the Combatants. Point at a Combatant to read what they did.
+      fight on seed
+      <!--SEED-->
+      from above, with the Agents starting on the left. The lines show the move paths and the shots of the
+      Combatants. Point at a Combatant to read what they did.
     </p>
     <p>
       A drawing is only an example. The same test plays out differently on another seed, and a drawing does
-      not tell whether the Tactical AI passes the test. To watch the fight that is drawn, open the test in the
-      <a href="https://konrad-jamrozik.github.io/game-v5-impl-web/?tactics-simulator">Tactics simulator</a>
-      in the same Combat mode, with seed
-      <!--SEED-->.
+      not tell whether the Tactical AI passes the test. The link under a drawing plays that same fight in the
+      game. When the game shows another one, the Tactical AI has changed since this page was drawn.
+    </p>
+    <p>
+      The
+      <a href="https://konrad-jamrozik.github.io/game-v5-impl-web/?tactical-ai-tests">Test suite screen</a>
+      of the game plays every other fight of a Test run as well, and tells which of them did what was asked.
     </p>
     <div class="key">
       <span>

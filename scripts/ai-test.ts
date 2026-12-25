@@ -2,27 +2,21 @@
  * TAITEST, Test run: judges the Tactical AI of one Combat mode by the Tactical AI tests, always in the same way.
  * It plays the Test tiers in their order, each test on the same seeds, and stops after the first tier that
  * is not passed whole: what fails there is what the Tactical AI has to learn first. Only once every tier is passed does
- * it play the Normal maps.
+ * it play the Normal maps. The Test suite screen of the game makes the same run and shows each of its fights; the report
+ * of a test that is not passed ends with the query of the address at which the game shows one that went wrong.
  *
  * Usage: npm run ai:test -- --mode turnBased
  * While a Tactical AI or a value is being changed: --only <id> plays one test, or several between commas, --seed <n>
  * one seed of it, --tiers <n> stops after so many tiers, and --set strain.shotSuppression=240 plays with another value
  * than that of the content. A run with any of these judges nothing.
  */
+import { availableParallelism } from 'node:os';
 import { parseArgs } from 'node:util';
 import { COMBAT_MODES, COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
-import {
-  TEST_SEEDS,
-  TEST_TIERS,
-  NONSENSE,
-  NORMAL_MAPS,
-  TACTICAL_AI_TESTS,
-  fightsNeeded,
-  type NormalMap,
-  type TacticalAiTest,
-} from '../src/web/tactics/tactical-ai-tests.ts';
-import type { NonsenseKind } from '../src/web/tactics/fight-record.ts';
-import type { TestJob, TestResult } from './ai-test-fight.ts';
+import { SUITE_STEPS, TEST_SEEDS, TEST_SUITE, type SuiteTest } from '../src/web/tactics/tactical-ai-tests.ts';
+import { testFightAddress } from '../src/web/tactics/test-address.ts';
+import { FIGHTS_AT_ONCE, verdictOf, type TestResult } from '../src/web/tactics/test-fights.ts';
+import type { TestJob } from './ai-test-fight.ts';
 import { openThreads } from './side-by-side.ts';
 
 const { values } = parseArgs({
@@ -45,57 +39,45 @@ const tried = values.set.map((each) => {
   }
   return { of: of as 'ai' | 'strain' | 'detection', property, value: Number(value) };
 });
-const threads = openThreads<TestResult>(new URL('./ai-test-fight.ts', import.meta.url));
+const threads = openThreads<TestResult>(
+  new URL('./ai-test-fight.ts', import.meta.url),
+  Math.min(availableParallelism(), FIGHTS_AT_ONCE),
+);
 const seeds = values.seed === undefined ? TEST_SEEDS : [values.seed];
-type Judged = TacticalAiTest | NormalMap;
+/** Whether the game shows these fights: it plays the seeds of the suite, with the values of its Game build. */
+const isShown = tried.length === 0 && seeds.every((seed) => TEST_SEEDS.includes(seed));
 
-/** Whether a test is passed, and one line for each thing that is wrong. */
-function judge(spec: Judged, results: readonly TestResult[]): readonly string[] {
-  const wrong: string[] = [];
-  spec.expects.forEach(({ text, share }, place) => {
-    const counted = results.filter((each) => each.held[place] !== null);
-    const failed = counted.filter((each) => each.held[place] === false);
-    const least = fightsNeeded(share, counted.length);
-    if (counted.length - failed.length < least) {
-      wrong.push(
-        `${counted.length - failed.length} of ${counted.length}, needs ${least}: ${text} · not on seed ${failed.map((each) => each.seed).join(', ')}`,
-      );
-    }
-  });
-  const stops = results.reduce((sum, each) => sum + each.stops, 0);
-  for (const [kind, limit] of Object.entries(NONSENSE) as [NonsenseKind, (typeof NONSENSE)[NonsenseKind]][]) {
-    const most = spec.allows?.[kind] ?? limit.most;
-    if (limit.of === 'stops') {
-      const times = results.reduce((sum, each) => sum + (each.atStops[kind] ?? 0), 0);
-      if (stops > 0 && times / stops > most) {
-        wrong.push(
-          `${Math.round((100 * times) / stops)}% of ${stops} stops, at most ${Math.round(100 * most)}%: ${limit.text}`,
-        );
-      }
-      continue;
-    }
-    const times = results.flatMap((each) =>
-      each.nonsense.filter((one) => one.kind === kind).map((one) => ({ ...one, seed: each.seed })),
-    );
-    const passes = Math.floor(most * results.length + 1e-9);
-    if (times.length > passes) {
-      const [first] = times;
-      wrong.push(
-        `${times.length} times in ${results.length} fights, at most ${passes}: ${limit.text} · e.g. on seed ${first?.seed} in Combat round ${first?.round}: ${first?.who ?? 'a side'} ${first?.what}`,
-      );
-    }
+/** One line for each thing that is wrong with the fights of a test, and where the game shows one of them. */
+function wrongLines(test: SuiteTest, results: readonly TestResult[]): readonly string[] {
+  const { expectations, nonsense } = verdictOf(test, mode, results);
+  const unmet = expectations.filter((line) => !line.passes);
+  const tooMuch = nonsense.filter((line) => !line.passes);
+  const [seed] = [...unmet, ...tooMuch].flatMap((line) => line.seeds);
+  if (seed === undefined) {
+    return [];
   }
-  return wrong;
+  return [
+    ...unmet.map((line) => `${line.found} · ${line.condition} · not on seed ${line.seeds.join(', ')}`),
+    ...tooMuch.map((line) => {
+      const [first] = results.flatMap((each) => each.nonsense.filter((one) => one.kind === line.kind));
+      const example =
+        first === undefined
+          ? ''
+          : `, e.g. in Combat round ${first.round}: ${first.who ?? 'a side'} ${first.what}`;
+      return `${line.found} · ${line.condition}: ${line.text} · on seed ${line.seeds.join(', ')}${example}`;
+    }),
+    ...(isShown ? [`Watch it in the game at ${testFightAddress({ id: test.id, mode, seed })}`] : []),
+  ];
 }
 
 /** Plays some tests or Normal maps on every seed and reports each; returns whether all of them are passed. */
-async function run(specs: readonly Judged[]): Promise<boolean> {
+async function run(specs: readonly SuiteTest[]): Promise<boolean> {
   const jobs: TestJob[] = specs.flatMap(({ id }) => seeds.map((seed) => ({ id, mode, seed, tried })));
   const results = await threads.run(jobs);
   let passed = true;
   for (const spec of specs) {
     const own = results.filter((each) => each.id === spec.id);
-    const wrong = judge(spec, own);
+    const wrong = wrongLines(spec, own);
     const mean = (of: (each: TestResult) => number): string =>
       (own.reduce((sum, each) => sum + of(each), 0) / own.length).toFixed(1);
     console.log(
@@ -115,25 +97,20 @@ const partial =
 console.log(`Test run · ${COMBAT_MODE_NAMES[mode]}${partial ? ' · a part, which judges nothing' : ''}`);
 let ok = true;
 if (values.only !== undefined) {
-  const specs = [...TACTICAL_AI_TESTS, ...NORMAL_MAPS].filter((each) =>
-    (values.only as string).split(',').includes(each.id),
-  );
+  const specs = TEST_SUITE.filter((each) => (values.only as string).split(',').includes(each.id));
   if (specs.length === 0) {
     throw new Error(`There is no test or Normal map ${values.only}.`);
   }
   ok = await run(specs);
 } else {
-  const last = values.tiers === undefined ? TEST_TIERS.length : Number(values.tiers);
-  for (let tier = 1; tier <= last && ok; tier += 1) {
-    console.log(`Test tier ${tier}: ${TEST_TIERS[tier - 1]}`);
-    ok = await run(TACTICAL_AI_TESTS.filter((each) => each.tier === tier));
+  const steps = SUITE_STEPS.slice(0, values.tiers === undefined ? undefined : Number(values.tiers));
+  for (const { heading, tests } of steps) {
+    console.log(heading);
+    ok = await run(tests);
     if (!ok) {
-      console.log(`Not passed. Nothing after Test tier ${tier} was played.`);
+      console.log('Not passed. Nothing after this was played.');
+      break;
     }
-  }
-  if (ok && values.tiers === undefined) {
-    console.log('Normal maps');
-    ok = await run(NORMAL_MAPS);
   }
 }
 await threads.close();

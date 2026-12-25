@@ -14,6 +14,7 @@ const TEST_IDS: Readonly<Record<Simulator, string>> = {
   combatSimulatorV2: 'open-combat-simulator-v2',
   shootingSimulator: 'open-shooting-simulator',
   tacticsSimulator: 'open-tactics-simulator',
+  testSuite: 'open-test-suite',
 };
 
 export function SimulatorsDialog(props: {

@@ -161,6 +161,8 @@ take long, the scenario uses Dev mode, e.g. Random outcome overrides under which
 ## Tactical AI tests
 
 `npm run ai:test -- --mode turnBased` judges the Tactical AI as Tactical AI Tests in the Spec repo describes.
+The Test suite screen of the game, at the address `?tactical-ai-tests`, plays the same fights with the same code and
+shows each of them. The report of a test that is not passed ends with the address of a fight that went wrong.
 `npm run ai:test:draw` draws every test for that specification: it writes the page
 `tactical-ai-tests.html` and the picture `images/tactical-ai-tests.svg` to the Spec repo's `docs/`, or to the
 folder that `--out <dir>` names. Run it again whenever a test, a Normal map, or a limit of Nonsense changes, and

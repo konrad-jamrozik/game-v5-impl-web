@@ -7,6 +7,7 @@
  * Every harm is a whole number of hundredths of health for each Time Unit, and every time a whole number of Ticks, so
  * that the same fight gives the same Plans on every machine.
  */
+import { cos, sin } from '../../../kernel/index.ts';
 import { COVER_DIRECTIONS, directionOf, lengthPlaceOf, shownShare, tableInTheOpen } from './estimate.ts';
 import { FACINGS, type Facing } from './geometry.ts';
 import {
@@ -182,8 +183,8 @@ const RINGS = [5, 12, 24] as const;
 const spokeEnds = Array.from({ length: SPOKES }, (_, spoke) => {
   const angle = (2 * Math.PI * spoke) / SPOKES;
   return RINGS.map((far) => ({
-    dx: Math.round(far * Math.cos(angle)),
-    dy: Math.round(far * Math.sin(angle)),
+    dx: Math.round(far * cos(angle)),
+    dy: Math.round(far * sin(angle)),
   }));
 });
 /** What a direction counts for, by how many of SPOKES it lies off the one toward the opponents. */

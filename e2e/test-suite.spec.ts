@@ -1,0 +1,78 @@
+/**
+ * Browser tests of TSUITE, the Test suite screen. The browser of the tests offers no WebGL 2, so the Map view shows its
+ * message, and the rest of the screen works.
+ */
+import { expect, test, type Page } from '@playwright/test';
+import { TIME_UNIT } from '../src/engine/index.ts';
+import { eventsOf, fightName, heldText, outcomeText } from '../src/web/tactics/suite-lines.ts';
+import { testFightAddress } from '../src/web/tactics/test-address.ts';
+import {
+  openArena,
+  playFight,
+  resultOf,
+  suiteTestOf,
+  type TestFight,
+} from '../src/web/tactics/test-fights.ts';
+
+const id = (page: Page, testId: string) => page.getByTestId(testId);
+
+test('TSUITE, The same fight: the browser plays the fights of the Test run, whatever the Tactics values are', async ({
+  page,
+}) => {
+  // The Tactics simulator tries another value, which no fight of the suite may have.
+  await page.goto('/?tactics-simulator');
+  await id(page, 'tsim-tab-values').click();
+  await id(page, 'tsim-values-of').selectOption('strain');
+  await id(page, 'tsim-value-field-ducking_start').fill('60');
+  await id(page, 'tsim-value-field-ducking_start').press('Enter');
+  await expect(id(page, 'tsim-values-count')).toHaveText('1 Tactics value differs from the Game build.');
+
+  const arena = await openArena();
+  const fights: readonly TestFight[] = [
+    // DETERM, Scope of the guarantee. A defect once found: `Math.sin` and the like end on another digit in the browser than
+    // in Node, so this fight took another course on the screen than in the Test run.
+    { id: 'both_sides', mode: 'simultaneous', seed: '6' },
+    { id: 'two_rooms', mode: 'turnBased', seed: '7' },
+  ];
+  for (const fight of fights) {
+    const { state, record } = playFight(arena, fight);
+    const result = resultOf(fight, record);
+    const events = eventsOf(suiteTestOf(fight.id), record);
+    await page.goto(`/${testFightAddress(fight)}`);
+    await expect(id(page, 'suite-watched-outcome')).toHaveText(outcomeText(result), { timeout: 60_000 });
+    await expect(id(page, 'suite-watched-held')).toHaveText(heldText(result));
+    await expect(id(page, 'suite-slider')).toHaveAttribute('max', String(state.time));
+    await id(page, 'suite-tab-fight').click();
+    const listed = id(page, 'suite-events').getByRole('button');
+    await expect(listed).toHaveCount(events.length);
+    await expect(listed).toContainText(
+      events.map(({ round, text }) => new RegExp(`Round ${round}\\D.*${text.replace(/[()]/g, '\\$&')}`)),
+    );
+  }
+});
+
+test('TSUITE: the address opens a fight at a time, an event takes the replay to its moment, and another fight is played', async ({
+  page,
+}) => {
+  const fight: TestFight = { id: 'two_rooms', mode: 'turnBased', seed: '7' };
+  await page.goto(`/${testFightAddress(fight, 123)}`);
+  await expect(id(page, 'suite-watched-held')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'suite-slider')).toHaveValue('123');
+  await expect(id(page, 'combat-play')).toHaveText(/^Play/);
+
+  // Shortly before somebody falls.
+  const { record } = playFight(await openArena(), fight);
+  const events = eventsOf(suiteTestOf(fight.id), record);
+  const place = events.findIndex(({ kind }) => kind === 'falls');
+  await id(page, 'suite-tab-fight').click();
+  await id(page, 'suite-events').getByRole('button').nth(place).click();
+  await expect(id(page, 'suite-slider')).toHaveValue(String(events[place]!.time - 2 * TIME_UNIT));
+
+  await id(page, 'suite-tab-tests').click();
+  await id(page, 'suite-fight-two_rooms-8').click();
+  await expect(id(page, 'suite-watched')).toHaveText(fightName({ ...fight, seed: '8' }));
+  await expect(id(page, 'combat-play')).toHaveText(/^Pause/, { timeout: 60_000 });
+  await expect(id(page, 'suite-slider')).not.toHaveValue('0');
+  await page.keyboard.press('PageDown');
+  await expect(id(page, 'suite-watched')).toHaveText(fightName({ ...fight, seed: '9' }));
+});

@@ -75,6 +75,28 @@ describe('PLACE: Repository root of an Implementation', () => {
   });
 });
 
+describe('DETERM: Scope of the guarantee', () => {
+  it('takes no function of Math whose last digit each machine may round in its own way, nor Math.random', () => {
+    // What every machine gives alike; `src/kernel/portable-math.ts` has the others, e.g. the sine.
+    const alike =
+      /^(abs|ceil|clz32|floor|imul|max|min|round|sign|sqrt|trunc|E|LN2|LN10|LOG2E|LOG10E|PI|SQRT1_2|SQRT2)$/;
+    const offenders: string[] = [];
+    for (const layer of ['kernel', 'gdr', 'engine', 'ai']) {
+      const own = files.filter((file) => file.startsWith(join(root, 'src', layer) + sep));
+      expect(own.length).toBeGreaterThan(0);
+      for (const file of own) {
+        const code = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+        for (const [use, name] of code.matchAll(/\bMath\.(\w+)/g)) {
+          if (!alike.test(name!)) {
+            offenders.push(`${relative(root, file)}: ${use}`);
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('Layer boundaries', () => {
   const src = join(root, 'src');
 

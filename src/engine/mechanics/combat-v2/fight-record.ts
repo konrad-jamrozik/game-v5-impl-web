@@ -1,129 +1,145 @@
 /**
- * TAITEST, Test run: plays one fight of a Tactical AI test, or of a Normal map, and writes down what whoever
+ * TAITEST, Test run: plays one Tactical combat from right after Begin until it is over, and writes down what whoever
  * judges a Tactical AI reads of it: who shot at whom, who went where, where each stopped and with what cover, and every
- * bit of nonsense. It looks at the fight from outside, through the Session API, so it judges any Tactical AI in either
- * Combat mode.
+ * bit of nonsense. It looks at the fight from outside, by its states alone, so it judges any Tactical AI in either
+ * Combat mode. The Test run and the game play the fights of the Tactical AI tests through it, so that what is watched
+ * in the game is what the Test run judged.
+ *
+ * A Combat round is one of the Turn-based Tactical combat; in a Simultaneous one, as much time as a Phase has counts as
+ * one, since that is what each Combatant can do in either.
  */
+import { hypot } from '../../../kernel/index.ts';
+import type { CombatOutcome } from '../../state/types.ts';
+import { COVER_DIRECTIONS, directionOf, shownShare } from './estimate.ts';
+import { facingStep, type Facing } from './geometry.ts';
+import { POSTURES, hasSight, postureIndex, type Ground } from './ground.ts';
+import type { Direction, Side, TilePosition } from './map.ts';
+import { simOf } from './tactical-sim.ts';
 import {
-  MemoryStorage,
-  createEngine,
-  prepareTacticalCombats,
+  isDucking,
   type CombatMode,
-  type Side,
+  type TacticalBuild,
   type TacticalCombatState,
   type TacticalCombatant,
   type TacticalLogEntry,
-  type TilePosition,
-} from '../src/engine/index.ts';
-import { COVER_DIRECTIONS, directionOf, shownShare } from '../src/engine/mechanics/combat-v2/estimate.ts';
-import { facingStep } from '../src/engine/mechanics/combat-v2/geometry.ts';
-import { POSTURES, hasSight, postureIndex, type Ground } from '../src/engine/mechanics/combat-v2/ground.ts';
-import { tacticalContentOf } from '../src/engine/mechanics/combat-v2/tactical-combat.ts';
-import { simOf } from '../src/engine/mechanics/combat-v2/tactical-sim.ts';
-import { isDucking } from '../src/engine/mechanics/combat-v2/tactical-state.ts';
-import { RAW_GDR_FILES, buildGdrCatalog } from '../src/gdr/index.ts';
-import { pieceCatalogOfTools } from '../src/web/combat-v2/map-model.ts';
-import { rowsOfTeam, setupContentOf, tacticalSetupOf } from '../src/web/combat-v2/team-rows.ts';
-import { drillBeginInputs, drillMap, drillPlaceInputs, drillSetup } from '../src/web/tactics/drills.ts';
-import type { Drill } from '../src/web/tactics/drill-ground.ts';
-import type {
-  FightRecord,
-  NonsenseKind,
-  RecordedCombatant,
-  RecordedNonsense,
-  RecordedShot,
-  RecordedStep,
-  RecordedStop,
-} from '../src/web/tactics/fight-record.ts';
-import { value } from './tactical-benchmark.ts';
+} from './tactical-state.ts';
 
-/** A fight on a CombatMap of the Game build between two of its TacticalCombatTeams. */
-export interface MapFight {
-  readonly map: string;
-  readonly agents: string;
-  readonly enemies: string;
+/** One Combatant of the fight. */
+export interface RecordedCombatant {
+  readonly id: string;
+  readonly side: Side;
+  readonly name: string;
+  readonly start: TilePosition;
+  /** The Combat round in which they stopped being Able to fight, and who brought them down; null where nobody did. */
+  readonly out: { readonly round: number; readonly time: number; readonly by: string | null } | null;
 }
 
-/** What plays the fights: an engine with the Game build. */
-export type Arena = Awaited<ReturnType<typeof openArena>>;
-
-export async function openArena() {
-  prepareTacticalCombats(Infinity);
-  let id = 0;
-  const engine = await createEngine({
-    storage: new MemoryStorage(),
-    newId: () => `id-${(id += 1)}`,
-    randomNumbers: (n) => new Array<number>(n).fill(7),
-  });
-  const tools = engine.session.combatSimulator;
-  const content = setupContentOf(tools);
-  if (content === null) {
-    throw new Error('An operation that the setup of a Tactical combat is filled from was rejected.');
-  }
-  return {
-    tools,
-    content,
-    pieces: pieceCatalogOfTools(tools),
-    maps: value(tools.getCombatMaps()),
-    values: {
-      ai: value(tools.getTacticalAiParameters()),
-      detection: value(tools.getTacticalDetectionParameters()),
-      strain: value(tools.getTacticalStrainParameters()),
-    },
-    build: tacticalContentOf(buildGdrCatalog(RAW_GDR_FILES)),
-  };
+/** One shot of a Shot type, with all its Fires. */
+export interface RecordedShot {
+  readonly round: number;
+  readonly time: number;
+  readonly by: string;
+  readonly side: Side;
+  readonly from: TilePosition;
+  readonly target: string;
+  readonly to: TilePosition;
+  readonly reaction: boolean;
+  /** The Combatants it hit, and those who fell by it. */
+  readonly hits: readonly string[];
+  readonly fell: readonly string[];
 }
 
-/** A Tactical combat of a Drill, with Begin made. */
-export function beginDrill(arena: Arena, drill: Drill, mode: CombatMode, seed: string): TacticalCombatState {
-  const { tools, content, pieces, maps, values } = arena;
-  const map = drillMap(drill, pieces, maps);
-  if (map === null) {
-    throw new Error(`The Drill ${drill.id} has no Combat map.`);
-  }
-  let state = value(
-    tools.startTacticalCombat(
-      drillSetup(content, drill, map, { mode, seed, plainView: drill.plainView === true, values }),
-    ),
-  );
-  for (const input of drillPlaceInputs(drill, state)) {
-    state = value(tools.applyTacticalInput(state, input));
-  }
-  state = value(tools.applyTacticalInput(state, { kind: 'begin' }));
-  for (const input of drillBeginInputs(drill, state)) {
-    state = value(tools.applyTacticalInput(state, input));
-  }
-  return state;
+/** One Step. */
+export interface RecordedStep {
+  readonly round: number;
+  readonly time: number;
+  readonly by: string;
+  readonly side: Side;
+  readonly from: TilePosition;
+  readonly to: TilePosition;
 }
 
-/** A Tactical combat on a CombatMap of the Game build, with Begin made. */
-export function beginOnMap(
-  arena: Arena,
-  fight: MapFight,
-  mode: CombatMode,
-  seed: string,
-): TacticalCombatState {
-  const { tools, content, maps } = arena;
-  const map = maps.find((item) => item.id === fight.map);
-  if (map === undefined) {
-    throw new Error(`The Game build has no CombatMap ${fight.map}.`);
-  }
-  const team = (id: string) => ({ team: id, rows: rowsOfTeam(content, id) });
-  const setup = tacticalSetupOf(
-    content,
-    map,
-    { agents: team(fight.agents), enemies: team(fight.enemies) },
-    { mode, seed },
-  );
-  return value(tools.applyTacticalInput(value(tools.startTacticalCombat(setup)), { kind: 'begin' }));
+/** Where a Combatant Able to fight stood at the end of a Phase of their side, or of a Combat round where they then stood still. */
+export interface RecordedStop {
+  readonly round: number;
+  readonly time: number;
+  readonly by: string;
+  readonly side: Side;
+  readonly tile: TilePosition;
+  readonly kneeling: boolean;
+  readonly lean: Direction | null;
+  readonly facing: Facing;
+  readonly ducking: boolean;
+  /** What of their body, from 0 to 1, the known opponent sees who sees the most of it; null where their side knows of none. */
+  readonly shown: number | null;
+  /** The least that a Kneeling body would show to the same opponents on a Tile that they reach with a few Steps. */
+  readonly shelter: number | null;
+  /** Whether the nearest known opponent who has them in sight stands behind their back. */
+  readonly backTurned: boolean;
+  /** How far off the nearest of their own side stood, in Tiles; null where nobody was left. */
+  readonly nearest: number | null;
+}
+
+/** What no Tactical AI may do in any fight, whatever the test; `NONSENSE` says what each is. */
+export type NonsenseKind =
+  | 'fidget'
+  | 'toAndFro'
+  | 'wanders'
+  | 'walksIntoFire'
+  | 'inTheOpen'
+  | 'backTurned'
+  | 'bunched'
+  | 'idle'
+  | 'bystander'
+  | 'friendlyFire'
+  | 'atTheFallen';
+
+/** One time that a Combatant did something of that kind. */
+export interface RecordedNonsense {
+  readonly kind: NonsenseKind;
+  readonly round: number;
+  readonly time: number;
+  /** The Combatant, and their name; null where it was a whole side. */
+  readonly by: string | null;
+  readonly who: string | null;
+  readonly side: Side;
+  /** Where and what, for whoever looks it up in the fight. */
+  readonly what: string;
+}
+
+/** What a fight came to. */
+export interface FightRecord {
+  readonly mode: CombatMode;
+  readonly seed: string;
+  /** The Combat round in which it ended or was stopped. */
+  readonly rounds: number;
+  /** Whether it ended by itself, e.g. by a retreat, and was not stopped, and its Combat outcome; null where it was. */
+  readonly ended: boolean;
+  readonly outcome: CombatOutcome | null;
+  /** The side that had somebody Able to fight left when the other had nobody; null where it was stopped. */
+  readonly won: Side | null;
+  readonly combatants: readonly RecordedCombatant[];
+  readonly shots: readonly RecordedShot[];
+  readonly steps: readonly RecordedStep[];
+  readonly stops: readonly RecordedStop[];
+  readonly nonsense: readonly RecordedNonsense[];
+}
+
+/** A fight that was played, with the state in which it was over. */
+export interface RecordedFight {
+  readonly record: FightRecord;
+  readonly state: TacticalCombatState;
 }
 
 const isAble = (combatant: TacticalCombatant): boolean =>
   combatant.condition !== 'dead' && combatant.condition !== 'incapacitated' && !combatant.unconscious;
 
-const far = (a: TilePosition, b: TilePosition): number => Math.hypot(a.x - b.x, a.y - b.y);
+const far = (a: TilePosition, b: TilePosition): number => hypot(a.x - b.x, a.y - b.y);
 
-/** From how much of its body a Combatant counts as standing in plain sight, and up to how much as sheltered. */
+/** The body of a Combatant, to be compared with another. */
+const bodyText = ({ kneeling, lean }: TacticalCombatant): string => `${kneeling} ${lean ?? 'upright'}`;
+
+/** From how much of their body a Combatant counts as standing in plain sight, and up to how much as sheltered. */
 const PLAIN = 0.6;
 const SHELTERED = 0.35;
 /** How many Steps away cover counts as near. */
@@ -131,17 +147,17 @@ const NEAR_STEPS = 4;
 /** An attack from this near, in Tiles, on somebody that is being shot at is worth standing in plain sight for. */
 const CLOSE = 8;
 const IDLE_ROUNDS = 5;
-/** How many Steps in 3 Phases of its side are a long way, and how near where it was, in Tiles, a Combatant ends for nothing. */
+/** How many Steps in 3 Phases of their side are a long way, and how near where they were, in Tiles, a Combatant ends for nothing. */
 const LONG_WAY = 24;
 const BACK_AGAIN = 6;
-/** How long after somebody fell a shot at it is still one of the same moment in a Simultaneous fight, in Ticks. */
+/** How long after somebody fell a shot at them is still one of the same moment in a Simultaneous fight, in Ticks. */
 const SAME_MOMENT = 50;
-/** Nobody counts as a bystander in a fight that is over before it could do anything. */
+/** Nobody counts as a bystander in a fight that is over before they could do anything. */
 const TAKES_PART_AFTER = 3;
-/** What of a Phase a Combatant must have left to be able to shoot at whoever shows itself. */
+/** What of a Phase a Combatant must have left to be able to shoot at whoever comes in sight. */
 const TIME_TO_SHOOT = 0.35;
 
-/** What of its body a Combatant would show on a Tile to those that a side takes to stand on others. */
+/** What of their body a Combatant would show on a Tile to those whom a side takes to stand on others. */
 function shownOn(
   ground: Ground,
   tile: number,
@@ -155,7 +171,7 @@ function shownOn(
       const dx = (at % width) - (tile % width);
       const dy = Math.floor(at / width) - Math.floor(tile / width);
       const toward = directionOf(dx, dy);
-      // Whoever shoots stands anywhere on its Tile, so what little lies beside the line counts too.
+      // Whoever shoots stands anywhere on their Tile, so what little lies beside the line counts too.
       let sum = 0;
       for (const aside of [-1, 0, 1]) {
         sum += shownShare(ground, tile, (toward + aside + COVER_DIRECTIONS) % COVER_DIRECTIONS, posture);
@@ -172,7 +188,7 @@ const KNEELING = POSTURES.findIndex((posture) => posture.kneeling && posture.lea
 interface Track {
   readonly id: string;
   readonly side: Side;
-  /** The bodies and Facings it has had since something last came of what it did, and the Tiles it has been on. */
+  /** The bodies and Facings they have had since something last came of what they did, and the Tiles they have been on. */
   bodies: string[];
   facings: string[];
   tiles: string[];
@@ -181,26 +197,26 @@ interface Track {
   steppedInPhase: boolean;
   duckedAtStart: boolean;
   shots: number;
-  /** Whether it has been hit, or has covered where an opponent is: who draws or holds back fire takes part in the fight. */
+  /** Whether they have been hit, or have covered where an opponent is: who draws or holds back fire takes part in the fight. */
   hit: boolean;
   covers: boolean;
   furthest: number;
-  /** Where it stopped at the ends of its Phases, whether it had shot in them, and how many Steps it had made. */
+  /** Where they stopped at the ends of their Phases, whether they had shot in them, and how many Steps they had made. */
   ends: { readonly tile: TilePosition; readonly shot: boolean; readonly steps: number }[];
   steps: number;
 }
 
 /**
- * Plays a fight from the state after Begin until it ends or `rounds` Combat rounds are over, and records it. `still`
- * names the sides that hold their Tiles, of which nobody expects that they take cover or go anywhere.
+ * Plays a fight from the state after Begin until it ends or `rounds` Combat rounds are over, and records it. `advance`
+ * takes it on by a number of Ticks, and `still` names the sides that hold their Tiles, of which nobody expects that
+ * they take cover or go anywhere.
  */
 export function recordFight(
-  arena: Arena,
+  build: TacticalBuild,
+  advance: (state: TacticalCombatState, ticks: number) => TacticalCombatState,
   begun: TacticalCombatState,
-  options: { readonly seed: string; readonly rounds: number; readonly still?: readonly Side[] },
-): FightRecord {
-  const { tools } = arena;
-  const started = performance.now();
+  options: { readonly rounds: number; readonly still?: readonly Side[] },
+): RecordedFight {
   let state = begun;
   const { mode, rules } = state;
   const { phaseTime } = rules;
@@ -210,6 +226,7 @@ export function recordFight(
   const roundOf = (now: TacticalCombatState): number =>
     now.turn === null ? Math.floor(now.time / phaseTime) + 1 : Math.ceil(now.turn.number / 2);
   const names = new Map(state.combatants.map((each) => [each.id, each.name]));
+  const nameOf = (id: string): string => names.get(id) ?? id;
   const starts = new Map(state.combatants.map((each) => [each.id, each.tile]));
   const outs = new Map<string, NonNullable<RecordedCombatant['out']>>();
   const shots: { -readonly [Key in keyof RecordedShot]: RecordedShot[Key] }[] = [];
@@ -247,14 +264,28 @@ export function recordFight(
 
   const isKnown = (combatant: TacticalCombatant): boolean =>
     isAble(combatant) && (combatant.spotted || combatant.contact !== null);
-  const note = (kind: NonsenseKind, who: TacticalCombatant, what: string): void => {
-    nonsense.push({ kind, round: roundOf(state), who: names.get(who.id) ?? who.id, side: who.side, what });
+  const note = (
+    kind: NonsenseKind,
+    who: TacticalCombatant,
+    what: string,
+    round = roundOf(state),
+    time = state.time,
+  ): void => {
+    nonsense.push({
+      kind,
+      round,
+      time,
+      by: who.id,
+      who: nameOf(who.id),
+      side: who.side,
+      what,
+    });
   };
   const tileText = ({ x, y }: TilePosition): string => `(${x}, ${y})`;
 
-  /** Something has come of what a Combatant did, or it knows more than before, so what it does next is new. */
+  /** Something has come of what a Combatant did, or they know more than before, so what they do next is new. */
   const anew = (track: Track, combatant: TacticalCombatant): void => {
-    track.bodies = [`${combatant.kneeling} ${combatant.lean}`];
+    track.bodies = [bodyText(combatant)];
     track.facings = [combatant.facing];
     track.tiles = [`${combatant.tile.x},${combatant.tile.y}`];
     track.told = false;
@@ -279,7 +310,13 @@ export function recordFight(
           const out = outs.get(entry.target);
           if (out !== undefined && (turnBased || entry.time - out.time > SAME_MOMENT)) {
             const shooter = now.combatants.find((each) => each.id === entry.shooter) as TacticalCombatant;
-            note('atTheFallen', shooter, `shoots at ${names.get(entry.target)} on ${tileText(entry.to)}`);
+            note(
+              'atTheFallen',
+              shooter,
+              `shoots at ${nameOf(entry.target)} on ${tileText(entry.to)}`,
+              round,
+              entry.time,
+            );
           }
           shot = {
             round,
@@ -312,7 +349,13 @@ export function recordFight(
           hit.hit = true;
           if (hit.side === side) {
             const shooter = now.combatants.find((each) => each.id === entry.shooter) as TacticalCombatant;
-            note('friendlyFire', shooter, `hits ${names.get(one.combatant)} from ${tileText(entry.from)}`);
+            note(
+              'friendlyFire',
+              shooter,
+              `hits ${nameOf(one.combatant)} from ${tileText(entry.from)}`,
+              round,
+              entry.time,
+            );
           }
           if (one.fell) {
             shot.fell = [...shot.fell, one.combatant];
@@ -354,7 +397,7 @@ export function recordFight(
         // It was only Unconscious.
         outs.delete(entry.combatant);
       } else if (entry.kind === 'contact') {
-        // Whoever knows of one more may have been looking for it.
+        // Whoever knows of one more may have been looking for them.
         for (const each of now.combatants) {
           if (each.side === entry.side) {
             anew(tracks.get(each.id) as Track, each);
@@ -377,7 +420,7 @@ export function recordFight(
         ? track.steppedInPhase
         : after.lastStep !== null && now.time - after.lastStep.at <= 60 && after.lastStep.at > 0;
       if (own && moving && !track.shotInPhase && by !== null && knownBefore.has(by)) {
-        note('walksIntoFire', after, `falls on ${tileText(after.tile)} to ${names.get(by)}`);
+        note('walksIntoFire', after, `falls on ${tileText(after.tile)} to ${nameOf(by)}`);
       }
       return;
     }
@@ -396,7 +439,7 @@ export function recordFight(
       track.steppedInPhase = true;
       track.steps += 1;
       track.furthest = Math.max(track.furthest, far(after.tile, starts.get(after.id) as TilePosition));
-      track.bodies = [`${after.kneeling} ${after.lean}`];
+      track.bodies = [bodyText(after)];
       track.facings = [after.facing];
       const tile = `${after.tile.x},${after.tile.y}`;
       const returns = track.tiles.filter((each, at) => each === tile && at < track.tiles.length - 1).length;
@@ -407,7 +450,7 @@ export function recordFight(
       }
       return;
     }
-    const body = `${after.kneeling} ${after.lean}`;
+    const body = bodyText(after);
     if (body !== track.bodies.at(-1)) {
       const again = track.bodies.filter((each) => each === body).length;
       track.bodies.push(body);
@@ -483,6 +526,7 @@ export function recordFight(
       const others = own.filter((other) => other !== each).map((other) => far(other.tile, each.tile));
       stops.push({
         round,
+        time: now.time,
         by: each.id,
         side,
         tile: each.tile,
@@ -490,7 +534,7 @@ export function recordFight(
         lean: each.lean,
         facing: each.facing,
         ducking: turnBased ? track.duckedAtStart : isDucking(each),
-        // One that fire stopped on its way did not choose to stop there.
+        // One whom fire stopped on their way did not choose to stop there.
         shown:
           shown !== null && (attacks || (isDucking(each) && !track.duckedAtStart))
             ? Math.min(shown, PLAIN - 0.01)
@@ -509,7 +553,7 @@ export function recordFight(
         d !== undefined &&
         [b, c, d].every((end) => !end.shot && end.steps > 0 && far(end.tile, from.tile) === 0)
       ) {
-        note('toAndFro', each, `steps out of ${tileText(d.tile)} and back, Phase after Phase`);
+        note('toAndFro', each, `steps out of ${tileText(d.tile)} and back, Phase after Phase`, round);
         track.ends = [];
         continue;
       }
@@ -517,7 +561,7 @@ export function recordFight(
         b !== undefined &&
         c !== undefined &&
         d !== undefined &&
-        // Whoever falls back goes back to where it came from: that is what it is told to do.
+        // Whoever falls back goes back to where they came from: that is what they are told to do.
         each.stance !== 'fallBack' &&
         ![b, c, d].some((end) => end.shot) &&
         b.steps + c.steps + d.steps >= LONG_WAY &&
@@ -527,6 +571,7 @@ export function recordFight(
           'wanders',
           each,
           `goes from ${tileText(from.tile)} by ${tileText(b.tile)} and ${tileText(c.tile)} to ${tileText(d.tile)}`,
+          round,
         );
         track.ends = [];
         continue;
@@ -542,7 +587,12 @@ export function recordFight(
         far(a.tile, b.tile) >= 3 &&
         far(c.tile, d.tile) >= 3
       ) {
-        note('toAndFro', each, `goes between ${tileText(c.tile)} and ${tileText(d.tile)}, Phase after Phase`);
+        note(
+          'toAndFro',
+          each,
+          `goes between ${tileText(c.tile)} and ${tileText(d.tile)}, Phase after Phase`,
+          round,
+        );
         track.ends = [];
       }
     }
@@ -587,6 +637,8 @@ export function recordFight(
         nonsense.push({
           kind: 'idle',
           round,
+          time: now.time,
+          by: null,
           who: null,
           side,
           what: `nobody of the ${side === 'agents' ? 'Agents’' : 'Enemies’'} side shoots or goes anywhere for ${IDLE_ROUNDS} Combat rounds`,
@@ -596,7 +648,7 @@ export function recordFight(
     }
   };
 
-  const groundOf = (now: TacticalCombatState): Ground => simOf(now, arena.build).ground;
+  const groundOf = (now: TacticalCombatState): Ground => simOf(now, build).ground;
   let ground = groundOf(state);
   let opened = state.openDoors.length;
   startPhase(state, state.turn?.side ?? 'agents');
@@ -606,7 +658,7 @@ export function recordFight(
   while (state.stage === 'fight' && roundOf(state) <= options.rounds) {
     const before = state;
     // In a Turn-based Tactical combat a Phase ends between two Ticks, and in the other nothing takes under 10 of them.
-    state = value(tools.advanceTacticalCombat(state, turnBased ? 1 : 5));
+    state = advance(state, turnBased ? 1 : 5);
     if (state.openDoors.length !== opened) {
       opened = state.openDoors.length;
       ground = groundOf(state);
@@ -647,6 +699,7 @@ export function recordFight(
     stop(state, state.turn.side, ground);
   }
 
+  const rounds = Math.min(options.rounds, roundOf(state));
   for (const each of state.combatants) {
     const track = tracks.get(each.id) as Track;
     if (
@@ -658,15 +711,16 @@ export function recordFight(
       track.furthest < 3 &&
       !outs.has(each.id)
     ) {
-      note('bystander', each, `stays round ${tileText(each.tile)} and never shoots`);
+      note('bystander', each, `stays round ${tileText(each.tile)} and never shoots`, rounds);
     }
   }
   const ableOf = (side: Side): boolean => state.combatants.some((each) => each.side === side && isAble(each));
-  return {
+  const record: FightRecord = {
     mode,
-    seed: options.seed,
-    rounds: Math.min(options.rounds, roundOf(state)),
+    seed: state.seed,
+    rounds,
     ended: state.stage === 'ended',
+    outcome: state.outcome,
     won:
       ableOf('agents') && !ableOf('enemies')
         ? 'agents'
@@ -684,8 +738,8 @@ export function recordFight(
     steps,
     stops,
     nonsense,
-    took: performance.now() - started,
   };
+  return { record, state };
 }
 
 /** Whether a stop is one in plain sight with cover near. */

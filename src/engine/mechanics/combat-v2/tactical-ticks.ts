@@ -10,7 +10,7 @@
  * the Ticks that find the times from T to just before T + d, and it has taken effect at the time T + d, which the
  * last of those Ticks leaves. Times are in Ticks.
  */
-import { ratio, seedRng } from '../../../kernel/index.ts';
+import { hypot, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom, type Random } from '../../random.ts';
 import type { CombatOutcome } from '../../state/types.ts';
 import {
@@ -1102,7 +1102,7 @@ function suppressAlong(
       const x = middle.x - from.x;
       const y = middle.y - from.y;
       const along = square === 0 ? 0 : Math.max(0, Math.min(1, (x * dx + y * dy) / square));
-      distance = Math.sqrt((x - along * dx) ** 2 + (y - along * dy) ** 2) / TILE_VOXELS;
+      distance = hypot(x - along * dx, y - along * dy) / TILE_VOXELS;
     }
     suppress(unit, shotSuppression(sim, shooter, unit, distance));
   }
@@ -1310,7 +1310,7 @@ function blastsOf(sim: Sim): boolean {
         blast.harmed.push(harm(sim, unit, done.damage, done.stun));
       }
       const middle = middleOf(unit.c.tile);
-      const distance = Math.sqrt((middle.x - point.x) ** 2 + (middle.y - point.y) ** 2) / TILE_VOXELS;
+      const distance = hypot(middle.x - point.x, middle.y - point.y) / TILE_VOXELS;
       suppress(unit, blastSuppression(sim, blast.explosive.blastRadius / 100, unit, distance));
     }
   }

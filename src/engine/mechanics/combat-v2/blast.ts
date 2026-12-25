@@ -7,6 +7,7 @@
  * A place is in Voxels, as `bodies.ts` gives it, a radius is in hundredths of a Tile, and a distance of a Blast is
  * the distance between two points as seen from above.
  */
+import { cos, hypot, sin } from '../../../kernel/index.ts';
 import { TILE_VOXELS, bodyHolds, bodyOf, mayKneelUp, type Body, type VoxelPoint } from './bodies.ts';
 import { fallsWith, type BrokenPiece, type Explosive } from './explosives.ts';
 import { lineIsFree, traceShot, walkPieces, type ColumnVisit } from './fire.ts';
@@ -147,8 +148,8 @@ export function landingOf(
 ): TilePosition {
   const far = reach * Math.sqrt(share);
   const landing = {
-    x: Math.floor(tile.x + 0.5 + far * Math.cos(2 * Math.PI * turn)),
-    y: Math.floor(tile.y + 0.5 + far * Math.sin(2 * Math.PI * turn)),
+    x: Math.floor(tile.x + 0.5 + far * cos(2 * Math.PI * turn)),
+    y: Math.floor(tile.y + 0.5 + far * sin(2 * Math.PI * turn)),
   };
   if (!hasTile(ground, landing)) {
     return tile;
@@ -191,7 +192,7 @@ export function blastPlaceOf(
   if (explosive.delivery !== 'launched') {
     return { from, point: middle, over: tile };
   }
-  const length = Math.hypot(middle.x - from.x, middle.y - from.y);
+  const length = hypot(middle.x - from.x, middle.y - from.y);
   if (length === 0) {
     return { from, point: middle, over: tile };
   }
@@ -212,7 +213,7 @@ export function blastPlaceOf(
     return { from, point: end.at, over: tileOver(ground, end.at.x, end.at.y) };
   }
   // The Tile over which the Explosive came to what stopped it: the one its line was over just before.
-  let reached = Math.hypot(end.at.x - from.x, end.at.y - from.y);
+  let reached = hypot(end.at.x - from.x, end.at.y - from.y);
   const object = stop.kind === 'tile' ? placedOnTile(ground.fire, stop.tile.x, stop.tile.y)?.object : null;
   if (object !== null && object !== undefined) {
     // A Tile object fills its Tiles, so the line was over another Tile until it came over one of those.
@@ -242,7 +243,7 @@ export function timeToBlast(explosive: Explosive, from: VoxelPoint, point: Voxel
   if (explosive.flightTime === null) {
     return explosive.fuse;
   }
-  const flown = Math.hypot(point.x - from.x, point.y - from.y) / TILE_VOXELS;
+  const flown = hypot(point.x - from.x, point.y - from.y) / TILE_VOXELS;
   return Math.floor(explosive.flightTime * flown + 1e-9) + explosive.fuse;
 }
 
@@ -415,7 +416,7 @@ export function voxelsReached(fire: VoxelGround, point: VoxelPoint, from: VoxelP
   let dx = point.x - from.x;
   let dy = point.y - from.y;
   let dz = point.z - from.z;
-  const length = Math.hypot(dx, dy, dz);
+  const length = hypot(dx, dy, dz);
   if (length > 0) {
     dx /= length;
     dy /= length;
@@ -516,7 +517,7 @@ export function blastHarm(
   }
   const stun = explosive.stun ?? 0;
   // The distance in hundredths of a Tile, as the radius is.
-  const nearer = radius - (Math.hypot(dx, dy) * 100) / TILE_VOXELS;
+  const nearer = radius - (hypot(dx, dy) * 100) / TILE_VOXELS;
   if (Math.floor((Math.max(explosive.damage, stun) * nearer) / radius + 1e-9) < 1) {
     return NO_HARM;
   }
@@ -543,7 +544,7 @@ export function mostBlastHarm(explosive: Explosive, point: VoxelPoint, body: Bod
     return NO_HARM;
   }
   const radius = explosive.blastRadius;
-  const nearer = radius - (Math.hypot(body.midX - point.x, body.midY - point.y) * 100) / TILE_VOXELS;
+  const nearer = radius - (hypot(body.midX - point.x, body.midY - point.y) * 100) / TILE_VOXELS;
   // Twice the tolerance of `blastHarm`, whose product of the same numbers may be rounded up where this one is not.
   const of = (whole: number): number => Math.floor((whole * nearer) / radius + 2e-9);
   return { damage: of(explosive.damage), stun: of(explosive.stun ?? 0) };

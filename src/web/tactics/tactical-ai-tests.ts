@@ -1,12 +1,18 @@
 /**
  * TAITEST, Tactical AI tests: small fights, each about one thing that a Tactical AI must do right, in their Test
- * tiers. Each is a Drill, so that whatever `npm run ai:test` reports is looked at in the Tactics simulator with the
- * same seed. Nothing here reads a browser.
+ * tiers. Each is a Drill, so that it can be tried with other values and orders in the Tactics simulator; the fights of
+ * a Test run are watched on the Test suite screen. Nothing here reads a browser.
  *
  * To add one, write its ground and its sides, put it into the Test tier of what it needs, and say what must come of
  * it by Test expectations. A test is written before the Tactical AI is changed, and fails until it is.
  */
-import type { CombatMode, TilePosition } from '../../engine/index.ts';
+import type {
+  CombatMode,
+  FightRecord,
+  NonsenseKind,
+  RecordedShot,
+  TilePosition,
+} from '../../engine/index.ts';
 import {
   CRATE,
   DOOR,
@@ -22,12 +28,11 @@ import {
   squad,
   type Drill,
 } from './drill-ground.ts';
-import type { FightRecord, NonsenseKind, RecordedShot } from './fight-record.ts';
 
 /** The seeds on which each test is fought. */
 export const TEST_SEEDS: readonly string[] = Array.from({ length: 20 }, (_, place) => String(place + 1));
 
-/** TAITEST, Glossary: one thing that must come of a test. */
+/** TSUITE, Glossary: one thing that must come of a test. */
 export interface TestExpectation {
   /** What it is, for whoever reads the report or watches the test. */
   readonly text: string;
@@ -45,7 +50,7 @@ export const fightsNeeded = (share: number, fights: number): number => Math.ceil
 export const expectationText = ({ text, share }: Pick<TestExpectation, 'text' | 'share'>): string =>
   `In ${share === 1 ? 'all' : `at least ${fightsNeeded(share, TEST_SEEDS.length)} of`} ${TEST_SEEDS.length} fights: ${text}`;
 
-/** TAITEST, Glossary: one small fight with what must come of it. */
+/** TSUITE, Glossary: one small fight with what must come of it. */
 export interface TacticalAiTest extends Drill {
   /** Its Test tier, a place in `TEST_TIERS` counted from 1. */
   readonly tier: number;
@@ -71,6 +76,16 @@ export interface NonsenseLimit {
   /** Whether `most` is a share of the stops, i.e. of the ends of the Phases of each Combatant, or how often in a fight. */
   readonly of: 'stops' | 'fights';
   readonly most: number;
+}
+
+/** How much of a kind of Nonsense is allowed, e.g. "At most 2 times in 20 fights". */
+export function limitText({ of }: Pick<NonsenseLimit, 'of'>, most: number): string {
+  if (most === 0) {
+    return 'Never';
+  }
+  return of === 'stops'
+    ? `At most ${Math.round(100 * most)}% of the ends of a Phase`
+    : `At most ${Math.round(most * TEST_SEEDS.length)} times in ${TEST_SEEDS.length} fights`;
 }
 
 export const NONSENSE: Readonly<Record<NonsenseKind, NonsenseLimit>> = {
@@ -218,7 +233,7 @@ const nobodyFallsUnfired = (fight: FightRecord, area: Area): boolean =>
     return shot || !area(last?.to ?? each.start);
   });
 
-/** An Enemy that keeps to its Tile, and so is where the test needs it. */
+/** An Enemy who keeps to their Tile, and so is where the test needs them. */
 const STAYS = { holdRadius: 0 };
 const holds = () => ({ stance: 'holdPosition' as const });
 const kneels = () => ({ stance: 'holdPosition' as const, kneeling: true });
@@ -226,7 +241,7 @@ const FALLS_BACK = { stance: 'fallBack', kneeling: true } as const;
 
 /**
  * A test on ground that it builds itself: in Plain view, unless it is about not knowing where somebody is. Until the
- * first shot nothing in a fight is left to chance, so whoever may go where it wants starts elsewhere on each seed.
+ * first shot nothing in a fight is left to chance, so whoever may go where they want starts elsewhere on each seed.
  */
 function test(
   spec: Omit<TacticalAiTest, 'map' | 'toTheEnd' | 'strays'>,
@@ -670,7 +685,7 @@ export const TACTICAL_AI_TESTS: readonly TacticalAiTest[] = [
               }
               const last = fight.steps.filter((one) => one.by === each.id && one.time <= step.time).at(-1);
               const tile = last?.to ?? each.start;
-              return Math.hypot(tile.x - step.to.x, tile.y - step.to.y) <= 6;
+              return (tile.x - step.to.x) ** 2 + (tile.y - step.to.y) ** 2 <= 6 ** 2;
             });
           },
         },
@@ -919,3 +934,21 @@ export const NORMAL_MAPS: readonly NormalMap[] = [
     allows: MANY_CORNERS,
   },
 ];
+
+/** TSUITE, Glossary: a Tactical AI test or a Normal map, i.e. what the Tactical AI test suite is made of. */
+export type SuiteTest = TacticalAiTest | NormalMap;
+
+/**
+ * TAITEST, Test run, In order: what a Test run goes through one after another, i.e. each Test tier and then the Normal
+ * maps. It stops after the first that is not passed whole.
+ */
+export const SUITE_STEPS: readonly { readonly heading: string; readonly tests: readonly SuiteTest[] }[] = [
+  ...TEST_TIERS.map((asks, place) => ({
+    heading: `Test tier ${place + 1}: ${asks}`,
+    tests: TACTICAL_AI_TESTS.filter((test) => test.tier === place + 1),
+  })),
+  { heading: 'Normal maps', tests: NORMAL_MAPS },
+];
+
+/** TSUITE, Glossary: the Tactical AI test suite, in the order of a Test run. */
+export const TEST_SUITE: readonly SuiteTest[] = SUITE_STEPS.flatMap(({ tests }) => tests);

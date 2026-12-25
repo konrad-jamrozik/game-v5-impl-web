@@ -9,8 +9,11 @@ import {
   TICK,
   createTacticalTools,
   prepareTacticalCombats,
+  recordTacticalFight,
   setTacticalProbes,
   takeTacticalProbes,
+  type FightRecord,
+  type Result,
   type TacticalCombatState,
 } from '../../engine/index.ts';
 import {
@@ -57,6 +60,7 @@ function answer(
   state: TacticalCombatState | null,
   message: string,
   byContent = false,
+  record: FightRecord | null = null,
 ): void {
   if (state === null) {
     scope.postMessage({ id, ok: false, message } satisfies TacticalAnswer);
@@ -71,6 +75,7 @@ function answer(
     kind: 'state',
     number: handedOut,
     changes: changesOf(from, state, byContent),
+    record,
     milliseconds: performance.now() - started,
     probes: profiling ? takeTacticalProbes() : null,
   } satisfies TacticalAnswer);
@@ -132,6 +137,25 @@ scope.addEventListener('message', (event: MessageEvent<TacticalRequest>) => {
             probes: profiling ? takeTacticalProbes() : null,
           } satisfies TacticalAnswer)
         : ({ id: request.id, ok: false, message: result.error.message } satisfies TacticalAnswer),
+    );
+    return;
+  }
+  if (request.kind === 'record') {
+    // The recorder of the Test run plays the fight, and every state it goes through is kept for the replay.
+    const kept = recording.tools<Extract<Result<never>, { readonly ok: false }>>(tools, request.course);
+    const advance = (state: TacticalCombatState, ticks: number): Result<TacticalCombatState> => {
+      const result = kept.advanceTacticalCombat(state, ticks);
+      return result.ok ? { ...result, autosaveFailures: [] } : result;
+    };
+    const played = recordTacticalFight({ advanceTacticalCombat: advance }, from, request.options);
+    answer(
+      request.id,
+      started,
+      from,
+      played.ok ? played.value.state : null,
+      played.ok ? '' : played.error.message,
+      false,
+      played.ok ? played.value.record : null,
     );
     return;
   }

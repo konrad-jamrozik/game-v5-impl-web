@@ -2,7 +2,8 @@
  * TSIM, Layout, view options: what the controls of the Tactics simulator were last set to, which the Global
  * configuration setting Tactics simulator view options holds as the text of a JSON object, and empty text for the Game
  * build default. They hold what the view options of the Combat simulator V2 hold, the Drill in place of the Combat map
- * and of the teams, and also what only the Tactics simulator has. Nothing here reads a browser.
+ * and of the teams, and also what only the Tactics simulator has. TSUITE: the Test suite screen shares them, since both
+ * screens look at fights of the same kind, and has a part of its own in them. Nothing here reads a browser.
  */
 import {
   OPENING_VIEW_OPTIONS,
@@ -11,8 +12,10 @@ import {
   viewOptionsText,
   type ViewOptions,
 } from '../combat-v2/view-options.ts';
-import type { TacticalParametersKind } from '../../engine/index.ts';
+import { COMBAT_MODES, type TacticalParametersKind } from '../../engine/index.ts';
 import { OPENING_DRILL, drillOf } from './drills.ts';
+import { TEST_SEEDS, TEST_SUITE } from './tactical-ai-tests.ts';
+import type { TestFight } from './test-fights.ts';
 import { NO_VALUE_EDITS, VALUES_CHOICES, type ValueEdits } from './values.ts';
 
 /** The Global configuration setting that holds the view options. */
@@ -35,7 +38,22 @@ export const TACTICS_TABS: readonly { readonly tab: TacticsTab; readonly label: 
   { tab: 'archetypes', label: 'Combatant archetypes' },
 ];
 
-/** TSIM: what only the Tactics simulator keeps of its view options. */
+/** TSUITE: the tabs of the Combat panel on the Test suite screen. */
+export type SuiteTab = 'tests' | 'fight' | 'tactician';
+
+export const SUITE_TABS: readonly { readonly tab: SuiteTab; readonly label: string }[] = [
+  { tab: 'tests', label: 'Tests' },
+  { tab: 'fight', label: 'Fight' },
+  { tab: 'tactician', label: 'Tactician' },
+];
+
+/** TSUITE: the fight that was watched last, the tab shown, and whether the next fight is played when one is over. */
+export interface SuiteOptions extends TestFight {
+  readonly tab: SuiteTab;
+  readonly playsOn: boolean;
+}
+
+/** TSIM: what only the Tactics simulator keeps of its view options, and what the Test suite screen does. */
 export interface TacticsOptions {
   readonly drill: string;
   readonly setupTab: SetupTab;
@@ -43,6 +61,7 @@ export interface TacticsOptions {
   /** TSIM, Values: the select of the GDR whose properties show, and the values that differ from the Game build's. */
   readonly valuesOf: TacticalParametersKind;
   readonly values: ValueEdits;
+  readonly suite: SuiteOptions;
 }
 
 export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
@@ -51,6 +70,14 @@ export const OPENING_TACTICS_OPTIONS: TacticsOptions = {
   tab: 'fight',
   valuesOf: 'ai',
   values: NO_VALUE_EDITS,
+  suite: {
+    id: TEST_SUITE[0]?.id ?? '',
+    // The Tactical AI of this Combat mode is the one that passes the suite.
+    mode: 'turnBased',
+    seed: TEST_SEEDS[0] ?? '1',
+    tab: 'tests',
+    playsOn: false,
+  },
 };
 
 /**
@@ -75,6 +102,18 @@ function heldOf(value: unknown): Record<string, unknown> {
   }
 }
 
+function suiteOf(value: unknown): SuiteOptions {
+  const held = isRecord(value) ? value : {};
+  const opening = OPENING_TACTICS_OPTIONS.suite;
+  return {
+    id: TEST_SUITE.find((test) => test.id === held['id'])?.id ?? opening.id,
+    mode: COMBAT_MODES.find((mode) => mode === held['mode']) ?? opening.mode,
+    seed: TEST_SEEDS.find((seed) => seed === held['seed']) ?? opening.seed,
+    tab: SUITE_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
+    playsOn: held['playsOn'] === true,
+  };
+}
+
 function tacticsOf(value: unknown): TacticsOptions {
   const held = isRecord(value) ? value : {};
   const opening = OPENING_TACTICS_OPTIONS;
@@ -95,6 +134,7 @@ function tacticsOf(value: unknown): TacticsOptions {
     tab: TACTICS_TABS.find((item) => item.tab === held['tab'])?.tab ?? opening.tab,
     valuesOf: VALUES_CHOICES.find((item) => item.kind === held['valuesOf'])?.kind ?? opening.valuesOf,
     values: { ai: editsOf('ai'), detection: editsOf('detection'), strain: editsOf('strain') },
+    suite: suiteOf(held['suite']),
   };
 }
 

@@ -7,6 +7,7 @@
  * Every harm is in hundredths of health, every worth a share of one Combatant put out of the fight, and every time in
  * Ticks. It reads only what the side knows, from the picture of the side, and all it keeps follows from that.
  */
+import { exp, exp2, hypot, pow } from '../../../kernel/index.ts';
 import { directionStep } from './bodies.ts';
 import { COVER_DIRECTIONS, LYING_LOW, OPEN_STEPS, directionOf, seenShare, shownShare } from './estimate.ts';
 import {
@@ -138,7 +139,7 @@ let worths: Float64Array | null = null;
 export function worthOf(share: number): number {
   worths ??= Float64Array.from({ length: MOST * FINE + 2 }, (_, place) => {
     const part = place / FINE;
-    return TURN_AI.hurt * Math.min(1, part) + (1 - TURN_AI.hurt) * (1 - Math.exp(-(part ** TURN_AI.sure)));
+    return TURN_AI.hurt * Math.min(1, part) + (1 - TURN_AI.hurt) * (1 - exp(-pow(part, TURN_AI.sure)));
   });
   if (share >= MOST) {
     return 1;
@@ -154,7 +155,7 @@ let lives: Float64Array | null = null;
 /** How likely a Combatant is still in the fight after some harm, by its share of what puts it out. */
 export function livesOf(share: number): number {
   lives ??= Float64Array.from({ length: MOST * FINE + 2 }, (_, place) =>
-    Math.exp(-((place / FINE) ** TURN_AI.sure)),
+    exp(-pow(place / FINE, TURN_AI.sure)),
   );
   if (share >= MOST) {
     return 0;
@@ -489,8 +490,8 @@ export function pressOf(sim: Sim, shooter: Unit, { places }: ShotPlan, at: Unit,
   const most = (sim.strain.shotSuppression * shooter.c.weaponDamage * 100) / at.factors.composure;
   let sum = 0;
   for (let fire = 0; fire < places.length; fire += 1) {
-    const wide = distance * 2 ** ((places[fire] as number) / OPEN_STEPS);
-    sum += most / (1 + 0.45 * wide ** 1.5);
+    const wide = distance * exp2((places[fire] as number) / OPEN_STEPS);
+    sum += most / (1 + 0.45 * wide * Math.sqrt(wide));
   }
   return sum;
 }
@@ -668,7 +669,7 @@ export interface Round {
 export function asideOf({ side, from, middle }: Omit<Round, 'least'>, x: number, y: number): number {
   const ax = from.x - middle.x;
   const ay = from.y - middle.y;
-  const length = Math.hypot(ax, ay);
+  const length = hypot(ax, ay);
   const across = length === 0 ? 0 : (ax * (y - middle.y) - ay * (x - middle.x)) / length;
   return side === 'right' ? -across : across;
 }
@@ -897,7 +898,7 @@ export function drawToPin(
       for (const tile of seenFrom(ground, seerOn(ground, foe.at, unit.sightRange))) {
         const dx = (tile % width) - foe.x;
         const dy = Math.floor(tile / width) - foe.y;
-        const off = Math.hypot(dx, dy);
+        const off = hypot(dx, dy);
         if (off < 1 || ground.open[tile] !== 1) {
           continue;
         }

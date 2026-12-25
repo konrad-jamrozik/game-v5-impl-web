@@ -14,7 +14,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { COMBAT_MODE_NAMES, type CombatMode } from '../src/engine/index.ts';
+import {
+  COMBAT_MODE_NAMES,
+  type CombatMode,
+  type FightRecord,
+  type NonsenseKind,
+} from '../src/engine/index.ts';
 import {
   TEST_SEEDS,
   TEST_TIERS,
@@ -22,19 +27,19 @@ import {
   NORMAL_MAPS,
   TACTICAL_AI_TESTS,
   expectationText,
-  type NonsenseLimit,
-  type NormalMap,
-  type TacticalAiTest,
+  limitText,
+  type SuiteTest,
 } from '../src/web/tactics/tactical-ai-tests.ts';
-import type { FightRecord, NonsenseKind } from '../src/web/tactics/fight-record.ts';
-import { drillMap } from '../src/web/tactics/drills.ts';
+import { testFightAddress } from '../src/web/tactics/test-address.ts';
+import { openArena, playFight, suiteMapOf } from '../src/web/tactics/test-fights.ts';
 import { DRAWING, DRAWING_STYLE, drawnFight } from './ai-test-drawing.ts';
-import { play } from './ai-test-fight.ts';
-import { openArena } from './ai-test-record.ts';
 
 /** The fights that are drawn: those of the Combat mode whose Tactical AI passes the tests, on the first seed. */
 const MODE: CombatMode = 'turnBased';
 const SEED = TEST_SEEDS[0] as string;
+
+/** The deployed game, which plays the fight of every drawing again, move for move. */
+const GAME = 'https://konrad-jamrozik.github.io/game-v5-impl-web/';
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: '../game-v5/docs' } } });
 const out = resolve(import.meta.dirname, '..', values.out);
@@ -44,31 +49,18 @@ const escaped = (text: string): string =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 interface Drawn {
-  readonly spec: TacticalAiTest | NormalMap;
+  readonly spec: SuiteTest;
   readonly fight: FightRecord;
   readonly marks: string;
 }
 
-function drawn(spec: TacticalAiTest | NormalMap): Drawn {
-  const map =
-    'tier' in spec
-      ? drillMap(spec, arena.pieces, arena.maps)
-      : arena.maps.find((each) => each.id === spec.map);
-  if (map === null || map === undefined) {
+function drawn(spec: SuiteTest): Drawn {
+  const map = suiteMapOf(spec, arena);
+  if (map === null) {
     throw new Error(`${spec.id} has no Combat map.`);
   }
-  const { fight } = play(arena, { id: spec.id, mode: MODE, seed: SEED });
+  const { record: fight } = playFight(arena, { id: spec.id, mode: MODE, seed: SEED });
   return { spec, fight, marks: drawnFight(map, arena.pieces, fight) };
-}
-
-/** How much of a kind of Nonsense is allowed, as the page names it. */
-function limitText({ of }: NonsenseLimit, most: number): string {
-  if (most === 0) {
-    return 'Never';
-  }
-  return of === 'stops'
-    ? `At most ${Math.round(100 * most)}% of the ends of a Phase`
-    : `At most ${Math.round(most * TEST_SEEDS.length)} times in ${TEST_SEEDS.length} fights`;
 }
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
@@ -97,6 +89,7 @@ ${marks}
 <figcaption>
 <h3>${escaped(spec.name)}</h3>
 <div class="sides">${sides}</div>
+<a class="watch" href="${escaped(GAME + testFightAddress({ id: spec.id, mode: MODE, seed: SEED }))}">Watch this fight in the game</a>
 ${'shows' in spec ? `<p>${escaped(spec.shows)}</p>` : ''}
 <h4>Passes when all of these hold, and fails otherwise:</h4>
 <ul>

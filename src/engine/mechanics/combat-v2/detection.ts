@@ -7,7 +7,7 @@
  * All of it happens after a Tick, by the state that the Tick left. A Detection chance is a whole number of percent, and
  * a Noise a whole number of hundredths of a Tile.
  */
-import { ratio, seedRng } from '../../../kernel/index.ts';
+import { atan2, ratio, seedRng } from '../../../kernel/index.ts';
 import { seededRandom } from '../../random.ts';
 import { ATTRIBUTE_DEFAULT, attributeFactor } from './attributes.ts';
 import type { Body, Posture } from './bodies.ts';
@@ -77,7 +77,7 @@ function degreesAside(facing: Facing, dx: number, dy: number): number {
   const across = Math.abs(dx * step.y - dy * step.x);
   const along = dx * step.x + dy * step.y;
   // A machine number may fall short of an angle that is a whole degree, e.g. 45.
-  return Math.floor((Math.atan2(across, along) * 180) / Math.PI + 1e-9);
+  return Math.floor((atan2(across, along) * 180) / Math.PI + 1e-9);
 }
 
 /** What a Detection chance is formed of before it counts what is hidden of the one looked at, each in percent. */

@@ -1,64 +1,29 @@
 /**
- * TAITEST, Test run: the worker thread that `ai-test.ts` hands each fight to. It plays one test or one
- * Normal map on one seed, and returns which Test expectations held and what nonsense there was, i.e. all that the report
- * needs of the fight.
+ * TAITEST, Test run: the worker thread that `ai-test.ts` hands each fight to. It plays one Tactical AI test or one Normal
+ * map on one seed, as the Test suite screen of the game does, and returns what the pass condition reads of the fight.
  */
-import type { CombatMode, Side } from '../src/engine/index.ts';
-import { NORMAL_MAPS, TACTICAL_AI_TESTS } from '../src/web/tactics/tactical-ai-tests.ts';
-import type { NonsenseKind, RecordedNonsense } from '../src/web/tactics/fight-record.ts';
 import {
-  beginDrill,
-  beginOnMap,
-  isBunched,
-  isInTheOpen,
   openArena,
-  recordFight,
+  playFight,
+  resultOf,
   type Arena,
-} from './ai-test-record.ts';
+  type TestFight,
+  type TestResult,
+} from '../src/web/tactics/test-fights.ts';
 import { serveJobs } from './side-by-side.ts';
 
 /** One fight to play. */
-export interface TestJob {
-  /** The `id` of a Tactical AI test or of a Normal map. */
-  readonly id: string;
-  readonly mode: CombatMode;
-  readonly seed: string;
+export interface TestJob extends TestFight {
   /** Values to try in place of those of the content, each by its GDR and its property as a Tactical combat holds it. */
-  readonly tried?: readonly {
+  readonly tried: readonly {
     readonly of: 'ai' | 'strain' | 'detection';
     readonly property: string;
     readonly value: number;
   }[];
 }
 
-/** What the report needs of a fight. */
-export interface TestResult extends TestJob {
-  /** For each Test expectation of it: whether it held; null for one about the other Combat mode. */
-  readonly held: readonly (boolean | null)[];
-  readonly won: Side | null;
-  readonly rounds: number;
-  /** How many of each side are out. */
-  readonly out: Readonly<Record<Side, number>>;
-  readonly nonsense: readonly RecordedNonsense[];
-  /** At how many of its stops a side did what `NONSENSE` counts by stops, and how many stops it made. */
-  readonly atStops: Readonly<Partial<Record<NonsenseKind, number>>>;
-  readonly stops: number;
-  readonly took: number;
-}
-
-/** The sides whose Combatants all have Hold position, of which nobody expects that they go anywhere. */
-export const stillSides = (id: string): Side[] => {
-  const test = TACTICAL_AI_TESTS.find((each) => each.id === id);
-  return test === undefined
-    ? []
-    : (['agents', 'enemies'] as const).filter((side) =>
-        test[side].every((each) => each.stance === 'holdPosition'),
-      );
-};
-
-/** Plays the fight of a job. */
-export function play(opened: Arena, job: TestJob) {
-  const { id, mode, seed, tried = [] } = job;
+/** The same with the values to try. */
+function trying(opened: Arena, tried: TestJob['tried']): Arena {
   const values = { ...opened.values };
   for (const { of, property, value } of tried) {
     if (!(property in values[of])) {
@@ -66,47 +31,12 @@ export function play(opened: Arena, job: TestJob) {
     }
     values[of] = { ...values[of], [property]: value } as never;
   }
-  const arena: Arena = { ...opened, values };
-  const test = TACTICAL_AI_TESTS.find((each) => each.id === id);
-  const map = NORMAL_MAPS.find((each) => each.id === id);
-  const spec = test ?? map;
-  if (spec === undefined) {
-    throw new Error(`There is no test or Normal map ${id}.`);
-  }
-  const begun =
-    test === undefined
-      ? beginOnMap(arena, map as (typeof NORMAL_MAPS)[number], mode, seed)
-      : beginDrill(arena, test, mode, seed);
-  return {
-    spec,
-    fight: recordFight(arena, begun, { seed, rounds: spec.rounds, still: stillSides(id) }),
-  };
+  return { ...opened, values };
 }
 
 let opened: Promise<Arena> | null = null;
 
-serveJobs(async (job: TestJob): Promise<TestResult> => {
-  const { spec, fight } = play(await (opened ??= openArena()), job);
-  const still = stillSides(job.id);
-  const stops = fight.stops.filter((stop) => !still.includes(stop.side));
-  return {
-    ...job,
-    held: spec.expects.map((each) =>
-      each.mode === undefined || each.mode === job.mode ? each.holds(fight) : null,
-    ),
-    won: fight.won,
-    rounds: fight.rounds,
-    out: {
-      agents: fight.combatants.filter((each) => each.side === 'agents' && each.out !== null).length,
-      enemies: fight.combatants.filter((each) => each.side === 'enemies' && each.out !== null).length,
-    },
-    nonsense: fight.nonsense,
-    atStops: {
-      inTheOpen: stops.filter(isInTheOpen).length,
-      backTurned: stops.filter((stop) => stop.backTurned).length,
-      bunched: stops.filter(isBunched).length,
-    },
-    stops: stops.length,
-    took: fight.took,
-  };
+serveJobs(async ({ tried, ...fight }: TestJob): Promise<TestResult> => {
+  const { record } = playFight(trying(await (opened ??= openArena()), tried), fight);
+  return resultOf(fight, record);
 });
