@@ -19,6 +19,7 @@ import {
   runLine,
   standingOf,
   type FightEvent,
+  type FightMark,
 } from '../tactics/suite-lines.ts';
 import { SUITE_STEPS, TEST_SEEDS, type SuiteTest } from '../tactics/tactical-ai-tests.ts';
 import {
@@ -99,7 +100,8 @@ function Condition(props: {
   seed: string;
   /** Whether every fight of the test is judged, so that it can be said whether a line passes. */
   judged: boolean;
-  lines: readonly (ConditionVerdict & { readonly here: string })[];
+  /** `hereMark` colours what is said of the fight that is watched. */
+  lines: readonly (ConditionVerdict & { readonly here: string; readonly hereMark?: FightMark | undefined })[];
 }) {
   const { judged } = props;
   return (
@@ -127,7 +129,9 @@ function Condition(props: {
               <td title={line.seeds.length === 0 ? undefined : `Seed ${line.seeds.join(', ')}`}>
                 {judged ? line.found : ''}
               </td>
-              <td>{line.here}</td>
+              <td className={line.hereMark === undefined ? undefined : `suite-${line.hereMark}`}>
+                {line.here}
+              </td>
             </tr>
           );
         })}
@@ -163,9 +167,10 @@ function ChosenTest(props: {
   const { expectations, nonsense } = verdictOf(test, watched.mode, results);
   const here = resultIn(known, watched);
   const held = new Map(here === null ? [] : expectationsIn(here).map((each) => [each.text, each.held]));
-  const heldHere = (text: string): string => {
+  const heldHere = (text: string): { here: string; hereMark?: FightMark } => {
     const did = held.get(text);
-    return did === undefined ? '' : did ? '✓ held' : '✗ not held';
+    if (did === undefined) return { here: '' };
+    return did ? { here: '✓ held', hereMark: 'held' } : { here: '✗ not held', hereMark: 'failed' };
   };
   return (
     <section
@@ -192,7 +197,7 @@ function ChosenTest(props: {
         testId="suite-expectations"
         seed={watched.seed}
         judged={standing !== 'unjudged'}
-        lines={expectations.map((line) => ({ ...line, here: heldHere(line.text) }))}
+        lines={expectations.map((line) => ({ ...line, ...heldHere(line.text) }))}
       />
       <Condition
         heading="and when its fights have no more Nonsense than this"
